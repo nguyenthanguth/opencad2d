@@ -70,13 +70,16 @@ namespace OpenCAD2D.Wpf
 
                 if (System.IO.Directory.Exists(CadSettingsFile.LongDirectoryIfNeeded(full)))
                 {
-                    if (_current != null && !waiting && PythonToolFolder.Resolve(full) != null)
+                    if (_current != null && !waiting)
                     {
-                        LoadApplication(full);
-                    }
-                    else
-                    {
-                        ShowDropMessage?.Invoke("Drag and Drop", "No association.." + full);
+                        if (PythonToolFolder.Resolve(full) != null)
+                        {
+                            LoadApplication(full);
+                        }
+                        else
+                        {
+                            ShowDropMessage?.Invoke("Drag and Drop", "No association.." + full);
+                        }
                     }
 
                     continue;

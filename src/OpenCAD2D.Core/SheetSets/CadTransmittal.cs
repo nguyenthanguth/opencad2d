@@ -405,7 +405,7 @@ namespace OpenCAD2D.SheetSets
             var changes = new List<string>();
             string work = IoPath.Combine(IoPath.GetTempPath(), "OpenCAD2D-transmittal-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(work);
-            bool createdFolder = false;
+            var createdFolders = new List<string>();
 
             try
             {
@@ -422,10 +422,30 @@ namespace OpenCAD2D.SheetSets
                 string reportName = UniqueName(ReportName, included);
                 byte[] reportBytes = new UTF8Encoding(false).GetBytes(report);
 
-                if (!string.IsNullOrEmpty(folder) && !Directory.Exists(CadSettingsFile.LongDirectoryIfNeeded(folder)))
+                if (!string.IsNullOrEmpty(folder))
                 {
-                    CadSettingsFile.EnsureDirectory(folder);
-                    createdFolder = true;
+                    string missing = folder;
+
+                    while (
+                        !string.IsNullOrEmpty(missing)
+                        && !Directory.Exists(CadSettingsFile.LongDirectoryIfNeeded(missing))
+                    )
+                    {
+                        createdFolders.Add(missing);
+                        string parent = CadSettingsFile.DirectoryOf(missing);
+
+                        if (string.Equals(parent, missing, StringComparison.OrdinalIgnoreCase))
+                        {
+                            break;
+                        }
+
+                        missing = parent;
+                    }
+
+                    if (createdFolders.Count > 0)
+                    {
+                        CadSettingsFile.EnsureDirectory(folder);
+                    }
                 }
 
                 long zipLength = 0;
@@ -469,16 +489,16 @@ namespace OpenCAD2D.SheetSets
                     }
                 });
 
-                createdFolder = false;
+                createdFolders.Clear();
                 return new CadTransmittalResult(full, included.Count, zipLength, changes, report);
             }
             finally
             {
-                if (createdFolder && !string.IsNullOrEmpty(folder))
+                foreach (string created in createdFolders)
                 {
                     try
                     {
-                        string longFolder = CadSettingsFile.LongDirectoryIfNeeded(folder);
+                        string longFolder = CadSettingsFile.LongDirectoryIfNeeded(created);
 
                         if (
                             Directory.Exists(longFolder)

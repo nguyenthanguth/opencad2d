@@ -35,11 +35,7 @@ namespace OpenCAD2D.Wpf
         public static bool Show(Window owner, SheetSetPublishOptionsViewModel model) =>
             new SheetSetPublishOptionsWindow(model) { Owner = owner }.ShowDialog() == true;
 
-        /// <summary>Asks for the name of the multi-sheet PDF, as Prompt for name does: a Save dialog offering the path.</summary>
-        /// <param name="owner">The window it is shown over; null for none.</param>
-        /// <param name="path">The path the PDF would be written to.</param>
-        /// <returns>The path chosen; null where the dialog was canceled.</returns>
-        public static string AskPdfFile(Window owner, string path)
+        internal static Microsoft.Win32.SaveFileDialog BuildPdfFileDialog(string path)
         {
             var dialog = new Microsoft.Win32.SaveFileDialog
             {
@@ -49,7 +45,16 @@ namespace OpenCAD2D.Wpf
                 OverwritePrompt = true,
             };
             CadGetFileDialog.ApplyInitialPath(dialog, path, setDirectory: true);
+            return dialog;
+        }
 
+        /// <summary>Asks for the name of the multi-sheet PDF, as Prompt for name does: a Save dialog offering the path.</summary>
+        /// <param name="owner">The window it is shown over; null for none.</param>
+        /// <param name="path">The path the PDF would be written to.</param>
+        /// <returns>The path chosen; null where the dialog was canceled.</returns>
+        public static string AskPdfFile(Window owner, string path)
+        {
+            Microsoft.Win32.SaveFileDialog dialog = BuildPdfFileDialog(path);
             return dialog.ShowDialog(owner) == true ? dialog.FileName : null;
         }
 

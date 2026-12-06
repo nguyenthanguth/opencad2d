@@ -19,6 +19,7 @@ namespace OpenCAD2D
         private static readonly Dictionary<string, Entry> Entries = new Dictionary<string, Entry>(
             StringComparer.OrdinalIgnoreCase
         );
+        private static readonly HashSet<string> WarnedTransient = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly object Lock = new object();
         private static long _tick;
 
@@ -86,11 +87,22 @@ namespace OpenCAD2D
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
             {
-                // Transient sharing lock or offline share: report the error now, but do not cache it permanently.
-                GeometryHelper.GeometryHelperLog.Warn(
-                    "CadPdfCache: the PDF " + path + " could not be read.",
-                    exception
-                );
+                // Transient sharing lock or offline share: report the error now, log once per lock episode, and do not cache it permanently.
+                bool shouldWarn;
+
+                lock (Lock)
+                {
+                    shouldWarn = WarnedTransient.Add(key);
+                }
+
+                if (shouldWarn)
+                {
+                    GeometryHelper.GeometryHelperLog.Warn(
+                        "CadPdfCache: the PDF " + path + " could not be read.",
+                        exception
+                    );
+                }
+
                 entry.Error = "The file cannot be read.";
                 transient = true;
             }
@@ -108,6 +120,7 @@ namespace OpenCAD2D
             {
                 lock (Lock)
                 {
+                    WarnedTransient.Remove(key);
                     entry.Used = ++_tick;
                     Entries[key] = entry;
 
@@ -190,6 +203,7 @@ namespace OpenCAD2D
             lock (Lock)
             {
                 Entries.Clear();
+                WarnedTransient.Clear();
             }
         }
     }

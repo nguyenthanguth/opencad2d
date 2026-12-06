@@ -337,12 +337,16 @@ namespace OpenCAD2D
         /// <param name="fill">Writes the content to the file it is given; it must not leave the file open.</param>
         /// <exception cref="IOException">Thrown when the file cannot be written; the old file is as it was.</exception>
         /// <exception cref="UnauthorizedAccessException">Thrown when the file may not be written; the old file is as it was.</exception>
-        internal static void Replacing(string path, Action<string> fill)
+        internal static void Replacing(string path, Action<string> fill) => ReplacingWithCopyOver(path, fill, null);
+
+        /// <summary>As <see cref="Replacing"/>, with the copy-over fallback supplied for testing.</summary>
+        internal static void ReplacingWithCopyOver(string path, Action<string> fill, Action<string, string> copyOver)
         {
             CadPaths.ThrowIfReservedDeviceName(path);
             string full = ResolveLink(FullPath(path));
             string target = LongIfNeeded(full);
             string temp = TempName(full);
+            bool keepTemp = false;
 
             try
             {
@@ -360,6 +364,7 @@ namespace OpenCAD2D
                             + exception.Message
                     );
                     string elsewhere = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".tmp");
+                    bool keepElsewhere = false;
 
                     try
                     {
@@ -375,11 +380,14 @@ namespace OpenCAD2D
                             }
                         }
 
-                        File.Copy(elsewhere, target, true);
+                        CopyOverOrKeepTemp(elsewhere, target, copyOver ?? DefaultCopyOver, ref keepElsewhere);
                     }
                     finally
                     {
-                        Discard(elsewhere);
+                        if (!keepElsewhere)
+                        {
+                            Discard(elsewhere);
+                        }
                     }
 
                     return;
@@ -393,11 +401,14 @@ namespace OpenCAD2D
                     }
                 }
 
-                Replace(temp, target);
+                Replace(temp, target, null, copyOver, ref keepTemp);
             }
             finally
             {
-                Discard(temp);
+                if (!keepTemp)
+                {
+                    Discard(temp);
+                }
             }
         }
 
@@ -577,6 +588,18 @@ namespace OpenCAD2D
 
         internal static void Replace(string temp, string target, Action onRetry)
         {
+            bool keepTemp = false;
+            Replace(temp, target, onRetry, null, ref keepTemp);
+        }
+
+        private static void Replace(
+            string temp,
+            string target,
+            Action onRetry,
+            Action<string, string> copyOver,
+            ref bool keepTemp
+        )
+        {
             temp = LongIfNeeded(temp);
             target = LongIfNeeded(target);
             int pause = 15;
@@ -619,9 +642,80 @@ namespace OpenCAD2D
                             + " could not be replaced; it is written over: "
                             + exception.Message
                     );
-                    File.Copy(temp, target, true);
+                    CopyOverOrKeepTemp(temp, target, copyOver ?? DefaultCopyOver, ref keepTemp);
                     return;
                 }
+            }
+        }
+
+        private static void DefaultCopyOver(string source, string target) => File.Copy(source, target, true);
+
+        /// <summary>
+        /// Copies <paramref name="source"/> over <paramref name="target"/>; if the copy throws after removing or altering
+        /// <paramref name="target"/>, keeps <paramref name="source"/> and names it in the thrown <see cref="IOException"/>.
+        /// </summary>
+        private static void CopyOverOrKeepTemp(
+            string source,
+            string target,
+            Action<string, string> copyOver,
+            ref bool keepSource
+        )
+        {
+            bool targetExisted = File.Exists(target);
+            string beforeHash = targetExisted ? TrySha256(target) : null;
+
+            try
+            {
+                copyOver(source, target);
+            }
+            catch (Exception exception)
+                when ((exception is IOException || exception is UnauthorizedAccessException)
+                    && File.Exists(source)
+                    && (
+                        !targetExisted
+                            ? File.Exists(target)
+                            : (
+                                !File.Exists(target)
+                                || (
+                                    beforeHash != null
+                                    && !string.Equals(TrySha256(target), beforeHash, StringComparison.Ordinal)
+                                )
+                            )
+                    )
+                )
+            {
+                keepSource = true;
+                throw new IOException(
+                    exception.Message
+                        + " The target file may be damaged and the finished copy is kept as "
+                        + source
+                        + ".",
+                    exception
+                );
+            }
+        }
+
+        /// <summary>Computes the SHA-256 digest of a file opened with write sharing, or null when it cannot be read.</summary>
+        internal static string TrySha256(string path)
+        {
+            try
+            {
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                using (
+                    var stream = new FileStream(
+                        LongIfNeeded(path),
+                        FileMode.Open,
+                        FileAccess.Read,
+                        FileShare.ReadWrite | FileShare.Delete
+                    )
+                )
+                {
+                    return ToLowerHex(sha.ComputeHash(stream));
+                }
+            }
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            {
+                return null;
             }
         }
 

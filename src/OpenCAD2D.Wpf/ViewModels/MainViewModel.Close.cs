@@ -427,10 +427,9 @@ namespace OpenCAD2D.Wpf
             {
                 DeleteAutosaveCopies(document.FileName);
             }
-            else
-            {
-                DeleteUntitledAutosaveCopies(document);
-            }
+
+            // A titled drawing whose beside-the-file autosave fell back to the autosave folder may also have copies tracked here.
+            DeleteUntitledAutosaveCopies(document);
         }
 
         /// <summary>The document of a file let go: plugins, extensions, handlers; the file kept in the list where it is on disk.</summary>

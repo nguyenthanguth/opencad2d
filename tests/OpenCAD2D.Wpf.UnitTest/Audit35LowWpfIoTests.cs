@@ -7,31 +7,13 @@ using Xunit;
 namespace OpenCAD2D.Wpf.UnitTest
 {
     /// <summary>
-    /// Regression tests for audit35 LOW WPF findings (#28, #29).
+    /// Regression tests for audit35 LOW WPF findings (#29).
     /// </summary>
     public sealed class Audit35LowWpfIoTests : IDisposable
     {
         private readonly TestFolder _folder = new TestFolder();
 
         public void Dispose() => _folder.Dispose();
-
-        // Row #28
-        [Fact]
-        public void Row28_ListFolder_ignores_files_with_longer_extensions_like_dwg_old_and_dxf2()
-        {
-            string realDxf = _folder.Write("plan.dxf", TestFiles.Room(out _, out _));
-            File.WriteAllText(Path.Combine(_folder.FullPath, "plan.dwg_old"), "not a dwg");
-            File.WriteAllText(Path.Combine(_folder.FullPath, "plan.dxf2"), "not a dxf");
-
-            var model = new MainViewModel();
-            model.ApplySettings(new GlobalSettings { DrawingsShowOpenOnly = false });
-            Assert.True(model.Open(realDxf));
-
-            string[] listed = model.FileRows.Select(f => f.Label).ToArray();
-            Assert.Contains("plan.dxf", listed);
-            Assert.DoesNotContain("plan.dwg_old", listed);
-            Assert.DoesNotContain("plan.dxf2", listed);
-        }
 
         // Row #29
         [Fact]

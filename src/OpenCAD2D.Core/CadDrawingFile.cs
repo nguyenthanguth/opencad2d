@@ -50,7 +50,7 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
-            CadPaths.ThrowIfReservedDeviceName(path);
+            CadPaths.ThrowIfReservedDeviceForOpen(path);
 
             var start = new byte[6];
             int read = 0;
@@ -154,29 +154,6 @@ namespace OpenCAD2D
             if (isDwg)
             {
                 stop.ThrowIfCancellationRequested();
-
-                if (extended)
-                {
-                    progress?.Report(0.0);
-                    DxfDatabase dwg;
-
-                    using (
-                        var stream = new FileStream(
-                            openPath,
-                            FileMode.Open,
-                            FileAccess.Read,
-                            FileShare.ReadWrite | FileShare.Delete
-                        )
-                    )
-                    {
-                        dwg = DwgReader.Open(stream);
-                    }
-
-                    dwg.Filename = CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(path));
-                    progress?.Report(1.0);
-                    return dwg;
-                }
-
                 return DwgReader.Open(openPath, null, progress, stop);
             }
 
@@ -556,7 +533,9 @@ namespace OpenCAD2D
                 }
 
                 string beforeHash =
-                    stagedBackup == null && CanWrite(target, FileShare.ReadWrite) ? TrySha256(target) : null;
+                    stagedBackup == null && CanWrite(target, FileShare.ReadWrite)
+                        ? CadSettingsFile.TrySha256(target)
+                        : null;
 
                 try
                 {
@@ -584,7 +563,11 @@ namespace OpenCAD2D
                             !File.Exists(target)
                             || (
                                 beforeHash != null
-                                && !string.Equals(TrySha256(target), beforeHash, StringComparison.Ordinal)
+                                && !string.Equals(
+                                    CadSettingsFile.TrySha256(target),
+                                    beforeHash,
+                                    StringComparison.Ordinal
+                                )
                             )
                         )
                     )
@@ -624,30 +607,6 @@ namespace OpenCAD2D
                 {
                     CadSettingsFile.Discard(stagedBackup);
                 }
-            }
-        }
-
-        /// <summary>Computes the SHA-256 digest of a file opened with write sharing, or null when it cannot be read.</summary>
-        private static string TrySha256(string path)
-        {
-            try
-            {
-                using (var sha = System.Security.Cryptography.SHA256.Create())
-                using (
-                    var stream = new FileStream(
-                        CadSettingsFile.LongIfNeeded(path),
-                        FileMode.Open,
-                        FileAccess.Read,
-                        FileShare.ReadWrite | FileShare.Delete
-                    )
-                )
-                {
-                    return CadSettingsFile.ToLowerHex(sha.ComputeHash(stream));
-                }
-            }
-            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
-            {
-                return null;
             }
         }
 

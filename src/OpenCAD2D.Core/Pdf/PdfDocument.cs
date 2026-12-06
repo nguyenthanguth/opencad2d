@@ -107,7 +107,7 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
-            CadPaths.ThrowIfReservedDeviceName(path);
+            CadPaths.ThrowIfReservedDeviceForOpen(path);
 
             using (
                 var stream = new System.IO.FileStream(

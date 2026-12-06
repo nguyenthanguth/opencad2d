@@ -72,6 +72,14 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Single(written);
                 Assert.StartsWith(autosaveDir, written[0], StringComparison.OrdinalIgnoreCase);
                 Assert.True(File.Exists(written[0]));
+
+                // Closing the titled drawing without saving must also remove its fallback autosave copy.
+                model.AskSaveChanges = _ => CadSaveChoice.DontSave;
+                Assert.True(model.CloseDocument());
+                Assert.False(
+                    File.Exists(written[0]),
+                    "Fallback autosave copy must be deleted when the titled drawing closes without saving."
+                );
             }
             finally
             {

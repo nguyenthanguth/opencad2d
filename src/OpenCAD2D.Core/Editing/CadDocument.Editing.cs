@@ -1241,62 +1241,6 @@ namespace OpenCAD2D
             }
         }
 
-        private static List<(DxfEntity Entity, string Text)> CaptureFieldTexts(DxfDatabase database)
-        {
-            var captured = new List<(DxfEntity Entity, string Text)>();
-
-            foreach (DxfBlockTableRecord block in database.BlockTable)
-            {
-                foreach (DxfEntity entity in block)
-                {
-                    if (entity is DxfMText mtext)
-                    {
-                        captured.Add((mtext, mtext.Contents));
-                    }
-                    else if (entity is DxfDBText dbText)
-                    {
-                        captured.Add((dbText, dbText.TextString));
-                    }
-                    else if (entity is DxfAttributeDefinition attDef)
-                    {
-                        captured.Add((attDef, attDef.TextString));
-                    }
-                    else if (entity is DxfBlockReference insert)
-                    {
-                        foreach (DxfAttributeReference att in insert.Attributes())
-                        {
-                            captured.Add((att, att.TextString));
-                        }
-                    }
-                }
-            }
-
-            return captured;
-        }
-
-        private static void RestoreFieldTexts(List<(DxfEntity Entity, string Text)> captured)
-        {
-            foreach ((DxfEntity entity, string text) in captured)
-            {
-                if (entity is DxfMText mtext && mtext.Contents != text)
-                {
-                    mtext.Contents = text;
-                }
-                else if (entity is DxfDBText dbText && dbText.TextString != text)
-                {
-                    dbText.TextString = text;
-                }
-                else if (entity is DxfAttributeDefinition attDef && attDef.TextString != text)
-                {
-                    attDef.TextString = text;
-                }
-                else if (entity is DxfAttributeReference att && att.TextString != text)
-                {
-                    att.TextString = text;
-                }
-            }
-        }
-
         /// <summary>Saves the drawing to the file it was opened from or last saved as.</summary>
         /// <exception cref="InvalidOperationException">Thrown when the drawing has no file yet (it was opened from a stream or
         /// given in memory) or a group of edits is open; use <see cref="SaveAs(string)"/>.</exception>
@@ -1452,12 +1396,12 @@ namespace OpenCAD2D
             _tiles?.WriteTo(Database);
             CadDocumentTimes.SaveSnapshot timeSnapshot = Times.CaptureSnapshot();
             var headerSnapshot = CaptureSaveHeaders(Database);
-            var fieldSnapshot = CaptureFieldTexts(Database);
+            var fieldUndo = new List<Action>();
             StampSaved(Database);
             Times.StampSaved();
             var said = new List<string>();
             List<DxfEntity> hidden = ShowIsolated();
-            UpdateFields(CadFieldContexts.Save, fieldVariable);
+            UpdateFields(CadFieldContexts.Save, fieldVariable, fieldUndo);
 
             try
             {
@@ -1479,7 +1423,12 @@ namespace OpenCAD2D
             {
                 RestoreSaveHeaders(Database, headerSnapshot);
                 Times.RestoreSnapshot(timeSnapshot);
-                RestoreFieldTexts(fieldSnapshot);
+
+                for (int i = fieldUndo.Count - 1; i >= 0; i--)
+                {
+                    fieldUndo[i]();
+                }
+
                 throw;
             }
             finally

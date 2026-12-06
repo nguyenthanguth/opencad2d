@@ -291,19 +291,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            var dialog = new OpenFileDialog
-            {
-                Filter = CadDrawingFile.OpenFilter,
-                Title = "Select File",
-                Multiselect = true,
-            };
-
-            string openFolder = CadGetFileDialog.SafeExistingDirectory(_model.Document?.FileName);
-
-            if (!string.IsNullOrEmpty(openFolder))
-            {
-                dialog.InitialDirectory = openFolder;
-            }
+            OpenFileDialog dialog = BuildOpenDialog(_model.Document?.FileName);
 
             if (dialog.ShowDialog(Window.GetWindow(this)) == true)
             {
@@ -1249,11 +1237,31 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Browse for Plot File: where a plot is written, a PDF, the folder and name offered; null where it is cancelled.</summary>
-        private string AskPlotFile(string folder, string name)
+        /// <summary>Configures the Open dialog for drawing files without displaying it.</summary>
+        internal static OpenFileDialog BuildOpenDialog(string documentFileName)
+        {
+            var dialog = new OpenFileDialog
+            {
+                Filter = CadDrawingFile.OpenFilter,
+                Title = "Select File",
+                Multiselect = true,
+            };
+
+            string openFolder = CadGetFileDialog.SafeExistingDirectory(documentFileName);
+
+            if (!string.IsNullOrEmpty(openFolder))
+            {
+                dialog.InitialDirectory = openFolder;
+            }
+
+            return dialog;
+        }
+
+        /// <summary>Configures the Browse for Plot File dialog without displaying it.</summary>
+        internal static SaveFileDialog BuildPlotFileDialog(string folder, string name)
         {
             // Of the type of the name offered: a PDF, or for OpenCAD2D PNG and JPG an image.
-            string extension = CadGetFileDialog.SafeExtension(name);
+            string extension = CadTrueTypeFonts.SafeExtension(name);
             string filter =
                 extension == ".png" ? "PNG files (*.png)|*.png"
                 : extension == ".jpg" ? "JPEG files (*.jpg)|*.jpg"
@@ -1271,13 +1279,20 @@ namespace OpenCAD2D.Wpf
                 dialog.InitialDirectory = folder;
             }
 
+            return dialog;
+        }
+
+        /// <summary>Browse for Plot File: where a plot is written, a PDF, the folder and name offered; null where it is cancelled.</summary>
+        private string AskPlotFile(string folder, string name)
+        {
+            SaveFileDialog dialog = BuildPlotFileDialog(folder, name);
             return dialog.ShowDialog(Window.GetWindow(this)) == true ? dialog.FileName : null;
         }
 
-        /// <summary>Create Raster File: where PNGOUT, JPGOUT or BMPOUT writes, of the type of the name offered; null where it is cancelled.</summary>
-        private string AskImageFile(string folder, string name)
+        /// <summary>Configures the Create Raster File dialog without displaying it.</summary>
+        internal static SaveFileDialog BuildImageFileDialog(string folder, string name)
         {
-            string extension = CadGetFileDialog.SafeExtension(name);
+            string extension = CadTrueTypeFonts.SafeExtension(name);
             string filter =
                 extension == ".jpg" ? "JPEG files (*.jpg)|*.jpg"
                 : extension == ".bmp" ? "Bitmap files (*.bmp)|*.bmp"
@@ -1295,15 +1310,18 @@ namespace OpenCAD2D.Wpf
                 dialog.InitialDirectory = folder;
             }
 
+            return dialog;
+        }
+
+        /// <summary>Create Raster File: where PNGOUT, JPGOUT or BMPOUT writes, of the type of the name offered; null where it is cancelled.</summary>
+        private string AskImageFile(string folder, string name)
+        {
+            SaveFileDialog dialog = BuildImageFileDialog(folder, name);
             return dialog.ShowDialog(Window.GetWindow(this)) == true ? dialog.FileName : null;
         }
 
-        /// <summary>
-        /// Export Data of EXPORT, Save As PDF of -EXPORT and EXPORTPDF, or Import File of IMPORT: the standard Save dialog of the
-        /// job's types, its type chosen first, an Open dialog where the job <see cref="CadExportJob.Opens"/>; the file and the
-        /// type chosen put into the job, the file null where it is cancelled.
-        /// </summary>
-        private void AskExportFile(CadExportJob job)
+        /// <summary>Configures the Export/Import file dialog for <paramref name="job"/> without displaying it.</summary>
+        internal static FileDialog BuildExportFileDialog(CadExportJob job)
         {
             string Filter(string type) =>
                 type + "|" + string.Join(";", CadExportJob.ExtensionsOf(type).Select(e => "*" + e));
@@ -1314,6 +1332,17 @@ namespace OpenCAD2D.Wpf
             dialog.Filter = string.Join("|", job.FileTypes.Select(Filter));
             dialog.FilterIndex = job.FileTypes.ToList().IndexOf(job.FileType) + 1;
             CadGetFileDialog.ApplyInitialPath(dialog, job.FileName, setDirectory: true);
+            return dialog;
+        }
+
+        /// <summary>
+        /// Export Data of EXPORT, Save As PDF of -EXPORT and EXPORTPDF, or Import File of IMPORT: the standard Save dialog of the
+        /// job's types, its type chosen first, an Open dialog where the job <see cref="CadExportJob.Opens"/>; the file and the
+        /// type chosen put into the job, the file null where it is cancelled.
+        /// </summary>
+        private void AskExportFile(CadExportJob job)
+        {
+            FileDialog dialog = BuildExportFileDialog(job);
 
             if (dialog.ShowDialog(Window.GetWindow(this)) == true)
             {

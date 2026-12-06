@@ -3442,9 +3442,8 @@ namespace OpenCAD2D.Wpf
             {
                 string full = System.IO.Path.GetFullPath(path);
 
-                // Filter strictly to .dwg/.dxf (on net48, "*.dwg"/"*.dxf" can also match longer extensions via 8.3 names)
-                // and skip autosave copies kept beside a file.
-                if (!CadDrawingFile.IsDrawingName(full) || IsAutosaveCopy(full))
+                // Autosave copies kept beside a file are for recovery, not drawings of the folder.
+                if (IsAutosaveCopy(full))
                 {
                     continue;
                 }

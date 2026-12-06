@@ -147,6 +147,48 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains(temps[0], failure.Message);
         }
 
+        [Fact]
+        public void Row01_CadSettingsFile_Replacing_keeps_finished_temp_file_when_copy_over_throws_mid_copy()
+        {
+            string folder = Path.Combine(_root, "row01-settings");
+            Directory.CreateDirectory(folder);
+            string path = Path.Combine(folder, "settings.json");
+            File.WriteAllText(path, "{\"old\":true}\n");
+
+            // Hold target open with FileShare.ReadWrite so File.Replace is refused and falls back to copy-over.
+            using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                IOException failure = Assert.Throws<IOException>(() =>
+                    CadSettingsFile.ReplacingWithCopyOver(
+                        path,
+                        temp => File.WriteAllText(temp, "{\"new\":true}\n"),
+                        (temp, target) =>
+                        {
+                            using (var src = new FileStream(temp, FileMode.Open, FileAccess.Read, FileShare.Read))
+                            using (
+                                var dst = new FileStream(target, FileMode.Open, FileAccess.Write, FileShare.ReadWrite)
+                            )
+                            {
+                                dst.SetLength(0);
+                                var partial = new byte[4];
+                                int read = src.Read(partial, 0, partial.Length);
+                                dst.Write(partial, 0, read);
+                                dst.Flush();
+                            }
+
+                            throw new IOException("The disk is full.");
+                        }
+                    )
+                );
+
+                Assert.Contains("The disk is full.", failure.Message);
+                string[] temps = Directory.GetFiles(folder, "settings.json.*.tmp");
+                Assert.Single(temps);
+                Assert.Equal("{\"new\":true}\n", File.ReadAllText(temps[0]));
+                Assert.Contains(temps[0], failure.Message);
+            }
+        }
+
         // Row #2
         [Fact]
         public void Row02_RefClose_Save_uses_atomic_replace_when_xref_is_held_with_FileShare_Read_and_Delete()
@@ -403,6 +445,45 @@ namespace OpenCAD2D.UnitTest
             string nulSvg = Path.Combine(folder, "NUL.svg");
             Run(session, "SVGOUT", nulSvg);
             Assert.Contains("Invalid file name.", session.History);
+        }
+
+        [Fact]
+        public void Row07_Open_allows_existing_reserved_name_disk_file_while_Save_still_refuses_it()
+        {
+            string folder = Path.Combine(_root, "row07-existing");
+            Directory.CreateDirectory(folder);
+
+            string plainDwg = Path.Combine(folder, "plain.dwg");
+            string plainDxf = Path.Combine(folder, "plain.dxf");
+            MakeDrawing("AUX_DWG").SaveAs(plainDwg);
+            MakeDrawing("COM1_DXF").SaveAs(plainDxf);
+
+            string auxDwg = Path.Combine(folder, "aux.dwg");
+            string com1Dxf = Path.Combine(folder, "com1.dxf");
+            File.Move(plainDwg, auxDwg);
+            File.Move(plainDxf, com1Dxf);
+
+            // Existing ordinary files with reserved stems (permitted on Windows 11) must probe and open cleanly.
+            Assert.Equal(CadFileProbe.Exists, CadPaths.ProbeFile(auxDwg));
+            Assert.Equal(CadFileProbe.Exists, CadPaths.ProbeFile(com1Dxf));
+            Assert.True(CadDrawingFile.IsDwg(auxDwg));
+            Assert.False(CadDrawingFile.IsDwg(com1Dxf));
+
+            CadDocument openedDwg = CadDocument.Open(auxDwg);
+            openedDwg.Xrefs.Dispose();
+            Assert.Single(openedDwg.Database.ModelSpace.OfType<DxfDBText>());
+
+            CadDocument openedDxf = CadDocument.Open(com1Dxf);
+            openedDxf.Xrefs.Dispose();
+            Assert.Single(openedDxf.Database.ModelSpace.OfType<DxfDBText>());
+
+            CadDocument recoveredDxf = CadRecovery.Open(com1Dxf, out _);
+            recoveredDxf.Xrefs.Dispose();
+            Assert.Single(recoveredDxf.Database.ModelSpace.OfType<DxfDBText>());
+
+            // Saving to a reserved name is still refused unconditionally (matching AutoCAD 2021).
+            Assert.Throws<ArgumentException>(() => CadDrawingFile.Save(openedDwg.Database, auxDwg));
+            Assert.Throws<ArgumentException>(() => CadDrawingFile.Save(openedDxf.Database, com1Dxf));
         }
     }
 }

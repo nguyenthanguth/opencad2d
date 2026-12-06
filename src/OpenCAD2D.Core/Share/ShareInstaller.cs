@@ -454,7 +454,7 @@ namespace OpenCAD2D.Share
         /// <summary>Normalizes a folder path without turning a drive root (<c>C:\</c>) into a drive-relative path (<c>C:</c>).</summary>
         internal static string NormalizeFolder(string path)
         {
-            string full = Path.GetFullPath(path);
+            string full = CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(path));
             string trimmed = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             return trimmed.Length == 2 && trimmed[1] == ':' ? trimmed + Path.DirectorySeparatorChar : trimmed;
         }
@@ -465,14 +465,9 @@ namespace OpenCAD2D.Share
             int timeoutMilliseconds = FolderLockWaitMilliseconds
         )
         {
-            string canonical = CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.ResolveLink(folder));
+            string canonical = NormalizeFolder(CadSettingsFile.ResolveLink(folder));
             string key = CadSettingsFile.Sha256Hex(Encoding.UTF8.GetBytes(canonical.ToUpperInvariant()));
-            string parent = CadSettingsFile.DirectoryOf(canonical);
-            string lockDir =
-                !string.IsNullOrEmpty(parent) && Directory.Exists(CadSettingsFile.LongDirectoryIfNeeded(parent))
-                    ? parent
-                    : Path.GetTempPath();
-            string lockPath = CadSettingsFile.LongIfNeeded(lockDir.TrimEnd('\\', '/') + "\\.share-" + key + ".lock");
+            string lockPath = Path.Combine(Path.GetTempPath(), "OpenCAD2D.Share." + key + ".lock");
             var watch = System.Diagnostics.Stopwatch.StartNew();
             int pause = 10;
 

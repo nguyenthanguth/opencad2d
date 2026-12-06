@@ -108,28 +108,6 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Returns the lower-case extension of <paramref name="path"/> (including the leading dot), or empty when invalid or absent.</summary>
-        internal static string SafeExtension(string path)
-        {
-            if (string.IsNullOrWhiteSpace(path))
-            {
-                return string.Empty;
-            }
-
-            try
-            {
-                return Path.GetExtension(path).ToLowerInvariant();
-            }
-            catch (Exception exception)
-                when (exception is ArgumentException
-                    || exception is NotSupportedException
-                    || exception is PathTooLongException
-                )
-            {
-                return string.Empty;
-            }
-        }
-
         /// <summary>Returns <see cref="Path.GetDirectoryName(string)"/> when it exists on disk, or null when <paramref name="path"/> is empty, invalid, or does not exist.</summary>
         internal static string SafeExistingDirectory(string path)
         {

@@ -459,15 +459,79 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Throws <see cref="ArgumentException"/> when <paramref name="path"/> contains a Windows reserved device name
+        /// and does not resolve to an existing ordinary disk file (Windows 11 permits ordinary files such as
+        /// <c>aux.dwg</c> or <c>CON.csv</c> on disk).
+        /// </summary>
+        internal static void ThrowIfReservedDeviceForOpen(string path)
+        {
+            if (HasReservedDeviceName(path) && !IsExistingDiskFile(path))
+            {
+                throw new ArgumentException(
+                    "'" + path + "' uses a file name reserved by Windows and cannot be opened.",
+                    nameof(path)
+                );
+            }
+        }
+
+        /// <summary>
+        /// Whether <paramref name="path"/> resolves to an existing ordinary disk file (neither a directory nor a Windows
+        /// character device such as <c>CON</c> or <c>NUL</c>), probed with zero access so device names never block.
+        /// </summary>
+        internal static bool IsExistingDiskFile(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return false;
+            }
+
+            try
+            {
+                string extended = ToExtendedPath(path);
+
+                using (SafeFileHandle handle = OpenExistingHandle(extended))
+                {
+                    if (handle.IsInvalid || GetFileType(handle) != FileTypeDisk)
+                    {
+                        return false;
+                    }
+
+                    if (!GetFileInformationByHandle(handle, out ByHandleInformation info))
+                    {
+                        return false;
+                    }
+
+                    return (info.FileAttributes & FileAttributeDirectory) == 0;
+                }
+            }
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is DllNotFoundException
+                    || exception is EntryPointNotFoundException
+                )
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
         /// Probes whether <paramref name="path"/> exists on disk, distinguishing a confirmed missing file on a reachable
         /// volume/share (<see cref="CadFileProbe.Missing"/>) from an inaccessible file such as an offline UNC share,
         /// unmounted drive, or denied permission (<see cref="CadFileProbe.Inaccessible"/>). Supports paths over 260 characters.
         /// </summary>
         internal static CadFileProbe ProbeFile(string path)
         {
-            if (string.IsNullOrWhiteSpace(path) || HasReservedDeviceName(path))
+            if (string.IsNullOrWhiteSpace(path))
             {
                 return CadFileProbe.Missing;
+            }
+
+            if (HasReservedDeviceName(path))
+            {
+                return IsExistingDiskFile(path) ? CadFileProbe.Exists : CadFileProbe.Missing;
             }
 
             try
@@ -687,6 +751,11 @@ namespace OpenCAD2D
             uint flags,
             IntPtr template
         );
+
+        private const uint FileTypeDisk = 0x0001;
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern uint GetFileType(SafeFileHandle file);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool GetFileInformationByHandle(SafeFileHandle file, out ByHandleInformation information);

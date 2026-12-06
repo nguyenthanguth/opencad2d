@@ -186,6 +186,42 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
+        [Fact]
+        public async Task Row23_ShareInstaller_lock_excludes_concurrent_install_when_parent_is_created_in_between()
+        {
+            string parent = Path.Combine(_root, "row23-race-parent");
+            string target = Path.Combine(parent, "demo-tool");
+
+            // Install A starts before parent exists; parent is then created while A still holds the lock.
+            using (
+                FileStream lockA = await ShareInstaller.AcquireFolderLockAsync(
+                    target,
+                    CancellationToken.None,
+                    timeoutMilliseconds: 500
+                )
+            )
+            {
+                Directory.CreateDirectory(parent);
+
+                // Install B must contend on the exact same lock file and time out instead of acquiring a second lock.
+                await Assert.ThrowsAsync<ShareException>(() =>
+                    ShareInstaller.AcquireFolderLockAsync(target, CancellationToken.None, timeoutMilliseconds: 200)
+                );
+            }
+
+            // Once A releases the lock, B acquires it immediately.
+            using (
+                FileStream lockB = await ShareInstaller.AcquireFolderLockAsync(
+                    target,
+                    CancellationToken.None,
+                    timeoutMilliseconds: 500
+                )
+            )
+            {
+                Assert.NotNull(lockB);
+            }
+        }
+
         // Row #24
         [Fact]
         public void Row24_CadTransmittal_Write_allows_source_open_for_writing_and_leaves_no_empty_folder_on_failure()
@@ -209,21 +245,29 @@ namespace OpenCAD2D.UnitTest
                 Assert.True(result.ZipSize > 0);
             }
 
-            // 2. When a source file is deleted after Collect, writing into a new output folder must not leave an empty folder behind.
+            // 2. When a source file is deleted after Collect, writing into nested new output folders must leave none behind.
             File.Delete(drawing);
-            string newOutDir = Path.Combine(folder, "should-not-remain");
+            string nestedParent = Path.Combine(folder, "nested-parent");
+            string newOutDir = Path.Combine(nestedParent, "should-not-remain");
             string zipFail = Path.Combine(newOutDir, "fail.zip");
 
             Assert.ThrowsAny<IOException>(() =>
             {
                 transmittal.Write(files, zipFail);
             });
-            Assert.False(Directory.Exists(newOutDir), "Output folder should not be left empty when transmittal fails.");
+            Assert.False(
+                Directory.Exists(newOutDir),
+                "Output leaf folder should not be left empty when transmittal fails."
+            );
+            Assert.False(
+                Directory.Exists(nestedParent),
+                "Created parent folder should not be left empty when transmittal fails."
+            );
         }
 
         // Row #25
         [Fact]
-        public void Row25_CadPluginManager_reports_error_in_Log_when_plugins_json_cannot_be_written()
+        public void Row25_CadPluginManager_reports_settings_error_without_logging_fake_plugin_load()
         {
             string folder = Path.Combine(_root, "row25");
             Directory.CreateDirectory(folder);
@@ -244,18 +288,21 @@ namespace OpenCAD2D.UnitTest
                     )
                 )
                 {
+                    string notified = null;
+                    manager.SettingsSaveFailed += (s, msg) => notified = msg;
                     string trustedDir = Path.Combine(folder, "trusted-sub");
                     Directory.CreateDirectory(trustedDir);
 
                     manager.AddTrustedFolder(trustedDir);
 
-                    Assert.Contains(manager.Log, entry =>
-                        !entry.Succeeded
-                        && (
-                            entry.Result.IndexOf("cannot be written", StringComparison.OrdinalIgnoreCase) >= 0
-                            || entry.Result.IndexOf("could not be saved", StringComparison.OrdinalIgnoreCase) >= 0
-                        )
+                    Assert.NotNull(manager.LastSettingsError);
+                    Assert.Contains(
+                        "could not be saved",
+                        manager.LastSettingsError,
+                        StringComparison.OrdinalIgnoreCase
                     );
+                    Assert.Equal(manager.LastSettingsError, notified);
+                    Assert.DoesNotContain(manager.Log, entry => entry.Action == CadPluginAction.Load);
                 }
             }
             finally
