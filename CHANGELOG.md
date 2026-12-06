@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `VPMAX` in Paper Space now reports `No viewports available to maximize.` and exits when the layout has no enterable viewport, and maximizes the sole viewport directly without prompting when the layout has only one viewport, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
 - **FIXED.** `VPSCALE` now ends immediately after reporting `PS:MS == ...` and `Viewport Scale Factor = ...`, without prompting for a new scale, matching AutoCAD Express Tools (`docs/presenter/editing.md`).
 
 - **FIXED.** `VPCLIP` now shows `Delete` in its prompt (`Select clipping object or [Polygonal/Delete] <Polygonal>:`) when the selected viewport is already clipped, matching AutoCAD 2021 (`docs/presenter/editing.md`).

@@ -77,5 +77,46 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("PS:MS == 1:10", session.History);
             Assert.Contains("Viewport Scale Factor = 0.1000", session.History);
         }
+
+        [Fact]
+        public void Row9_Vpmax_WithZeroViewportsPrintsMessageAndEnds_AndWithOneViewportMaximizesDirectly()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "REC", P(0, 0), P(2000, 1000));
+            document.CurrentSpace = document.Spaces[1];
+            var view = new CadView(1000, 600);
+            view.ZoomTo(new DisplayBox(0, 0, 400, 240), 0.0);
+            session.View = view;
+
+            // 0 viewports: AutoCAD 2021 prints "No viewports available to maximize." and exits immediately.
+            Run(session, "VPMAX");
+            Assert.False(session.IsRunning);
+            Assert.Equal("No viewports available to maximize.", session.History.Last());
+            Assert.False(document.IsViewportMaximized);
+
+            // 1 viewport (ON): AutoCAD 2021 maximizes it directly without prompting.
+            Run(session, "MVIEW", P(10, 10), P(210, 110));
+            string only = All<DxfViewport>(document.CurrentSpace).Last(v => v.Number != 1).Handle;
+
+            Run(session, "VPMAX");
+            Assert.False(session.IsRunning);
+            Assert.True(document.IsViewportMaximized);
+            Assert.Equal(only, document.MaximizedViewportHandle);
+            Assert.Equal(only, document.ActiveViewport?.Handle);
+
+            // Restore, add a second viewport (with one OFF and one ON): AutoCAD 2021 prompts to select a viewport.
+            Run(session, "VPMIN");
+            Entity<DxfViewport>(document, only).On = false;
+            Run(session, "MVIEW", P(230, 10), P(330, 110));
+            string second = All<DxfViewport>(document.CurrentSpace).Last(v => v.Number != 1).Handle;
+
+            Run(session, "VPMAX");
+            Assert.True(session.IsRunning);
+            Assert.Equal("Select a viewport to maximize:", session.PromptText);
+            Run(session, (object)new[] { second });
+            Assert.False(session.IsRunning);
+            Assert.Equal(second, document.MaximizedViewportHandle);
+        }
     }
 }

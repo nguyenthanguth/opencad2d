@@ -5035,9 +5035,10 @@ double click do not enter it (`MSPACE` says `Cannot work in model space through 
 ### Maximizing a viewport
 
 VPMAX and VPMIN, the Maximize Viewport of a viewport's right-click menu, work as AutoCAD 2021's console runs them. In a
-layout VPMAX asks `Select a viewport to maximize:` (anything but a viewport that can be worked through says `Invalid
-selection, please select a single viewport.` and asks again, Enter too), or asks nothing where a viewport is worked
-through, which is the one maximized; a second VPMAX says `A viewport is currently maximized.`. The viewport takes the
+layout with no enterable viewport VPMAX says `No viewports available to maximize.` and ends; with a single layout viewport
+(or with a viewport already worked through in MSPACE) it maximizes that viewport directly without asking; otherwise VPMAX
+asks `Select a viewport to maximize:` (anything but a viewport that can be worked through says `Invalid selection, please
+select a single viewport.` and asks again, Enter too); a second VPMAX says `A viewport is currently maximized.`. The viewport takes the
 canvas, ten pixels in from its edges, at the scale it had, and shows the part of model space it showed under the middle of
 that area; the other viewports of the layout that were on go off, and model space is worked through the viewport, so ZOOM
 and PAN change the view of the maximized one. A viewport 200 by 100 at 1:10 over a sheet shown 400 by 240 becomes about 392
