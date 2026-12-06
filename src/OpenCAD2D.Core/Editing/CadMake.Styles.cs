@@ -2,13 +2,216 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Reflection;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
 {
-    /// <summary>The edits of <see cref="CadMake"/> that add and change multileader styles and table styles.</summary>
+    /// <summary>The edits of <see cref="CadMake"/> that add and change multileader styles, table styles and dimension styles.</summary>
     public static partial class CadMake
     {
+        /// <summary>
+        /// Adds a dimension style starting from the default ISO-25 settings (even when the drawing lacks ISO-25), with optional
+        /// text style, overall scale, text height, arrow size and dimension variable overrides. One undo step.
+        /// </summary>
+        private static IReadOnlyList<string> AddDimStyle(CadDocument document, CadMakeArgs args)
+        {
+            string label = Required(args, "name");
+
+            if (!CadLayerEditor.IsLayerName(label) || label.IndexOf('$') >= 0)
+            {
+                throw new ArgumentException("A dimension style needs a name, with no $ in it.");
+            }
+
+            if (document.Database.DimStyleTable.Has(label))
+            {
+                throw new ArgumentException("Dimension style \"" + label + "\" already exists.");
+            }
+
+            double scale = args.Number("scale") ?? 1.0;
+            double textHeight = args.Number("text_height") ?? 2.5;
+            double arrowSize = args.Number("arrow_size") ?? 2.5;
+
+            if (
+                !(scale > 0.0)
+                || !(textHeight > 0.0)
+                || !(arrowSize > 0.0)
+                || double.IsInfinity(scale)
+                || double.IsInfinity(textHeight)
+                || double.IsInfinity(arrowSize)
+            )
+            {
+                throw new ArgumentException("The scale, the text height and the arrow size are above 0.");
+            }
+
+            string textStyle = args.Text("text_style");
+            textStyle = string.IsNullOrWhiteSpace(textStyle) ? null : textStyle.Trim();
+
+            if (textStyle != null && !document.Database.TextStyleTable.Has(textStyle))
+            {
+                throw new ArgumentException(
+                    "The drawing has no text style " + textStyle + ": list_text_styles shows the ones it has."
+                );
+            }
+
+            var template = new DxfDatabase("AC1027");
+            SortedDictionary<string, object> values = CadDimStyleEditor.Read(template.DimStyleTable["ISO-25"]);
+
+            if (textStyle != null)
+            {
+                values["Dimtxsty"] = document.Database.TextStyleTable[textStyle].Name;
+            }
+
+            values["Dimscale"] = scale;
+            values["Dimtxt"] = textHeight;
+            values["Dimasz"] = arrowSize;
+
+            var known = new HashSet<string>(CadDimStyleEditor.VariableNames, StringComparer.Ordinal);
+
+            foreach (string[] row in args.Rows("variables"))
+            {
+                if (row.Length != 2)
+                {
+                    throw new ArgumentException("A dimension variable entry is a name and a number.");
+                }
+
+                string varName = row[0];
+
+                if (!known.Contains(varName))
+                {
+                    throw new ArgumentException(
+                        varName + " is no dimension variable: give a name such as Dimdec, Dimtad or Dimexe."
+                    );
+                }
+
+                if (
+                    !double.TryParse(row[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double varValue)
+                    || double.IsNaN(varValue)
+                    || double.IsInfinity(varValue)
+                )
+                {
+                    throw new ArgumentException("The dimension variable " + varName + " is a finite number.");
+                }
+
+                if (string.Equals(varName, "Dimtxt", StringComparison.Ordinal) && !(varValue > 0.0))
+                {
+                    throw new ArgumentException("The dimension variable Dimtxt is above 0.");
+                }
+
+                if (
+                    (
+                        string.Equals(varName, "Dimscale", StringComparison.Ordinal)
+                        || string.Equals(varName, "Dimasz", StringComparison.Ordinal)
+                    )
+                    && varValue < 0.0
+                )
+                {
+                    throw new ArgumentException("The dimension variable " + varName + " is 0 or more.");
+                }
+
+                values[varName] = BoxDimVariable(varName, varValue);
+            }
+
+            Check(
+                document.ApplyEdit(
+                    Step,
+                    new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Dimension style", null, label) },
+                    s =>
+                    {
+                        var style = new DxfDimStyleTableRecord { Name = label };
+                        s.Database.DimStyleTable.Add(style);
+                        CadDimStyleEditor.Write(s.Database, style, values);
+                    }
+                )
+            );
+            return new[] { label };
+        }
+
+        private static object BoxDimVariable(string name, double value)
+        {
+            Type kind = typeof(DxfDimStyleTableRecord)
+                .GetProperty(name, BindingFlags.Public | BindingFlags.Instance)
+                ?.PropertyType
+                ?? throw new ArgumentException(name + " is no dimension variable.");
+
+            if (kind.IsEnum)
+            {
+                double rounded = Math.Round(value);
+
+                if (rounded < int.MinValue || rounded > int.MaxValue)
+                {
+                    throw new ArgumentException("The value for dimension variable " + name + " is out of range.");
+                }
+
+                int raw = (int)rounded;
+
+                if (!Enum.IsDefined(kind, raw))
+                {
+                    throw new ArgumentException(
+                        "The value "
+                            + raw.ToString(CultureInfo.InvariantCulture)
+                            + " is not valid for dimension variable "
+                            + name
+                            + "."
+                    );
+                }
+
+                return Enum.ToObject(kind, raw);
+            }
+
+            if (kind == typeof(bool))
+            {
+                return value != 0.0;
+            }
+
+            if (kind == typeof(double))
+            {
+                return value;
+            }
+
+            if (kind == typeof(float))
+            {
+                if (Math.Abs(value) > float.MaxValue)
+                {
+                    throw new ArgumentException("The value for dimension variable " + name + " is out of range.");
+                }
+
+                return (float)value;
+            }
+
+            if (kind == typeof(int) || kind == typeof(short) || kind == typeof(byte))
+            {
+                double rounded = Math.Round(value);
+                double min =
+                    kind == typeof(int) ? int.MinValue
+                    : kind == typeof(short) ? short.MinValue
+                    : byte.MinValue;
+                double max =
+                    kind == typeof(int) ? int.MaxValue
+                    : kind == typeof(short) ? short.MaxValue
+                    : byte.MaxValue;
+
+                if (rounded < min || rounded > max)
+                {
+                    throw new ArgumentException(
+                        "The value for dimension variable "
+                            + name
+                            + " is between "
+                            + min.ToString("0", CultureInfo.InvariantCulture)
+                            + " and "
+                            + max.ToString("0", CultureInfo.InvariantCulture)
+                            + "."
+                    );
+                }
+
+                return Convert.ChangeType(rounded, kind, CultureInfo.InvariantCulture);
+            }
+
+            throw new ArgumentException(
+                "The dimension variable " + name + " is not a number: give it through its own tool."
+            );
+        }
+
         /// <summary>
         /// Adds a multileader style, as New of the Multileader Style Manager does and then OK of its Modify dialog: a copy of the
         /// style <c>from</c> (the presenter's metric Standard where left out) with the settings given. One undo step.
@@ -145,6 +348,13 @@ namespace OpenCAD2D
 
             if (description != null)
             {
+                if (description.Any(char.IsControl))
+                {
+                    throw new ArgumentException(
+                        "The description of a table style is on one line with no control characters."
+                    );
+                }
+
                 settings.Description = description;
             }
 

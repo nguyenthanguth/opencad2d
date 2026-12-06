@@ -291,8 +291,10 @@ namespace OpenCAD2D.Mcp
             double? horizontalMargin,
             double? verticalMargin,
             string description
-        ) =>
-            new CadMakeArgs()
+        )
+        {
+            CheckSingleLine(description, "The description of a table style");
+            return new CadMakeArgs()
                 .Set("name", name?.Trim())
                 .Set("from", from?.Trim())
                 .Set("text_style", textStyle?.Trim())
@@ -302,6 +304,7 @@ namespace OpenCAD2D.Mcp
                 .Set("horizontal_margin", horizontalMargin)
                 .Set("vertical_margin", verticalMargin)
                 .Set("description", description);
+        }
 
         [McpServerTool(
             Name = "set_current_table_style",

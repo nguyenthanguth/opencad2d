@@ -455,8 +455,11 @@ namespace OpenCAD2D.Mcp
                     );
                 }
 
-                string full = McpKit.Target(path, "." + kind, overwrite, drawing.Path);
-                IReadOnlyList<string> left = McpOutput.SaveCopy(drawing, full, kind, code, overwrite);
+                string full = McpKit.Target(path, "." + kind, overwrite, drawing.Path, createFolder: false);
+                IReadOnlyList<string> left =
+                    drawing is RemoteBackend app && app.AppHas(RemoteOps.SaveCopy)
+                        ? McpOutput.SaveCopy(drawing, full, kind, code, overwrite)
+                        : WithNewFolder(full, () => McpOutput.SaveCopy(drawing, full, kind, code, overwrite));
                 string writtenVersion = code
                     ?? (
                         kind == "dwg"
@@ -473,13 +476,55 @@ namespace OpenCAD2D.Mcp
                 };
             });
 
+        /// <summary>Creates missing parent folders of <paramref name="full"/> for <paramref name="work"/>, removing empty folders it created if <paramref name="work"/> fails.</summary>
+        private static T WithNewFolder<T>(string full, Func<T> work)
+        {
+            var created = new List<string>();
+            string folder = Path.GetDirectoryName(full);
+
+            for (
+                string dir = folder;
+                !string.IsNullOrEmpty(dir) && !Directory.Exists(dir);
+                dir = Path.GetDirectoryName(dir)
+            )
+            {
+                created.Add(dir);
+            }
+
+            if (created.Count > 0)
+            {
+                Directory.CreateDirectory(folder);
+            }
+
+            try
+            {
+                return work();
+            }
+            catch
+            {
+                foreach (string dir in created)
+                {
+                    try
+                    {
+                        if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any())
+                        {
+                            Directory.Delete(dir);
+                        }
+                    }
+                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
+                }
+
+                throw;
+            }
+        }
+
         private static string Format(string path, string format)
         {
             string wanted = format?.Trim().TrimStart('.').ToLowerInvariant();
 
             if (wanted == null || wanted.Length == 0)
             {
-                wanted = Path.GetExtension(path ?? string.Empty).TrimStart('.').ToLowerInvariant();
+                wanted = Path.GetExtension((path ?? string.Empty).Trim()).TrimStart('.').ToLowerInvariant();
             }
 
             if (wanted != "dxf" && wanted != "dwg")
@@ -775,8 +820,11 @@ namespace OpenCAD2D.Mcp
                     throw new ArgumentException("None of those entities draws anything: there is nothing to show.");
                 }
 
-                double margin = Math.Max(Math.Max(box[2] - box[0], box[3] - box[1]) * 0.05, 1.0);
+                double spanX = box[2] - box[0];
+                double spanY = box[3] - box[1];
+                double margin = Math.Max(Math.Max(spanX, spanY) * 0.05, 1.0);
                 var view = new[] { box[0] - margin, box[1] - margin, box[2] + margin, box[3] + margin };
+                EntityFactory.Finite("The view box", view);
                 McpViews.Set(McpKit.Snapshot(drawing), space, view);
                 return new ZoomResult { View = "render", Box = Rounded(view) };
             });

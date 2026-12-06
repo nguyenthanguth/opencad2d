@@ -284,6 +284,17 @@ namespace OpenCAD2D
         /// SPLINEDIT closes one, of the degree asked however few the points. Null for fewer than two points, or three for a
         /// closed one.
         /// </summary>
+        /// <summary>
+        /// Builds a closed periodic NURBS spline on control points using AutoCAD 2021's clamped periodic representation
+        /// (shared by the SPLINE command and MCP <c>add_spline</c>).
+        /// </summary>
+        internal static DxfSpline PeriodicControlSpline(int degree, IReadOnlyList<GeoPoint3> points)
+        {
+            var spline = new DxfSpline();
+            spline.SetPeriodicControlPoints(degree, points.ToList());
+            return spline;
+        }
+
         private static DxfSpline ControlSpline(
             CadCommandContext c,
             IReadOnlyList<GeoPoint3> points,
@@ -301,9 +312,7 @@ namespace OpenCAD2D
 
             if (close)
             {
-                spline = new DxfSpline();
-                spline.SetPeriodicControlPoints(degree, polygon);
-                return Current(c, spline);
+                return Current(c, PeriodicControlSpline(degree, polygon));
             }
 
             int p = Math.Min(degree, polygon.Count - 1);

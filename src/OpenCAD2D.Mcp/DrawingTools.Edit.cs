@@ -89,6 +89,11 @@ namespace OpenCAD2D.Mcp
             [Description("Transparency in per cent, 0 to 90, or -1 for BYLAYER.")] int? transparency = null
         ) => Change("set_properties", handles, (drawing, list) =>
             {
+                if (layer != null && layer.Length == 0)
+                {
+                    throw new ArgumentException("A layer needs a name.");
+                }
+
                 if (linetype_scale.HasValue || lineweight.HasValue || transparency.HasValue)
                 {
                     SetPropertyRows(

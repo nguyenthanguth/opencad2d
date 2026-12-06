@@ -475,7 +475,7 @@ namespace OpenCAD2D.Mcp
 
                 Finite("The angle", angle);
 
-                if (angle == 0.0)
+                if (Math.Abs(Radians(angle)) <= 1e-9)
                 {
                     throw new ArgumentException("The angle to fill is not 0.");
                 }
@@ -637,6 +637,65 @@ namespace OpenCAD2D.Mcp
             return points.Select(p => Point("a pick point", p)).ToList();
         }
 
+        /// <summary>
+        /// Runs a core <see cref="CadMake"/> edit that modifies entities in the current layout and reports created, erased and
+        /// changed handles identically to <see cref="Script"/>.
+        /// </summary>
+        private static ModifiedResult MakeModified(
+            IDrawingBackend drawing,
+            List<string> given,
+            string what,
+            CadMakeArgs args
+        )
+        {
+            IDrawingEditing editing = Editing(drawing);
+            (drawing as RemoteBackend)?.RefuseWhileRunning();
+            string space = drawing.CurrentLayout;
+            List<string> before = HandlesOf(editing, space);
+
+            foreach (string handle in given)
+            {
+                if (!before.Contains(handle, StringComparer.OrdinalIgnoreCase))
+                {
+                    throw new ArgumentException(
+                        "The layout "
+                            + space
+                            + " has no object "
+                            + handle
+                            + ": a command works in the current layout (set_current_layout changes it)."
+                    );
+                }
+            }
+
+            Dictionary<string, string> shapesBefore = Shapes(drawing, given);
+            string output = editing.Make(what, args).FirstOrDefault() ?? string.Empty;
+            List<string> after = HandlesOf(editing, space);
+            var was = new HashSet<string>(before, StringComparer.OrdinalIgnoreCase);
+            var is_ = new HashSet<string>(after, StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, string> shapesAfter = Shapes(drawing, given.Where(h => is_.Contains(h)).ToList());
+            var changed = new List<string>();
+
+            foreach (string handle in given)
+            {
+                if (
+                    shapesBefore.TryGetValue(handle, out string a)
+                    && shapesAfter.TryGetValue(handle, out string b)
+                    && a != b
+                )
+                {
+                    changed.Add(handle);
+                }
+            }
+
+            return new ModifiedResult
+            {
+                Created = after.Where(h => !was.Contains(h)).ToList(),
+                Erased = before.Where(h => !is_.Contains(h)).ToList(),
+                Changed = changed,
+                Output = output,
+            };
+        }
+
         [McpServerTool(Name = "fillet", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
         [Description(
             "Rounds the corner of two objects with an arc of the radius, as FILLET (trimming both), or every corner of one polyline when only first is given. A radius of 0 makes a sharp corner. Gives the handle of the arc made. One undo step."
@@ -649,59 +708,36 @@ namespace OpenCAD2D.Mcp
             [Description("A point [x, y] on the first object, to choose the side where two objects cross.")]
                 double[] first_point = null,
             [Description("A point [x, y] on the second object.")] double[] second_point = null
-        ) =>
-            Modify(
-                "fillet",
-                second == null ? new[] { first } : new[] { first, second },
-                true,
-                (drawing, list) =>
+        ) => _session.Run("fillet", true, drawing =>
+            {
+                List<string> list = Handles(second == null ? new[] { first } : new[] { first, second });
+
+                if (!(radius >= 0.0) || double.IsInfinity(radius))
                 {
-                    if (!(radius >= 0.0) || double.IsInfinity(radius))
-                    {
-                        throw new ArgumentException("The radius is 0 or more.");
-                    }
+                    throw new ArgumentException("The radius is 0 or more.");
+                }
 
-                    CommandScript script = new CommandScript().Word("FILLET").Word("R").Number(radius);
+                CadMakeArgs args = new CadMakeArgs().Set("first", list[0]).Set("radius", radius);
 
-                    if (second == null)
-                    {
-                        return script.Word("P").Pick(new[] { list[0] });
-                    }
+                if (second != null)
+                {
+                    args.Set("second", list.Count > 1 ? list[1] : list[0]);
+                }
 
-                    Corner(drawing, script, list[0], first_point);
-                    Corner(drawing, script, list.Count > 1 ? list[1] : list[0], second_point);
-                    return script;
-                },
-                "FILLETRAD"
-            );
+                if (first_point != null)
+                {
+                    GeoPoint3 p1 = Point("a point of an object", first_point);
+                    args.Set("first_point", new[] { p1.X, p1.Y });
+                }
 
-        /// <summary>
-        /// Answers the prompt for a corner's object with a point on it: the one given, else the middle of the object, so that the
-        /// side of a corner the command keeps does not depend on where the object happens to start.
-        /// </summary>
-        private static CommandScript Corner(
-            IDrawingBackend drawing,
-            CommandScript script,
-            string handle,
-            double[] point
-        )
-        {
-            if (point != null)
-            {
-                GeoPoint3 p = Point("a point of an object", point);
-                return script.Point(p.X, p.Y);
-            }
+                if (second_point != null)
+                {
+                    GeoPoint3 p2 = Point("a point of an object", second_point);
+                    args.Set("second_point", new[] { p2.X, p2.Y });
+                }
 
-            DxfEntity entity = Editing(drawing).Objects(new[] { handle }).First().Entity;
-
-            if (entity is DxfCurve curve && !(curve is DxfXline) && !(curve is DxfRay))
-            {
-                GeoPoint3 middle = curve.GetPointAtParameter((curve.StartParam + curve.EndParam) / 2.0);
-                return script.Point(middle.X, middle.Y);
-            }
-
-            return script.Pick(new[] { handle });
-        }
+                return MakeModified(drawing, list, "fillet", args);
+            });
 
         [McpServerTool(Name = "chamfer", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
         [Description(
@@ -716,28 +752,36 @@ namespace OpenCAD2D.Mcp
             [Description("A point [x, y] on the first line, to choose the side where the lines cross.")]
                 double[] first_point = null,
             [Description("A point [x, y] on the second line.")] double[] second_point = null
-        ) =>
-            Modify(
-                "chamfer",
-                new[] { first, second },
-                true,
-                (drawing, list) =>
+        ) => _session.Run("chamfer", true, drawing =>
+            {
+                List<string> list = Handles(new[] { first, second });
+                double d2 = distance2 ?? distance1;
+
+                if (!(distance1 >= 0.0) || !(d2 >= 0.0) || double.IsInfinity(distance1) || double.IsInfinity(d2))
                 {
-                    double d2 = distance2 ?? distance1;
+                    throw new ArgumentException("The distances are 0 or more.");
+                }
 
-                    if (!(distance1 >= 0.0) || !(d2 >= 0.0) || double.IsInfinity(distance1) || double.IsInfinity(d2))
-                    {
-                        throw new ArgumentException("The distances are 0 or more.");
-                    }
+                CadMakeArgs args = new CadMakeArgs()
+                    .Set("first", list[0])
+                    .Set("second", list.Count > 1 ? list[1] : list[0])
+                    .Set("distance1", distance1)
+                    .Set("distance2", d2);
 
-                    CommandScript script = new CommandScript().Word("CHAMFER").Word("D").Number(distance1).Number(d2);
-                    Corner(drawing, script, list[0], first_point);
-                    Corner(drawing, script, list.Count > 1 ? list[1] : list[0], second_point);
-                    return script;
-                },
-                "CHAMFERA",
-                "CHAMFERB"
-            );
+                if (first_point != null)
+                {
+                    GeoPoint3 p1 = Point("a point of an object", first_point);
+                    args.Set("first_point", new[] { p1.X, p1.Y });
+                }
+
+                if (second_point != null)
+                {
+                    GeoPoint3 p2 = Point("a point of an object", second_point);
+                    args.Set("second_point", new[] { p2.X, p2.Y });
+                }
+
+                return MakeModified(drawing, list, "chamfer", args);
+            });
 
         [McpServerTool(Name = "stretch", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
         [Description(
@@ -808,57 +852,12 @@ namespace OpenCAD2D.Mcp
 
                 Finite("The value", value);
                 GeoPoint3 p = Point("end_point", end_point);
-                IDrawingEditing editing = Editing(drawing);
-                RemoteBackend remote = drawing as RemoteBackend;
-
-                if (remote != null)
-                {
-                    remote.RefuseWhileRunning();
-                }
-
-                CadRemoteSnapshot snap = remote != null && !remote.InPlan ? remote.Document.TakeSnapshot() : null;
-                ModifiedResult made = null;
-
-                try
-                {
-                    editing.Group(() =>
-                    {
-                        made = Script(drawing, list, true, () =>
-                            new CommandScript().Word("LENGTHEN").Word(word).Number(value).Point(p.X, p.Y).Enter()
-                        );
-                    });
-                    return made;
-                }
-                catch
-                {
-                    if (snap != null)
-                    {
-                        try
-                        {
-                            remote.Document.Reset(snap);
-                        }
-                        catch (CadRemoteException)
-                        {
-                            // Never hide the original failure with a secondary reset error.
-                        }
-                    }
-
-                    throw;
-                }
-                finally
-                {
-                    if (snap != null)
-                    {
-                        try
-                        {
-                            remote.Document.Release(snap);
-                        }
-                        catch (CadRemoteException)
-                        {
-                            // Best-effort release if the app disconnected.
-                        }
-                    }
-                }
+                CadMakeArgs args = new CadMakeArgs()
+                    .Set("handle", list[0])
+                    .Set("mode", word)
+                    .Set("value", value)
+                    .Set("end_point", new[] { p.X, p.Y });
+                return MakeModified(drawing, list, "lengthen", args);
             });
 
         [McpServerTool(

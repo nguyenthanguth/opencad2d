@@ -404,7 +404,10 @@ namespace OpenCAD2D.Mcp
                                 .Set("pattern", pattern)
                                 .Set("scale", scale)
                                 .Set("angle", angle)
-                                .Set("layer", string.IsNullOrEmpty(layer) ? drawing.CurrentLayer : layer)
+                                .Set(
+                                    "layer",
+                                    string.IsNullOrEmpty(layer) ? drawing.CurrentLayer : RecordName(layer, "layer")
+                                )
                                 .Set("color", color.HasValue ? (double)color.Value : (double?)null)
                                 .Set("linetype", linetype)
                         );

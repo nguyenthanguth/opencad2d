@@ -13,7 +13,7 @@ namespace OpenCAD2D.Mcp
     internal sealed partial class DrawingTools
     {
         /// <summary>The group keys <c>count_entities</c> and <c>aggregate</c> take.</summary>
-        private static readonly string[] GroupKeys = { "kind", "layer", "block", "color" };
+        private static readonly string[] GroupKeys = CadEntityQuery.GroupKeys;
 
         private static IQueryBackend Q(IDrawingBackend drawing) => (IQueryBackend)drawing;
 
@@ -365,9 +365,7 @@ namespace OpenCAD2D.Mcp
                             Layer = dimension.Layer,
                             Type = EntityDetails.TypeOf(dimension),
                             Style = dimension.DimensionStyleName,
-                            Measurement = EntityDescriber.R(
-                                angular ? dimension.Measurement * 180.0 / Math.PI : dimension.Measurement
-                            ),
+                            Measurement = SafeDimensionMeasurement(dimension, angular),
                             Unit = angular ? "degrees" : "mm",
                             Text = EntityDetails.DrawnText(dimension),
                             TextOverride = dimension.DimensionText ?? string.Empty,
@@ -383,6 +381,19 @@ namespace OpenCAD2D.Mcp
                     .ToList();
                 return result;
             });
+
+        private static double SafeDimensionMeasurement(DxfDimension dimension, bool angular)
+        {
+            try
+            {
+                double raw = angular ? dimension.Measurement * 180.0 / Math.PI : dimension.Measurement;
+                return double.IsNaN(raw) || double.IsInfinity(raw) ? 0.0 : EntityDescriber.R(raw);
+            }
+            catch (Exception)
+            {
+                return 0.0;
+            }
+        }
 
         private static readonly string[] Modes =
         {

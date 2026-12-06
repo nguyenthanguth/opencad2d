@@ -259,11 +259,6 @@ namespace OpenCAD2D.Mcp
         {
             var rows = new List<string[]>();
 
-            if (!string.IsNullOrEmpty(layer))
-            {
-                rows.Add(new[] { "Layer", layer.Trim() });
-            }
-
             if (color.HasValue)
             {
                 rows.Add(new[] { "Color", ColorRow(color.Value) });
@@ -300,35 +295,44 @@ namespace OpenCAD2D.Mcp
                 throw new ArgumentException("The transparency is 0 to 90 per cent, or -1 for BYLAYER.");
             }
 
-            if (
-                !string.IsNullOrEmpty(layer)
-                && !drawing.Layers().Any(l => string.Equals(l.Name, layer, StringComparison.OrdinalIgnoreCase))
-            )
+            if (layer != null)
             {
-                throw new ArgumentException(
-                    "The drawing has no layer " + layer + ": list_layers shows the ones it has."
-                );
+                if (layer.Length == 0)
+                {
+                    throw new ArgumentException("A layer needs a name.");
+                }
+
+                if (!drawing.Layers().Any(l => string.Equals(l.Name, layer, StringComparison.OrdinalIgnoreCase)))
+                {
+                    throw new ArgumentException(
+                        "The drawing has no layer " + layer + ": list_layers shows the ones it has."
+                    );
+                }
+
+                // Layer runs last so moving onto a locked layer does not block other properties in the same call.
+                rows.Add(new[] { "Layer", layer.Trim() });
             }
 
             IDrawingEditing editing = Editing(drawing);
-            editing.Group(() =>
+
+            if (rows.Count > 0)
             {
-                if (rows.Count > 0)
-                {
-                    editing.Make(
-                        "set_rows",
-                        new CadMakeArgs().Set("handles", handles.ToArray()).Set("rows", rows.ToArray())
-                    );
-                }
+                CadMakeArgs args = new CadMakeArgs().Set("handles", handles.ToArray()).Set("rows", rows.ToArray());
 
                 if (transparency.HasValue)
                 {
-                    editing.Make(
-                        "set_transparency",
-                        new CadMakeArgs().Set("handles", handles.ToArray()).Set("percent", (double)transparency.Value)
-                    );
+                    args.Set("transparency", (double)transparency.Value);
                 }
-            });
+
+                editing.Make("set_rows", args);
+            }
+            else if (transparency.HasValue)
+            {
+                editing.Make(
+                    "set_transparency",
+                    new CadMakeArgs().Set("handles", handles.ToArray()).Set("percent", (double)transparency.Value)
+                );
+            }
         }
 
         private static string LinetypeRow(string linetype) =>

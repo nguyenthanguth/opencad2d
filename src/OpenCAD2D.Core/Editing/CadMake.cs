@@ -113,6 +113,10 @@ namespace OpenCAD2D
     /// <item><term>insert_block</term><description><c>name</c> of a block, <c>at</c> ([x, y]), <c>scale</c> (above 0; 1 where left out), <c>rotation</c> (degrees, counter-clockwise; 0 where left out) and <c>rows</c> (pairs of an attribute's tag and its words; an attribute left out or given no words keeps its default): an INSERT in the working space as the command makes it, with no prompt and no dialog; the handle of the INSERT.</description></item>
     /// <item><term>current_layer</term><description><c>name</c>; the name.</description></item>
     /// <item><term>add_mleader_style</term><description><c>name</c> (a name no multileader style has), <c>from</c> (the style whose settings it takes; the presenter's metric Standard where left out) and any of <c>text_style</c>, <c>text_height</c> (above 0), <c>arrow</c> (an arrowhead of <see cref="CadArrowheads.Names"/>), <c>arrow_size</c>, <c>landing_gap</c>, <c>landing_length</c> (0 or more), <c>landing</c> (whether a landing is made), <c>scale</c> (above 0) or <c>annotative</c> (true; not with <c>scale</c>); all lengths in millimetres; the name. One undo step.</description></item>
+    /// <item><term>add_dim_style</term><description><c>name</c> (a name no dimension style has, no <c>$</c>), optional <c>text_style</c>, <c>scale</c>, <c>text_height</c>, <c>arrow_size</c> and <c>variables</c> (pairs of a variable name and its number); starts from ISO-25 defaults even when the drawing lacks ISO-25; the name. One undo step.</description></item>
+    /// <item><term>lengthen</term><description><c>handle</c>, <c>mode</c> (<c>DE</c>, <c>T</c>, <c>P</c>), <c>value</c> and <c>end_point</c> (<c>[x, y]</c>); lengthens or shortens only that object in one undo step, rolling back on refusal.</description></item>
+    /// <item><term>fillet</term><description><c>first</c>, optional <c>second</c>, <c>radius</c>, optional <c>first_point</c> and <c>second_point</c>; rounds the corner(s) trimming both without altering session trim mode or leaving FILLETRAD changed, rolling back on refusal.</description></item>
+    /// <item><term>chamfer</term><description><c>first</c>, <c>second</c>, <c>distance1</c>, <c>distance2</c>, optional <c>first_point</c> and <c>second_point</c>; cuts the corner trimming both without altering session trim mode or leaving CHAMFERA/CHAMFERB/CHAMMODE changed, rolling back on refusal.</description></item>
     /// <item><term>set_mleader_style</term><description><c>name</c> of a multileader style and the settings <c>add_mleader_style</c> takes (not <c>from</c>); only those given are changed, and the multileaders drawn in the style follow; the name. One undo step.</description></item>
     /// <item><term>add_table_style</term><description><c>name</c> (a name no table style has), <c>from</c> (the style whose settings it takes; AutoCAD's Standard where left out) and any of <c>text_style</c> (for the title, the header and the data), <c>title_height</c>, <c>header_height</c>, <c>data_height</c> (above 0), <c>horizontal_margin</c>, <c>vertical_margin</c> (0 or more) and <c>description</c>; all lengths in millimetres; the name. One undo step.</description></item>
     /// <item><term>set_table_style</term><description><c>name</c> of a table style and the settings <c>add_table_style</c> takes (not <c>from</c>); only those given are changed, and the tables written in the style are drawn again; the name. One undo step.</description></item>
@@ -153,7 +157,7 @@ namespace OpenCAD2D
             switch (what)
             {
                 case "set_rows":
-                    return SetRows(document, args.Texts("handles"), args.Rows("rows"));
+                    return SetRows(document, args.Texts("handles"), args.Rows("rows"), args.Number("transparency"));
                 case "edit_text":
                     return EditText(document, args);
                 case "table_cells":
@@ -179,6 +183,14 @@ namespace OpenCAD2D
                     return EditViewport(document, args);
                 case "add_mleader_style":
                     return AddMLeaderStyle(document, args);
+                case "add_dim_style":
+                    return AddDimStyle(document, args);
+                case "lengthen":
+                    return Lengthen(document, args);
+                case "fillet":
+                    return Fillet(document, args);
+                case "chamfer":
+                    return Chamfer(document, args);
                 case "set_mleader_style":
                     return SetMLeaderStyle(document, args);
                 case "add_table_style":
@@ -228,33 +240,12 @@ namespace OpenCAD2D
             return null;
         }
 
-        /// <summary>Runs work as one undo step, taking all of it back where it fails.</summary>
-        private static void Grouped(CadDocument document, Action work)
-        {
-            if (document.IsInGroup)
+        /// <summary>Runs work as one undo step, taking all of it back where it fails (even inside an outer undo group).</summary>
+        private static void Grouped(CadDocument document, Action work) => InOneStep(document, Step, () =>
             {
                 work();
-                return;
-            }
-
-            document.BeginGroup(Step);
-
-            try
-            {
-                work();
-            }
-            catch
-            {
-                if (document.IsInGroup)
-                {
-                    document.CancelGroup();
-                }
-
-                throw;
-            }
-
-            document.EndGroup();
-        }
+                return Array.Empty<string>();
+            });
 
         private static DxfEntity Existing(CadDocument document, string handle)
         {
@@ -271,12 +262,29 @@ namespace OpenCAD2D
         private static IReadOnlyList<string> SetRows(
             CadDocument document,
             IReadOnlyList<string> handles,
-            IReadOnlyList<string[]> rows
+            IReadOnlyList<string[]> rows,
+            double? transparency = null
         )
         {
-            if (handles.Count == 0 || rows.Count == 0)
+            if (handles.Count == 0 || (rows.Count == 0 && !transparency.HasValue))
             {
                 throw new ArgumentException("Give the handles and the rows to set.");
+            }
+
+            if (
+                transparency.HasValue
+                && (
+                    double.IsNaN(transparency.Value)
+                    || double.IsInfinity(transparency.Value)
+                    || transparency.Value < -1.0
+                    || transparency.Value > 90.0
+                    || transparency.Value != Math.Floor(transparency.Value)
+                )
+            )
+            {
+                throw new ArgumentException(
+                    "Give handles and a whole transparency of 0 to 90 per cent, or -1 for ByLayer."
+                );
             }
 
             foreach (string handle in handles)
@@ -284,15 +292,37 @@ namespace OpenCAD2D
                 Existing(document, handle);
             }
 
+            foreach (string[] row in rows)
+            {
+                if (row.Length != 2)
+                {
+                    throw new ArgumentException("A row is a label and a value.");
+                }
+            }
+
+            // Apply non-Layer properties and transparency before Layer so moving onto a locked layer
+            // does not block the other properties in the same call.
+            List<string[]> otherRows = rows.Where(r =>
+                    !string.Equals(r[0], "Layer", StringComparison.OrdinalIgnoreCase)
+                )
+                .ToList();
+            List<string[]> layerRows = rows.Where(r => string.Equals(r[0], "Layer", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
             Grouped(document, () =>
             {
-                foreach (string[] row in rows)
+                foreach (string[] row in otherRows)
                 {
-                    if (row.Length != 2)
-                    {
-                        throw new ArgumentException("A row is a label and a value.");
-                    }
+                    Check(CadPropertyEditor.Set(document, handles.ToList(), row[0], row[1]));
+                }
 
+                if (transparency.HasValue)
+                {
+                    ApplyTransparency(document, handles, transparency.Value);
+                }
+
+                foreach (string[] row in layerRows)
+                {
                     Check(CadPropertyEditor.Set(document, handles.ToList(), row[0], row[1]));
                 }
             });
@@ -343,7 +373,16 @@ namespace OpenCAD2D
 
             if (justify != null)
             {
-                if (!Enum.TryParse(justify.Replace("_", string.Empty), true, out DxfAttachmentPoint parsed))
+                string cleanJustify = justify.Trim().Replace("_", string.Empty);
+
+                if (
+                    cleanJustify.Length == 0
+                    || !char.IsLetter(cleanJustify[0])
+                    || !Enum.TryParse(cleanJustify, true, out DxfAttachmentPoint parsed)
+                    || !Enum.IsDefined(typeof(DxfAttachmentPoint), parsed)
+                    || parsed < DxfAttachmentPoint.TopLeft
+                    || parsed > DxfAttachmentPoint.BottomRight
+                )
                 {
                     throw new ArgumentException(
                         "The justification is one of TopLeft, TopCenter, TopRight, MiddleLeft, MiddleCenter, MiddleRight, BottomLeft, BottomCenter, BottomRight."
@@ -356,6 +395,11 @@ namespace OpenCAD2D
             if (rows.Count == 0 && style == null && place == null)
             {
                 throw new ArgumentException("Give contents, height, rotation, style or justify to set.");
+            }
+
+            if (CadLayerEditor.IsLocked(document.Database, entity.Layer))
+            {
+                throw new InvalidOperationException("The object " + handle + " is on a locked layer.");
             }
 
             Grouped(document, () =>
@@ -383,7 +427,34 @@ namespace OpenCAD2D
 
                                 if (place.HasValue)
                                 {
-                                    text.Justify = place.Value;
+                                    int idx = (int)place.Value - 1;
+
+                                    if (idx >= 0 && idx < 9)
+                                    {
+                                        CadCommands.RejustifyDbText(
+                                            scope.Document,
+                                            text,
+                                            place.Value,
+                                            idx % 3,
+                                            3 - idx / 3
+                                        );
+                                    }
+                                    else
+                                    {
+                                        GeoPoint3 anchor = text.IsDefaultAlignment
+                                            ? text.Position
+                                            : text.AlignmentPoint;
+                                        text.Justify = place.Value;
+
+                                        if (place.Value == DxfAttachmentPoint.BaseLeft)
+                                        {
+                                            text.Position = anchor;
+                                        }
+                                        else
+                                        {
+                                            text.AlignmentPoint = anchor;
+                                        }
+                                    }
                                 }
                             }
                             else if (live is DxfMText mtext)
@@ -451,7 +522,11 @@ namespace OpenCAD2D
             CadSpace space = Layout(document, Required(args, "name"));
             string name = Required(args, "new_name");
 
-            if (name.Length > 255 || name.IndexOfAny(CadCommands.LayoutBadCharacters.ToCharArray()) >= 0)
+            if (
+                name.Length > 255
+                || name.IndexOfAny(CadCommands.LayoutBadCharacters.ToCharArray()) >= 0
+                || name.Any(char.IsControl)
+            )
             {
                 throw new ArgumentException(
                     "A layout needs a name of 1 to 255 characters, without any of "
@@ -727,7 +802,9 @@ namespace OpenCAD2D
                 );
             }
 
-            if (frame.Count != 0 && (frame.Count != 4 || frame.Any(v => double.IsNaN(v) || double.IsInfinity(v))))
+            bool hasFrame = args.Values.ContainsKey("frame");
+
+            if (hasFrame && (frame.Count != 4 || frame.Any(v => double.IsNaN(v) || double.IsInfinity(v))))
             {
                 throw new ArgumentException("The frame is [x1, y1, x2, y2], four numbers.");
             }
@@ -736,10 +813,21 @@ namespace OpenCAD2D
             double minY = frame.Count == 4 ? Math.Min(frame[1], frame[3]) : 0.0;
             double maxX = frame.Count == 4 ? Math.Max(frame[0], frame[2]) : 0.0;
             double maxY = frame.Count == 4 ? Math.Max(frame[1], frame[3]) : 0.0;
+            double spanX = maxX - minX;
+            double spanY = maxY - minY;
+            double midX = minX + spanX / 2.0;
+            double midY = minY + spanY / 2.0;
 
             if (
                 frame.Count == 4
-                && (!(maxX - minX > Tolerance.Default.EqualPoint) || !(maxY - minY > Tolerance.Default.EqualPoint))
+                && (
+                    !Guard.IsFinite(spanX)
+                    || !Guard.IsFinite(spanY)
+                    || !Guard.IsFinite(midX)
+                    || !Guard.IsFinite(midY)
+                    || !(spanX > Tolerance.Default.EqualPoint)
+                    || !(spanY > Tolerance.Default.EqualPoint)
+                )
             )
             {
                 throw new ArgumentException("The frame of a viewport has a width and a height.");
@@ -802,7 +890,7 @@ namespace OpenCAD2D
                         handle,
                         "Frame",
                         CadCommands.Values(was.CenterPoint.X, was.CenterPoint.Y, was.Width, was.Height),
-                        CadCommands.Values((minX + maxX) / 2.0, (minY + maxY) / 2.0, maxX - minX, maxY - minY)
+                        CadCommands.Values(midX, midY, spanX, spanY)
                     );
                     Check(
                         document.ApplyEdit(Step, new[] { record }, s =>
@@ -863,7 +951,7 @@ namespace OpenCAD2D
             return new GeoPoint3(at[0], at[1], 0.0);
         }
 
-        private static string ColorLabel(double value)
+        internal static string ColorLabel(double value)
         {
             if (value < 0.0 || value > 256.0 || value != Math.Floor(value))
             {
@@ -876,31 +964,31 @@ namespace OpenCAD2D
                 : index.ToString(CultureInfo.InvariantCulture);
         }
 
-        private static void ApplyLook(CadDocument document, string handle, string layer, double? color)
-        {
-            if (!string.IsNullOrWhiteSpace(layer))
-            {
-                Check(CadPropertyEditor.Set(document, new[] { handle }, "Layer", layer.Trim()));
-            }
-
-            if (color.HasValue)
-            {
-                Check(CadPropertyEditor.Set(document, new[] { handle }, "Color", ColorLabel(color.Value)));
-            }
-        }
-
         private static IReadOnlyList<string> SetTransparency(CadDocument document, CadMakeArgs args)
         {
             IReadOnlyList<string> handles = args.Texts("handles");
             double percent = args.Number("percent") ?? throw new ArgumentException("The edit needs percent.");
 
-            if (handles.Count == 0 || percent < -1.0 || percent > 90.0 || percent != Math.Floor(percent))
+            if (
+                handles.Count == 0
+                || double.IsNaN(percent)
+                || double.IsInfinity(percent)
+                || percent < -1.0
+                || percent > 90.0
+                || percent != Math.Floor(percent)
+            )
             {
                 throw new ArgumentException(
                     "Give handles and a whole transparency of 0 to 90 per cent, or -1 for ByLayer."
                 );
             }
 
+            ApplyTransparency(document, handles, percent);
+            return handles;
+        }
+
+        private static void ApplyTransparency(CadDocument document, IReadOnlyList<string> handles, double percent)
+        {
             foreach (string handle in handles)
             {
                 DxfEntity entity = Existing(document, handle);
@@ -930,7 +1018,6 @@ namespace OpenCAD2D
                     }
                 )
             );
-            return handles;
         }
 
         private static IReadOnlyList<string> SetAttribute(CadDocument document, CadMakeArgs args)
@@ -938,6 +1025,11 @@ namespace OpenCAD2D
             string handle = Required(args, "handle");
             string tag = Required(args, "tag");
             string value = args.Text("value") ?? throw new ArgumentException("The edit needs value.");
+
+            if (value.Any(char.IsControl))
+            {
+                throw new ArgumentException("An attribute value is on one line with no control characters.");
+            }
 
             if (!(Existing(document, handle) is DxfBlockReference insert))
             {
@@ -989,6 +1081,41 @@ namespace OpenCAD2D
             return new[] { handle };
         }
 
+        private static string ValidatedOptionalLayer(string layer)
+        {
+            if (string.IsNullOrWhiteSpace(layer))
+            {
+                return null;
+            }
+
+            string trimmed = layer.Trim();
+
+            if (!CadLayerEditor.IsLayerName(trimmed))
+            {
+                throw new ArgumentException(
+                    "A layer needs a name of up to 255 characters without any of < > / \\ \" : ; ? * | = ` , in it."
+                );
+            }
+
+            return trimmed;
+        }
+
+        private static string EnsureLayerInStep(CadDocument document, string targetLayer)
+        {
+            if (string.IsNullOrEmpty(targetLayer))
+            {
+                return null;
+            }
+
+            if (document.Database.LayerTable.Has(targetLayer))
+            {
+                return document.Database.LayerTable[targetLayer].Name;
+            }
+
+            Check(CadLayerEditor.Add(document, targetLayer));
+            return document.Database.LayerTable[targetLayer].Name;
+        }
+
         private static IReadOnlyList<string> InsertBlock(CadDocument document, CadMakeArgs args)
         {
             string name = Required(args, "name");
@@ -1027,26 +1154,51 @@ namespace OpenCAD2D
                 given[row[0]] = row[1];
             }
 
+            string targetLayer = ValidatedOptionalLayer(args.Text("layer"));
+            double? color = args.Number("color");
+
+            if (color.HasValue)
+            {
+                ColorLabel(color.Value);
+            }
+
+            string layout = args.Text("layout");
+            CadSpace space = string.IsNullOrWhiteSpace(layout) ? document.WorkingSpace : TargetSpace(document, layout);
+
             // The words of each attribute that is asked for, in the order of the block; a preset one keeps its own, as the command's.
             List<string> values = definitions
                 .Select(d =>
                     !d.Preset && given.TryGetValue(d.Tag, out string v) && !string.IsNullOrEmpty(v) ? v : d.TextString
                 )
                 .ToList();
-            CadSpace space = document.WorkingSpace;
-            CadEditResult result = document.ApplyEdit(Step, null, scope =>
+            return InOneStep(document, Step, () =>
             {
-                DxfBlockTableRecord live = scope.Document.Database.BlockTable[block.Name];
-                var insert = new DxfBlockReference(point, live);
-                insert.SetDatabaseDefaults(scope.Document.Database);
-                scope.Append(space, insert);
-                double factor = CadCommands.UnitFactor(scope.Document.Database, live);
-                insert.ScaleFactors = new GeoVector3(scale * factor, scale * factor, scale * factor);
-                insert.Rotation = rotation * Math.PI / 180.0;
-                CadCommands.FillInsert(scope, space, insert, live, values);
+                string effectiveLayer = EnsureLayerInStep(document, targetLayer);
+                CadEditResult result = document.ApplyEdit(Step, null, scope =>
+                {
+                    DxfBlockTableRecord live = scope.Document.Database.BlockTable[block.Name];
+                    var insert = new DxfBlockReference(point, live);
+                    insert.SetDatabaseDefaults(scope.Document.Database);
+
+                    if (effectiveLayer != null)
+                    {
+                        insert.Layer = effectiveLayer;
+                    }
+
+                    if (color.HasValue)
+                    {
+                        insert.ColorIndex = (int)color.Value;
+                    }
+
+                    scope.Append(space, insert);
+                    double factor = CadCommands.UnitFactor(scope.Document.Database, live);
+                    insert.ScaleFactors = new GeoVector3(scale * factor, scale * factor, scale * factor);
+                    insert.Rotation = rotation * Math.PI / 180.0;
+                    CadCommands.FillInsert(scope, space, insert, live, values);
+                });
+                Check(result);
+                return new[] { CadCommands.AddedHandle(result) };
             });
-            Check(result);
-            return new[] { CadCommands.AddedHandle(result) };
         }
 
         private static IReadOnlyList<string> CurrentStyle(CadDocument document, CadMakeArgs args)
@@ -1138,7 +1290,7 @@ namespace OpenCAD2D
                 ? CadTableStyleEditor.Find(document.Database, requestedStyle)?.Name ?? "Standard"
                 : CadTableStyleEditor.Current(document.Database);
             CadSpace space = TargetSpace(document, args.Text("layout"));
-            string layer = args.Text("layer");
+            string targetLayer = ValidatedOptionalLayer(args.Text("layer"));
             double? color = args.Number("color");
 
             if (color.HasValue)
@@ -1148,23 +1300,34 @@ namespace OpenCAD2D
 
             return InOneStep(document, Step, () =>
             {
+                string effectiveLayer = EnsureLayerInStep(document, targetLayer);
                 document.EnsureNamedObjectsDictionary();
                 string handle = null;
                 Check(document.ApplyEdit(Step, null, s =>
                     {
-                        handle = CadCommands
-                            .BuildTable(
-                                s,
-                                space,
-                                styleName,
-                                new GeoPoint2(at.X, at.Y),
-                                null,
-                                columns,
-                                columnWidth,
-                                dataRows,
-                                rowLines
-                            )
-                            .Handle;
+                        DxfTable built = CadCommands.BuildTable(
+                            s,
+                            space,
+                            styleName,
+                            new GeoPoint2(at.X, at.Y),
+                            null,
+                            columns,
+                            columnWidth,
+                            dataRows,
+                            rowLines
+                        );
+
+                        if (effectiveLayer != null)
+                        {
+                            built.Layer = effectiveLayer;
+                        }
+
+                        if (color.HasValue)
+                        {
+                            built.ColorIndex = (int)color.Value;
+                        }
+
+                        handle = built.Handle;
                     }));
 
                 if (cells.Count > 0)
@@ -1172,7 +1335,6 @@ namespace OpenCAD2D
                     WriteTableCells(document, handle, cells);
                 }
 
-                ApplyLook(document, handle, layer, color);
                 return new[] { handle };
             });
         }
@@ -1228,7 +1390,7 @@ namespace OpenCAD2D
             }
 
             CadSpace space = TargetSpace(document, args.Text("layout"));
-            string layer = args.Text("layer");
+            string targetLayer = ValidatedOptionalLayer(args.Text("layer"));
             double? color = args.Number("color");
 
             if (color.HasValue)
@@ -1249,6 +1411,8 @@ namespace OpenCAD2D
 
             return InOneStep(document, Step, () =>
             {
+                string effectiveLayer = EnsureLayerInStep(document, targetLayer);
+
                 if (needsStandard)
                 {
                     document.EnsureNamedObjectsDictionary();
@@ -1285,11 +1449,30 @@ namespace OpenCAD2D
                 Check(document.ApplyEdit(Step, null, s =>
                     {
                         DxfMLeaderStyle found = CadMLeaderStyleEditor.Find(s.Database, styleName);
-                        handle = CadCommands
-                            .BuildMLeader(s, space, found, scale, arrow, landing, text, null, annotative)
-                            .Handle;
+                        DxfMLeader built = CadCommands.BuildMLeader(
+                            s,
+                            space,
+                            found,
+                            scale,
+                            arrow,
+                            landing,
+                            text,
+                            null,
+                            annotative
+                        );
+
+                        if (effectiveLayer != null)
+                        {
+                            built.Layer = effectiveLayer;
+                        }
+
+                        if (color.HasValue)
+                        {
+                            built.ColorIndex = (int)color.Value;
+                        }
+
+                        handle = built.Handle;
                     }));
-                ApplyLook(document, handle, layer, color);
                 return new[] { handle };
             });
         }

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
-using System.Reflection;
 using GeometryHelper.Dxf;
 using ModelContextProtocol.Server;
 
@@ -20,12 +19,7 @@ namespace OpenCAD2D.Mcp
         {
             string trimmed = name?.Trim();
 
-            if (
-                string.IsNullOrEmpty(trimmed)
-                || trimmed.Length > 255
-                || trimmed.IndexOfAny(new[] { '<', '>', '/', '\\', '"', ':', ';', '?', '*', '|', '=', '`', ',' }) >= 0
-                || trimmed.Any(char.IsControl)
-            )
+            if (!CadLayerEditor.IsLayerName(trimmed))
             {
                 throw new ArgumentException(
                     "A "
@@ -35,6 +29,15 @@ namespace OpenCAD2D.Mcp
             }
 
             return trimmed;
+        }
+
+        /// <summary>Refuses newlines and other control characters in a single-line DXF string field.</summary>
+        private static void CheckSingleLine(string value, string what)
+        {
+            if (value != null && value.Any(char.IsControl))
+            {
+                throw new ArgumentException(what + " is on one line with no control characters.");
+            }
         }
 
         [McpServerTool(
@@ -65,6 +68,8 @@ namespace OpenCAD2D.Mcp
                 {
                     throw new ArgumentException("The font of a text style is a font file such as romans.shx.");
                 }
+
+                CheckSingleLine(font, "The font of a text style");
 
                 if (
                     !(width_factor > 0.0)
@@ -158,163 +163,37 @@ namespace OpenCAD2D.Mcp
                     );
                 }
 
-                var records = new DxfDatabase("AC1027");
+                CadMakeArgs args = new CadMakeArgs()
+                    .Set("name", label)
+                    .Set("text_style", textStyle)
+                    .Set("scale", scale)
+                    .Set("text_height", text_height)
+                    .Set("arrow_size", arrow_size);
 
-                if (textStyle != null && !records.TextStyleTable.Has(textStyle))
+                if (variables != null && variables.Count > 0)
                 {
-                    records.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = textStyle });
-                }
+                    var varRows = new List<string[]>(variables.Count);
 
-                SortedDictionary<string, object> values = CadDimStyleEditor.Read(records.DimStyleTable["ISO-25"]);
-                var style = new DxfDimStyleTableRecord { Name = label };
-                records.DimStyleTable.Add(style);
-
-                if (textStyle != null)
-                {
-                    values["Dimtxsty"] = textStyle;
-                }
-
-                values["Dimscale"] = scale;
-                values["Dimtxt"] = text_height;
-                values["Dimasz"] = arrow_size;
-                var known = new HashSet<string>(CadDimStyleEditor.VariableNames, StringComparer.Ordinal);
-
-                foreach (
-                    KeyValuePair<string, double> variable in (variables ?? new Dictionary<string, double>()).OrderBy(
-                        v => v.Key,
-                        StringComparer.Ordinal
+                    foreach (
+                        KeyValuePair<string, double> variable in variables.OrderBy(v => v.Key, StringComparer.Ordinal)
                     )
-                )
-                {
-                    if (!known.Contains(variable.Key))
                     {
-                        throw new ArgumentException(
-                            variable.Key + " is no dimension variable: give a name such as Dimdec, Dimtad or Dimexe."
-                        );
+                        if (double.IsNaN(variable.Value) || double.IsInfinity(variable.Value))
+                        {
+                            throw new ArgumentException(
+                                "The dimension variable " + variable.Key + " is a finite number."
+                            );
+                        }
+
+                        varRows.Add(new[] { variable.Key, variable.Value.ToString("R", CultureInfo.InvariantCulture) });
                     }
 
-                    CheckDimensionVariable(variable.Key, variable.Value);
-                    values[variable.Key] = Boxed(typeof(DxfDimStyleTableRecord), variable.Key, variable.Value);
+                    args.Set("variables", varRows.ToArray());
                 }
 
-                CadDimStyleEditor.Write(records, style, values);
-                Editing(drawing).Apply(records, NoEntities, null, NoHandles);
+                Editing(drawing).Make("add_dim_style", args);
                 return new RecordResult { Name = label };
             });
-
-        /// <summary>Checks AutoCAD's domain bounds on the dimension size variables when overridden through <c>variables</c>.</summary>
-        private static void CheckDimensionVariable(string name, double value)
-        {
-            if (double.IsNaN(value) || double.IsInfinity(value))
-            {
-                throw new ArgumentException("The dimension variable " + name + " is a finite number.");
-            }
-
-            if (string.Equals(name, "Dimtxt", StringComparison.Ordinal) && !(value > 0.0))
-            {
-                throw new ArgumentException("The dimension variable Dimtxt is above 0.");
-            }
-
-            if (
-                (
-                    string.Equals(name, "Dimscale", StringComparison.Ordinal)
-                    || string.Equals(name, "Dimasz", StringComparison.Ordinal)
-                )
-                && value < 0.0
-            )
-            {
-                throw new ArgumentException("The dimension variable " + name + " is 0 or more.");
-            }
-        }
-
-        /// <summary>A number as the object the property of a style takes: a double, an integer, a switch or an enum value.</summary>
-        private static object Boxed(Type type, string name, double value)
-        {
-            if (double.IsNaN(value) || double.IsInfinity(value))
-            {
-                throw new ArgumentException("The dimension variable " + name + " is a finite number.");
-            }
-
-            Type kind = type.GetProperty(name, BindingFlags.Public | BindingFlags.Instance)?.PropertyType
-                ?? throw new ArgumentException(name + " is no dimension variable.");
-
-            if (kind.IsEnum)
-            {
-                double rounded = Math.Round(value);
-
-                if (rounded < int.MinValue || rounded > int.MaxValue)
-                {
-                    throw new ArgumentException("The value for dimension variable " + name + " is out of range.");
-                }
-
-                int raw = (int)rounded;
-
-                if (!Enum.IsDefined(kind, raw))
-                {
-                    throw new ArgumentException(
-                        "The value "
-                            + raw.ToString(CultureInfo.InvariantCulture)
-                            + " is not valid for dimension variable "
-                            + name
-                            + "."
-                    );
-                }
-
-                return Enum.ToObject(kind, raw);
-            }
-
-            if (kind == typeof(bool))
-            {
-                return value != 0.0;
-            }
-
-            if (kind == typeof(double))
-            {
-                return value;
-            }
-
-            if (kind == typeof(float))
-            {
-                if (Math.Abs(value) > float.MaxValue)
-                {
-                    throw new ArgumentException("The value for dimension variable " + name + " is out of range.");
-                }
-
-                return (float)value;
-            }
-
-            if (kind == typeof(int) || kind == typeof(short) || kind == typeof(byte))
-            {
-                double rounded = Math.Round(value);
-                double min =
-                    kind == typeof(int) ? int.MinValue
-                    : kind == typeof(short) ? short.MinValue
-                    : byte.MinValue;
-                double max =
-                    kind == typeof(int) ? int.MaxValue
-                    : kind == typeof(short) ? short.MaxValue
-                    : byte.MaxValue;
-
-                if (rounded < min || rounded > max)
-                {
-                    throw new ArgumentException(
-                        "The value for dimension variable "
-                            + name
-                            + " is between "
-                            + min.ToString("0", CultureInfo.InvariantCulture)
-                            + " and "
-                            + max.ToString("0", CultureInfo.InvariantCulture)
-                            + "."
-                    );
-                }
-
-                return Convert.ChangeType(rounded, kind, CultureInfo.InvariantCulture);
-            }
-
-            throw new ArgumentException(
-                "The dimension variable " + name + " is not a number: give it through its own tool."
-            );
-        }
 
         [McpServerTool(
             Name = "load_linetype",

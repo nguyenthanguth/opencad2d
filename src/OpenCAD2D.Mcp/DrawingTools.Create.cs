@@ -251,28 +251,6 @@ namespace OpenCAD2D.Mcp
             }
         }
 
-        /// <summary>Ensures a layer exists in the drawing, validating its name and creating it with default look if missing.</summary>
-        private static string EnsureLayer(IDrawingBackend drawing, string layer)
-        {
-            if (string.IsNullOrEmpty(layer))
-            {
-                return null;
-            }
-
-            string name = RecordName(layer, "layer");
-            LayerRow existing = drawing
-                .Layers()
-                .FirstOrDefault(l => string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase));
-
-            if (existing != null)
-            {
-                return existing.Name;
-            }
-
-            drawing.AddLayer(NewLayerRow(name));
-            return name;
-        }
-
         /// <summary>Gives made objects the layer and colour asked for, inside the undo step they were made in.</summary>
         private static void Look(IDrawingEditing editing, IReadOnlyList<string> handles, string layer, int? color)
         {
@@ -297,17 +275,7 @@ namespace OpenCAD2D.Mcp
             }
         }
 
-        private static string ColorRow(int index)
-        {
-            if (index < 0 || index > 256)
-            {
-                throw new ArgumentException("A colour index is 0 to 256.");
-            }
-
-            return index == 256 ? "ByLayer"
-                : index == 0 ? "ByBlock"
-                : index.ToString(CultureInfo.InvariantCulture);
-        }
+        private static string ColorRow(int index) => CadMake.ColorLabel(index);
 
         [McpServerTool(
             Name = "add_mleader",
@@ -374,33 +342,12 @@ namespace OpenCAD2D.Mcp
                     args.Set("color", (double)color.Value);
                 }
 
-                IDrawingEditing editing = Editing(drawing);
-                string handle = null;
-                bool needsLayer =
-                    targetLayer != null
-                    && !drawing
-                        .Layers()
-                        .Any(l => string.Equals(l.Name, targetLayer, StringComparison.OrdinalIgnoreCase));
-
-                if (needsLayer)
+                if (targetLayer != null)
                 {
-                    editing.Group(() =>
-                    {
-                        string ensured = EnsureLayer(drawing, targetLayer);
-                        args.Set("layer", ensured);
-                        handle = editing.Make("add_mleader", args)[0];
-                    });
-                }
-                else
-                {
-                    if (targetLayer != null)
-                    {
-                        args.Set("layer", targetLayer);
-                    }
-
-                    handle = editing.Make("add_mleader", args)[0];
+                    args.Set("layer", targetLayer);
                 }
 
+                string handle = Editing(drawing).Make("add_mleader", args)[0];
                 return new AddedResult { Handle = handle, Kind = "MULTILEADER" };
             });
 
@@ -488,33 +435,12 @@ namespace OpenCAD2D.Mcp
                     args.Set("color", (double)color.Value);
                 }
 
-                IDrawingEditing editing = Editing(drawing);
-                string handle = null;
-                bool needsLayer =
-                    targetLayer != null
-                    && !drawing
-                        .Layers()
-                        .Any(l => string.Equals(l.Name, targetLayer, StringComparison.OrdinalIgnoreCase));
-
-                if (needsLayer)
+                if (targetLayer != null)
                 {
-                    editing.Group(() =>
-                    {
-                        string ensured = EnsureLayer(drawing, targetLayer);
-                        args.Set("layer", ensured);
-                        handle = editing.Make("add_table", args)[0];
-                    });
-                }
-                else
-                {
-                    if (targetLayer != null)
-                    {
-                        args.Set("layer", targetLayer);
-                    }
-
-                    handle = editing.Make("add_table", args)[0];
+                    args.Set("layer", targetLayer);
                 }
 
+                string handle = Editing(drawing).Make("add_table", args)[0];
                 return new AddedResult { Handle = handle, Kind = "ACAD_TABLE" };
             });
     }
