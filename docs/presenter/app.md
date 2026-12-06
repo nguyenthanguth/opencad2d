@@ -388,8 +388,9 @@ AutoCAD's `.dwt` is a DWG with that extension; a `.dwg` or a `.dxf` is as good a
   is shown greyed, the presenter keeps no reconciled layers); OK writes a DWG of AutoCAD 2018 with the description in its
   template section and MEASUREMENT as chosen, and the drawing is then known by that file, as AutoCAD's is (Save writes it
   again, the description kept; `CadDocument.SaveAsTemplate`, `CadDocument.TemplateDescription`, `CadTemplate.DescriptionOf`).
-  With FILEDIA 0, SAVEAS Template asks "Save drawing as <Drawing1.dwt>:" ("other.dwg" becomes "other.dwt"), "Enter template
-  description:" (Enter for none) and "Enter measurement [English/Metric] <Metric>:".
+  With FILEDIA 0, SAVEAS Template asks "Save drawing as <Drawing1.dwt>:" and appends `.dwt` to any name not already ending
+  in `.dwt`, as AutoCAD does (`"other.dwg"` becomes `"other.dwg.dwt"`, `"tpl.v2"` becomes `"tpl.v2.dwt"`), then asks "Enter
+  template description:" (Enter for none) and "Enter measurement [English/Metric] <Metric>:".
 - The template folder is the one of Global settings (Save and export > Template settings > Template folder, TEMPLATEPATH).
   Where it is empty it is the `DrawingTemplates` folder beside the dll, whose subfolders are listed too (by the walk above, a template of the same file name below the top is not listed twice), which the build copies with a `README.txt` and the
   sample template `OpenCAD2D-mm.dwt` (below), and which Global settings > Folder preference lists with Open folder: the folder Select Template starts

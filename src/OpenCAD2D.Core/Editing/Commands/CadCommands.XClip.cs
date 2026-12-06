@@ -470,9 +470,7 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    double areaTolerance = c.Session.Tolerance.EqualPoint * c.Session.Tolerance.EqualPoint;
-
-                    if (points.Count < 3 || Math.Abs(Area(points)) <= areaTolerance)
+                    if (HasZeroArea(points, c.Session.Tolerance.EqualPoint))
                     {
                         c.Write("Boundaries with zero area are not acceptable.");
                         yield break;
@@ -614,6 +612,34 @@ namespace OpenCAD2D
             }
 
             return sum / 2.0;
+        }
+
+        /// <summary>Whether a clip boundary polygon has fewer than three corners or a thickness (twice area over longest side) within the point tolerance.</summary>
+        private static bool HasZeroArea(IReadOnlyList<GeoPoint2> points, double tolerance)
+        {
+            if (points.Count < 3)
+            {
+                return true;
+            }
+
+            double longestSide = 0.0;
+
+            for (int i = 0, j = points.Count - 1; i < points.Count; j = i++)
+            {
+                double side = (points[i] - points[j]).Length;
+
+                if (side > longestSide)
+                {
+                    longestSide = side;
+                }
+            }
+
+            if (!(longestSide > tolerance))
+            {
+                return true;
+            }
+
+            return !(2.0 * Math.Abs(Area(points)) > tolerance * longestSide);
         }
 
         /// <summary>Rectangular: "Specify first corner:", "Specify opposite corner:", the sides along the axes of the user coordinate system; the two corners in it, none where the command was given up.</summary>
@@ -923,7 +949,7 @@ namespace OpenCAD2D
                     points.RemoveAt(points.Count - 1);
                 }
 
-                if (points.Count < 3 || Math.Abs(Area(points)) <= tolerance * tolerance)
+                if (HasZeroArea(points, tolerance))
                 {
                     c.Write("Boundaries with zero area are not acceptable.");
                     yield break;

@@ -162,7 +162,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(-5.0, updated.BackClip.Value, 6);
         }
 
-        // #89b: XCLIP Polygonal compares area against EqualPoint^2 (accepting valid 0.02 x 0.02 triangle and rejecting degenerate 1e8 x 1e-15 sliver, matching AutoCAD 2021 probe7).
+        // #89b: XCLIP Polygonal uses a thickness check (twice area over longest side vs EqualPoint), accepting a valid 0.02 x 0.02 triangle and rejecting the measured 1e8 x 1e-12 sliver with the zero-area message (AutoCAD 2021 probe7).
         [Fact]
         public void XClip_PolygonalAreaCheck_AcceptsTinyTriangleAndRejectsThinSliver()
         {
@@ -176,12 +176,12 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = CadDocument.From(database, "xclip-area.dxf");
             CadCommandSession session = Session(document);
 
-            // Small valid 0.02 x 0.02 triangle (side 0.02 >> EqualPoint 1e-3, area = 2e-4 < EqualPoint 1e-3 but > EqualPoint^2 1e-6).
+            // Small valid 0.02 x 0.02 triangle (accepted by AutoCAD 2021 probe7; area 2e-4 < EqualPoint 1e-3, thickness ~0.0141 > EqualPoint).
             Run(session, "XCLIP", new[] { insert.Handle }, Enter, "N", "P", P(0, 0), P(0.02, 0), P(0, 0.02), Enter);
             Assert.False(session.IsRunning);
             Assert.NotNull(((DxfBlockReference)document.FindEntity(insert.Handle)).SpatialFilter);
 
-            // Degenerate sliver 1e8 x 1e-15 (area = 5e-8 <= EqualPoint^2 1e-6, rejected by AutoCAD 2021 probe7).
+            // Measured degenerate sliver 1e8 x 1e-12 (rejected by AutoCAD 2021 probe7 with "Boundaries with zero area are not acceptable.").
             Run(
                 session,
                 "XCLIP",
@@ -192,10 +192,11 @@ namespace OpenCAD2D.UnitTest
                 "P",
                 P(0, 0),
                 P(1e8, 0),
-                P(0, 1e-15),
+                P(0, 1e-12),
                 Enter
             );
             Assert.Contains("Boundaries with zero area are not acceptable.", session.History);
+            Assert.DoesNotContain("Self-intersecting clip boundaries are not acceptable.", session.History);
         }
 
         // #98: Deleting a non-primary layout (Layout2) strips the dangling group 330 layout handle from ADSK_XREC_VTRVIEWINFO on its saved views.
