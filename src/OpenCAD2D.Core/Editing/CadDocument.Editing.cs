@@ -90,6 +90,12 @@ namespace OpenCAD2D
         private ICadEditGate _ownerGate;
         private int _dryRunDepth;
 
+        /// <summary>Tolerance of the active command session edit (defaults to <see cref="Tolerance.Default"/>).</summary>
+        internal Tolerance EditTolerance { get; set; } = Tolerance.Default;
+
+        /// <summary>View pixel size in drawing units for the active command session edit (0 when headless).</summary>
+        internal double EditGapPixel { get; set; }
+
         /// <summary>The message used when a save, export, or plot to a file is refused during a dry run.</summary>
         internal const string DryRunRefusal =
             "Saving, exporting, or plotting to a file is not allowed during a dry run.";
@@ -604,6 +610,11 @@ namespace OpenCAD2D
                             {
                                 _byHandle[record.Handle] = entity.Item;
                                 _blockByHandle[record.Handle] = space.Block;
+
+                                if (entity is DxfHatch)
+                                {
+                                    _hasHatch = true;
+                                }
                             }
 
                             continue;
@@ -2404,6 +2415,8 @@ namespace OpenCAD2D
 
             public Dictionary<string, DxfBlockTableRecord> BlockByHandle { get; private set; }
 
+            public bool HasHatch { get; private set; }
+
             /// <summary>Gets whether the reading has begun on the worker thread.</summary>
             public bool Begun => _begun;
 
@@ -2463,6 +2476,7 @@ namespace OpenCAD2D
                             blocks,
                             out Dictionary<string, DxfItem> byHandle,
                             out Dictionary<string, DxfBlockTableRecord> blockByHandle,
+                            out bool hasHatch,
                             () => _dropped,
                             _size
                         )
@@ -2476,6 +2490,7 @@ namespace OpenCAD2D
                         Database = database;
                         ByHandle = byHandle;
                         BlockByHandle = blockByHandle;
+                        HasHatch = hasHatch;
                     }
                 }
                 catch (OperationCanceledException) when (_dropped) { }
@@ -2659,6 +2674,7 @@ namespace OpenCAD2D
                     read != null && _blockEditor == null && read.ByHandle != null && read.BlockByHandle != null;
                 _byHandle = useRead ? read.ByHandle : null;
                 _blockByHandle = useRead ? read.BlockByHandle : null;
+                _hasHatch = useRead && read.HasHatch;
                 _entityCount = null;
                 ModelSpace.Rebind(database.ModelSpace, null);
                 var spaces = new List<CadSpace> { ModelSpace };

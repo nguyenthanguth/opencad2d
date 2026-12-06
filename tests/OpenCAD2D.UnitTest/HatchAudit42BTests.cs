@@ -701,5 +701,92 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(0.0, origin.X, 6);
             Assert.Equal(0.0, origin.Y, 6);
         }
+
+        [Fact]
+        public void Row1_CircleCutByLine_MovingLineKeepsPickedUpperRegion()
+        {
+            var database = new DxfDatabase("AC1027");
+            var circle = new DxfCircle(new GeoPoint3(0, 0, 0), GeoVector3.ZAxis, 50.0);
+            var line = new DxfLine(new GeoPoint3(-60, 0, 0), new GeoPoint3(60, 0, 0));
+            database.ModelSpace.AppendEntity(circle);
+            database.ModelSpace.AppendEntity(line);
+            CadDocument doc = CadDocument.From(database, "circle-line.dxf");
+            CadCommandSession session = Session(doc);
+            session.Tolerance = Tolerance.Default;
+
+            Run(session, "-HATCH", "P", "ANSI31", "1", "0", P(0, 25), Enter);
+            DxfHatch hatch = Assert.Single(doc.ModelSpace.Block.OfType<DxfHatch>());
+            Assert.True(hatch.Associative);
+            Assert.InRange(hatch.Area, 3920.0, 3935.0);
+
+            // MOVE the dividing line up by (0, 10): the picked upper region shrinks to ~2933.7, never flipping to the lower ~4920.3.
+            Run(session, "MOVE", new[] { line.Handle }, Enter, P(0, 0), P(0, 10));
+            Assert.True(hatch.Associative);
+            double expectedUpper = 50.0 * 50.0 * Math.Acos(10.0 / 50.0) - 10.0 * Math.Sqrt(50.0 * 50.0 - 10.0 * 10.0);
+            Assert.InRange(hatch.Area, expectedUpper - 5.0, expectedUpper + 5.0);
+
+            // MOVE both boundary objects away by (200, 0) without the hatch: rigid-shifted seed keeps the upper region.
+            Run(session, "MOVE", new[] { circle.Handle, line.Handle }, Enter, P(0, 0), P(200, 0));
+            Assert.True(hatch.Associative);
+            Assert.InRange(hatch.Area, expectedUpper - 5.0, expectedUpper + 5.0);
+        }
+
+        [Fact]
+        public void Row1_NonGeometricPropertyChange_DoesNotRebuildOrDropAssociativity_AndGapToleranceRebuilds()
+        {
+            // Part A: four lines with a 2-unit gap, GapTolerance = 3.
+            var gapDb = new DxfDatabase("AC1027");
+            var l1 = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0));
+            var l2 = new DxfLine(new GeoPoint3(100, 0, 0), new GeoPoint3(100, 98, 0));
+            var l3 = new DxfLine(new GeoPoint3(100, 100, 0), new GeoPoint3(0, 100, 0));
+            var l4 = new DxfLine(new GeoPoint3(0, 100, 0), new GeoPoint3(0, 0, 0));
+            gapDb.ModelSpace.AppendEntity(l1);
+            gapDb.ModelSpace.AppendEntity(l2);
+            gapDb.ModelSpace.AppendEntity(l3);
+            gapDb.ModelSpace.AppendEntity(l4);
+            CadDocument gapDoc = CadDocument.From(gapDb, "gap-assoc.dxf");
+            gapDoc.HatchSettings.GapTolerance = 3.0;
+            CadCommandSession gapSession = Session(gapDoc);
+            gapSession.Tolerance = Tolerance.Default;
+
+            Run(gapSession, "-HATCH", "P", "ANSI31", "1", "0", P(50, 50), Enter);
+            DxfHatch gapHatch = Assert.Single(gapDoc.ModelSpace.Block.OfType<DxfHatch>());
+            Assert.True(gapHatch.Associative);
+            Assert.InRange(gapHatch.Area, 9990.0, 10010.0);
+
+            // CHPROP colour on one boundary line must neither drop associativity nor rewrite the hatch.
+            Run(gapSession, "CHPROP", new[] { l1.Handle }, Enter, "C", "1", Enter);
+            Assert.True(gapHatch.Associative);
+            Assert.InRange(gapHatch.Area, 9990.0, 10010.0);
+
+            // STRETCH right edge (+20, 0) while gap stays 2 (< GapTolerance 3): rebuild uses GapTolerance and stays associative.
+            Run(gapSession, "STRETCH", "C", P(120, -10), P(80, 110), Enter, P(0, 0), P(20, 0));
+            Assert.True(gapHatch.Associative);
+            Assert.InRange(gapHatch.Area, 11990.0, 12010.0);
+
+            // Part B: pick inside a circle, then CHPROP colour on the circle must leave hatch DXF bit-for-bit identical.
+            var circleDb = new DxfDatabase("AC1027");
+            var circle = new DxfCircle(new GeoPoint3(0, 0, 0), GeoVector3.ZAxis, 50.0);
+            circleDb.ModelSpace.AppendEntity(circle);
+            CadDocument circleDoc = CadDocument.From(circleDb, "pick-circle-color.dxf");
+            CadCommandSession circleSession = Session(circleDoc);
+            circleSession.Tolerance = Tolerance.Default;
+
+            Run(circleSession, "-HATCH", "P", "ANSI31", "1", "0", P(0, 0), Enter);
+            DxfHatch circleHatch = Assert.Single(circleDoc.ModelSpace.Block.OfType<DxfHatch>());
+            Assert.True(circleHatch.Associative);
+            CadHatchOrigin.AcDbHatchStart(circleHatch, out _, out IReadOnlyList<DxfTypedValue> rawBefore);
+            var beforeGroups = rawBefore.Select(g => ((int)g.TypeCode, g.Value)).ToList();
+
+            IReadOnlyList<CadEditRecord> changedRecords = null;
+            circleDoc.Changed += (_, args) => changedRecords = args.Records;
+            Run(circleSession, "CHPROP", new[] { circle.Handle }, Enter, "C", "1", Enter);
+
+            Assert.True(circleHatch.Associative);
+            Assert.DoesNotContain(changedRecords, r => r.Handle == circleHatch.Handle);
+            CadHatchOrigin.AcDbHatchStart(circleHatch, out _, out IReadOnlyList<DxfTypedValue> rawAfter);
+            var afterGroups = rawAfter.Select(g => ((int)g.TypeCode, g.Value)).ToList();
+            Assert.Equal(beforeGroups, afterGroups);
+        }
     }
 }

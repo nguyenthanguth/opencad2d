@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
 {
@@ -118,6 +119,9 @@ namespace OpenCAD2D
         /// for every other record.
         /// </summary>
         internal CadViewListChange ViewList { get; set; }
+
+        /// <summary>Gets or sets the 3D transform applied by a <see cref="CadEditRecordKind.Transformed"/> record, when uniform across the record.</summary>
+        internal GeoTransform3 Transform { get; set; }
 
         /// <inheritdoc/>
         public override string ToString() =>

@@ -304,6 +304,7 @@ namespace OpenCAD2D
         private readonly object _handleLock = new object();
         private Dictionary<string, DxfItem> _byHandle;
         private Dictionary<string, DxfBlockTableRecord> _blockByHandle;
+        private bool _hasHatch;
 
         /// <summary>
         /// Draws an entity that is in no space as it would be drawn once added, by the builder that draws the spaces, for a
@@ -1141,12 +1142,26 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Gets whether any space of the drawing currently contains a <c>HATCH</c> entity (O(1) via the handle index).</summary>
+        internal bool HasHatch
+        {
+            get
+            {
+                lock (_handleLock)
+                {
+                    IndexHandlesLocked();
+                    return _hasHatch;
+                }
+            }
+        }
+
         internal void InvalidateHandles()
         {
             lock (_handleLock)
             {
                 _byHandle = null;
                 _blockByHandle = null;
+                _hasHatch = false;
             }
         }
 
@@ -1167,10 +1182,12 @@ namespace OpenCAD2D
             IndexHandles(
                 blocks,
                 out Dictionary<string, DxfItem> byHandle,
-                out Dictionary<string, DxfBlockTableRecord> blockByHandle
+                out Dictionary<string, DxfBlockTableRecord> blockByHandle,
+                out bool hasHatch
             );
             _byHandle = byHandle;
             _blockByHandle = blockByHandle;
+            _hasHatch = hasHatch;
         }
 
         /// <summary>
@@ -1184,12 +1201,14 @@ namespace OpenCAD2D
             List<DxfBlockTableRecord> blocks,
             out Dictionary<string, DxfItem> byHandle,
             out Dictionary<string, DxfBlockTableRecord> blockByHandle,
+            out bool hasHatch,
             Func<bool> stop = null,
             int size = 0
         )
         {
             byHandle = new Dictionary<string, DxfItem>(size, StringComparer.OrdinalIgnoreCase);
             blockByHandle = new Dictionary<string, DxfBlockTableRecord>(size, StringComparer.OrdinalIgnoreCase);
+            hasHatch = false;
             int met = 0;
 
             foreach (DxfBlockTableRecord block in blocks)
@@ -1208,6 +1227,11 @@ namespace OpenCAD2D
                     {
                         byHandle[handle] = item;
                         blockByHandle[handle] = block;
+
+                        if (!hasHatch && string.Equals(item.Type, "HATCH", StringComparison.Ordinal))
+                        {
+                            hasHatch = true;
+                        }
                     }
                 }
             }

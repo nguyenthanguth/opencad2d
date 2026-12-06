@@ -80,7 +80,12 @@ namespace OpenCAD2D
             {
                 foreach (string handle in handles)
                 {
-                    planned.Add(new CadEditRecord(CadEditRecordKind.Transformed, handle, how, null, value));
+                    planned.Add(
+                        new CadEditRecord(CadEditRecordKind.Transformed, handle, how, null, value)
+                        {
+                            Transform = transform,
+                        }
+                    );
                 }
             }
 
