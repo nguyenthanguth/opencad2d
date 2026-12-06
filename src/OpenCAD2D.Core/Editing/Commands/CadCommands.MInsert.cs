@@ -41,6 +41,7 @@ namespace OpenCAD2D
 
             if (string.IsNullOrEmpty(name))
             {
+                c.Write("Invalid block name.");
                 yield break;
             }
 

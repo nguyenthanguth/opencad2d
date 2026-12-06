@@ -659,5 +659,109 @@ namespace OpenCAD2D.UnitTest
                 Assert.Contains("  \"MyBlock\"", output);
             }
         }
+
+        [Fact]
+        public void TypedEmptyQuotes_ActsAsEmptyAnswerAtNameAndBlockPrompts_MatchingAutoCad2021()
+        {
+            // Measured in AutoCAD 2021 (fu-acad/p1_quotes, p1b_quotes, p1c_empty):
+            // At non-TakesSpaces prompts, typed "" unquotes to an empty answer just like Enter:
+            // - SETVAR CLAYER "" keeps <"0"> silently with no error;
+            // - -LAYER N "" creates no layer and returns to the option prompt;
+            // - -INSERT "" and MINSERT "" with no last block write "Invalid block name." and end;
+            // - -INSERT "" and MINSERT "" with a last block <B1> accept <B1> and ask for the insertion point;
+            // - -BLOCK "" writes "Invalid block name." and re-asks "Enter block name or [?]:";
+            // - LEADER -> Block -> "" with no last block re-asks "Enter block name or [?]:"; with <B1> accepts <B1>;
+            // - (getstring "S1: ") "" returns "" (len 0), while (getstring T "S2: ") "" returns "\"\"" (len 2).
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            // SETVAR CLAYER "" keeps "0" silently.
+            int mark = session.History.Count;
+            session.FeedLine("SETVAR");
+            session.FeedLine("CLAYER");
+            session.FeedLine("\"\"");
+            Assert.False(session.IsRunning);
+            Assert.Equal("0", document.Database.Clayer);
+            Assert.DoesNotContain(session.History.Skip(mark), h =>
+                h.IndexOf("Cannot set", StringComparison.OrdinalIgnoreCase) >= 0
+                || h.IndexOf("does not exist", StringComparison.OrdinalIgnoreCase) >= 0
+            );
+
+            // -LAYER N "" creates no layer and returns to the option prompt.
+            session.FeedLine("-LAYER");
+            session.FeedLine("N");
+            session.FeedLine("\"\"");
+            Assert.True(session.IsRunning);
+            Assert.Contains("Enter an option", session.Prompt.Text, StringComparison.Ordinal);
+            session.FeedLine(string.Empty);
+            Assert.False(document.Database.LayerTable.Has(string.Empty));
+            Assert.False(document.Database.LayerTable.Has("\"\""));
+
+            // -INSERT "" and MINSERT "" with no last block write "Invalid block name." and end.
+            session.FeedLine("-INSERT");
+            session.FeedLine("\"\"");
+            Assert.False(session.IsRunning);
+            Assert.Equal("Invalid block name.", session.History.Last());
+
+            session.FeedLine("MINSERT");
+            session.FeedLine("\"\"");
+            Assert.False(session.IsRunning);
+            Assert.Equal("Invalid block name.", session.History.Last());
+
+            // -BLOCK "" writes "Invalid block name." and re-asks.
+            session.FeedLine("-BLOCK");
+            session.FeedLine("\"\"");
+            Assert.True(session.IsRunning);
+            Assert.Equal("Invalid block name.", session.History.Last());
+            Assert.Contains("Enter block name or", session.Prompt.Text, StringComparison.Ordinal);
+            session.Escape();
+
+            // LEADER -> Block -> "" with no last block re-asks.
+            session.FeedLine("LEADER");
+            session.FeedLine("0,0");
+            session.FeedLine("10,0");
+            session.FeedLine(string.Empty);
+            session.FeedLine(string.Empty);
+            session.FeedLine("B");
+            session.FeedLine("\"\"");
+            Assert.True(session.IsRunning);
+            Assert.Contains("Enter block name or", session.Prompt.Text, StringComparison.Ordinal);
+            session.Escape();
+
+            // Define and insert B1 so LastBlock is "B1", then test "" accepting default <B1>.
+            session.FeedLine("LINE 0,0 5,0");
+            session.FeedLine(string.Empty);
+            session.FeedLine("-BLOCK B1");
+            session.FeedLine("0,0");
+            session.FeedLine("L");
+            session.FeedLine(string.Empty);
+            session.FeedLine("-INSERT B1");
+            session.FeedLine("0,0");
+            session.FeedLine("1");
+            session.FeedLine("1");
+            session.FeedLine("0");
+
+            session.FeedLine("-INSERT");
+            session.FeedLine("\"\"");
+            Assert.True(session.IsRunning);
+            Assert.Contains("Specify insertion point", session.Prompt.Text, StringComparison.Ordinal);
+            session.Escape();
+
+            session.FeedLine("MINSERT");
+            session.FeedLine("\"\"");
+            Assert.True(session.IsRunning);
+            Assert.Contains("Specify insertion point", session.Prompt.Text, StringComparison.Ordinal);
+            session.Escape();
+
+            // (getstring "S1: ") "" -> "" (len 0); (getstring T "S2: ") "" -> "\"\"" (len 2).
+            session.FeedLine("(setq s1 (getstring \"S1: \"))");
+            session.FeedLine("\"\"");
+            Assert.Equal(string.Empty, session.Lisp.Run("s1").Value);
+
+            session.FeedLine("(setq s2 (getstring T \"S2: \"))");
+            session.FeedLine("\"\"");
+            Assert.Equal("\"\"", session.Lisp.Run("s2").Value);
+        }
     }
 }
