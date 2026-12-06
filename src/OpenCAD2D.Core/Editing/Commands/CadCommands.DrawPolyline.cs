@@ -813,12 +813,6 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            if (!Guard.IsFinite(current) || !Guard.IsFinite(ending))
-            {
-                c.Write("Value must be positive.");
-                yield break;
-            }
-
             widths[0] = current;
             widths[1] = ending;
             SetHeader(c, "$PLINEWID", c.Database.Plinewid, ending, db => db.Plinewid = ending);

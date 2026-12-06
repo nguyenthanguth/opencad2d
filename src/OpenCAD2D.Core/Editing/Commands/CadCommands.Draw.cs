@@ -815,22 +815,20 @@ namespace OpenCAD2D
 
             DxfMLeaderStyle initial = Style();
             int order = (int)c.Remembered("mleader.order", 0.0);
-            DxfLeaderType leaderType =
-                c.Remembered("mleader.leaderType.set", 0.0) != 0.0
-                    ? (DxfLeaderType)(int)c.Remembered("mleader.leaderType", (double)initial.LeaderLineType)
-                    : initial.LeaderLineType;
-            DxfContentType contentType =
-                c.Remembered("mleader.contentType.set", 0.0) != 0.0
-                    ? (DxfContentType)(int)c.Remembered("mleader.contentType", (double)initial.ContentType)
-                    : initial.ContentType;
-            bool useLanding =
-                c.Remembered("mleader.useLanding.set", 0.0) != 0.0
-                    ? c.Remembered("mleader.useLanding", 1.0) != 0.0
-                    : initial.EnableDogleg;
-            double landingDist =
-                c.Remembered("mleader.landingDist.set", 0.0) != 0.0
-                    ? c.Remembered("mleader.landingDist", initial.DoglegLength)
-                    : initial.DoglegLength;
+            bool leaderTypeSet = c.Remembered("mleader.leaderType.set", 0.0) != 0.0;
+            bool contentTypeSet = c.Remembered("mleader.contentType.set", 0.0) != 0.0;
+            bool useLandingSet = c.Remembered("mleader.useLanding.set", 0.0) != 0.0;
+            bool landingDistSet = c.Remembered("mleader.landingDist.set", 0.0) != 0.0;
+            DxfLeaderType leaderType = leaderTypeSet
+                ? (DxfLeaderType)(int)c.Remembered("mleader.leaderType", (double)initial.LeaderLineType)
+                : initial.LeaderLineType;
+            DxfContentType contentType = contentTypeSet
+                ? (DxfContentType)(int)c.Remembered("mleader.contentType", (double)initial.ContentType)
+                : initial.ContentType;
+            bool useLanding = useLandingSet ? c.Remembered("mleader.useLanding", 1.0) != 0.0 : initial.EnableDogleg;
+            double landingDist = landingDistSet
+                ? c.Remembered("mleader.landingDist", initial.DoglegLength)
+                : initial.DoglegLength;
             int maxPoints = (int)c.Remembered("mleader.maxPoints", 2.0);
             double firstAngle = c.Remembered("mleader.firstAngle", 0.0);
             double secondAngle = c.Remembered("mleader.secondAngle", 0.0);
@@ -838,19 +836,17 @@ namespace OpenCAD2D
                 ? rememberedBlock
                 : null;
 
-            string firstDefault = "Options";
+            string firstDefault = c.Remembered("mleader.defaultContentFirst", 0.0) != 0.0 ? "Content first" : "Options";
             GeoPoint2 firstPicked = default;
             double elevation = DrawingElevation(c);
 
             // AutoCAD 2021's first prompt offers the order the parts are asked in and Options, remembering the order chosen.
             while (true)
             {
-                if (leaderType == DxfLeaderType.InVisibleLeader && contentType == DxfContentType.NoneContent)
-                {
-                    yield break;
-                }
-
-                int shownOrder = order == 2 && contentType == DxfContentType.NoneContent ? 0 : order;
+                int shownOrder =
+                    leaderType == DxfLeaderType.InVisibleLeader && contentType != DxfContentType.NoneContent ? 2
+                    : order == 2 && contentType == DxfContentType.NoneContent ? 0
+                    : order;
 
                 if (shownOrder == 1)
                 {
@@ -878,7 +874,7 @@ namespace OpenCAD2D
                     {
                         yield return CadPrompt
                             .ForPoint(
-                                "Specify content insertion point",
+                                "Specify insertion point for block",
                                 null,
                                 new[] { "leader arrowHead first", "leader Landing first", "Options" },
                                 firstDefault
@@ -903,6 +899,7 @@ namespace OpenCAD2D
                     order = 0;
                     c.Remember("mleader.order", 0.0);
                     firstDefault = "Options";
+                    c.Remember("mleader.defaultContentFirst", 0.0);
                     continue;
                 }
 
@@ -911,6 +908,7 @@ namespace OpenCAD2D
                     order = 1;
                     c.Remember("mleader.order", 1.0);
                     firstDefault = "Options";
+                    c.Remember("mleader.defaultContentFirst", 0.0);
                     continue;
                 }
 
@@ -919,12 +917,14 @@ namespace OpenCAD2D
                     if (contentType == DxfContentType.NoneContent)
                     {
                         firstDefault = "Content first";
+                        c.Remember("mleader.defaultContentFirst", 1.0);
                         continue;
                     }
 
                     order = 2;
                     c.Remember("mleader.order", 2.0);
                     firstDefault = "Options";
+                    c.Remember("mleader.defaultContentFirst", 0.0);
                     continue;
                 }
 
@@ -971,6 +971,7 @@ namespace OpenCAD2D
                                 leaderType = DxfLeaderType.InVisibleLeader;
                             }
 
+                            leaderTypeSet = true;
                             c.Remember("mleader.leaderType.set", 1.0);
                             c.Remember("mleader.leaderType", (double)leaderType);
                             optDefault = "Leader type";
@@ -985,6 +986,7 @@ namespace OpenCAD2D
                                 useLanding ? "Yes" : "No"
                             );
                             useLanding = !c.Input.Is("No");
+                            useLandingSet = true;
                             c.Remember("mleader.useLanding.set", 1.0);
                             c.Remember("mleader.useLanding", useLanding ? 1.0 : 0.0);
 
@@ -1000,6 +1002,7 @@ namespace OpenCAD2D
                                 if (c.Input.Kind == CadInputKind.Number && c.Input.Number >= 0.0)
                                 {
                                     landingDist = c.Input.Number;
+                                    landingDistSet = true;
                                     c.Remember("mleader.landingDist.set", 1.0);
                                     c.Remember("mleader.landingDist", landingDist);
                                 }
@@ -1025,7 +1028,17 @@ namespace OpenCAD2D
                             {
                                 while (true)
                                 {
-                                    yield return CadPrompt.ForString("Enter block name");
+                                    yield return CadPrompt.ForString("Enter block name", blockOverride);
+
+                                    if (
+                                        c.Input.IsNone
+                                        && blockOverride != null
+                                        && c.Database.BlockTable.Has(blockOverride)
+                                    )
+                                    {
+                                        contentType = DxfContentType.BlockContent;
+                                        break;
+                                    }
 
                                     if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Trim().Length == 0)
                                     {
@@ -1056,8 +1069,15 @@ namespace OpenCAD2D
                                 contentType = DxfContentType.MTextContent;
                             }
 
+                            contentTypeSet = true;
                             c.Remember("mleader.contentType.set", 1.0);
                             c.Remember("mleader.contentType", (double)contentType);
+
+                            if (contentType != DxfContentType.NoneContent)
+                            {
+                                c.Remember("mleader.defaultContentFirst", 0.0);
+                            }
+
                             optDefault = "Content type";
                             continue;
                         }
@@ -1131,11 +1151,24 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    firstDefault = "Options";
+                    // Exiting Options with both Leader type = None and Content type = None ends only this run; the next
+                    // MLEADER still opens at its first prompt so the user can reopen Options (AutoCAD 2021 ml.txt).
+                    if (leaderType == DxfLeaderType.InVisibleLeader && contentType == DxfContentType.NoneContent)
+                    {
+                        yield break;
+                    }
+
+                    firstDefault =
+                        c.Remembered("mleader.defaultContentFirst", 0.0) != 0.0 ? "Content first" : "Options";
                     continue;
                 }
 
                 if (!c.Input.IsPoint)
+                {
+                    yield break;
+                }
+
+                if (leaderType == DxfLeaderType.InVisibleLeader && contentType == DxfContentType.NoneContent)
                 {
                     yield break;
                 }
@@ -1163,9 +1196,13 @@ namespace OpenCAD2D
             string words = null;
             var values = new List<string>();
             double? textWidth = null;
+            GeoPoint2? blockInsertion = null;
             var vertices = new List<GeoPoint2>();
             GeoPoint2 arrow;
             GeoPoint2 landing;
+
+            GeoPoint2 Held(GeoPoint2 origin, GeoPoint2 target, double stepDegrees) =>
+                HeldToAngle(origin, target, stepDegrees * Math.PI / 180.0, c.Session.Ucs, c.Session.Tolerance);
 
             DxfEntity PreviewMLeader(GeoPoint2 fromArrow, GeoPoint2 toLanding)
             {
@@ -1175,16 +1212,31 @@ namespace OpenCAD2D
                 }
 
                 DxfMLeaderStyle previewed = Style();
-                return Current(
-                    c,
-                    CadMLeaderStyleEditor.MakeLanded(
-                        previewed,
-                        scale,
-                        P3(fromArrow, elevation),
-                        P3(toLanding, elevation),
-                        none ? null : " "
-                    )
+                DxfMLeader made = CadMLeaderStyleEditor.MakeLanded(
+                    previewed,
+                    scale,
+                    P3(fromArrow, elevation),
+                    P3(toLanding, elevation),
+                    none ? null : " "
                 );
+
+                if (leaderTypeSet)
+                {
+                    made.LeaderLineType = leaderType;
+                }
+
+                if (useLandingSet)
+                {
+                    made.EnableLanding = useLanding;
+                    made.EnableDogleg = useLanding;
+                }
+
+                if (landingDistSet && useLanding)
+                {
+                    made.DoglegLength = landingDist;
+                }
+
+                return Current(c, made);
             }
 
             if (order == 0)
@@ -1193,30 +1245,23 @@ namespace OpenCAD2D
                 arrow = firstPicked;
                 vertices.Add(arrow);
 
-                if (leaderType == DxfLeaderType.InVisibleLeader)
+                if (maxPoints == 0)
                 {
-                    landing = arrow;
-                }
-                else
-                {
-                    while (maxPoints == 0 || vertices.Count < maxPoints - 1)
+                    while (true)
                     {
                         GeoPoint2 prev = vertices[vertices.Count - 1];
-                        yield return CadPrompt.ForPoint("Specify next point", prev).Refusing("Invalid Input.");
+                        double step = vertices.Count == 1 ? firstAngle : secondAngle;
+                        yield return CadPrompt
+                            .ForPoint("Specify next point", prev, new[] { "End" }, "End")
+                            .Refusing("Invalid Input.");
 
                         if (c.Input.IsPoint)
                         {
-                            vertices.Add(
-                                ConstrainMLeaderPoint(
-                                    prev,
-                                    c.Input.Point,
-                                    vertices.Count == 1 ? firstAngle : secondAngle
-                                )
-                            );
+                            vertices.Add(Held(prev, c.Input.Point, step));
                             continue;
                         }
 
-                        if (c.Input.IsNone && vertices.Count >= 2)
+                        if ((c.Input.Is("End") || c.Input.IsNone) && vertices.Count >= 2)
                         {
                             break;
                         }
@@ -1224,30 +1269,42 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    if (maxPoints == 0 && vertices.Count >= 2 && c.Input.IsNone)
+                    landing = vertices[vertices.Count - 1];
+                }
+                else
+                {
+                    while (vertices.Count < maxPoints - 1)
                     {
-                        landing = vertices[vertices.Count - 1];
-                    }
-                    else
-                    {
-                        GeoPoint2 lastPt = vertices[vertices.Count - 1];
-                        yield return CadPrompt
-                            .ForPoint("Specify leader landing location", lastPt)
-                            .Refusing("Invalid Input.")
-                            .Previewing(CadPreview.MakingOne(c, input => PreviewMLeader(arrow, input.Point)));
+                        GeoPoint2 prev = vertices[vertices.Count - 1];
+                        double step = vertices.Count == 1 ? firstAngle : secondAngle;
+                        yield return CadPrompt.ForPoint("Specify next point", prev).Refusing("Invalid Input.");
 
                         if (!c.Input.IsPoint)
                         {
                             yield break;
                         }
 
-                        landing = ConstrainMLeaderPoint(
-                            lastPt,
-                            c.Input.Point,
-                            vertices.Count == 1 ? firstAngle : secondAngle
-                        );
-                        vertices.Add(landing);
+                        vertices.Add(Held(prev, c.Input.Point, step));
                     }
+
+                    GeoPoint2 lastPt = vertices[vertices.Count - 1];
+                    double finalStep = vertices.Count == 1 ? firstAngle : secondAngle;
+                    yield return CadPrompt
+                        .ForPoint("Specify leader landing location", lastPt)
+                        .Refusing("Invalid Input.")
+                        .Previewing(
+                            CadPreview.MakingOne(c, input =>
+                                PreviewMLeader(arrow, Held(lastPt, input.Point, finalStep))
+                            )
+                        );
+
+                    if (!c.Input.IsPoint)
+                    {
+                        yield break;
+                    }
+
+                    landing = Held(lastPt, c.Input.Point, finalStep);
+                    vertices.Add(landing);
                 }
 
                 if (block != null && c.Database.BlockTable.Has(block))
@@ -1273,27 +1330,23 @@ namespace OpenCAD2D
             {
                 // Landing first.
                 landing = firstPicked;
+                yield return CadPrompt
+                    .ForPoint("Specify leader arrowhead location", landing)
+                    .Refusing("Invalid Input.")
+                    .Previewing(
+                        CadPreview.MakingOne(c, input =>
+                            PreviewMLeader(Held(landing, input.Point, firstAngle), landing)
+                        )
+                    );
 
-                if (leaderType == DxfLeaderType.InVisibleLeader)
+                if (!c.Input.IsPoint)
                 {
-                    arrow = landing;
+                    yield break;
                 }
-                else
-                {
-                    yield return CadPrompt
-                        .ForPoint("Specify leader arrowhead location", landing)
-                        .Refusing("Invalid Input.")
-                        .Previewing(CadPreview.MakingOne(c, input => PreviewMLeader(input.Point, landing)));
 
-                    if (!c.Input.IsPoint)
-                    {
-                        yield break;
-                    }
-
-                    arrow = c.Input.Point;
-                    vertices.Add(arrow);
-                    vertices.Add(landing);
-                }
+                arrow = Held(landing, c.Input.Point, firstAngle);
+                vertices.Add(arrow);
+                vertices.Add(landing);
 
                 if (block != null && c.Database.BlockTable.Has(block))
                 {
@@ -1316,14 +1369,53 @@ namespace OpenCAD2D
             }
             else
             {
-                // Content first.
-                landing = firstPicked;
+                // Content first (also used when Leader type is None and content is Mtext or Block).
+                DxfMLeaderStyle activeStyle = Style();
+                bool effectiveDogleg = useLandingSet ? useLanding : activeStyle.EnableDogleg;
+                double effectiveDoglegLen = landingDistSet ? landingDist : activeStyle.DoglegLength;
 
                 if (block != null && c.Database.BlockTable.Has(block))
                 {
+                    blockInsertion = firstPicked;
+
                     foreach (CadPrompt prompt in AttributeValues(c, c.Database.BlockTable[block], values))
                     {
                         yield return prompt;
+                    }
+
+                    if (leaderType == DxfLeaderType.InVisibleLeader)
+                    {
+                        arrow = firstPicked;
+                        landing = firstPicked;
+                    }
+                    else
+                    {
+                        yield return CadPrompt
+                            .ForPoint("Specify leader arrowhead location", firstPicked)
+                            .Refusing("Invalid Input.")
+                            .Previewing(
+                                CadPreview.MakingOne(c, input =>
+                                    PreviewMLeader(Held(firstPicked, input.Point, firstAngle), firstPicked)
+                                )
+                            );
+
+                        if (!c.Input.IsPoint)
+                        {
+                            yield break;
+                        }
+
+                        arrow = Held(firstPicked, c.Input.Point, firstAngle);
+                        landing = BlockContentLanding(
+                            c.Database.BlockTable[block],
+                            activeStyle,
+                            scale,
+                            effectiveDogleg,
+                            effectiveDoglegLen,
+                            firstPicked,
+                            arrow
+                        );
+                        vertices.Add(arrow);
+                        vertices.Add(landing);
                     }
                 }
                 else
@@ -1335,7 +1427,13 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    textWidth = Math.Abs(c.Input.Point.X - firstPicked.X);
+                    GeoPoint2 opposite = c.Input.Point;
+                    double boxLeft = Math.Min(firstPicked.X, opposite.X);
+                    double boxRight = Math.Max(firstPicked.X, opposite.X);
+                    double boxTop = Math.Max(firstPicked.Y, opposite.Y);
+                    double boxCenterX = (boxLeft + boxRight) / 2.0;
+                    textWidth = Math.Abs(opposite.X - firstPicked.X);
+
                     yield return CadPrompt.ForString("Enter text").AllowingSpaces();
 
                     if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Length == 0)
@@ -1344,27 +1442,43 @@ namespace OpenCAD2D
                     }
 
                     words = c.Input.Text;
-                }
 
-                if (leaderType == DxfLeaderType.InVisibleLeader)
-                {
-                    arrow = landing;
-                }
-                else
-                {
-                    yield return CadPrompt
-                        .ForPoint("Specify leader arrowhead location", landing)
-                        .Refusing("Invalid Input.")
-                        .Previewing(CadPreview.MakingOne(c, input => PreviewMLeader(input.Point, landing)));
+                    double back = (activeStyle.LandingGap + (effectiveDogleg ? effectiveDoglegLen : 0.0)) * scale;
+                    double halfRise = activeStyle.TextHeight * scale / 2.0;
 
-                    if (!c.Input.IsPoint)
+                    if (leaderType == DxfLeaderType.InVisibleLeader)
                     {
-                        yield break;
+                        landing = new GeoPoint2(boxLeft - back, boxTop - halfRise);
+                        arrow = landing;
                     }
+                    else
+                    {
+                        var anchor = new GeoPoint2(boxCenterX, boxTop - halfRise);
+                        yield return CadPrompt
+                            .ForPoint("Specify leader arrowhead location", anchor)
+                            .Refusing("Invalid Input.")
+                            .Previewing(CadPreview.MakingOne(c, input =>
+                                {
+                                    GeoPoint2 heldArrow = Held(anchor, input.Point, firstAngle);
+                                    double previewSide = heldArrow.X <= boxCenterX ? 1.0 : -1.0;
+                                    var previewLanding = new GeoPoint2(
+                                        (previewSide > 0.0 ? boxLeft : boxRight) - previewSide * back,
+                                        boxTop - halfRise
+                                    );
+                                    return PreviewMLeader(heldArrow, previewLanding);
+                                }));
 
-                    arrow = c.Input.Point;
-                    vertices.Add(arrow);
-                    vertices.Add(landing);
+                        if (!c.Input.IsPoint)
+                        {
+                            yield break;
+                        }
+
+                        arrow = Held(anchor, c.Input.Point, firstAngle);
+                        double side = arrow.X <= boxCenterX ? 1.0 : -1.0;
+                        landing = new GeoPoint2((side > 0.0 ? boxLeft : boxRight) - side * back, boxTop - halfRise);
+                        vertices.Add(arrow);
+                        vertices.Add(landing);
+                    }
                 }
             }
 
@@ -1407,52 +1521,33 @@ namespace OpenCAD2D
                     landing3,
                     none ? null : words,
                     values,
-                    annotative
+                    annotative,
+                    contentTypeSet ? contentType : (DxfContentType?)null,
+                    block,
+                    blockInsertion.HasValue ? P3(blockInsertion.Value, elevation) : (GeoPoint3?)null
                 );
 
-                if (made.LeaderLineType != leaderType)
+                if (leaderTypeSet)
                 {
                     made.LeaderLineType = leaderType;
                 }
 
-                if (made.EnableDogleg != useLanding || made.EnableLanding != useLanding)
+                if (useLandingSet)
                 {
                     made.EnableLanding = useLanding;
                     made.EnableDogleg = useLanding;
                 }
 
-                if (useLanding && Math.Abs(made.DoglegLength - landingDist) > 1E-9)
+                if (landingDistSet && useLanding)
                 {
                     made.DoglegLength = landingDist;
                 }
 
-                if (none)
-                {
-                    made.ContentType = DxfContentType.NoneContent;
-                }
-                else if (block != null && s.Database.BlockTable.Has(block) && found.Block?.Name != block)
-                {
-                    DxfBlockTableRecord blockRecord = s.Database.BlockTable[block];
-                    made.ContentType = DxfContentType.BlockContent;
-                    made.BlockContent = blockRecord;
-                    CadMLeaderStyleEditor.PlaceBlock(made, blockRecord, arrow3, landing3);
-                    List<DxfAttributeDefinition> definitions = Definitions(blockRecord);
-
-                    for (int i = 0; i < definitions.Count; i++)
-                    {
-                        string val = i < values.Count ? values[i] : definitions[i].TextString;
-                        made.SetBlockAttribute(
-                            definitions[i],
-                            new DxfAttributeReference { Tag = definitions[i].Tag, TextString = val }
-                        );
-                    }
-
-                    made.WriteBlockMatrix();
-                }
-
                 if (textWidth.HasValue && textWidth.Value > 0.0 && made.MText != null)
                 {
-                    made.MText.Width = textWidth.Value;
+                    DxfMText mtext = made.MText;
+                    mtext.Width = textWidth.Value;
+                    made.MText = mtext;
                 }
 
                 if (vertices.Count > 2 && made.LeaderLineCount > 0)
@@ -1476,24 +1571,66 @@ namespace OpenCAD2D
             });
         }
 
-        private static GeoPoint2 ConstrainMLeaderPoint(GeoPoint2 origin, GeoPoint2 target, double stepDegrees)
+        /// <summary>
+        /// Derives the leader landing point for a block placed at <paramref name="insertion"/> in MLEADER's Content-first
+        /// mode (matching AutoCAD 2021's <c>mleader-r2.txt</c>: a radius-2 circle block at (20, 10) with arrow (0, 0) and
+        /// dogleg 0.36 lands at (17.64, 10)).
+        /// </summary>
+        private static GeoPoint2 BlockContentLanding(
+            DxfBlockTableRecord block,
+            DxfMLeaderStyle style,
+            double scale,
+            bool useDogleg,
+            double doglegLength,
+            GeoPoint2 insertion,
+            GeoPoint2 arrow
+        )
         {
-            if (stepDegrees <= 1E-9)
+            double side = insertion.X >= arrow.X ? 1.0 : -1.0;
+            double dogleg = useDogleg ? doglegLength * scale : 0.0;
+
+            if (style.BlockConnectionType == DxfBlockConnectionType.ConnectBase)
             {
-                return target;
+                return new GeoPoint2(insertion.X - side * dogleg, insertion.Y);
             }
 
-            GeoVector2 delta = target - origin;
-            double len = delta.Length;
+            double blockScale = style.BlockScale.X * scale;
+            double minX = 0.0;
+            double maxX = 0.0;
+            double minY = 0.0;
+            double maxY = 0.0;
+            bool boxed = false;
 
-            if (len <= 1E-12)
+            foreach (DxfEntity entity in block)
             {
-                return target;
+                if (entity is DxfAttributeDefinition)
+                {
+                    continue;
+                }
+
+                GeoAabb3 box;
+
+                try
+                {
+                    box = entity.GeometricExtents;
+                }
+                catch (InvalidOperationException)
+                {
+                    continue;
+                }
+
+                minX = boxed ? Math.Min(minX, box.Min.X) : box.Min.X;
+                maxX = boxed ? Math.Max(maxX, box.Max.X) : box.Max.X;
+                minY = boxed ? Math.Min(minY, box.Min.Y) : box.Min.Y;
+                maxY = boxed ? Math.Max(maxY, box.Max.Y) : box.Max.Y;
+                boxed = true;
             }
 
-            double stepRad = stepDegrees * Math.PI / 180.0;
-            double snapped = Math.Round(Math.Atan2(delta.Y, delta.X) / stepRad) * stepRad;
-            return new GeoPoint2(origin.X + len * Math.Cos(snapped), origin.Y + len * Math.Sin(snapped));
+            double meet = side > 0.0 ? minX : maxX;
+            return new GeoPoint2(
+                insertion.X - side * dogleg + blockScale * meet,
+                insertion.Y + blockScale * (minY + maxY) / 2.0
+            );
         }
 
         /// <summary>
@@ -1569,12 +1706,18 @@ namespace OpenCAD2D
             GeoPoint3 landing,
             string text,
             IReadOnlyList<string> attributeValues,
-            bool annotative
+            bool annotative,
+            DxfContentType? contentOverride = null,
+            string blockOverride = null,
+            GeoPoint3? blockInsertionOverride = null
         )
         {
-            bool none = found.ContentType == DxfContentType.NoneContent;
+            DxfContentType effectiveContent = contentOverride ?? found.ContentType;
+            bool none = effectiveContent == DxfContentType.NoneContent;
             string blockName =
-                found.ContentType == DxfContentType.BlockContent && found.Block != null ? found.Block.Name : null;
+                effectiveContent == DxfContentType.BlockContent
+                    ? (blockOverride ?? (found.Block != null ? found.Block.Name : null))
+                    : null;
             string words = !none && blockName == null ? text : null;
             DxfMLeader mleader = CadMLeaderStyleEditor.Make(found, scale, arrow, landing, words);
             mleader.SetDatabaseDefaults(scope.Database);
@@ -1631,7 +1774,10 @@ namespace OpenCAD2D
 
             // The block taken first, so that the style gives it its scale, colour and connection, then placed past the
             // landing and given its leader and the values of its attributes.
-            DxfBlockTableRecord record = blockName == null ? null : scope.Database.BlockTable[blockName];
+            DxfBlockTableRecord record =
+                blockName != null && scope.Database.BlockTable.Has(blockName)
+                    ? scope.Database.BlockTable[blockName]
+                    : null;
 
             if (record != null)
             {
@@ -1642,7 +1788,23 @@ namespace OpenCAD2D
 
             if (record != null)
             {
-                CadMLeaderStyleEditor.PlaceBlock(mleader, record, arrow, landing);
+                mleader.ContentType = DxfContentType.BlockContent;
+                mleader.BlockContent = record;
+
+                if (blockInsertionOverride.HasValue && mleader.LeaderLineCount > 0)
+                {
+                    mleader.BlockPosition = blockInsertionOverride.Value;
+                }
+                else
+                {
+                    CadMLeaderStyleEditor.PlaceBlock(mleader, record, arrow, landing);
+
+                    if (blockInsertionOverride.HasValue)
+                    {
+                        mleader.BlockPosition = blockInsertionOverride.Value;
+                    }
+                }
+
                 List<DxfAttributeDefinition> definitions = Definitions(record);
 
                 for (int i = 0; i < definitions.Count; i++)

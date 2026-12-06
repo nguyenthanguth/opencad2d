@@ -150,6 +150,131 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(2, All<DxfMLeader>(document.ModelSpace).Count());
         }
 
+        [Fact]
+        public void Row05_R2_MLeader_NoneLeaderAndNoneContent_NextRunStillPromptsAndRemembersOptions()
+        {
+            CadDocument document = BlankWithMLeaderStyle();
+            CadCommandSession session = Start(document, "MLEADER", "O", "L", "N", "C", "N", "X");
+
+            Assert.False(session.IsRunning);
+            Assert.Empty(All<DxfMLeader>(document.ModelSpace));
+
+            // The next MLEADER must NOT exit immediately: AutoCAD 2021 (ml.txt) asks the arrowhead prompt.
+            Run(session, "MLEADER");
+            Assert.True(session.IsRunning);
+            Assert.Equal(
+                "Specify leader arrowhead location or [leader Landing first/Content first/Options] <Options>:",
+                session.PromptText
+            );
+
+            // Options still shows <None> for both Leader type and Content type.
+            Run(session, "O", "L");
+            Assert.Equal("Select a leader type [Straight/sPline/None] <None>:", session.PromptText);
+            Run(session, Enter, "C");
+            Assert.Equal("Select a content type [Block/Mtext/None] <None>:", session.PromptText);
+            Run(session, Esc);
+        }
+
+        [Fact]
+        public void Row05_R2_MLeader_DefaultPathWithoutOptions_PreservesStyleEnableLanding()
+        {
+            CadDocument document = BlankWithMLeaderStyle();
+            DxfMLeaderStyle style = CadMLeaderStyleEditor.Find(document.Database, "Standard");
+            style.EnableDogleg = false;
+            style.EnableLanding = true;
+
+            CadCommandSession session = Start(document, "MLEADER", P(0, 0), P(20, 10), "Hi");
+            Assert.False(session.IsRunning);
+
+            DxfMLeader mleader = Assert.Single(All<DxfMLeader>(document.ModelSpace));
+            Assert.True(mleader.EnableLanding);
+            Assert.False(mleader.EnableDogleg);
+        }
+
+        [Fact]
+        public void Row05_R2_MLeader_AngleConstraint_ProjectsOntoSnappedRayAsAutoCAD()
+        {
+            CadDocument document = BlankWithMLeaderStyle();
+            CadCommandSession session = Start(document, "MLEADER", "O", "C", "N", "F", "45", "X", P(0, 0));
+
+            // Preview at (50, 100) must match the projected landing (75, 75) made when picked.
+            PreviewTests.PreviewMakes(session, P(50, 100));
+            Assert.False(session.IsRunning);
+
+            DxfMLeader mleader = Assert.Single(All<DxfMLeader>(document.ModelSpace));
+            Near(new GeoPoint3(0, 0, 0), mleader.GetVertex(0, 0), 1E-6);
+            Near(new GeoPoint3(75, 75, 0), mleader.GetVertex(0, 1), 1E-6);
+        }
+
+        [Fact]
+        public void Row05_R2_MLeader_BlockContentFirst_MaxpointsZero_LeaderNone_AndContentFirstDefault()
+        {
+            CadDocument document = BlankWithMLeaderStyle();
+            CadCommandSession session = Start(document, "CIRCLE", P(0, 0), "2", "-BLOCK", "B1", P(0, 0), "L", Enter);
+
+            // Block content first: prompt is "Specify insertion point for block or [...]".
+            Run(session, "MLEADER", "O", "C", "B", "B1", "X", "C");
+            Assert.Equal(
+                "Specify insertion point for block or [leader arrowHead first/leader Landing first/Options] <Options>:",
+                session.PromptText
+            );
+            Run(session, P(20, 10));
+            Assert.Equal("Specify leader arrowhead location:", session.PromptText);
+            Run(session, P(0, 0));
+            Assert.False(session.IsRunning);
+
+            DxfMLeader blockLeader = Assert.Single(All<DxfMLeader>(document.ModelSpace));
+            Near(new GeoPoint3(20, 10, 0), blockLeader.BlockPosition, 1E-6);
+
+            // Leader type None with Mtext switches immediately to "Specify first corner of text or [...]".
+            Run(session, "MLEADER", "O", "C", "M", "L", "N", "X");
+            Assert.Equal(
+                "Specify first corner of text or [leader arrowHead first/leader Landing first/Options] <Options>:",
+                session.PromptText
+            );
+            Run(session, P(30, 20));
+            Assert.Equal("Specify opposite corner:", session.PromptText);
+            Run(session, P(50, 10), "NoLeader");
+            Assert.False(session.IsRunning);
+            DxfMLeader noLeader = All<DxfMLeader>(document.ModelSpace).Last();
+            Assert.Equal(DxfLeaderType.InVisibleLeader, noLeader.LeaderLineType);
+
+            // Maxpoints 0 shows "Specify next point or [End] <End>:".
+            Run(session, "MLEADER", "O", "L", "S", "C", "N", "M", "0", "X", P(0, 0));
+            Assert.Equal("Specify next point or [End] <End>:", session.PromptText);
+            Run(session, P(5, 5), P(10, 5), Enter);
+            Assert.False(session.IsRunning);
+            DxfMLeader unlimited = All<DxfMLeader>(document.ModelSpace).Last();
+            Assert.Equal(3, unlimited.VerticesCount(0));
+
+            // Content first chosen while Content type = None remembers <Content first> default across runs.
+            Run(session, "MLEADER", "C");
+            Assert.Equal(
+                "Specify leader arrowhead location or [leader Landing first/Content first/Options] <Content first>:",
+                session.PromptText
+            );
+            Run(session, Esc, "MLEADER");
+            Assert.Equal(
+                "Specify leader arrowhead location or [leader Landing first/Content first/Options] <Content first>:",
+                session.PromptText
+            );
+            Run(session, Esc);
+        }
+
+        [Fact]
+        public void Row05_R2_MLeader_ContentFirstMText_PlacesBoxAtPickedCorners()
+        {
+            CadDocument document = BlankWithMLeaderStyle();
+            CadCommandSession session = Start(document, "MLEADER", "C", P(30, 20), P(50, 10), "BoxText", P(0, 0));
+
+            Assert.False(session.IsRunning);
+            DxfMLeader mleader = Assert.Single(All<DxfMLeader>(document.ModelSpace));
+            Assert.NotNull(mleader.MText);
+            // Words stand at the picked left corner X=30 (not shifted past X=30 by gap+dogleg).
+            Assert.Equal(30.0, mleader.MText.Location.X, 6);
+            Assert.Equal(20.0, mleader.MText.Width, 6);
+        }
+
         #endregion
 
         #region HIGH #6 - -MTEXT

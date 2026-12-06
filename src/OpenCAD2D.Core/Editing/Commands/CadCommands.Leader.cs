@@ -453,12 +453,25 @@ namespace OpenCAD2D
         /// world's (probe GHTQ1): in a UCS turned 30 degrees, the UCS's (310, 503) from its (300, 500) held level is 10 along
         /// the world's X, and its (305, 510) from (300, 500) held to 45 degrees is (7.5, 7.5) on in the world.
         /// </summary>
-        private static GeoPoint2 HeldToAngle(GeoPoint2 from, GeoPoint2 picked, CadQLeaderAngle angle, CadUcs ucs)
+        private static GeoPoint2 HeldToAngle(GeoPoint2 from, GeoPoint2 picked, CadQLeaderAngle angle, CadUcs ucs) =>
+            HeldToAngle(from, picked, CadQLeaderSettings.Increment(angle), ucs, Tolerance.Default);
+
+        /// <summary>
+        /// Projects <paramref name="picked"/> square onto the nearest ray from <paramref name="from"/> at a multiple of
+        /// <paramref name="step"/> radians (using <see cref="MidpointRounding.AwayFromZero"/>), matching AutoCAD 2021's
+        /// angle constraints for both QLEADER and MLEADER.
+        /// </summary>
+        private static GeoPoint2 HeldToAngle(
+            GeoPoint2 from,
+            GeoPoint2 picked,
+            double step,
+            CadUcs ucs,
+            Tolerance tolerance
+        )
         {
-            double step = CadQLeaderSettings.Increment(angle);
             GeoVector2 way = ucs.ToUcs(picked - from);
 
-            if (step <= 0.0 || way.Length <= 0.0)
+            if (step <= tolerance.EqualAngleRad || way.Length <= tolerance.EqualPoint)
             {
                 return picked;
             }

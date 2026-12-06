@@ -1791,8 +1791,7 @@ namespace OpenCAD2D
         ) => CadPrompt.ForString("Enter dimension text", DimTextDefault(c, style, measured, angular)).AllowingSpaces();
 
         /// <summary>Prompts for a dimension's text angle (<c>Specify angle of dimension text:</c>).</summary>
-        private static CadPrompt DimTextAnglePrompt() =>
-            CadPrompt.ForAngle("Specify angle of dimension text").Refusing("Invalid Input.");
+        private static CadPrompt DimTextAnglePrompt() => CadPrompt.ForAngle("Specify angle of dimension text");
 
         /// <summary>
         /// Asks a dimension angle prompt (text angle or rotated dimension-line angle), refusing non-numeric text with
@@ -1807,10 +1806,7 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return CadPrompt
-                    .ForAngle(message, null, null, defaultValue)
-                    .Refusing("Invalid Input.")
-                    .AcceptingText();
+                yield return CadPrompt.ForAngle(message, null, null, defaultValue).AcceptingText();
 
                 if (c.Input.Kind == CadInputKind.Text)
                 {
