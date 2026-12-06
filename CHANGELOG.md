@@ -6,7 +6,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** MCP `edit_text` changing the justification of a single-line text now updates its alignment point so the words stay in place (matching AutoCAD 2021) instead of jumping to `(0, 0)`, and rejects locked layers and unknown justification names.
 - **FIXED.** MCP `add_dimension_style` now creates `"ISO-25"` cleanly on drawings that do not already have it in both file and attached modes.
-- **FIXED.** MCP `add_insert` now trims block names and refuses anonymous or special `*` blocks (such as `*Model_Space` and `*D1`), matching AutoCAD 2021.
+- **FIXED.** MCP `add_insert` now trims block names and refuses anonymous or special `*` blocks (such as `*Model_Space` and `*D1`).
 - **FIXED.** MCP `add_hatch` from handles now validates layer names in attached mode before creating layers.
 - **FIXED.** MCP `add_mleader`, `add_table` and `insert_block_with_attributes` no longer leave orphan layers when a call is refused in attached mode, and `add_mleader` and `add_table` now succeed onto an unlocked layer when the current layer is locked.
 - **FIXED.** MCP `set_properties` now applies colour, linetype, linetype scale, lineweight and transparency before moving objects onto a locked layer in one atomic undo step, and refuses empty layer names consistently.
@@ -16,7 +16,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** MCP `save_as`, `export_to_file` and `dump_drawing` no longer leave empty folders behind on refusal; `save_as` trims paths before inferring the format, `dump_drawing` refuses trailing directory separators and handles Windows 8.3 temp paths, and `export_to_file` validates `tolerance` for both `json` and `graph`.
 - **FIXED.** MCP measurement, geometry and view tools (`measure_distance`, `measure_area`, `fits`, `zoom_object`, `edit_viewport`, `add_radial_dim`, `add_diameter_dim`, `add_linear_dim`, `add_aligned_dim`, `add_polygon`, `add_ellipse`, `add_donut`) now avoid or cleanly refuse overflowing coordinates (`measure_distance` also wraps `360°` to `0°`), and `array_polar` refuses near-zero angles cleanly.
 - **FIXED.** MCP `get_dimensions` and `list_layouts` now handle degenerate dimensions and zero-height viewports without failing JSON output, and `get_entity` normalises arc angles to `[0, 360)`.
-- **FIXED.** Single-line DXF text fields in MCP (`add_table_style`/`set_table_style` description, `add_text_style` font, `add_attribute_definition` tag/prompt/default, `set_attribute` value and `rename_layout` name) now refuse newlines and control characters, and `rename_layer`'s description matches AutoCAD 2021 (allowing `Defpoints` to be renamed).
+- **FIXED.** Single-line DXF text fields in MCP (`add_table_style`/`set_table_style` description, `add_text_style` font, `add_attribute_definition` tag/prompt/default and `set_attribute` value) and the core `rename_layout` edit now refuse newlines and control characters, and `rename_layer`'s description matches AutoCAD 2021 (allowing `Defpoints` to be renamed).
 - **NEW.** `CadRemoteDocument.Modify(string handle, DxfEntity entity)` queues a change to the object with that handle, so an
   object just added in the same batch can be changed before it is committed (`docs/presenter/remote.md`).
 - **FIXED.** Running a transparent command (such as `'ZOOM E`) during an AutoLISP `get*` prompt followed by `(command)` no longer leaves an undo group open, and a nested command that closes an undo step no longer throws when the outer command finishes.
