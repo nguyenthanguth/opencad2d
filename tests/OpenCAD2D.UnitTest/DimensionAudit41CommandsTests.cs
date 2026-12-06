@@ -300,5 +300,93 @@ namespace OpenCAD2D.UnitTest
                 Assert.False(s.IsRunning);
             }
         }
+
+        [Fact]
+        public void Row10_DimRadiusDimDiameterDimArcDimCenter_KeepAskingAfterWrongPickOrMiss_WithAutoCadMessages()
+        {
+            CadDocument doc = Blank();
+            CadCommandSession s = Start(
+                doc,
+                "LINE",
+                P(0, 0),
+                P(10, 0),
+                Enter,
+                "CIRCLE",
+                P(30, 0),
+                "5",
+                "ARC",
+                "C",
+                P(50, 0),
+                P(60, 0),
+                P(50, 10)
+            );
+            string line = Assert.Single(All<DxfLine>(doc.ModelSpace)).Handle;
+            string circle = Assert.Single(All<DxfCircle>(doc.ModelSpace)).Handle;
+            string arc = Assert.Single(All<DxfArc>(doc.ModelSpace)).Handle;
+
+            // 1. DIMRADIUS: wrong entity re-prompts, miss re-prompts quietly, then valid circle succeeds.
+            int before = s.History.Count;
+            Run(s, "DIMRADIUS", new[] { line });
+            Assert.True(s.IsRunning);
+            Assert.Equal("Select arc or circle:", s.PromptText);
+            Assert.Contains("Object selected is not a circle or arc.", s.History.Skip(before));
+            int beforeMiss = s.History.Count;
+            Run(s, P(20, 20));
+            Assert.True(s.IsRunning);
+            Assert.Equal("Select arc or circle:", s.PromptText);
+            Assert.DoesNotContain("Nothing selected.", s.History.Skip(beforeMiss));
+            Run(s, new[] { circle }, P(40, 0));
+            Assert.False(s.IsRunning);
+            Assert.Single(All<DxfRadialDimension>(doc.ModelSpace));
+
+            // 2. DIMDIAMETER: wrong entity re-prompts, miss re-prompts quietly, then valid circle succeeds.
+            before = s.History.Count;
+            Run(s, "DIMDIAMETER", new[] { line });
+            Assert.True(s.IsRunning);
+            Assert.Equal("Select arc or circle:", s.PromptText);
+            Assert.Contains("Object selected is not a circle or arc.", s.History.Skip(before));
+            beforeMiss = s.History.Count;
+            Run(s, P(20, 20));
+            Assert.True(s.IsRunning);
+            Assert.Equal("Select arc or circle:", s.PromptText);
+            Assert.DoesNotContain("Nothing selected.", s.History.Skip(beforeMiss));
+            Run(s, new[] { circle }, P(40, 5));
+            Assert.False(s.IsRunning);
+            Assert.Single(All<DxfDiametricDimension>(doc.ModelSpace));
+
+            // 3. DIMARC: wrong entity (line and circle) re-prompts, miss re-prompts quietly, then valid arc succeeds.
+            before = s.History.Count;
+            Run(s, "DIMARC", new[] { line });
+            Assert.True(s.IsRunning);
+            Assert.Equal("Select arc or polyline arc segment:", s.PromptText);
+            Assert.Contains("Object selected is not an arc or polyline arc segment.", s.History.Skip(before));
+            Run(s, (object)new[] { circle });
+            Assert.True(s.IsRunning);
+            Assert.Equal("Select arc or polyline arc segment:", s.PromptText);
+            beforeMiss = s.History.Count;
+            Run(s, P(20, 20));
+            Assert.True(s.IsRunning);
+            Assert.Equal("Select arc or polyline arc segment:", s.PromptText);
+            Assert.DoesNotContain("Nothing selected.", s.History.Skip(beforeMiss));
+            Run(s, new[] { arc }, P(66, 16));
+            Assert.False(s.IsRunning);
+            Assert.Single(All<DxfArcDimension>(doc.ModelSpace));
+
+            // 4. DIMCENTER: wrong entity re-prompts, miss writes "No Object Found." and re-prompts, then valid circle draws mark.
+            int linesBefore = All<DxfLine>(doc.ModelSpace).Count;
+            before = s.History.Count;
+            Run(s, "DIMCENTER", new[] { line });
+            Assert.True(s.IsRunning);
+            Assert.Equal("Select arc or circle:", s.PromptText);
+            Assert.Contains("Object selected is not a circle or arc.", s.History.Skip(before));
+            beforeMiss = s.History.Count;
+            Run(s, P(20, 20));
+            Assert.True(s.IsRunning);
+            Assert.Equal("Select arc or circle:", s.PromptText);
+            Assert.Contains("No Object Found.", s.History.Skip(beforeMiss));
+            Run(s, (object)new[] { circle });
+            Assert.False(s.IsRunning);
+            Assert.True(All<DxfLine>(doc.ModelSpace).Count > linesBefore);
+        }
     }
 }

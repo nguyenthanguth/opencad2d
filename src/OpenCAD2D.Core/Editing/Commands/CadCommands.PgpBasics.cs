@@ -441,32 +441,25 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForEntity("Select arc or circle");
+            DxfEntity picked = null;
+            GeoPoint2 center = default;
+            double z = 0.0;
+            double radius = 0.0;
 
-            if (c.Input.Kind != CadInputKind.Selection)
+            foreach (CadPrompt prompt in PickArcOrCircle(c, "No Object Found.", (entity, origin, r, _) =>
+                {
+                    picked = entity;
+                    center = Flat(origin);
+                    z = origin.Z;
+                    radius = r;
+                }))
             {
-                yield break;
+                yield return prompt;
             }
 
-            GeoPoint2 center;
-            double z;
-            double radius;
-
-            switch (c.Document.FindEntity(c.Input.Handles[0]))
+            if (picked == null)
             {
-                case DxfCircle circle:
-                    center = Flat(circle.Center);
-                    z = circle.Center.Z;
-                    radius = circle.Radius;
-                    break;
-                case DxfArc arc:
-                    center = Flat(arc.Center);
-                    z = arc.Center.Z;
-                    radius = arc.Radius;
-                    break;
-                default:
-                    c.Write("Object selected is not a circle or arc.");
-                    yield break;
+                yield break;
             }
 
             double mark = Math.Abs(dimcen) * Dimscale(c);

@@ -1438,7 +1438,7 @@ Under DIMTMOVE 2 the leader stays where it ends and does not run on under the wo
 
 DIMLINEAR asks `Specify dimension line location or\n[Mtext/Text/Angle/Horizontal/Vertical/Rotated]:`, DIMALIGNED asks
 `Specify dimension line location or\n[Mtext/Text/Angle]:` (putting `[Mtext/Text/Angle]` on a second line after both two
-origins and `<select object>`), DIMRADIUS and DIMDIAMETER ask `Specify dimension line location or [Mtext/Text/Angle]:`
+origins and `<select object>`), DIMRADIUS and DIMDIAMETER ask `Select arc or circle:` (repeating after an ineligible pick with `Object selected is not a circle or arc.` or quietly after a miss, as DIMCENTER and DIMJOGGED repeat with `No Object Found.` on a miss and DIMARC repeats `Select arc or polyline arc segment:` with `Object selected is not an arc or polyline arc segment.`) and `Specify dimension line location or [Mtext/Text/Angle]:`
 on one line, and DIMANGULAR asks `Specify dimension arc line location or [Mtext/Text/Angle/Quadrant]:` on one line
 (each refusing unrecognised text with `Invalid point input.`, and DIMANGULAR's `Quadrant` asking `Specify quadrant:` —
 re-asking silently on invalid text or Enter — to lock the measured sector, offer that sector's angle at `Enter

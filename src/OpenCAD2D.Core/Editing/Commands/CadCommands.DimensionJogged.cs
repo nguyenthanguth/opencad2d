@@ -28,35 +28,23 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            GeoPoint2 center;
-            double radius;
+            DxfEntity picked = null;
+            GeoPoint2 center = default;
+            double radius = 0.0;
 
-            while (true)
+            foreach (CadPrompt prompt in PickArcOrCircle(c, "No Object Found.", (entity, origin, r, _) =>
+                {
+                    picked = entity;
+                    center = new GeoPoint2(origin.X, origin.Y);
+                    radius = r;
+                }))
             {
-                yield return CadPrompt.ForEntity("Select arc or circle");
+                yield return prompt;
+            }
 
-                if (c.Input.Kind != CadInputKind.Selection)
-                {
-                    yield break;
-                }
-
-                DxfEntity picked = c.Document.FindEntity(c.Input.Handles[0]);
-
-                if (picked is DxfCircle circle && circle.Radius > c.Session.Tolerance.EqualPoint)
-                {
-                    center = new GeoPoint2(circle.Center.X, circle.Center.Y);
-                    radius = circle.Radius;
-                    break;
-                }
-
-                if (picked is DxfArc arc && arc.Radius > c.Session.Tolerance.EqualPoint)
-                {
-                    center = new GeoPoint2(arc.Center.X, arc.Center.Y);
-                    radius = arc.Radius;
-                    break;
-                }
-
-                c.Write("Object selected is not a circle or arc.");
+            if (picked == null)
+            {
+                yield break;
             }
 
             yield return CadPrompt.ForPoint("Specify center location override");
