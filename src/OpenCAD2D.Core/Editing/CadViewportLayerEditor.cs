@@ -317,6 +317,7 @@ namespace OpenCAD2D
             {
                 s.Database.LayerTable.Add(new DxfLayerTableRecord { Name = trimmed, ColorIndex = 7 });
                 DxfLayerTableRecord added = s.Database.LayerTable[trimmed];
+                added.ViewportVisibilityDefault = true;
 
                 foreach (string handle in handles)
                 {

@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `VPLAYER` `Newfrz` (and the Layer manager's "New Layer VP Frozen in All Viewports") now sets the layer's New VP Freeze default flag (`ViewportVisibilityDefault`, DXF group 70 bit 2) so viewports created afterwards also freeze the new layer and `VPLAYER Reset` keeps it frozen, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
 - **FIXED.** True-colour (24-bit RGB) objects and PDF underlays now keep their own colours (and true-colour objects keep their own lineweight, linetype and end/join styles) when plotted through a colour-dependent plot style table (`.ctb`), and true-colour white `RGB(255, 255, 255)` stays white on paper while only ACI colour 7 turns black, matching AutoCAD 2021 (`docs/presenter/plot.md`).
 - **FIXED.** Named plot style tables (`.stb`) now match styles by localized name as well as internal name (such as `"Style 1"` and `"30% Screen"` in AutoCAD's `.stb` files), the built-in `monochrome.stb` leaves `Normal` at the object's colour with `Style 1` in black, and plot-style screening now uses AutoCAD 2021's exact integer rounding at 25%, 50% and 75% (`docs/presenter/plot.md`).
 - **FIXED.** Standard landscape ISO paper sizes in the built-in PDF plotter and the shipped `.dwt` templates now use AutoCAD 2021 `DWG To PDF.pc3` margins (5 mm left/right and 17 mm top/bottom on ISO A1 to A4, and 17 mm left/right and 5 mm top/bottom on landscape ISO A0, matching AutoCAD's turned portrait ISO A0, instead of 5 mm all round; drawings saved earlier keep the margins they were saved with), and duplicate millimetre ANSI entries have been removed in favour of AutoCAD's canonical inch entries (`docs/presenter/plot.md`).
