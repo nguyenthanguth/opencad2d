@@ -898,7 +898,7 @@ with; a value outside 0 to 1 is the nearer end.
 -HATCH stores what it is given as AutoCAD 2021 does. Select objects takes closed objects, chains separate open curves (lines, arcs, open polylines, elliptic arcs and splines) whose endpoints meet into closed loops, and accepts standalone open polylines as `NotClosed` loops. A closed object selected is a loop of edges: a rectangle `0,0 10,10` is
 four line edges, (0 0)-(10 0), (10 0)-(10 10), (10 10)-(0 10), (0 10)-(0 0), in the polyline's own order from its first
 vertex and the way it runs, a bulged side an arc edge (`72 2`, with its centre, radius and start and end angles, `73` 0 for
-one that runs clockwise), a circle one arc edge from 0 round; a loop found round a point keeps its polyline. The outer loop
+one that runs clockwise), a circle one arc edge from 0 round; a loop found round a point keeps its polyline for straight/arc shapes and exact analytic ellipse and spline edges whenever an ellipse or spline bounds it. The outer loop
 of each area is flagged 1, a loop inside it 16 and one inside that 0, so three squares 30, 20 and 10 wide one in another
 are 92 1, 16 and 0 (a loop made round a point is flagged as a polyline too, 3, 18 and 2, without the derived bit that
 would make AutoCAD 2021 want the pixel size of group 47). Every loop is stored whatever the island style is; the style,

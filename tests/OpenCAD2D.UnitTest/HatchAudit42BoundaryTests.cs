@@ -367,5 +367,93 @@ namespace OpenCAD2D.UnitTest
         }
 
         #endregion
+
+        #region Row 6: Pick internal point preserves exact analytic ELLIPSE and SPLINE edges
+
+        [Fact]
+        public void HatchPickInternalPoint_PreservesExactAnalyticEdgesForEllipseSplineAndCompositeLoops()
+        {
+            // 1) Full ELLIPSE picked inside: non-polyline edge loop with 1 GeoEllipse3 and exact area pi*50*25.
+            var dbE = new DxfDatabase("AC1027");
+            FullEllipse(dbE, 50, 50, 50, 25);
+            CadDocument docE = CadDocument.From(dbE, "r6-ell.dxf");
+            CadCommandSession sE = Fresh(docE);
+            Run(sE, "-HATCH", P(50, 50), Enter);
+            DxfHatch hE = Assert.Single(All<DxfHatch>(docE.ModelSpace));
+            DxfHatchLoop loopE = hE.GetLoopAt(0);
+            Assert.False(loopE.IsPolyline);
+            Assert.IsType<GeoEllipse3>(Assert.Single(loopE.Curves));
+            Assert.Equal(Math.PI * 50.0 * 25.0, hE.Area, 4);
+
+            // 2) Closed SPLINE picked inside: non-polyline edge loop with 1 GeoSpline3.
+            var dbS = new DxfDatabase("AC1027");
+            ClosedCubicSpline(dbS);
+            CadDocument docS = CadDocument.From(dbS, "r6-spl.dxf");
+            CadCommandSession sS = Fresh(docS);
+            Run(sS, "-HATCH", P(25, 25), Enter);
+            DxfHatch hS = Assert.Single(All<DxfHatch>(docS.ModelSpace));
+            DxfHatchLoop loopS = hS.GetLoopAt(0);
+            Assert.False(loopS.IsPolyline);
+            Assert.IsType<GeoSpline3>(Assert.Single(loopS.Curves));
+
+            // 3) Composite LINE + ELLIPSE ARC picked inside: non-polyline loop with 2 edges (line + exact rational spline)
+            //    and exact half-ellipse area (pi*50*25/2).
+            var dbEA = new DxfDatabase("AC1027");
+            dbEA.ModelSpace.AppendEntity(
+                new DxfEllipse(
+                    new GeoPoint3(50, 0, 0),
+                    new GeoVector3(0, 0, 1),
+                    new GeoVector3(50, 0, 0),
+                    0.5,
+                    0.0,
+                    Math.PI
+                )
+            );
+            dbEA.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0)));
+            CadDocument docEA = CadDocument.From(dbEA, "r6-ellarc.dxf");
+            CadCommandSession sEA = Fresh(docEA);
+            Run(sEA, "-HATCH", P(50, 10), Enter);
+            DxfHatch hEA = Assert.Single(All<DxfHatch>(docEA.ModelSpace));
+            DxfHatchLoop loopEA = hEA.GetLoopAt(0);
+            Assert.False(loopEA.IsPolyline);
+            Assert.Equal(2, loopEA.Curves.Count);
+            Assert.Contains(loopEA.Curves, c => c is GeoSpline3);
+            Assert.Equal(Math.PI * 50.0 * 25.0 / 2.0, hEA.Area, 3);
+
+            // 4) Composite LINE + ARC + SPLINE + LINE picked inside: non-polyline loop with 4 edges including GeoSpline3.
+            var dbComp = new DxfDatabase("AC1027");
+            dbComp.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0)));
+            dbComp.ModelSpace.AppendEntity(new DxfArc(new GeoPoint3(100, 25, 0), 25.0, -Math.PI / 2.0, Math.PI / 2.0));
+            dbComp.ModelSpace.AppendEntity(
+                new DxfSpline(
+                    3,
+                    false,
+                    false,
+                    false,
+                    new[]
+                    {
+                        new GeoPoint3(100, 50, 0),
+                        new GeoPoint3(75, 70, 0),
+                        new GeoPoint3(25, 70, 0),
+                        new GeoPoint3(0, 50, 0),
+                    },
+                    new[] { 0.0, 0, 0, 0, 1, 1, 1, 1 },
+                    null,
+                    1E-10,
+                    1E-10
+                )
+            );
+            dbComp.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 50, 0), new GeoPoint3(0, 0, 0)));
+            CadDocument docComp = CadDocument.From(dbComp, "r6-comp.dxf");
+            CadCommandSession sComp = Fresh(docComp);
+            Run(sComp, "-HATCH", P(50, 25), Enter);
+            DxfHatch hComp = Assert.Single(All<DxfHatch>(docComp.ModelSpace));
+            DxfHatchLoop loopComp = hComp.GetLoopAt(0);
+            Assert.False(loopComp.IsPolyline);
+            Assert.Equal(4, loopComp.Curves.Count);
+            Assert.Single(loopComp.Curves, c => c is GeoSpline3);
+        }
+
+        #endregion
     }
 }
