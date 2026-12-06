@@ -76,7 +76,7 @@ CadPlotPage page = CadPlotPage.Compute(document, document.ModelSpace, settings, 
 |---|---|
 | Fit to paper | the larger scale that keeps the area in the printable area: 1 mm to 18.4669 units for the window above, 406.13 by 287, moved (1.93, 0) |
 | Portrait | the sheet upright, 297 by 420, its margins turning with it |
-| Upside down | the sheet turned half round about its middle after the plot is laid: (120, 60) at (397.5, 281); unclipped layout viewports keep their model-space content and draw their border in the viewport entity's own colour, lineweight and plot style |
+| Upside down | the sheet turned half round about its middle after the plot is laid: (120, 60) at (397.5, 281) |
 | Not centred | the area's lower left corner at the printable corner plus the offset: (3, 4) puts (120, 60) at (8, 9) |
 | Layout | a layout's sheet, its origin at the printable corner plus the offset, at 1:1 unless fitted: the paper (-7.5, -20) to (412.5, 277) of an A3 layout lies on the whole sheet |
 | Window | the window given; an empty one or one narrower or lower than AutoCAD 2021's `1e-6` limit gives an empty page, which plots nothing, as AutoCAD's -PLOT answers it with `Invalid Window` |
@@ -193,7 +193,8 @@ nothing of its block, whatever layers the block's entities are on, and an entity
 layer is left out; Defpoints never plots whatever its flag says (AutoCAD refuses a drawing that gives it a Plot of on); a layer of
 an external reference is read from the reference's own drawing where the drawing showing it has no record of it. The frame of a
 viewport on such a layer is left out, though the viewport still shows its model space: a sheet whose viewports sit on Defpoints
-has no frame round them in the PDF. The display list carries it, one flag on each item (`DisplayItem2.IsNotPlotted`,
+has no frame round them in the PDF. On a plottable layer, an unclipped viewport's border plots in the viewport entity's own
+colour, lineweight and plot style. The display list carries it, one flag on each item (`DisplayItem2.IsNotPlotted`,
 `DisplayViewport2.IsFrameNotPlotted`). `CadPlot.WritePdf(path, document, layout, paper, scale, fit, window, plotStyle)` plots with a
 plot style table for that plot alone (`monochrome.ctb`, empty for none, null for the page setup's own).
 

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using SkiaSharp;
@@ -170,20 +169,14 @@ namespace OpenCAD2D.Wpf
         /// <summary>The rules of the plot being drawn; null on the screen.</summary>
         private PlotRules _plot;
 
-        /// <summary>Whether <see cref="RenderFaded"/> is running its blanking pass.</summary>
-        private bool _blanking;
+        /// <summary>The colour filter <see cref="RenderFaded"/> sets on its blanking pass; null outside that pass.</summary>
+        private SKColorFilter _blankFilter;
+
+        /// <summary>Whether <see cref="RenderFaded"/> is running (blanking or drawing the faded copy).</summary>
+        private bool _fading;
 
         /// <summary>The most points kept in the thread-static polyline buffer after a frame finishes; larger ones are released.</summary>
         private const int MaxKeptChainPoints = 16384;
-
-        private static readonly string SystemFontsFolder = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
-
-        private static readonly string UserFontsFolder = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Microsoft",
-            "Windows",
-            "Fonts"
-        );
 
         /// <summary>The passes of this renderer's drawing in the cache of pictures: its pictures are its own scene, kept while it lives.</summary>
         private readonly CadImageCache.Scene _scene = new CadImageCache.Scene();
@@ -474,6 +467,8 @@ namespace OpenCAD2D.Wpf
             double clampedShare = double.IsNaN(share) ? 0.0 : Math.Max(0.0, Math.Min(1.0, share));
             List<DisplayItem2> items = VisibleItems(document, space, view, handles);
 
+            _fading = true;
+
             try
             {
                 using (var blank = SKColorFilter.CreateBlendMode(Color(background, 255), SKBlendMode.SrcIn))
@@ -484,7 +479,7 @@ namespace OpenCAD2D.Wpf
                     // Drawn as selected, at least two pixels wide, in the background's colour: the objects blanked out.
                     stroke.ColorFilter = blank;
                     fill.ColorFilter = blank;
-                    _blanking = true;
+                    _blankFilter = blank;
 
                     try
                     {
@@ -508,7 +503,7 @@ namespace OpenCAD2D.Wpf
                     }
                     finally
                     {
-                        _blanking = false;
+                        _blankFilter = null;
                         stroke.ColorFilter = null;
                         fill.ColorFilter = null;
                     }
@@ -554,6 +549,8 @@ namespace OpenCAD2D.Wpf
             }
             finally
             {
+                _fading = false;
+                _blankFilter = null;
                 TrimChainPath();
             }
         }
@@ -749,9 +746,10 @@ namespace OpenCAD2D.Wpf
         private static SKPaint NewFill() => new SKPaint { IsStroke = false, IsAntialias = true };
 
         /// <summary>
-        /// One item drawn highlighted: a viewport by its frame and a wipeout by its outline, one under half a pixel as a dot of the
-        /// highlight's colour, anything else as selected or hovered, under the clip of its block where it has one. The clip is put
-        /// on by the run of <paramref name="dots"/>, once for the items that follow with the same.
+        /// One item drawn highlighted: a viewport by its frame, a wipeout by its outline, and a picture by its frame or clip,
+        /// one under half a pixel as a dot of the highlight's colour, anything else as selected or hovered, under the clip of
+        /// its block where it has one. The clip is put on by the run of <paramref name="dots"/>, once for the items that
+        /// follow with the same.
         /// </summary>
         private void DrawHighlighted(
             SKCanvas canvas,
@@ -1354,7 +1352,11 @@ namespace OpenCAD2D.Wpf
             return rgb;
         }
 
-        private static bool IsAxisAligned(Affine2 m) => Math.Abs(m.B) <= 1e-12 && Math.Abs(m.C) <= 1e-12;
+        private static bool IsAxisAligned(Affine2 m)
+        {
+            double eps = 1e-12 * Math.Max(1.0, m.Scale);
+            return Math.Abs(m.B) <= eps && Math.Abs(m.C) <= eps;
+        }
 
         private void DrawPaper(SKCanvas canvas, DisplayBox sheet, Affine2 m, CanvasOptions options)
         {
@@ -1466,6 +1468,14 @@ namespace OpenCAD2D.Wpf
                 using (var dots = new Dots(new ClipRun(canvas, m, smooth)))
                 using (var dashes = new DashCache(stroke))
                 {
+                    bool blanking = _blankFilter != null;
+
+                    if (blanking)
+                    {
+                        stroke.ColorFilter = _blankFilter;
+                        fill.ColorFilter = _blankFilter;
+                    }
+
                     for (int k = 0; k < count; k++)
                     {
                         DisplayItem2 item = items[shown == null ? k : shown[k]];
@@ -1492,7 +1502,8 @@ namespace OpenCAD2D.Wpf
                             continue;
                         }
 
-                        bool isSelected = selected != null && item.Handle != null && selected.Contains(item.Handle);
+                        bool isSelected =
+                            blanking || (selected != null && item.Handle != null && selected.Contains(item.Handle));
                         bool isHover =
                             (hover != null && string.Equals(item.Handle, hover, StringComparison.OrdinalIgnoreCase))
                             || (preview != null && item.Handle != null && preview.Contains(item.Handle));
@@ -1531,6 +1542,8 @@ namespace OpenCAD2D.Wpf
                     }
 
                     dots.Flush(canvas);
+                    stroke.ColorFilter = null;
+                    fill.ColorFilter = null;
                 }
             }
             finally
@@ -1859,7 +1872,7 @@ namespace OpenCAD2D.Wpf
                     case DisplayText2 text when text.Parts != null:
                         if (options.IdOf == null)
                         {
-                            DrawFieldGround(canvas, text, m, background);
+                            DrawFieldGround(canvas, text, m);
                         }
 
                         // An MTEXT of several looks: its runs and their lines, each in its own colour, all in the selection's when selected.
@@ -1944,31 +1957,39 @@ namespace OpenCAD2D.Wpf
         {
             double[] frame = PictureFrame(picture);
 
-            if (_blanking)
+            if (_blankFilter != null)
             {
-                canvas.Save();
-
-                try
+                if (picture.IsTransparent)
                 {
-                    canvas.ClipPath(RingsPath(new[] { frame }, m), SKClipOperation.Intersect, true);
-
-                    if (picture.Clip != null)
-                    {
-                        canvas.ClipPath(
-                            RingsPath(picture.Clip, m),
-                            picture.IsClipInverted ? SKClipOperation.Difference : SKClipOperation.Intersect,
-                            true
-                        );
-                    }
-
-                    using (var blankPaint = new SKPaint { IsStroke = false, Color = Color(background, 255) })
-                    {
-                        canvas.DrawPath(RingsPath(new[] { frame }, m), blankPaint);
-                    }
+                    return;
                 }
-                finally
+
+                if (picture.FilePath != null || picture.Picture != null)
                 {
-                    canvas.Restore();
+                    canvas.Save();
+
+                    try
+                    {
+                        canvas.ClipPath(RingsPath(new[] { frame }, m), SKClipOperation.Intersect, true);
+
+                        if (picture.Clip != null)
+                        {
+                            canvas.ClipPath(
+                                RingsPath(picture.Clip, m),
+                                picture.IsClipInverted ? SKClipOperation.Difference : SKClipOperation.Intersect,
+                                true
+                            );
+                        }
+
+                        using (var blankPaint = new SKPaint { IsStroke = false, Color = Color(background, 255) })
+                        {
+                            canvas.DrawPath(RingsPath(new[] { frame }, m), blankPaint);
+                        }
+                    }
+                    finally
+                    {
+                        canvas.Restore();
+                    }
                 }
 
                 canvas.DrawPath(RingsPath(PictureOutline(picture), m), stroke);
@@ -2891,7 +2912,7 @@ namespace OpenCAD2D.Wpf
             fill.Color = area.IsMask
                 ? (options.IdOf != null && _plot == null ? Color(0, 255) : Color(background, 255))
                 : (
-                    isSelected && !_blanking
+                    isSelected && _blankFilter == null
                         ? new SKColor(color.Red, color.Green, color.Blue, options.SelectedFillAlpha)
                         : color
                 );
@@ -2967,56 +2988,6 @@ namespace OpenCAD2D.Wpf
             return width / 100.0;
         }
 
-        private static string FindFontFile(string name)
-        {
-            if (string.IsNullOrEmpty(name) || CadTrueTypeFonts.HasInvalidPathChars(name))
-            {
-                return null;
-            }
-
-            if (Path.IsPathRooted(name))
-            {
-                return File.Exists(name) ? name : null;
-            }
-
-            if (name.IndexOf(Path.DirectorySeparatorChar) >= 0 || name.IndexOf(Path.AltDirectorySeparatorChar) >= 0)
-            {
-                if (File.Exists(name))
-                {
-                    return name;
-                }
-            }
-
-            string fileName = CadTrueTypeFonts.SafeFileName(name);
-
-            if (string.IsNullOrEmpty(fileName))
-            {
-                return null;
-            }
-
-            if (!string.IsNullOrEmpty(SystemFontsFolder))
-            {
-                string systemPath = Path.Combine(SystemFontsFolder, fileName);
-
-                if (File.Exists(systemPath))
-                {
-                    return systemPath;
-                }
-            }
-
-            if (!string.IsNullOrEmpty(UserFontsFolder))
-            {
-                string userPath = Path.Combine(UserFontsFolder, fileName);
-
-                if (File.Exists(userPath))
-                {
-                    return userPath;
-                }
-            }
-
-            return null;
-        }
-
         private static SKTypeface ResolveFace(string name, string fallback, bool bold, bool italic)
         {
             string fallbackFamily = string.IsNullOrWhiteSpace(fallback) ? "Arial" : fallback.Trim();
@@ -3041,7 +3012,7 @@ namespace OpenCAD2D.Wpf
 
             if (CadTrueTypeFonts.IsTrueTypeExtension(extension))
             {
-                string path = FindFontFile(trimmed);
+                string path = CadTrueTypeFonts.PathOf(trimmed, bold, italic);
                 SKTypeface fromFile = path != null ? SKTypeface.FromFile(path) : null;
 
                 if (fromFile != null)
@@ -3103,9 +3074,9 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// The typeface of a text: the family a TrueType style names; the file a style names, at the full path or relative
-        /// path where it exists, else from the Fonts folders of Windows and the user, else the family of its name; the
-        /// canvas's own for an SHX font not drawn by its strokes, and for none.
+        /// The typeface of a text: the family a TrueType style names; the file a style names, at its full path or in the Fonts
+        /// folders of Windows and the user (<see cref="CadTrueTypeFonts.PathOf"/>), else the family of its name; the canvas's
+        /// own for an SHX font not drawn by its strokes, and for none.
         /// </summary>
         private SKTypeface Face(string name, string fallback)
         {
@@ -3230,11 +3201,11 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// The grey ground behind the words of a field (FIELDDISPLAY 1): the box of the text, a light grey that lets the drawing show
-        /// through; never plotted.
+        /// through; never plotted, and omitted during <see cref="RenderFaded"/> so it neither brightens nor erases objects behind it.
         /// </summary>
-        private void DrawFieldGround(SKCanvas canvas, DisplayText2 text, Affine2 m, int background)
+        private void DrawFieldGround(SKCanvas canvas, DisplayText2 text, Affine2 m)
         {
-            if (!text.IsField || _plot != null)
+            if (!text.IsField || _plot != null || _fading)
             {
                 return;
             }
@@ -3257,7 +3228,7 @@ namespace OpenCAD2D.Wpf
                     var ground = new SKPaint
                     {
                         Style = SKPaintStyle.Fill,
-                        Color = _blanking ? Color(background, 255) : new SKColor(150, 150, 150, 70),
+                        Color = new SKColor(150, 150, 150, 70),
                         IsAntialias = true,
                     }
                 )
@@ -3499,7 +3470,7 @@ namespace OpenCAD2D.Wpf
 
             if (options.IdOf == null)
             {
-                DrawFieldGround(canvas, text, m, background);
+                DrawFieldGround(canvas, text, m);
             }
 
             if (_plot == null && options.SmallTextAsBars && heightPx < threshold)
@@ -3862,25 +3833,7 @@ namespace OpenCAD2D.Wpf
 
             int paperBackground = options.Paper;
 
-            if (_blanking)
-            {
-                using (var blankPaint = new SKPaint { IsStroke = false, Color = Color(paperBackground, 255) })
-                {
-                    if (viewport.Clip != null)
-                    {
-                        canvas.DrawPath(RingsPath(viewport.Clip.FlattenAll(OutlineTolerance / zoom), m), blankPaint);
-                    }
-                    else if (axisAligned)
-                    {
-                        canvas.DrawRect(rect, blankPaint);
-                    }
-                    else
-                    {
-                        canvas.DrawPath(RingsPath(new[] { Frame(viewport.Bounds) }, m), blankPaint);
-                    }
-                }
-            }
-            else if (
+            if (
                 CadRender.IsFinite(viewport.Scale)
                 && viewport.Scale > 0.0
                 && CadRender.IsFinite(viewport.Width)
@@ -3956,10 +3909,11 @@ namespace OpenCAD2D.Wpf
                 isHover && !isSelected && _plot == null && options.PlotPreview == null && options.IdOf == null;
 
             // The border of a clipped viewport is its boundary entity, which the drawing draws as itself; only a selected
-            // or previewed viewport outlines the boundary here.
+            // or previewed viewport outlines the boundary here (not during RenderFaded blanking, where erasing it would
+            // wipe out a non-faded boundary entity).
             if (viewport.Clip != null)
             {
-                if (isSelected || previewing)
+                if (_blankFilter == null && (isSelected || previewing))
                 {
                     stroke.Color = isSelected
                         ? Color(options.SelectionColor, 255)

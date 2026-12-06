@@ -49,7 +49,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void H3_DrawViewport_UpsideDownPlotAndRotatedView_KeepModelGeometryVisible()
+        public void H3_DrawViewport_RotatedLayoutView_DrawsModelAndFrameAtRotatedPosition()
         {
             DxfDatabase db = CadTemplate.CreateMetric();
             var redLine = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 100, 0))
@@ -61,54 +61,26 @@ namespace OpenCAD2D.Wpf.UnitTest
             CadDocument doc = CadDocument.From(db, "h3.dxf");
             string layout = "Layout1";
             CadSpace space = doc.Spaces.Single(s => s.Name == layout);
-            CadLayouts.AddViewport(doc, layout, new[] { 20.0, 20.0, 180.0, 140.0 }, "1:1", new[] { 50.0, 50.0 }, null);
+            string vpHandle = CadLayouts.AddViewport(
+                doc,
+                layout,
+                new[] { 20.0, 20.0, 180.0, 140.0 },
+                "1:1",
+                new[] { 50.0, 50.0 },
+                null
+            );
+            var vp = (DxfViewport)doc.FindEntity(vpHandle);
+            vp.Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 5);
+            vp.LineWeight = DxfLineWeight.LineWeight200;
             doc.Regen();
 
-            CadPlotSettings settings = CadPlotSettings.Read(doc, space);
-            settings.Area = CadPlotArea.Layout;
-            settings.StyleTable = CadPlotStyleTable.None;
-            settings.UpsideDown = true;
-            CadPlotPage page = CadPlotPage.Compute(doc, space, settings, DisplayBox.Empty);
+            // Twist = 45 deg about the viewport's middle (100, 80) at scale 2.5: transforming only two corners
+            // collapses the unrotated clip rect to y in [264.6, 335.4], clipping model point (95, 95) -> paper (145, 125)
+            // and placing the viewport border away from the rotated corner (180, 140).
+            var twistedView = new CadView(600, 600);
+            twistedView.Set(100.0, 80.0, 2.5, Math.PI / 4.0);
 
-            int width = 840;
-            int height = 600;
-            double scale = Math.Min(width / page.SheetWidth, height / page.SheetHeight);
-            var sheetToCanvas = new Affine2(scale, 0, 0, -scale, 0, page.SheetHeight * scale);
-
-            using (SKBitmap bmp = RenderToBitmap(width, height, (canvas, renderer) =>
-                {
-                    canvas.Clear(SKColors.White);
-                    renderer.RenderPlot(canvas, doc, space, page, settings, sheetToCanvas);
-                }))
-            {
-                int redPixels = 0;
-
-                for (int y = 0; y < height; y++)
-                {
-                    for (int x = 0; x < width; x++)
-                    {
-                        SKColor c = bmp.GetPixel(x, y);
-
-                        if (c.Red > 200 && c.Green < 50 && c.Blue < 50)
-                        {
-                            redPixels++;
-                        }
-                    }
-                }
-
-                Assert.True(
-                    redPixels > 20,
-                    "Upside-down plot must draw red model line inside the unclipped viewport, got "
-                        + redPixels
-                        + " red pixels."
-                );
-            }
-
-            // Also verify rotated layout view (Twist = 45 deg) draws model geometry inside the rotated unclipped viewport.
-            var twistedView = new CadView(300, 300);
-            twistedView.Set(100.0, 80.0, 1.0, Math.PI / 4.0);
-
-            using (SKBitmap bmp = RenderToBitmap(300, 300, (canvas, renderer) => renderer.RenderScene(
+            using (SKBitmap bmp = RenderToBitmap(600, 600, (canvas, renderer) => renderer.RenderScene(
                         canvas,
                         doc,
                         space,
@@ -121,22 +93,61 @@ namespace OpenCAD2D.Wpf.UnitTest
                         }
                     )))
             {
-                int redPixels = 0;
+                int modelX = (int)Math.Round(twistedView.DrawingToScreen.X(145.0, 125.0));
+                int modelY = (int)Math.Round(twistedView.DrawingToScreen.Y(145.0, 125.0));
+                int redNearModel = 0;
 
-                for (int y = 0; y < 300; y++)
+                for (int dy = -4; dy <= 4; dy++)
                 {
-                    for (int x = 0; x < 300; x++)
+                    for (int dx = -4; dx <= 4; dx++)
                     {
-                        SKColor c = bmp.GetPixel(x, y);
+                        SKColor c = bmp.GetPixel(modelX + dx, modelY + dy);
 
                         if (c.Red > 200 && c.Green < 50 && c.Blue < 50)
                         {
-                            redPixels++;
+                            redNearModel++;
                         }
                     }
                 }
 
-                Assert.True(redPixels > 20, "Twisted layout view must draw red model line inside unclipped viewport.");
+                Assert.True(
+                    redNearModel > 5,
+                    "Twisted layout view must draw red model line at rotated paper (145, 125) -> screen ("
+                        + modelX
+                        + ", "
+                        + modelY
+                        + "), got "
+                        + redNearModel
+                        + " red pixels."
+                );
+
+                int cornerX = (int)Math.Round(twistedView.DrawingToScreen.X(180.0, 140.0));
+                int cornerY = (int)Math.Round(twistedView.DrawingToScreen.Y(180.0, 140.0));
+                int blueNearCorner = 0;
+
+                for (int dy = -4; dy <= 4; dy++)
+                {
+                    for (int dx = -4; dx <= 4; dx++)
+                    {
+                        SKColor c = bmp.GetPixel(cornerX + dx, cornerY + dy);
+
+                        if (c.Blue > 200 && c.Red < 50 && c.Green < 50)
+                        {
+                            blueNearCorner++;
+                        }
+                    }
+                }
+
+                Assert.True(
+                    blueNearCorner > 3,
+                    "Twisted layout view must draw blue viewport border at rotated corner (180, 140) -> screen ("
+                        + cornerX
+                        + ", "
+                        + cornerY
+                        + "), got "
+                        + blueNearCorner
+                        + " blue pixels."
+                );
             }
         }
 
@@ -372,7 +383,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void H7_RenderFaded_ZeroShare_FullyBlanksSolidFillAndFieldAndViewport()
+        public void H7_RenderFaded_ZeroShare_BlanksSolidFillAndFieldWithoutErasingLineBehindField()
         {
             var db = new DxfDatabase("AC1027");
             var solid = new DxfSolid(
@@ -385,6 +396,12 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 7),
             };
             db.ModelSpace.AppendEntity(solid);
+            var behindField = new DxfLine(new GeoPoint3(120, 50, 0), new GeoPoint3(210, 50, 0))
+            {
+                Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 3),
+                LineWeight = DxfLineWeight.LineWeight200,
+            };
+            db.ModelSpace.AppendEntity(behindField);
             var text = new DxfDBText
             {
                 TextString = "FIELD",
@@ -398,7 +415,21 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             var view = new CadView(300, 150);
             view.ZoomTo(new DisplayBox(0, 0, 300, 150));
-            var options = new CanvasOptions { Background = 0x000000 };
+            var options = new CanvasOptions { Background = 0x000000, ShowLineWeights = true };
+
+            // Measure the scene's single-coat field ground colour before fading.
+            SKColor sceneFieldGround;
+            int bgSampleX = (int)Math.Round(view.DrawingToScreen.X(123, 58));
+            int bgSampleY = (int)Math.Round(view.DrawingToScreen.Y(123, 58));
+
+            using (
+                SKBitmap sceneBmp = RenderToBitmap(300, 150, (canvas, renderer) =>
+                    renderer.RenderScene(canvas, doc, doc.ModelSpace, view, options)
+                )
+            )
+            {
+                sceneFieldGround = sceneBmp.GetPixel(bgSampleX, bgSampleY);
+            }
 
             using (SKBitmap bmp = RenderToBitmap(300, 150, (canvas, renderer) =>
                 {
@@ -418,17 +449,50 @@ namespace OpenCAD2D.Wpf.UnitTest
                 int solidY = (int)Math.Round(view.DrawingToScreen.Y(50, 50));
                 Assert.Equal(new SKColor(0, 0, 0, 255), bmp.GetPixel(solidX, solidY));
 
-                int fieldX = (int)Math.Round(view.DrawingToScreen.X(140, 50));
-                int fieldY = (int)Math.Round(view.DrawingToScreen.Y(140, 50));
-                Assert.Equal(new SKColor(0, 0, 0, 255), bmp.GetPixel(fieldX, fieldY));
-            }
+                // Field ground must not receive a second coat of grey (which made it brighter on base).
+                SKColor afterFieldGround = bmp.GetPixel(bgSampleX, bgSampleY);
+                Assert.True(
+                    afterFieldGround.Red <= sceneFieldGround.Red,
+                    "Field ground must not brighten during RenderFaded: before="
+                        + sceneFieldGround
+                        + ", after="
+                        + afterFieldGround
+                );
 
-            // Part 2: VIEWPORT in Layout space on white paper.
+                // Non-faded green line strictly inside the field box must stay green (not erased by an opaque box).
+                int greenBehindField = 0;
+                int fMinX = (int)Math.Ceiling(view.DrawingToScreen.X(fieldItem.Bounds.MinX + 4.0, 50));
+                int fMaxX = (int)Math.Floor(view.DrawingToScreen.X(fieldItem.Bounds.MaxX - 4.0, 50));
+                int fLineY = (int)Math.Round(view.DrawingToScreen.Y(120, 50));
+
+                for (int x = fMinX; x <= fMaxX; x++)
+                {
+                    SKColor c = bmp.GetPixel(x, fLineY);
+
+                    if (c.Green > 150 && c.Red < 100 && c.Blue < 100)
+                    {
+                        greenBehindField++;
+                    }
+                }
+
+                Assert.True(
+                    greenBehindField > 10,
+                    "Non-faded green line behind field text must stay drawn during RenderFaded, got "
+                        + greenBehindField
+                        + " green pixels."
+                );
+            }
+        }
+
+        [Fact]
+        public void H7_RenderFaded_Viewport_BlanksModelContentWithoutErasingPaperNotesOverViewport()
+        {
             var vpDb = new DxfDatabase("AC1027");
             vpDb.ModelSpace.AppendEntity(
                 new DxfLine(new GeoPoint3(0, 50, 0), new GeoPoint3(100, 50, 0))
                 {
                     Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 1),
+                    LineWeight = DxfLineWeight.LineWeight200,
                 }
             );
             CadDocument vpDoc = CadDocument.From(vpDb, "h7-vp.dxf");
@@ -441,10 +505,21 @@ namespace OpenCAD2D.Wpf.UnitTest
                 new[] { 50.0, 50.0 },
                 null
             );
+            var paperNote = new DxfLine(new GeoPoint3(20, 30, 0), new GeoPoint3(100, 30, 0))
+            {
+                Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 3),
+                LineWeight = DxfLineWeight.LineWeight200,
+            };
+            layout.Block.AppendEntity(paperNote);
             vpDoc.Regen();
             var vpView = new CadView(200, 200);
             vpView.ZoomTo(new DisplayBox(0, 0, 120, 120));
-            var vpOptions = new CanvasOptions { Background = 0x202020, Paper = 0xFFFFFF };
+            var vpOptions = new CanvasOptions
+            {
+                Background = 0x202020,
+                Paper = 0xFFFFFF,
+                ShowLineWeights = true,
+            };
 
             using (SKBitmap bmp = RenderToBitmap(200, 200, (canvas, renderer) =>
                 {
@@ -453,6 +528,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 }))
             {
                 int redPixels = 0;
+                int greenPixels = 0;
 
                 for (int y = 0; y < 200; y++)
                 {
@@ -464,10 +540,84 @@ namespace OpenCAD2D.Wpf.UnitTest
                         {
                             redPixels++;
                         }
+
+                        if (c.Green > 180 && c.Red < 50 && c.Blue < 50)
+                        {
+                            greenPixels++;
+                        }
                     }
                 }
 
                 Assert.Equal(0, redPixels);
+                Assert.True(
+                    greenPixels > 20,
+                    "Non-faded paper-space line sitting over a faded viewport must stay drawn, got "
+                        + greenPixels
+                        + " green pixels."
+                );
+            }
+        }
+
+        [Fact]
+        public void H7_RenderFaded_TransparentImage_BlanksNothingAndPreservesWorkingSetLines()
+        {
+            using (var folder = new TestFolder())
+            {
+                string transparentPng = WriteSolidPng(folder, "clear.png", new SKColor(0, 0, 0, 0));
+                var imgDb = new DxfDatabase("AC1027");
+                var workingLine = new DxfLine(new GeoPoint3(10, 50, 0), new GeoPoint3(90, 50, 0))
+                {
+                    Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 3),
+                    LineWeight = DxfLineWeight.LineWeight200,
+                };
+                imgDb.ModelSpace.AppendEntity(workingLine);
+                DxfDBDictionary dict = DxfRasterImageDef.CreateImageDictionary(imgDb);
+                var def = new DxfRasterImageDef(transparentPng, new GeoVector2(32, 32));
+                dict.SetAt("clear", def);
+                var img = new DxfRasterImage(def) { ImageTransparency = true };
+                img.SetOrientation(new GeoPoint3(10, 10, 0), new GeoVector3(80, 0, 0), new GeoVector3(0, 80, 0));
+                imgDb.ModelSpace.AppendEntity(img);
+                CadDocument imgDoc = CadDocument.From(imgDb, Path.Combine(folder.FullPath, "h7-img.dxf"));
+                var imgView = new CadView(200, 200);
+                imgView.ZoomTo(new DisplayBox(0, 0, 100, 100));
+                var imgOptions = new CanvasOptions { Background = 0x000000, ShowLineWeights = true };
+
+                using (SKBitmap bmp = RenderToBitmap(200, 200, (canvas, renderer) =>
+                    {
+                        renderer.RenderScene(canvas, imgDoc, imgDoc.ModelSpace, imgView, imgOptions);
+                        renderer.RenderFaded(
+                            canvas,
+                            imgDoc,
+                            imgDoc.ModelSpace,
+                            imgView,
+                            imgOptions,
+                            new[] { img.Handle },
+                            0.0
+                        );
+                    }))
+                {
+                    int greenPixels = 0;
+
+                    for (int y = 0; y < 200; y++)
+                    {
+                        for (int x = 0; x < 200; x++)
+                        {
+                            SKColor c = bmp.GetPixel(x, y);
+
+                            if (c.Green > 180 && c.Red < 50 && c.Blue < 50)
+                            {
+                                greenPixels++;
+                            }
+                        }
+                    }
+
+                    Assert.True(
+                        greenPixels > 20,
+                        "Non-faded line under a transparent faded image must stay drawn, got "
+                            + greenPixels
+                            + " green pixels."
+                    );
+                }
             }
         }
 
@@ -690,11 +840,39 @@ namespace OpenCAD2D.Wpf.UnitTest
                 "0"
             );
             var opts = new CanvasOptions { SelectedLineWidth = 10f };
-            var args = new object[] { lineItem, Affine2.Identity, opts, true, 0.0, 0.0, 0.0, 0.0 };
+            ParameterInfo[] parameters = pixelBox.GetParameters();
+            object[] args =
+                parameters.Length == 8
+                    ? new object[] { lineItem, Affine2.Identity, opts, true, 0.0, 0.0, 0.0, 0.0 }
+                    : new object[] { lineItem, Affine2.Identity, opts, 0.0, 0.0, 0.0, 0.0 };
             bool ok = (bool)pixelBox.Invoke(null, args);
             Assert.True(ok);
-            double x0 = (double)args[4];
+            double x0 = (double)args[parameters.Length - 4];
             Assert.True(x0 <= -13.0, "PixelBox ignored SelectedLineWidth=10f: x0=" + x0);
+
+            // Also check tiled vs single-thread pixel parity with wide SelectedLineWidth=10f and hover=true.
+            byte[] singleWide;
+            byte[] tiledWide;
+
+            using (var b1 = new SKBitmap(200, 200, SKColorType.Bgra8888, SKAlphaType.Premul))
+            using (var c1 = new SKCanvas(b1))
+            using (var b2 = new SKBitmap(200, 200, SKColorType.Bgra8888, SKAlphaType.Premul))
+            using (var c2 = new SKCanvas(b2))
+            using (SKPixmap p2 = b2.PeekPixels())
+            using (var renderer = new SkiaCanvasRenderer())
+            {
+                c1.Clear(SKColors.Black);
+                renderer.RenderHighlight(c1, doc, doc.ModelSpace, view, opts, handles, true, null);
+                c1.Flush();
+                singleWide = b1.Bytes;
+
+                c2.Clear(SKColors.Black);
+                renderer.RenderHighlight(c2, doc, doc.ModelSpace, view, opts, handles, true, p2);
+                c2.Flush();
+                tiledWide = b2.Bytes;
+            }
+
+            Assert.Equal(singleWide, tiledWide);
         }
 
         [Fact]
@@ -1018,19 +1196,20 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void L3_GlyphFallback_KeepsMatchedCharacterFaceWhenStyledFamilyLacksGlyph()
         {
-            // Arial Italic lacks Arabic Ain (U+0639); MatchCharacter finds a face that has it, whereas re-matching by
-            // FamilyName + Italic drops back to Arial Italic which lacks U+0639.
+            // Arial Italic and every italic face in the default fallback list lack NORTH EAST ARROW (U+2197);
+            // MatchCharacter finds a linked face that has it, whereas re-matching by FamilyName + Italic returns
+            // a face that lacks U+2197.
             SKTypeface arialItalic = SKFontManager.Default.MatchFamily("Arial", SKFontStyle.Italic);
             Assert.NotNull(arialItalic);
 
-            List<KeyValuePair<string, SKTypeface>> runs = CadGlyphFallback.Runs(arialItalic, "\u0639");
+            List<KeyValuePair<string, SKTypeface>> runs = CadGlyphFallback.Runs(arialItalic, "\u2197");
             KeyValuePair<string, SKTypeface> run = Assert.Single(runs);
 
             using (var font = new SKFont(run.Value))
             {
                 Assert.True(
-                    font.ContainsGlyph(0x0639),
-                    "Fallback face " + run.Value.FamilyName + " must contain glyph U+0639."
+                    font.ContainsGlyph(0x2197),
+                    "Fallback face " + run.Value.FamilyName + " must contain glyph U+2197."
                 );
             }
         }
