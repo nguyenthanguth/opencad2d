@@ -48,6 +48,13 @@ namespace OpenCAD2D.Wpf
         internal IReadOnlyList<CadGripMenuItem> GripMenuItems =>
             _menu ?? (IReadOnlyList<CadGripMenuItem>)Array.Empty<CadGripMenuItem>();
 
+        private int _gripUnderVersion = -1;
+        private Affine2 _gripUnderMatrix;
+        private double _gripUnderScale;
+        private int _gripUnderSize;
+        private Point _gripUnderPoint;
+        private int _gripUnderResult = -1;
+
         /// <summary>Whether a point of the canvas is on a grip: in its square, or in the bar's length along its segment by the square's side across.</summary>
         private bool OnGrip(CadView view, double scale, GripAt grip, Point p)
         {
@@ -60,10 +67,18 @@ namespace OpenCAD2D.Wpf
                 return Math.Abs(d.X) <= half && Math.Abs(d.Y) <= half;
             }
 
+            double barHalf = GripShapes.BarLength(_gripSize) / 2.0;
+            double reach = Math.Max(barHalf, half);
+
+            if (Math.Abs(d.X) > reach || Math.Abs(d.Y) > reach)
+            {
+                return false;
+            }
+
             Vector axis = GripShapes.BarAxis(view, scale, default, grip.Grip, at);
             double along = d.X * axis.X + d.Y * axis.Y;
             double across = d.Y * axis.X - d.X * axis.Y;
-            return Math.Abs(along) <= GripShapes.BarLength(_gripSize) / 2.0 && Math.Abs(across) <= half;
+            return Math.Abs(along) <= barHalf && Math.Abs(across) <= half;
         }
 
         /// <summary>
@@ -73,9 +88,27 @@ namespace OpenCAD2D.Wpf
         /// <returns>The index into the grips drawn, or -1.</returns>
         private int GripUnder(CadView view, double scale, Point p)
         {
-            if (IsRunning || _boxFrom.HasValue || _panFrom.HasValue)
+            if (IsRunning || _boxFrom.HasValue || _panFrom.HasValue || _grips.Count == 0)
             {
                 return -1;
+            }
+
+            Affine2 m = view.DrawingToScreen;
+
+            if (
+                _gripUnderVersion == _gripsVersion
+                && _gripUnderPoint == p
+                && _gripUnderScale == scale
+                && _gripUnderSize == _gripSize
+                && _gripUnderMatrix.A == m.A
+                && _gripUnderMatrix.B == m.B
+                && _gripUnderMatrix.C == m.C
+                && _gripUnderMatrix.D == m.D
+                && _gripUnderMatrix.E == m.E
+                && _gripUnderMatrix.F == m.F
+            )
+            {
+                return _gripUnderResult;
             }
 
             int nearest = -1;
@@ -96,6 +129,12 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
+            _gripUnderVersion = _gripsVersion;
+            _gripUnderMatrix = m;
+            _gripUnderScale = scale;
+            _gripUnderSize = _gripSize;
+            _gripUnderPoint = p;
+            _gripUnderResult = nearest;
             return nearest;
         }
 

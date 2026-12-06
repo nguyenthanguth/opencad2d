@@ -4,6 +4,14 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Zooming into a layout viewport now clips the model-space query to the canvas clip bounds (a 20x zoomed viewport corner over 200 000 lines renders in 0.7 ms instead of 299 ms), and first-frame hatch density analysis pre-filters ring bounding boxes (2 000-hole hatch drops from 2 067 ms to 5.4 ms).
+
+- **FIXED.** Multi-band canvas rendering and tiled selection highlights reuse background workers, skip spatial-index allocations when the query covers at least a quarter of the drawing, avoid copying band index lists or inflating non-text band queries when up to 2 048 TrueType notes are present, reuse per-renderer fonts and native paths for SHX strokes, hatch segments, bars and dashed arcs, and share lock-free glyph fallback caches (200 000-line 8-band render drops from 113 ms to 54 ms and 50 000-line highlight drops from 374 ms to 44 ms; `MeasureWidth` over 15 000 labels drops from 34 ms to 11 ms).
+
+- **FIXED.** Hovering during `REFEDIT`, dragging a selection box with locked layers, selecting on large layouts and moving the crosshair over high-vertex polylines now cache locked handles, filter within the preview cap, skip full layout scans when no viewport is selected, and cache the canvas background brush, UCS icon geometry/text and grip hit tests (20 `REFEDIT` hover frames on 20 000 entities drop from 219 ms to 19 ms; 50 moves over a 5 000-vertex polyline drop from 370 ms to 98 ms; 50 layout grip refreshes on 30 000 items drop from 28 ms to 0.4 ms).
+
+- **FIXED.** Tiny-dot batching, raster/label readback (`CadRender.Draw`, `CadRender.DrawLabels`) and SVG export (`CadRender.WriteSvg`) avoid per-flush point arrays, full-frame BGRA LOH copies and full-SVG UTF-16 string/regex passes (200 000 alternating dots drop from 120 ms to 74 ms; 4 000x4 000 `DrawLabels` drops from 73 ms to 49 ms without a 64 MB LOH copy; 40 000-line SVG export drops from 621 ms to 336 ms), and fading `XCLIP`-clipped blocks reuses one clip run across consecutive items (5 000 clipped items drop from 9.9 ms to 6.5 ms).
+
 - **FIXED.** MCP `edit_text` changing the justification of a single-line text now updates its alignment point so the words stay in place (matching AutoCAD 2021) instead of jumping to `(0, 0)`, and rejects locked layers and unknown justification names.
 - **FIXED.** MCP `add_dimension_style` now creates `"ISO-25"` cleanly on drawings that do not already have it in both file and attached modes.
 - **FIXED.** MCP `add_insert` now trims block names and refuses anonymous or special `*` blocks (such as `*Model_Space` and `*D1`).
