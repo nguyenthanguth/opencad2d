@@ -582,7 +582,7 @@ output box rounded outwards: the lines 180 by 60 at `1=10` in millimetres are 51
 are `moveto`, `lineto` and `stroke` with their colour, line weight in points and dashes, fills are `eofill`, and a text is
 one of the base fonts (Helvetica, Times or Courier, in the look of its bold and italic) at its height, angle, width
 factor and slant, aligned by `stringwidth`; everything is clipped to the box. When a text contains Latin-1 characters (codes
-128 to 255), the prolog re-encodes that base font with `ISOLatin1Encoding` (`/<Font>-Latin1`) and writes each byte in octal so
+128 to 255), the prolog re-encodes that base font with `ISOLatin1Encoding` (`/<Font>-Latin1`) and writes each character outside printable ASCII in octal so
 Latin-1 glyphs print as written (`café` writes `(caf\351)` in `/Helvetica-Latin1`); characters above code 255 are replaced by
 `?` (`\077`).
 
