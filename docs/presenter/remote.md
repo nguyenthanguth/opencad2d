@@ -573,8 +573,8 @@ CadRemoteUndoResult none = drawing.Redo();      // Done is false: there was noth
 - **The requests.** `undo` (`count`, answers `done` and `name`), `redo` and `undoGroup` (`action` `begin` or `end`), announced as the
   features `undo`, `redo` and `undoGroup`, still protocol version 1. The MCP server's `undo`, `redo`, `run_plan` and the tools that
   group their steps use them when the app announces the words, and type as before for an app that does not.
-- **Dry-run file-write guard.** `drawing.BeginDryRun()` and `drawing.EndDryRun()` send the `dryRun` request (`action` `begin` or
-  `end`, announced as the feature `dryRun`). While a dry run is active on a drawing, the app refuses every save, export, and plot
+- **Dry-run file-write guard.** The `dryRun` request (`action` `begin` or `end`, announced as the feature `dryRun`; the MCP
+  server sends it for a dry-run plan on an app of this version, and an older app without the feature gets no runtime guard). While a dry run is active on a drawing, the app refuses every save, export, and plot
   to a file—whether via a Remote request (`save`, `saveAs`, `saveCopy`, `plotPdf`, `publishPdf`, `exportSvg`, `export` with a
   `path`), a typed command or script line, AutoLISP `(command ...)` / `(command-s ...)` / `(vl-cmdf ...)`, or AutoLISP `open`
   (`"w"`/`"a"`), `vl-file-copy`, `vl-file-rename`, and `vl-file-delete` targeting the drawing's own file—with
