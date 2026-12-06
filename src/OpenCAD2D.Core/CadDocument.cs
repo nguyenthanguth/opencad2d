@@ -534,6 +534,28 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
+            return OpenCore(path, progress, cancellationToken, Path.GetFullPath(path), hasPath: true);
+        }
+
+        /// <summary>
+        /// Opens a temporary DXF/DWG snapshot while preserving the original drawing's path (so relative external references,
+        /// images and fields resolve from the original drawing's folder rather than the temporary folder).
+        /// </summary>
+        internal static CadDocument OpenSnapshot(string filePath, string originalPath, string name)
+        {
+            bool hasPath = !string.IsNullOrEmpty(originalPath);
+            string displayPath = hasPath ? Path.GetFullPath(originalPath) : name;
+            return OpenCore(filePath, null, System.Threading.CancellationToken.None, displayPath, hasPath);
+        }
+
+        private static CadDocument OpenCore(
+            string path,
+            IProgress<double> progress,
+            System.Threading.CancellationToken cancellationToken,
+            string fileName,
+            bool hasPath
+        )
+        {
             DxfDatabase database = CadDrawingFile.Open(path, progress, cancellationToken, out bool isDwg);
 
             // A DXF's header values left out read as AutoCAD's own drawing has them; a DWG's header is whole.
@@ -553,7 +575,7 @@ namespace OpenCAD2D
                 database.File.ReadDrawingAhead(cancellationToken);
             }
 
-            return new CadDocument(WithHandles(database), Path.GetFullPath(path)) { _hasPath = true };
+            return new CadDocument(WithHandles(database), fileName) { _hasPath = hasPath };
         }
 
         /// <summary>Opens a DXF from a stream, reading the header values it leaves out as <see cref="Open(string)"/> does.</summary>
@@ -583,14 +605,24 @@ namespace OpenCAD2D
         /// <param name="name">A name to show for it; null for none.</param>
         /// <returns>The document.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the database is null.</exception>
-        public static CadDocument From(DxfDatabase database, string name = null)
+        public static CadDocument From(DxfDatabase database, string name = null) => FromSnapshot(database, name, null);
+
+        /// <summary>
+        /// Shows a database already in memory while preserving the original drawing's path when known (so relative external
+        /// references and images resolve from that drawing's folder).
+        /// </summary>
+        internal static CadDocument FromSnapshot(DxfDatabase database, string name, string path)
         {
             if (database == null)
             {
                 throw new ArgumentNullException(nameof(database));
             }
 
-            return new CadDocument(WithHandles(database), name);
+            bool hasPath = !string.IsNullOrEmpty(path);
+            return new CadDocument(WithHandles(database), hasPath ? Path.GetFullPath(path) : name)
+            {
+                _hasPath = hasPath,
+            };
         }
 
         /// <summary>Gets the drawing.</summary>

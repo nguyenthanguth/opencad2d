@@ -85,9 +85,9 @@ namespace OpenCAD2D.Mcp
                     definition.AlignmentPoint = Point("at", at);
                 }
 
-                if (!string.IsNullOrEmpty(text_style))
+                if (text_style != null)
                 {
-                    definition.TextStyleName = text_style;
+                    definition.TextStyleName = RecordName(text_style, "text style");
                 }
 
                 return definition;
@@ -216,29 +216,6 @@ namespace OpenCAD2D.Mcp
                 if (color.HasValue)
                 {
                     ColorRow(color.Value);
-                }
-
-                IReadOnlyList<LayerRow> allLayers = drawing.Layers();
-                LayerRow currentRow = allLayers.FirstOrDefault(l =>
-                    string.Equals(l.Name, drawing.CurrentLayer, StringComparison.OrdinalIgnoreCase)
-                );
-                bool hasOtherLayer =
-                    targetLayer != null
-                    && (
-                        currentRow == null
-                        || !string.Equals(targetLayer, currentRow.Name, StringComparison.OrdinalIgnoreCase)
-                    );
-                LayerRow targetRow = !hasOtherLayer
-                    ? currentRow
-                    : allLayers.FirstOrDefault(l =>
-                        string.Equals(l.Name, targetLayer, StringComparison.OrdinalIgnoreCase)
-                    );
-
-                if ((hasOtherLayer || color.HasValue) && targetRow != null && targetRow.IsLocked)
-                {
-                    throw new ArgumentException(
-                        "The layer \"" + targetRow.Name + "\" is locked: unlock it before inserting a block on it."
-                    );
                 }
 
                 string space = Layout(drawing, layout);

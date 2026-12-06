@@ -1163,11 +1163,9 @@ namespace OpenCAD2D
             string layout = args.Text("layout");
             CadSpace space = string.IsNullOrWhiteSpace(layout) ? document.WorkingSpace : TargetSpace(document, layout);
 
-            // The words of each attribute that is asked for, in the order of the block; a preset one keeps its own, as the command's.
+            // The words of each attribute that is asked for, in the order of the block; a tag left out keeps its default.
             List<string> values = definitions
-                .Select(d =>
-                    !d.Preset && given.TryGetValue(d.Tag, out string v) && !string.IsNullOrEmpty(v) ? v : d.TextString
-                )
+                .Select(d => given.TryGetValue(d.Tag, out string v) ? v : d.TextString)
                 .ToList();
             return InOneStep(document, Step, () =>
             {

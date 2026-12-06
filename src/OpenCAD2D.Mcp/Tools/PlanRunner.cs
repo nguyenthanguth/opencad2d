@@ -167,7 +167,7 @@ namespace OpenCAD2D.Mcp
             }
 
             bool finishedPlanState = false;
-            bool taken = false;
+            PlanStepResult takenBy = null;
             bool stopped = false;
             int next = 0;
 
@@ -188,7 +188,7 @@ namespace OpenCAD2D.Mcp
                     // A tool that cancelled its own group of edits took the whole plan back with it.
                     if (transaction != null && !transaction.IsOpen)
                     {
-                        taken = true;
+                        takenBy = answer;
                         answer.Error = answer.Error ?? "the plan's group of edits was closed by this step";
                         answer.Ok = false;
                         answer.Result = null;
@@ -211,7 +211,7 @@ namespace OpenCAD2D.Mcp
                 }
 
                 bool failed = answers.Any(a => !a.Ok && !a.Skipped);
-                bool back = taken || (stopped && failed) || dryRun;
+                bool back = takenBy != null || (stopped && failed) || dryRun;
 
                 if (transaction != null)
                 {
@@ -289,7 +289,7 @@ namespace OpenCAD2D.Mcp
                     }
                 }
 
-                return Done(prepared, answers, dryRun, back && drafting, taken, trailStart);
+                return Done(prepared, answers, dryRun, back && drafting, takenBy, trailStart);
             }
             finally
             {
@@ -1288,7 +1288,7 @@ namespace OpenCAD2D.Mcp
             List<PlanStepResult> answers,
             bool dryRun,
             bool rolledBack,
-            bool takenByStep,
+            PlanStepResult takenBy,
             int trailStart
         )
         {
@@ -1298,15 +1298,15 @@ namespace OpenCAD2D.Mcp
             PlanStepResult first = answers.FirstOrDefault(a => !a.Ok && !a.Skipped);
             string message;
 
-            if (takenByStep)
+            if (takenBy != null)
             {
                 message =
                     "Step "
-                    + first.Id
+                    + takenBy.Id
                     + " ("
-                    + first.Tool
+                    + takenBy.Tool
                     + ") failed and took the whole plan back with it: the drawing is as it was before the plan. "
-                    + first.Error;
+                    + takenBy.Error;
             }
             else if (dryRun)
             {

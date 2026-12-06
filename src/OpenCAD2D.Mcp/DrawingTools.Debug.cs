@@ -139,17 +139,17 @@ namespace OpenCAD2D.Mcp
                         .ToList(),
                 };
 
-                CadApplication app = _session.Application;
-
-                if (app == null)
-                {
-                    result.Note =
-                        "A drawing file worked on in this server has no app: only the tool calls this server could not do are listed.";
-                    return result;
-                }
-
                 try
                 {
+                    CadApplication app = _session.Application;
+
+                    if (app == null)
+                    {
+                        result.Note =
+                            "A drawing file worked on in this server has no app: only the tool calls this server could not do are listed.";
+                        return result;
+                    }
+
                     CadRemoteErrors errors = app.GetErrors(count);
                     result.CrashLog = errors.CrashLogPath;
                     result.App = errors
@@ -182,6 +182,13 @@ namespace OpenCAD2D.Mcp
                 catch (CadRemoteException exception) when (exception.Message.Contains("does not know the request"))
                 {
                     result.Note = "This app is of a version that does not tell its faults: " + exception.Message;
+                }
+                catch (Exception exception) when (exception is McpException || exception is CadRemoteException)
+                {
+                    result.Note =
+                        "The app could not be reached ("
+                        + exception.Message
+                        + "): only the tool calls this server could not do are listed.";
                 }
 
                 return result;
@@ -394,7 +401,7 @@ namespace OpenCAD2D.Mcp
 
         [McpServerTool(Name = "timings", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
         [Description(
-            "Times a thing the drawing makes slow, in milliseconds, to find which: regen (REGEN of the current space: the display list built again), render (a render_png of a layout, with the picture made, nothing returned) or open (reading the drawing's file into a new document in this process). Each run is timed; the first often includes warming up, so ask for 3 or more and read the median. Attached to an app, regen is the app's own time (the request included) and render includes reading the drawing from the app. Nothing is written or changed."
+            "Times a thing the drawing makes slow, in milliseconds, to find which: regen (REGEN of the current space: the display list built again), render (a render_png of the whole layout, with the picture made, nothing returned) or open (reading the drawing's file into a new document in this process). Each run is timed; the first often includes warming up, so ask for 3 or more and read the median. Attached to an app, regen and render are timed in the app itself without the request or the picture crossing the pipe (older apps fall back to timing across the request). Nothing is written or changed."
         )]
         public TimingResult Timings(
             [Description("regen, render or open.")] string what,
@@ -433,15 +440,30 @@ namespace OpenCAD2D.Mcp
                             + RenderOptions.DefaultWidth
                             + " pixels wide, drawn and encoded"
                             + (McpKit.IsApp(drawing) ? ", the drawing read from the app included." : ".");
-                        once = () =>
-                            drawing.RenderPng(
-                                new RenderRequest
-                                {
-                                    Layout = space,
-                                    Box = null,
-                                    Width = RenderOptions.DefaultWidth,
-                                }
-                            );
+                        once = drawing is LocalBackend localRender
+                            ? (Action)(
+                                () =>
+                                    CadOutputJobs.RenderPng(
+                                        localRender.Document,
+                                        RenderOptions.Remote(
+                                            new RenderRequest
+                                            {
+                                                Layout = space,
+                                                Box = null,
+                                                Width = RenderOptions.DefaultWidth,
+                                            }
+                                        )
+                                    )
+                            )
+                            : () =>
+                                drawing.RenderPng(
+                                    new RenderRequest
+                                    {
+                                        Layout = space,
+                                        Box = null,
+                                        Width = RenderOptions.DefaultWidth,
+                                    }
+                                );
                         break;
                     case "open":
                         string file = drawing.Path
