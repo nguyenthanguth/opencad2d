@@ -268,6 +268,14 @@ namespace OpenCAD2D.Wpf.UnitTest
                         bool approved = envs.Confirm("Demo", Array.Empty<PythonPackage>());
                         release.Set();
 
+                        // The worker unloads the tool and removes it from the host on the app's thread; the host is
+                        // disposed with the files below, so wait for that first (in the app both run on one thread).
+                        Assert.True(
+                            SpinWait.SpinUntil(
+                                () => app.OnApp(() => !host.Tools.Contains(tool)),
+                                TimeSpan.FromSeconds(30)
+                            )
+                        );
                         Assert.False(approved);
                         Assert.False(dialogShown);
                     }

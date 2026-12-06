@@ -6,7 +6,7 @@ using Xunit;
 
 namespace OpenCAD2D.PyStubs.UnitTest
 {
-    /// <summary>One run of the generator on a folder of assemblies, with the stubs it wrote under the test output folder.</summary>
+    /// <summary>One run of the generator on a folder of assemblies, with the stubs it wrote in a temporary folder of this test run.</summary>
     public sealed class StubRun
     {
         private static readonly string RunRoot = CreateRunRoot();

@@ -940,44 +940,6 @@ namespace OpenCAD2D
                 return default(DateTime);
             }
 
-            if (hex.Length >= 32)
-            {
-                for (int i = 32; i < hex.Length; i += 2)
-                {
-                    if (
-                        !byte.TryParse(
-                            hex.Substring(i, 2),
-                            NumberStyles.AllowHexSpecifier,
-                            CultureInfo.InvariantCulture,
-                            out _
-                        )
-                    )
-                    {
-                        return default(DateTime);
-                    }
-                }
-
-                string head = hex.Length == 32 ? hex : hex.Substring(0, 32);
-
-                if (!DxfTableDate.TryFromBytes(head, out DateTime date))
-                {
-                    return default(DateTime);
-                }
-
-                int millisecond =
-                    byte.Parse(head.Substring(28, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture)
-                    | (
-                        byte.Parse(head.Substring(30, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture)
-                        << 8
-                    );
-                return millisecond <= 999 ? date.AddMilliseconds(millisecond) : default(DateTime);
-            }
-
-            if (hex.Length < 8)
-            {
-                return default(DateTime);
-            }
-
             var bytes = new byte[hex.Length / 2];
 
             for (int i = 0; i < bytes.Length; i++)
@@ -985,7 +947,7 @@ namespace OpenCAD2D
                 if (
                     !byte.TryParse(
                         hex.Substring(i * 2, 2),
-                        NumberStyles.AllowHexSpecifier,
+                        NumberStyles.HexNumber,
                         CultureInfo.InvariantCulture,
                         out bytes[i]
                     )
@@ -995,9 +957,43 @@ namespace OpenCAD2D
                 }
             }
 
-            uint seconds = BitConverter.ToUInt32(bytes, 0);
-            DateTime utc = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(seconds);
-            return TimeZoneInfo.ConvertTimeFromUtc(utc, TimeZoneInfo.Local);
+            if (bytes.Length >= 16)
+            {
+                int year = bytes[0] | (bytes[1] << 8);
+                int month = bytes[2] | (bytes[3] << 8);
+                int day = bytes[6] | (bytes[7] << 8);
+                int hour = bytes[8] | (bytes[9] << 8);
+                int minute = bytes[10] | (bytes[11] << 8);
+                int second = bytes[12] | (bytes[13] << 8);
+                int millisecond = bytes[14] | (bytes[15] << 8);
+
+                if (
+                    year >= 1
+                    && year <= 9999
+                    && month >= 1
+                    && month <= 12
+                    && day >= 1
+                    && day <= DateTime.DaysInMonth(year, month)
+                    && hour <= 23
+                    && minute <= 59
+                    && second <= 59
+                    && millisecond <= 999
+                )
+                {
+                    return new DateTime(year, month, day, hour, minute, second, millisecond);
+                }
+
+                return default(DateTime);
+            }
+
+            if (bytes.Length >= 4)
+            {
+                uint seconds = BitConverter.ToUInt32(bytes, 0);
+                DateTime utc = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(seconds);
+                return TimeZoneInfo.ConvertTimeFromUtc(utc, TimeZoneInfo.Local);
+            }
+
+            return default(DateTime);
         }
 
         private static int ParseInt(string text, int fallback) =>

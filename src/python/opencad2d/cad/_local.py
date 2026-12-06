@@ -506,10 +506,6 @@ class _LocalBackend:
             if not layers.Has(look.name):
                 raise RuntimeError(f'The drawing {self.name} has no layer "{look.name}".')
             layer = layers[look.name]
-            if bool(layer.IsDependent):
-                raise RuntimeError(
-                    f"The layer {layer.Name} comes from an external reference, and is changed in its own drawing."
-                )
             if (
                 look.is_frozen
                 and not bool(layer.IsFrozen)

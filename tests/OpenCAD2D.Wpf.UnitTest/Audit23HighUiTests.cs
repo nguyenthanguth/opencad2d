@@ -239,60 +239,28 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
         }
 
-        // ---- #8: Closing QuickPropertiesWindow (Alt+F4) clears cached reference so next selection opens a fresh panel ----
+        // ---- #8: Closing QuickPropertiesWindow clears cached reference in CadWorkspace (the panel is never shown:
+        // ShowQuickProperties places it on the nearest monitor, so a test of the real caller would show a window) ----
 
         [Fact]
-        public void Audit23_08_CadWorkspace_ReopensQuickPropertiesAfterClose_WithoutThrowing()
+        public void Audit23_08_CadWorkspace_ClearsCachedQuickProperties_WhenWindowCloses()
         {
             OnSta(() =>
             {
                 var model = new MainViewModel();
-                var db = CadTemplate.CreateMetric();
-                var line = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0));
-                db.ModelSpace.AppendEntity(line);
-                var doc = CadDocument.From(db, "qp.dxf");
-                model.OpenDocument(doc, "qp.dxf");
-                model.QuickPropertiesMode = 1;
-
                 var workspace = new CadWorkspace { DataContext = model };
-                var owner = new Window
-                {
-                    Content = workspace,
-                    Width = 400,
-                    Height = 300,
-                    WindowStyle = WindowStyle.None,
-                    AllowsTransparency = true,
-                    Opacity = 0,
-                    ShowInTaskbar = false,
-                    ShowActivated = false,
-                    Left = NoWindowsGuard.OffScreen,
-                    Top = 0,
-                };
+                var qp = new QuickPropertiesWindow(model);
 
-                try
-                {
-                    owner.Show();
+                FieldInfo qpField = typeof(CadWorkspace).GetField(
+                    "_quickProperties",
+                    BindingFlags.Instance | BindingFlags.NonPublic
+                );
+                workspace.TrackQuickProperties(qp);
+                Assert.Same(qp, qpField.GetValue(workspace));
 
-                    // First selection opens the Quick Properties panel.
-                    model.Document.Selection.Set(new[] { line.Handle });
-                    QuickPropertiesWindow first = owner.OwnedWindows.OfType<QuickPropertiesWindow>().Single();
-                    Assert.True(first.IsVisible);
+                qp.Close();
 
-                    // Simulate user closing the panel via Alt+F4.
-                    first.Close();
-                    Assert.Empty(owner.OwnedWindows.OfType<QuickPropertiesWindow>());
-
-                    // Selecting again must create and show a new QuickPropertiesWindow rather than calling Show() on the closed one.
-                    model.Document.Selection.Clear();
-                    model.Document.Selection.Set(new[] { line.Handle });
-                    QuickPropertiesWindow second = owner.OwnedWindows.OfType<QuickPropertiesWindow>().Single();
-                    Assert.NotSame(first, second);
-                    Assert.True(second.IsVisible);
-                }
-                finally
-                {
-                    owner.Close();
-                }
+                Assert.Null(qpField.GetValue(workspace));
             });
         }
 

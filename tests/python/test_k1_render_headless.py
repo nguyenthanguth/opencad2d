@@ -324,11 +324,8 @@ def test_the_picture_is_the_canvas_of_the_app_byte_for_byte_on_this_runtime(tmp_
     drawing_file = _file(tmp_path)
     window = tmp_path / "window.png"
     canvas = tmp_path / "canvas.png"
-    appdata = tmp_path / "appdata"
-    appdata.mkdir()
-    settings = appdata / "OpenCAD2D" / "settings.json"
-    env = dict(os.environ)
-    env["APPDATA"] = str(appdata)
+    # A --screenshot run keeps its settings in its own folder under %TEMP% (AppHostTests in the Wpf suite checks
+    # that path); this test never reads the user's settings file.
 
     process = subprocess.run(
         [
@@ -346,12 +343,10 @@ def test_the_picture_is_the_canvas_of_the_app_byte_for_byte_on_this_runtime(tmp_
         ],
         capture_output=True,
         text=True,
-        env=env,
         timeout=180,
     )
 
     assert process.returncode == 0, process.stdout + process.stderr
-    assert not settings.exists(), "the app wrote settings under APPDATA"
     pixels = _decode_png(canvas.read_bytes())
     height, width = pixels.shape[:2]
     mine = open_file(str(drawing_file)).render_image(width=width, height=height)

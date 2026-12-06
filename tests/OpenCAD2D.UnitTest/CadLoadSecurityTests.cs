@@ -17,7 +17,7 @@ namespace OpenCAD2D.UnitTest
     /// the answers are G1-G3 (full AutoCAD). The files are made in a folder of the test's own under the temporary folder:
     /// <c>trusted\t.lsp</c>, <c>trusted\sub\s.lsp</c>, <c>trusted\sub\deep\d.lsp</c>, <c>trusted2\n.lsp</c> (a sibling that
     /// only shares the name's start), <c>other\o.lsp</c> and <c>p.lsp</c> in the root. Two tests read the process's log, so
-    /// the class runs in the LISP tests' collection, never beside the other test that swaps the log's writer.
+    /// the class runs alone in the serial collection, never beside another test that swaps the log's writer.
     /// </summary>
     [Collection(ViewerSpeedCollection.Name)]
     public sealed class CadLoadSecurityTests : IDisposable
