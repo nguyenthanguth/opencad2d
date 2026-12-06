@@ -154,9 +154,8 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Run(Erasing(), modifier);
             Run(session, typed.Split(' ').Cast<object>().ToArray());
 
-            Assert.Equal("*Invalid selection*", session.History.Skip(session.History.Count - 3).First());
-            Assert.Equal("Expects a point or", session.History.Skip(session.History.Count - 2).First());
-            Assert.StartsWith("Window/Last/Crossing/BOX/ALL", session.History.Last());
+            Assert.Equal("*Invalid selection*", session.History.Skip(session.History.Count - 2).First());
+            Assert.StartsWith("Expects a point or Window/Last/Crossing/BOX/ALL", session.History.Last());
             Assert.Equal(asked, session.PromptText);
         }
 

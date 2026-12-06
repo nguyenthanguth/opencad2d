@@ -6240,10 +6240,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            canvas.Save();
-            ClipToFrame(canvas, through);
-            _renderer.RenderFaded(canvas, document, document.ModelSpace, WorkView, Options, handles, share);
-            canvas.Restore();
+            _renderer.RenderFadedThrough(canvas, document, Space, through, View, WorkView, Options, handles, share);
         }
 
         /// <summary>

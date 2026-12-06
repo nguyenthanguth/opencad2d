@@ -536,7 +536,19 @@ read, with what the answer has: `has no member handel (it has handle, kind)`.
 - **Dry run.** `dry_run: true` runs the plan, then puts everything back: the answers are what a real run gives, handles included (the
   drawing's handle counter is put back too, so the real run that follows gives the same handles). A plan with steps that only read is
   simply run. A dry run on an app draws the plan in the user's window for a moment (about 30 ms for a drawing of 10 000 entities) and
-  puts it back; a drawing file in memory is not seen by anyone.
+  puts it back; a drawing file in memory is not seen by anyone. While a dry run is active (in file mode and, on an app of this
+  version, in attached mode; an older app without the `dryRun` feature has no app-side runtime guard), the session refuses every
+  save, export, and plot to a file at runtime—whatever reached it: a typed command or script line (`QSAVE`, `SAVE`, `SAVEAS`,
+  `DXFOUT`, `WBLOCK`, `EXPORT`, `EXPORTPDF`, `PLOT`, `PUBLISH`, `SVGOUT`, `WMFOUT`, `PSOUT`, `PNGOUT`, `JPGOUT`, `BMPOUT`,
+  `ATTEXT`, `TABLEEXPORT`, `LAYOUT Saveas`, `MASSPROP` file write, `-LAYER stAte EXport`, `DATALINKUPDATE` Write data link,
+  `LAYTRANS` standards save / transaction log write), an AutoLISP `(command ...)` / `(command-s ...)` / `(vl-cmdf ...)` call,
+  AutoLISP `open` (`"w"`/`"a"`), `vl-file-copy`, `vl-file-rename`, and `vl-file-delete` when targeting the drawing's own file
+  (other arbitrary AutoLISP file I/O that does not target the drawing's own file is not covered), a Remote request (`save`,
+  `saveAs`, `saveCopy`, `plotPdf`, `publishPdf`, `exportSvg`, `export` with a `path`), or an MCP file-writing tool (`save`,
+  `save_as`, `plot_pdf`, `publish_pdf`, `export_svg`, `export_to_file`, `dump_drawing`)—with the message
+  `Saving, exporting, or plotting to a file is not allowed during a dry run.`, failing the step, rolling back the plan, and
+  leaving the drawing file byte-identical. Trailing file-writing steps at the end of a dry-run plan are still skipped with
+  `written: false` (`A dry run writes no file.`).
 - **Refused by name in a plan:** `run_plan` (no plan holds a plan), `open_drawing`, `new_drawing`, `undo`, `redo`, `save`,
   `snapshot` and `reset` (they replace the drawing, step through its history, write its file, or keep and put back the drawing
   while the plan holds its own group of edits open, which a plan that stops could not take back). `release_snapshot` is allowed (its release is staged until the plan succeeds, so a dry run or rolled-back plan keeps the snapshot), and `zoom_extents`/`zoom_window`/`zoom_object` roll back their view changes on a dry run or rollback (and on an app, the plan pins the drawing it opened on so switching tabs mid-plan never redirects a step to another drawing).

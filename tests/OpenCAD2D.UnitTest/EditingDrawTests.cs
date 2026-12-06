@@ -275,11 +275,10 @@ namespace OpenCAD2D.UnitTest
 
             DxfAlignedDimension dimension = Assert.Single(All<DxfAlignedDimension>(document.ModelSpace));
             Assert.Equal(500, dimension.Measurement, 9);
-            string words = session.History.Last().Substring("Dimension text = ".Length);
-            Assert.StartsWith("500", words, StringComparison.Ordinal);
-            Assert.EndsWith(" mm", words, StringComparison.Ordinal);
+            string reported = session.History.Last().Substring("Dimension text = ".Length);
+            Assert.StartsWith("500", reported, StringComparison.Ordinal);
             Assert.Contains(document.GetDisplay(document.ModelSpace).Items.OfType<DisplayText2>(), t =>
-                t.Text == words
+                t.Text.StartsWith("500", StringComparison.Ordinal) && t.Text.EndsWith(" mm", StringComparison.Ordinal)
             );
         }
 
@@ -291,7 +290,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "C", P(0, 0), "20");
 
             Run(session, "DRA", P(20, 0));
-            Assert.StartsWith("Dimension text = R20", session.History.Last(), StringComparison.Ordinal);
+            Assert.StartsWith("Dimension text = 20", session.History.Last(), StringComparison.Ordinal);
             Run(session, P(40, 40));
             Run(session, "DDI", P(-20, 0), P(-40, -40));
 

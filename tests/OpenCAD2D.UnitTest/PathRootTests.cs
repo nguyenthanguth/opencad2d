@@ -83,5 +83,32 @@ namespace OpenCAD2D.UnitTest
             string here,
             string expected
         ) => Assert.Equal(expected, Moved(drawingName, setName, here));
+
+        [Theory]
+        [InlineData(null, "")]
+        [InlineData("", "")]
+        [InlineData("C:\\", "")]
+        [InlineData("C:\\bad|dir\\a.dwg", "")]
+        [InlineData("C:\\Plans\\Sheets\\a.dwg", "C:\\Plans\\Sheets")]
+        [InlineData("sub\\a.dwg", "sub")]
+        public void SafeDirectoryName_ReturnsFolderOrEmptyWithoutThrowing(string path, string expected) =>
+            Assert.Equal(expected, CadPaths.SafeDirectoryName(path));
+
+        [Fact]
+        public void SafeDirectoryName_AndTryFullPath_HandleInvalidAndOverlongPaths()
+        {
+            string overlong = "C:\\" + new string('a', 300) + "\\file.dwg";
+
+            Assert.Equal(string.Empty, CadPaths.SafeDirectoryName("   "));
+            Assert.Equal(string.Empty, CadPaths.SafeDirectoryName(overlong));
+
+            Assert.Null(CadPaths.TryFullPath(null));
+            Assert.Null(CadPaths.TryFullPath(string.Empty));
+            Assert.Null(CadPaths.TryFullPath("   "));
+            Assert.Null(CadPaths.TryFullPath("C:\\bad|file.dxe"));
+            Assert.Null(CadPaths.TryFullPath("C:\\bad:name.dxe"));
+            Assert.Null(CadPaths.TryFullPath(overlong));
+            Assert.Equal("C:\\Plans\\file.dxe", CadPaths.TryFullPath("C:\\Plans\\sub\\..\\file.dxe"));
+        }
     }
 }

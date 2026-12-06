@@ -81,6 +81,12 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            if (c.Document.RefuseIfDryRun(out string dryRun))
+            {
+                c.Write(dryRun);
+                yield break;
+            }
+
             string fallback = null;
 
             try

@@ -74,6 +74,43 @@ namespace OpenCAD2D
             internal string Version { get; set; }
         }
 
+        private static readonly HashSet<string> DryRunRefusedCommands = new HashSet<string>(
+            StringComparer.OrdinalIgnoreCase
+        )
+        {
+            "ATTEXT",
+            "-ATTEXT",
+            "BMPOUT",
+            "DATAEXTRACTION",
+            "-DATAEXTRACTION",
+            "DXFOUT",
+            "EXPORT",
+            "-EXPORT",
+            "EXPORTDWF",
+            "EXPORTDWFX",
+            "EXPORTPDF",
+            "JPGOUT",
+            "NEWSHEETSET",
+            "PLOT",
+            "-PLOT",
+            "PNGOUT",
+            "PSOUT",
+            "PUBLISH",
+            "-PUBLISH",
+            "QSAVE",
+            "SAVE",
+            "SAVEAS",
+            "STLOUT",
+            "SVGOUT",
+            "TABLEEXPORT",
+            "WBLOCK",
+            "-WBLOCK",
+            "WMFOUT",
+        };
+
+        /// <summary>Whether a command saves, exports, or plots the drawing to a file and is therefore refused during a dry run.</summary>
+        internal static bool RefusedInDryRun(string name) => name != null && DryRunRefusedCommands.Contains(name);
+
         internal static void AddSaveAsTo(CadCommandRegistry registry)
         {
             registry.Add(new CadCommand("SAVEAS", SaveAs));
@@ -421,6 +458,12 @@ namespace OpenCAD2D
         /// <summary>Writes the copy DXFOUT made, or says why not.</summary>
         private static void WriteCopy(CadCommandContext c, SaveChoice choice)
         {
+            if (c.Document.RefuseIfDryRun(out string dryRun))
+            {
+                c.Write(dryRun);
+                return;
+            }
+
             try
             {
                 IReadOnlyList<string> said = null;

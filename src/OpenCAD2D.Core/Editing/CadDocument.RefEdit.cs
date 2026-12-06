@@ -1398,12 +1398,14 @@ namespace OpenCAD2D
                     }
                 }
 
+                ThrowIfDryRun();
                 WriteXrefFile(file, path);
 
                 foreach (DxfEntity host in hostEntities)
                 {
                     host.Erase();
                 }
+
                 string name = header.Name;
                 Xrefs.Forget(path);
                 CadXrefContent reread = Xrefs.Read(path);

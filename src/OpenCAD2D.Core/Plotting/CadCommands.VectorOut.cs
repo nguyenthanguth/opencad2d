@@ -136,6 +136,12 @@ namespace OpenCAD2D
         /// <summary>Writes bytes to a file, or says "Can't open file." where it cannot be written; true where it was written.</summary>
         private static bool WriteOutFile(CadCommandContext c, string file, byte[] bytes)
         {
+            if (c.Document.RefuseIfDryRun(out string dryRun))
+            {
+                c.Write(dryRun);
+                return false;
+            }
+
             try
             {
                 CadSettingsFile.ReplacingBytes(file, bytes);

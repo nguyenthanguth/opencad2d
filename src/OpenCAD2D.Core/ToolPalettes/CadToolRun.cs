@@ -114,8 +114,7 @@ namespace OpenCAD2D
                 {
                     // Snapshot the untouched drawing before overrides change CLAYER/CECOLOR/CELTYPE/CELWEIGHT,
                     // so undoing the first edit on a fresh drawing restores the original settings, not the tool's.
-                    c.Document.BeginGroup(inner.Name);
-                    c.Document.EndGroup();
+                    c.Document.EnsureStart();
                 }
 
                 Apply(c, tool);

@@ -291,9 +291,14 @@ namespace OpenCAD2D.UnitTest
             db.ModelSpace.AppendEntity(line);
             CadDocument doc = CadDocument.From(db, "huge.dxf");
 
-            CadEditResult cRes = CadGrips.Drag(doc, circle.Handle, 1, new GeoPoint2(1E200, 1E200));
+            CadEditResult cRes = CadGrips.Drag(doc, circle.Handle, 1, new GeoPoint2(1.7E308, 1.7E308));
             Assert.False(cRes.Succeeded);
             Assert.True(IsFinite(((DxfCircle)doc.FindEntity(circle.Handle)).Radius));
+
+            // GeometryHelper's vector length no longer overflows: a radius of 1.41E200 is a finite one and is kept as it is.
+            cRes = CadGrips.Drag(doc, circle.Handle, 1, new GeoPoint2(1E200, 1E200));
+            Assert.True(cRes.Succeeded, cRes.Message);
+            Assert.InRange(((DxfCircle)doc.FindEntity(circle.Handle)).Radius / 1E200, 1.4142, 1.4143);
 
             CadEditResult lRes = CadGrips.Lengthen(doc, line.Handle, 1, new GeoPoint2(2E200, 0.0));
             Assert.False(lRes.Succeeded);

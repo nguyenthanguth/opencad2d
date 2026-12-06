@@ -43,6 +43,12 @@ namespace OpenCAD2D
                 return false;
             }
 
+            if (CadCommands.RefusedInDryRun(command.Name) && Document.RefuseIfDryRun(out string dryRun))
+            {
+                Write(dryRun);
+                return false;
+            }
+
             NestedOutcome = CadCommandOutcome.Completed;
             _suspended.Push(new Suspended(this) { Nested = true });
             Clear();

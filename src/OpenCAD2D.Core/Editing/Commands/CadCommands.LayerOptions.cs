@@ -684,32 +684,24 @@ namespace OpenCAD2D
 
         /// <summary>
         /// -LAYER LWeight: "Enter lineweight (0.0mm - 2.11mm):", then "Enter name list of layers(s) for lineweight 0.30mm
-        /// &lt;current&gt;:", with the "(s)" as AutoCAD 2021 spells it; a width AutoCAD has none of is refused and asked again.
+        /// &lt;current&gt;:", with the "(s)" as AutoCAD 2021 spells it; reuses <see cref="AskViewportLayerLineWeight"/>
+        /// (which delegates to <see cref="ChangeWeight"/> for validation and nearest-valid rounding).
         /// </summary>
         private static IEnumerable<CadPrompt> LayerLineWeight(CadCommandContext c)
         {
-            DxfLineWeight weight = DxfLineWeight.ByLineWeightDefault;
+            var chosen = new Ref<DxfLineWeight?>();
 
-            while (true)
+            foreach (CadPrompt prompt in AskViewportLayerLineWeight(c, chosen))
             {
-                yield return CadPrompt.ForString("Enter lineweight (0.0mm - 2.11mm)");
-
-                if (c.Input.Kind != CadInputKind.Text)
-                {
-                    yield break;
-                }
-
-                if (
-                    CadPropertyEditor.ParseLineWeight(c.Input.Text.Trim(), out weight) == null
-                    && weight != DxfLineWeight.ByLayer
-                    && weight != DxfLineWeight.ByBlock
-                )
-                {
-                    break;
-                }
-
-                c.Write("Invalid lineweight.");
+                yield return prompt;
             }
+
+            if (!chosen.Value.HasValue)
+            {
+                yield break;
+            }
+
+            DxfLineWeight weight = chosen.Value.Value;
 
             string words =
                 weight == DxfLineWeight.ByLineWeightDefault

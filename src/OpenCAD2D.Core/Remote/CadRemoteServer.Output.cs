@@ -58,6 +58,11 @@ namespace OpenCAD2D
 
         private JsonObject ExportSvg(CadDocument document, JsonObject request)
         {
+            if (document.RefuseIfDryRun(out string dryRun))
+            {
+                throw new Refusal(dryRun);
+            }
+
             CadRemoteRenderRequest render = RenderOf(document, request);
 
             if (!string.IsNullOrEmpty(render.Layout))
@@ -78,6 +83,11 @@ namespace OpenCAD2D
 
         private JsonObject PlotPdf(CadDocument document, JsonObject request)
         {
+            if (document.RefuseIfDryRun(out string dryRun))
+            {
+                throw new Refusal(dryRun);
+            }
+
             CadRemotePlotRequest plot = PlotOf(document, request, null);
             ICadRemoteOutput output = OutputOf();
             string full = OutputTarget(document, request, ".pdf");
@@ -89,6 +99,11 @@ namespace OpenCAD2D
 
         private JsonObject PublishPdf(CadDocument document, JsonObject request)
         {
+            if (document.RefuseIfDryRun(out string dryRun))
+            {
+                throw new Refusal(dryRun);
+            }
+
             if (!(request.Get("sheets") is JsonArray given) || given.Count == 0 || given.Count > MostPublishedSheets)
             {
                 throw new Refusal(
@@ -123,6 +138,11 @@ namespace OpenCAD2D
 
         private JsonObject SaveCopy(CadDocument document, JsonObject request)
         {
+            if (document.RefuseIfDryRun(out string dryRun))
+            {
+                throw new Refusal(dryRun);
+            }
+
             string kind = (TextMember(request, "format") ?? string.Empty).Trim().ToLowerInvariant();
 
             if (kind != "dxf" && kind != "dwg")

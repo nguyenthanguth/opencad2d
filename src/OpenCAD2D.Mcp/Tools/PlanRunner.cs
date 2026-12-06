@@ -170,9 +170,30 @@ namespace OpenCAD2D.Mcp
             bool taken = false;
             bool stopped = false;
             int next = 0;
+            bool wasDryRun = _session.DryRun;
+            IDisposable localDryRun = null;
+            RemoteBackend remoteDryRun = null;
 
             try
             {
+                if (dryRun)
+                {
+                    _session.DryRun = true;
+
+                    if (drawing is LocalBackend localDry)
+                    {
+                        localDryRun = localDry.Document.EnterDryRun();
+                    }
+                    else if (
+                        drawing is RemoteBackend remoteDry
+                        && remoteDry.Document.AppAnnounces(OpenCAD2D.Remote.RemoteOps.DryRun)
+                    )
+                    {
+                        remoteDry.Document.BeginDryRun();
+                        remoteDryRun = remoteDry;
+                    }
+                }
+
                 for (; next < trailStart; next++)
                 {
                     cancel.ThrowIfCancellationRequested();
@@ -293,6 +314,21 @@ namespace OpenCAD2D.Mcp
             }
             finally
             {
+                _session.DryRun = wasDryRun;
+                localDryRun?.Dispose();
+
+                if (remoteDryRun != null)
+                {
+                    try
+                    {
+                        remoteDryRun.Document.EndDryRun();
+                    }
+                    catch (Exception exception) when (!(exception is OperationCanceledException))
+                    {
+                        Console.Error.WriteLine(exception);
+                    }
+                }
+
                 _session.PlanOpen = false;
                 _session.PlanDrawing = null;
                 if (drawing is RemoteBackend pinnedEnd)

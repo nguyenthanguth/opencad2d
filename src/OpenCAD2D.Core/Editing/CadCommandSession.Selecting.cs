@@ -56,7 +56,15 @@ namespace OpenCAD2D
         private const string Expects =
             "Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Group/Add/Remove/Multiple/Previous/Undo/AUto/SIngle";
 
+        private const string ExpectsWithoutGroup =
+            "Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Add/Remove/Multiple/Previous/Undo/AUto/SIngle";
+
         private static readonly CadPrompt Options = CadPrompt.ForKeyword("Select objects", Expects.Split('/'));
+
+        private static readonly CadPrompt OptionsWithoutGroup = CadPrompt.ForKeyword(
+            "Select objects",
+            ExpectsWithoutGroup.Split('/')
+        );
 
         private readonly List<GeoPoint2> _band = new List<GeoPoint2>();
 
@@ -196,6 +204,14 @@ namespace OpenCAD2D
                         ReplaceWithPickAdd0();
                         _whole.UnionWith(all);
                         _unwindowed.UnionWith(all);
+
+                        foreach (string handle in all)
+                        {
+                            if (!_gathered.Contains(handle))
+                            {
+                                _firstNotCrossing.Add(handle);
+                            }
+                        }
                     }
 
                     return Gather(all, _removing);
@@ -206,6 +222,11 @@ namespace OpenCAD2D
                     {
                         ReplaceWithPickAdd0();
                         _unwindowed.Add(last);
+
+                        if (!_gathered.Contains(last))
+                        {
+                            _firstNotCrossing.Add(last);
+                        }
                     }
 
                     return Gather(last == null ? new List<string>() : new List<string> { last }, _removing);
@@ -228,6 +249,14 @@ namespace OpenCAD2D
                         ReplaceWithPickAdd0();
                         _whole.UnionWith(previous);
                         _unwindowed.UnionWith(previous);
+
+                        foreach (string handle in previous)
+                        {
+                            if (!_gathered.Contains(handle))
+                            {
+                                _firstNotCrossing.Add(handle);
+                            }
+                        }
                     }
 
                     return Gather(previous, _removing);
@@ -309,6 +338,11 @@ namespace OpenCAD2D
                 if (_asked.EntityFilter != null)
                 {
                     prompt = prompt.Filtering(_asked.EntityFilter);
+                }
+
+                if (_asked.NoGroup)
+                {
+                    prompt = prompt.WithoutGroup();
                 }
             }
 
@@ -537,7 +571,8 @@ namespace OpenCAD2D
                     TakenByWindow(
                         option == "WPolygon" ? index.WindowPolygon(points) : index.CrossingPolygon(points),
                         option == "WPolygon"
-                    )
+                    ),
+                    polygon: option == "CPolygon" ? points : null
                 );
             }
             else
@@ -588,8 +623,13 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Gathers objects an option took whole, or takes them out while removing; a window's box kept with what it took.</summary>
-        private bool GatherWhole(List<string> found, DisplayBox? window = null, bool crossing = false)
+        /// <summary>Gathers objects an option took whole, or takes them out while removing; a window's box or crossing polygon kept with what it took.</summary>
+        private bool GatherWhole(
+            List<string> found,
+            DisplayBox? window = null,
+            bool crossing = false,
+            IReadOnlyList<GeoPoint2> polygon = null
+        )
         {
             if (!_removing)
             {
@@ -599,11 +639,35 @@ namespace OpenCAD2D
 
                 if (window.HasValue)
                 {
-                    _windows.AddRange(grouped.Select(h => Tuple.Create(h, window.Value, crossing)));
+                    var windowBox = new SelectionBox(window.Value, crossing);
+                    _windows.AddRange(grouped.Select(h => new KeyValuePair<string, SelectionBox>(h, windowBox)));
+
+                    if (!crossing)
+                    {
+                        foreach (string handle in grouped)
+                        {
+                            if (!_gathered.Contains(handle))
+                            {
+                                _firstNotCrossing.Add(handle);
+                            }
+                        }
+                    }
+                }
+                else if (polygon != null)
+                {
+                    _crossingPolygons.AddRange(grouped.Select(h => Tuple.Create(h, polygon)));
                 }
                 else
                 {
                     _unwindowed.UnionWith(grouped);
+
+                    foreach (string handle in grouped)
+                    {
+                        if (!_gathered.Contains(handle))
+                        {
+                            _firstNotCrossing.Add(handle);
+                        }
+                    }
                 }
 
                 return Gather(grouped, false);
@@ -705,7 +769,9 @@ namespace OpenCAD2D
                 _whole.Remove(handle);
                 _unwindowed.Remove(handle);
                 _clicks.RemoveAll(p => string.Equals(p.Key, handle, StringComparison.OrdinalIgnoreCase));
-                _windows.RemoveAll(w => string.Equals(w.Item1, handle, StringComparison.OrdinalIgnoreCase));
+                _windows.RemoveAll(w => string.Equals(w.Key, handle, StringComparison.OrdinalIgnoreCase));
+                _crossingPolygons.RemoveAll(p => string.Equals(p.Item1, handle, StringComparison.OrdinalIgnoreCase));
+                _firstNotCrossing.Remove(handle);
             }
 
             foreach (string handle in step.Value)
@@ -717,18 +783,19 @@ namespace OpenCAD2D
 
                 _whole.Add(handle);
                 _unwindowed.Add(handle);
+                _firstNotCrossing.Add(handle);
             }
 
             Changed();
         }
 
         /// <summary>The invalid answer at "Select objects:", with the options AutoCAD lists.</summary>
-        private bool InvalidSelection(string echo)
+        private bool InvalidSelection(string echo, CadPrompt asked = null)
         {
             Echo(echo);
             Write("*Invalid selection*");
-            Write("Expects a point or");
-            return Invalid(Expects);
+            string list = (asked ?? Prompt)?.NoGroup == true ? ExpectsWithoutGroup : Expects;
+            return Invalid("Expects a point or " + list);
         }
 
         /// <summary>
@@ -745,14 +812,7 @@ namespace OpenCAD2D
                 return Invalid("Expects a single object.");
             }
 
-            // The words of a routine's entsel are one line, as AutoCAD 2021 writes them.
-            if (ReferenceEquals(Prompt, _lispAskPrompt))
-            {
-                return Invalid("Expects a point or " + Prompt.Expected);
-            }
-
-            Write("Expects a point or");
-            return Invalid(Prompt.Expected);
+            return Invalid("Expects a point or " + Prompt.Expected);
         }
     }
 }

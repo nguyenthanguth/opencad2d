@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Security;
 using Microsoft.Win32.SafeHandles;
 
 namespace OpenCAD2D
@@ -76,6 +77,53 @@ namespace OpenCAD2D
             Ok,
             Missing,
             Unreadable,
+        }
+
+        /// <summary>
+        /// Gets the directory name of <paramref name="path"/>, or empty where <paramref name="path"/> is null, empty,
+        /// root-only, contains invalid path characters, or is refused by <see cref="Path.GetDirectoryName"/>.
+        /// </summary>
+        internal static string SafeDirectoryName(string path)
+        {
+            if (string.IsNullOrEmpty(path) || CadTrueTypeFonts.HasInvalidPathChars(path))
+            {
+                return string.Empty;
+            }
+
+            try
+            {
+                return Path.GetDirectoryName(path) ?? string.Empty;
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is PathTooLongException)
+            {
+                return string.Empty;
+            }
+        }
+
+        /// <summary>
+        /// Gets the full path of <paramref name="path"/>, or null where <paramref name="path"/> is null, empty,
+        /// contains invalid path characters, or is refused by <see cref="Path.GetFullPath"/>.
+        /// </summary>
+        internal static string TryFullPath(string path)
+        {
+            if (string.IsNullOrEmpty(path) || CadTrueTypeFonts.HasInvalidPathChars(path))
+            {
+                return null;
+            }
+
+            try
+            {
+                return Path.GetFullPath(path);
+            }
+            catch (Exception ex)
+                when (ex is ArgumentException
+                    || ex is NotSupportedException
+                    || ex is PathTooLongException
+                    || ex is SecurityException
+                )
+            {
+                return null;
+            }
         }
 
         /// <summary>

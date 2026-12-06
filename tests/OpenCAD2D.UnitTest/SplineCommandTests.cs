@@ -592,7 +592,7 @@ namespace OpenCAD2D.UnitTest
             DxfPolyline2d polyline = SplineFitted(document, false, 10, 60, 30, 90, 60, 60, 90, 90, 95, 50);
             polyline.Layer = "0";
             CadCommandSession session = Start(document, "SPLINE", "O");
-            Assert.Equal("Select spline-fit polyline:", session.PromptText);
+            Assert.Equal("Select polyline:", session.PromptText);
             Run(session, new[] { polyline.Handle }, Enter);
             Assert.Null(session.Prompt);
             DxfSpline spline = Made(document);

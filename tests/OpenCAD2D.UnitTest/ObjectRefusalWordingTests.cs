@@ -46,22 +46,21 @@ namespace OpenCAD2D.UnitTest
         {
             CadCommandSession session = Run(Session(Plan()), command);
 
-            Refuses(session, "abc", "*Invalid selection*", "Expects a point or", options);
+            Refuses(session, "abc", "*Invalid selection*", "Expects a point or " + options);
         }
 
         [Fact]
         public void OffsetTrimAndExtend_ListTheirOwnOptions()
         {
             CadCommandSession session = Run(Session(Plan()), "OFFSET", "5");
-            Refuses(session, "abc", "*Invalid selection*", "Expects a point or", "Exit");
+            Refuses(session, "abc", "*Invalid selection*", "Expects a point or Exit");
 
             session = Run(Session(Plan()), "TRIM");
             Refuses(
                 session,
                 "abc",
                 "*Invalid selection*",
-                "Expects a point or",
-                "Fence/cuTting edges/Crossing/mOde/Project/Edge"
+                "Expects a point or Fence/cuTting edges/Crossing/mOde/Project/Edge"
             );
 
             session = Run(Session(Plan()), "EXTEND");
@@ -69,8 +68,7 @@ namespace OpenCAD2D.UnitTest
                 session,
                 "abc",
                 "*Invalid selection*",
-                "Expects a point or",
-                "Fence/Boundary edges/Crossing/mOde/Project"
+                "Expects a point or Fence/Boundary edges/Crossing/mOde/Project"
             );
         }
 
