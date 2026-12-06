@@ -543,8 +543,12 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            Active.Remove(item.Tool);
-            Active.Insert(before == null ? Active.Tools.Count : Active.Tools.ToList().IndexOf(before.Tool), item.Tool);
+            if (!Active.Remove(item.Tool))
+            {
+                return;
+            }
+
+            Active.Insert(PlaceBefore(before), item.Tool);
             ToolSet.Touch();
             ShowActive();
             Changed();
@@ -591,7 +595,12 @@ namespace OpenCAD2D.Wpf
                 Message = (all ? "All palettes" : Active?.Name) + " exported to " + Path.GetFileName(path) + ".";
                 return true;
             }
-            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                )
             {
                 GeometryHelperLog.Warn(
                     "ToolPalettesViewModel: the palettes were not exported to " + path + ".",
@@ -624,6 +633,8 @@ namespace OpenCAD2D.Wpf
                 when (exception is IOException
                     || exception is UnauthorizedAccessException
                     || exception is FormatException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
                 )
             {
                 GeometryHelperLog.Warn(
@@ -670,7 +681,14 @@ namespace OpenCAD2D.Wpf
             {
                 if (kind == null)
                 {
-                    Active.Insert(index, CadTool.ForBlock(Path.GetFileNameWithoutExtension(path), path, string.Empty));
+                    string name = CadTrueTypeFonts.SafeFileNameWithoutExtension(path);
+
+                    if (string.IsNullOrEmpty(name))
+                    {
+                        return false;
+                    }
+
+                    Active.Insert(index, CadTool.ForBlock(name, path, string.Empty));
                     count = 1;
                 }
                 else if (kind == CadDesignCenterKind.Blocks)
@@ -790,8 +808,16 @@ namespace OpenCAD2D.Wpf
         private int PlaceAfter(ToolItemViewModel after) =>
             after == null ? Active.Tools.Count : Active.Tools.ToList().IndexOf(after.Tool) + 1;
 
-        private int PlaceBefore(ToolItemViewModel before) =>
-            before == null ? Active.Tools.Count : Active.Tools.ToList().IndexOf(before.Tool);
+        private int PlaceBefore(ToolItemViewModel before)
+        {
+            if (before == null)
+            {
+                return Active.Tools.Count;
+            }
+
+            int at = Active.Tools.ToList().IndexOf(before.Tool);
+            return at < 0 ? Active.Tools.Count : at;
+        }
 
         /// <summary>Lists the tools of the palette chosen, and the view it is listed in.</summary>
         private void ShowActive()

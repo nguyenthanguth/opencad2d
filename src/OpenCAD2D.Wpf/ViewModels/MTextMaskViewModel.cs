@@ -21,6 +21,7 @@ namespace OpenCAD2D.Wpf
         private string _faultBox = string.Empty;
         private readonly DelegateCommand _pick;
         private readonly double _originalFactor;
+        private readonly ShownNumber _shownOffset;
 
         /// <summary>Opens the dialog on an MTEXT's mask.</summary>
         /// <param name="mask">The mask the MTEXT has; null for none.</param>
@@ -28,10 +29,8 @@ namespace OpenCAD2D.Wpf
         {
             _useMask = mask != null && mask.UseMask;
             _originalFactor = mask?.OffsetFactor ?? CadMTextMask.DefaultOffsetFactor;
-            _offsetText = (mask?.OffsetFactor ?? CadMTextMask.DefaultOffsetFactor).ToString(
-                "0.0###",
-                CultureInfo.InvariantCulture
-            );
+            _offsetText = _originalFactor.ToString("0.0###", CultureInfo.InvariantCulture);
+            _shownOffset = new ShownNumber(_offsetText, _originalFactor);
             _useDrawingBackground = mask != null && mask.UseDrawingBackground;
             _color = mask?.FillColor;
             _pick = new DelegateCommand(_ => ChooseColor(), _ => IsColorEnabled);
@@ -136,14 +135,9 @@ namespace OpenCAD2D.Wpf
 
             if (_useMask)
             {
-                bool number = double.TryParse(
-                    (_offsetText ?? string.Empty).Trim(),
-                    NumberStyles.Float,
-                    CultureInfo.InvariantCulture,
-                    out factor
-                );
+                bool number = BlockNumbers.TryRead(_offsetText, _shownOffset, out factor);
 
-                if (!number || double.IsNaN(factor) || !(factor >= 1.0 && factor <= 5.0))
+                if (!number || !(factor >= 1.0 && factor <= 5.0))
                 {
                     Notice = "The border offset factor must be a number from 1.0 to 5.0.";
                     FaultBox = string.Empty;
@@ -151,11 +145,7 @@ namespace OpenCAD2D.Wpf
                     return false;
                 }
             }
-            else if (
-                double.TryParse(_offsetText, NumberStyles.Float, CultureInfo.InvariantCulture, out double kept)
-                && kept >= 1.0
-                && kept <= 5.0
-            )
+            else if (BlockNumbers.TryRead(_offsetText, _shownOffset, out double kept) && kept >= 1.0 && kept <= 5.0)
             {
                 // A mask left off keeps the factor it had, when it is a good one.
                 factor = kept;

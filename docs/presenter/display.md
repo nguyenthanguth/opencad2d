@@ -590,8 +590,8 @@ against it: in an MTEXT 2.5 high a left stop at 10, a centre one at 20, a right 
 2 before and 3 after `\pxb0.8,a1.2;`; 1.5x `\pxsm1.5;`. Only what differs from the paragraph before is written, and the
 paragraph after those changed is put back as AutoCAD puts it back: a stop set on the first of "A" and "B" writes
 `\pxt4;A\P\ptz;B`. Exactly and at least are distances as AutoCAD's paragraph spacing reads them, 2.5 spacing an MTEXT
-2.5 high as 1x does; as AutoCAD's own editor, it takes a multiple from 0.25x to 4x, those distances from 0.25 to 4, and a
-space before or after of nought or from 0.25 to 4. Line Spacing on the ribbon sets the paragraphs' own multiple, as
+2.5 high as 1x does; it takes a multiple from 0.25x to 4x, those distances from 0.25 to 4 times
+the text height, and a space before or after of nought or from 0.25 to 4. Line Spacing on the ribbon sets the paragraphs' own multiple, as
 AutoCAD's does, and Clear Paragraph Spacing takes it off. The Columns menu (No Columns, Dynamic Columns › Auto or Manual
 Height, Static Columns › 2 to 6, Insert Column Break, Alt+Enter, and Column Settings) and the Column Settings dialog set
 the columns; the box and the columns are written with the words when the editor closes, one undo step of the drawing.

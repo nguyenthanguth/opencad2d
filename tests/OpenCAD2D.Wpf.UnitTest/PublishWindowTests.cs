@@ -448,6 +448,16 @@ namespace OpenCAD2D.Wpf.UnitTest
                 CadPublishList list = TwoLayoutsAndAFile(folder, out _);
                 var dialog = new PublishViewModel(list);
 
+                Assert.True(dialog.IsPdf);
+                Assert.False(dialog.IsCopiesEnabled);
+                dialog.CopiesText = "100";
+                Assert.True(dialog.Accept());
+
+                dialog.PublishTo = PublishViewModel.PlotterEntry;
+                Assert.False(dialog.IsMultiSheetEnabled);
+                Assert.False(dialog.IsFileNameEnabled);
+                Assert.True(dialog.IsCopiesEnabled);
+
                 dialog.CopiesText = "100";
                 Assert.False(dialog.Accept());
                 Assert.Equal("The number of copies must be between 1 and 99.", dialog.Message);
@@ -461,12 +471,6 @@ namespace OpenCAD2D.Wpf.UnitTest
                 dialog.RemoveAll();
                 Assert.False(dialog.Accept());
                 Assert.Equal("There were no plottable sheets in the current operation.", dialog.Message);
-                Assert.True(dialog.IsPdf);
-                Assert.False(dialog.IsCopiesEnabled);
-                dialog.PublishTo = PublishViewModel.PlotterEntry;
-                Assert.False(dialog.IsMultiSheetEnabled);
-                Assert.False(dialog.IsFileNameEnabled);
-                Assert.True(dialog.IsCopiesEnabled);
             }
         }
 

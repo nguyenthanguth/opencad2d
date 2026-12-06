@@ -259,7 +259,7 @@ namespace OpenCAD2D.Wpf
 
             if (PickLinetypes != null && PickLinetypes(dialog))
             {
-                Add(dialog.Chosen, dialog.FilePath);
+                Add(dialog.Chosen, dialog.FilePath ?? CadLinetypeFile.BuiltInName);
             }
         }
 
@@ -764,7 +764,11 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            CadLinetypeLoad load = CadLinetypes.Load(Document, dialog.Chosen, dialog.FilePath);
+            CadLinetypeLoad load = CadLinetypes.Load(
+                Document,
+                dialog.Chosen,
+                dialog.FilePath ?? CadLinetypeFile.BuiltInName
+            );
             Message = string.Join(
                 " ",
                 load.Refused.Concat(load.Result.Succeeded ? Enumerable.Empty<string>() : new[] { load.Result.Message })

@@ -280,6 +280,7 @@ namespace OpenCAD2D.Wpf
         private readonly CadDataLinkSettings _settings;
         private string _message = string.Empty;
         private string _preview = string.Empty;
+        private string _loadedTarget;
 
         /// <summary>Makes the dialog.</summary>
         /// <param name="document">The document the link is made in.</param>
@@ -556,7 +557,7 @@ namespace OpenCAD2D.Wpf
             }
 
             _settings.PathType =
-                Path.IsPathRooted(file) ? CadDataLinkPathType.FullPath
+                !CadTrueTypeFonts.HasInvalidPathChars(file) && Path.IsPathRooted(file) ? CadDataLinkPathType.FullPath
                 : file.IndexOfAny(new[] { '\\', '/' }) >= 0 ? CadDataLinkPathType.RelativePath
                 : CadDataLinkPathType.NoPath;
             _settings.File = CadDataSource.Resolve(file, CadDataLinks.FolderOf(_document)) ?? file;
@@ -569,7 +570,19 @@ namespace OpenCAD2D.Wpf
             }
             else
             {
-                _settings.Sheet = sheet;
+                _loadedTarget = sheet;
+                if (
+                    link.ToolTip != null
+                    && link.ToolTip.IndexOf("\nLink details: Named range:", StringComparison.OrdinalIgnoreCase) >= 0
+                )
+                {
+                    _settings.RangeKind = CadDataLinkRangeKind.NamedRange;
+                    _settings.NamedRange = sheet;
+                }
+                else
+                {
+                    _settings.Sheet = sheet;
+                }
             }
         }
 
@@ -647,6 +660,26 @@ namespace OpenCAD2D.Wpf
                         : "The file selected is not a valid Excel file. Please select a different file.";
                 Preview = string.Empty;
                 return;
+            }
+
+            string target = _loadedTarget;
+            _loadedTarget = null;
+
+            if (
+                !string.IsNullOrEmpty(target)
+                && !Sheets.Contains(target, StringComparer.OrdinalIgnoreCase)
+                && NamedRanges.Contains(target, StringComparer.OrdinalIgnoreCase)
+            )
+            {
+                _settings.RangeKind = CadDataLinkRangeKind.NamedRange;
+                _settings.NamedRange = NamedRanges.First(n =>
+                    string.Equals(n, target, StringComparison.OrdinalIgnoreCase)
+                );
+                Raise(nameof(IsEntireSheet));
+                Raise(nameof(IsNamedRange));
+                Raise(nameof(IsCellRange));
+                Raise(nameof(NeedsSheet));
+                Raise(nameof(NamedRange));
             }
 
             if (Sheets.Count > 0 && !Sheets.Contains(_settings.Sheet, StringComparer.OrdinalIgnoreCase))

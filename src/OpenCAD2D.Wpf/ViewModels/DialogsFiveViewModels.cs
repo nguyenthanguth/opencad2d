@@ -24,6 +24,9 @@ namespace OpenCAD2D.Wpf
         private string _offsetX;
         private string _offsetY;
         private string _height;
+        private readonly ShownNumber _shownOffsetX;
+        private readonly ShownNumber _shownOffsetY;
+        private readonly ShownNumber _shownHeight;
         private string _message = string.Empty;
 
         /// <summary>Makes the dialog over a stamp, which it changes.</summary>
@@ -34,6 +37,9 @@ namespace OpenCAD2D.Wpf
             _offsetX = Text(stamp.OffsetX);
             _offsetY = Text(stamp.OffsetY);
             _height = Text(stamp.TextHeight);
+            _shownOffsetX = new ShownNumber(_offsetX, stamp.OffsetX);
+            _shownOffsetY = new ShownNumber(_offsetY, stamp.OffsetY);
+            _shownHeight = new ShownNumber(_height, stamp.TextHeight);
         }
 
         /// <summary>Gets the stamp as the dialog leaves it.</summary>
@@ -467,13 +473,16 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether the dialog may close.</returns>
         public bool TryAccept()
         {
-            if (!Number(_offsetX, out double x) || !Number(_offsetY, out double y))
+            if (
+                !BlockNumbers.TryRead(_offsetX, _shownOffsetX, out double x)
+                || !BlockNumbers.TryRead(_offsetY, _shownOffsetY, out double y)
+            )
             {
                 Message = "Requires an offset as x,y.";
                 return false;
             }
 
-            if (!Number(_height, out double height) || !(height > 0.0))
+            if (!BlockNumbers.TryRead(_height, _shownHeight, out double height) || !(height > 0.0))
             {
                 Message = "The text height is a number above nought.";
                 return false;
@@ -512,11 +521,6 @@ namespace OpenCAD2D.Wpf
         }
 
         private static string Text(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);
-
-        private static bool Number(string text, out double value) =>
-            double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value)
-            && !double.IsNaN(value)
-            && !double.IsInfinity(value);
 
         private void RaisePreview()
         {
@@ -817,7 +821,7 @@ namespace OpenCAD2D.Wpf
             _request.Format = format;
             string output = _request.OutputFile ?? string.Empty;
 
-            if (output.Length > 0)
+            if (output.Length > 0 && !CadTrueTypeFonts.HasInvalidPathChars(output))
             {
                 OutputFile = Path.ChangeExtension(output, format == CadAttextFormat.Dxf ? ".dxx" : ".txt");
             }

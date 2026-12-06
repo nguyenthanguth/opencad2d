@@ -654,25 +654,45 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            string drawing = node.Found.DrawingFile;
+            FileInfo info = null;
+            bool exists = false;
+
+            try
+            {
+                info = new FileInfo(drawing);
+                exists = info.Exists;
+            }
+            catch (Exception ex) when (IsFileProblem(ex))
+            {
+                exists = false;
+            }
+
             Details.Add(
-                node.IsOpen
-                    ? new SheetSetDetailRow("Status", "Open in this session", SheetSetTone.Ok)
-                    : new SheetSetDetailRow("Status", "Available", SheetSetTone.Ok)
+                !exists ? new SheetSetDetailRow("Status", "Not found: the drawing does not exist.", SheetSetTone.Error)
+                : node.IsOpen ? new SheetSetDetailRow("Status", "Open in this session", SheetSetTone.Ok)
+                : new SheetSetDetailRow("Status", "Available", SheetSetTone.Ok)
             );
             Details.Add(new SheetSetDetailRow("Subset", node.Parent?.Text ?? string.Empty));
             AddDescription(sheet?.Description);
-            string drawing = node.Found.DrawingFile;
-            Details.Add(new SheetSetDetailRow("File", Path.GetFileName(drawing)));
-            Details.Add(new SheetSetDetailRow("Folder", Path.GetDirectoryName(drawing)));
+            Details.Add(new SheetSetDetailRow("File", CadTrueTypeFonts.SafeFileName(drawing) ?? drawing));
+            Details.Add(new SheetSetDetailRow("Folder", DirectoryOf(drawing)));
             Details.Add(new SheetSetDetailRow("Layout", node.Found.LayoutName));
-            var info = new FileInfo(drawing);
-            Details.Add(new SheetSetDetailRow("Size", SizeOf(info.Length)));
-            Details.Add(
-                new SheetSetDetailRow(
-                    "Last saved",
-                    info.LastWriteTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
-                )
-            );
+
+            if (exists)
+            {
+                try
+                {
+                    Details.Add(new SheetSetDetailRow("Size", SizeOf(info.Length)));
+                    Details.Add(
+                        new SheetSetDetailRow(
+                            "Last saved",
+                            info.LastWriteTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
+                        )
+                    );
+                }
+                catch (Exception ex) when (IsFileProblem(ex)) { }
+            }
         }
 
         private void AddDescription(string description)
@@ -762,18 +782,26 @@ namespace OpenCAD2D.Wpf
             }
 
             string path = node.Found.DrawingFile;
-            var info = new FileInfo(path);
-            var key = new PreviewKey(path, node.Found.LayoutName, info.LastWriteTimeUtc, info.Length);
-
-            if (key.Equals(_previewKey))
-            {
-                return;
-            }
-
-            _previewKey = key;
 
             try
             {
+                var info = new FileInfo(path);
+
+                if (!info.Exists)
+                {
+                    _previewKey = null;
+                    Preview = null;
+                    return;
+                }
+
+                var key = new PreviewKey(path, node.Found.LayoutName, info.LastWriteTimeUtc, info.Length);
+
+                if (key.Equals(_previewKey))
+                {
+                    return;
+                }
+
+                _previewKey = key;
                 Preview = CadStylePreview.Layout(
                     CadDrawingFile.Open(path),
                     node.Found.LayoutName,
@@ -820,6 +848,23 @@ namespace OpenCAD2D.Wpf
             catch (Exception ex) when (IsFileProblem(ex))
             {
                 return false;
+            }
+        }
+
+        private static string DirectoryOf(string path)
+        {
+            if (string.IsNullOrEmpty(path) || CadTrueTypeFonts.HasInvalidPathChars(path))
+            {
+                return string.Empty;
+            }
+
+            try
+            {
+                return Path.GetDirectoryName(path) ?? string.Empty;
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is PathTooLongException)
+            {
+                return string.Empty;
             }
         }
 

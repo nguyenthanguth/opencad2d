@@ -326,9 +326,9 @@ namespace OpenCAD2D.Wpf.UnitTest
             dialog.IsLineSpacingOn = true;
             dialog.LineSpacingMode = "Exactly";
             Assert.Equal("2.5000", dialog.LineSpacingText);
-            dialog.LineSpacingText = "5";
+            dialog.LineSpacingText = "12";
             Assert.False(dialog.Ok());
-            Assert.Equal("The line spacing must be a number from 0.2500 to 4.0000.", dialog.Notice);
+            Assert.Equal("The line spacing must be a number from 0.6250 to 10.0000.", dialog.Notice);
             dialog.LineSpacingText = "3";
             Assert.True(dialog.Ok());
 

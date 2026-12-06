@@ -129,13 +129,18 @@ namespace OpenCAD2D.Wpf
 
             if (_oldName != null && _kind != null)
             {
+                string trimmedOld = _oldName.Trim();
                 string typed = _items[_kind]
-                    .FirstOrDefault(n => string.Equals(n, _oldName.Trim(), StringComparison.OrdinalIgnoreCase));
+                    .FirstOrDefault(n => string.Equals(n, trimmedOld, StringComparison.OrdinalIgnoreCase));
 
-                if (typed != null)
+                if (typed == null)
                 {
-                    _item = typed;
+                    Message =
+                        trimmedOld.Length == 0 ? "Pick an item to rename." : "Cannot find \"" + trimmedOld + "\".";
+                    return false;
                 }
+
+                _item = typed;
             }
 
             if (_item == null)

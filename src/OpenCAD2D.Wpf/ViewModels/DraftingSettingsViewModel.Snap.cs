@@ -418,9 +418,16 @@ namespace OpenCAD2D.Wpf
             _gridY = Text(_isIsometricSnap ? 2.0 * grid.Y : grid.Y);
             Raise(nameof(GridX));
             Raise(nameof(GridY));
-            _loadedSnapX = _snapX;
-            _loadedSnapY = _snapY;
-            _loadedPolarDistance = _polarDistance;
+            if (CanEditSnapY)
+            {
+                _loadedSnapX = _snapX;
+                _loadedSnapY = _snapY;
+            }
+
+            if (CanEditPolarDistance)
+            {
+                _loadedPolarDistance = _polarDistance;
+            }
             _loadedPolarSnap = _isPolarSnapType;
             _loadedIsometric = _isIsometricSnap;
             _loadedGridX = _gridX;

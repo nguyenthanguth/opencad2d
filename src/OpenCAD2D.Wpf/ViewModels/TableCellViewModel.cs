@@ -230,7 +230,7 @@ namespace OpenCAD2D.Wpf
                 DxfCellAlignment alignment = table.Alignment(_range.TopRow, _range.LeftColumn)
                     ?? (table.TableStyle as DxfTableStyle)?.Alignment(kind)
                     ?? (kind == DxfRowType.DataRow ? DxfCellAlignment.TopCenter : DxfCellAlignment.MiddleCenter);
-                return Alignments[(int)alignment - 1];
+                return AlignmentText(alignment);
             }
         }
 
@@ -1094,8 +1094,11 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
-            return shared.HasValue ? Alignments[(int)shared.Value - 1] : null;
+            return shared.HasValue ? AlignmentText(shared.Value) : null;
         }
+
+        private static string AlignmentText(DxfCellAlignment alignment) =>
+            (int)alignment >= 1 && (int)alignment <= Alignments.Count ? Alignments[(int)alignment - 1] : Alignments[4];
 
         /// <summary>Whether the range meets a block of merged cells, which Unmerge needs.</summary>
         private bool MeetsMerged(DxfTable table)

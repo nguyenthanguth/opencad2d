@@ -555,6 +555,21 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void PlaceOnSheet_ClosingSetBeforePointClick_DoesNotThrowWhenRecording()
+        {
+            SheetSetManagerViewModel palette = Opened(out MainViewModel model);
+            CadDocument sheet = ShowSheet(model);
+            Row(palette, "Tower model.dwg").IsExpanded = true;
+
+            Assert.True(palette.PlaceOnSheet(Row(palette, "Roof")));
+            palette.CloseSet();
+            model.Session.Feed(new GeoPoint2(200, 150));
+
+            Assert.Single(ViewportsOf(sheet.CurrentSpace));
+            Assert.Empty(CadSheetSetFile.Open(Dst).SheetSet.AllSheets().SelectMany(s => s.Views));
+        }
+
+        [Fact]
         public void ADrawingDroppedOnTheDrawingArea_IsPlacedWhereItIsDropped_AtTheDefaultScale_AsAViewOfAllOfModelSpace()
         {
             SheetSetManagerViewModel palette = Opened(out MainViewModel model);
