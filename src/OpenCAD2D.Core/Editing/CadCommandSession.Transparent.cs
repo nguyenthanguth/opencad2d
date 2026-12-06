@@ -194,17 +194,7 @@ namespace OpenCAD2D
             _context = new CadCommandContext(this, running, Array.Empty<string>());
             RaiseCommandStarts(running);
 
-            try
-            {
-                _body = running.Body(_context).GetEnumerator();
-            }
-            catch (Exception exception)
-            {
-                Fail(exception);
-                return true;
-            }
-
-            Advance();
+            StartBody(running);
             return true;
         }
 
@@ -372,6 +362,8 @@ namespace OpenCAD2D
             _modifiers.Clear();
             _trackPoints.Clear();
             AngleOverride = null;
+            SnapOverride = null;
+            CustomSnapOverride = null;
         }
 
         /// <summary>A command a transparent one interrupted, with the state of its prompt.</summary>
@@ -397,6 +389,8 @@ namespace OpenCAD2D
             private readonly List<PointModifier> _modifiers;
             private readonly List<GeoPoint2> _trackPoints;
             private readonly double? _angleOverride;
+            private readonly CadSnapModes? _snapOverride;
+            private readonly Plugins.CadCustomSnap _customSnapOverride;
             private readonly GeoPoint2 _lastPoint;
             private readonly bool _saveGathering;
             private readonly List<string> _gathered;
@@ -434,6 +428,8 @@ namespace OpenCAD2D
                 _modifiers = new List<PointModifier>(session._modifiers);
                 _trackPoints = new List<GeoPoint2>(session._trackPoints);
                 _angleOverride = session.AngleOverride;
+                _snapOverride = session.SnapOverride;
+                _customSnapOverride = session.CustomSnapOverride;
                 _lastPoint = session.LastPoint;
                 Grouped = session._grouped;
                 _saveGathering = saveGathering;
@@ -507,6 +503,8 @@ namespace OpenCAD2D
                 session._trackPoints.Clear();
                 session._trackPoints.AddRange(_trackPoints);
                 session.AngleOverride = _angleOverride;
+                session.SnapOverride = _snapOverride;
+                session.CustomSnapOverride = _customSnapOverride;
                 session.LastPoint = _lastPoint;
                 session._grouped = Grouped;
 

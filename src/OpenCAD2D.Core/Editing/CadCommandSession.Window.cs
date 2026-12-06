@@ -207,7 +207,9 @@ namespace OpenCAD2D
 
             while (true)
             {
-                _windowFirst = CadPrompt.ForPoint("Specify opposite corner", null, WindowKeywords);
+                _windowFirst = CadPrompt
+                    .ForPoint("Specify opposite corner", null, WindowKeywords)
+                    .Refusing("Invalid window specification.");
                 _windowFirst.Band = new CadSelectionBand(CadSelectionBandKind.Box, new List<GeoPoint2>(points));
                 yield return _windowFirst;
                 input = c.Input;
@@ -232,7 +234,7 @@ namespace OpenCAD2D
                     Math.Max(corner.X, far.X),
                     Math.Max(corner.Y, far.Y)
                 );
-                SelectWhole(far.X < corner.X ? index.Crossing(box) : index.Window(box));
+                SelectWhole(TakenByWindow(far.X < corner.X ? index.Crossing(box) : index.Window(box), true));
                 yield break;
             }
 
@@ -272,14 +274,16 @@ namespace OpenCAD2D
 
             if (fence && points.Count >= 2)
             {
-                SelectWhole(index.Fence(points));
+                SelectWhole(TakenByWindow(index.Fence(points), false));
             }
             else if (!fence && points.Count >= 3)
             {
+                bool windowPolygon = kind == CadSelectionBandKind.WindowPolygon;
                 SelectWhole(
-                    kind == CadSelectionBandKind.WindowPolygon
-                        ? index.WindowPolygon(points)
-                        : index.CrossingPolygon(points)
+                    TakenByWindow(
+                        windowPolygon ? index.WindowPolygon(points) : index.CrossingPolygon(points),
+                        windowPolygon
+                    )
                 );
             }
         }

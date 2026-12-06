@@ -86,8 +86,29 @@ namespace OpenCAD2D
             return IsInteger ? ((long)X).ToString(CultureInfo.InvariantCulture) : Plain(X);
         }
 
-        private static string Plain(double value) =>
-            (Math.Abs(value) < 1E-12 ? 0.0 : value).ToString("0.##########", CultureInfo.InvariantCulture);
+        private static string Plain(double value)
+        {
+            if (Math.Abs(value) < 1E-12)
+            {
+                return "0";
+            }
+
+            double abs = Math.Abs(value);
+
+            if (abs < 1E-9 || abs >= 1E15)
+            {
+                return value.ToString("R", CultureInfo.InvariantCulture).Replace('E', 'e');
+            }
+
+            string text = value.ToString("0.##########", CultureInfo.InvariantCulture);
+
+            if (abs > int.MaxValue && text.IndexOf('.') < 0)
+            {
+                text += ".0";
+            }
+
+            return text;
+        }
 
         /// <summary>
         /// Writes the value as the text AutoCAD types into the prompt a transparent CAL answers: the number, or x,y,z, to every
@@ -712,9 +733,13 @@ namespace OpenCAD2D
                     throw new CadCalcException("Integer numbers must be between 2147483647 and -2147483648!");
                 }
 
-                if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value))
+                if (
+                    !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
+                    || double.IsNaN(value)
+                    || double.IsInfinity(value)
+                )
                 {
-                    throw new CadCalcException("Wrong real number '" + text + "'");
+                    throw new CadCalcException("Wrong real number '" + text.ToUpperInvariant() + "'");
                 }
 
                 return CadCalcValue.Real(value);
@@ -809,9 +834,9 @@ namespace OpenCAD2D
                         }
 
                         return upper == "MEE"
-                                ? CadCalcValue.Vector((a.X + b.X) / 2.0, (a.Y + b.Y) / 2.0, (a.Z + b.Z) / 2.0)
-                            : upper == "DEE" ? Checked(a.Point.DistanceTo(b.Point))
-                            : Unit(upper == "VEE1", CadCalcValue.Vector(b.X - a.X, b.Y - a.Y, b.Z - a.Z));
+                                ? Checked3(a.X * 0.5 + b.X * 0.5, a.Y * 0.5 + b.Y * 0.5, a.Z * 0.5 + b.Z * 0.5)
+                            : upper == "DEE" ? Checked(Length(Between(a, b)))
+                            : Unit(upper == "VEE1", Between(a, b));
                     case "ILLE":
                         var four = new List<CadCalcValue>();
 
@@ -1129,10 +1154,7 @@ namespace OpenCAD2D
                     case "VEC1":
                         Wrong(args.Count != 2 || args.Exists(a => !a.IsVector), name + "(FromPt,ToPt)");
                         Points(name, args, 2);
-                        return Unit(
-                            name == "VEC1",
-                            CadCalcValue.Vector(args[1].X - args[0].X, args[1].Y - args[0].Y, args[1].Z - args[0].Z)
-                        );
+                        return Unit(name == "VEC1", Between(args[0], args[1]));
                     case "NOR":
                         return Normal(args);
                     case "DPL":
@@ -1208,7 +1230,7 @@ namespace OpenCAD2D
             {
                 if (!unit)
                 {
-                    return v;
+                    return Checked3(v.X, v.Y, v.Z);
                 }
 
                 double length = Length(v);
@@ -1333,17 +1355,43 @@ namespace OpenCAD2D
                         throw new CadCalcException("The two points defining a line in function ANG coincide");
                     }
 
+                    if (args.Count == 3 && Length(Between(args[1], args[2])) < 1E-12)
+                    {
+                        throw new CadCalcException("The 2D points in ANG(apex,p1,p2) function coincide");
+                    }
+
                     double cos = Dot(a, b);
+                    CadCalcValue cross = Cross(a, b);
+                    double crossLen = Length(cross);
+                    double aLen = Length(a);
+                    double bLen = Length(b);
+                    bool scaled = false;
+
+                    if (
+                        double.IsNaN(cos)
+                        || double.IsInfinity(cos)
+                        || double.IsNaN(crossLen)
+                        || double.IsInfinity(crossLen)
+                    )
+                    {
+                        CadCalcValue ua = Unit(true, a);
+                        CadCalcValue ub = Unit(true, b);
+                        cos = Dot(ua, ub);
+                        cross = Cross(ua, ub);
+                        crossLen = Length(cross);
+                        aLen = 1.0;
+                        bLen = 1.0;
+                        scaled = true;
+                    }
+
                     double degrees;
 
                     if (args.Count == 3)
                     {
-                        degrees = Math.Atan2(Length(Cross(a, b)), cos) * 180.0 / Math.PI;
+                        degrees = Math.Atan2(crossLen, cos) * 180.0 / Math.PI;
                     }
                     else
                     {
-                        CadCalcValue cross = Cross(a, b);
-                        double crossLen = Length(cross);
                         double theta = Math.Atan2(crossLen, cos) * 180.0 / Math.PI;
                         CadCalcValue w = Between(args[0], args[3]);
                         double wLen = Length(w);
@@ -1355,9 +1403,15 @@ namespace OpenCAD2D
                             );
                         }
 
+                        if (scaled)
+                        {
+                            w = Unit(true, w);
+                            wLen = 1.0;
+                        }
+
                         double orient = Dot(cross, w);
 
-                        if (crossLen > 1E-12 * Length(a) * Length(b) && Math.Abs(orient) <= 1E-12 * crossLen * wLen)
+                        if (crossLen > 1E-12 * aLen * bLen && Math.Abs(orient) <= 1E-12 * crossLen * wLen)
                         {
                             throw new CadCalcException(
                                 "Point 'p' in ANG(apex,p1,p2,p) function lies on plane (apex,p1,p2)"
@@ -1367,7 +1421,7 @@ namespace OpenCAD2D
                         degrees = orient < 0.0 ? 360.0 - theta : theta;
                     }
 
-                    return CadCalcValue.Real(degrees);
+                    return Checked(degrees);
                 }
 
                 double dx;

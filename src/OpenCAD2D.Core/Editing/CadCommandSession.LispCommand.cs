@@ -623,6 +623,12 @@ namespace OpenCAD2D
             }
 
             CloseLispStep();
+
+            if (_grouped && !SharesGroup)
+            {
+                CloseGroup();
+            }
+
             _lispCarrier.Retired = true;
             _retiredBody = _body;
             _lispAsk = null;
