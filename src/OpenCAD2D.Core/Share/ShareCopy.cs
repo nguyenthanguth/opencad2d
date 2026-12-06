@@ -139,7 +139,7 @@ namespace OpenCAD2D.Share
             }
         }
 
-        private static bool IsSafeRelativePath(string path, string fullFolder, string prefix)
+        internal static bool IsSafeRelativePath(string path, string fullFolder, string prefix)
         {
             if (
                 path.StartsWith("/", StringComparison.Ordinal)

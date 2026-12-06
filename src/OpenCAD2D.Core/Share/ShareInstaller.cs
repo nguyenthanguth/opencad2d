@@ -345,7 +345,7 @@ namespace OpenCAD2D.Share
                 ShareManifest before;
 
                 // Serialize manifest read, CarryOver and Swap per canonical toolFolder across threads and processes.
-                using (AcquireFolderLock(folder, cancel))
+                using (await AcquireFolderLockAsync(folder, cancel).ConfigureAwait(false))
                 {
                     before = ShareManifest.TryRead(folder);
 
@@ -469,7 +469,11 @@ namespace OpenCAD2D.Share
             return trimmed.Length == 2 && trimmed[1] == ':' ? trimmed + Path.DirectorySeparatorChar : trimmed;
         }
 
-        private static FileStream AcquireFolderLock(string folder, CancellationToken cancel)
+        internal static async Task<FileStream> AcquireFolderLockAsync(
+            string folder,
+            CancellationToken cancel,
+            int timeoutMilliseconds = FolderLockWaitMilliseconds
+        )
         {
             string canonical = CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.ResolveLink(folder));
             string key = CadSettingsFile.Sha256Hex(Encoding.UTF8.GetBytes(canonical.ToUpperInvariant()));
@@ -494,12 +498,17 @@ namespace OpenCAD2D.Share
                 }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
                 {
-                    if (watch.ElapsedMilliseconds >= FolderLockWaitMilliseconds)
+                    if (watch.ElapsedMilliseconds >= timeoutMilliseconds)
                     {
-                        throw;
+                        throw new ShareException(
+                            "Another install into \""
+                                + folder
+                                + "\" did not finish in time, so the tool was not installed.",
+                            e
+                        );
                     }
 
-                    Thread.Sleep(pause);
+                    await Task.Delay(pause, cancel).ConfigureAwait(false);
                     pause = Math.Min(pause * 2, 50);
                 }
             }

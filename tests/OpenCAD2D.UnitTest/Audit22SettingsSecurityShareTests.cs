@@ -728,6 +728,9 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public async Task Row42_ShareInstallerAndManifest_DoNotTurnDriveRootIntoDriveRelativePath()
         {
+            Assert.Equal(@"C:\", ShareInstaller.NormalizeFolder(@"C:\"));
+            Assert.True(ShareManifest.IsSafeRelativePath("a.lsp", @"C:\", @"C:\"));
+
             byte[] code = Encoding.UTF8.GetBytes("(princ)\n");
             string sha = ShareClient.Sha256Of(code);
             ShareTool tool = MakeShareTool("roottool", "1.0", ("a.lsp", code.Length, sha));
@@ -752,14 +755,18 @@ namespace OpenCAD2D.UnitTest
                     cts.Cancel();
                     var client = new ShareClient(http);
 
-                    // Passing a drive root must be refused immediately with ShareException before touching CWD or staging.
-                    ShareException ex = await Assert.ThrowsAsync<ShareException>(() =>
+                    // Record the exception first so the drive-relative staging check runs even if a different exception is thrown.
+                    Exception caught = await Record.ExceptionAsync(() =>
                         ShareInstaller.InstallAsync(client, tool, driveRoot, Path.Combine(_root, ".stage-r"), cts.Token)
                     );
+                    bool createdStrayStage = !hadStrayStage && Directory.Exists(strayStage);
+                    Assert.False(
+                        createdStrayStage,
+                        "A drive root must not turn into a drive-relative path that stages in CWD."
+                    );
+                    ShareException ex = Assert.IsType<ShareException>(caught);
                     Assert.Contains(driveRoot, ex.Message, StringComparison.OrdinalIgnoreCase);
                 }
-
-                Assert.Equal(hadStrayStage, Directory.Exists(strayStage));
             }
             finally
             {
@@ -850,6 +857,108 @@ namespace OpenCAD2D.UnitTest
 
             GlobalSettings reloaded = GlobalSettings.Load(path);
             Assert.Equal("2", reloaded.LispEnvironment["Foo"]);
+        }
+
+        #endregion
+
+        #region Round 2 — Lenient settings values, per-entry map resilience, stale read-only lock, async Share lock timeout
+
+        [Fact]
+        public void Round2_GlobalSettings_ReadsLenientScalarSpellingsAndKeepsGoodMapEntries()
+        {
+            string json =
+                "{"
+                + "\"canvas\":{\"aperturePixels\":\"12\",\"snaps\":null},"
+                + "\"fonts\":{\"fontMap\":5,\"substitutions\":{\"romans.shx\":\"isocp.shx\",\"bad\":null,\"nested\":{\"x\":1}}},"
+                + "\"support\":{"
+                + "\"lispEnvironment\":{\"A\":\"1\",\"B\":2,\"BAD_NULL\":null,\"BAD_ARR\":[1,2]},"
+                + "\"knownApplications\":{\"C:\\\\tools\\\\a.lsp\":\"AA\",\"C:\\\\tools\\\\bad.lsp\":null}"
+                + "},"
+                + "\"shortcuts\":{"
+                + "\"aliases\":{\"L\":\"LINE\",\"BAD\":null},"
+                + "\"keys\":{\"F3\":\"OSNAP\",\"BAD\":{\"x\":1}}"
+                + "},"
+                + "\"commandUses\":{\"LINE\":\"4\",\"BAD\":\"not-a-number\"},"
+                + "\"recentFiles\":[{\"path\":\"C:\\\\work\\\\a.dwg\",\"opened\":\"2026-01-01T00:00:00Z\",\"pinned\":\"true\"}]"
+                + "}";
+
+            GlobalSettings loaded = GlobalSettings.FromJson(json);
+
+            // Scalar spellings the legacy XElement reader accepted still read identically:
+            Assert.Equal(12, loaded.AperturePixels);
+            Assert.Equal("5", loaded.FontMapFile);
+            Assert.Equal(4, loaded.CommandUses["LINE"]);
+            Assert.Single(loaded.RecentFiles);
+            Assert.True(loaded.RecentFiles[0].IsPinned);
+            Assert.Equal("1", loaded.LispEnvironment["A"]);
+            Assert.Equal("2", loaded.LispEnvironment["B"]);
+
+            // One invalid (null or non-scalar) entry in a map does not drop the valid sibling entries:
+            Assert.False(loaded.LispEnvironment.ContainsKey("BAD_NULL"));
+            Assert.False(loaded.LispEnvironment.ContainsKey("BAD_ARR"));
+            Assert.Equal("isocp.shx", loaded.FontSubstitutions["romans.shx"]);
+            Assert.False(loaded.FontSubstitutions.ContainsKey("bad"));
+            Assert.Equal("AA", loaded.KnownApplications[@"C:\tools\a.lsp"]);
+            Assert.False(loaded.KnownApplications.ContainsKey(@"C:\tools\bad.lsp"));
+            Assert.Equal("LINE", loaded.Aliases["L"]);
+            Assert.Equal("OSNAP", loaded.Keys["F3"]);
+
+            // #44 still holds: null or non-scalar whole values fall back to their defaults.
+            Assert.Equal(new GlobalSettings().Snaps, loaded.Snaps);
+            Assert.Equal(string.Empty, GlobalSettings.FromJson("{\"fonts\":{\"fontMap\":null}}").FontMapFile);
+            Assert.Equal(string.Empty, GlobalSettings.FromJson("{\"fonts\":{\"fontMap\":{\"x\":1}}}").FontMapFile);
+        }
+
+        [Fact]
+        public void Round2_WithLock_StaleReadOnlyLockFileFailsAfter150msInsteadOfWaiting3Seconds()
+        {
+            string path = Path.Combine(_root, "readonly-lock.json");
+            File.WriteAllText(path, "{}");
+            string lockPath = path + ".lock";
+            File.WriteAllText(lockPath, "stale");
+            File.SetAttributes(lockPath, FileAttributes.ReadOnly);
+
+            try
+            {
+                long now = 0;
+                int clockReads = 0;
+                Assert.Throws<UnauthorizedAccessException>(() =>
+                    CadSettingsFile.WithLockCore(
+                        path,
+                        () => { },
+                        null,
+                        () =>
+                        {
+                            clockReads++;
+                            now = clockReads == 1 ? 0 : 160 + (clockReads - 2) * 500;
+                            return now;
+                        }
+                    )
+                );
+                // Must stop right after the 150 ms window (2 clock reads, now = 160 ms), not keep probing until 3 000 ms.
+                Assert.Equal(2, clockReads);
+                Assert.Equal(160, now);
+            }
+            finally
+            {
+                File.SetAttributes(lockPath, FileAttributes.Normal);
+                File.Delete(lockPath);
+            }
+        }
+
+        [Fact]
+        public async Task Round2_ShareInstaller_AcquireFolderLockAsyncThrowsShareExceptionOnTimeout()
+        {
+            string toolFolder = Path.Combine(_root, "tool-lock-timeout");
+            Directory.CreateDirectory(toolFolder);
+
+            using (await ShareInstaller.AcquireFolderLockAsync(toolFolder, CancellationToken.None, 500))
+            {
+                ShareException ex = await Assert.ThrowsAsync<ShareException>(() =>
+                    ShareInstaller.AcquireFolderLockAsync(toolFolder, CancellationToken.None, 60)
+                );
+                Assert.Contains("did not finish in time", ex.Message, StringComparison.OrdinalIgnoreCase);
+            }
         }
 
         #endregion

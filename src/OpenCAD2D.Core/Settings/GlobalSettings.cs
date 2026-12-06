@@ -2421,21 +2421,33 @@ namespace OpenCAD2D
                         return d;
                     case int i:
                         return i;
+                    case string s:
+                        return double.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture);
                     default:
                         throw new FormatException("A number is needed.");
                 }
             }
 
-            private static bool AsBool(object value) =>
-                value is bool b ? b : throw new FormatException("A boolean is needed.");
+            private static bool AsBool(object value)
+            {
+                switch (value)
+                {
+                    case bool b:
+                        return b;
+                    case string s:
+                        return bool.Parse(s);
+                    default:
+                        throw new FormatException("A boolean is needed.");
+                }
+            }
 
             private static string AsString(object value) =>
-                value is string s ? s : throw new FormatException("A text value is needed.");
+                TryScalarText(value, out string text) ? text : throw new FormatException("A text value is needed.");
 
             private void Colour(string group, string name, Action<int> set) =>
                 Take(group, name, v =>
                     set(
-                        v is string s && TryParseHex(s, out int rgb)
+                        TryScalarText(v, out string s) && TryParseHex(s, out int rgb)
                             ? rgb
                             : throw new FormatException("A colour is written #RRGGBB.")
                     )
@@ -2456,7 +2468,29 @@ namespace OpenCAD2D
                         throw new FormatException("A list is needed.");
                     }
 
-                    set(array.Select(AsString).ToList());
+                    var items = new List<string>(array.Count);
+
+                    foreach (object item in array)
+                    {
+                        if (TryScalarText(item, out string text))
+                        {
+                            items.Add(text);
+                        }
+                        else
+                        {
+                            GeometryHelperLog.Warn(
+                                "GlobalSettings: an entry of "
+                                    + group
+                                    + "."
+                                    + name
+                                    + " in "
+                                    + _path
+                                    + " is not text; it is left out."
+                            );
+                        }
+                    }
+
+                    set(items);
                 });
 
             private void Map(string group, string name, Action<IEnumerable<KeyValuePair<string, string>>> set) =>
@@ -2467,7 +2501,7 @@ namespace OpenCAD2D
                         throw new FormatException("An object is needed.");
                     }
 
-                    set(Pairs(obj));
+                    set(Pairs(obj, group + "." + name));
                 });
 
             // The group of the main window is read whole: a file with a value of it missing or not valid keeps no placement.
@@ -2543,8 +2577,8 @@ namespace OpenCAD2D
                     }
 
                     _s.SetShortcuts(
-                        PairsOrNull(shortcuts, "aliases") ?? _s.Aliases,
-                        PairsOrNull(shortcuts, "keys") ?? _s.Keys
+                        PairsOrNull(shortcuts, "aliases", "shortcuts.aliases") ?? _s.Aliases,
+                        PairsOrNull(shortcuts, "keys", "shortcuts.keys") ?? _s.Keys
                     );
                     MergeNewDefaultKeys(shortcuts.Get("knownDefaultKeys") as JsonArray);
                     MergeNewDefaultAliases(shortcuts.Get("knownDefaultAliases") as JsonArray);
@@ -2573,7 +2607,7 @@ namespace OpenCAD2D
                 IReadOnlyDictionary<string, string> defaults = CadShortcuts.Default.Keys;
                 var seen = new HashSet<string>(
                     known != null
-                        ? known.OfType<string>()
+                        ? ScalarItems(known)
                         : defaults.Keys.Where(k =>
                             !string.Equals(k, "Ctrl+2", StringComparison.OrdinalIgnoreCase)
                             && !string.Equals(k, "Ctrl+3", StringComparison.OrdinalIgnoreCase)
@@ -2613,7 +2647,7 @@ namespace OpenCAD2D
             {
                 IReadOnlyDictionary<string, string> defaults = CadShortcuts.Default.Aliases;
                 var seen = new HashSet<string>(
-                    known != null ? known.OfType<string>() : defaults.Keys.Where(a => !NewInLayerp.Contains(a)),
+                    known != null ? ScalarItems(known) : defaults.Keys.Where(a => !NewInLayerp.Contains(a)),
                     StringComparer.OrdinalIgnoreCase
                 );
                 var aliases = _s.Aliases.ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase);
@@ -2640,7 +2674,7 @@ namespace OpenCAD2D
                 StringComparer.OrdinalIgnoreCase
             );
 
-            private static IEnumerable<KeyValuePair<string, string>> PairsOrNull(JsonObject parent, string key)
+            private IEnumerable<KeyValuePair<string, string>> PairsOrNull(JsonObject parent, string key, string section)
             {
                 if (!parent.ContainsKey(key))
                 {
@@ -2652,12 +2686,74 @@ namespace OpenCAD2D
                     throw new FormatException(key + " is not an object.");
                 }
 
-                return Pairs(obj);
+                return Pairs(obj, section);
             }
 
-            /// <summary>The members of a JSON object whose values are text.</summary>
-            private static IEnumerable<KeyValuePair<string, string>> Pairs(JsonObject obj) =>
-                obj.Members.Select(m => new KeyValuePair<string, string>(m.Key, AsString(m.Value))).ToList();
+            /// <summary>The scalar members of a JSON object; non-scalar or null entries are skipped with a Warn rather than dropping the whole map.</summary>
+            private IEnumerable<KeyValuePair<string, string>> Pairs(JsonObject obj, string section)
+            {
+                var pairs = new List<KeyValuePair<string, string>>(obj.Members.Count);
+
+                foreach (KeyValuePair<string, object> member in obj.Members)
+                {
+                    if (TryScalarText(member.Value, out string text))
+                    {
+                        pairs.Add(new KeyValuePair<string, string>(member.Key, text));
+                    }
+                    else
+                    {
+                        GeometryHelperLog.Warn(
+                            "GlobalSettings: "
+                                + section
+                                + "."
+                                + member.Key
+                                + " = \""
+                                + FormatValue(member.Value)
+                                + "\" of "
+                                + _path
+                                + " is not valid; it is left out."
+                        );
+                    }
+                }
+
+                return pairs;
+            }
+        }
+
+        private static bool TryScalarText(object value, out string text)
+        {
+            switch (value)
+            {
+                case string s:
+                    text = s;
+                    return true;
+                case long l:
+                    text = l.ToString(CultureInfo.InvariantCulture);
+                    return true;
+                case int i:
+                    text = i.ToString(CultureInfo.InvariantCulture);
+                    return true;
+                case double d:
+                    text = d.ToString("R", CultureInfo.InvariantCulture);
+                    return true;
+                case bool b:
+                    text = b ? "true" : "false";
+                    return true;
+                default:
+                    text = null;
+                    return false;
+            }
+        }
+
+        private static IEnumerable<string> ScalarItems(JsonArray array)
+        {
+            foreach (object item in array)
+            {
+                if (TryScalarText(item, out string text))
+                {
+                    yield return text;
+                }
+            }
         }
 
         /// <summary>Writes JSON by hand, its members in the order written, two spaces of indent and LF line ends.</summary>

@@ -757,8 +757,8 @@ namespace OpenCAD2D
                         }
 
                         var correction = new GlobalAutoCorrection(
-                            item.Get("typed") as string,
-                            item.Get("command") as string,
+                            TryScalarText(item.Get("typed"), out string typed) ? typed : null,
+                            TryScalarText(item.Get("command"), out string command) ? command : null,
                             count
                         );
 
@@ -813,14 +813,19 @@ namespace OpenCAD2D
                             throw new ArgumentException("A recent file must be an object.");
                         }
 
+                        object pinnedRaw = item.Get("pinned");
+                        bool isPinned = pinnedRaw is bool pinnedBool
+                            ? pinnedBool
+                            : TryScalarText(pinnedRaw, out string pinnedText)
+                                && string.Equals(pinnedText, "true", StringComparison.OrdinalIgnoreCase);
                         var file = new GlobalRecentFile(
-                            item.Get("path") as string,
+                            TryScalarText(item.Get("path"), out string filePath) ? filePath : null,
                             DateTime.Parse(
-                                item.Get("opened") as string ?? string.Empty,
+                                TryScalarText(item.Get("opened"), out string openedText) ? openedText : string.Empty,
                                 CultureInfo.InvariantCulture,
                                 DateTimeStyles.RoundtripKind
                             ),
-                            item.Get("pinned") is bool pinned && pinned
+                            isPinned
                         );
 
                         if (IndexOfRecent(file.Path) < 0)
@@ -861,8 +866,17 @@ namespace OpenCAD2D
                                 throw new ArgumentException("A content type must be an object.");
                             }
 
-                            bool isSearched = !(item.Get("search") is bool s) || s;
-                            return new GlobalContentType(item.Get("name") as string, isSearched);
+                            object searchRaw = item.Get("search");
+                            bool isSearched = searchRaw is bool s
+                                ? s
+                                : !(
+                                    TryScalarText(searchRaw, out string searchText)
+                                    && string.Equals(searchText, "false", StringComparison.OrdinalIgnoreCase)
+                                );
+                            return new GlobalContentType(
+                                TryScalarText(item.Get("name"), out string typeName) ? typeName : null,
+                                isSearched
+                            );
                         })
                         .ToList();
                 }
@@ -880,7 +894,7 @@ namespace OpenCAD2D
 
             if (root.Get("recentCommands") is JsonArray recentCommands)
             {
-                foreach (string raw in recentCommands.OfType<string>())
+                foreach (string raw in ScalarItems(recentCommands))
                 {
                     string command = raw.Trim().ToUpperInvariant();
 
@@ -897,7 +911,7 @@ namespace OpenCAD2D
 
             if (root.Get("recentSheetSets") is JsonArray recentSheetSets)
             {
-                foreach (string raw in recentSheetSets.OfType<string>())
+                foreach (string raw in ScalarItems(recentSheetSets))
                 {
                     string entry = raw.Trim();
 
@@ -916,7 +930,7 @@ namespace OpenCAD2D
             {
                 foreach (object entry in customPixelSizes)
                 {
-                    string raw = entry as string;
+                    string raw = TryScalarText(entry, out string scalar) ? scalar : null;
                     string[] sides = raw?.Split('x');
 
                     if (
@@ -970,6 +984,8 @@ namespace OpenCAD2D
                 case double d when d == Math.Floor(d) && d >= int.MinValue && d <= int.MaxValue:
                     result = (int)d;
                     return true;
+                case string s:
+                    return int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out result);
                 default:
                     result = 0;
                     return false;

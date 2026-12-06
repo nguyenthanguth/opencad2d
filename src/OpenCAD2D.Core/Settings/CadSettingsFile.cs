@@ -80,6 +80,7 @@ namespace OpenCAD2D
                 );
             long firstDeniedAt = -1;
             int pause = 5;
+            bool? canCreateInFolder = null;
             IDisposable handle;
 
             while (true)
@@ -112,10 +113,17 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    // If creating a uniquely named sibling file in the same folder succeeds, the folder ACL allows file creation
-                    // and lockPath is merely delete-pending (held by AV/indexer): keep retrying lockPath rather than throwing or
-                    // falling back to a separate mutex (which would split-brain against another process acquiring lockPath).
-                    if (openLock == null && now < LockWaitMilliseconds && CanCreateSiblingFile(full))
+                    // A stale read-only .lock file is a permanent denial: report it after 150 ms rather than waiting 3 s.
+                    // Otherwise probe once whether the folder allows creating files: if it does, lockPath is transiently
+                    // delete-pending (held by AV/indexer), so keep retrying lockPath up to LockWaitMilliseconds instead of
+                    // falling back to a separate mutex (note: if delete-pending outlives LockWaitMilliseconds and File.Exists
+                    // reports false, the fallback below still runs, so a >3 s delete-pending only delays rather than removes it).
+                    if (
+                        openLock == null
+                        && now < LockWaitMilliseconds
+                        && !IsReadOnly(lockPath)
+                        && (canCreateInFolder ?? (canCreateInFolder = CanCreateSiblingFile(full))).Value
+                    )
                     {
                         if (elapsedMilliseconds == null)
                         {
