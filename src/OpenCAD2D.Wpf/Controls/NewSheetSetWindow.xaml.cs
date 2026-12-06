@@ -27,7 +27,7 @@ namespace OpenCAD2D.Wpf
                 {
                     Title = "Select Sheet Set Example",
                     Filter = "Sheet set data (*.dst)|*.dst|All files (*.*)|*.*",
-                    FileName = Path.GetFileName(present ?? string.Empty),
+                    FileName = CadGetFileDialog.SafeFileName(present),
                 };
                 return dialog.ShowDialog(this) == true ? dialog.FileName : null;
             };

@@ -229,190 +229,201 @@ namespace OpenCAD2D.Wpf
             // reported then, and the window closes as the question is shown. Only the questions of the start count: the handler is
             // taken out when the window has drawn, when the start is handed over and when Run ends.
             EventHandler questionAsked = (s, e) => steps.DoneForQuestion();
-            ComponentDispatcher.EnterThreadModal += questionAsked;
-            Dispatcher ui = Dispatcher.CurrentDispatcher;
-            CadAppWindow window = null;
+            EventHandler leftModal = null;
+            CadLaunchChannel channel = null;
+            CadRemoteSwitch remote = null;
+            CadPluginManager plugins = null;
             MainViewModel model = null;
-            bool running = false;
-            var forwarded = new CadForwardedFiles(
-                () => running && !model.IsOpening && !model.IsSaving && !ComponentDispatcher.IsThreadModal,
-                p => model.Open(p)
-            );
-            string channelName = CadLaunchChannel.NameFor(AppName);
-            CadLaunchChannel channel = CadLaunchChannel.TryClaim(channelName, HandOver(ui, () => window, forwarded));
-            IReadOnlyList<string> forward =
-                channel == null ? CadLaunchChannel.FilesToForward(args) : Array.Empty<string>();
 
-            if (
-                forward.Count > 0
-                && CadLaunchChannel.TryForward(
-                    channelName,
-                    forward[0],
-                    CadLaunchChannel.ConnectTimeout,
-                    CadLaunchChannel.AnswerTimeout
-                )
-            )
-            {
-                // The window this start would have opened never comes: the start-up window goes at once.
-                ComponentDispatcher.EnterThreadModal -= questionAsked;
-                steps.Done();
-
-                // Every file of the command line, in order; the running app opens them one after another.
-                for (int i = 1; i < forward.Count; i++)
-                {
-                    CadLaunchChannel.TryForward(
-                        channelName,
-                        forward[i],
-                        CadLaunchChannel.ConnectTimeout,
-                        CadLaunchChannel.AnswerTimeout
-                    );
-                }
-
-                return 0;
-            }
-
-            var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
-            steps.Ribbon();
-            model = new MainViewModel
-            {
-                Clipboard = new CadWindowsClipboard(),
-                FilterListsPath = Path.Combine(PluginFolder, "filter.nfl"),
-                SpellDictionaryPath = Path.Combine(Path.GetDirectoryName(GlobalSettings.DefaultPath), "sample.cus"),
-            };
-            window = new CadAppWindow(model, AppName);
-
-            // An exception nobody catches is written to crash.log; one of the window's thread is shown and the app goes on.
-            CadCrashLog.Install(app, AppName, () => model.Session?.LastCommandName, autosave: model.Autosave);
-
-            // Windows logging off, shutting down or restarting does not close the window by its x: the drawings with changes
-            // are asked about here, and the end of the session is stopped where the answer is Cancel, as AutoCAD stops it.
-            app.SessionEnding += SessionEndingHandler(model);
-
-            // A session end another program vetoes is not reported: the answer is forgotten when the window is next activated or used.
-            window.Activated += (s, e) => model.SessionEndAnswered = false;
-            window.PreviewKeyDown += (s, e) => model.SessionEndAnswered = false;
-            window.PreviewMouseDown += (s, e) => model.SessionEndAnswered = false;
-
-            // What the engine could not work out and went on without (a field that threw) is written to crash.log too, not fatal.
-            GeometryHelperLog.Writer = CadCrashLog.LogWriter(null, () => model.Session?.LastCommandName);
-
-            if (WindowIcon != null)
-            {
-                window.Icon = WindowIcon;
-            }
-
-            Attach(model, window.WorkspaceView);
-
-            // Global settings: read from the user's file, a value that does not read falling back to its default; applied at once.
-            steps.Settings();
-            model.ApplySettings(GlobalSettings.Load(model.SettingsPath));
-
-            // The window opens where it was closed, fitted to the monitors there are now, and notes where it stands as it closes;
-            // asked after the window's own question about drawings with changes, so that a close the user cancels notes nothing.
-            CadWindowPlacer.Restore(window, model.Settings.MainWindow);
-            window.Closing += (s, e) => CadWindowPlacer.OnClosing(model, e, () => CadWindowPlacer.Capture(window));
-
-            AttachSettingsPersistence(model);
-
-            // The font lists of the Text Style dialog and the MTEXT editor (2 500 font files and the SHX folders on a machine with
-            // many fonts) are read once the window has drawn, on threads of their own at below normal priority, so that the first
-            // STYLE finds them read; a font folder changed in Global settings is read as it is applied.
-            EventHandler drawn = null;
-            drawn = (s, e) =>
-            {
-                window.ContentRendered -= drawn;
-                ComponentDispatcher.EnterThreadModal -= questionAsked;
-                steps.Done();
-                model.WarmUpFonts();
-                model.SettingsApplied += (sender, changed) => model.WarmUpFonts();
-            };
-            window.ContentRendered += drawn;
-
-            // The command plugins: those of the Plugins folder beside the app and of the startup list loaded now, each result a line of the command line.
-            steps.Plugins();
-            var loader = new CadPluginAssemblyLoader();
-            var plugins = new CadPluginManager(loader, AppPluginsFolder(), Path.Combine(PluginFolder, "plugins.json"));
-            plugins.ConfirmUntrusted = path => CadQuestionWindow.ConfirmUntrustedPlugin(window, path);
-#if NET8_0_OR_GREATER
-            loader.ConfirmDownload = (tool, packages) => ConfirmPackages(window, loader, tool, packages);
-#endif
-
-            // A host's plugins of its own are found by the same manager, before the plugins of the start are loaded.
-            AttachPlugins(plugins);
-            model.UsePlugins(plugins, loadAtStart: true);
-
-            // Python's commands go to every drawing opened from here on; the engine starts at the first run.
-            if (EnablePython)
-            {
-                steps.Python();
-
-                // The question of pip is a dialog over the window; the tool's environment waits for it on a thread of its own.
-                model.AskPythonPackages = question => PackageQuestionWindow.Ask(window, question);
-                model.UsePython(Dispatcher.CurrentDispatcher);
-            }
-
-            string[] files = args.Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToArray();
-
-            // The window answers while a drawing is read and drawn; the drawing given here is shown once the window runs.
-            model.OpensInBackground = true;
-
-            // The progress meter is seen to move while SAVE writes a drawing on the window's thread.
-            model.RepaintsProgress = true;
-
-            // Every file of the command line opens, one after another, the last one shown.
-            foreach (string file in files)
-            {
-                steps.Opening(file);
-                model.Open(file);
-            }
-
-            // A drawing handed over by a later start opens when no other is opening and no dialog is up, and is tried again
-            // when either ends; a command running does not hold it back, as clicking another drawing's tab does not.
-            Action retry = forwarded.Retry;
-            model.PropertyChanged += (s, e) =>
-            {
-                if (
-                    e.PropertyName == nameof(MainViewModel.IsOpening)
-                    || e.PropertyName == nameof(MainViewModel.IsSaving)
-                )
-                {
-                    ui.BeginInvoke(DispatcherPriority.Background, retry);
-                }
-            };
-            EventHandler leftModal = (s, e) => ui.BeginInvoke(DispatcherPriority.Background, retry);
-            ComponentDispatcher.LeaveThreadModal += leftModal;
-
-            if (channel != null)
-            {
-                window.Closed += (s, e) => channel.Dispose();
-            }
-
-            // Other programs drive the app through a pipe of its own, while Global settings allow it; a failure to open the
-            // pipe leaves the app running without it.
-            if (model.Settings.AllowRemoteConnections)
-            {
-                steps.Remote();
-            }
-
-            CadRemoteSwitch remote = StartRemote(model, window);
-
-            // The window runs: a drawing handed over while the app started opens now.
-            running = true;
-            ui.BeginInvoke(DispatcherPriority.Background, retry);
+            ComponentDispatcher.EnterThreadModal += questionAsked;
 
             try
             {
+                Dispatcher ui = Dispatcher.CurrentDispatcher;
+                CadAppWindow window = null;
+                bool running = false;
+                var forwarded = new CadForwardedFiles(
+                    () => running && !model.IsOpening && !model.IsSaving && !ComponentDispatcher.IsThreadModal,
+                    p => model.Open(p)
+                );
+                string channelName = CadLaunchChannel.NameFor(AppName);
+                channel = CadLaunchChannel.TryClaim(channelName, HandOver(ui, () => window, forwarded));
+                IReadOnlyList<string> forward =
+                    channel == null ? CadLaunchChannel.FilesToForward(args) : Array.Empty<string>();
+
+                if (
+                    forward.Count > 0
+                    && CadLaunchChannel.TryForward(
+                        channelName,
+                        forward[0],
+                        CadLaunchChannel.ConnectTimeout,
+                        CadLaunchChannel.AnswerTimeout
+                    )
+                )
+                {
+                    // The window this start would have opened never comes: the start-up window goes at once.
+                    ComponentDispatcher.EnterThreadModal -= questionAsked;
+                    steps.Done();
+
+                    // Every file of the command line, in order; the running app opens them one after another.
+                    for (int i = 1; i < forward.Count; i++)
+                    {
+                        CadLaunchChannel.TryForward(
+                            channelName,
+                            forward[i],
+                            CadLaunchChannel.ConnectTimeout,
+                            CadLaunchChannel.AnswerTimeout
+                        );
+                    }
+
+                    return 0;
+                }
+
+                var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+                steps.Ribbon();
+                model = new MainViewModel
+                {
+                    Clipboard = new CadWindowsClipboard(),
+                    FilterListsPath = Path.Combine(PluginFolder, "filter.nfl"),
+                    SpellDictionaryPath = Path.Combine(Path.GetDirectoryName(GlobalSettings.DefaultPath), "sample.cus"),
+                };
+                window = new CadAppWindow(model, AppName);
+
+                // An exception nobody catches is written to crash.log; one of the window's thread is shown and the app goes on.
+                CadCrashLog.Install(app, AppName, () => model.Session?.LastCommandName, autosave: model.Autosave);
+
+                // Windows logging off, shutting down or restarting does not close the window by its x: the drawings with changes
+                // are asked about here, and the end of the session is stopped where the answer is Cancel, as AutoCAD stops it.
+                app.SessionEnding += SessionEndingHandler(model);
+
+                // A session end another program vetoes is not reported: the answer is forgotten when the window is next activated or used.
+                window.Activated += (s, e) => model.SessionEndAnswered = false;
+                window.PreviewKeyDown += (s, e) => model.SessionEndAnswered = false;
+                window.PreviewMouseDown += (s, e) => model.SessionEndAnswered = false;
+
+                // What the engine could not work out and went on without (a field that threw) is written to crash.log too, not fatal.
+                GeometryHelperLog.Writer = CadCrashLog.LogWriter(null, () => model.Session?.LastCommandName);
+
+                if (WindowIcon != null)
+                {
+                    window.Icon = WindowIcon;
+                }
+
+                Attach(model, window.WorkspaceView);
+
+                // Global settings: read from the user's file, a value that does not read falling back to its default; applied at once.
+                steps.Settings();
+                model.ApplySettings(GlobalSettings.Load(model.SettingsPath));
+
+                // The window opens where it was closed, fitted to the monitors there are now, and notes where it stands as it closes;
+                // asked after the window's own question about drawings with changes, so that a close the user cancels notes nothing.
+                CadWindowPlacer.Restore(window, model.Settings.MainWindow);
+                window.Closing += (s, e) => CadWindowPlacer.OnClosing(model, e, () => CadWindowPlacer.Capture(window));
+
+                AttachSettingsPersistence(model);
+
+                // The font lists of the Text Style dialog and the MTEXT editor (2 500 font files and the SHX folders on a machine with
+                // many fonts) are read once the window has drawn, on threads of their own at below normal priority, so that the first
+                // STYLE finds them read; a font folder changed in Global settings is read as it is applied.
+                EventHandler drawn = null;
+                drawn = (s, e) =>
+                {
+                    window.ContentRendered -= drawn;
+                    ComponentDispatcher.EnterThreadModal -= questionAsked;
+                    steps.Done();
+                    model.WarmUpFonts();
+                    model.SettingsApplied += (sender, changed) => model.WarmUpFonts();
+                };
+                window.ContentRendered += drawn;
+
+                // The command plugins: those of the Plugins folder beside the app and of the startup list loaded now, each result a line of the command line.
+                steps.Plugins();
+                var loader = new CadPluginAssemblyLoader();
+                plugins = new CadPluginManager(loader, AppPluginsFolder(), Path.Combine(PluginFolder, "plugins.json"));
+                plugins.ConfirmUntrusted = path => CadQuestionWindow.ConfirmUntrustedPlugin(window, path);
+#if NET8_0_OR_GREATER
+                loader.ConfirmDownload = (tool, packages) => ConfirmPackages(window, loader, tool, packages);
+#endif
+
+                // A host's plugins of its own are found by the same manager, before the plugins of the start are loaded.
+                AttachPlugins(plugins);
+                model.UsePlugins(plugins, loadAtStart: true);
+
+                // Python's commands go to every drawing opened from here on; the engine starts at the first run.
+                if (EnablePython)
+                {
+                    steps.Python();
+
+                    // The question of pip is a dialog over the window; the tool's environment waits for it on a thread of its own.
+                    model.AskPythonPackages = question => PackageQuestionWindow.Ask(window, question);
+                    model.UsePython(Dispatcher.CurrentDispatcher);
+                }
+
+                string[] files = args.Where(a => !a.StartsWith("--", StringComparison.Ordinal)).ToArray();
+
+                // The window answers while a drawing is read and drawn; the drawing given here is shown once the window runs.
+                model.OpensInBackground = true;
+
+                // The progress meter is seen to move while SAVE writes a drawing on the window's thread.
+                model.RepaintsProgress = true;
+
+                // Every file of the command line opens, one after another, the last one shown.
+                foreach (string file in files)
+                {
+                    steps.Opening(file);
+                    model.Open(file);
+                }
+
+                // A drawing handed over by a later start opens when no other is opening and no dialog is up, and is tried again
+                // when either ends; a command running does not hold it back, as clicking another drawing's tab does not.
+                Action retry = forwarded.Retry;
+                model.PropertyChanged += (s, e) =>
+                {
+                    if (
+                        e.PropertyName == nameof(MainViewModel.IsOpening)
+                        || e.PropertyName == nameof(MainViewModel.IsSaving)
+                    )
+                    {
+                        ui.BeginInvoke(DispatcherPriority.Background, retry);
+                    }
+                };
+                leftModal = (s, e) => ui.BeginInvoke(DispatcherPriority.Background, retry);
+                ComponentDispatcher.LeaveThreadModal += leftModal;
+
+                if (channel != null)
+                {
+                    window.Closed += (s, e) => channel.Dispose();
+                }
+
+                // Other programs drive the app through a pipe of its own, while Global settings allow it; a failure to open the
+                // pipe leaves the app running without it.
+                if (model.Settings.AllowRemoteConnections)
+                {
+                    steps.Remote();
+                }
+
+                remote = StartRemote(model, window);
+
+                // The window runs: a drawing handed over while the app started opens now.
+                running = true;
+                ui.BeginInvoke(DispatcherPriority.Background, retry);
+
                 steps.Window();
                 return app.Run(window);
             }
             finally
             {
                 ComponentDispatcher.EnterThreadModal -= questionAsked;
-                ComponentDispatcher.LeaveThreadModal -= leftModal;
+
+                if (leftModal != null)
+                {
+                    ComponentDispatcher.LeaveThreadModal -= leftModal;
+                }
+
                 channel?.Dispose();
-                remote.Stop();
-                model.DisposePython();
-                plugins.Dispose();
+                remote?.Stop();
+                model?.DisposePython();
+                plugins?.Dispose();
             }
         }
 
@@ -1178,7 +1189,16 @@ namespace OpenCAD2D.Wpf
                 // Constraint Settings on a tab, as CONSTRAINTSETTINGS shows it: --dialog constraints, or --dialog constraints:2
                 // (0 Geometric, 1 Dimensional, 2 AutoConstrain).
                 int colon = dialogName.IndexOf(':');
-                int which = colon >= 0 && int.TryParse(dialogName.Substring(colon + 1), out int given) ? given : 0;
+                int which =
+                    colon >= 0
+                    && int.TryParse(
+                        dialogName.Substring(colon + 1),
+                        System.Globalization.NumberStyles.Integer,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out int given
+                    )
+                        ? given
+                        : 0;
                 var dialog = new ConstraintSettingsWindow(
                     new ConstraintSettingsViewModel(
                         new CadConstraintSettingsRequest(new CadConstraintSettings(), which)

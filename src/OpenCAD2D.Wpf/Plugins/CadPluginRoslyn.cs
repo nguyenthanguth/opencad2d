@@ -182,14 +182,25 @@ namespace OpenCAD2D.Wpf.Plugins
 
             FileLinePositionSpan span = diagnostic.Location.GetLineSpan();
             return new CadPluginError(
-                span.Path.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                    ? Path.GetRelativePath(folder, span.Path)
-                    : Path.GetFileName(span.Path),
+                RelativePath(folder, span.Path),
                 span.StartLinePosition.Line + 1,
                 span.StartLinePosition.Character + 1,
                 diagnostic.Id,
                 message
             );
+        }
+
+        internal static string RelativePath(string folder, string path)
+        {
+            if (string.IsNullOrEmpty(folder) || string.IsNullOrEmpty(path))
+            {
+                return Path.GetFileName(path ?? string.Empty);
+            }
+
+            string prefix = Path.EndsInDirectorySeparator(folder) ? folder : folder + Path.DirectorySeparatorChar;
+            return path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                ? Path.GetRelativePath(folder, path)
+                : Path.GetFileName(path);
         }
 
         /// <summary>

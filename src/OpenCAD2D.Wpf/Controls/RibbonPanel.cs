@@ -187,6 +187,19 @@ namespace OpenCAD2D.Wpf
             FocusableProperty.OverrideMetadata(typeof(RibbonPanel), new FrameworkPropertyMetadata(false));
         }
 
+        /// <summary>Initializes a new instance of the <see cref="RibbonPanel"/> class.</summary>
+        public RibbonPanel()
+        {
+            Unloaded += (s, e) => DetachWindow();
+            Loaded += (s, e) =>
+            {
+                if (IsDropDownOpen)
+                {
+                    OnDropDownChanged();
+                }
+            };
+        }
+
         /// <summary>Gets or sets the panel's name, drawn under its buttons and on its collapsed button: Draw, Modify, Clipboard.</summary>
         public string Title
         {
@@ -459,6 +472,17 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        private void DetachWindow()
+        {
+            if (_window != null)
+            {
+                _window.PreviewMouseDown -= OnWindowMouseDown;
+                _window.PreviewKeyDown -= OnWindowKeyDown;
+                _window.Deactivated -= OnWindowDeactivated;
+                _window = null;
+            }
+        }
+
         private void OnDropDownChanged()
         {
             Place(null);
@@ -468,9 +492,7 @@ namespace OpenCAD2D.Wpf
 
             if (_window != null && _window != window)
             {
-                _window.PreviewMouseDown -= OnWindowMouseDown;
-                _window.PreviewKeyDown -= OnWindowKeyDown;
-                _window.Deactivated -= OnWindowDeactivated;
+                DetachWindow();
             }
 
             if (window != null && _window != window)

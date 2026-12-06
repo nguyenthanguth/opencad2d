@@ -281,7 +281,13 @@ namespace OpenCAD2D.Wpf
         {
             CadTiledViewports tiles = _model?.ModelTiles;
 
-            if (tiles == null || !tiles.IsTiled || ActualWidth <= 0 || ActualHeight <= 0)
+            if (tiles == null || !tiles.IsTiled)
+            {
+                _pictures.Clear();
+                return;
+            }
+
+            if (ActualWidth <= 0 || ActualHeight <= 0)
             {
                 return;
             }
@@ -413,7 +419,13 @@ namespace OpenCAD2D.Wpf
             dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, ActualWidth, ActualHeight));
             CadTiledViewports tiles = _model?.ModelTiles;
 
-            if (tiles == null || !tiles.IsTiled || ActualWidth <= 0 || ActualHeight <= 0)
+            if (tiles == null || !tiles.IsTiled)
+            {
+                _pictures.Clear();
+                return;
+            }
+
+            if (ActualWidth <= 0 || ActualHeight <= 0)
             {
                 return;
             }

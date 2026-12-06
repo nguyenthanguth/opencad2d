@@ -245,7 +245,12 @@
             <DataTemplate x:Key="ExampleRow" DataType="{x:Type local:NewSheetSetExampleRow}">
                 <StackPanel Orientation="Horizontal" Height="20">
                     <Path
-                        Style="{StaticResource WizKind}"
+                        Width="16"
+                        Height="16"
+                        Stretch="None"
+                        StrokeThickness="1.2"
+                        StrokeLineJoin="Round"
+                        Data="M3 1.5h6l3.5 3.5v9.5H3z M9 1.5v3.5h3.5"
                         Margin="2,0,8,0"
                         VerticalAlignment="Center"
                         Stroke="{StaticResource GhAccent}"

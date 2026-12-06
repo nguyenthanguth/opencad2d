@@ -124,14 +124,7 @@ namespace OpenCAD2D.Wpf
 
             if (_quickProperties == null)
             {
-                _quickProperties = new QuickPropertiesWindow(_model) { Owner = owner };
-                _quickProperties.LocationChanged += (s, e) =>
-                {
-                    if (!_placingQuickProperties && _quickProperties.IsVisible)
-                    {
-                        _quickPropertiesStaticPosition = new Point(_quickProperties.Left, _quickProperties.Top);
-                    }
-                };
+                TrackQuickProperties(new QuickPropertiesWindow(_model) { Owner = owner });
             }
 
             _quickProperties.ResetCollapse();
@@ -165,6 +158,26 @@ namespace OpenCAD2D.Wpf
             {
                 _placingQuickProperties = false;
             }
+        }
+
+        /// <summary>Caches a Quick Properties window and clears the reference if the user closes it (for example via Alt+F4).</summary>
+        internal void TrackQuickProperties(QuickPropertiesWindow window)
+        {
+            _quickProperties = window;
+            window.LocationChanged += (s, e) =>
+            {
+                if (!_placingQuickProperties && ReferenceEquals(_quickProperties, s) && window.IsVisible)
+                {
+                    _quickPropertiesStaticPosition = new Point(window.Left, window.Top);
+                }
+            };
+            window.Closed += (s, e) =>
+            {
+                if (ReferenceEquals(_quickProperties, s))
+                {
+                    _quickProperties = null;
+                }
+            };
         }
 
         /// <summary>

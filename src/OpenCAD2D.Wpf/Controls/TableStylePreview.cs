@@ -622,8 +622,7 @@ namespace OpenCAD2D.Wpf
             Point origin
         )
         {
-            int across = ((int)cell.Alignment - 1) % 3;
-            int upDown = ((int)cell.Alignment - 1) / 3;
+            TablePreviewLayout.AlignmentIndices(cell.Alignment, out int across, out int upDown);
             double h = Settings.HorizontalMargin;
             double v = Settings.VerticalMargin;
             Brush brush = Solid(StylePreviewOverlay.Lit(StylePreviewGround.White));

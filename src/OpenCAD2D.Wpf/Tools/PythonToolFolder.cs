@@ -25,7 +25,7 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                string full = Path.GetFullPath(path.Trim().Trim('"')).TrimEnd('\\', '/');
+                string full = NormalizeFolder(path.Trim().Trim('"'));
 
                 if (Directory.Exists(full))
                 {
@@ -49,20 +49,62 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>
+        /// Normalizes a folder path via <see cref="Path.GetFullPath(string)"/> and strips trailing directory separators
+        /// without turning a drive root (<c>D:\</c>) into a drive-relative path (<c>D:</c>).
+        /// </summary>
+        internal static string NormalizeFolder(string path)
+        {
+            string full = Path.GetFullPath(path);
+            string root = Path.GetPathRoot(full) ?? string.Empty;
+            string trimmed = full.TrimEnd('\\', '/');
+            return trimmed.Length < root.Length ? root : trimmed;
+        }
+
         /// <summary>Whether a path is a <c>.py</c> file, a lone Python file that is no tool.</summary>
         /// <param name="path">A path.</param>
         /// <returns>True for a path that ends in <c>.py</c>, whatever the case.</returns>
-        public static bool IsLoneFile(string path) =>
-            !string.IsNullOrEmpty(path)
-            && string.Equals(Path.GetExtension(path.Trim().Trim('"')), ".py", StringComparison.OrdinalIgnoreCase);
+        public static bool IsLoneFile(string path)
+        {
+            if (string.IsNullOrEmpty(path))
+            {
+                return false;
+            }
+
+            try
+            {
+                return string.Equals(
+                    Path.GetExtension(path.Trim().Trim('"')),
+                    ".py",
+                    StringComparison.OrdinalIgnoreCase
+                );
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
+        }
 
         /// <summary>The line that refuses a lone <c>.py</c> file where a tool is wanted, and says how to make it one.</summary>
         /// <param name="path">The file.</param>
         /// <returns>For <c>D:\x\DrawingInfo.py</c>: <c>DrawingInfo.py is a lone Python file: a Python tool is a folder with requirements.txt. Put it in Pythons\DrawingInfo\ as __init__.py (see the Python guide).</c></returns>
         public static string LoneFileLine(string path)
         {
-            string name = Path.GetFileName(path.Trim().Trim('"'));
-            string stem = Path.GetFileNameWithoutExtension(name);
+            string trimmed = (path ?? string.Empty).Trim().Trim('"');
+            string name;
+            string stem;
+
+            try
+            {
+                name = Path.GetFileName(trimmed);
+                stem = Path.GetFileNameWithoutExtension(name);
+            }
+            catch (ArgumentException)
+            {
+                name = trimmed;
+                stem = trimmed;
+            }
+
             return name
                 + " is a lone Python file: a Python tool is a folder with requirements.txt. Put it in Pythons\\"
                 + stem

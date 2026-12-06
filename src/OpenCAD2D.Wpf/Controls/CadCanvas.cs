@@ -461,12 +461,24 @@ namespace OpenCAD2D.Wpf
             _renderer.LazyImages = true;
             Loaded += (s, e) =>
             {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _unloaded = false;
+                CadImageCache.Decoded -= OnPictureDecoded;
                 CadImageCache.Decoded += OnPictureDecoded;
+                AttachDocument(Document);
+                AttachSession(Session);
                 RequestRender();
             };
             Unloaded += (s, e) =>
             {
+                _unloaded = true;
                 CadImageCache.Decoded -= OnPictureDecoded;
+                DetachDocument(Document);
+                DetachSession(Session);
                 _renderQueued = false;
                 StopQueue();
                 _settle?.Stop();
@@ -975,7 +987,12 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private static double AdaptiveStep(double pixelsPerUnit, double spacing, double leastPixels, int major)
         {
-            if (!(spacing > 0.0) || !(pixelsPerUnit > 0.0))
+            if (
+                !(spacing > 0.0)
+                || !(pixelsPerUnit > 0.0)
+                || double.IsInfinity(spacing)
+                || double.IsInfinity(pixelsPerUnit)
+            )
             {
                 return 0.0;
             }
@@ -990,7 +1007,7 @@ namespace OpenCAD2D.Wpf
                     : 2.0;
             }
 
-            return step;
+            return step * pixelsPerUnit >= leastPixels && !double.IsInfinity(step) ? step : 0.0;
         }
 
         /// <summary>Gets the width of the canvas in device pixels.</summary>
@@ -1072,6 +1089,11 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public void RenderNow()
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             _renderQueued = false;
             StopQueue();
             _settle?.Stop();
@@ -1185,6 +1207,11 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         internal void RenderNowWithImages()
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             _renderer.LazyImages = false;
             _sceneKey = null;
 
@@ -1701,7 +1728,13 @@ namespace OpenCAD2D.Wpf
                 EndPan();
             }
 
-            if (_gripPress.HasValue || (_boxFrom.HasValue && !_boxOpen))
+            if (
+                _gripPress.HasValue
+                || (_boxFrom.HasValue && !_boxOpen)
+                || _cellPress.HasValue
+                || _cellDragging
+                || _tableDragPress.HasValue
+            )
             {
                 Dispatcher.BeginInvoke(new Action(DropPressWithoutCapture));
             }
@@ -1716,7 +1749,17 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private void DropPressWithoutCapture()
         {
-            if (!IsMouseCaptured && !LeftButtonHeld() && (_gripPress.HasValue || (_boxFrom.HasValue && !_boxOpen)))
+            if (
+                !IsMouseCaptured
+                && !LeftButtonHeld()
+                && (
+                    _gripPress.HasValue
+                    || (_boxFrom.HasValue && !_boxOpen)
+                    || _cellPress.HasValue
+                    || _cellDragging
+                    || _tableDragPress.HasValue
+                )
+            )
             {
                 CancelGesture();
             }
@@ -1746,6 +1789,9 @@ namespace OpenCAD2D.Wpf
         {
             _disposed = true;
             CadImageCache.Decoded -= OnPictureDecoded;
+            DetachDocument(Document);
+            DetachSession(Session);
+            _ghost.Follow(null);
             _renderQueued = false;
             StopQueue();
             _settle?.Stop();
@@ -1980,6 +2026,11 @@ namespace OpenCAD2D.Wpf
                 HyperlinkClicked(this, new CadObjectEventArgs(linked));
                 e.Handled = true;
             }
+            else if (e.ChangedButton == MouseButton.Left && e.ClickCount == 2 && !IsRunning && EditAttributesAt(p))
+            {
+                _swallowUp = true;
+                e.Handled = true;
+            }
             else if (
                 e.ChangedButton == MouseButton.Left
                 && e.ClickCount == 2
@@ -1989,6 +2040,7 @@ namespace OpenCAD2D.Wpf
             )
             {
                 CancelGesture();
+                _swallowUp = true;
                 ObjectDoubleClicked(this, new CadObjectEventArgs(handle));
                 e.Handled = true;
             }
@@ -1996,11 +2048,7 @@ namespace OpenCAD2D.Wpf
             {
                 Track(p);
 
-                if (e.ClickCount == 2 && EditAttributesAt(p))
-                {
-                    _swallowUp = true;
-                }
-                else if (_boxOpen && _boxFrom.HasValue)
+                if (_boxOpen && _boxFrom.HasValue)
                 {
                     // The click that ends a box started by a click; its release is not a click of its own. The implied window
                     // the command line asks about ends with it, the box shown selecting.
@@ -2428,23 +2476,70 @@ namespace OpenCAD2D.Wpf
             return freezable;
         }
 
+        private bool _unloaded;
+
+        private void AttachDocument(CadDocument document)
+        {
+            if (document == null || _disposed)
+            {
+                return;
+            }
+
+            document.Selection.Changed -= OnSelectionChanged;
+            document.Selection.Changed += OnSelectionChanged;
+            document.ActiveViewportChanged -= OnActiveViewportChanged;
+            document.ActiveViewportChanged += OnActiveViewportChanged;
+        }
+
+        private void DetachDocument(CadDocument document)
+        {
+            if (document == null)
+            {
+                return;
+            }
+
+            document.Selection.Changed -= OnSelectionChanged;
+            document.ActiveViewportChanged -= OnActiveViewportChanged;
+        }
+
+        private void AttachSession(CadCommandSession session)
+        {
+            if (session == null || _disposed)
+            {
+                return;
+            }
+
+            session.PromptChanged -= OnPromptChanged;
+            session.PromptChanged += OnPromptChanged;
+            session.UiRequested -= OnImageRequested;
+            session.UiRequested += OnImageRequested;
+            session.TemporaryGraphicsChanged -= OnTemporaryGraphicsChanged;
+            session.TemporaryGraphicsChanged += OnTemporaryGraphicsChanged;
+        }
+
+        private void DetachSession(CadCommandSession session)
+        {
+            if (session == null)
+            {
+                return;
+            }
+
+            session.PromptChanged -= OnPromptChanged;
+            session.UiRequested -= OnImageRequested;
+            session.TemporaryGraphicsChanged -= OnTemporaryGraphicsChanged;
+        }
+
         private static void OnDocumentChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
             var canvas = (CadCanvas)d;
 
             // A gesture of the drawing left is not recorded in the one shown.
             canvas._gestureBefore = null;
+            canvas.DetachDocument(e.OldValue as CadDocument);
 
-            if (e.OldValue is CadDocument old)
+            if (!canvas._unloaded)
             {
-                old.Selection.Changed -= canvas.OnSelectionChanged;
-                old.ActiveViewportChanged -= canvas.OnActiveViewportChanged;
-            }
-
-            if (e.NewValue is CadDocument next)
-            {
-                next.Selection.Changed += canvas.OnSelectionChanged;
-                next.ActiveViewportChanged += canvas.OnActiveViewportChanged;
+                canvas.AttachDocument(e.NewValue as CadDocument);
             }
 
             canvas.Options.Hover = null;
@@ -2457,22 +2552,14 @@ namespace OpenCAD2D.Wpf
         private static void OnSessionChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
             var canvas = (CadCanvas)d;
+            canvas.DetachSession(e.OldValue as CadCommandSession);
 
-            if (e.OldValue is CadCommandSession old)
+            if (!canvas._unloaded)
             {
-                old.PromptChanged -= canvas.OnPromptChanged;
-                old.UiRequested -= canvas.OnImageRequested;
-                old.TemporaryGraphicsChanged -= canvas.OnTemporaryGraphicsChanged;
+                canvas.AttachSession(e.NewValue as CadCommandSession);
             }
 
-            if (e.NewValue is CadCommandSession next)
-            {
-                next.PromptChanged += canvas.OnPromptChanged;
-                next.UiRequested += canvas.OnImageRequested;
-                next.TemporaryGraphicsChanged += canvas.OnTemporaryGraphicsChanged;
-            }
-
-            canvas._ghost.Follow(e.NewValue as CadCommandSession);
+            canvas._ghost.Follow(canvas._disposed ? null : e.NewValue as CadCommandSession);
 
             canvas.RequestRender();
         }
@@ -2484,6 +2571,11 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private void OnImageRequested(object sender, CadUiRequestEventArgs e)
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             CadImageJob job = e.Image;
             CadView view = View;
 
@@ -2807,32 +2899,61 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            for (long k = (long)Math.Ceiling(visible.MinX / step); k * step <= visible.MaxX; k++)
-            {
-                view.DrawingToPixel(k * step, 0.0, out double px, out _);
-                int ix = (int)Math.Round(px);
-                int color = k % every == 0 ? major : minor;
+            // Indices above 2^52 cannot represent consecutive grid lines distinctly in IEEE 754 double and would risk
+            // overflowing long when casting Math.Ceiling(visible / step); cap the loop count to the canvas dimensions.
+            const double maxGridIndex = 1L << 52;
+            double minKx = Math.Ceiling(visible.MinX / step);
+            double maxKx = Math.Floor(visible.MaxX / step);
 
-                for (int iy = 0; ix >= 0 && ix < width && iy < height; iy++)
+            if (
+                !double.IsNaN(minKx)
+                && !double.IsNaN(maxKx)
+                && Math.Abs(minKx) <= maxGridIndex
+                && Math.Abs(maxKx) <= maxGridIndex
+                && maxKx >= minKx
+                && maxKx - minKx <= width + 2
+            )
+            {
+                for (long k = (long)minKx; k <= (long)maxKx; k++)
                 {
-                    if (pixels[iy * stride + ix] == background)
+                    view.DrawingToPixel(k * step, 0.0, out double px, out _);
+                    int ix = (int)Math.Round(px);
+                    int color = k % every == 0 ? major : minor;
+
+                    for (int iy = 0; ix >= 0 && ix < width && iy < height; iy++)
                     {
-                        pixels[iy * stride + ix] = color;
+                        if (pixels[iy * stride + ix] == background)
+                        {
+                            pixels[iy * stride + ix] = color;
+                        }
                     }
                 }
             }
 
-            for (long k = (long)Math.Ceiling(visible.MinY / stepY); k * stepY <= visible.MaxY; k++)
-            {
-                view.DrawingToPixel(0.0, k * stepY, out _, out double py);
-                int iy = (int)Math.Round(py);
-                int color = k % every == 0 ? major : minor;
+            double minKy = Math.Ceiling(visible.MinY / stepY);
+            double maxKy = Math.Floor(visible.MaxY / stepY);
 
-                for (int ix = 0; iy >= 0 && iy < height && ix < width; ix++)
+            if (
+                !double.IsNaN(minKy)
+                && !double.IsNaN(maxKy)
+                && Math.Abs(minKy) <= maxGridIndex
+                && Math.Abs(maxKy) <= maxGridIndex
+                && maxKy >= minKy
+                && maxKy - minKy <= height + 2
+            )
+            {
+                for (long k = (long)minKy; k <= (long)maxKy; k++)
                 {
-                    if (pixels[iy * stride + ix] == background)
+                    view.DrawingToPixel(0.0, k * stepY, out _, out double py);
+                    int iy = (int)Math.Round(py);
+                    int color = k % every == 0 ? major : minor;
+
+                    for (int ix = 0; iy >= 0 && iy < height && ix < width; ix++)
                     {
-                        pixels[iy * stride + ix] = color;
+                        if (pixels[iy * stride + ix] == background)
+                        {
+                            pixels[iy * stride + ix] = color;
+                        }
                     }
                 }
             }
@@ -4444,6 +4565,12 @@ namespace OpenCAD2D.Wpf
                     {
                         case DisplayPolyline2 chain:
                             IReadOnlyList<double> chainXy = chain.Xy;
+
+                            if (chainXy.Count < 4)
+                            {
+                                break;
+                            }
+
                             var xy = new double[chainXy.Count + (chain.Closed ? 2 : 0)];
 
                             for (int i = 0; i < chainXy.Count; i++)
@@ -4451,7 +4578,7 @@ namespace OpenCAD2D.Wpf
                                 xy[i] = chainXy[i];
                             }
 
-                            if (chain.Closed && chainXy.Count >= 2)
+                            if (chain.Closed)
                             {
                                 xy[xy.Length - 2] = chainXy[0];
                                 xy[xy.Length - 1] = chainXy[1];
@@ -7263,7 +7390,7 @@ namespace OpenCAD2D.Wpf
 
         private void RequestRender()
         {
-            if (_disposed || _renderQueued)
+            if (_disposed || _unloaded || _renderQueued)
             {
                 return;
             }

@@ -53,7 +53,11 @@ namespace OpenCAD2D.Wpf
 
         private void OnClearAll(object sender, RoutedEventArgs e) => Model.SetAll(false);
 
-        private void OnOk(object sender, RoutedEventArgs e) => DialogResult = true;
+        private void OnOk(object sender, RoutedEventArgs e)
+        {
+            CommitOnEnter.FlushFocusedText(this);
+            DialogResult = true;
+        }
 
         private void OnCancel(object sender, RoutedEventArgs e) => DialogResult = false;
     }

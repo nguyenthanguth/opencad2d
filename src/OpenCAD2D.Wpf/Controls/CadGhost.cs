@@ -714,6 +714,12 @@ namespace OpenCAD2D.Wpf
             {
                 case DisplayPolyline2 chain:
                     IReadOnlyList<double> chainXy = chain.Xy;
+
+                    if (chainXy.Count < 4)
+                    {
+                        break;
+                    }
+
                     var xy = new double[chain.Closed ? chainXy.Count + 2 : chainXy.Count];
 
                     for (int i = 0; i < chainXy.Count; i++)
@@ -721,7 +727,7 @@ namespace OpenCAD2D.Wpf
                         xy[i] = chainXy[i];
                     }
 
-                    if (chain.Closed && chainXy.Count >= 2)
+                    if (chain.Closed)
                     {
                         xy[xy.Length - 2] = chainXy[0];
                         xy[xy.Length - 1] = chainXy[1];

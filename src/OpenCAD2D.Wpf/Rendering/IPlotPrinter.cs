@@ -33,7 +33,12 @@ namespace OpenCAD2D.Wpf
             Paper = paper ?? throw new ArgumentNullException(nameof(paper));
             Page = page ?? throw new ArgumentNullException(nameof(page));
 
-            if (!(sheetWidth > 0.0) || !(sheetHeight > 0.0))
+            if (
+                !(sheetWidth > 0.0)
+                || !(sheetHeight > 0.0)
+                || double.IsInfinity(sheetWidth)
+                || double.IsInfinity(sheetHeight)
+            )
             {
                 throw new ArgumentOutOfRangeException(
                     nameof(sheetWidth),

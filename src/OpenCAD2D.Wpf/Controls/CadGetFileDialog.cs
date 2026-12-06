@@ -108,6 +108,51 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>Returns <see cref="Path.GetFileName(string)"/> or an empty string when <paramref name="path"/> is null or contains invalid path characters (notably on .NET Framework 4.8).</summary>
+        internal static string SafeFileName(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return string.Empty;
+            }
+
+            try
+            {
+                return Path.GetFileName(path) ?? string.Empty;
+            }
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is PathTooLongException
+                )
+            {
+                return string.Empty;
+            }
+        }
+
+        /// <summary>Returns <see cref="Path.GetDirectoryName(string)"/> when it exists on disk, or null when <paramref name="path"/> is empty, invalid, or does not exist.</summary>
+        internal static string SafeExistingDirectory(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return null;
+            }
+
+            try
+            {
+                string folder = Path.GetDirectoryName(path);
+                return !string.IsNullOrEmpty(folder) && Directory.Exists(folder) ? folder : null;
+            }
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is PathTooLongException
+                )
+            {
+                return null;
+            }
+        }
+
         /// <summary>
         /// The extensions named, without dots or stars, in the order given, none twice. They part at <c>;</c>, as AutoCAD's list does, and at
         /// <c>|</c>, which the dialog's own filter would take for its separator and refuse.

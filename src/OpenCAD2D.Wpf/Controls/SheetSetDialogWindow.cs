@@ -60,6 +60,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>Applies the view model and closes the dialog where it was applied.</summary>
         protected virtual void OnOk()
         {
+            CommitOnEnter.FlushFocusedText(this);
+
             if (Model.Apply())
             {
                 DialogResult = true;
@@ -87,18 +89,12 @@ namespace OpenCAD2D.Wpf
             };
             if (!string.IsNullOrWhiteSpace(current))
             {
-                try
+                dialog.FileName = CadGetFileDialog.SafeFileName(current);
+                string folder = CadGetFileDialog.SafeExistingDirectory(current);
+
+                if (!string.IsNullOrEmpty(folder))
                 {
-                    dialog.FileName = Path.GetFileName(current);
-                    string folder = Path.GetDirectoryName(current);
-                    if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder))
-                    {
-                        dialog.InitialDirectory = folder;
-                    }
-                }
-                catch (ArgumentException)
-                {
-                    // A text that is no path starts the dialog where it likes.
+                    dialog.InitialDirectory = folder;
                 }
             }
 

@@ -192,6 +192,14 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            if (e.LeftButton != MouseButtonState.Pressed)
+            {
+                _from = null;
+                ReleaseMouseCapture();
+                InvalidateVisual();
+                return;
+            }
+
             Point at = e.GetPosition(this);
 
             if (model.Mode == PlotPreviewMode.Pan)
@@ -228,6 +236,18 @@ namespace OpenCAD2D.Wpf
             _from = null;
             ReleaseMouseCapture();
             InvalidateVisual();
+        }
+
+        /// <inheritdoc/>
+        protected override void OnLostMouseCapture(MouseEventArgs e)
+        {
+            base.OnLostMouseCapture(e);
+
+            if (_from.HasValue)
+            {
+                _from = null;
+                InvalidateVisual();
+            }
         }
 
         /// <inheritdoc/>

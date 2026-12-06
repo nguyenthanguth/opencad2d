@@ -88,20 +88,25 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the process id of the program that was started for the tool, the launcher of its venv; 0 while there is none.</summary>
         public int ProcessId => _live?.Process.Id ?? 0;
 
+        private volatile int _interpreterId;
+        private volatile IReadOnlyList<string> _boundCommands = Array.Empty<string>();
+        private volatile IReadOnlyList<string> _boundSnaps = Array.Empty<string>();
+        private int _starts;
+
         /// <summary>Gets the process id the interpreter says it has, once it is ready; 0 before.</summary>
-        public int InterpreterId { get; private set; }
+        public int InterpreterId => _interpreterId;
 
         /// <summary>Gets the commands the tool bound with <c>@command</c>, as it told the app when it was ready; none before.</summary>
-        public IReadOnlyList<string> BoundCommands { get; private set; } = Array.Empty<string>();
+        public IReadOnlyList<string> BoundCommands => _boundCommands;
 
         /// <summary>Gets the snaps the tool bound with <c>@snap</c>, in capitals, as it told the app when it was ready; none before.</summary>
-        public IReadOnlyList<string> BoundSnaps { get; private set; } = Array.Empty<string>();
+        public IReadOnlyList<string> BoundSnaps => _boundSnaps;
 
         /// <summary>Gets the object snaps of the tool: the finders its plugin.json's snaps are given, and the points the process answered.</summary>
         internal CadToolSnaps Snaps { get; }
 
         /// <summary>Gets how many times a process has been started for the tool.</summary>
-        public int Starts { get; private set; }
+        public int Starts => Volatile.Read(ref _starts);
 
         /// <summary>Gets how many runs of the tool's commands ended any way but well: with an error, cancelled, or never begun.</summary>
         internal int RunsNotCompleted { get; private set; }
@@ -118,6 +123,9 @@ namespace OpenCAD2D.Wpf
             // The session a line of the standard output goes to: that of the last run.
             public CadCommandSession Session;
             public readonly Queue<string> Errors = new Queue<string>();
+            public readonly object OutputLock = new object();
+            public readonly Queue<string> PendingOutput = new Queue<string>();
+            public bool DrainingOutput;
         }
 
         // ---- A command typed ----------------------------------------------------------------------------------------
@@ -143,7 +151,15 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            Dispatch(_live ?? Start(), run);
+            try
+            {
+                Dispatch(_live ?? Start(), run);
+            }
+            catch (Exception) when (_isScript)
+            {
+                Unload();
+                throw;
+            }
         }
 
         /// <summary>Tells the process of a run: it is the run's, and the last one's session gets the lines the process prints.</summary>
@@ -203,12 +219,23 @@ namespace OpenCAD2D.Wpf
             // Esc ended the run, or the tool was unloaded, while its environment was being made: nothing starts.
             if (run.IsEnded || _unloaded)
             {
+                if (_isScript && !_unloaded)
+                {
+                    Unload();
+                }
+
                 return;
             }
 
             if (!environment.IsReady)
             {
                 Failed(run, environment.Error);
+
+                if (_isScript)
+                {
+                    Unload();
+                }
+
                 return;
             }
 
@@ -235,6 +262,11 @@ namespace OpenCAD2D.Wpf
             catch (Exception ex) when (!(ex is OutOfMemoryException))
             {
                 Failed(run, ex.Message);
+
+                if (_isScript)
+                {
+                    Unload();
+                }
             }
         }
 
@@ -326,7 +358,7 @@ namespace OpenCAD2D.Wpf
             }
 
             _live = live;
-            Starts++;
+            Interlocked.Increment(ref _starts);
             Snaps.ProcessStarted();
             return live;
         }
@@ -435,12 +467,32 @@ namespace OpenCAD2D.Wpf
         /// <summary>A run ended, in the app, inside the session's Finish: where Esc ended it the tool is told, and given 5 seconds to leave it.</summary>
         private void Ended(Live live, CadRemoteToolRun run)
         {
+            DrainOutput(live);
             live.Runs.Remove(run.Id);
 
             // A script ran once: its process is not kept for a next command.
-            if (_isScript && run.Outcome != CadRemoteToolRunOutcome.Cancelled)
+            if (_isScript)
             {
-                Unload();
+                if (run.Outcome != CadRemoteToolRunOutcome.Cancelled || _live != live || live.Process.WasKilled)
+                {
+                    Unload();
+                    return;
+                }
+
+                // Cancelled script: mark unloaded so Exited/Stop always revokes its token and removes it from the host,
+                // tell it to cancel the run and leave, and kill it after 5 s if it does not exit.
+                lock (_startLock)
+                {
+                    _unloaded = true;
+                }
+
+                Snaps.Close();
+                _host.Server.RevokeToken(_token);
+                live.Process.Send(RemoteJson.Write(new JsonObject().Set("op", "cancel").Set("run", (long)run.Id)));
+                live.Process.Send(RemoteJson.Write(new JsonObject().Set("op", "unload")));
+                Watch(live, run.Id, () =>
+                    Stop(live, run.Session, run.Name + ": the tool " + Name + " did not stop within 5 s and was ended.")
+                );
                 return;
             }
 
@@ -457,22 +509,36 @@ namespace OpenCAD2D.Wpf
 
         private void Watch(Live live, int run, Action stop)
         {
-            _watches[run] = new Timer(
+            Timer timer = null;
+            timer = new Timer(
                 _ =>
                 {
+                    bool trigger;
+
+                    lock (_startLock)
+                    {
+                        trigger = _watches.TryGetValue(run, out Timer active) && ReferenceEquals(active, timer);
+
+                        if (trigger)
+                        {
+                            _watches.Remove(run);
+                            active.Dispose();
+                            trigger = _live == live;
+                        }
+                    }
+
+                    if (!trigger)
+                    {
+                        return;
+                    }
+
                     try
                     {
                         _host.Dispatcher.Invoke(() =>
                         {
-                            if (_watches.TryGetValue(run, out Timer timer))
+                            if (_live == live)
                             {
-                                _watches.Remove(run);
-                                timer.Dispose();
-
-                                if (_live == live)
-                                {
-                                    stop();
-                                }
+                                stop();
                             }
                         });
                     }
@@ -482,9 +548,33 @@ namespace OpenCAD2D.Wpf
                     }
                 },
                 null,
-                _host.StopAfter,
+                Timeout.InfiniteTimeSpan,
                 Timeout.InfiniteTimeSpan
             );
+
+            lock (_startLock)
+            {
+                if (_watches.TryGetValue(run, out Timer previous))
+                {
+                    previous.Dispose();
+                }
+
+                _watches[run] = timer;
+            }
+
+            timer.Change(_host.StopAfter, Timeout.InfiniteTimeSpan);
+        }
+
+        private void RemoveWatch(int run)
+        {
+            lock (_startLock)
+            {
+                if (_watches.TryGetValue(run, out Timer timer))
+                {
+                    _watches.Remove(run);
+                    timer.Dispose();
+                }
+            }
         }
 
         /// <summary>Ends the process: the next command of the tool starts another.</summary>
@@ -532,6 +622,7 @@ namespace OpenCAD2D.Wpf
 
             _host.Dispatcher.Invoke(() =>
             {
+                DrainOutput(live);
                 bool removeFromHost;
 
                 lock (_startLock)
@@ -596,25 +687,71 @@ namespace OpenCAD2D.Wpf
 
         private void Output(Live live, string line)
         {
-            // A tool that is leaving has no run to write to, and the app closing may have nobody on the thread of the drawings to take
-            // the line: it goes to the log, as what the unloaders print is documented to.
+            // A tool that is leaving has no run to write to, and the app closing may wait for the pipe reader on the UI
+            // thread: never call Dispatcher.Invoke synchronously from the pipe reader thread (3-way deadlock with Leave).
             if (_unloaded)
             {
                 _host.Say(Name + ": " + line);
                 return;
             }
 
-            _host.Dispatcher.Invoke(() =>
+            bool startDrain = false;
+
+            lock (live.OutputLock)
             {
-                if (live.Session != null)
+                if (_unloaded)
                 {
-                    live.Session.Write(line);
+                    _host.Say(Name + ": " + line);
+                    return;
                 }
-                else
+
+                live.PendingOutput.Enqueue(line);
+
+                if (!live.DrainingOutput)
+                {
+                    live.DrainingOutput = true;
+                    startDrain = true;
+                }
+            }
+
+            if (startDrain)
+            {
+                _host.Post(() => DrainOutput(live));
+            }
+        }
+
+        /// <summary>Writes every queued stdout line on the UI thread in FIFO order.</summary>
+        private void DrainOutput(Live live)
+        {
+            if (live == null)
+            {
+                return;
+            }
+
+            while (true)
+            {
+                string line;
+
+                lock (live.OutputLock)
+                {
+                    if (live.PendingOutput.Count == 0)
+                    {
+                        live.DrainingOutput = false;
+                        return;
+                    }
+
+                    line = live.PendingOutput.Dequeue();
+                }
+
+                if (_unloaded || live.Session == null)
                 {
                     _host.Say(Name + ": " + line);
                 }
-            });
+                else
+                {
+                    live.Session.Write(line);
+                }
+            }
         }
 
         private void Error(Live live, string line)
@@ -657,9 +794,9 @@ namespace OpenCAD2D.Wpf
                     // answer, which comes after this line on this thread.
                     var commands = message.GetArray("commands").OfType<string>().ToList();
                     var snaps = message.GetArray("snaps").OfType<string>().ToList();
-                    InterpreterId = (int)message.GetLong("pid");
-                    BoundCommands = commands;
-                    BoundSnaps = snaps;
+                    _interpreterId = (int)message.GetLong("pid");
+                    _boundCommands = commands;
+                    _boundSnaps = snaps;
 
                     foreach (
                         string unknown in commands
@@ -680,15 +817,7 @@ namespace OpenCAD2D.Wpf
                     Snaps.Answered(message);
                     break;
                 case "ended":
-                    int run = (int)message.GetLong("run");
-                    _host.Dispatcher.Invoke(() =>
-                    {
-                        if (_watches.TryGetValue(run, out Timer timer))
-                        {
-                            _watches.Remove(run);
-                            timer.Dispose();
-                        }
-                    });
+                    RemoveWatch((int)message.GetLong("run"));
                     break;
             }
         }
@@ -780,17 +909,17 @@ namespace OpenCAD2D.Wpf
                 _unloaded = true;
                 live = _live;
                 _live = null;
+
+                foreach (Timer timer in _watches.Values)
+                {
+                    timer.Dispose();
+                }
+
+                _watches.Clear();
             }
 
             Snaps.Close();
             _host.Server.RevokeToken(_token);
-
-            foreach (Timer timer in _watches.Values)
-            {
-                timer.Dispose();
-            }
-
-            _watches.Clear();
             live?.Process.Kill();
             _host.Remove(this);
         }

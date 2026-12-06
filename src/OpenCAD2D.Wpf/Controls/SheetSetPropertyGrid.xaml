@@ -97,7 +97,6 @@
                                                 Style="{StaticResource GhComboBox}"
                                                 ItemsSource="{Binding Choices}"
                                                 SelectedItem="{Binding Text}"
-                                                IsEnabled="{Binding IsReadOnly, Converter={StaticResource SheetSetHidden}}"
                                                 Visibility="Collapsed"
                                                 AutomationProperties.Name="{Binding Label}"
                                             />
@@ -124,6 +123,7 @@
                                 <Setter TargetName="Box" Property="Visibility" Value="Collapsed" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding IsReadOnly}" Value="True">
+                                <Setter TargetName="Choice" Property="IsEnabled" Value="False" />
                                 <Setter TargetName="Choice" Property="Visibility" Value="Collapsed" />
                                 <Setter TargetName="Box" Property="Visibility" Value="Visible" />
                             </DataTrigger>

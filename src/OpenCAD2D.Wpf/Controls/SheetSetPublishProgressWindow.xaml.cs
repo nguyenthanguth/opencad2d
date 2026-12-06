@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace OpenCAD2D.Wpf
 {
@@ -102,10 +103,7 @@ namespace OpenCAD2D.Wpf
                     () => model.Cancel(),
                     () =>
                     {
-                        if (run != null)
-                        {
-                            run.GetAwaiter().GetResult();
-                        }
+                        WaitOnDispatcher(run, window.Dispatcher);
 
                         if (!window._finished && window.IsLoaded)
                         {
@@ -118,7 +116,31 @@ namespace OpenCAD2D.Wpf
             )
             {
                 window.ShowDialog();
+                WaitOnDispatcher(run, window.Dispatcher);
                 return run == null ? new CadPublishResult() : run.GetAwaiter().GetResult();
+            }
+        }
+
+        /// <summary>
+        /// Waits for <paramref name="task"/> without blocking the WPF message pump and without rethrowing worker exceptions
+        /// (so a faulted background publish never crashes <see cref="Window.Closing"/>).
+        /// </summary>
+        internal static void WaitOnDispatcher(Task task, Dispatcher dispatcher)
+        {
+            if (task == null || task.IsCompleted)
+            {
+                return;
+            }
+
+            var frame = new DispatcherFrame();
+            task.ContinueWith(
+                _ => dispatcher.BeginInvoke(new Action(() => frame.Continue = false)),
+                TaskScheduler.Default
+            );
+
+            if (!task.IsCompleted)
+            {
+                Dispatcher.PushFrame(frame);
             }
         }
 

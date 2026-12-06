@@ -141,7 +141,8 @@ namespace OpenCAD2D.Wpf
                     }
                 }
             }
-            catch (PrintSystemException exception)
+            catch (Exception exception)
+                when (exception is PrintSystemException || exception is InvalidOperationException)
             {
                 GeometryHelperLog.Warn(
                     "WindowsPlotPrinter: the sheets of " + _fullName + " could not be listed.",
@@ -226,7 +227,7 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                var ticket = new PrintTicket { PageMediaSize = size };
+                PrintTicket ticket = PaperTicket(size, width, height);
                 PageImageableArea area = queue.GetPrintCapabilities(ticket).PageImageableArea;
 
                 if (area != null && area.ExtentWidth > 0.0 && area.ExtentHeight > 0.0)
@@ -252,6 +253,14 @@ namespace OpenCAD2D.Wpf
                 return width > 10.0 && height > 10.0 ? new CadPaper(name, width, height, 5.0, 5.0, 5.0, 5.0) : null;
             }
         }
+
+        /// <summary>Builds a print ticket with explicit orientation matching <paramref name="width"/> and <paramref name="height"/> so a printer whose default preference is Landscape still reports margins for the requested orientation.</summary>
+        internal static PrintTicket PaperTicket(PageMediaSize size, double width, double height) =>
+            new PrintTicket
+            {
+                PageMediaSize = size,
+                PageOrientation = width > height ? PageOrientation.Landscape : PageOrientation.Portrait,
+            };
 
         /// <summary>Whole units of 1/96 inch to millimetres, to a hundredth.</summary>
         private static double Mm(double units) => Math.Round(units * MillimetresPerUnit, 2);

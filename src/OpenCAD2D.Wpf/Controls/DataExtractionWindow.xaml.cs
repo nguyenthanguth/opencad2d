@@ -61,8 +61,8 @@ namespace OpenCAD2D.Wpf
                     Title = "Save Data Extraction As",
                     Filter = "Data extraction (*.dxe)|*.dxe",
                     DefaultExt = ".dxe",
-                    FileName = Path.GetFileName(offered ?? string.Empty),
-                    InitialDirectory = SafeFolder(offered),
+                    FileName = CadGetFileDialog.SafeFileName(offered),
+                    InitialDirectory = CadGetFileDialog.SafeExistingDirectory(offered),
                 };
                 return dialog.ShowDialog(this) == true ? dialog.FileName : null;
             };
@@ -72,7 +72,7 @@ namespace OpenCAD2D.Wpf
                 {
                     Title = "Open Data Extraction",
                     Filter = "Data extraction (*.dxe)|*.dxe|All files (*.*)|*.*",
-                    FileName = Path.GetFileName(present ?? string.Empty),
+                    FileName = CadGetFileDialog.SafeFileName(present),
                 };
                 return dialog.ShowDialog(this) == true ? dialog.FileName : null;
             };
@@ -93,7 +93,7 @@ namespace OpenCAD2D.Wpf
                 {
                     Title = "Output File",
                     Filter = "Excel workbook (*.xlsx)|*.xlsx|Comma delimited (*.csv)|*.csv|Text (*.txt)|*.txt",
-                    FileName = Path.GetFileName(present ?? string.Empty),
+                    FileName = CadGetFileDialog.SafeFileName(present),
                 };
                 return dialog.ShowDialog(this) == true ? dialog.FileName : null;
             };
@@ -118,25 +118,23 @@ namespace OpenCAD2D.Wpf
         public static void Show(Window owner, DataExtractionViewModel model) =>
             new DataExtractionWindow(model) { Owner = owner }.ShowDialog();
 
-        private static string SafeFolder(string file)
-        {
-            try
-            {
-                string folder = Path.GetDirectoryName(file ?? string.Empty);
-                return !string.IsNullOrEmpty(folder) && Directory.Exists(folder) ? folder : null;
-            }
-            catch (ArgumentException)
-            {
-                return null;
-            }
-        }
-
         private void OnHeaderDown(object sender, MouseButtonEventArgs e)
         {
             if (e.ButtonState == MouseButtonState.Pressed && IsLoaded)
             {
                 DragMove();
             }
+        }
+
+        /// <inheritdoc/>
+        protected override void OnPreviewKeyDown(KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter)
+            {
+                CommitOnEnter.FlushFocusedText(this);
+            }
+
+            base.OnPreviewKeyDown(e);
         }
 
         private void OnBrowseExisting(object sender, RoutedEventArgs e) => Model.BrowseExisting();

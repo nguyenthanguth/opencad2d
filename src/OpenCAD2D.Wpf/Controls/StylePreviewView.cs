@@ -420,7 +420,14 @@ namespace OpenCAD2D.Wpf
                     StylePreviewOverlay.InsetSize.Height / 2.0 / _insetZoom,
                     ground
                 );
-                StylePreviewOverlay.Inset(dc, _insetFrame, _inset, "x" + _insetZoom.ToString("0"), ground, dip);
+                StylePreviewOverlay.Inset(
+                    dc,
+                    _insetFrame,
+                    _inset,
+                    "x" + _insetZoom.ToString("0", System.Globalization.CultureInfo.InvariantCulture),
+                    ground,
+                    dip
+                );
                 dc.PushClip(new RectangleGeometry(_insetFrame));
                 var origin = new Vector(_insetFrame.X, _insetFrame.Y);
                 dc.PushTransform(new TranslateTransform(origin.X, origin.Y));
@@ -671,19 +678,37 @@ namespace OpenCAD2D.Wpf
             e.Handled = true;
         }
 
+        private bool _doubleClicked;
+
+        /// <inheritdoc/>
+        protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+        {
+            base.OnMouseLeftButtonDown(e);
+
+            if (e.ClickCount >= 2)
+            {
+                _doubleClicked = true;
+                Fit();
+                e.Handled = true;
+            }
+            else
+            {
+                _doubleClicked = false;
+            }
+        }
+
         /// <inheritdoc/>
         protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
         {
             base.OnMouseLeftButtonUp(e);
 
-            if (e.ClickCount >= 2)
+            if (_doubleClicked)
             {
-                Fit();
+                _doubleClicked = false;
+                return;
             }
-            else
-            {
-                Model?.Click();
-            }
+
+            Model?.Click();
         }
     }
 }
