@@ -74,7 +74,12 @@ namespace OpenCAD2D.Remote
 
                     foreach (object handle in answer.GetArray("handles"))
                     {
-                        handles.Add((string)handle);
+                        if (!(handle is string text))
+                        {
+                            throw new CadRemoteException("The app sent a malformed selection handle.");
+                        }
+
+                        handles.Add(text);
                     }
 
                     return new CadRemoteAnswer(CadAnswerKind.Selection)

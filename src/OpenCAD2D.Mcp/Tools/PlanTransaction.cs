@@ -43,11 +43,13 @@ namespace OpenCAD2D.Mcp
         {
             private readonly CadDocument _document;
             private readonly System.Collections.Generic.Dictionary<string, double[]> _views;
+            private readonly CadUndoStep _beforeStep;
 
             public FileTransaction(CadDocument document)
             {
                 _document = document;
                 _views = McpViews.Capture(document);
+                _beforeStep = document.NextUndo;
                 _document.BeginGroup("MCP plan");
             }
 
@@ -55,13 +57,12 @@ namespace OpenCAD2D.Mcp
 
             public override void Commit()
             {
-                CadUndoStep beforeStep = _document.NextUndo;
                 _document.EndGroup();
                 CadUndoStep made = _document.NextUndo;
 
-                if (made != null && !ReferenceEquals(made, beforeStep))
+                if (made != null && !ReferenceEquals(made, _beforeStep))
                 {
-                    McpViews.RecordStep(made, _views, McpViews.Capture(_document));
+                    McpViews.RecordStep(made, _views, McpViews.Capture(_document), _beforeStep);
                 }
             }
 

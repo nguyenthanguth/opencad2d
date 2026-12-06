@@ -97,19 +97,28 @@ namespace OpenCAD2D
                 return;
             }
 
+            DxfBlockTableRecord childBlock = ChildBlockOf(entity);
+
+            if (childBlock != null)
+            {
+                RecordBlockAnonymousReads(childBlock, own: false);
+            }
+        }
+
+        private static DxfBlockTableRecord ChildBlockOf(DxfEntity entity)
+        {
             if (entity is DxfBlockReference reference)
             {
                 bool read = reference.TryReadForDisplay(out DxfBlockReference.DisplayRead placing);
-                RecordBlockAnonymousReads(read ? placing.Block : reference.BlockTableRecord, own: false);
+                return read ? placing.Block : reference.BlockTableRecord;
             }
-            else if (entity is DxfDimension dimension)
+
+            if (entity is DxfDimension dimension)
             {
-                RecordBlockAnonymousReads(dimension.DimBlock, own: false);
+                return dimension.DimBlock;
             }
-            else if (entity is DxfTable table)
-            {
-                RecordBlockAnonymousReads(table.BlockTableRecord, own: false);
-            }
+
+            return entity is DxfTable table ? table.BlockTableRecord : null;
         }
 
         private void RecordBlockAnonymousReads(DxfBlockTableRecord block, bool own)
@@ -222,21 +231,7 @@ namespace OpenCAD2D
 
         private void CollectEntityAnonymousReads(DxfEntity entity, ref List<string> into)
         {
-            DxfBlockTableRecord childBlock = null;
-
-            if (entity is DxfBlockReference reference)
-            {
-                bool read = reference.TryReadForDisplay(out DxfBlockReference.DisplayRead placing);
-                childBlock = read ? placing.Block : reference.BlockTableRecord;
-            }
-            else if (entity is DxfDimension dimension)
-            {
-                childBlock = dimension.DimBlock;
-            }
-            else if (entity is DxfTable table)
-            {
-                childBlock = table.BlockTableRecord;
-            }
+            DxfBlockTableRecord childBlock = ChildBlockOf(entity);
 
             if (childBlock == null)
             {
@@ -704,12 +699,34 @@ namespace OpenCAD2D
                 }
             }
 
+            double oblique = ObliqueOf(text.TextStyleName);
+
+            if (double.IsNaN(oblique) || Math.Abs(oblique) > 1.2)
+            {
+                return BoundsUnbounded;
+            }
+
+            double bgGrow = 0.0;
+
+            if (text.BackgroundFill || text.ShowBorders)
+            {
+                double factor = text.BackgroundFill ? text.BackgroundScaleFactor : 1.5;
+
+                if (double.IsNaN(factor) || double.IsInfinity(factor))
+                {
+                    return BoundsUnbounded;
+                }
+
+                bgGrow = Math.Max(0.0, (factor > 0.0 ? factor : 1.5) - 1.0) * h;
+            }
+
             double wf = Math.Max(1.0, WidthFactorOf(text.TextStyleName));
             double textWidth = Math.Max(text.Width, contents.Length * h * 2.5 * wf);
             double wrapLines = text.Width > 0.0 ? Math.Ceiling(contents.Length * h * 2.5 * wf / text.Width) : 1.0;
             double lines = Math.Max(lineBreaks, wrapLines) + lineBreaks;
             double lineStep = Math.Max(2.0, text.LineSpacingFactor * 2.0) * h;
-            double reach = Math.Max(textWidth, lines * lineStep) + 5.0 * h;
+            double slant = Math.Abs(Math.Tan(oblique)) * lines * lineStep;
+            double reach = Math.Max(textWidth + slant, lines * lineStep) + 5.0 * h + bgGrow;
             GeoPoint3 at = text.Location;
             box = new DisplayBox(at.X - reach, at.Y - reach, at.X + reach, at.Y + reach);
             return IsFiniteBox(box) ? BoundsText : BoundsUnbounded;

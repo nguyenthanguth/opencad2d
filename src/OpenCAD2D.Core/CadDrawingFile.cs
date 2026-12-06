@@ -221,6 +221,24 @@ namespace OpenCAD2D
                 );
             }
 
+            byte[] bytes = EncodeDwg(database, version, progress, templateDescription, out string leftOut);
+            WriteAtomically(path, temporary => File.WriteAllBytes(temporary, bytes), keepBackup);
+            return leftOut;
+        }
+
+        /// <summary>
+        /// Encodes a database as DWG bytes without touching disk, returning what the writer left out (e.g.
+        /// <c>"IMAGE 1, MULTILEADER 2"</c>; empty where nothing was). Refuses any writer failure with a
+        /// <see cref="NotSupportedException"/>.
+        /// </summary>
+        internal static byte[] EncodeDwg(
+            DxfDatabase database,
+            string version,
+            IProgress<double> progress,
+            string templateDescription,
+            out string leftOut
+        )
+        {
             byte[] bytes;
             IDictionary<string, int> left;
 
@@ -244,7 +262,6 @@ namespace OpenCAD2D
                 );
             }
 
-            WriteAtomically(path, temporary => File.WriteAllBytes(temporary, bytes), keepBackup);
             var said = new StringBuilder();
 
             foreach (KeyValuePair<string, int> pair in left)
@@ -255,7 +272,8 @@ namespace OpenCAD2D
                     .Append(pair.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
             }
 
-            return said.ToString();
+            leftOut = said.ToString();
+            return bytes;
         }
 
         /// <summary>

@@ -28,12 +28,12 @@ namespace OpenCAD2D.Remote
 
             foreach (object item in answer.GetArray("groups"))
             {
-                var group = (JsonObject)item;
+                JsonObject group = RequireObject(item, "property group");
                 var rows = new List<CadRemotePropertyRow>();
 
                 foreach (object row in group.GetArray("rows"))
                 {
-                    var entry = (JsonObject)row;
+                    JsonObject entry = RequireObject(row, "property row");
                     rows.Add(
                         new CadRemotePropertyRow(
                             entry.GetString("label") ?? string.Empty,
@@ -79,10 +79,12 @@ namespace OpenCAD2D.Remote
                 throw new ArgumentNullException(nameof(points));
             }
 
+            Finite(nameof(tolerance), tolerance);
             var corners = new JsonArray();
 
             foreach (GeoPoint2 point in points)
             {
+                Finite(nameof(points), point.X, point.Y);
                 corners.Add(Json(point));
             }
 

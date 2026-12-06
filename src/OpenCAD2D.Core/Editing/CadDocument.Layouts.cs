@@ -68,6 +68,7 @@ namespace OpenCAD2D
 
                         if (initSnapshot != null && target != null)
                         {
+                            target.InitializedDefaultPageSetup = false;
                             CadZoom.EnsureDefaultLayoutPageSetup(target, initSnapshot);
                             document.RefreshSpace(target);
                         }

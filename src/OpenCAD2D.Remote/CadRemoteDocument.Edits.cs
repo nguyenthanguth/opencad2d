@@ -8,7 +8,7 @@ namespace OpenCAD2D.Remote
 {
     /// <summary>
     /// The edits of a drawing as calls: move, copy, rotate, scale, mirror and offset objects as the app's own commands do.
-    /// What is queued (<see cref="Insert"/>, <see cref="Modify"/>, <see cref="Delete(string)"/>, the layers) and the edit
+    /// What is queued (<see cref="Insert"/>, <see cref="Modify(DxfEntity)"/>, <see cref="Delete(string)"/>, the layers) and the edit
     /// are one commit, so that the app applies them as one undo step, <c>REMOTE</c>, or as part of the step of the run
     /// where the drawing is worked in from a tool's run; a refusal anywhere applies nothing, queued changes included, and
     /// empties the queue.
@@ -257,9 +257,9 @@ namespace OpenCAD2D.Remote
 
             foreach (object list in answer.GetArray("edited"))
             {
-                foreach (object item in (JsonArray)list)
+                foreach (object item in RequireArray(list, "edited handles"))
                 {
-                    made.Add((string)item);
+                    made.Add(RequireString(item, "edited handle"));
                 }
             }
 
@@ -334,9 +334,9 @@ namespace OpenCAD2D.Remote
 
             foreach (object list in answer.GetArray("edited"))
             {
-                foreach (object handle in (JsonArray)list)
+                foreach (object handle in RequireArray(list, "edited handles"))
                 {
-                    made.Add((string)handle);
+                    made.Add(RequireString(handle, "edited handle"));
                 }
             }
 
@@ -425,7 +425,14 @@ namespace OpenCAD2D.Remote
 
             foreach (DxfEntity made in Objects(answer.GetObject("objects") ?? new JsonObject()))
             {
-                results.Add((T)made);
+                if (!(made is T typed))
+                {
+                    throw new CadRemoteException(
+                        "The app returned a " + made.GetType().Name + " where a " + typeof(T).Name + " was expected."
+                    );
+                }
+
+                results.Add(typed);
             }
 
             return results;

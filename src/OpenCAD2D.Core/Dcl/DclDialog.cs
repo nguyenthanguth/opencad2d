@@ -110,6 +110,14 @@ namespace OpenCAD2D.Dcl
                 {
                     SetCluster(cluster, chosen);
                 }
+
+                // Enforce mutual exclusion among this cluster's own radio buttons; if multiple have value = "1", the last wins.
+                DclTile lastOn = RadioButtonsOf(cluster).LastOrDefault(button => button.Value == "1");
+
+                if (lastOn != null)
+                {
+                    Choose(lastOn);
+                }
             }
 
             FocusKey = Root.Get("initial_focus");
@@ -122,8 +130,9 @@ namespace OpenCAD2D.Dcl
                 case "edit_box":
                     return tile.Get("value") ?? string.Empty;
                 case "toggle":
-                case "radio_button":
                     return tile.Get("value") ?? "0";
+                case "radio_button":
+                    return tile.Get("value") == "1" ? "1" : "0";
                 case "list_box":
                 {
                     string raw = tile.Get("value");
@@ -177,8 +186,7 @@ namespace OpenCAD2D.Dcl
             switch (tile.Kind)
             {
                 case "radio_cluster":
-                    DclTile chosen = tile.Descendants()
-                        .FirstOrDefault(button => button.Kind == "radio_button" && button.Value == "1");
+                    DclTile chosen = RadioButtonsOf(tile).FirstOrDefault(button => button.Value == "1");
                     return chosen?.Key ?? string.Empty;
                 case "edit_box":
                 case "toggle":
@@ -238,7 +246,7 @@ namespace OpenCAD2D.Dcl
 
                     break;
                 case "slider":
-                    if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int _))
+                    if (TryParseSliderNumber(value, out int _))
                     {
                         tile.Value = Clamp(tile, value);
                     }
@@ -368,13 +376,18 @@ namespace OpenCAD2D.Dcl
             return found;
         }
 
+        private static IEnumerable<DclTile> RadioButtonsOf(DclTile cluster) =>
+            cluster
+                .Descendants()
+                .Where(tile => tile.Kind == "radio_button" && ReferenceEquals(ClusterOf(tile), cluster));
+
         private void Choose(DclTile button)
         {
             DclTile cluster = ClusterOf(button);
 
             if (cluster != null)
             {
-                foreach (DclTile other in cluster.Descendants().Where(tile => tile.Kind == "radio_button"))
+                foreach (DclTile other in RadioButtonsOf(cluster))
                 {
                     other.Value = "0";
                 }
@@ -385,14 +398,15 @@ namespace OpenCAD2D.Dcl
 
         private void SetCluster(DclTile cluster, string key)
         {
-            DclTile[] buttons = cluster.Descendants().Where(tile => tile.Kind == "radio_button").ToArray();
-            DclTile named = key.Length == 0 ? null : buttons.FirstOrDefault(tile => tile.Key == key);
+            string target = key ?? string.Empty;
+            DclTile[] buttons = RadioButtonsOf(cluster).ToArray();
+            DclTile named = target.Length == 0 ? null : buttons.FirstOrDefault(tile => tile.Key == target);
 
             if (named != null)
             {
                 Choose(named);
             }
-            else if (key.Length == 0)
+            else if (target.Length == 0)
             {
                 foreach (DclTile button in buttons)
                 {
@@ -403,18 +417,19 @@ namespace OpenCAD2D.Dcl
 
         private static void SetList(DclTile list, string value)
         {
-            int[] given = Indices(value, list.Items.Count).ToArray();
+            string text = value ?? string.Empty;
+            int[] given = Indices(text, list.Items.Count).ToArray();
 
             if (list.IsTrue("multiple_select"))
             {
                 IEnumerable<int> kept =
-                    value.Trim().Length == 0 ? given : Indices(list.Value, list.Items.Count).Union(given);
+                    text.Trim().Length == 0 ? given : Indices(list.Value, list.Items.Count).Union(given);
                 list.Value = string.Join(
                     " ",
                     kept.OrderBy(item => item).Select(item => item.ToString(CultureInfo.InvariantCulture))
                 );
             }
-            else if (value.Trim().Length == 0)
+            else if (text.Trim().Length == 0)
             {
                 list.Value = string.Empty;
             }
@@ -424,12 +439,37 @@ namespace OpenCAD2D.Dcl
             }
         }
 
+        private static bool TryParseSliderNumber(string text, out int number)
+        {
+            if (int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out number))
+            {
+                return true;
+            }
+
+            if (
+                double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double real)
+                && !double.IsNaN(real)
+                && !double.IsInfinity(real)
+            )
+            {
+                double truncated = Math.Truncate(real);
+                number =
+                    truncated >= int.MaxValue ? int.MaxValue
+                    : truncated <= int.MinValue ? int.MinValue
+                    : (int)truncated;
+                return true;
+            }
+
+            number = 0;
+            return false;
+        }
+
         private static string Clamp(DclTile slider, string text)
         {
             int minimum = slider.GetInteger("min_value") ?? 0;
             int maximum = slider.GetInteger("max_value") ?? 10000;
 
-            if (!int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int number))
+            if (!TryParseSliderNumber(text, out int number))
             {
                 number = minimum;
             }

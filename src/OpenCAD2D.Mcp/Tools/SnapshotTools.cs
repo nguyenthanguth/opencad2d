@@ -54,7 +54,7 @@ namespace OpenCAD2D.Mcp
             "Lets go of a snapshot and the memory it holds. One already released is no error. Snapshots are also released when the drawing is closed or replaced and when the server ends."
         )]
         public ResetResult ReleaseSnapshot([Description("The id snapshot gave, such as s1.")] string snapshot) =>
-            _session.RunWithout(() =>
+            _session.RunWithout("release_snapshot", () =>
             {
                 bool had = _session.Snapshots.Release(snapshot);
                 return new ResetResult

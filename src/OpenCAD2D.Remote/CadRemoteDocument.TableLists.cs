@@ -17,7 +17,7 @@ namespace OpenCAD2D.Remote
 
             foreach (object item in Ask(RemoteOps.LayoutDetails).GetArray("layouts"))
             {
-                layouts.Add(CadRemoteLayout.FromJson((JsonObject)item));
+                layouts.Add(CadRemoteLayout.FromJson(RequireObject(item, "layout")));
             }
 
             return layouts;
@@ -35,7 +35,7 @@ namespace OpenCAD2D.Remote
 
             foreach (object item in Ask(RemoteOps.LinetypeDetails).GetArray("linetypes"))
             {
-                linetypes.Add(CadRemoteLinetype.FromJson((JsonObject)item));
+                linetypes.Add(CadRemoteLinetype.FromJson(RequireObject(item, "linetype")));
             }
 
             return linetypes;
@@ -54,7 +54,7 @@ namespace OpenCAD2D.Remote
 
             foreach (object item in Ask(RemoteOps.BlockSummaries).GetArray("blocks"))
             {
-                blocks.Add(CadRemoteBlock.FromJson((JsonObject)item));
+                blocks.Add(CadRemoteBlock.FromJson(RequireObject(item, "block")));
             }
 
             return blocks;

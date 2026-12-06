@@ -167,7 +167,7 @@ namespace OpenCAD2D
             new CadFieldName("PaperSize", "Plot", CadFieldType.Words, "Paper size of the page setup"),
             new CadFieldName("PlotDeviceName", "Plot", CadFieldType.Words, "Plotter of the page setup"),
             new CadFieldName("PlotOrientation", "Plot", CadFieldType.Words, "Portrait or landscape"),
-            new CadFieldName("PlotScale", "Plot", CadFieldType.Words, "Scale of the plot"),
+            new CadFieldName("PlotScale", "Plot", CadFieldType.Number, "Scale of the plot"),
             new CadFieldName("PlotStyleTable", "Plot", CadFieldType.Words, "Plot style table of the page setup"),
             new CadFieldName(
                 "SheetSet",
@@ -836,7 +836,12 @@ namespace OpenCAD2D
                 case "AcVar":
                     CadFieldName named = Names.FirstOrDefault(n =>
                         string.Equals(n.Name, first, StringComparison.OrdinalIgnoreCase)
-                        && n.Type != CadFieldType.Object
+                        && (
+                            n.Type == CadFieldType.Date
+                            || n.Type == CadFieldType.Words
+                            || n.Type == CadFieldType.FileName
+                            || n.Type == CadFieldType.Number
+                        )
                     );
 
                     if (named == null)
@@ -896,7 +901,7 @@ namespace OpenCAD2D
                     return true;
                 case "AcExpr":
                     Choose(Names.First(n => n.Type == CadFieldType.Formula));
-                    Expression = CadFields.StripFormat(field.Code, "\\AcExpr ");
+                    Expression = CadFields.ExpandCodes(CadFields.StripFormat(field.Code, "\\AcExpr "), field);
                     TakeNumber(parsed, format);
                     return true;
                 case "AcDiesel":

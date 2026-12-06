@@ -623,27 +623,52 @@ namespace OpenCAD2D
 
             if (sheet.PageSetup.Length == 0)
             {
+                RefreshStatus(sheet);
                 return CadPlotSettings.Read(sheet.Document, sheet.Space);
             }
 
-            CadPlotSettings settings;
+            string problem = null;
+            DxfDatabase source =
+                sheet.PageSetupFile.Length == 0
+                    ? sheet.Document.Database
+                    : ImportedFrom(sheet.PageSetupFile, out problem);
 
-            if (sheet.PageSetupFile.Length == 0)
+            if (source == null)
             {
-                settings = CadPlotSettings.ReadPageSetup(sheet.Document, sheet.Space, sheet.PageSetup);
+                sheet.Status = problem ?? CadPublishSheet.PageSetupNotFound;
+                return null;
             }
-            else
+
+            if (
+                CadPlotSettings
+                    .PageSetupNames(source)
+                    .Any(n => string.Equals(n, sheet.PageSetup, StringComparison.OrdinalIgnoreCase))
+            )
             {
-                DxfDatabase database = ImportedFrom(sheet.PageSetupFile, out _);
-                settings =
-                    database == null
-                        ? null
-                        : CadPlotSettings.ReadPageSetup(database, sheet.PageSetup, sheet.Space.IsModel);
+                string refused = CadPlotSettings.PageSetupRefusedIn(
+                    CadPlotSettings.PageSetupIsModel(source, sheet.PageSetup),
+                    sheet.Space.IsModel
+                );
+
+                if (refused != null)
+                {
+                    sheet.Status = refused;
+                    return null;
+                }
             }
+
+            CadPlotSettings settings =
+                sheet.PageSetupFile.Length == 0
+                    ? CadPlotSettings.ReadPageSetup(sheet.Document, sheet.Space, sheet.PageSetup)
+                    : CadPlotSettings.ReadPageSetup(source, sheet.PageSetup, sheet.Space.IsModel);
 
             if (settings == null)
             {
                 sheet.Status = CadPublishSheet.PageSetupNotFound;
+            }
+            else
+            {
+                RefreshStatus(sheet);
             }
 
             return settings;
@@ -656,20 +681,43 @@ namespace OpenCAD2D
         /// <returns>The folder.</returns>
         public string OutputFolder()
         {
-            if (!string.IsNullOrWhiteSpace(_options.OutputFolder))
+            if (IsValidPath(_options.OutputFolder))
             {
                 return _options.OutputFolder;
             }
 
             foreach (CadPublishSheet sheet in _sheets)
             {
-                if (sheet.DrawingFile.Length > 0)
+                if (sheet.DrawingFile.Length > 0 && IsValidPath(sheet.DrawingFile))
                 {
-                    return Path.GetDirectoryName(sheet.DrawingFile) ?? string.Empty;
+                    try
+                    {
+                        return Path.GetDirectoryName(sheet.DrawingFile) ?? string.Empty;
+                    }
+                    catch (Exception e)
+                        when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException) { }
                 }
             }
 
             return Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        }
+
+        private static bool IsValidPath(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path) || path.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
+            {
+                return false;
+            }
+
+            try
+            {
+                Path.GetFullPath(path);
+                return true;
+            }
+            catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
+            {
+                return false;
+            }
         }
 
         /// <summary>
@@ -684,11 +732,38 @@ namespace OpenCAD2D
             if (name.Length == 0)
             {
                 CadPublishSheet first = _sheets.FirstOrDefault(s => s.Document != null);
-                name = first == null ? "Publish" : Path.GetFileNameWithoutExtension(first.Document.Title);
+                name = first == null ? "Publish" : SafeBaseName(first.Document.Title);
             }
 
-            string path = Path.IsPathRooted(name) ? name : Path.Combine(OutputFolder(), name);
+            string path;
+
+            try
+            {
+                path =
+                    IsValidPath(name) && Path.IsPathRooted(name)
+                        ? name
+                        : Path.Combine(OutputFolder(), IsValidPath(name) ? name : SafeFileName(name));
+            }
+            catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
+            {
+                path = Path.Combine(OutputFolder(), SafeFileName(name));
+            }
+
             return path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) ? path : path + ".pdf";
+        }
+
+        private static string SafeBaseName(string title)
+        {
+            try
+            {
+                string stem = Path.GetFileNameWithoutExtension(title);
+                return string.IsNullOrWhiteSpace(stem) ? "Publish" : stem;
+            }
+            catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
+            {
+                string safe = SafeFileName(title ?? string.Empty);
+                return string.IsNullOrWhiteSpace(safe) ? "Publish" : safe;
+            }
         }
 
         /// <summary>Gets the PDF of one sheet where each sheet has a file: its name in the output folder, <c>plan-level2-Layout1.pdf</c>.</summary>
@@ -1025,7 +1100,25 @@ namespace OpenCAD2D
                 }
 
                 string outDir = Unquote(target.Get("OUT"));
-                _options.OutputFolder = outDir.Length > 0 ? Absolute(outDir, folder) : string.Empty;
+
+                if (outDir.Length == 0)
+                {
+                    _options.OutputFolder = string.Empty;
+                }
+                else
+                {
+                    string resolved = Absolute(outDir, folder);
+
+                    if (IsValidPath(resolved))
+                    {
+                        _options.OutputFolder = resolved;
+                    }
+                    else
+                    {
+                        _options.OutputFolder = string.Empty;
+                        notes.Add("Target output folder path is not valid: " + outDir);
+                    }
+                }
             }
 
             CadDsdSection properties = dsd.Find("SheetSet Properties");

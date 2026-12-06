@@ -315,10 +315,30 @@ namespace OpenCAD2D
                         CadTableEditor.Redraw(table, CadDocument.Showing(db));
                     };
                     var shown = (DxfTable)entity;
+                    double total = wide ? shown.Width : shown.Height;
+                    double ratio = number && v > 0.0 && total > 0.0 ? v / total : double.NaN;
+                    bool sizesFinite = Guard.IsFinite(ratio) && ratio > 0.0;
+
+                    if (sizesFinite)
+                    {
+                        int count = wide ? shown.NumColumns : shown.NumRows;
+
+                        for (int i = 0; i < count; i++)
+                        {
+                            double next = (wide ? shown.ColumnWidth(i) : shown.RowHeight(i)) * ratio;
+
+                            if (!Guard.IsFinite(next) || !(next > 0.0))
+                            {
+                                sizesFinite = false;
+                                break;
+                            }
+                        }
+                    }
+
                     error =
                         !(number && v > 0.0) ? notPositive
-                        : !((wide ? shown.Width : shown.Height) > 0.0)
-                            ? "The table has no " + label.Substring(6) + " to scale."
+                        : !(total > 0.0) ? "The table has no " + label.Substring(6) + " to scale."
+                        : !sizesFinite ? notPositive
                         : null;
                     return true;
                 }
@@ -403,7 +423,7 @@ namespace OpenCAD2D
                     return true;
                 case "Prompt":
                     write = e => ((DxfAttributeDefinition)e).Prompt = text;
-                    error = text.IndexOfAny(new[] { '\r', '\n' }) < 0 ? null : "A prompt is on one line.";
+                    error = text.IndexOfAny(LineBreaks) < 0 ? null : "A prompt is on one line.";
                     return true;
                 case "Invisible":
                     return Flag(

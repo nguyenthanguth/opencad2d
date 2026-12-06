@@ -41,7 +41,7 @@ namespace OpenCAD2D
         public double MaxY { get; }
 
         /// <summary>Gets whether the box holds nothing.</summary>
-        public bool IsEmpty => MinX > MaxX || MinY > MaxY;
+        public bool IsEmpty => !(MinX <= MaxX) || !(MinY <= MaxY);
 
         /// <summary>Gets whether the box is non-empty and all four bounds are finite numbers.</summary>
         internal bool IsFinite =>

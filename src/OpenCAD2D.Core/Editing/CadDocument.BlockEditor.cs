@@ -361,20 +361,63 @@ namespace OpenCAD2D
             DxfUnits units = from?.Units ?? Database.Insunits;
             bool explodable = from?.Explodable ?? true;
             DxfBlockScaling scaling = from?.BlockScaling ?? DxfBlockScaling.Any;
+            bool annotative = from != null && from.Annotative == DxfAnnotativeStates.True;
+            var annotativeXData = annotative ? from.GetXDataForApplication("AcadAnnotative") : null;
+            bool isDynamic = from != null && from.IsDynamicBlock;
 
-            Discard(editor.DiscardTarget);
+            // Preserve pre-discard undo stack references (no DXF serialization) so a failed ApplyEdit of an existing
+            // block restores all unsaved edits intact.
+            int target = editor.DiscardTarget;
+            List<CadUndoStep> savedSteps = target < _position ? _steps.GetRange(target, _position - target) : null;
+            List<KeptState> savedStates = target < _position ? _states.GetRange(target + 1, _position - target) : null;
+            int savedSavedPos = _savedPosition;
+            bool savedModified = _modifiedSinceSave;
+            List<int> savedMarks = target < _position ? new List<int>(_undoMarks) : null;
+
+            Discard(target);
             editor.Space.IsBlockEditor = false;
             CadEditResult result = ApplyEdit(
                 "BSAVEAS",
                 new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "New block", null, name) },
                 s =>
                 {
+                    if (isDynamic && !s.Database.BlockTable.Has(name))
+                    {
+                        if (CopyDynamicBlock(s.Database, edited, from, editor.Name, name))
+                        {
+                            DxfBlockTableRecord savedBlock = s.Database.BlockTable[name];
+                            KeepValue(
+                                () => savedBlock.Comments = description,
+                                description.Length > 0 && savedBlock.Comments != description
+                            );
+                            KeepValue(() => savedBlock.Units = units, savedBlock.Units != units);
+                            KeepValue(() => savedBlock.Explodable = explodable, savedBlock.Explodable != explodable);
+                            KeepValue(() => savedBlock.BlockScaling = scaling, savedBlock.BlockScaling != scaling);
+
+                            if (
+                                annotative
+                                && savedBlock.Annotative != DxfAnnotativeStates.True
+                                && annotativeXData != null
+                            )
+                            {
+                                savedBlock.XData = annotativeXData;
+                            }
+
+                            return;
+                        }
+                    }
+
                     var record = new DxfBlockTableRecord { Name = name, Origin = origin };
                     s.Database.BlockTable.Add(record);
                     KeepValue(() => record.Comments = description, description.Length > 0);
                     KeepValue(() => record.Units = units, record.Units != units);
                     KeepValue(() => record.Explodable = explodable, record.Explodable != explodable);
                     KeepValue(() => record.BlockScaling = scaling, record.BlockScaling != scaling);
+
+                    if (annotative && annotativeXData != null)
+                    {
+                        record.XData = annotativeXData;
+                    }
 
                     if (content.Count > 0)
                     {
@@ -388,6 +431,35 @@ namespace OpenCAD2D
                 // The block opened is shown again as it was read back; a new one never saved is gone, and the editor with it.
                 if (editor.IsCurrentDrawing || Database.BlockTable.Has(editor.Name))
                 {
+                    if (savedSteps != null)
+                    {
+                        _steps.AddRange(savedSteps);
+                        _states.AddRange(savedStates);
+                        _position = _steps.Count;
+                        _savedPosition = savedSavedPos;
+                        _modifiedSinceSave = savedModified;
+                        _undoMarks.Clear();
+                        _undoMarks.AddRange(savedMarks);
+                        Reload(savedStates[savedStates.Count - 1], null);
+                        ReplaySettings();
+
+                        foreach (CadUndoStep step in savedSteps)
+                        {
+                            MoveLayerSets(step, false);
+                            MoveUcs(step.Records, false);
+                            MoveSpaceAndViewport(step.Records, false);
+                            MoveViews(step.Records, false);
+                        }
+
+                        Show(editor);
+                        return result;
+                    }
+
+                    if (!editor.IsCurrentDrawing)
+                    {
+                        ViewHistory.ClearSpace(editor.Space);
+                    }
+
                     Show(
                         new CadBlockEditor(
                             this,
@@ -406,6 +478,11 @@ namespace OpenCAD2D
                 }
 
                 return result;
+            }
+
+            if (!editor.IsCurrentDrawing)
+            {
+                ViewHistory.ClearSpace(editor.Space);
             }
 
             var space = new CadSpace(this, CadBlockEditor.SpacePrefix + name, true, Database.BlockTable[name], null);
@@ -457,6 +534,12 @@ namespace OpenCAD2D
             _displays.Remove(editor.Space);
             _indexes.Remove(editor.Space);
             _stale.Remove(editor.Space);
+
+            if (!editor.IsCurrentDrawing)
+            {
+                ViewHistory.ClearSpace(editor.Space);
+            }
+
             _byHandle = null;
             Selection.Clear();
             AssignCurrentSpace(
@@ -514,6 +597,45 @@ namespace OpenCAD2D
         private CadSpace SpaceOf(string name) =>
             new CadSpace(this, CadBlockEditor.SpacePrefix + name, true, Database.BlockTable[name], null);
 
+        /// <summary>
+        /// Copies a single dynamic block definition (including ACAD_ENHANCEDBLOCK) into <paramref name="target"/> under
+        /// <paramref name="targetName"/> without appending or erasing any carrier INSERT in <paramref name="target"/>'s
+        /// model space: the carrier is cloned into a scratch database's paper space so the scratch model space stays
+        /// empty, then <see cref="DxfDatabase.Insert(GeoTransform3, DxfDatabase, bool)"/> transfers only the renamed
+        /// block table record into <paramref name="target"/>.
+        /// </summary>
+        private static bool CopyDynamicBlock(
+            DxfDatabase target,
+            DxfDatabase source,
+            DxfBlockTableRecord from,
+            string sourceName,
+            string targetName
+        )
+        {
+            var singleBlock = new DxfDatabase(source.Version);
+            DxfBlockTableRecord carrierSpace = source.PaperSpace ?? source.ModelSpace;
+            var carrier = new DxfBlockReference(GeoPoint3.Origin, from);
+            carrierSpace.AppendEntity(carrier);
+
+            try
+            {
+                source.WblockCloneObjects(new DxfEntity[] { carrier }, singleBlock.PaperSpace);
+            }
+            finally
+            {
+                carrier.Erase();
+            }
+
+            if (!singleBlock.BlockTable.Has(sourceName))
+            {
+                return false;
+            }
+
+            singleBlock.BlockTable[sourceName].Name = targetName;
+            target.Insert(GeoTransform3.Identity, singleBlock, false);
+            return target.BlockTable.Has(targetName);
+        }
+
         /// <summary>Points the Block Editor's space at its block in a drawing read again, as undo reads it; left as it is where the drawing has no such block.</summary>
         private void RebindBlockEditor(DxfDatabase database)
         {
@@ -531,11 +653,13 @@ namespace OpenCAD2D
         /// </summary>
         private void Merge(int from, string name, CadEditRecord added)
         {
-            DropRedo();
+            ForgetRedo();
             var records = new List<CadEditRecord>();
+            var mergedFrom = new List<CadUndoStep>();
 
             for (int i = from; i < _position; i++)
             {
+                mergedFrom.Add(_steps[i]);
                 records.AddRange(_steps[i].Records);
             }
 
@@ -559,9 +683,12 @@ namespace OpenCAD2D
             }
 
             _steps.RemoveRange(from, count);
-            _steps.Add(
-                new CadUndoStep(name, records.ToArray()) { LayoutsDeleted = deleted.Count == 0 ? null : deleted }
-            );
+            var mergedStep = new CadUndoStep(name, records.ToArray())
+            {
+                LayoutsDeleted = deleted.Count == 0 ? null : deleted,
+            };
+            MergeLayerSets(mergedStep, mergedFrom);
+            _steps.Add(mergedStep);
             _states.RemoveRange(from + 1, count - 1);
 
             if (keepWhole)
@@ -588,7 +715,7 @@ namespace OpenCAD2D
         /// <summary>Reads the drawing back as it stood after a step, the steps after it forgotten, as the Block Editor's changes discarded.</summary>
         private void Discard(int target)
         {
-            DropRedo();
+            ForgetRedo();
 
             if (target == _position)
             {
@@ -596,10 +723,11 @@ namespace OpenCAD2D
             }
 
             KeptState state = _states[target];
+            var discarded = new List<CadUndoStep>(_steps.Count - target);
 
-            for (int i = target; i < _steps.Count; i++)
+            for (int i = _steps.Count - 1; i >= target; i--)
             {
-                MoveLayoutNames(_steps[i], true);
+                discarded.Add(_steps[i]);
             }
 
             if (_savedPosition > target)
@@ -617,6 +745,16 @@ namespace OpenCAD2D
             // Read as an undo reads it: the drawing read ahead taken where it is the one, and those of the new place read ahead.
             Reload(state, null);
             ReplaySettings();
+
+            foreach (CadUndoStep step in discarded)
+            {
+                MoveLayerSets(step, true);
+                MoveLayoutNames(step, true);
+                MoveUcs(step.Records, true);
+                MoveSpaceAndViewport(step.Records, true);
+                MoveViews(step.Records, true);
+            }
+
             Changed?.Invoke(
                 this,
                 new CadDocumentChangedEventArgs(
@@ -627,21 +765,6 @@ namespace OpenCAD2D
                     true
                 )
             );
-        }
-
-        /// <summary>Forgets the steps undone, which no redo reaches once the Block Editor has saved or discarded.</summary>
-        private void DropRedo()
-        {
-            if (_steps.Count > _position)
-            {
-                if (_savedPosition > _position)
-                {
-                    _savedPosition = AllInMemoryBetween(_position, _savedPosition) ? _position : -1;
-                }
-
-                _steps.RemoveRange(_position, _steps.Count - _position);
-                _states.RemoveRange(_position + 1, _states.Count - _position - 1);
-            }
         }
 
         /// <summary>Sets a value of a block, leaving it out where the drawing's version holds none of it.</summary>

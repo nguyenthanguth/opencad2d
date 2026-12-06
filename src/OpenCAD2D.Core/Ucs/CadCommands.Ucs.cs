@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Text.RegularExpressions;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -519,7 +518,11 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            if (Math.Abs(Math.Sin(of.Angle)) > c.Session.Tolerance.EqualVector || Math.Cos(of.Angle) < 0.0)
+            if (
+                !of.IsPlanar
+                || Math.Abs(Math.Sin(of.Angle)) > c.Session.Tolerance.EqualVector
+                || Math.Cos(of.Angle) < 0.0
+            )
             {
                 c.Write(
                     "PLAN does not turn this view: the world's Y stays up, and the grid and the crosshair follow the UCS instead."
@@ -627,7 +630,7 @@ namespace OpenCAD2D
         private static bool IsPlanarNormal(GeoVector3 normal, Tolerance tolerance)
         {
             double length = normal.Length;
-            return length <= tolerance.EqualVector || (normal.Z / length) >= 1.0 - tolerance.EqualVector;
+            return length <= tolerance.EqualVector || (normal / length).IsEqualTo(GeoVector3.ZAxis, tolerance);
         }
 
         /// <summary>The system an object gives, as UCS OBject does; null for an object it takes none from, or a non-planar UCS when the object's plane is not parallel to the 2D view.</summary>
@@ -636,11 +639,16 @@ namespace OpenCAD2D
             switch (entity)
             {
                 case DxfLine line:
-                    // The origin at the end nearer the pick, the X axis along the line to the other.
+                    if (!IsPlanarNormal(line.Normal, tolerance))
+                    {
+                        return NonPlanarSentinel;
+                    }
+
+                    // The origin at the end nearer the pick (preserving its Z), the X axis along the line in its normal's plane.
                     GeoPoint2 start = Flat(line.StartPoint);
                     GeoPoint2 end = Flat(line.EndPoint);
                     bool fromEnd = (picked - end).Length < (picked - start).Length;
-                    return Through(fromEnd ? end : start, fromEnd ? start : end, tolerance);
+                    return Through(fromEnd ? line.EndPoint : line.StartPoint, fromEnd ? start : end, tolerance);
                 case DxfCircle circle:
                     if (!IsPlanarNormal(circle.Normal, tolerance))
                     {
@@ -648,7 +656,7 @@ namespace OpenCAD2D
                     }
 
                     // The origin at the centre, the X axis through the pick.
-                    return Through(Flat(circle.Center), picked, tolerance) ?? CadUcs.InPlane(Flat(circle.Center), 0.0);
+                    return Through(circle.Center, picked, tolerance) ?? InPlaneAt(circle.Center, 0.0);
                 case DxfArc arc:
                     if (!IsPlanarNormal(arc.Normal, tolerance))
                     {
@@ -661,48 +669,64 @@ namespace OpenCAD2D
                         centre + new GeoVector2(Math.Cos(arc.StartAngle), Math.Sin(arc.StartAngle)) * arc.Radius;
                     GeoPoint2 last =
                         centre + new GeoVector2(Math.Cos(arc.EndAngle), Math.Sin(arc.EndAngle)) * arc.Radius;
-                    return Through(centre, (picked - last).Length < (picked - first).Length ? last : first, tolerance);
+                    return Through(
+                        arc.Center,
+                        (picked - last).Length < (picked - first).Length ? last : first,
+                        tolerance
+                    );
                 case DxfPolyline polyline when polyline.NumberOfVertices >= 2:
                     if (!IsPlanarNormal(polyline.Normal, tolerance))
                     {
                         return NonPlanarSentinel;
                     }
 
-                    // The origin at the start, the X axis along the first segment.
-                    return Through(polyline.GetPoint2dAt(0), polyline.GetPoint2dAt(1), tolerance);
+                    // The origin at the start (at the polyline's elevation), the X axis along the first segment.
+                    return Through(polyline.GetPoint3dAt(0), polyline.GetPoint2dAt(1), tolerance);
                 case DxfDBText text:
                     if (!IsPlanarNormal(text.Normal, tolerance))
                     {
                         return NonPlanarSentinel;
                     }
 
-                    return CadUcs.InPlane(Flat(text.Position), text.Rotation);
+                    return InPlaneAt(text.Position, text.Rotation);
                 case DxfMText mtext:
                     if (!IsPlanarNormal(mtext.Normal, tolerance))
                     {
                         return NonPlanarSentinel;
                     }
 
-                    return CadUcs.InPlane(Flat(mtext.Location), mtext.Rotation);
+                    return InPlaneAt(mtext.Location, mtext.Rotation);
                 case DxfBlockReference insert:
                     if (!IsPlanarNormal(insert.Normal, tolerance))
                     {
                         return NonPlanarSentinel;
                     }
 
-                    return CadUcs.InPlane(Flat(insert.Position), insert.Rotation);
+                    return InPlaneAt(insert.Position, insert.Rotation);
                 case DxfDBPoint point:
-                    return CadUcs.InPlane(Flat(point.Position), 0.0);
+                    if (!IsPlanarNormal(point.Normal, tolerance))
+                    {
+                        return NonPlanarSentinel;
+                    }
+
+                    return InPlaneAt(point.Position, 0.0);
                 default:
                     return null;
             }
         }
 
-        /// <summary>A system at a point, its X axis towards another; null where the two are one point.</summary>
-        private static CadUcs Through(GeoPoint2 origin, GeoPoint2 toward, Tolerance tolerance)
+        /// <summary>A system in the plan at a 3D origin, its X axis at an angle from the world's.</summary>
+        private static CadUcs InPlaneAt(GeoPoint3 origin, double angle)
         {
-            GeoVector2 x = toward - origin;
-            return x.Length <= tolerance.EqualPoint ? null : CadUcs.InPlane(origin, Math.Atan2(x.Y, x.X));
+            CadUcs flat = CadUcs.InPlane(Flat(origin), angle);
+            return new CadUcs(origin, flat.XAxis, flat.YAxis);
+        }
+
+        /// <summary>A system at a 3D point, its X axis towards another in the XY plane; null where the two coincide in XY.</summary>
+        private static CadUcs Through(GeoPoint3 origin, GeoPoint2 toward, Tolerance tolerance)
+        {
+            GeoVector2 x = toward - Flat(origin);
+            return x.Length <= tolerance.EqualPoint ? null : InPlaneAt(origin, Math.Atan2(x.Y, x.X));
         }
 
         /// <summary>A system moved to a new origin, its axes and the height of its origin kept.</summary>
@@ -723,21 +747,14 @@ namespace OpenCAD2D
         /// <summary>The name AutoCAD writes for a system: its own, *WORLD* or *NO NAME*.</summary>
         private static string UcsName(CadUcs ucs) => ucs.Name ?? (ucs.IsWorld ? "*WORLD*" : "*NO NAME*");
 
-        /// <summary>Whether a name matches one of the names or patterns typed, parted by commas, * and ? as wildcards, letters of either case the same.</summary>
+        /// <summary>Whether a name matches one of the AutoCAD wildcard patterns typed, parted by commas, letters of either case the same.</summary>
         private static bool Matches(string name, string patterns)
         {
             foreach (string part in (patterns ?? string.Empty).Split(','))
             {
                 string pattern = part.Trim();
 
-                if (
-                    pattern.Length > 0
-                    && Regex.IsMatch(
-                        name,
-                        "^" + Regex.Escape(pattern).Replace("\\*", ".*").Replace("\\?", ".") + "$",
-                        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
-                    )
-                )
+                if (pattern.Length > 0 && CadWildcard.IsMatch(name, pattern, true))
                 {
                     return true;
                 }

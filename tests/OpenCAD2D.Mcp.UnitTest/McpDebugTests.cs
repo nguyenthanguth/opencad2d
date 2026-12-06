@@ -51,7 +51,7 @@ namespace OpenCAD2D.Mcp.UnitTest
             await harness.FailAsync("open_drawing", ("path", Path.Combine(TestFolder.Make("nothing"), "missing.dxf")));
             JsonNode errors = await harness.CallAsync("last_errors");
 
-            Assert.Equal("open or new drawing", (string)errors["server"][0]["where"]);
+            Assert.Equal("open_drawing", (string)errors["server"][0]["where"]);
             Assert.Contains("missing.dxf", (string)errors["server"][0]["text"][0]);
         }
 

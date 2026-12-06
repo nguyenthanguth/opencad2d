@@ -315,7 +315,9 @@ namespace OpenCAD2D
             }
 
             var run = new List<double>();
+            List<double> firstRun = null;
             int count = xy.Count / 2;
+            bool firstInside = closed && clip.Contains(xy[0], xy[1]);
 
             for (int i = 0; i < count; i++)
             {
@@ -326,13 +328,36 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    EndRun(run, rgb, weight, dashes);
+                    if (firstInside && firstRun == null && i > 0)
+                    {
+                        firstRun = new List<double>(run);
+                        run.Clear();
+                    }
+                    else
+                    {
+                        EndRun(run, rgb, weight, dashes);
+                    }
                 }
             }
 
-            if (closed && run.Count > 0 && clip.Contains(xy[0], xy[1]) && run.Count == xy.Count)
+            if (closed && run.Count == xy.Count)
             {
                 _items.Add(new CadVectorStroke(run.ToArray(), true, rgb, weight, dashes));
+                return;
+            }
+
+            if (firstRun != null)
+            {
+                if (run.Count > 0)
+                {
+                    run.AddRange(firstRun);
+                    EndRun(run, rgb, weight, dashes);
+                }
+                else
+                {
+                    EndRun(firstRun, rgb, weight, dashes);
+                }
+
                 return;
             }
 

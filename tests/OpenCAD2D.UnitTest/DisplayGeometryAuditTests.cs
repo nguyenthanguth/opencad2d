@@ -191,13 +191,12 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row05_OpenCurveWhoseSplitFails_IsShownWholeAsBefore()
+        public void Row05_OpenCurveWhoseSplitFails_OutsideSlabMidpointIsHidden()
         {
             // Open arc in XZ plane (Normal = (0, 1, 0), radius 10, angles 0..pi/2): starts at z = 0 and rises to z = 10,
             // crossing Front = 1e-9 at angle ~1e-10 (arc length 1e-9, within EqualPoint of the start) so GetSplitCurves
-            // returns fewer than 2 pieces while the midpoint (z = 7.07) is above Front. This pins the behaviour as it was:
-            // open curves whose split fails are shown whole, unlike closed curves touching from outside. It does not say
-            // that is right; the midpoint check of closed curves could serve open ones too (parked in PROGRESS.md).
+            // returns fewer than 2 pieces while the midpoint (z = 7.07) is above Front. Fixed in audit21 row #24 so open
+            // curves whose split fails also check IsInsideSlab at their midpoint and are hidden when outside the slab.
             var arc = new DxfArc(new GeoPoint3(0, 0, 0), new GeoVector3(0, 1, 0), 10.0, 0.0, 0.5 * Math.PI);
 
             CadDocument document = ClippedWithDepth(
@@ -210,7 +209,7 @@ namespace OpenCAD2D.UnitTest
                 out string handle
             );
 
-            Assert.Single(DrawnOf(document, handle));
+            Assert.Empty(DrawnOf(document, handle));
         }
 
         [Fact]

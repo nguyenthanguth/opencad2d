@@ -1035,10 +1035,14 @@ namespace OpenCAD2D
                 }
             }
 
-            string[] sides = typed
-                .Replace("Pixels", string.Empty)
-                .Replace("pixels", string.Empty)
-                .Split(new[] { 'x', 'X' }, StringSplitOptions.None);
+            string size = typed.Trim();
+
+            if (size.EndsWith("Pixels", StringComparison.OrdinalIgnoreCase))
+            {
+                size = size.Substring(0, size.Length - "Pixels".Length);
+            }
+
+            string[] sides = size.Split(new[] { 'x', 'X' }, StringSplitOptions.None);
 
             if (
                 sides.Length == 2

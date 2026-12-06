@@ -417,6 +417,32 @@ namespace OpenCAD2D
                 };
         }
 
+        /// <summary>The axes of the coordinate system a normal makes (AutoCAD's arbitrary axis algorithm), as the library turns an array by.</summary>
+        internal static void OcsAxes(GeoVector3 normal, out GeoVector3 u, out GeoVector3 v)
+        {
+            GeoVector3 n = normal.Length > 0.0 ? normal.Divide(normal.Length) : new GeoVector3(0, 0, 1);
+            GeoVector3 x =
+                Math.Abs(n.X) < 1.0 / 64.0 && Math.Abs(n.Y) < 1.0 / 64.0
+                    ? new GeoVector3(0, 1, 0).CrossProduct(n)
+                    : new GeoVector3(0, 0, 1).CrossProduct(n);
+            u = x.Divide(x.Length);
+            v = n.CrossProduct(u);
+        }
+
+        private readonly struct EmptyBlock
+        {
+            public readonly int CellParts;
+            public readonly long NestedInserts;
+            public readonly int MaxSubDepth;
+
+            public EmptyBlock(int cellParts, long nestedInserts, int maxSubDepth)
+            {
+                CellParts = cellParts;
+                NestedInserts = nestedInserts;
+                MaxSubDepth = maxSubDepth;
+            }
+        }
+
         private sealed class Walker
         {
             private readonly DxfDatabase _database;
@@ -430,10 +456,11 @@ namespace OpenCAD2D
             );
             private readonly HashSet<string> _unitsSaid = new HashSet<string>(StringComparer.Ordinal);
             private readonly HashSet<string> _active = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            private readonly Dictionary<string, int> _emptyBlocks = new Dictionary<string, int>(
+            private readonly Dictionary<string, EmptyBlock> _emptyBlocks = new Dictionary<string, EmptyBlock>(
                 StringComparer.OrdinalIgnoreCase
             );
             private readonly DxfUnits _insunits;
+            private int _maxDepthReached;
 
             public Walker(
                 DxfDatabase database,
@@ -631,16 +658,37 @@ namespace OpenCAD2D
                     );
                 }
 
+                long cells = insert is DxfMInsertBlock arrayInsert
+                    ? Math.Max((int)arrayInsert.Columns, 1) * (long)Math.Max((int)arrayInsert.Rows, 1)
+                    : 1L;
+
                 if (
-                    !(insert is DxfMInsertBlock)
-                    && !string.IsNullOrEmpty(block.Name)
-                    && _emptyBlocks.TryGetValue(block.Name, out int attrIndex)
+                    !string.IsNullOrEmpty(block.Name)
+                    && _emptyBlocks.TryGetValue(block.Name, out EmptyBlock empty)
+                    && depth + empty.MaxSubDepth < MostDepth
                 )
                 {
-                    _report.Inserts++;
+                    if (_found.Count + (long)insert.AttributeCollection.Count > _most)
+                    {
+                        _report.Refuse(name, TooMany());
+                        Leaf(insert, handle, path, index, look);
+                        return;
+                    }
+
+                    long addedInserts =
+                        empty.NestedInserts == 0
+                            ? 1L
+                            : (
+                                cells > int.MaxValue / Math.Max(empty.NestedInserts, 1L)
+                                    ? int.MaxValue
+                                    : 1L + cells * empty.NestedInserts
+                            );
+                    _report.Inserts = AddInserts(_report.Inserts, addedInserts);
+                    _maxDepthReached = Math.Max(_maxDepthReached, depth + empty.MaxSubDepth);
 
                     if (insert.AttributeCollection.Count > 0)
                     {
+                        int attrIndex = (int)Math.Min((long)empty.CellParts * cells, int.MaxValue);
                         path.Add(name);
 
                         foreach (DxfAttributeReference attribute in insert.AttributeCollection)
@@ -667,10 +715,12 @@ namespace OpenCAD2D
                 }
 
                 List<KeyValuePair<DxfEntity, GeoTransform3>> parts;
+                int cellParts;
+                bool skippedEmptyMInsert;
 
                 try
                 {
-                    parts = Pieces(insert);
+                    parts = Pieces(insert, out cellParts, out skippedEmptyMInsert);
                 }
                 catch (Exception exception)
                     when (exception is ArgumentException
@@ -683,19 +733,22 @@ namespace OpenCAD2D
                     return;
                 }
 
-                if (_found.Count + (long)parts.Count > _most)
+                if (_found.Count + (long)parts.Count + insert.AttributeCollection.Count > _most)
                 {
                     _report.Refuse(name, TooMany());
                     Leaf(insert, handle, path, index, look);
                     return;
                 }
 
-                _report.Inserts++;
+                _report.Inserts = AddInserts(_report.Inserts, 1L);
+                long beforeNested = _report.Inserts;
+                int savedMaxDepth = _maxDepthReached;
+                _maxDepthReached = depth;
                 _active.Add(block.Name);
                 path.Add(name);
                 int beforeParts = _found.Count;
                 bool blockProducedNothing = false;
-                int at = 0;
+                int at = skippedEmptyMInsert ? (int)Math.Min((long)cellParts * cells, int.MaxValue) : 0;
 
                 try
                 {
@@ -731,11 +784,19 @@ namespace OpenCAD2D
                     _active.Remove(block.Name);
                 }
 
-                if (blockProducedNothing && !(insert is DxfMInsertBlock) && !string.IsNullOrEmpty(block.Name))
+                int subDepth = _maxDepthReached - depth;
+                _maxDepthReached = Math.Max(savedMaxDepth, _maxDepthReached);
+
+                if (blockProducedNothing && !string.IsNullOrEmpty(block.Name))
                 {
-                    _emptyBlocks[block.Name] = parts.Count;
+                    long nestedTotal = Math.Max(0L, (long)_report.Inserts - beforeNested);
+                    long nestedPerCell = cells > 1 ? nestedTotal / cells : nestedTotal;
+                    _emptyBlocks[block.Name] = new EmptyBlock(cellParts, nestedPerCell, subDepth);
                 }
             }
+
+            private static int AddInserts(int current, long delta) =>
+                delta >= int.MaxValue - current ? int.MaxValue : current + (int)delta;
 
             private void Part(
                 DxfEntity part,
@@ -818,8 +879,13 @@ namespace OpenCAD2D
             /// the plain reference of its first cell (a reference of no drawing, which the library explodes as any), and the
             /// pieces of the other cells are those moved along the turned axes of the array.
             /// </summary>
-            private static List<KeyValuePair<DxfEntity, GeoTransform3>> Pieces(DxfBlockReference insert)
+            private static List<KeyValuePair<DxfEntity, GeoTransform3>> Pieces(
+                DxfBlockReference insert,
+                out int cellParts,
+                out bool skippedEmptyMInsert
+            )
             {
+                skippedEmptyMInsert = false;
                 GeoTransform3 matrix = insert.BlockTransform;
                 var result = new List<KeyValuePair<DxfEntity, GeoTransform3>>();
 
@@ -830,14 +896,34 @@ namespace OpenCAD2D
                         result.Add(new KeyValuePair<DxfEntity, GeoTransform3>(part, matrix));
                     }
 
+                    cellParts = result.Count;
                     return result;
                 }
 
                 var first = new DxfBlockReference(array.Position, array.BlockTableRecord) { BlockTransform = matrix };
                 IReadOnlyList<DxfEntity> cell = first.Explode();
+                cellParts = cell.Count;
 
                 if (cell.Count == 0)
                 {
+                    skippedEmptyMInsert = true;
+                    return result;
+                }
+
+                bool onlyVariableAttdefs = true;
+
+                foreach (DxfEntity part in cell)
+                {
+                    if (!(part is DxfAttributeDefinition def) || def.Constant)
+                    {
+                        onlyVariableAttdefs = false;
+                        break;
+                    }
+                }
+
+                if (onlyVariableAttdefs)
+                {
+                    skippedEmptyMInsert = true;
                     return result;
                 }
 
@@ -889,18 +975,6 @@ namespace OpenCAD2D
                 }
 
                 return result;
-            }
-
-            /// <summary>The axes of the coordinate system a normal makes (AutoCAD's arbitrary axis algorithm), as the library turns an array by.</summary>
-            private static void OcsAxes(GeoVector3 normal, out GeoVector3 u, out GeoVector3 v)
-            {
-                GeoVector3 n = normal.Length > 0.0 ? normal.Divide(normal.Length) : new GeoVector3(0, 0, 1);
-                GeoVector3 x =
-                    Math.Abs(n.X) < 1.0 / 64.0 && Math.Abs(n.Y) < 1.0 / 64.0
-                        ? new GeoVector3(0, 1, 0).CrossProduct(n)
-                        : new GeoVector3(0, 0, 1).CrossProduct(n);
-                u = x.Divide(x.Length);
-                v = n.CrossProduct(u);
             }
         }
     }

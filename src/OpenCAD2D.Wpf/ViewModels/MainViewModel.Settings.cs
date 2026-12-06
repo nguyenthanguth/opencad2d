@@ -224,7 +224,7 @@ namespace OpenCAD2D.Wpf
                 _settings.SaveSkipped -= OnSettingsSaveSkipped;
             }
 
-            _settings = (settings ?? throw new ArgumentNullException(nameof(settings))).Clone();
+            SwapSettings((settings ?? throw new ArgumentNullException(nameof(settings))).Clone());
             _settings.SaveSkipped += OnSettingsSaveSkipped;
             ApplySheetSetOptions();
             UseLoadSecuritySettings();

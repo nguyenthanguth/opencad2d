@@ -191,7 +191,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         internal void RunWithAnswers(string command, params string[] answers)
         {
-            if (_current == null)
+            if (_current == null || RefusedWhileOpening(command))
             {
                 return;
             }
@@ -228,7 +228,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         internal void BindXrefs(IReadOnlyList<string> names)
         {
-            if (_current == null)
+            if (_current == null || RefusedWhileOpening("-XREF"))
             {
                 return;
             }

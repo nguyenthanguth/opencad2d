@@ -39,6 +39,15 @@ namespace OpenCAD2D
         public DisplayClip2(double[] xy, double[] bulges, IReadOnlyList<DisplayClip2> others)
         {
             _others = others == null ? new DisplayClip2[0] : others.ToArray();
+
+            for (int i = 0; i < _others.Length; i++)
+            {
+                if (_others[i] == null)
+                {
+                    throw new ArgumentException("An outline cannot contain a null ring.", nameof(others));
+                }
+            }
+
             _xy = xy ?? throw new ArgumentNullException(nameof(xy));
             _bulges = bulges ?? throw new ArgumentNullException(nameof(bulges));
 
@@ -109,14 +118,19 @@ namespace OpenCAD2D
         /// <returns>The rings, each as x, y pairs, the last not repeating the first.</returns>
         public IReadOnlyList<double[]> FlattenAll(double tolerance)
         {
-            var rings = new List<double[]>(1 + _others.Length) { Flatten(tolerance) };
+            var rings = new List<double[]>(1 + _others.Length);
+            AppendFlattened(tolerance, rings);
+            return rings;
+        }
+
+        private void AppendFlattened(double tolerance, List<double[]> rings)
+        {
+            rings.Add(Flatten(tolerance));
 
             foreach (DisplayClip2 other in _others)
             {
-                rings.Add(other.Flatten(tolerance));
+                other.AppendFlattened(tolerance, rings);
             }
-
-            return rings;
         }
 
         /// <summary>Gets the number of vertices of the first ring.</summary>
@@ -160,7 +174,7 @@ namespace OpenCAD2D
                 points.Add(y0);
                 double bulge = _bulges[i];
 
-                if (Math.Abs(bulge) < 1E-12)
+                if (!(Math.Abs(bulge) >= 1E-12) || double.IsInfinity(bulge))
                 {
                     continue;
                 }
@@ -218,7 +232,7 @@ namespace OpenCAD2D
 
             foreach (DisplayClip2 other in _others)
             {
-                inside ^= other.Within(x, y);
+                inside ^= other.Contains(x, y);
             }
 
             return inside;
@@ -236,10 +250,67 @@ namespace OpenCAD2D
 
             foreach (DisplayClip2 other in _others)
             {
-                best = Math.Min(best, other.EdgeDistance(x, y));
+                best = Math.Min(best, other.DistanceToEdge(x, y));
             }
 
             return best;
+        }
+
+        /// <summary>Gets whether any edge of this outline (or its other rings) meets <paramref name="box"/>.</summary>
+        internal bool EdgeTouches(DisplayBox box)
+        {
+            if (box.IsEmpty)
+            {
+                return false;
+            }
+
+            int n = Count;
+
+            for (int i = 0; i < n; i++)
+            {
+                double x0 = _xy[2 * i];
+                double y0 = _xy[2 * i + 1];
+                int next = (i + 1) % n;
+                double x1 = _xy[2 * next];
+                double y1 = _xy[2 * next + 1];
+                double bulge = _bulges[i];
+
+                if (
+                    Math.Abs(bulge) >= 1E-12
+                    && DisplayItem2.TryBulgeArc(
+                        x0,
+                        y0,
+                        x1,
+                        y1,
+                        bulge,
+                        out double cx,
+                        out double cy,
+                        out double radius,
+                        out double start,
+                        out double sweep
+                    )
+                )
+                {
+                    if (DisplayArc2.ArcTouchesBox(cx, cy, radius, start, sweep, box))
+                    {
+                        return true;
+                    }
+                }
+                else if (DisplayItem2.SegmentTouchesBox(x0, y0, x1, y1, box))
+                {
+                    return true;
+                }
+            }
+
+            foreach (DisplayClip2 other in _others)
+            {
+                if (other.EdgeTouches(box))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private double EdgeDistance(double x, double y)

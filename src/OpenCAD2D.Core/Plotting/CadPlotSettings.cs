@@ -98,32 +98,40 @@ namespace OpenCAD2D
                 list.Add(new CadPlotScale("1:" + units.ToString(CultureInfo.InvariantCulture), 1.0, units));
             }
 
-            DxfObjectContextCollection scales = null;
-
             try
             {
-                scales = database?.ObjectContextManager.GetContextCollection("ACDB_ANNOTATIONSCALES");
+                DxfObjectContextCollection scales = database?.ObjectContextManager.GetContextCollection(
+                    "ACDB_ANNOTATIONSCALES"
+                );
+
+                foreach (
+                    DxfObjectContext context in (IEnumerable<DxfObjectContext>)scales ?? Array.Empty<DxfObjectContext>()
+                )
+                {
+                    if (
+                        context is DxfAnnotationScale scale
+                        && !string.IsNullOrEmpty(scale.Name)
+                        && Guard.IsFinite(scale.PaperUnits)
+                        && Guard.IsFinite(scale.DrawingUnits)
+                        && scale.PaperUnits > 0.0
+                        && scale.DrawingUnits > 0.0
+                        && !list.Exists(s =>
+                            CadPlotSettings.SameRatio(
+                                s.PaperUnits,
+                                s.DrawingUnits,
+                                scale.PaperUnits,
+                                scale.DrawingUnits
+                            )
+                        )
+                    )
+                    {
+                        list.Add(new CadPlotScale(scale.Name, scale.PaperUnits, scale.DrawingUnits));
+                    }
+                }
             }
             catch (Exception exception)
             {
                 GeometryHelperLog.Warn("CadPlotScale: the drawing's list of scales could not be read.", exception);
-            }
-
-            foreach (
-                DxfObjectContext context in (IEnumerable<DxfObjectContext>)scales ?? Array.Empty<DxfObjectContext>()
-            )
-            {
-                if (
-                    context is DxfAnnotationScale scale
-                    && scale.PaperUnits > 0.0
-                    && scale.DrawingUnits > 0.0
-                    && !list.Exists(s =>
-                        CadPlotSettings.SameRatio(s.PaperUnits, s.DrawingUnits, scale.PaperUnits, scale.DrawingUnits)
-                    )
-                )
-                {
-                    list.Add(new CadPlotScale(scale.Name, scale.PaperUnits, scale.DrawingUnits));
-                }
             }
 
             return list;
@@ -408,12 +416,7 @@ namespace OpenCAD2D
         /// </summary>
         public CadPlotStyleTable StyleTable
         {
-            get =>
-                _styleSheet.IndexOf("monochrome", StringComparison.OrdinalIgnoreCase) >= 0
-                    ? CadPlotStyleTable.Monochrome
-                : _styleSheet.IndexOf("grayscale", StringComparison.OrdinalIgnoreCase) >= 0
-                    ? CadPlotStyleTable.Grayscale
-                : CadPlotStyleTable.None;
+            get => CadPlotStyles.LegacyTable(_styleSheet);
             set =>
                 _styleSheet =
                     value == CadPlotStyleTable.Monochrome ? "monochrome.ctb"
@@ -1147,9 +1150,26 @@ namespace OpenCAD2D
                 // A raster device's plot settings keep the image's size in pixels (group 72 = 2), as AutoCAD's PublishToWeb PNG.
                 bool pixels =
                     layout.PlotPaperUnits == DxfPlotPaperUnit.Pixels && IsRasterDevice(layout.PlotConfigurationName);
-                CadPaper paper = pixels
-                    ? CadPaper.Pixels((int)Math.Round(size.X), (int)Math.Round(size.Y))
-                    : CadPaper.FromLayout(
+                CadPaper paper;
+
+                if (pixels)
+                {
+                    double rw = Guard.IsFinite(size.X) ? Math.Round(size.X) : 0.0;
+                    double rh = Guard.IsFinite(size.Y) ? Math.Round(size.Y) : 0.0;
+                    paper =
+                        rw >= CadPaper.MinPixels
+                        && rw <= CadPaper.MaxPixels
+                        && rh >= CadPaper.MinPixels
+                        && rh <= CadPaper.MaxPixels
+                            ? CadPaper.Pixels((int)rw, (int)rh)
+                            : CadPaper.DefaultPixels;
+                    settings.DeviceName = string.Equals(saved, JpgDevice, StringComparison.OrdinalIgnoreCase)
+                        ? JpgDevice
+                        : PngDevice;
+                }
+                else
+                {
+                    paper = CadPaper.FromLayout(
                         layout.CanonicalMediaName,
                         size.X,
                         size.Y,
@@ -1158,12 +1178,6 @@ namespace OpenCAD2D
                         margins.MaxPoint.X,
                         margins.MaxPoint.Y
                     );
-
-                if (pixels)
-                {
-                    settings.DeviceName = string.Equals(saved, JpgDevice, StringComparison.OrdinalIgnoreCase)
-                        ? JpgDevice
-                        : PngDevice;
                 }
 
                 if (paper != null)
@@ -1313,6 +1327,12 @@ namespace OpenCAD2D
         {
             double a = paperA / drawingA;
             double b = paperB / drawingB;
+
+            if (!Guard.IsFinite(a) || !Guard.IsFinite(b))
+            {
+                return false;
+            }
+
             return Math.Abs(a - b) <= 1E-9 * Math.Max(Math.Abs(a), Math.Abs(b));
         }
 

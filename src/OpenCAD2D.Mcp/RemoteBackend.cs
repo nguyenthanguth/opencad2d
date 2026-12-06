@@ -189,18 +189,20 @@ namespace OpenCAD2D.Mcp
 
         public IReadOnlyList<LayerRow> Layers() =>
             Document
-                .Layers.Select(l => new LayerRow
-                {
-                    Name = l.Name,
-                    Color = l.Color.ColorIndex,
-                    Linetype = l.Linetype,
-                    LineWeight = (int)l.LineWeight,
-                    IsOn = l.IsOn,
-                    IsFrozen = l.IsFrozen,
-                    IsLocked = l.IsLocked,
-                    IsPlottable = l.IsPlottable,
-                    Description = l.Description,
-                })
+                .Layers.Select(l =>
+                    new LayerRow
+                    {
+                        Name = l.Name,
+                        Color = l.Color.ColorIndex,
+                        Linetype = l.Linetype,
+                        LineWeight = (int)l.LineWeight,
+                        IsOn = l.IsOn,
+                        IsFrozen = l.IsFrozen,
+                        IsLocked = l.IsLocked,
+                        IsPlottable = l.IsPlottable,
+                        Description = l.Description,
+                    }.AsRead()
+                )
                 .ToList();
 
         public IReadOnlyList<DxfTextStyleTableRecord> TextStyles() => Document.TextStyles;
@@ -364,32 +366,44 @@ namespace OpenCAD2D.Mcp
 
         public string ExportGraph(string layout, double tolerance) => Document.ExportGraph(layout, tolerance);
 
-        public IReadOnlyList<string> Add(IReadOnlyList<DxfEntity> entities, string layout)
+        private IReadOnlyList<string> CommitQueued(Action queue)
         {
-            foreach (DxfEntity entity in entities)
+            try
             {
-                Document.Insert(entity, string.IsNullOrEmpty(layout) ? null : layout);
+                queue();
+                return Document.CommitChanges();
             }
-
-            return Document.CommitChanges();
+            catch
+            {
+                Document.DiscardPending();
+                throw;
+            }
         }
 
-        public void AddLayer(LayerRow layer)
-        {
-            Document.AddLayer(
-                new CadRemoteLayer(layer.Name)
+        public IReadOnlyList<string> Add(IReadOnlyList<DxfEntity> entities, string layout) =>
+            CommitQueued(() =>
+            {
+                foreach (DxfEntity entity in entities)
                 {
-                    Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)layer.Color),
-                    Linetype = layer.Linetype,
-                    LineWeight = (DxfLineWeight)layer.LineWeight,
-                    IsOn = layer.IsOn,
-                    IsFrozen = layer.IsFrozen,
-                    IsLocked = layer.IsLocked,
-                    IsPlottable = layer.IsPlottable,
+                    Document.Insert(entity, string.IsNullOrEmpty(layout) ? null : layout);
                 }
+            });
+
+        public void AddLayer(LayerRow layer) =>
+            CommitQueued(() =>
+                Document.AddLayer(
+                    new CadRemoteLayer(layer.Name)
+                    {
+                        Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)layer.Color),
+                        Linetype = layer.Linetype,
+                        LineWeight = (DxfLineWeight)layer.LineWeight,
+                        IsOn = layer.IsOn,
+                        IsFrozen = layer.IsFrozen,
+                        IsLocked = layer.IsLocked,
+                        IsPlottable = layer.IsPlottable,
+                    }
+                )
             );
-            Document.CommitChanges();
-        }
 
         /// <summary>The objects of some handles read from an app that gives them with their blocks left out, by the handle the drawing has them under; a handle with no object has no entry.</summary>
         private Dictionary<string, DxfEntity> ReadShallow(IReadOnlyList<string> handles)
@@ -476,12 +490,13 @@ namespace OpenCAD2D.Mcp
                 }
             }
 
-            foreach (string handle in handles)
+            CommitQueued(() =>
             {
-                Document.Delete(handle);
-            }
-
-            Document.CommitChanges();
+                foreach (string handle in handles)
+                {
+                    Document.Delete(handle);
+                }
+            });
         }
 
         public void SetProperties(IReadOnlyList<string> handles, string layer, int? color, string linetype)

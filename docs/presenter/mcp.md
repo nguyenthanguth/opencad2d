@@ -60,7 +60,7 @@ The five arguments:
 |---|---|
 | `--file <path>` | opens that DXF or DWG file in the server's own process; no app is needed |
 | `--attach` | works on the drawing open in the running OpenCAD2D app instead, so what the agent draws appears in its window |
-| `--pid <n>` | with `--attach`, the process id of the app to work with (by default the one activated last) |
+| `--pid <n>` | with `--attach`, the positive process id (`> 0`) of the app to work with (by default the one activated last) |
 | `--read-only` | refuses every tool that writes ([Safety](#safety)) |
 | `--allow-scripts` | allows `run_command`, which types free command, AutoLISP or script text ([Safety](#safety)) |
 
@@ -537,14 +537,16 @@ read, with what the answer has: `has no member handel (it has handle, kind)`.
   files after it, and the answer says that the plan's edits were kept as one undo step. `run_command` is
   refused unless the server has `--allow-scripts`, as it is alone, and is never allowed in a plan on an app (a command it starts may
   wait for the user's answer, and the plan could not end its group while it does). On a file its text is typed **as written**: no
-  reference is read in it, so no earlier answer can reach the command line. Before running, the plan scans the text and refuses
-  `U`, `UNDO`, `REDO`, `MREDO`, `QSAVE`, `SAVE`, `SAVEAS`, `OPEN`, `NEW`, `CLOSE`, `QUIT` or `EXIT` (in either case, with or
-  without leading `'`, `_`, `.` or `-`) when it appears at the start of a script line that begins a command (the first command
-  line, or words/lines immediately after a zero-prompt command `REGEN`, `REGENALL`, `REDRAW`, `REDRAWALL`), as the first
-  argument of an AutoLISP `(command ...)` / `(command-s ...)` / `(vl-cmdf ...)` call (or right after a zero-prompt command
-  literal), or as a `(c:...)` call, and refuses a non-literal first command argument in `(command ...)`. Blank lines and `""`
-  can accept prompt defaults and are not treated as starting a new command, so prompt answers, keywords (such as `-LAYER` `New`,
-  `-VIEW` `Save` or `TEXT` after a default-taking blank) and text lines are left alone; because this is a pre-run text check
+  reference is read in it, so no earlier answer can reach the command line. Before running, the plan tokenizes the text the way the command line reads it and refuses
+  `U`, `UNDO`, `REDO`, `MREDO`, `QSAVE`, `SAVE`, `SAVEAS`, `OPEN`, `NEW`, `CLOSE`, `QUIT` or `EXIT` (and their aliases such as
+  `DXFIN`, in either case, with or without surrounding spaces or leading `'`, `_`, `.` or `-`) whenever it starts a command
+  (at the start of a script, after an unknown word or leading `;`, after an AutoLISP form on the same line, or after a
+  zero-prompt command or alias such as `REGEN`/`RE`, `REGENALL`/`REA`, `REDRAW`/`R`, `REDRAWALL`/`RA`), inside `(...)` or
+  `!(...)` AutoLISP `(command ...)` / `(command-s ...)` / `(vl-cmdf ...)` calls (at command start, after `nil`, after a
+  whitespace-only string at command start, or after a zero-prompt command or alias), or as a `(c:...)` call, and refuses a
+  non-literal first command argument in `(command ...)`. Blank lines and `""` inside a running command's prompts
+  still accept prompt defaults, so prompt answers, keywords (such as `-LAYER` `New`,
+  `-VIEW` `Save` or `TEXT` after a default-taking blank) and text lines are left alone; because this is a pre-run parse
   rather than a command-start hook, a script can still reach a refused command in other ways (for example after a command that
   ends on its own answer, after a blank line that ends a command, or after an AutoLISP line that runs a command). Those commands step through the plan's own history or write
   or replace the drawing's file, which the plan's one undo step cannot hold. A plan with **any** step that writes is refused by `--read-only` before

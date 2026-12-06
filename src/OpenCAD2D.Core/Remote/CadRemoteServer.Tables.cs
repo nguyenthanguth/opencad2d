@@ -138,13 +138,6 @@ namespace OpenCAD2D
 
             DxfLayerTableRecord layer = document.Database.LayerTable[name];
 
-            if (layer.IsDependent)
-            {
-                throw new Refusal(
-                    "The layer " + layer.Name + " comes from an external reference, and is changed in its own drawing."
-                );
-            }
-
             if (
                 look.GetBool("frozen")
                 && !layer.IsFrozen
@@ -154,7 +147,7 @@ namespace OpenCAD2D
                 throw new Refusal("Cannot freeze layer \"" + layer.Name + "\".  It is the CURRENT layer.");
             }
 
-            CheckLook(document, look, linetypesAdded);
+            CheckLook(document, look, linetypesAdded, layer);
             planned.Add(
                 new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer " + layer.Name, null, "Modified")
                 {
@@ -166,15 +159,84 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Refuses a look the drawing cannot give a layer, in words, before anything is applied: its linetype is one the drawing has
-        /// or the same commit adds.
+        /// or the same commit adds, and its colour and lineweight are valid for a layer in this drawing's version.
         /// </summary>
-        private static void CheckLook(CadDocument document, JsonObject look, HashSet<string> linetypesAdded)
+        private static void CheckLook(
+            CadDocument document,
+            JsonObject look,
+            HashSet<string> linetypesAdded,
+            DxfLayerTableRecord existing = null
+        )
         {
-            string linetype = look.GetString("linetype") ?? "Continuous";
+            string linetype = (look.GetString("linetype") ?? "Continuous").Trim();
+
+            if (
+                linetype.Length == 0
+                || string.Equals(linetype, "ByLayer", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(linetype, "ByBlock", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                throw new Refusal("A layer's linetype is one of the drawing's linetypes, not ByLayer or ByBlock.");
+            }
 
             if (!document.Database.LinetypeTable.Has(linetype) && !linetypesAdded.Contains(linetype))
             {
                 throw new Refusal("The linetype " + linetype + " is not in the drawing " + document.Title + ".");
+            }
+
+            object rawTrueColor = look.Get("trueColor");
+
+            if (rawTrueColor != null)
+            {
+                if (!(rawTrueColor is long rgb) || rgb < 0 || rgb > 0xFFFFFF)
+                {
+                    throw new Refusal("A layer's true colour is a 24-bit RGB integer from 0 to 16777215.");
+                }
+
+                if (string.CompareOrdinal(document.Database.Version, "AC1018") < 0)
+                {
+                    throw new Refusal(
+                        "A drawing older than AutoCAD 2004 has no true colours: pick a colour of the index."
+                    );
+                }
+            }
+            else
+            {
+                object rawColorIndex = look.Get("colorIndex");
+
+                if (rawColorIndex != null && (!(rawColorIndex is long index) || index < 1 || index > 255))
+                {
+                    throw new Refusal("A layer's colour is 1 to 255.");
+                }
+            }
+
+            object rawLineWeight = look.Get("lineWeight");
+
+            if (rawLineWeight != null)
+            {
+                if (!(rawLineWeight is long weight) || weight < int.MinValue || weight > int.MaxValue)
+                {
+                    throw new Refusal(
+                        "A layer's lineweight is Default or one of AutoCAD's widths, not ByLayer or ByBlock."
+                    );
+                }
+
+                var lineWeight = (DxfLineWeight)(int)weight;
+
+                if (
+                    (existing == null || lineWeight != existing.LineWeight)
+                    && (
+                        lineWeight == DxfLineWeight.ByLayer
+                        || lineWeight == DxfLineWeight.ByBlock
+                        || lineWeight == DxfLineWeight.ByDIPs
+                        || !Enum.IsDefined(typeof(DxfLineWeight), lineWeight)
+                    )
+                )
+                {
+                    throw new Refusal(
+                        "A layer's lineweight is Default or one of AutoCAD's widths, not ByLayer or ByBlock."
+                    );
+                }
             }
         }
 
@@ -187,7 +249,7 @@ namespace OpenCAD2D
             {
                 // A layer made in code takes its look before it is added.
                 var layer = new DxfLayerTableRecord { Name = name };
-                WriteLook(layer, look);
+                WriteLook(document.Database, layer, look, markOverrides: false);
                 document.Database.LayerTable.Add(layer);
                 layer.Description = look.GetString("description") ?? string.Empty;
                 scope.Record(
@@ -200,28 +262,119 @@ namespace OpenCAD2D
             }
 
             DxfLayerTableRecord existing = document.Database.LayerTable[name];
-            WriteLook(existing, look);
-            existing.Description = look.GetString("description") ?? string.Empty;
+            WriteLook(document.Database, existing, look, markOverrides: true);
+            string description = look.GetString("description") ?? string.Empty;
+
+            if (!string.Equals(existing.Description ?? string.Empty, description, StringComparison.Ordinal))
+            {
+                existing.Description = description;
+                CadXrefLayers.Mark(existing, CadXrefLayers.Description);
+            }
         }
 
-        private static void WriteLook(DxfLayerTableRecord layer, JsonObject look)
+        private static void WriteLook(
+            DxfDatabase database,
+            DxfLayerTableRecord layer,
+            JsonObject look,
+            bool markOverrides
+        )
         {
+            DxfColor nextColor;
+
             if (look.Get("trueColor") != null)
             {
                 int rgb = (int)look.GetLong("trueColor");
-                layer.Color = DxfColor.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+                nextColor = DxfColor.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
             }
             else
             {
-                layer.Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)look.GetLong("colorIndex", 7));
+                nextColor = DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)look.GetLong("colorIndex", 7));
             }
 
-            layer.LinetypeName = look.GetString("linetype") ?? "Continuous";
-            layer.LineWeight = (DxfLineWeight)look.GetLong("lineWeight", (long)DxfLineWeight.ByLineWeightDefault);
-            layer.IsOff = !look.GetBool("on", true);
-            layer.IsFrozen = look.GetBool("frozen");
-            layer.IsLocked = look.GetBool("locked");
-            layer.IsPlottable = look.GetBool("plottable", true);
+            if (!markOverrides || layer.Color.ToString() != nextColor.ToString())
+            {
+                layer.Color = nextColor;
+
+                if (markOverrides)
+                {
+                    CadXrefLayers.Mark(layer, CadXrefLayers.Color);
+                }
+            }
+
+            string rawLinetype = (look.GetString("linetype") ?? "Continuous").Trim();
+            string nextLinetype = database.LinetypeTable.Has(rawLinetype)
+                ? database.LinetypeTable[rawLinetype].Name
+                : rawLinetype;
+
+            if (!markOverrides || !string.Equals(layer.LinetypeName, nextLinetype, StringComparison.OrdinalIgnoreCase))
+            {
+                layer.LinetypeName = nextLinetype;
+
+                if (markOverrides)
+                {
+                    CadXrefLayers.Mark(layer, CadXrefLayers.Linetype);
+                }
+            }
+
+            var nextWeight = (DxfLineWeight)look.GetLong("lineWeight", (long)DxfLineWeight.ByLineWeightDefault);
+
+            if (!markOverrides || layer.LineWeight != nextWeight)
+            {
+                layer.LineWeight = nextWeight;
+
+                if (markOverrides)
+                {
+                    CadXrefLayers.Mark(layer, CadXrefLayers.LineWeight);
+                }
+            }
+
+            bool nextOff = !look.GetBool("on", true);
+
+            if (!markOverrides || layer.IsOff != nextOff)
+            {
+                layer.IsOff = nextOff;
+
+                if (markOverrides)
+                {
+                    CadXrefLayers.Mark(layer, CadXrefLayers.Off);
+                }
+            }
+
+            bool nextFrozen = look.GetBool("frozen");
+
+            if (!markOverrides || layer.IsFrozen != nextFrozen)
+            {
+                layer.IsFrozen = nextFrozen;
+
+                if (markOverrides)
+                {
+                    CadXrefLayers.Mark(layer, CadXrefLayers.Frozen);
+                }
+            }
+
+            bool nextLocked = look.GetBool("locked");
+
+            if (!markOverrides || layer.IsLocked != nextLocked)
+            {
+                layer.IsLocked = nextLocked;
+
+                if (markOverrides)
+                {
+                    CadXrefLayers.Mark(layer, CadXrefLayers.Locked);
+                }
+            }
+
+            bool nextPlottable = look.GetBool("plottable", true);
+
+            if (!markOverrides || layer.IsPlottable != nextPlottable)
+            {
+                layer.IsPlottable = nextPlottable;
+
+                if (markOverrides)
+                {
+                    CadXrefLayers.Mark(layer, CadXrefLayers.Plot);
+                }
+            }
         }
     }
 }

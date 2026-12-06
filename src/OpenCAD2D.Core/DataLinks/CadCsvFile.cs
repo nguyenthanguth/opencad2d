@@ -214,9 +214,12 @@ namespace OpenCAD2D
                 return CadSheetCell.Empty;
             }
 
+            string trimmed = field.Trim();
+
             return
-                double.TryParse(
-                    field.Trim(),
+                (trimmed.IndexOf(',') < 0 || HasValidThousandsGrouping(trimmed))
+                && double.TryParse(
+                    trimmed,
                     NumberStyles.Float | NumberStyles.AllowThousands,
                     CultureInfo.InvariantCulture,
                     out double number
@@ -225,6 +228,44 @@ namespace OpenCAD2D
                 && !double.IsNaN(number)
                 ? new CadSheetCell(CadSheetCellKind.Number, field, number)
                 : new CadSheetCell(CadSheetCellKind.Text, field, 0.0);
+        }
+
+        /// <summary>Whether commas in a numeric token form valid 3-digit thousands groups in the integer part only.</summary>
+        private static bool HasValidThousandsGrouping(string text)
+        {
+            int start = text.Length > 0 && (text[0] == '+' || text[0] == '-') ? 1 : 0;
+            int end = text.IndexOfAny(new[] { '.', 'e', 'E' }, start);
+
+            if (end >= 0 && text.IndexOf(',', end) >= 0)
+            {
+                return false;
+            }
+
+            string integerPart = end < 0 ? text.Substring(start) : text.Substring(start, end - start);
+            string[] groups = integerPart.Split(',');
+
+            if (groups.Length < 2 || groups[0].Length < 1 || groups[0].Length > 3)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < groups.Length; i++)
+            {
+                if (i > 0 && groups[i].Length != 3)
+                {
+                    return false;
+                }
+
+                for (int j = 0; j < groups[i].Length; j++)
+                {
+                    if (groups[i][j] < '0' || groups[i][j] > '9')
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
         }
 
         private static string Decode(byte[] bytes)

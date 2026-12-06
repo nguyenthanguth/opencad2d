@@ -83,5 +83,64 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.False(Directory.Exists(files) && Directory.GetFiles(files, "*.json").Length > 0);
             }
         }
+
+        [Fact]
+        public void SaveAs_WithTemplateExtension_WritesTemplateWithDefaultOptionsAndOpensNoDialog()
+        {
+            using (var folder = new TestFolder())
+            {
+                DxfDatabase metricDb = CadTemplate.CreateMetric();
+                metricDb.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0)));
+                string metricSource = folder.Write("metric.dxf", metricDb);
+
+                DxfDatabase englishDb = CadTemplate.CreateImperial();
+                englishDb.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(12, 0, 0)));
+                string englishSource = folder.Write("english.dxf", englishDb);
+
+                var model = new MainViewModel();
+                bool dialogOpened = false;
+                model.ShowTemplateOptions = _ =>
+                {
+                    dialogOpened = true;
+                    return true;
+                };
+                Assert.True(model.Open(metricSource));
+                Assert.True(model.Open(englishSource));
+
+                var host = new CadAppRemoteHost(model, () => "english.dxf - OpenCAD2D", Dispatcher.CurrentDispatcher);
+                string files = Path.Combine(folder.FullPath, "remote");
+
+                using (var server = new CadRemoteServer(host, new InlineDispatcher(), files, "wpf-dwt"))
+                {
+                    server.Start();
+
+                    using (var app = new CadApplication(CadApplication.GetRunning(files).Single()))
+                    {
+                        CadRemoteDocument metricRemote = app.Documents.Get("metric.dxf");
+                        string metricTemplate = Path.Combine(folder.FullPath, "metric-sheet.dwt");
+                        metricRemote.SaveAs(metricTemplate);
+
+                        CadRemoteDocument englishRemote = app.Documents.Get("english.dxf");
+                        string englishTemplate = Path.Combine(folder.FullPath, "english-sheet.dwt");
+                        englishRemote.SaveAs(englishTemplate);
+
+                        Assert.False(dialogOpened);
+                        Assert.True(File.Exists(metricTemplate));
+                        Assert.True(CadDrawingFile.IsDwg(metricTemplate));
+                        Assert.Equal(metricTemplate, metricRemote.Path);
+
+                        CadDocument reopenedMetric = CadDocument.Open(metricTemplate);
+                        Assert.Equal(DxfMeasurementValue.Metric, reopenedMetric.Database.Measurement);
+                        Assert.Equal(string.Empty, reopenedMetric.TemplateDescription);
+                        Assert.Single(reopenedMetric.Database.ModelSpace);
+
+                        CadDocument reopenedEnglish = CadDocument.Open(englishTemplate);
+                        Assert.Equal(DxfMeasurementValue.English, reopenedEnglish.Database.Measurement);
+                        Assert.Equal(string.Empty, reopenedEnglish.TemplateDescription);
+                        Assert.Single(reopenedEnglish.Database.ModelSpace);
+                    }
+                }
+            }
+        }
     }
 }

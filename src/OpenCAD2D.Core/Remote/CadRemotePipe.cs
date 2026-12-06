@@ -15,7 +15,8 @@ namespace OpenCAD2D
     /// netstandard2.0 has no <c>PipeSecurity</c> (the framework's own lives in System.Core on .NET Framework and in
     /// System.IO.Pipes.AccessControl on .NET 8, neither of which a netstandard2.0 library can name), and a package for it is
     /// out of the question, so the pipe is made with the Win32 call itself: <c>CreateNamedPipe</c> given a security
-    /// descriptor from the string <c>D:P(A;;GA;;;&lt;the user's SID&gt;)</c>, one entry that gives all access to the user
+    /// descriptor from the string <c>O:&lt;the user's SID&gt;D:P(A;;GA;;;&lt;the user's SID&gt;)</c>, setting the owner
+    /// to the user (even when the app runs elevated as administrator) and granting all access to the user
     /// and no one else, not the administrators or the system. The handle is wrapped in a <see cref="NamedPipeServerStream"/>
     /// and works the same on .NET Framework and .NET.
     /// </para>
@@ -207,7 +208,7 @@ namespace OpenCAD2D
 
             if (
                 !ConvertStringSecurityDescriptorToSecurityDescriptorW(
-                    "D:P(A;;GA;;;" + user + ")",
+                    "O:" + user + "D:P(A;;GA;;;" + user + ")",
                     1,
                     out IntPtr descriptor,
                     out _

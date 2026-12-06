@@ -117,6 +117,19 @@ namespace OpenCAD2D.Remote
                 throw new ArgumentNullException(nameof(scale));
             }
 
+            foreach (double value in frame)
+            {
+                Finite(nameof(frame), value);
+            }
+
+            if (center != null)
+            {
+                foreach (double value in center)
+                {
+                    Finite(nameof(center), value);
+                }
+            }
+
             return Ask(RemoteOps.Sheets, request =>
                     request
                         .Set("action", "viewport")

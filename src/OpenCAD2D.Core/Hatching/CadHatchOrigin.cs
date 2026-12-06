@@ -48,9 +48,17 @@ namespace OpenCAD2D
         /// <returns>The origin, in the plane of the hatch.</returns>
         internal static GeoPoint2 Of(DxfHatch hatch, CadHatchPattern pattern)
         {
+            TryOf(hatch, pattern, out GeoPoint2 origin);
+            return origin;
+        }
+
+        private static bool TryOf(DxfHatch hatch, CadHatchPattern pattern, out GeoPoint2 origin)
+        {
+            origin = new GeoPoint2(0.0, 0.0);
+
             if (!HasLines(hatch) || pattern == null)
             {
-                return new GeoPoint2(0.0, 0.0);
+                return false;
             }
 
             IReadOnlyList<DxfPatternDefinition> laid = pattern.Place(
@@ -62,7 +70,7 @@ namespace OpenCAD2D
 
             if (laid.Count != hatch.NumberOfPatternDefinitions)
             {
-                return new GeoPoint2(0.0, 0.0);
+                return false;
             }
 
             // An annotative hatch has its lines scaled again by the annotation scale: the first line's step shows by how much.
@@ -70,7 +78,8 @@ namespace OpenCAD2D
             double had = Math.Sqrt(first.OffsetX * first.OffsetX + first.OffsetY * first.OffsetY);
             double gives = Math.Sqrt(laid[0].OffsetX * laid[0].OffsetX + laid[0].OffsetY * laid[0].OffsetY);
             double factor = gives > 0.0 && had > 0.0 ? had / gives : 1.0;
-            return new GeoPoint2(first.BaseX - laid[0].BaseX * factor, first.BaseY - laid[0].BaseY * factor);
+            origin = new GeoPoint2(first.BaseX - laid[0].BaseX * factor, first.BaseY - laid[0].BaseY * factor);
+            return true;
         }
 
         /// <summary>
@@ -96,7 +105,7 @@ namespace OpenCAD2D
             return CadPatternFile.FindBuiltIn(name) ?? FindOnSupportPath(name, document);
         }
 
-        private static CadHatchPattern FindOnSupportPath(string name, CadDocument document)
+        internal static CadHatchPattern FindOnSupportPath(string name, CadDocument document)
         {
             if (document == null)
             {
@@ -143,12 +152,11 @@ namespace OpenCAD2D
         /// <returns>False, nothing moved, for a hatch with no lines of its own (<see cref="HasLines"/>) or whose pattern definition was not found.</returns>
         internal static bool MoveTo(DxfHatch hatch, GeoPoint2 origin, CadHatchPattern pattern)
         {
-            if (!HasLines(hatch) || pattern == null)
+            if (!TryOf(hatch, pattern, out GeoPoint2 was))
             {
                 return false;
             }
 
-            GeoPoint2 was = Of(hatch, pattern);
             ShiftLines(hatch, origin.X - was.X, origin.Y - was.Y);
             return true;
         }

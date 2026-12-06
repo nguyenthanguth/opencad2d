@@ -459,8 +459,9 @@ namespace OpenCAD2D.UnitTest
             );
             CadDocument document = CadDocument.Open(loop);
 
+            // AutoCAD 2021 breaks circular self-references back to the host drawing without drawing a duplicate copy.
             Assert.Single(Items<DisplayPolyline2>(document), p => p.Layer == "GRID");
-            Assert.Single(Items<DisplayPolyline2>(document), p => p.Layer == "loop|GRID");
+            Assert.DoesNotContain(Items<DisplayPolyline2>(document), p => p.Layer == "loop|GRID");
         }
 
         [Fact]

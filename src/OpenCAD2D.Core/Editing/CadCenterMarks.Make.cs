@@ -53,7 +53,8 @@ namespace OpenCAD2D
                 return false;
             }
 
-            GeoPoint3 near = polyline.GetClosestPointTo(new GeoPoint3(picked.X, picked.Y, polyline.Elevation), false);
+            double planeZ = polyline.GetPoint3dAt(0).Z;
+            GeoPoint3 near = polyline.GetClosestPointTo(new GeoPoint3(picked.X, picked.Y, planeZ), false);
             int marker = Math.Max(0, Math.Min(segments - 1, (int)Math.Floor(polyline.GetParameterAtPoint(near))));
 
             if (Math.Abs(polyline.GetBulgeAt(marker)) > 1E-12)
@@ -61,14 +62,9 @@ namespace OpenCAD2D
                 return false;
             }
 
-            GeoPoint2 a = polyline.GetPoint2dAt(marker);
-            GeoPoint2 b = polyline.GetPoint2dAt((marker + 1) % count);
-            segment = new Segment(
-                entity,
-                new GeoPoint3(a.X, a.Y, polyline.Elevation),
-                new GeoPoint3(b.X, b.Y, polyline.Elevation),
-                marker
-            );
+            GeoPoint3 a = polyline.GetPoint3dAt(marker);
+            GeoPoint3 b = polyline.GetPoint3dAt((marker + 1) % count);
+            segment = new Segment(entity, a, b, marker);
             return true;
         }
 
@@ -190,11 +186,12 @@ namespace OpenCAD2D
                 block.AppendEntity(line);
             }
 
-            var insert = new DxfBlockReference(position, block);
+            var insert = new DxfBlockReference(GeoPoint3.Origin, block);
             CadCommands.Current(c, insert);
             insert.Layer = layer;
             insert.Linetype = linetype;
             insert.Normal = normal;
+            insert.Position = position;
 
             if (look.LtScale != 1.0)
             {

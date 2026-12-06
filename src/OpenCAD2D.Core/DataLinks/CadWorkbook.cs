@@ -374,6 +374,7 @@ namespace OpenCAD2D
         /// <param name="values">The cells.</param>
         /// <returns>The number of cells written.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the path, the sheet's name or the values are null.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the target range is negative or exceeds Excel's row or column limits.</exception>
         /// <exception cref="ArgumentException">Thrown when the workbook has no such sheet.</exception>
         /// <exception cref="IOException">Thrown when the file cannot be written, as one open in Excel cannot.</exception>
         public static int WriteBack(string path, string sheetName, int topRow, int leftColumn, CadSheet values)
@@ -391,6 +392,32 @@ namespace OpenCAD2D
             if (values == null)
             {
                 throw new ArgumentNullException(nameof(values));
+            }
+
+            if (
+                topRow < 0
+                || topRow >= CadSheetRange.MostRows
+                || (long)topRow + values.RowCount > CadSheetRange.MostRows
+            )
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(topRow),
+                    topRow,
+                    "Row index is outside the valid Excel sheet range."
+                );
+            }
+
+            if (
+                leftColumn < 0
+                || leftColumn >= CadSheetRange.MostColumns
+                || (long)leftColumn + values.ColumnCount > CadSheetRange.MostColumns
+            )
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(leftColumn),
+                    leftColumn,
+                    "Column index is outside the valid Excel sheet range."
+                );
             }
 
             CadWorkbook book = Open(path);
@@ -756,14 +783,31 @@ namespace OpenCAD2D
             switch (cell.Kind)
             {
                 case CadSheetCellKind.Number:
-                    element.Add(new XElement(Main + "v", cell.Number.ToString("R", CultureInfo.InvariantCulture)));
+                    if (double.IsNaN(cell.Number) || double.IsInfinity(cell.Number))
+                    {
+                        element.Add(new XAttribute("t", "e"), new XElement(Main + "v", "#NUM!"));
+                    }
+                    else
+                    {
+                        element.Add(new XElement(Main + "v", cell.Number.ToString("R", CultureInfo.InvariantCulture)));
+                    }
+
                     break;
                 case CadSheetCellKind.Date:
                     double serial = date1904 ? cell.Number - 1462.0 : cell.Number;
-                    element.Add(
-                        new XAttribute("s", "1"),
-                        new XElement(Main + "v", serial.ToString("R", CultureInfo.InvariantCulture))
-                    );
+
+                    if (double.IsNaN(serial) || double.IsInfinity(serial))
+                    {
+                        element.Add(new XAttribute("t", "e"), new XElement(Main + "v", "#NUM!"));
+                    }
+                    else
+                    {
+                        element.Add(
+                            new XAttribute("s", "1"),
+                            new XElement(Main + "v", serial.ToString("R", CultureInfo.InvariantCulture))
+                        );
+                    }
+
                     break;
                 case CadSheetCellKind.Boolean:
                     element.Add(new XAttribute("t", "b"), new XElement(Main + "v", cell.Number != 0.0 ? "1" : "0"));

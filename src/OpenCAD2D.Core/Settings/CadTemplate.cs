@@ -480,8 +480,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Finds the file of a template named as typed: as typed, else in the template folder, else, for a name with no folder, the
-        /// first of that name in the folder's subfolders; a name with no extension is given .dwt, as AutoCAD does.
+        /// Finds the file of a template named as typed: a bare name with no folder is looked for in the template folder and its
+        /// subfolders first, then as typed; a name with a folder is looked for as typed, then relative to the template folder. A
+        /// name without a drawing or template extension (<c>.dwt</c>, <c>.dwg</c>, <c>.dxf</c>) is tried with <c>.dwt</c> appended,
+        /// as AutoCAD does.
         /// </summary>
         /// <param name="typed">The name or path.</param>
         /// <param name="folder">The template folder.</param>
@@ -497,31 +499,73 @@ namespace OpenCAD2D
 
             try
             {
-                if (!Path.HasExtension(name))
-                {
-                    name += ".dwt";
-                }
-                if (File.Exists(name))
-                {
-                    return Path.GetFullPath(name);
-                }
+                string extension = Path.GetExtension(name);
+                string[] candidates =
+                    Extensions.Contains(extension, StringComparer.OrdinalIgnoreCase) ? new[] { name }
+                    : string.IsNullOrEmpty(extension) ? new[] { name + ".dwt" }
+                    : new[] { name, name + ".dwt" };
+                bool rooted = Path.IsPathRooted(name);
+                bool hasFolder = rooted || name.IndexOfAny(new[] { '\\', '/' }) >= 0;
 
-                if (!Path.IsPathRooted(name) && !string.IsNullOrWhiteSpace(folder))
+                if (!hasFolder)
                 {
-                    string inFolder = Path.Combine(folder, name);
-
-                    if (File.Exists(inFolder))
+                    if (!string.IsNullOrWhiteSpace(folder))
                     {
-                        return Path.GetFullPath(inFolder);
+                        foreach (string candidate in candidates)
+                        {
+                            string inFolder = Path.Combine(folder, candidate);
+
+                            if (File.Exists(inFolder))
+                            {
+                                return Path.GetFullPath(inFolder);
+                            }
+                        }
+
+                        IReadOnlyList<string> inSubfolders = FindIn(folder);
+
+                        foreach (string candidate in candidates)
+                        {
+                            string match = inSubfolders.FirstOrDefault(f =>
+                                string.Equals(Path.GetFileName(f), candidate, StringComparison.OrdinalIgnoreCase)
+                            );
+
+                            if (match != null)
+                            {
+                                return match;
+                            }
+                        }
                     }
 
-                    // A name with no folder is looked for in the subfolders too, the first of the walk winning; one with a folder is not.
-                    return name.IndexOfAny(new[] { '\\', '/' }) >= 0
-                        ? null
-                        : FindIn(folder)
-                            .FirstOrDefault(f =>
-                                string.Equals(Path.GetFileName(f), name, StringComparison.OrdinalIgnoreCase)
-                            );
+                    foreach (string candidate in candidates)
+                    {
+                        if (File.Exists(candidate))
+                        {
+                            return Path.GetFullPath(candidate);
+                        }
+                    }
+
+                    return null;
+                }
+
+                foreach (string candidate in candidates)
+                {
+                    if (File.Exists(candidate))
+                    {
+                        return Path.GetFullPath(candidate);
+                    }
+                }
+
+                if (!rooted && !string.IsNullOrWhiteSpace(folder))
+                {
+                    foreach (string candidate in candidates)
+                    {
+                        string inFolder = Path.Combine(folder, candidate);
+
+                        if (File.Exists(inFolder))
+                        {
+                            return Path.GetFullPath(inFolder);
+                        }
+                    }
                 }
             }
             catch (Exception exception)

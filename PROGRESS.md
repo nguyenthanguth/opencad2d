@@ -384,6 +384,27 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     (Medium41, fixed; Pdf 139/139 after), wpf 4766/4768 (AutoCadReferencePicturesTests flake and a ToolHostTests NRE
     at CadToolHost.cs:307, both 32/32 alone), plugins 165, remote 448, pystubs 77, mcp 757, python 1821 (both),
     csharpier green. MERGED to main.
+  - fix3/int22 (from main 2f55d540): a19txt, a19fld, a18rest, a18snap, a18ses, a22srv, a22cli, a20pdf, a20plt; lead
+    fixes: remote.md conflicts kept both sides; a20pdf timing tests into the speed collection, a20plt limits test writes
+    $PLIMMIN/$PLIMMAX (df98a3e3). F3INT22: build, unit 20095/20097 (those two, fixed; 29/29 after), wpf 4766/4769
+    (AutoCadReferencePicturesTests flake + 2 ToolHostTests NRE, the race fixed by fixtoolhost; 32/32 alone), plugins
+    165+130, remote 481, pystubs 77, mcp 758, python 1821 (both), csharpier green. MERGED to main.
+  - fix3/int23 (from main f3a2a952): ghlib (GeometryHelper 22058768 into Lib; ATTSYNC keeps file-read XData),
+    fixtoolhost, a19xh, a20ss, a21dcl, a24plan, a18doc, a20rex, a22set. F3INT23: build, unit 20231/20242 (9 from
+    the new Lib: DWG goldens re-pinned after AUDIT 0 errors on all 9 files, AppInfo one page; a wide-polyline test
+    and a real grip Add Vertex constant-width fault, fixed 17b197d1; ShareAuditFixes watchdog race widened
+    26c254b4; 419/419 after), wpf 4771/4774 (AutoCadReferencePicturesTests flake, 9/9 alone), plugins 165+130,
+    remote 481, pystubs 77, mcp 777, python 1821 (both), csharpier green. MERGED to main.
+  - fix3/int24 (from main 0888a06e): a12py, a23main, a24pdf, a21dsp; lead fixes: Modify(handle, entity) on main's
+    CopyLocked under _stateGate (d042aaad), CHANGELOG NEW entry + JPEG wording (7290ce71), a NaN plot view plots
+    nothing after a21dsp's IsEmpty change and the stub count 19 720 (f418ed07). F3INT24: build, unit 20272/20277
+    (2 timing tests under lag and the Share stalled-body test, green alone; PlottingAudit4 fixed f418ed07, 235/235
+    after), wpf 4801/4805 (AutoCadReferencePictures flake, DragGhost speed under lag, 11/11 alone), plugins 165+130,
+    remote 482, pystubs 77/77 after the count fix, mcp 777, python 1848 (both), csharpier green. MERGED to main.
+    FOLLOW-UP: the Share stalled-body test once took 2 m 13 s with a 30 s watchdog: the ShareClient timeout may not
+    fire under load (debugger). Waiting: approved a23vm, a26plug; re-review a26py r2, a25af r2; rounds written not
+    launched a21sty r3, a24tool r2, a23ui r2, a26core r2, a25go r2, a25pz r2; R1 r4 small changes; audit27 (flaky
+    tests) and audit28 (docs vs code) DONE, to turn into packages.
   - (running) Read-only audits 2026-12-06 (from main 4638eba5), each turned into fix packages after: audit9 draw/modify
     commands in Editing/Commands (other1), audit10 Rendering + Mcp (G3; G1 quota), audit11 Wpf + Remote client (G3; G2, G4 quota), audit12 Core top-level files, Plugins/Pythons/Lisps/Spatial/Standards/
     ToolPalettes/Owners/DrawingTemplates/Hatches and src/python (other1); audit13 docs/ guides and CHANGELOG against
@@ -413,6 +434,11 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     a20rex (G3), a20pdf, a20ss (other1). audit21
     (Display/Styles/Linetypes/Ucs/Dcl) DONE (73 rows): a21dsp, a21dcl (G3), a21sty (other1); audit22 DONE (44 rows, Remote/Settings/Security/Share): a22srv
     (G3), a22cli, a22set (other1).
+    audit23 DONE (70 rows, Wpf second pass): a23main, a23vm (G3), a23ui (other1). audit24 DONE (72 rows, Rendering + MCP
+    second pass): a24pdf, a24plan (G3), a24tool (other1); canvas rows held for after R1 (a24can). audit25 DONE (122 rows,
+    draw/modify commands second pass): a25af, a25go (G3), a25pz queued. audit26 DONE (85 rows, Core top level, Python,
+    Plugins): a26core, a26py (G3), a26plug (other1). fixtoolhost (G3): CadToolHost._tools race behind the recurring
+    ToolHostTests NRE in Dispose (F3INT21, F3INT22). FOLLOW-UP: dynamic BSAVEAS ~4x base on 50 000 entities (a18doc, accepted); needs a GeometryHelper block-copy API without a drawing scan.
   - PARKED (misc60 review): the row-15 Remote stop test waits a fixed 200 ms before asserting.
   - PARKED (misc50 review): open curves whose depth split fails are shown whole; the midpoint check closed curves use
     could serve them too (DisplayGeometryAuditTests.Row05 pins the old behaviour).

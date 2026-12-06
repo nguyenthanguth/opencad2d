@@ -155,17 +155,41 @@ namespace OpenCAD2D.SheetSets
 
             if (FileName != null)
             {
-                yield return FileName;
+                string normalized = Normalize(FileName);
+                if (normalized != null)
+                {
+                    yield return normalized;
+                }
             }
 
             if (EnvironFileName != null)
             {
-                yield return Environment.ExpandEnvironmentVariables(EnvironFileName);
+                string expanded = Normalize(Environment.ExpandEnvironmentVariables(EnvironFileName));
+                if (expanded != null)
+                {
+                    yield return expanded;
+                }
             }
 
             if (SpecialFolderFileName != null)
             {
-                yield return SpecialFolderToken.Replace(SpecialFolderFileName, ExpandSpecialFolder);
+                string expanded = Normalize(SpecialFolderToken.Replace(SpecialFolderFileName, ExpandSpecialFolder));
+                if (expanded != null)
+                {
+                    yield return expanded;
+                }
+            }
+        }
+
+        private static string Normalize(string path)
+        {
+            try
+            {
+                return Path.IsPathRooted(path) ? Path.GetFullPath(path) : path;
+            }
+            catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
+            {
+                return null;
             }
         }
 
@@ -207,7 +231,8 @@ namespace OpenCAD2D.SheetSets
 
         internal static string RelativeTo(string folder, string target)
         {
-            folder = folder.TrimEnd('\\', '/');
+            folder = CadLoadSecurity.StripExtendedPrefix(folder).TrimEnd('\\', '/');
+            target = CadLoadSecurity.StripExtendedPrefix(target);
             if (!CadPaths.SameRoot(folder, target))
             {
                 return null;

@@ -14,6 +14,9 @@ namespace OpenCAD2D
         /// <summary>The most pixels a decoder holds in memory unpacked, for the formats whose rows cannot be read one by one.</summary>
         internal const double MostRawPixels = 3E8;
 
+        /// <summary>The longest single row or column a decoder unpacks, bounding per-row scratch buffers.</summary>
+        internal const int MostRowPixels = 1 << 20;
+
         /// <summary>Whether a file name ends in one of the extensions of the raster types: .bmp, .rle, .dib, .gif, .jpg, .jpeg, .pcx, .png, .tga, .tif or .tiff.</summary>
         internal static bool IsPictureName(string path)
         {
@@ -72,49 +75,57 @@ namespace OpenCAD2D
 
             string extension = Extension(path);
 
-            if (extension == ".tga" && CadTgaFile.TryRead(data, pixels, out raster))
+            try
             {
-                return true;
-            }
-
-            if (CadTiffFile.LooksLikeTiff(data))
-            {
-                return CadTiffFile.TryRead(data, pixels, out raster);
-            }
-
-            if (CadPcxFile.LooksLikePcx(data))
-            {
-                return CadPcxFile.TryRead(data, pixels, out raster);
-            }
-
-            if (data[0] == 'B' && data[1] == 'M')
-            {
-                return CadBmpFile.TryRead(data, pixels, out raster);
-            }
-
-            if (data.Length >= 10 && data[0] == 'G' && data[1] == 'I' && data[2] == 'F' && data[3] == '8')
-            {
-                int width = data[6] | (data[7] << 8);
-                int height = data[8] | (data[9] << 8);
-
-                if (pixels || width == 0 || height == 0)
+                if (extension == ".tga" && CadTgaFile.TryRead(data, pixels, out raster))
                 {
-                    return false;
+                    return true;
                 }
 
-                raster = new CadRaster { Width = width, Height = height };
-                return true;
-            }
+                if (CadTiffFile.LooksLikeTiff(data))
+                {
+                    return CadTiffFile.TryRead(data, pixels, out raster);
+                }
 
-            if (
-                (extension == ".dib" || extension == ".rle" || CadBmpFile.LooksLikeDib(data))
-                && CadBmpFile.TryRead(data, pixels, out raster)
-            )
+                if (CadPcxFile.LooksLikePcx(data))
+                {
+                    return CadPcxFile.TryRead(data, pixels, out raster);
+                }
+
+                if (data[0] == 'B' && data[1] == 'M')
+                {
+                    return CadBmpFile.TryRead(data, pixels, out raster);
+                }
+
+                if (data.Length >= 10 && data[0] == 'G' && data[1] == 'I' && data[2] == 'F' && data[3] == '8')
+                {
+                    int width = data[6] | (data[7] << 8);
+                    int height = data[8] | (data[9] << 8);
+
+                    if (pixels || width == 0 || height == 0)
+                    {
+                        return false;
+                    }
+
+                    raster = new CadRaster { Width = width, Height = height };
+                    return true;
+                }
+
+                if (
+                    (extension == ".dib" || extension == ".rle" || CadBmpFile.LooksLikeDib(data))
+                    && CadBmpFile.TryRead(data, pixels, out raster)
+                )
+                {
+                    return true;
+                }
+
+                return extension != ".tga" && CadTgaFile.TryRead(data, pixels, out raster);
+            }
+            catch (OutOfMemoryException)
             {
-                return true;
+                raster = null;
+                return false;
             }
-
-            return extension != ".tga" && CadTgaFile.TryRead(data, pixels, out raster);
         }
 
         private static string Extension(string path)

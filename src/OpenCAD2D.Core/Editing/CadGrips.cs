@@ -680,25 +680,43 @@ namespace OpenCAD2D
 
             switch (grip.Kind)
             {
-                case CadGripKind.Center when entity is DxfViewport:
+                case CadGripKind.Center when entity is DxfViewport viewport:
+                {
+                    if (viewport.NonRectClipEntity is DxfEntity clip)
+                    {
+                        if (CadLayerEditor.IsLocked(document.Database, clip.Layer))
+                        {
+                            return CadEditResult.Refuse("The clip boundary " + clip.Handle + " is on a locked layer.");
+                        }
+
+                        var planned = new[]
+                        {
+                            new CadEditRecord(CadEditRecordKind.Reshaped, handle, property, was, went),
+                            new CadEditRecord(CadEditRecordKind.Transformed, clip.Handle, "Position", null, went),
+                        };
+                        return document.ApplyEdit("GRIP", planned, s =>
+                        {
+                            var v = (DxfViewport)document.FindEntity(handle);
+
+                            // A clipped viewport follows its boundary: the boundary moves, and the frame is fitted to it again.
+                            if (v.NonRectClipEntity is DxfEntity boundary)
+                            {
+                                boundary.TransformBy(GeoTransform3.Translation(shift));
+
+                                // The frame goes with its boundary and the view's centre stays, as a MOVE leaves it.
+                                GeoPoint3 centre = v.CenterPoint;
+                                v.FitToClip(new GeoPoint3(centre.X + shift.X, centre.Y + shift.Y, centre.Z));
+                            }
+                        });
+                    }
+
                     return Reshape(document, handle, property, was, went, () =>
                     {
                         var v = (DxfViewport)document.FindEntity(handle);
-
-                        // A clipped viewport follows its boundary: the boundary moves, and the frame is fitted to it again.
-                        if (v.NonRectClipEntity is DxfEntity boundary)
-                        {
-                            boundary.TransformBy(GeoTransform3.Translation(shift));
-
-                            // The frame goes with its boundary and the view's centre stays, as a MOVE leaves it.
-                            GeoPoint3 centre = v.CenterPoint;
-                            v.FitToClip(new GeoPoint3(centre.X + shift.X, centre.Y + shift.Y, centre.Z));
-                            return true;
-                        }
-
                         v.CenterPoint = new GeoPoint3(to.X, to.Y, v.CenterPoint.Z);
                         return true;
                     });
+                }
                 case CadGripKind.Corner when entity is DxfOle2Frame:
                     return ResizeOle(document, handle, property, was, went, grips, gripIndex, to);
                 case CadGripKind.Corner when entity is DxfMText:
@@ -769,7 +787,7 @@ namespace OpenCAD2D
                 {
                     double radius = (to - new GeoPoint2(circle.Center.X, circle.Center.Y)).Length;
 
-                    if (!(radius > Tolerance.Default.EqualPoint))
+                    if (!(radius > Tolerance.Default.EqualPoint) || !Guard.IsFinite(radius))
                     {
                         return CadEditResult.Refuse("A circle needs a radius above nought.");
                     }
@@ -886,7 +904,13 @@ namespace OpenCAD2D
             double height = Math.Abs(to.Y - kept.Y);
             double least = Tolerance.Default.EqualPoint;
 
-            if (width <= least || height <= least || viewport.Height <= 0.0)
+            if (
+                !(width > least)
+                || !Guard.IsFinite(width)
+                || !(height > least)
+                || !Guard.IsFinite(height)
+                || viewport.Height <= 0.0
+            )
             {
                 return CadEditResult.Refuse("A viewport needs a frame of some width and height.");
             }

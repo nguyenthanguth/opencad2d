@@ -13,6 +13,8 @@ namespace OpenCAD2D
     /// </summary>
     public static partial class CadPropertyEditor
     {
+        private static readonly char[] LineBreaks = { '\r', '\n' };
+
         /// <summary>Whether an entity has a Current vertex row in the Properties panel.</summary>
         private static bool HasCurrentVertex(DxfEntity entity) =>
             entity is DxfPolyline
@@ -208,6 +210,12 @@ namespace OpenCAD2D
                             return true;
                         case "Major radius":
                             // The whole ellipse scaled about its centre: the ratio and the end angles kept.
+                            double majorNow = ((DxfEllipse)entity).MajorRadius;
+                            double majorScale = number && v > 0.0 && majorNow > 0.0 ? v / majorNow : double.NaN;
+                            GeoVector3 scaledMajor =
+                                Guard.IsFinite(majorScale) && majorScale > 0.0
+                                    ? ((DxfEllipse)entity).MajorAxis * majorScale
+                                    : default(GeoVector3);
                             write = e =>
                             {
                                 var l = (DxfEllipse)e;
@@ -222,8 +230,16 @@ namespace OpenCAD2D
                             };
                             error =
                                 !(number && v > 0.0) ? notPositive
-                                : !(((DxfEllipse)entity).MajorRadius > 0.0)
+                                : !(majorNow > 0.0)
                                     ? "Major radius cannot be changed on an ellipse of nought major radius."
+                                : !(
+                                    Guard.IsFinite(majorScale)
+                                    && majorScale > 0.0
+                                    && Guard.IsFinite(scaledMajor.X)
+                                    && Guard.IsFinite(scaledMajor.Y)
+                                    && Guard.IsFinite(scaledMajor.Z)
+                                )
+                                    ? notPositive
                                 : null;
                             return true;
                         case "Minor radius":
@@ -340,7 +356,7 @@ namespace OpenCAD2D
                 case "Pattern name":
                     error =
                         gradient ? "The pattern of a gradient is set in the Hatch Editor."
-                        : text.Length == 0 || text.IndexOf('\n') >= 0 ? "A pattern has a name, on one line."
+                        : text.Length == 0 || text.IndexOfAny(LineBreaks) >= 0 ? "A pattern has a name, on one line."
                         : null;
                     write = e =>
                     {
@@ -644,7 +660,11 @@ namespace OpenCAD2D
             }
 
             double divisor = label == "Paper text height" ? shownRatio : factor;
-            error = number && v > 0.0 ? null : label + " is a number above nought.";
+            double scaledHeight = number && v > 0.0 && divisor > 0.0 ? v / divisor : double.NaN;
+            error =
+                number && v > 0.0 && Guard.IsFinite(scaledHeight) && scaledHeight > 0.0
+                    ? null
+                    : label + " is a number above nought.";
             write = e =>
             {
                 double height = v / divisor;
@@ -1201,7 +1221,7 @@ namespace OpenCAD2D
                     };
                     error =
                         attribute.IsConstant ? "The attribute " + label + " is constant."
-                        : text.IndexOf('\n') >= 0 ? "An attribute's value is on one line."
+                        : text.IndexOfAny(LineBreaks) >= 0 ? "An attribute's value is on one line."
                         : null;
                     return true;
                 }
@@ -1729,6 +1749,10 @@ namespace OpenCAD2D
                         : byScale ? CadProperties.ImageScale(db, img)
                         : img.Width;
                     double current = CurrentOf(image);
+                    double imgFactor = number && v > 0.0 && current > 0.0 ? v / current : double.NaN;
+                    image.GetOrientation(out _, out GeoVector3 curU, out GeoVector3 curV);
+                    GeoVector3 nextU = Guard.IsFinite(imgFactor) ? curU.Multiply(imgFactor) : default(GeoVector3);
+                    GeoVector3 nextV = Guard.IsFinite(imgFactor) ? curV.Multiply(imgFactor) : default(GeoVector3);
                     write = e =>
                     {
                         var img = (DxfRasterImage)e;
@@ -1739,6 +1763,17 @@ namespace OpenCAD2D
                     error =
                         !(number && v > 0.0) ? notPositive
                         : !(current > 0.0) ? "The image has no size to scale."
+                        : !(
+                            Guard.IsFinite(imgFactor)
+                            && imgFactor > 0.0
+                            && Guard.IsFinite(nextU.X)
+                            && Guard.IsFinite(nextU.Y)
+                            && Guard.IsFinite(nextU.Z)
+                            && Guard.IsFinite(nextV.X)
+                            && Guard.IsFinite(nextV.Y)
+                            && Guard.IsFinite(nextV.Z)
+                        )
+                            ? notPositive
                         : null;
                     return true;
                 }

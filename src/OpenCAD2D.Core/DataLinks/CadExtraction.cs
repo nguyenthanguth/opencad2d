@@ -362,7 +362,9 @@ namespace OpenCAD2D
             var lost = new List<string>();
             List<Found> all = Gather(current, settings, lost, true);
             missing = lost;
-            var types = new Dictionary<(string Name, bool Block), (bool Attributes, int Count)>();
+            var types = new Dictionary<(string Name, bool Block), (bool Attributes, int Count)>(
+                TypeKeyComparer.Instance
+            );
 
             foreach (Found item in all)
             {
@@ -388,7 +390,7 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    types[(block.Name, true)] = (block.Any(e => e is DxfAttributeDefinition), 0);
+                    types[(block.Name, true)] = (block.Any(e => e is DxfAttributeDefinition && !e.IsErased), 0);
                 }
             }
 
@@ -542,6 +544,16 @@ namespace OpenCAD2D
                 columns = ordered;
             }
 
+            // Apply non-Count filters to individual entities before combining identical rows so precision and hidden-column
+            // filters do not depend on entity order or lose distinct members of a display group.
+            List<CadExtractionFilter> rowFilters = settings.Filters.Where(f => f.Column != CountKey).ToList();
+            List<CadExtractionFilter> countFilters = settings.Filters.Where(f => f.Column == CountKey).ToList();
+
+            if (rowFilters.Count > 0)
+            {
+                rows = rows.Where(r => rowFilters.All(f => Passes(f, r, 1))).ToList();
+            }
+
             // Rows alike are one; each keeps the position of the first of them.
             var groups = new List<(Dictionary<string, object> Row, int Count)>();
 
@@ -574,9 +586,10 @@ namespace OpenCAD2D
                 groups.AddRange(rows.Select(r => (r, 1)));
             }
 
-            List<(Dictionary<string, object> Row, int Count)> kept = groups
-                .Where(g => settings.Filters.All(f => Passes(f, g.Row, g.Count)))
-                .ToList();
+            List<(Dictionary<string, object> Row, int Count)> kept =
+                countFilters.Count > 0
+                    ? groups.Where(g => countFilters.All(f => Passes(f, g.Row, g.Count))).ToList()
+                    : groups;
             IOrderedEnumerable<(Dictionary<string, object> Row, int Count)> ordering = null;
 
             foreach (CadExtractionSort sort in settings.Sorts.Where(s => columns.Contains(s.Column)))
@@ -799,11 +812,14 @@ namespace OpenCAD2D
 
         private static IEnumerable<Found> Chosen(List<Found> items, CadExtractionSettings settings)
         {
-            HashSet<string> types =
-                settings.SelectedTypes == null
-                    ? null
-                    : new HashSet<string>(settings.SelectedTypes, StringComparer.Ordinal);
-            return items.Where(i => types == null || types.Contains(i.Type));
+            if (settings.SelectedTypes == null)
+            {
+                return items;
+            }
+
+            var exact = new HashSet<string>(settings.SelectedTypes, StringComparer.Ordinal);
+            var blocks = new HashSet<string>(settings.SelectedTypes, StringComparer.OrdinalIgnoreCase);
+            return items.Where(i => i.IsBlock ? blocks.Contains(i.Type) : exact.Contains(i.Type));
         }
 
         private static string Header(string key, CadExtractionSettings settings)
@@ -866,41 +882,51 @@ namespace OpenCAD2D
 
             if (held is double d)
             {
-                left = d;
-                leftNumeric = true;
+                if (!double.IsNaN(d) && !double.IsInfinity(d))
+                {
+                    left = d;
+                    leftNumeric = true;
+                }
             }
             else if (held is int whole)
             {
                 left = whole;
                 leftNumeric = true;
             }
-            else if (hasValue && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out left))
+            else if (hasValue && TryFiniteDouble(text, out left))
             {
                 leftNumeric = true;
             }
 
-            bool rightNumeric = double.TryParse(
-                filter.Value,
-                NumberStyles.Float,
-                CultureInfo.InvariantCulture,
-                out double right
-            );
+            bool rightNumeric = TryFiniteDouble(filter.Value, out double right);
             bool numbers = leftNumeric && rightNumeric;
             double shownLeft = 0.0;
-            bool shownNumbers =
-                rightNumeric && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out shownLeft);
+            bool shownNumbers = rightNumeric && TryFiniteDouble(text, out shownLeft);
 
-            // An object that lacks the property being filtered numerically does not satisfy ordered/range predicates.
+            // An object that lacks the property does not satisfy ordered/range predicates; when the filter bound is numeric,
+            // a non-numeric cell does not match it either (while a non-numeric bound keeps word comparison).
+            bool orderedCondition =
+                filter.Condition == CadFilterCondition.Greater
+                || filter.Condition == CadFilterCondition.GreaterOrEqual
+                || filter.Condition == CadFilterCondition.Less
+                || filter.Condition == CadFilterCondition.LessOrEqual
+                || filter.Condition == CadFilterCondition.Between
+                || filter.Condition == CadFilterCondition.Outside;
+
+            if (orderedCondition && !hasValue)
+            {
+                return false;
+            }
+
             if (
-                !hasValue
-                && (
+                (
                     filter.Condition == CadFilterCondition.Greater
                     || filter.Condition == CadFilterCondition.GreaterOrEqual
                     || filter.Condition == CadFilterCondition.Less
                     || filter.Condition == CadFilterCondition.LessOrEqual
-                    || filter.Condition == CadFilterCondition.Between
-                    || filter.Condition == CadFilterCondition.Outside
                 )
+                && rightNumeric
+                && !leftNumeric
             )
             {
                 return false;
@@ -933,31 +959,48 @@ namespace OpenCAD2D
                     return text.StartsWith(filter.Value, StringComparison.OrdinalIgnoreCase);
                 case CadFilterCondition.Between:
                 case CadFilterCondition.Outside:
-                    double second = 0.0;
-                    bool both =
-                        numbers
-                        && double.TryParse(filter.Second, NumberStyles.Float, CultureInfo.InvariantCulture, out second);
-                    bool within;
+                    bool secondNumeric = TryFiniteDouble(filter.Second, out double second);
 
-                    if (both)
+                    if (rightNumeric && secondNumeric)
                     {
-                        within = left >= Math.Min(right, second) && left <= Math.Max(right, second);
-                    }
-                    else
-                    {
-                        bool ascending =
-                            string.Compare(filter.Value, filter.Second, StringComparison.OrdinalIgnoreCase) <= 0;
-                        string lo = ascending ? filter.Value : filter.Second;
-                        string hi = ascending ? filter.Second : filter.Value;
-                        within =
-                            string.Compare(text, lo, StringComparison.OrdinalIgnoreCase) >= 0
-                            && string.Compare(text, hi, StringComparison.OrdinalIgnoreCase) <= 0;
+                        if (!leftNumeric)
+                        {
+                            return false;
+                        }
+
+                        bool within = left >= Math.Min(right, second) && left <= Math.Max(right, second);
+                        return filter.Condition == CadFilterCondition.Between ? within : !within;
                     }
 
-                    return filter.Condition == CadFilterCondition.Between ? within : !within;
+                    bool ascending =
+                        string.Compare(filter.Value, filter.Second, StringComparison.OrdinalIgnoreCase) <= 0;
+                    string lo = ascending ? filter.Value : filter.Second;
+                    string hi = ascending ? filter.Second : filter.Value;
+                    bool withinText =
+                        string.Compare(text, lo, StringComparison.OrdinalIgnoreCase) >= 0
+                        && string.Compare(text, hi, StringComparison.OrdinalIgnoreCase) <= 0;
+                    return filter.Condition == CadFilterCondition.Between ? withinText : !withinText;
                 default:
                     return true;
             }
+        }
+
+        private static bool TryFiniteDouble(string text, out double value) =>
+            double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value)
+            && !double.IsNaN(value)
+            && !double.IsInfinity(value);
+
+        /// <summary>Case-insensitive key comparer for extraction object/block type tuples.</summary>
+        private sealed class TypeKeyComparer : IEqualityComparer<(string Name, bool Block)>
+        {
+            internal static readonly TypeKeyComparer Instance = new TypeKeyComparer();
+
+            public bool Equals((string Name, bool Block) x, (string Name, bool Block) y) =>
+                x.Block == y.Block && string.Equals(x.Name, y.Name, StringComparison.OrdinalIgnoreCase);
+
+            public int GetHashCode((string Name, bool Block) obj) =>
+                ((obj.Name == null ? 0 : StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Name)) * 397)
+                ^ obj.Block.GetHashCode();
         }
 
         /// <summary>Numbers before words, numbers by value, words by their letters (either case alike).</summary>
@@ -1055,7 +1098,11 @@ namespace OpenCAD2D
                                 "Dynamic Block",
                                 property.PropertyName,
                                 property.Value is double d
-                                    ? (object)d
+                                    ? (object)(
+                                        property.UnitsType == DxfDynamicBlockReferencePropertyUnitsType.Angular
+                                            ? Math.Round(d * 180.0 / Math.PI, 9)
+                                            : d
+                                    )
                                     : Convert.ToString(property.Value, CultureInfo.InvariantCulture) ?? string.Empty
                             );
                         }

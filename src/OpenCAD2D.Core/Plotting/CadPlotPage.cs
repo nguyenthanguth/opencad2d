@@ -83,13 +83,17 @@ namespace OpenCAD2D
             || double.IsInfinity(Scale)
             || !IsFiniteBox(Area)
             || !Guard.IsFinite(OffsetX)
-            || !Guard.IsFinite(OffsetY);
+            || !Guard.IsFinite(OffsetY)
+            || !Guard.IsFinite(DrawingToSheet.E)
+            || !Guard.IsFinite(DrawingToSheet.F);
 
-        private static bool IsFiniteBox(DisplayBox box) =>
+        internal static bool IsFiniteBox(DisplayBox box) =>
             Guard.IsFinite(box.MinX)
             && Guard.IsFinite(box.MinY)
             && Guard.IsFinite(box.MaxX)
-            && Guard.IsFinite(box.MaxY);
+            && Guard.IsFinite(box.MaxY)
+            && Guard.IsFinite(box.Width)
+            && Guard.IsFinite(box.Height);
 
         /// <summary>
         /// Gets whether this page was laid out from the blank-sheet fallback for an empty space plotted by Extents or
@@ -236,12 +240,12 @@ namespace OpenCAD2D
             {
                 DisplayBox limits = LimitsOf(document, space);
 
-                if (limits.Width > 0.0 && limits.Height > 0.0)
+                if (IsFiniteBox(limits) && limits.Width > 0.0 && limits.Height > 0.0)
                 {
                     return limits;
                 }
             }
-            else if (space.PaperBounds.Width > 0.0 && space.PaperBounds.Height > 0.0)
+            else if (IsFiniteBox(space.PaperBounds) && space.PaperBounds.Width > 0.0 && space.PaperBounds.Height > 0.0)
             {
                 return space.PaperBounds;
             }
@@ -270,31 +274,17 @@ namespace OpenCAD2D
                     return DisplayBox.Empty;
                 }
 
-                return new DisplayBox(
+                var box = new DisplayBox(
                     Math.Min(min.X, max.X),
                     Math.Min(min.Y, max.Y),
                     Math.Max(min.X, max.X),
                     Math.Max(min.Y, max.Y)
                 );
+                return IsFiniteBox(box) ? box : DisplayBox.Empty;
             }
 
-            DxfExtents2d limits = space.Layout.Limits;
-            if (
-                !Guard.IsFinite(limits.MinPoint.X)
-                || !Guard.IsFinite(limits.MinPoint.Y)
-                || !Guard.IsFinite(limits.MaxPoint.X)
-                || !Guard.IsFinite(limits.MaxPoint.Y)
-            )
-            {
-                return DisplayBox.Empty;
-            }
-
-            return new DisplayBox(
-                Math.Min(limits.MinPoint.X, limits.MaxPoint.X),
-                Math.Min(limits.MinPoint.Y, limits.MaxPoint.Y),
-                Math.Max(limits.MinPoint.X, limits.MaxPoint.X),
-                Math.Max(limits.MinPoint.Y, limits.MaxPoint.Y)
-            );
+            DisplayBox paper = CadLimits.PaperBox(document, space);
+            return IsFiniteBox(paper) ? paper : DisplayBox.Empty;
         }
 
         /// <summary>The part of a space a plot takes, in drawing units, its corners in order.</summary>
@@ -315,7 +305,14 @@ namespace OpenCAD2D
             switch (settings.Area)
             {
                 case CadPlotArea.Display:
-                    if (!display.IsEmpty)
+                    // A view with a NaN corner is broken, not empty: it plots nothing rather than the extents.
+                    if (
+                        !display.IsEmpty
+                        || double.IsNaN(display.MinX)
+                        || double.IsNaN(display.MinY)
+                        || double.IsNaN(display.MaxX)
+                        || double.IsNaN(display.MaxY)
+                    )
                     {
                         return display;
                     }
@@ -445,6 +442,15 @@ namespace OpenCAD2D
             int b = rgb & 0xFF;
             int grey = (int)Math.Round(0.299 * r + 0.587 * g + 0.114 * b, MidpointRounding.AwayFromZero);
             return (grey << 16) | (grey << 8) | grey;
+        }
+
+        /// <summary>The built-in colour mapping table implied by a plot style sheet name: Monochrome, Grayscale, or None.</summary>
+        internal static CadPlotStyleTable LegacyTable(string styleSheet)
+        {
+            string name = styleSheet ?? string.Empty;
+            return name.IndexOf("monochrome", StringComparison.OrdinalIgnoreCase) >= 0 ? CadPlotStyleTable.Monochrome
+                : name.IndexOf("grayscale", StringComparison.OrdinalIgnoreCase) >= 0 ? CadPlotStyleTable.Grayscale
+                : CadPlotStyleTable.None;
         }
     }
 }

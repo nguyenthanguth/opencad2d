@@ -766,12 +766,20 @@ namespace OpenCAD2D
             Save();
             CadMTextLook look = TypingLook;
             RemoveSelection();
-            text = text.Replace("\r\n", "\n").Replace('\r', '\n');
-
             if (AutoCaps)
             {
                 text = text.ToUpperInvariant();
             }
+
+            InsertPlain(text, look);
+            Anchor = Caret;
+            _pending = look;
+            Raise();
+        }
+
+        private void InsertPlain(string text, CadMTextLook look)
+        {
+            text = text.Replace("\r\n", "\n").Replace('\r', '\n');
 
             foreach (char c in text)
             {
@@ -785,10 +793,6 @@ namespace OpenCAD2D
                     Caret++;
                 }
             }
-
-            Anchor = Caret;
-            _pending = look;
-            Raise();
         }
 
         /// <summary>Inserts a symbol as AutoCAD's Symbol menu writes it: shown as its letter, written as its code (<c>%%d</c>, <c>\U+2248</c>).</summary>
@@ -879,14 +883,8 @@ namespace OpenCAD2D
             Save();
             Cell field = _cells[index];
             _cells.RemoveAt(index);
-            int at = index;
-
-            foreach (char letter in field.Text)
-            {
-                _cells.Insert(at++, new Cell(letter.ToString(), field.Look, null));
-            }
-
-            Caret = at;
+            Caret = index;
+            InsertPlain(field.Text, field.Look);
             Anchor = Caret;
             Raise();
         }
@@ -982,13 +980,9 @@ namespace OpenCAD2D
         /// <param name="shx">Whether it is an SHX file.</param>
         public void SetFont(string font, bool shx) =>
             Restyle(l =>
-                shx
-                    ? l.WithShx(font)
-                    : l.WithTrueType(
-                        font,
-                        font == null && StyleIsShx ? false : l.Bold,
-                        font == null && StyleIsShx ? false : l.Italic
-                    )
+                shx ? l.WithShx(font)
+                : font == null ? Face(l.WithTrueType(null, false, false), l.Bold, l.Italic)
+                : l.WithTrueType(font, l.Bold, l.Italic)
             );
 
         /// <summary>Gives the letters a colour of the index: 256 ByLayer, 0 ByBlock; null for the MTEXT's own.</summary>
@@ -1579,11 +1573,17 @@ namespace OpenCAD2D
         {
             if (look.Font != null ? look.IsShx : StyleIsShx)
             {
-                return look;
+                return look.Font == null && (look.Bold || look.Italic) ? look.WithTrueType(null, false, false) : look;
             }
 
             string font = look.Font ?? StyleFont;
-            bool own = font == null || string.Equals(font, StyleFont, StringComparison.OrdinalIgnoreCase);
+
+            if (font == null)
+            {
+                return look.WithTrueType(null, false, false);
+            }
+
+            bool own = string.Equals(font, StyleFont, StringComparison.OrdinalIgnoreCase);
             return !bold && !italic && own
                 ? look.WithTrueType(null, false, false)
                 : look.WithTrueType(font, bold, italic);
@@ -1649,9 +1649,18 @@ namespace OpenCAD2D
 
                 if (followingFormat != null && paragraph + 1 < _paragraphCodes.Count)
                 {
-                    string rewritten =
-                        followingFormat.WriteAfter(mergedFormat, Height) + OtherCodes(_paragraphCodes[paragraph + 1]);
-                    _paragraphCodes[paragraph + 1] = rewritten.Length == 0 ? null : rewritten;
+                    if (followingFormat.Equals(mergedFormat))
+                    {
+                        string kept = OtherCodes(_paragraphCodes[paragraph + 1]);
+                        _paragraphCodes[paragraph + 1] = kept.Length == 0 ? null : kept;
+                    }
+                    else if (Height > 0.0 && !double.IsInfinity(Height))
+                    {
+                        string rewritten =
+                            followingFormat.WriteAfter(mergedFormat, Height)
+                            + OtherCodes(_paragraphCodes[paragraph + 1]);
+                        _paragraphCodes[paragraph + 1] = rewritten.Length == 0 ? null : rewritten;
+                    }
                 }
             }
 

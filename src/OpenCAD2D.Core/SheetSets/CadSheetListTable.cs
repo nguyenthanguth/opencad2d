@@ -72,6 +72,11 @@ namespace OpenCAD2D.SheetSets
         public static CadSheetListColumn Of(CadSheetListData data)
         {
             Guard.Argument(
+                Enum.IsDefined(typeof(CadSheetListData), data),
+                nameof(data),
+                "Unknown sheet list column data type."
+            );
+            Guard.Argument(
                 data != CadSheetListData.CustomProperty,
                 nameof(data),
                 "A column of a custom property is made with Custom."
@@ -92,6 +97,11 @@ namespace OpenCAD2D.SheetSets
                 throw new ArgumentNullException(nameof(heading));
             }
 
+            Guard.Argument(
+                Enum.IsDefined(typeof(CadSheetListData), data),
+                nameof(data),
+                "Unknown sheet list column data type."
+            );
             Guard.Argument(
                 data != CadSheetListData.CustomProperty,
                 nameof(data),
@@ -406,7 +416,7 @@ namespace OpenCAD2D.SheetSets
             string made = null;
             IReadOnlyList<CadEditRecord> planned =
                 replaced == null ? null : new[] { new CadEditRecord(CadEditRecordKind.Erased, replaced.Handle) };
-            string drawingFolder = HasFolder(document) ? Path.GetDirectoryName(document.FileName) : null;
+            string drawingFolder = CadSheetSetDrawings.DirectoryOf(document.FileName);
             CadEditResult result = document.ApplyEdit("Sheet list table", planned, s =>
             {
                 var table = new DxfTable(
@@ -456,50 +466,82 @@ namespace OpenCAD2D.SheetSets
             internal CadSheetSetSheet Sheet;
         }
 
-        private static List<Row> Rows(CadSheetSet set, CadSheetListTableSettings settings)
+        private sealed class WalkFrame
         {
-            var rows = new List<Row>();
-            Walk(set, settings, false, rows);
-            return rows;
+            internal CadSheetSubset Subset;
+            internal bool CheckedAbove;
+            internal IReadOnlyList<CadSheetComponent> Children;
+            internal int Index;
+            internal List<Row> Rows;
+            internal List<Row> ParentRows;
         }
 
-        private static void Walk(
-            CadSheetSubset group,
-            CadSheetListTableSettings settings,
-            bool checkedAbove,
-            List<Row> rows
-        )
+        private static List<Row> Rows(CadSheetSet set, CadSheetListTableSettings settings)
         {
-            foreach (CadSheetComponent child in group.Children)
+            var rootRows = new List<Row>();
+            var stack = new Stack<WalkFrame>();
+            stack.Push(
+                new WalkFrame
+                {
+                    Subset = null,
+                    CheckedAbove = false,
+                    Children = set.Children,
+                    Index = 0,
+                    Rows = rootRows,
+                    ParentRows = null,
+                }
+            );
+
+            while (stack.Count > 0)
             {
-                bool on = checkedAbove || settings.CheckedIds == null || settings.CheckedIds.Contains(child.Id);
+                WalkFrame frame = stack.Peek();
+                if (frame.Index >= frame.Children.Count)
+                {
+                    stack.Pop();
+                    if (frame.Subset != null && frame.Rows.Count > 0)
+                    {
+                        if (settings.IncludeSubsetHeaders)
+                        {
+                            frame.ParentRows.Add(new Row { Subset = frame.Subset });
+                        }
+
+                        frame.ParentRows.AddRange(frame.Rows);
+                    }
+
+                    continue;
+                }
+
+                CadSheetComponent child = frame.Children[frame.Index++];
+                bool on =
+                    frame.CheckedAbove
+                    || settings.CheckedIds == null
+                    || (!string.IsNullOrEmpty(child.Id) && settings.CheckedIds.Contains(child.Id));
 
                 if (child is CadSheetSetSheet sheet)
                 {
                     if (on)
                     {
-                        rows.Add(new Row { Sheet = sheet });
+                        frame.Rows.Add(new Row { Sheet = sheet });
                     }
 
                     continue;
                 }
 
                 var subset = (CadSheetSubset)child;
-                var inside = new List<Row>();
-                Walk(subset, settings, on, inside);
-
-                if (inside.Count == 0)
-                {
-                    continue;
-                }
-
-                if (settings.IncludeSubsetHeaders)
-                {
-                    rows.Add(new Row { Subset = subset });
-                }
-
-                rows.AddRange(inside);
+                stack.Push(
+                    new WalkFrame
+                    {
+                        Subset = subset,
+                        CheckedAbove = on,
+                        Children = subset.Children,
+                        Index = 0,
+                        Rows = new List<Row>(),
+                        ParentRows = frame.Rows,
+                    }
+                );
             }
+
+            return rootRows;
         }
 
         private static void Fill(
@@ -598,7 +640,7 @@ namespace OpenCAD2D.SheetSets
         }
 
         private static string EscapeHrefPart(string value) =>
-            (value ?? string.Empty).Replace("\"", "\\\"").Replace("#", "%23");
+            (value ?? string.Empty).Replace("\"", "\\\"").Replace("#", "%23").Replace("<", "%3C").Replace(">", "%3E");
 
         private static string PropertyOf(CadSheetListColumn column)
         {
@@ -649,9 +691,6 @@ namespace OpenCAD2D.SheetSets
                     return 45.0;
             }
         }
-
-        private static bool HasFolder(CadDocument document) =>
-            !string.IsNullOrEmpty(document.FileName) && Path.IsPathRooted(document.FileName);
 
         // ---- The settings the table keeps ----
 

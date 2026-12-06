@@ -51,17 +51,7 @@ namespace OpenCAD2D
             _context = new CadCommandContext(this, command, Array.Empty<string>());
             RaiseCommandStarts(command);
 
-            try
-            {
-                _body = command.Body(_context).GetEnumerator();
-            }
-            catch (Exception exception)
-            {
-                Fail(exception);
-                return true;
-            }
-
-            Advance();
+            StartBody(command);
             return true;
         }
 

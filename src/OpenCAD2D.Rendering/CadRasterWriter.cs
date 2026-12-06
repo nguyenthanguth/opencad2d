@@ -46,7 +46,7 @@ namespace OpenCAD2D.Wpf
 
             using (SKBitmap picture = Draw(document, job.Space, job.View, options, job.Handles))
             {
-                CadSettingsFile.ReplacingBytes(CadSettingsFile.LongIfNeeded(job.FileName), Encode(picture, job.Format));
+                CadSettingsFile.ReplacingBytes(CadRender.LongPath(job.FileName), Encode(picture, job.Format));
             }
         }
 
@@ -182,7 +182,7 @@ namespace OpenCAD2D.Wpf
                 }
 
                 CadSettingsFile.ReplacingBytes(
-                    CadSettingsFile.LongIfNeeded(path),
+                    CadRender.LongPath(path),
                     Encode(picture, jpeg ? CadImageFormat.Jpeg : CadImageFormat.Png)
                 );
             }

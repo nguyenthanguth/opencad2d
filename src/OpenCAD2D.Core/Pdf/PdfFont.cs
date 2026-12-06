@@ -354,6 +354,8 @@ namespace OpenCAD2D
             ["diameter"] = 0xF8,
         };
 
+        private const int MostFontTableWrites = 131072;
+
         private readonly PdfFile _file;
         private readonly int[] _unicode = new int[256];
         private readonly double[] _widths = new double[256];
@@ -480,30 +482,38 @@ namespace OpenCAD2D
             PdfDict descriptor = _file.Dict(_file.Get(cid, "FontDescriptor"));
             _defaultWidth = _file.Number(_file.Get(cid, "DW"), 1000.0);
             List<object> w = _file.Array(_file.Get(cid, "W"));
+            int written = 0;
 
-            for (int i = 0; w != null && i < w.Count; )
+            for (int i = 0; w != null && i < w.Count && written < MostFontTableWrites; )
             {
-                int start = (int)_file.Number(w[i]);
+                long rawStart = (long)_file.Number(w[i]);
 
                 if (i + 1 < w.Count && _file.Resolve(w[i + 1]) is List<object> run)
                 {
-                    for (int k = 0; k < run.Count; k++)
+                    for (int k = 0; k < run.Count && written < MostFontTableWrites; k++)
                     {
-                        _cidWidths[start + k] = _file.Number(run[k]);
+                        long code = rawStart + k;
+
+                        if (code >= 0 && code <= 0xFFFF)
+                        {
+                            _cidWidths[(int)code] = _file.Number(run[k]);
+                            written++;
+                        }
                     }
 
                     i += 2;
                 }
                 else if (i + 2 < w.Count)
                 {
-                    long rawStart = (long)_file.Number(w[i]);
                     long rawEnd = (long)_file.Number(w[i + 1]);
-                    long end = Math.Min(rawEnd, rawStart + 65535L);
+                    long from = Math.Max(0L, rawStart);
+                    long to = Math.Min(0xFFFFL, rawEnd);
                     double width = _file.Number(w[i + 2]);
 
-                    for (long c = Math.Max(0L, rawStart); c <= end && c <= int.MaxValue; c++)
+                    for (long c = from; c <= to && written < MostFontTableWrites; c++)
                     {
                         _cidWidths[(int)c] = width;
+                        written++;
                     }
 
                     i += 3;
@@ -710,8 +720,10 @@ namespace OpenCAD2D
             var parser = new PdfParser(bytes, 0, bytes.Length, false);
             var items = new List<object>();
             string mode = null;
+            long maxCode = IsTwoByte ? 0xFFFFL : 0xFFL;
+            int written = 0;
 
-            while (!parser.AtEnd)
+            while (!parser.AtEnd && written < MostFontTableWrites)
             {
                 object item = parser.Read();
 
@@ -745,7 +757,13 @@ namespace OpenCAD2D
                 {
                     if (items[0] is PdfString src && items[1] is PdfString dst)
                     {
-                        _toUnicode[Code(src.Bytes)] = Utf16(dst.Bytes);
+                        long code = Code(src.Bytes);
+
+                        if (code >= 0 && code <= maxCode)
+                        {
+                            _toUnicode[(int)code] = Utf16(dst.Bytes);
+                            written++;
+                        }
                     }
 
                     items.Clear();
@@ -755,25 +773,36 @@ namespace OpenCAD2D
                     if (items[0] is PdfString lo && items[1] is PdfString hi)
                     {
                         long from = Code(lo.Bytes);
-                        long to = Math.Min((long)Code(hi.Bytes), from + 65535L);
+                        long hiCode = Code(hi.Bytes);
 
-                        if (items[2] is PdfString start)
+                        if (from >= 0 && hiCode >= from && from <= maxCode)
                         {
-                            string text = Utf16(start.Bytes);
+                            long to = Math.Min(hiCode, maxCode);
 
-                            for (long c = from; c <= to && c <= int.MaxValue && text.Length > 0; c++)
+                            if (items[2] is PdfString start)
                             {
-                                _toUnicode[(int)c] =
-                                    text.Substring(0, text.Length - 1) + (char)(text[text.Length - 1] + (c - from));
-                            }
-                        }
-                        else if (items[2] is List<object> list)
-                        {
-                            for (long c = from; c <= to && c <= int.MaxValue && c - from < list.Count; c++)
-                            {
-                                if (list[(int)(c - from)] is PdfString each)
+                                string text = Utf16(start.Bytes);
+
+                                for (long c = from; c <= to && text.Length > 0 && written < MostFontTableWrites; c++)
                                 {
-                                    _toUnicode[(int)c] = Utf16(each.Bytes);
+                                    _toUnicode[(int)c] =
+                                        text.Substring(0, text.Length - 1) + (char)(text[text.Length - 1] + (c - from));
+                                    written++;
+                                }
+                            }
+                            else if (items[2] is List<object> list)
+                            {
+                                for (
+                                    long c = from;
+                                    c <= to && c - from < list.Count && written < MostFontTableWrites;
+                                    c++
+                                )
+                                {
+                                    if (list[(int)(c - from)] is PdfString each)
+                                    {
+                                        _toUnicode[(int)c] = Utf16(each.Bytes);
+                                        written++;
+                                    }
                                 }
                             }
                         }
@@ -784,13 +813,23 @@ namespace OpenCAD2D
             }
         }
 
-        private static int Code(byte[] bytes)
+        private static long Code(byte[] bytes)
         {
-            int code = 0;
+            if (bytes.Length == 0)
+            {
+                return -1;
+            }
+
+            long code = 0;
 
             foreach (byte b in bytes)
             {
                 code = (code << 8) | b;
+
+                if (code > 0xFFFFL)
+                {
+                    return -1;
+                }
             }
 
             return code;
@@ -854,7 +893,9 @@ namespace OpenCAD2D
 
             if (IsTwoByte)
             {
-                return _unicodeCodes && code >= 32 && code < 0xD800 ? ((char)code).ToString() : string.Empty;
+                return _unicodeCodes && code >= 32 && code <= 0xFFFF && (code < 0xD800 || code > 0xDFFF)
+                    ? ((char)code).ToString()
+                    : string.Empty;
             }
 
             int u = code >= 0 && code < 256 ? _unicode[code] : 0;

@@ -104,7 +104,7 @@ namespace OpenCAD2D.Mcp
                         IsLocked = layer.IsLocked,
                         IsPlottable = layer.IsPlottable,
                         Description = layer.Description,
-                    }
+                    }.AsRead()
                 );
             }
 
@@ -425,6 +425,40 @@ namespace OpenCAD2D.Mcp
                 {
                     batch.BlockTable.Add(new DxfBlockTableRecord { Name = insert.Name });
                 }
+
+                // Attributes carried by an INSERT are text entities with their own text styles and linetypes.
+                foreach (DxfAttributeReference attribute in insert.AttributeCollection)
+                {
+                    ProvideFor(batch, attribute, records);
+                }
+            }
+
+            if (entity is DxfDimension dimension)
+            {
+                string dimStyle = dimension.DimensionStyleName;
+
+                if (
+                    !string.IsNullOrEmpty(dimStyle)
+                    && !string.Equals(dimStyle, "Standard", StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    if (
+                        !database.DimStyleTable.Has(dimStyle)
+                        && !(records != null && records.DimStyleTable.Has(dimStyle))
+                    )
+                    {
+                        throw new ArgumentException(
+                            "The drawing has no dimension style "
+                                + dimStyle
+                                + ": list_dimension_styles shows the ones it has."
+                        );
+                    }
+
+                    if (!batch.DimStyleTable.Has(dimStyle))
+                    {
+                        batch.DimStyleTable.Add(new DxfDimStyleTableRecord { Name = dimStyle });
+                    }
+                }
             }
         }
 
@@ -589,7 +623,7 @@ namespace OpenCAD2D.Mcp
 
             if (undone)
             {
-                McpViews.ApplyStep(Document, step, undo: true);
+                McpViews.ApplyUndo(Document, step, Document.NextUndo);
             }
 
             return undone;
@@ -617,27 +651,118 @@ namespace OpenCAD2D.Mcp
             return CadOutputJobs.RenderPng(Document, RenderOptions.Remote(request));
         }
 
+        private static Dictionary<DxfBlockTableRecord, string> SnapshotLayouts(CadDocument document) =>
+            document.Spaces.Where(s => !s.IsBlockEditor && s.Block != null).ToDictionary(s => s.Block, s => s.Name);
+
         public string RunCommand(string text)
         {
             CadCommandSession session = Session;
             int mark = session.History.Count;
+            Dictionary<DxfBlockTableRecord, string> currentLayouts = SnapshotLayouts(Document);
+            Dictionary<string, double[]> currentViews = McpViews.Capture(Document);
+            CadUndoStep lastStep = Document.NextUndo;
+            CadUndoStep lastRedo = Document.NextRedo;
+
+            void SyncViews()
+            {
+                if (Document.IsInGroup)
+                {
+                    return;
+                }
+
+                CadUndoStep now = Document.NextUndo;
+
+                if (ReferenceEquals(now, lastStep))
+                {
+                    return;
+                }
+
+                McpViews.SyncLayouts(Document, currentLayouts);
+                Dictionary<string, double[]> afterViews = McpViews.Capture(Document);
+
+                if (now != null && !Document.CanRedo)
+                {
+                    McpViews.RecordStep(now, currentViews, afterViews, lastStep);
+                }
+
+                lastStep = now;
+                lastRedo = Document.NextRedo;
+                currentLayouts = SnapshotLayouts(Document);
+                currentViews = afterViews;
+            }
+
+            void OnDocumentChanged(object sender, CadDocumentChangedEventArgs e)
+            {
+                if (Document.IsInGroup)
+                {
+                    return;
+                }
+
+                if (e.Kind == CadChangeKind.Undo)
+                {
+                    McpViews.ApplyUndo(Document, lastStep, Document.NextUndo);
+                    lastStep = Document.NextUndo;
+                    lastRedo = Document.NextRedo;
+                    currentLayouts = SnapshotLayouts(Document);
+                    currentViews = McpViews.Capture(Document);
+                    return;
+                }
+
+                if (e.Kind == CadChangeKind.Redo)
+                {
+                    McpViews.ApplyRedo(Document, lastRedo, Document.NextUndo);
+                    lastStep = Document.NextUndo;
+                    lastRedo = Document.NextRedo;
+                    currentLayouts = SnapshotLayouts(Document);
+                    currentViews = McpViews.Capture(Document);
+                    return;
+                }
+
+                if (e.Kind == CadChangeKind.Edit)
+                {
+                    SyncViews();
+                }
+            }
+
+            void OnPromptChanged(object sender, EventArgs e) => SyncViews();
+
+            session.PromptChanged += OnPromptChanged;
+            Document.Changed += OnDocumentChanged;
 
             // As the app takes it: a line a time, the empty one a text ends with dropped, an empty line before it Enter.
             string[] lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
             int count = lines[lines.Length - 1].Length == 0 ? lines.Length - 1 : lines.Length;
-
-            foreach (string line in lines.Take(count))
-            {
-                // The words one at a time, but a prompt that takes spaces (TEXT, -TEXT, -MTEXT, an attribute value) takes the rest of the line whole.
-                session.FeedLine(line);
-            }
-
             string waiting = null;
 
-            if (session.IsRunning)
+            try
             {
-                waiting = session.PromptText;
-                session.Escape();
+                foreach (string line in lines.Take(count))
+                {
+                    // The words one at a time, but a prompt that takes spaces (TEXT, -TEXT, -MTEXT, an attribute value) takes the rest of the line whole.
+                    session.FeedLine(line);
+                    SyncViews();
+                }
+
+                if (session.IsRunning)
+                {
+                    waiting = session.PromptText;
+                    session.Escape();
+                }
+            }
+            finally
+            {
+                session.PromptChanged -= OnPromptChanged;
+                Document.Changed -= OnDocumentChanged;
+
+                if (Document.IsInGroup)
+                {
+                    McpViews.SyncLayouts(Document, currentLayouts);
+                }
+                else
+                {
+                    SyncViews();
+                    McpViews.SyncLayouts(Document, currentLayouts);
+                }
             }
 
             var output = new List<string>();

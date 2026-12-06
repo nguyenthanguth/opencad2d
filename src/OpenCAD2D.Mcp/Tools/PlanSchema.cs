@@ -194,12 +194,23 @@ namespace OpenCAD2D.Mcp
                 : " (it is " + node.GetValueKind().ToString().ToLowerInvariant() + ")";
         }
 
-        /// <summary>Removes top-level <c>null</c> arguments that are not required by <paramref name="schema"/>, so optional defaults apply.</summary>
+        /// <summary>Whether <paramref name="name"/> is a declared optional argument of <paramref name="schema"/> (present in <c>properties</c> and not in <c>required</c>).</summary>
+        internal static bool IsOptionalProperty(JsonElement schema, string name) =>
+            schema.TryGetProperty("properties", out JsonElement properties)
+            && properties.ValueKind == JsonValueKind.Object
+            && properties.TryGetProperty(name, out _)
+            && !(
+                schema.TryGetProperty("required", out JsonElement required)
+                && required.ValueKind == JsonValueKind.Array
+                && required.EnumerateArray().Any(r => string.Equals(r.GetString(), name, StringComparison.Ordinal))
+            );
+
+        /// <summary>Removes top-level <c>null</c> arguments that are declared optional in <paramref name="schema"/>, leaving required and unknown arguments for validation.</summary>
         public static void StripOptionalNulls(JsonElement schema, JsonObject arguments)
         {
             foreach (
                 string name in arguments
-                    .Where(m => m.Value == null && !CheckedTool.IsRequired(schema, m.Key))
+                    .Where(m => m.Value == null && IsOptionalProperty(schema, m.Key))
                     .Select(m => m.Key)
                     .ToList()
             )
