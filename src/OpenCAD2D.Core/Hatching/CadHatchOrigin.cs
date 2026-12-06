@@ -377,10 +377,45 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Shifts groups 43 and 44 of every pattern line in a user-defined hatch directly in the DXF record, since
+        /// Sets the base point (groups 43 and 44) of every line of a user-defined hatch to (<paramref name="originX"/>,
+        /// <paramref name="originY"/>), skipping the edit when every line already sits there.
+        /// </summary>
+        internal static void SetUserDefinedOrigin(DxfHatch hatch, double originX, double originY)
+        {
+            if (hatch.PatternType != DxfHatchPatternType.UserDefined || hatch.NumberOfPatternDefinitions == 0)
+            {
+                return;
+            }
+
+            bool allMatch = true;
+
+            for (int i = 0; i < hatch.NumberOfPatternDefinitions; i++)
+            {
+                DxfPatternDefinition line = hatch.GetPatternDefinitionAt(i);
+
+                if (line.BaseX != originX || line.BaseY != originY)
+                {
+                    allMatch = false;
+                    break;
+                }
+            }
+
+            if (allMatch)
+            {
+                return;
+            }
+
+            EditUserDefinedBasePoints(hatch, originX, originY, relative: false);
+        }
+
+        /// <summary>
+        /// Shifts or sets groups 43 and 44 of every pattern line in a user-defined hatch directly in the DXF record, since
         /// <see cref="DxfHatch.SetPatternDefinitions"/> refuses <see cref="DxfHatchPatternType.UserDefined"/>.
         /// </summary>
-        private static void ShiftUserDefinedLines(DxfHatch hatch, double dx, double dy)
+        private static void ShiftUserDefinedLines(DxfHatch hatch, double dx, double dy) =>
+            EditUserDefinedBasePoints(hatch, dx, dy, relative: true);
+
+        private static void EditUserDefinedBasePoints(DxfHatch hatch, double x, double y, bool relative)
         {
             int start = AcDbHatchStart(hatch, out DxfFile file, out IReadOnlyList<DxfTypedValue> groups);
             bool inPattern = false;
@@ -401,10 +436,15 @@ namespace OpenCAD2D
 
                 if (code == 43 || code == 44)
                 {
-                    double delta = code == 43 ? dx : dy;
+                    double value = code == 43 ? x : y;
 
-                    if (delta != 0.0)
+                    if (relative)
                     {
+                        if (value == 0.0)
+                        {
+                            continue;
+                        }
+
                         double current = double.TryParse(
                             groups[i].Value?.Trim(),
                             NumberStyles.Float,
@@ -413,8 +453,10 @@ namespace OpenCAD2D
                         )
                             ? parsed
                             : 0.0;
-                        file.SetValueAt(hatch.Item, i, (current + delta).ToString("R", CultureInfo.InvariantCulture));
+                        value = current + value;
                     }
+
+                    file.SetValueAt(hatch.Item, i, value.ToString("R", CultureInfo.InvariantCulture));
                 }
                 else if (code != 53 && code != 45 && code != 46 && code != 79 && code != 49)
                 {

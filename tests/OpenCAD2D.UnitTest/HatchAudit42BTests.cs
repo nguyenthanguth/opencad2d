@@ -571,5 +571,46 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(15.0, double.Parse(gradX.Value, CultureInfo.InvariantCulture), 6);
             Assert.Equal(25.0, double.Parse(gradY.Value, CultureInfo.InvariantCulture), 6);
         }
+
+        [Fact]
+        public void Row7_UserDefinedHatch_OriginDoesNotDriftOnSameValuesAngleOnlyOrHatchEditorEdit()
+        {
+            CadDocument doc = SquareDoc();
+            doc.HatchSettings.OriginX = 10.0;
+            doc.HatchSettings.OriginY = 5.0;
+            CadCommandSession session = Session(doc);
+            session.Tolerance = Tolerance.Default;
+
+            Run(session, "-HATCH", "P", "U", "30", "5", "Y", P(50, 50), Enter);
+            DxfHatch hatch = Assert.Single(doc.ModelSpace.Block.OfType<DxfHatch>());
+            Assert.Equal(10.0, hatch.GetPatternDefinitionAt(0).BaseX, 6);
+            Assert.Equal(5.0, hatch.GetPatternDefinitionAt(0).BaseY, 6);
+
+            // 1. Re-applying the exact same user-defined values through -HATCHEDIT must not add (10, 5) again.
+            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, Enter, "P", "U", "30", "5", "Y");
+            Assert.Equal(10.0, hatch.GetPatternDefinitionAt(0).BaseX, 6);
+            Assert.Equal(5.0, hatch.GetPatternDefinitionAt(0).BaseY, 6);
+            Assert.Equal(10.0, hatch.GetPatternDefinitionAt(1).BaseX, 6);
+            Assert.Equal(5.0, hatch.GetPatternDefinitionAt(1).BaseY, 6);
+
+            // 2. Changing only the angle through -HATCHEDIT must keep (10, 5), not rotate and add it.
+            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, Enter, "P", "U", "45", "5", "Y");
+            Assert.Equal(10.0, hatch.GetPatternDefinitionAt(0).BaseX, 6);
+            Assert.Equal(5.0, hatch.GetPatternDefinitionAt(0).BaseY, 6);
+            Assert.Equal(10.0, hatch.GetPatternDefinitionAt(1).BaseX, 6);
+            Assert.Equal(5.0, hatch.GetPatternDefinitionAt(1).BaseY, 6);
+            Assert.Equal(45.0, hatch.PatternAngle * 180.0 / Math.PI, 6);
+
+            // 3. Changing a non-pattern setting (IslandStyle) via Hatch Editor must keep (10, 5).
+            CadHatchSettings edited = CadCommands.HatchSettingsOf(hatch, doc);
+            edited.IslandStyle = DxfHatchStyle.Normal;
+            CadEditResult result = CadHatchEditor.ApplySettings(doc, new[] { hatch.Handle }, edited, out _);
+            Assert.True(result.Succeeded);
+            Assert.Equal(DxfHatchStyle.Normal, hatch.HatchStyle);
+            Assert.Equal(10.0, hatch.GetPatternDefinitionAt(0).BaseX, 6);
+            Assert.Equal(5.0, hatch.GetPatternDefinitionAt(0).BaseY, 6);
+            Assert.Equal(10.0, hatch.GetPatternDefinitionAt(1).BaseX, 6);
+            Assert.Equal(5.0, hatch.GetPatternDefinitionAt(1).BaseY, 6);
+        }
     }
 }
