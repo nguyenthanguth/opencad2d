@@ -193,7 +193,7 @@ namespace OpenCAD2D
         /// <summary>The owning document's database accessor when these settings belong to an open document, so <see cref="Layer"/> stays backed by <c>HPLAYER</c> in <c>AcDbVariableDictionary</c>.</summary>
         internal Func<DxfDatabase> LayerDatabase { get; set; }
 
-        /// <summary>Gets or sets the layer a new hatch is on; null for the current layer, as HPLAYER's "." says. A layer the drawing has not (any more) leaves the hatch on the current one.</summary>
+        /// <summary>Gets or sets the layer a new hatch is on; null for the current layer, as HPLAYER's "." says. A layer the drawing does not have yet is created when the hatch is made.</summary>
         public string Layer
         {
             get
@@ -389,9 +389,16 @@ namespace OpenCAD2D
             hatch.HatchStyle = IslandStyle;
 
             // The layer, colour and transparency of a new hatch where the settings give them, else the current ones it has.
-            if (Layer != null && database.LayerTable.Has(Layer))
+            if (Layer != null)
             {
-                hatch.Layer = Layer;
+                if (hatch.IsResident)
+                {
+                    hatch.Layer = CadCenterMarks.LayerFor(database, Layer);
+                }
+                else if (database.LayerTable.Has(Layer))
+                {
+                    hatch.Layer = database.LayerTable[Layer].Name;
+                }
             }
 
             if (Color != null)

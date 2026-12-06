@@ -72,10 +72,10 @@ namespace OpenCAD2D
         internal static bool Same(Segment a, Segment b) =>
             string.Equals(a.Entity.Handle, b.Entity.Handle, StringComparison.OrdinalIgnoreCase) && a.Marker == b.Marker;
 
-        /// <summary>The layer a mark or a line goes on: the current one for <c>.</c>, else the layer of the name, made where the drawing has none, as AutoCAD 2021 made the one CENTERLAYER named.</summary>
-        private static string LayerFor(DxfDatabase database, string setting)
+        /// <summary>The layer a new entity goes on: the current one for <c>.</c> or empty, else the layer of the name, made where the drawing has none, as AutoCAD 2021 makes the layer named by CENTERLAYER or HPLAYER.</summary>
+        internal static string LayerFor(DxfDatabase database, string setting)
         {
-            if (setting == ".")
+            if (string.IsNullOrEmpty(setting) || setting == ".")
             {
                 return database.Clayer;
             }
