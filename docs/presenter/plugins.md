@@ -726,7 +726,7 @@ public IEnumerable<CadPrompt> ZoomToPlan(CadCommandContext c)
 
 - **Undo.** Inside a running command the call joins the command's undo step (the command above is one step, `ZOOMTOPLAN`);
   at rest each call is a step of its own named as the command is: `ZOOM`, `PAN`, `VIEW` (`SaveView`, `RestoreView`,
-  `DeleteView`) or `SETVAR` (every undoable variable — drawing, session or app — except the six non-undoable variables `CONSTRAINTSOLVEMODE`, `ERRNO`, `ANNOAUTOSCALE`, `POLARADDANG`, `USRTIMER` and `SMALLTEXTBARS`). `ZoomPrevious()` goes back through the same list ZOOM Previous
+  `DeleteView`) or `SETVAR` (every undoable variable — drawing, session or app — except the five non-undoable variables `CONSTRAINTSOLVEMODE`, `ERRNO`, `ANNOAUTOSCALE`, `POLARADDANG` and `SMALLTEXTBARS`). `ZoomPrevious()` goes back through the same list ZOOM Previous
   does, 20 deep, and says false, writing nothing, where there is none.
 - **Through a viewport** (MSPACE on a layout) `ZoomExtents`, `ZoomWindow`, `ZoomScaled`, `ZoomPrevious` and `Pan` change the
   viewport's view, as ZOOM and -PAN do there; `ZoomCenter` and `ZoomObjects` throw `InvalidOperationException`, as ZOOM does

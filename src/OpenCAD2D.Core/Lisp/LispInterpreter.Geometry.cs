@@ -39,9 +39,15 @@ namespace OpenCAD2D.Lisp
             internal bool Is3D { get; }
         }
 
+        /// <summary>AutoCAD 2021 coordinate magnitude bound for points passed to geometry functions (accoreconsole: 1e99 valid, 1.0001e99 invalid).</summary>
+        internal const double MaxPointCoordinate = 1e99;
+
+        /// <summary>Whether a coordinate magnitude exceeds AutoCAD 2021's valid point bound (NaN is not rejected).</summary>
+        internal static bool IsInvalidPointCoordinate(double value) => Math.Abs(value) > MaxPointCoordinate;
+
         /// <summary>
-        /// Takes a point: a list of two or three numbers, whole or real. Anything else is <c>bad argument type: 2D/3D point: 5</c>
-        /// (a guess: AutoCAD's own wording was not measured).
+        /// Takes a point: a list of two or three numbers, whole or real, each within <see cref="MaxPointCoordinate"/>.
+        /// Anything else is <c>bad argument type: 2D/3D point: ...</c>, and an out-of-range coordinate is <c>invalid point: ...</c>.
         /// </summary>
         private static Pt PointOf(object value)
         {
@@ -51,12 +57,33 @@ namespace OpenCAD2D.Lisp
                 {
                     if (second.Cdr == null)
                     {
-                        return new Pt(ToDouble(x), ToDouble(second.Car), 0.0, false);
+                        double px = ToDouble(x);
+                        double py = ToDouble(second.Car);
+
+                        if (IsInvalidPointCoordinate(px) || IsInvalidPointCoordinate(py))
+                        {
+                            throw new LispException("invalid point: " + Print(value, true));
+                        }
+
+                        return new Pt(px, py, 0.0, false);
                     }
 
                     if (second.Cdr is LispCons third && third.Cdr == null && IsNumber(third.Car))
                     {
-                        return new Pt(ToDouble(x), ToDouble(second.Car), ToDouble(third.Car), true);
+                        double px = ToDouble(x);
+                        double py = ToDouble(second.Car);
+                        double pz = ToDouble(third.Car);
+
+                        if (
+                            IsInvalidPointCoordinate(px)
+                            || IsInvalidPointCoordinate(py)
+                            || IsInvalidPointCoordinate(pz)
+                        )
+                        {
+                            throw new LispException("invalid point: " + Print(value, true));
+                        }
+
+                        return new Pt(px, py, pz, true);
                     }
                 }
             }
@@ -269,19 +296,24 @@ namespace OpenCAD2D.Lisp
         {
             if (value is LispCons)
             {
-                var converted = new System.Collections.Generic.List<object>();
+                Pt point = PointOf(value);
 
-                foreach (object item in ItemsOf(value))
+                if (
+                    !LispUnitTable.TryConvert(point.X, from, to, out double x)
+                    || !LispUnitTable.TryConvert(point.Y, from, to, out double y)
+                )
                 {
-                    if (!LispUnitTable.TryConvert(ToDouble(Number(item)), from, to, out double result))
-                    {
-                        return null;
-                    }
-
-                    converted.Add(result);
+                    return null;
                 }
 
-                return ListOf(converted);
+                if (!point.Is3D)
+                {
+                    return ListOf(new object[] { x, y });
+                }
+
+                return LispUnitTable.TryConvert(point.Z, from, to, out double z)
+                    ? ListOf(new object[] { x, y, z })
+                    : null;
             }
 
             return LispUnitTable.TryConvert(ToDouble(Number(value)), from, to, out double single)

@@ -8,7 +8,7 @@ namespace OpenCAD2D
     /// <summary>
     /// The registry entries of FILL, QTEXT, LIMITS, TIME, STATUS, MULTIPLE, TRACE, SKETCH, MASSPROP, MINSERT and DIMINSPECT
     /// with -DIMINSPECT, and the variables that go with them: SKETCHINC, SKPOLY and SKTOLERANCE of SKETCH, TDCREATE, TDUCREATE,
-    /// TDUPDATE, TDUUPDATE, TDINDWG, TDUSRTIMER and USRTIMER of TIME. Each command is in its own file.
+    /// TDUPDATE, TDUUPDATE, TDINDWG and TDUSRTIMER of TIME. Each command is in its own file.
     /// </summary>
     internal static partial class CadCommands
     {
@@ -34,18 +34,6 @@ namespace OpenCAD2D
             registry.AddVariable(TimeVariable("TDUUPDATE", t => CadDocumentTimes.Julian(t.Updated.ToUniversalTime())));
             registry.AddVariable(TimeVariable("TDINDWG", t => Days(t.Editing)));
             registry.AddVariable(TimeVariable("TDUSRTIMER", t => Days(t.Timer)));
-            registry.AddVariable(
-                CadSystemVariable
-                    .Whole(
-                        "USRTIMER",
-                        false,
-                        0,
-                        1,
-                        s => s.Document.Times.TimerRunning ? 1 : 0,
-                        (c, v) => c.Document.Times.SetTimer(v != 0)
-                    )
-                    .WithoutUndo()
-            );
 
             // What SKETCH draws with: the length of a piece, the type, and how closely a spline follows the sketch.
             registry.AddVariable(
@@ -55,31 +43,45 @@ namespace OpenCAD2D
                     CadSystemVariable.RealBound.Finite,
                     false,
                     s => s.Document.Database.Sketchinc,
-                    (c, v) => c.Database.Sketchinc = v,
-                    "$SKETCHINC",
-                    check: v => v > 0.0 ? null : "Cannot set SKETCHINC to that value."
+                    (c, v) =>
+                        c.Database.SetHeader(
+                            "$SKETCHINC",
+                            new DxfTypedValue(40, (v + 0.0).ToString("R", CultureInfo.InvariantCulture))
+                        ),
+                    "$SKETCHINC"
                 )
             );
             registry.AddVariable(
                 CadSystemVariable.Whole(
                     "SKPOLY",
-                    false,
+                    true,
                     0,
                     2,
                     s => SketchType(s),
-                    (c, v) => c.Remember(SketchTypeKey, v)
+                    (c, v) =>
+                        c.Database.SetHeader(
+                            "$SKPOLY",
+                            new DxfTypedValue(70, v.ToString(CultureInfo.InvariantCulture))
+                        ),
+                    "$SKPOLY"
                 )
             );
             registry.AddVariable(
-                CadSystemVariable.Number(
-                    "SKTOLERANCE",
-                    false,
-                    CadSystemVariable.RealBound.Finite,
-                    false,
-                    s => Kept(s, SketchToleranceKey, 0.5),
-                    (c, v) => c.Remember(SketchToleranceKey, v),
-                    check: v => v >= 0.0 && v <= 1.0 ? null : "Cannot set SKTOLERANCE to that value."
-                )
+                CadSystemVariable
+                    .Number(
+                        "SKTOLERANCE",
+                        true,
+                        CadSystemVariable.RealBound.Finite,
+                        false,
+                        s => SketchTolerance(s),
+                        (c, v) =>
+                            WriteDrawingRealVariable(c.Database, "SKTOLERANCE", v, n =>
+                                c.Remember(SketchToleranceKey, n)
+                            ),
+                        "SKTOLERANCE",
+                        check: v => v >= 0.0 && v <= 1.0 ? null : "Cannot set SKTOLERANCE to that value."
+                    )
+                    .StoredInDictionary()
             );
         }
 

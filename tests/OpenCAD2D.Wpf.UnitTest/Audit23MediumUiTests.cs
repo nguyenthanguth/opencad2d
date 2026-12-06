@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Printing;
 using System.Reflection;
 using System.Security.AccessControl;
 using System.Security.Principal;
@@ -124,6 +125,25 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(5.1, landscape.MarginRight, 3);
             Assert.Equal(4.26, landscape.MarginTop, 3);
             Assert.Equal(4.2, landscape.MarginBottom, 3);
+        }
+
+        [Fact]
+        public void Audit23_27_WindowsPlotPrinter_PaperTicket_FollowsSheetOrientation()
+        {
+            var size = new PageMediaSize(1122.5, 793.7);
+
+            PrintTicket landscape = WindowsPlotPrinter.PaperTicket(size, 297.0, 210.0);
+            Assert.Equal(PageOrientation.Landscape, landscape.PageOrientation);
+            Assert.Equal(size.Width, landscape.PageMediaSize.Width);
+            Assert.Equal(size.Height, landscape.PageMediaSize.Height);
+
+            PrintTicket portrait = WindowsPlotPrinter.PaperTicket(size, 210.0, 297.0);
+            Assert.Equal(PageOrientation.Portrait, portrait.PageOrientation);
+            Assert.Equal(size.Width, portrait.PageMediaSize.Width);
+            Assert.Equal(size.Height, portrait.PageMediaSize.Height);
+
+            PrintTicket square = WindowsPlotPrinter.PaperTicket(size, 210.0, 210.0);
+            Assert.Equal(PageOrientation.Portrait, square.PageOrientation);
         }
 
         // ---- #28: PythonToolFolder preserves drive roots and handles invalid path characters safely ----

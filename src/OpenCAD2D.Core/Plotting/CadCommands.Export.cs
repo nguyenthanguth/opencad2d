@@ -37,7 +37,7 @@ namespace OpenCAD2D
                     0,
                     2,
                     s => ReadExportAreaVariable(s.Document.Database, "EXPORTMODELSPACE", 2),
-                    (c, s, v) => SetExportAreaVariable(s.Database, "EXPORTMODELSPACE", v),
+                    (c, s, v) => WriteDrawingIntVariable(s.Database, "EXPORTMODELSPACE", v, null),
                     "EXPORTMODELSPACE"
                 )
             );
@@ -48,7 +48,7 @@ namespace OpenCAD2D
                     0,
                     1,
                     s => ReadExportAreaVariable(s.Document.Database, "EXPORTPAPERSPACE", 1),
-                    (c, s, v) => SetExportAreaVariable(s.Database, "EXPORTPAPERSPACE", v),
+                    (c, s, v) => WriteDrawingIntVariable(s.Database, "EXPORTPAPERSPACE", v, null),
                     "EXPORTPAPERSPACE"
                 )
             );
@@ -294,7 +294,12 @@ namespace OpenCAD2D
                     settings.Area == CadPlotArea.Extents ? 1
                     : settings.Area == CadPlotArea.Window ? 2
                     : 0;
-                WriteExportAreaVariable(c, "EXPORTMODELSPACE", keptArea, nextArea);
+                WriteDictionaryVariableStep(
+                    c,
+                    "EXPORTMODELSPACE",
+                    keptArea.ToString(CultureInfo.InvariantCulture),
+                    nextArea.ToString(CultureInfo.InvariantCulture)
+                );
 
                 if (settings.Area == CadPlotArea.Window)
                 {
@@ -361,7 +366,12 @@ namespace OpenCAD2D
                 );
 
                 all = c.Input.IsNone ? keptAll : c.Input.Is("All layouts");
-                WriteExportAreaVariable(c, "EXPORTPAPERSPACE", keptPaper, all ? 1 : 0);
+                WriteDictionaryVariableStep(
+                    c,
+                    "EXPORTPAPERSPACE",
+                    keptPaper.ToString(CultureInfo.InvariantCulture),
+                    (all ? 1 : 0).ToString(CultureInfo.InvariantCulture)
+                );
             }
 
             bool detailed = false;
@@ -558,10 +568,8 @@ namespace OpenCAD2D
             session.Remembered["export.window.maxy"] = window.MaxY;
         }
 
-        /// <summary>
-        /// Reads an integer export plot-area variable (EXPORTMODELSPACE or EXPORTPAPERSPACE) from the drawing's
-        /// AcDbVariableDictionary via <see cref="DxfDatabase.Variable"/>; 0 where absent or out of range.
-        /// </summary>
+        // EXPORTMODELSPACE and EXPORTPAPERSPACE are read from the drawing whenever stored, even on a drawing that could
+        // not write DICTIONARYVAR itself (0 when absent or out of range), as before this round.
         private static int ReadExportAreaVariable(DxfDatabase database, string name, int maxValue) =>
             int.TryParse(database.Variable(name), NumberStyles.Integer, CultureInfo.InvariantCulture, out int value)
             && value >= 0
@@ -569,35 +577,131 @@ namespace OpenCAD2D
                 ? value
                 : 0;
 
-        private static bool CanWriteDictionaryVariable(DxfDatabase database) =>
+        internal static bool CanWriteDictionaryVariable(DxfDatabase database) =>
             database.NamedObjectsDictionary != null
             && (database.File.HasClass("DICTIONARYVAR") || database.File.ListsClasses());
 
-        private static void SetExportAreaVariable(DxfDatabase database, string name, int value)
+        /// <summary>Reads an integer drawing variable from <c>AcDbVariableDictionary</c> (using <paramref name="defaultValue"/> when absent or out of range), falling back to <paramref name="fallback"/> on drawings without <c>DICTIONARYVAR</c>.</summary>
+        internal static int ReadDrawingIntVariable(
+            DxfDatabase database,
+            string name,
+            int defaultValue,
+            int fallback,
+            int least,
+            int most
+        )
+        {
+            if (CanWriteDictionaryVariable(database))
+            {
+                return
+                    int.TryParse(
+                        database.Variable(name),
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out int value
+                    )
+                    && value >= least
+                    && value <= most
+                    ? value
+                    : defaultValue;
+            }
+
+            return fallback;
+        }
+
+        /// <summary>Writes an integer drawing variable into <c>AcDbVariableDictionary</c> where supported, or into the session/memory fallback on older versions.</summary>
+        internal static void WriteDrawingIntVariable(
+            DxfDatabase database,
+            string name,
+            int value,
+            Action<int> setMemory
+        )
         {
             if (CanWriteDictionaryVariable(database))
             {
                 database.SetVariable(name, value.ToString(CultureInfo.InvariantCulture));
             }
+            else
+            {
+                setMemory?.Invoke(value);
+            }
+        }
+
+        /// <summary>Reads a real drawing variable from <c>AcDbVariableDictionary</c> (using <paramref name="defaultValue"/> when absent), falling back to <paramref name="fallback"/> on drawings without <c>DICTIONARYVAR</c>.</summary>
+        internal static double ReadDrawingRealVariable(
+            DxfDatabase database,
+            string name,
+            double defaultValue,
+            double fallback
+        )
+        {
+            if (CanWriteDictionaryVariable(database))
+            {
+                return
+                    double.TryParse(
+                        database.Variable(name),
+                        NumberStyles.Float,
+                        CultureInfo.InvariantCulture,
+                        out double value
+                    )
+                    && !double.IsNaN(value)
+                    && !double.IsInfinity(value)
+                    ? value
+                    : defaultValue;
+            }
+
+            return fallback;
+        }
+
+        /// <summary>Writes a real drawing variable into <c>AcDbVariableDictionary</c> where supported, or into the session/memory fallback on older versions.</summary>
+        internal static void WriteDrawingRealVariable(
+            DxfDatabase database,
+            string name,
+            double value,
+            Action<double> setMemory
+        )
+        {
+            if (CanWriteDictionaryVariable(database))
+            {
+                database.SetVariable(name, (value + 0.0).ToString("R", CultureInfo.InvariantCulture));
+            }
+            else
+            {
+                setMemory?.Invoke(value);
+            }
+        }
+
+        /// <summary>Reads a layer-override variable (DIMLAYER, HPLAYER, TEXTLAYER) from <c>AcDbVariableDictionary</c>, returning null for "." or absent; falls back to in-memory storage on drawings without <c>DICTIONARYVAR</c>.</summary>
+        internal static string ReadDrawingLayerVariable(DxfDatabase database, string name, string fallback)
+        {
+            if (CanWriteDictionaryVariable(database))
+            {
+                string stored = database.Variable(name);
+                return string.IsNullOrEmpty(stored) || stored == "." ? null : stored;
+            }
+
+            return fallback;
         }
 
         /// <summary>
-        /// Writes an integer export plot-area variable into the drawing's AcDbVariableDictionary via
-        /// <see cref="DxfDatabase.SetVariable"/> inside the command's undo step when its value changes, matching
-        /// AutoCAD 2021 (DBMOD bit 4 and U reverting under -EXPORT). Skips quietly when the drawing cannot hold a
-        /// DICTIONARYVAR (no named object dictionary or no CLASSES section to list DICTIONARYVAR).
+        /// Writes a drawing variable into <c>AcDbVariableDictionary</c> inside the command's undo step when its text changes,
+        /// matching AutoCAD 2021 (DBMOD bit 4 and U reverting). Skips quietly when unchanged or when the drawing cannot hold a
+        /// <c>DICTIONARYVAR</c>.
         /// </summary>
-        private static void WriteExportAreaVariable(CadCommandContext c, string name, int oldValue, int newValue)
+        internal static void WriteDictionaryVariableStep(
+            CadCommandContext c,
+            string name,
+            string oldText,
+            string newText
+        )
         {
-            if (newValue == oldValue || !CanWriteDictionaryVariable(c.Database))
+            if (string.Equals(oldText, newText, StringComparison.Ordinal) || !CanWriteDictionaryVariable(c.Database))
             {
                 return;
             }
 
-            string oldText = oldValue.ToString(CultureInfo.InvariantCulture);
-            string newText = newValue.ToString(CultureInfo.InvariantCulture);
             c.Apply(new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, name, oldText, newText) }, s =>
-                SetExportAreaVariable(s.Database, name, newValue)
+                s.Database.SetVariable(name, newText)
             );
         }
 

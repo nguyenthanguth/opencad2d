@@ -23,7 +23,7 @@ namespace OpenCAD2D.Lisp
             lisp.Define("SSNAME", 2, 2, a =>
             {
                 LispSelectionSet set = SetOf(a[0]);
-                int at = SelectionIndex(a[1], "fixnump");
+                int at = SelectionIndex(a[1]);
                 return at < 0 || at >= set.Handles.Count ? null : new LispEntityName(set.Handles[at]);
             });
             lisp.Define("SSADD", 0, 2, a => SsAdd(lisp, session, state, a));
@@ -73,15 +73,7 @@ namespace OpenCAD2D.Lisp
                 return resolved;
             }
 
-            foreach (string held in set.Handles)
-            {
-                if (string.Equals(state.Resolve(held, document), resolved, StringComparison.OrdinalIgnoreCase))
-                {
-                    return held;
-                }
-            }
-
-            return null;
+            return state.FindAliasIn(set, resolved, document);
         }
 
         /// <summary>The set an argument has to be: <c>bad argument type: lselsetp nil</c> for anything else (q4).</summary>
@@ -336,12 +328,12 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>Converts an <c>ssname</c>/<c>ssnamex</c> index argument (integer or real, truncated toward zero) and rejects non-numbers, NaN, infinity or out-of-range values.</summary>
-        private static int SelectionIndex(object value, string expectedType)
+        private static int SelectionIndex(object value)
         {
             double number =
                 value is int whole ? whole
                 : value is double real ? real
-                : throw LispInterpreter.TypeError(expectedType, value, colon: true);
+                : throw LispInterpreter.TypeError("numberp", value, colon: true);
 
             if (!Guard.IsFinite(number) || number < int.MinValue || number > int.MaxValue)
             {
@@ -363,7 +355,7 @@ namespace OpenCAD2D.Lisp
         private static object SsNameX(object[] a)
         {
             LispSelectionSet set = SetOf(a[0]);
-            int index = a.Length > 1 && a[1] != null ? SelectionIndex(a[1], "numberp") : -1;
+            int index = a.Length > 1 && a[1] != null ? SelectionIndex(a[1]) : -1;
 
             if (set.Handles.Count == 0 || index >= set.Handles.Count)
             {
@@ -424,19 +416,23 @@ namespace OpenCAD2D.Lisp
                 request.Mode = mode;
                 next = 1;
 
-                // Unmeasured empty / underscore-only mode strings ("", "_") return nil as in base behaviour.
+                // AutoCAD 2021 (audit34 / a34lisp): empty, whitespace-only or underscore-only mode strings raise "too few arguments".
                 if (mode.Length == 0)
                 {
-                    return false;
+                    throw new LispException("too few arguments");
                 }
 
                 if (mode.StartsWith("+.", StringComparison.Ordinal))
                 {
                     // AutoCAD point-mode combinations such as "+.", "+.:E:S", "+.:E:S:L": real AutoCAD modes this presenter does not implement yet (give nil as before).
                     string suffix = mode.Substring(2);
-                    ValidateColonPointMode(mode, suffix, a);
 
-                    if (suffix.Length == 0 || suffix == ":?" || IsValidColonMode(suffix))
+                    if (
+                        ValidateColonPointMode(mode, suffix, a)
+                        || suffix.Length == 0
+                        || suffix == ":?"
+                        || IsValidColonMode(suffix)
+                    )
                     {
                         return false;
                     }
@@ -458,8 +454,13 @@ namespace OpenCAD2D.Lisp
                         return false;
                     }
 
-                    // AutoCAD 2021 (probe-high2 / probe-high3): ":", ":Q", ":Z" raise "too few arguments".
-                    if (mode == ":" || mode == ":Q" || mode == ":Z")
+                    // AutoCAD 2021 (probe-high2 / probe-high3 / rva34lisp-acad p3 / rva34lispr2-acad p4, p5): colon modes.
+                    if (mode == ":")
+                    {
+                        throw new LispException("too few arguments");
+                    }
+
+                    if (mode.Length == 2 && "HJOQTYZ".IndexOf(mode[1]) >= 0)
                     {
                         throw new LispException("too few arguments");
                     }
@@ -468,12 +469,6 @@ namespace OpenCAD2D.Lisp
 
                     if (!IsValidColonMode(mode))
                     {
-                        // Unmeasured 2-char unknown colon strings (e.g. ":X") keep base nil; longer invalid strings (":FOOL", ":PASS") raise "bad ssget mode string".
-                        if (mode.Length == 2)
-                        {
-                            return false;
-                        }
-
                         throw new LispException("bad ssget mode string");
                     }
 
@@ -499,6 +494,11 @@ namespace OpenCAD2D.Lisp
                     case "L":
                     case "P":
                     case "I":
+                        if (a.Length > 2)
+                        {
+                            throw new LispException("too many arguments");
+                        }
+
                         filter = a.Length > 1 ? a[1] : null;
                         break;
                     case "W":
@@ -509,7 +509,17 @@ namespace OpenCAD2D.Lisp
                             || (request.Corner = Point2(a[2])) == null
                         )
                         {
-                            return false;
+                            throw new LispException("bad point argument");
+                        }
+
+                        if (a.Length > 3 && a[3] != null && !(a[3] is LispCons))
+                        {
+                            throw new LispException("bad argument type");
+                        }
+
+                        if (a.Length > 4 && a[3] == null)
+                        {
+                            throw new LispException("too many arguments");
                         }
 
                         filter = a.Length > 3 ? a[3] : null;
@@ -540,10 +550,10 @@ namespace OpenCAD2D.Lisp
                         // AutoCAD 2021 (probe-high / probe-high2 / probe-high3): "Q" and "Z" raise "too few arguments".
                         throw new LispException("too few arguments");
                     default:
-                        // Unmeasured single-letter strings (e.g. "Y", "K") keep base nil; multi-char invalid strings ("BOGUS", "XY") raise "bad ssget mode string".
+                        // AutoCAD 2021 (audit34 / a34lisp): unknown single-letter strings ("Y", "K") raise "too few arguments"; multi-char invalid strings ("BOGUS", "XY") raise "bad ssget mode string".
                         if (mode.Length == 1)
                         {
-                            return false;
+                            throw new LispException("too few arguments");
                         }
 
                         throw new LispException("bad ssget mode string");
@@ -562,6 +572,11 @@ namespace OpenCAD2D.Lisp
                     }
 
                     throw new LispException("bad point argument");
+                }
+
+                if (a.Length > 2)
+                {
+                    throw new LispException("too many arguments");
                 }
 
                 request.Point = picked;
@@ -622,11 +637,12 @@ namespace OpenCAD2D.Lisp
         /// <summary>
         /// Checks AutoCAD 2021's C/W/F argument rules on any <c>:</c> or <c>+.</c> mode string whose tail contains
         /// those letters: <c>C</c>/<c>W</c> require two points (<c>bad point argument</c>, then <c>bad ssget mode string</c>,
-        /// leaving the selecting <c>:C</c>/<c>:C:S</c>/<c>:S:C</c> cases as <c>bad point argument</c>); otherwise <c>F</c>
-        /// (when not overridden by <c>X</c>/<c>L</c>/<c>P</c>/<c>I</c>) validates its point list via <see cref="ReadPoints"/>
-        /// before raising <c>bad ssget mode string</c>.
+        /// returning <c>true</c> for <c>+.:C</c>/<c>+.:C:S</c>/<c>+.:S:C</c> with two points so the <c>+.</c> branch keeps
+        /// returning <c>nil</c>, and leaving <c>:C</c>/<c>:C:S</c>/<c>:S:C</c> with two points as <c>bad point argument</c>);
+        /// otherwise <c>F</c> (when not overridden by <c>X</c>/<c>L</c>/<c>P</c>/<c>I</c>) validates its point list via
+        /// <see cref="ReadPoints"/> before raising <c>bad ssget mode string</c>.
         /// </summary>
-        private static void ValidateColonPointMode(string mode, string tail, object[] a)
+        private static bool ValidateColonPointMode(string mode, string tail, object[] a)
         {
             bool hasC = tail.IndexOf('C') >= 0;
             bool hasW = tail.IndexOf('W') >= 0;
@@ -640,9 +656,18 @@ namespace OpenCAD2D.Lisp
                     throw new LispException("bad point argument");
                 }
 
-                // AutoCAD 2021 accepts :C, :C:S and :S:C with two points as a crossing selection (left unimplemented as bad point argument).
-                if (!hasW && (mode == ":C" || mode == ":C:S" || mode == ":S:C"))
+                bool isPlusDot = mode.StartsWith("+.", StringComparison.Ordinal);
+                string colonPart = isPlusDot ? tail : mode;
+
+                if (!hasW && (colonPart == ":C" || colonPart == ":C:S" || colonPart == ":S:C"))
                 {
+                    // AutoCAD 2021 returns nil for "+.:C", "+.:C:S" and "+.:S:C" with two points (matching base);
+                    // ":C", ":C:S" and ":S:C" with two points remain LEFT as bad point argument.
+                    if (isPlusDot)
+                    {
+                        return true;
+                    }
+
                     throw new LispException("bad point argument");
                 }
 
@@ -654,6 +679,8 @@ namespace OpenCAD2D.Lisp
                 ReadPoints(a.Length >= 2 ? a[1] : null);
                 throw new LispException("bad ssget mode string");
             }
+
+            return false;
         }
 
         private static List<GeoPoint2> ReadPoints(object list)
@@ -736,30 +763,44 @@ namespace OpenCAD2D.Lisp
                 return false;
             }
 
-            if (filter.OnlyType)
+            string fastLayer = item.Parent == null && item.Space != null ? item.Layer ?? "0" : null;
+            bool? quick = filter.PreAccepts(item.Type, fastLayer);
+
+            if (quick.HasValue)
             {
-                return filter.Accepts(new[] { LispEntityData.Pair(0, item.Type) }, new string[0]);
+                return quick.Value;
             }
 
-            List<KeyValuePair<int, object>> groups = GroupsOf(session.Document, item);
-            var applications = new List<string>();
+            List<KeyValuePair<int, object>> groups = GroupsOf(session.Document, item, filter.NeedsMTextMetrics);
+            IReadOnlyCollection<string> applications = Array.Empty<string>();
 
-            foreach (var application in LispEntityData.ReadExtended(item.Groups))
+            if (filter.NeedsExtendedData)
             {
-                applications.Add(application.Key);
+                var foundApps = new List<string>();
+
+                foreach (var application in LispEntityData.ReadExtended(item.Groups))
+                {
+                    foundApps.Add(application.Key);
+                }
+
+                applications = foundApps;
             }
 
             return filter.Accepts(groups, applications);
         }
 
         /// <summary>The groups of an object as <c>entget</c> gives them without its name: <c>(0 . type)</c> first.</summary>
-        internal static List<KeyValuePair<int, object>> GroupsOf(CadDocument document, DxfItem item)
+        internal static List<KeyValuePair<int, object>> GroupsOf(
+            CadDocument document,
+            DxfItem item,
+            bool measureMText = true
+        )
         {
             List<KeyValuePair<int, object>> pairs = LispEntityData.Read(item.Groups, item.Type);
 
             if (item.Parent == null && item.Space != null)
             {
-                pairs = Listed(document, item, pairs);
+                pairs = Listed(document, item, pairs, measureMText);
             }
 
             pairs.Insert(0, LispEntityData.Pair(0, item.Type));
@@ -807,7 +848,8 @@ namespace OpenCAD2D.Lisp
         internal static List<KeyValuePair<int, object>> Listed(
             CadDocument document,
             DxfItem item,
-            List<KeyValuePair<int, object>> pairs
+            List<KeyValuePair<int, object>> pairs,
+            bool measureMText = true
         )
         {
             DxfItem top = item.Parent ?? item;
@@ -817,11 +859,14 @@ namespace OpenCAD2D.Lisp
 
             if (item.Type == "MTEXT" && DxfEntity.Of(item) is DxfMText text)
             {
-                // AutoCAD works the extents out of the words each time and ignores a 42 and a 43 a list gives (console, l2p2 pf: 99 and
-                // 88 given, 24.1667 and 3.33333 listed); where no font measures the words they are the record's own.
-                MeasureWords(document, text, out double wide, out double high);
-                SetOrAdd(pairs, 42, wide);
-                SetOrAdd(pairs, 43, high);
+                if (measureMText)
+                {
+                    // AutoCAD works the extents out of the words each time and ignores a 42 and a 43 a list gives (console, l2p2 pf: 99 and
+                    // 88 given, 24.1667 and 3.33333 listed); where no font measures the words they are the record's own.
+                    MeasureWords(document, text, out double wide, out double high);
+                    SetOrAdd(pairs, 42, wide);
+                    SetOrAdd(pairs, 43, high);
+                }
 
                 if (!pairs.Exists(p => p.Key == 11))
                 {
@@ -1107,8 +1152,7 @@ namespace OpenCAD2D.Lisp
             return kept;
         }
 
-        /// <summary>Whether a colon-prefixed <c>ssget</c> mode string contains only valid AutoCAD modifier pairs (e.g. <c>:S</c>, <c>:L</c>, <c>:E</c>, <c>:N</c>, <c>:S:L</c>).</summary>
-        private static bool IsValidColonMode(string mode)
+        private static bool IsColonPairSequence(string mode, string allowedLetters)
         {
             if (mode.Length < 2 || (mode.Length & 1) != 0)
             {
@@ -1117,7 +1161,7 @@ namespace OpenCAD2D.Lisp
 
             for (int i = 0; i < mode.Length; i += 2)
             {
-                if (mode[i] != ':' || "SLENDUV$KCRP".IndexOf(mode[i + 1]) < 0)
+                if (mode[i] != ':' || allowedLetters.IndexOf(mode[i + 1]) < 0)
                 {
                     return false;
                 }
@@ -1125,6 +1169,9 @@ namespace OpenCAD2D.Lisp
 
             return true;
         }
+
+        /// <summary>Whether a colon-prefixed <c>ssget</c> mode string contains only valid AutoCAD prompting modifier pairs (<c>A, D, E, L, N, P, S</c>, plus <c>$</c> and base <c>K</c>).</summary>
+        private static bool IsValidColonMode(string mode) => IsColonPairSequence(mode, "ADELNPS$K");
 
         /// <summary>The handles of every entity in the current space whose layer is not frozen, the newest first.</summary>
         private static List<string> AllUnfrozenInCurrentSpace(CadDocument document)

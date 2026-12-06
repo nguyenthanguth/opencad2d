@@ -1102,18 +1102,10 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> HatchEditLayer(CadCommandContext c, List<DxfHatch> hatches)
         {
             var settings = new CadHatchSettings { Layer = hatches[0].Layer };
-            CadHatchSettings kept = c.Document.HatchSettings;
 
-            try
+            foreach (CadPrompt prompt in HatchLayer(c, settings, persistToDocument: false))
             {
-                foreach (CadPrompt prompt in HatchLayer(c, settings))
-                {
-                    yield return prompt;
-                }
-            }
-            finally
-            {
-                c.Document.HatchSettings = kept;
+                yield return prompt;
             }
 
             string layer = settings.Layer ?? Current(c, new DxfHatch()).Layer;

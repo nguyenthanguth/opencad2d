@@ -163,6 +163,11 @@ namespace OpenCAD2D.Lisp
                 y = b.Cdr;
             }
 
+            if ((x is int && y is double) || (x is double && y is int))
+            {
+                return false;
+            }
+
             return Eq(x, y);
         }
 

@@ -153,7 +153,14 @@ namespace OpenCAD2D.Wpf
             );
             registry.AddVariable(
                 CadSystemVariable
-                    .Real("POLARANG", 360.0, () => _settings.PolarAngle, SetPolarAngle)
+                    .Angle(
+                        "POLARANG",
+                        false,
+                        s => _settings.PolarAngle * Math.PI / 180.0,
+                        (c, v) => SetPolarAngle(Math.Round(v * 180.0 / Math.PI, 9)),
+                        null,
+                        true
+                    )
                     .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
@@ -168,7 +175,9 @@ namespace OpenCAD2D.Wpf
                     .AllowingSpaces()
                     .WithoutUndo()
             );
-            registry.AddVariable(CadSystemVariable.Integer("AUTOSNAP", 0, 63, Autosnap, SetAutosnap));
+            registry.AddVariable(
+                CadSystemVariable.Integer("AUTOSNAP", 0, 63, Autosnap, SetAutosnap).KeptIn(CadVariableStorage.App)
+            );
             registry.AddVariable(
                 CadSystemVariable.Integer("DYNMODE", -3, 3, DynamicMode, SetDynamicMode).KeptIn(CadVariableStorage.App)
             );
@@ -183,7 +192,7 @@ namespace OpenCAD2D.Wpf
                 CadSystemVariable
                     .Integer(
                         "PICKBOX",
-                        1,
+                        0,
                         50,
                         () => _settings.PickboxPixels,
                         v => ChangeSettings(s => s.PickboxPixels = v)
@@ -221,7 +230,7 @@ namespace OpenCAD2D.Wpf
                 CadSystemVariable
                     .Integer(
                         "APERTURE",
-                        2,
+                        1,
                         50,
                         () => _settings.AperturePixels,
                         v => ChangeSettings(s => s.AperturePixels = v)

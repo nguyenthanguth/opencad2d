@@ -105,7 +105,7 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void UcsViewportFlags_ModifiedStateAndUndoAcrossSetvarTransparentSetvarAndLisp()
         {
-            // UCSFOLLOW and UCSVP are kept per viewport in the drawing; UCSSELECTMODE stays NotSaved.
+            // UCSFOLLOW and UCSVP are kept per viewport in the drawing; UCSSELECTMODE is kept by the app (AutoCAD Registry).
             CadDocument storageDoc = CadDocument.From(CadTemplate.CreateMetric(), "storage.dxf");
             CadCommandSession storageSession = Session(storageDoc);
             CadSystemVariable followVar = storageSession.Registry.FindVariable("UCSFOLLOW");
@@ -116,7 +116,7 @@ namespace OpenCAD2D.UnitTest
             Assert.NotNull(selectVar);
             Assert.Equal(CadVariableStorage.Drawing, followVar.Storage);
             Assert.Equal(CadVariableStorage.Drawing, vpVar.Storage);
-            Assert.Equal(CadVariableStorage.NotSaved, selectVar.Storage);
+            Assert.Equal(CadVariableStorage.App, selectVar.Storage);
 
             // (1) SETVAR UCSFOLLOW 1 marks clean drawing modified as one undo step and U restores it; no-op 0 leaves it clean.
             CadDocument setvarDoc = CadDocument.From(CadTemplate.CreateMetric(), "setvar.dxf");

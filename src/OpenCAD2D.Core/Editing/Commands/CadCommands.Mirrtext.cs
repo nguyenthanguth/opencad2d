@@ -21,7 +21,15 @@ namespace OpenCAD2D
             CadDocument document = session.Document;
             Tolerance tolerance = session.Tolerance;
             bool mirrtext = document.Database.Mirrtext;
-            bool mirrhatch = session.Remembered.TryGetValue("mirrhatch", out double kept) && kept >= 0.5;
+            bool mirrhatch =
+                ReadDrawingIntVariable(
+                    document.Database,
+                    "MIRRHATCH",
+                    0,
+                    session.Remembered.TryGetValue("mirrhatch", out double kept) && kept >= 0.5 ? 1 : 0,
+                    0,
+                    1
+                ) != 0;
             return entity =>
                 entity is DxfHatch ? ReadableHatch(mirror, mirrhatch)
                 : entity is DxfDimension dimension ? ReadableDimension(dimension, mirror, tolerance)
