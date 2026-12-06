@@ -124,30 +124,51 @@ namespace OpenCAD2D
 
             GeoPoint2 from = c.Input.Point;
             var placed = new List<List<string>>();
-            yield return CadPrompt.ForPoint(
-                "Specify second point",
-                from,
-                new[] { "Array" },
-                "use first point as displacement"
-            );
-
-            if (c.Input.IsNone)
-            {
-                placed.Add(
-                    Transform(
-                        c,
-                        c.Selected,
-                        GeoTransform3.Translation(
-                            new GeoVector3(AsDisplacement(c, from).X, AsDisplacement(c, from).Y, 0.0)
-                        ),
-                        true
-                    )
-                );
-                yield break;
-            }
+            bool firstPrompt = true;
 
             while (true)
             {
+                if (firstPrompt)
+                {
+                    yield return CadPrompt.ForPoint(
+                        "Specify second point",
+                        from,
+                        new[] { "Array" },
+                        "use first point as displacement"
+                    );
+
+                    if (c.Input.IsNone)
+                    {
+                        placed.Add(
+                            Transform(
+                                c,
+                                c.Selected,
+                                GeoTransform3.Translation(
+                                    new GeoVector3(AsDisplacement(c, from).X, AsDisplacement(c, from).Y, 0.0)
+                                ),
+                                true
+                            )
+                        );
+                        yield break;
+                    }
+
+                    firstPrompt = false;
+                }
+                else
+                {
+                    yield return CadPrompt.ForPoint(
+                        "Specify second point",
+                        from,
+                        new[] { "Array", "Exit", "Undo" },
+                        "Exit"
+                    );
+
+                    if (c.Input.Is("Exit"))
+                    {
+                        yield break;
+                    }
+                }
+
                 if (c.Input.IsPoint)
                 {
                     GeoVector2 move = c.Input.Point - from;
@@ -185,21 +206,15 @@ namespace OpenCAD2D
                     {
                         EraseAll(c, placed[placed.Count - 1]);
                         placed.RemoveAt(placed.Count - 1);
+
+                        if (placed.Count == 0)
+                        {
+                            c.Write("Command has been completely undone.");
+                            firstPrompt = true;
+                        }
                     }
                 }
                 else
-                {
-                    yield break;
-                }
-
-                yield return CadPrompt.ForPoint(
-                    "Specify second point",
-                    from,
-                    new[] { "Array", "Exit", "Undo" },
-                    "Exit"
-                );
-
-                if (c.Input.Is("Exit"))
                 {
                     yield break;
                 }
@@ -615,11 +630,112 @@ namespace OpenCAD2D
             return pieces.Count == 0 ? null : pieces;
         }
 
+        /// <summary>Whether an entity can be exploded at selection time; primitives and non-explodable blocks are reported immediately as AutoCAD 2021 does.</summary>
+        private static bool IsExplodableInSelection(CadCommandContext c, DxfEntity entity)
+        {
+            if (entity == null || entity is DxfMInsertBlock || entity is DxfTolerance)
+            {
+                return true;
+            }
+
+            if (c.Document.Owners.GetEditRule(entity) != CadEditRule.Free)
+            {
+                return true;
+            }
+
+            if (entity is DxfBlockReference insert)
+            {
+                return insert.BlockTableRecord == null || insert.BlockTableRecord.Explodable;
+            }
+
+            return entity is DxfPolyline
+                || entity is DxfPolyline2d
+                || entity is DxfPolyline3d
+                || entity is DxfDimension
+                || entity is DxfHatch
+                || entity is DxfMText
+                || entity is DxfLeader
+                || entity is DxfMLeader
+                || entity is DxfTable
+                || entity is DxfPolyFaceMesh
+                || entity is DxfPolygonMesh
+                || entity is DxfUnknownEntity;
+        }
+
         private static IEnumerable<CadPrompt> Explode(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectObjects())
+            IReadOnlyList<string> chosen;
+            bool interactive = !c.HasPreSelection;
+
+            if (!interactive)
             {
-                yield return prompt;
+                foreach (CadPrompt prompt in c.SelectObjects())
+                {
+                    yield return prompt;
+                }
+
+                chosen = c.Selected;
+            }
+            else
+            {
+                int rejected = 0;
+                yield return CadPrompt
+                    .ForSelection("Select objects")
+                    .FilteringFound(found =>
+                    {
+                        rejected = 0;
+                        Func<string, bool> held = c.Document.RefEditLockTest();
+                        var kept = new List<string>(found.Count);
+
+                        foreach (string handle in found)
+                        {
+                            DxfEntity entity = c.Document.FindEntity(handle);
+
+                            if (entity == null)
+                            {
+                                continue;
+                            }
+
+                            if (CadCommandContext.IsOnLockedLayer(c.Document, entity, handle, held))
+                            {
+                                kept.Add(handle);
+                                continue;
+                            }
+
+                            if (!IsExplodableInSelection(c, entity))
+                            {
+                                rejected++;
+                                continue;
+                            }
+
+                            kept.Add(handle);
+                        }
+
+                        return kept;
+                    })
+                    .WhenFound(found =>
+                    {
+                        c.ReportLocked(found);
+
+                        if (rejected > 0)
+                        {
+                            c.Write(
+                                rejected.ToString(CultureInfo.InvariantCulture)
+                                    + (rejected == 1 ? " was" : " were")
+                                    + " not able to be exploded."
+                            );
+                        }
+                    });
+
+                IReadOnlyList<string> raw = c.Input.Handles ?? Array.Empty<string>();
+                chosen = c.Unlocked(raw);
+                c.ClearsSelection = true;
+
+                if (chosen.Count == 0)
+                {
+                    c.Write("None found.");
+                    yield break;
+                }
             }
 
             var parts = new List<KeyValuePair<string, IReadOnlyList<DxfEntity>>>();
@@ -627,7 +743,7 @@ namespace OpenCAD2D
             int refused = 0;
             int minserted = 0;
 
-            foreach (string handle in c.Selected)
+            foreach (string handle in chosen)
             {
                 DxfEntity entity = c.Document.FindEntity(handle);
 
@@ -943,7 +1059,9 @@ namespace OpenCAD2D
                 {
                     while (true)
                     {
-                        yield return CadPrompt.ForInteger("Enter transparency value (0-90)");
+                        yield return CadPrompt
+                            .ForInteger("Enter transparency value (0-90)")
+                            .Refusing("Requires an integer between 0 and 90.");
 
                         if (
                             c.Input.Kind != CadInputKind.Number
@@ -981,6 +1099,14 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt.ForString("Enter Plot Style Name or [?]", "Normal");
+
+                        if (c.Input.IsNone)
+                        {
+                            plotStyle = c.Database.PlotStyleNameDictionary?.Select(e => e.Key)
+                                .FirstOrDefault(k => string.Equals(k, "Normal", StringComparison.OrdinalIgnoreCase))
+                                ?? "Normal";
+                            break;
+                        }
 
                         if (c.Input.Kind != CadInputKind.Text)
                         {

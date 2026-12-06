@@ -227,11 +227,13 @@ namespace OpenCAD2D
 
             if (c.Database.BlockTable.Has(request.Name))
             {
-                yield return CadPrompt.ForKeyword(
-                    "Block \"" + request.Name + "\" already exists. Redefine it?",
-                    new[] { "Yes", "No" },
-                    "N"
-                );
+                yield return CadPrompt
+                    .ForKeyword(
+                        "Block \"" + request.Name + "\" already exists. Redefine it?",
+                        new[] { "Yes", "No" },
+                        "N"
+                    )
+                    .Refusing("Yes or No, please.");
 
                 if (!c.Input.Is("Yes"))
                 {
@@ -1796,116 +1798,133 @@ namespace OpenCAD2D
                 else
                 {
                     GeoPoint2 at = new GeoPoint2(placing.Point.X, placing.Point.Y);
-                    // No rubber band: a number typed is a scale, not a distance along it; a point picked is the opposite corner all the same.
-                    yield return CadPrompt
-                        .ForPoint(
-                            "Enter X scale factor, specify opposite corner,",
-                            null,
-                            new[] { "Corner", "XYZ" },
-                            "1",
-                            true
-                        )
-                        .Dragging(DragOf(CadBlockDragMode.Corner));
                     double? x = null;
                     double? y = null;
                     double? z = null;
                     bool fromCorner = false;
 
-                    if (c.Input.Is("Corner"))
+                    while (true)
                     {
+                        // No rubber band: a number typed is a scale, not a distance along it; a point picked is the opposite corner all the same.
                         yield return CadPrompt
-                            .ForPoint("Specify opposite corner", at)
+                            .ForPoint(
+                                "Enter X scale factor, specify opposite corner,",
+                                null,
+                                new[] { "Corner", "XYZ" },
+                                "1",
+                                true
+                            )
                             .Dragging(DragOf(CadBlockDragMode.Corner));
 
-                        if (!c.Input.IsPoint)
+                        if (c.Input.Is("Corner"))
                         {
-                            yield break;
+                            yield return CadPrompt
+                                .ForPoint("Specify opposite corner", at)
+                                .Dragging(DragOf(CadBlockDragMode.Corner));
+
+                            if (!c.Input.IsPoint)
+                            {
+                                yield break;
+                            }
                         }
-                    }
-                    else if (c.Input.Is("XYZ"))
-                    {
-                        foreach (
-                            CadPrompt prompt in AskNonZeroScale(
-                                c,
-                                "Specify X scale factor",
-                                Length(1.0),
-                                1.0,
-                                null,
-                                v => x = v
+                        else if (c.Input.Is("XYZ"))
+                        {
+                            foreach (
+                                CadPrompt prompt in AskNonZeroScale(
+                                    c,
+                                    "Specify X scale factor",
+                                    Length(1.0),
+                                    1.0,
+                                    null,
+                                    v => x = v
+                                )
                             )
-                        )
-                        {
-                            yield return prompt;
-                        }
+                            {
+                                yield return prompt;
+                            }
 
-                        if (!x.HasValue)
-                        {
-                            yield break;
-                        }
+                            if (!x.HasValue)
+                            {
+                                yield break;
+                            }
 
-                        foreach (
-                            CadPrompt prompt in AskNonZeroScale(
-                                c,
-                                "Specify Y scale factor",
-                                "use X scale factor",
-                                x.Value,
-                                null,
-                                v => y = v
+                            foreach (
+                                CadPrompt prompt in AskNonZeroScale(
+                                    c,
+                                    "Specify Y scale factor",
+                                    "use X scale factor",
+                                    x.Value,
+                                    null,
+                                    v => y = v
+                                )
                             )
-                        )
-                        {
-                            yield return prompt;
-                        }
+                            {
+                                yield return prompt;
+                            }
 
-                        if (!y.HasValue)
-                        {
-                            yield break;
-                        }
+                            if (!y.HasValue)
+                            {
+                                yield break;
+                            }
 
-                        foreach (
-                            CadPrompt prompt in AskNonZeroScale(
-                                c,
-                                "Specify Z scale factor",
-                                "use X scale factor",
-                                x.Value,
-                                null,
-                                v => z = v
+                            foreach (
+                                CadPrompt prompt in AskNonZeroScale(
+                                    c,
+                                    "Specify Z scale factor",
+                                    "use X scale factor",
+                                    x.Value,
+                                    null,
+                                    v => z = v
+                                )
                             )
-                        )
-                        {
-                            yield return prompt;
+                            {
+                                yield return prompt;
+                            }
+
+                            if (!z.HasValue)
+                            {
+                                yield break;
+                            }
+
+                            break;
                         }
 
-                        if (!z.HasValue)
+                        if (c.Input.IsPoint)
                         {
-                            yield break;
-                        }
-                    }
-
-                    if (c.Input.IsPoint)
-                    {
-                        // The opposite corner of a unit square: its sides the scales along the UCS's X and Y.
-                        GeoVector2 corner = c.Session.Ucs.ToUcs(c.Input.Point - at);
-                        x = corner.X;
-                        y = corner.Y;
-                        fromCorner = true;
-                    }
-                    else if (x == null && c.Input.Kind == CadInputKind.Text)
-                    {
-                        if (
-                            !double.TryParse(
-                                c.Input.Text,
-                                NumberStyles.Float,
-                                CultureInfo.InvariantCulture,
-                                out double typed
-                            ) || !IsNonZeroScale(typed)
-                        )
-                        {
-                            c.Write("Requires a nonzero number, a point or an option keyword.");
-                            yield break;
+                            // The opposite corner of a unit square: its sides the scales along the UCS's X and Y.
+                            GeoVector2 corner = c.Session.Ucs.ToUcs(c.Input.Point - at);
+                            x = corner.X;
+                            y = corner.Y;
+                            fromCorner = true;
+                            break;
                         }
 
-                        x = typed;
+                        if (c.Input.Kind == CadInputKind.Text)
+                        {
+                            if (
+                                !double.TryParse(
+                                    c.Input.Text,
+                                    NumberStyles.Float,
+                                    CultureInfo.InvariantCulture,
+                                    out double typed
+                                )
+                            )
+                            {
+                                c.Write("X2D corner point, or option keyword.");
+                                continue;
+                            }
+
+                            if (!IsNonZeroScale(typed))
+                            {
+                                c.Write("Value must be nonzero.");
+                                continue;
+                            }
+
+                            x = typed;
+                            break;
+                        }
+
+                        break;
                     }
 
                     x = x ?? 1.0;
@@ -1919,7 +1938,8 @@ namespace OpenCAD2D
                                 "use X scale factor",
                                 x.Value,
                                 null,
-                                v => y = v
+                                v => y = v,
+                                "Requires numeric value."
                             )
                         )
                         {
@@ -2089,12 +2109,18 @@ namespace OpenCAD2D
             string defaultText,
             double? defaultValue,
             CadBlockDrag drag,
-            Action<double> got
+            Action<double> got,
+            string refusal = null
         )
         {
             while (true)
             {
                 CadPrompt prompt = CadPrompt.ForDistance(message, null, null, defaultText);
+
+                if (refusal != null)
+                {
+                    prompt = prompt.Refusing(refusal);
+                }
 
                 if (drag != null)
                 {

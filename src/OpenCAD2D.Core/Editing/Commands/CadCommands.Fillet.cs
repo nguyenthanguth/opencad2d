@@ -33,7 +33,11 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Undo"))
                 {
-                    TakeBackLast(c, marks);
+                    if (marks.Count > 0)
+                    {
+                        TakeBackLast(c, marks);
+                    }
+
                     continue;
                 }
 
@@ -215,7 +219,11 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Undo"))
                 {
-                    TakeBackLast(c, marks);
+                    if (marks.Count > 0)
+                    {
+                        TakeBackLast(c, marks);
+                    }
+
                     continue;
                 }
 
@@ -764,7 +772,7 @@ namespace OpenCAD2D
 
                 if (!KeepsRoom(lineA, corner, u1, along, c) || !KeepsRoom(lineB, corner, u2, along, c))
                 {
-                    c.Write("Radius is too large.");
+                    c.Write("Fillet radius is too large");
                     return false;
                 }
 
@@ -788,7 +796,7 @@ namespace OpenCAD2D
                     !Tangent(one, firstPick, two, secondPick, radius, c.Session.Tolerance, out centre, out from, out to)
                 )
                 {
-                    c.Write(radius > 0.0 ? "Radius is too large." : "The objects do not meet.");
+                    c.Write(radius > 0.0 ? "Fillet radius is too large" : "The objects do not meet.");
                     return false;
                 }
 
@@ -797,7 +805,7 @@ namespace OpenCAD2D
 
                 if (endA == null || endB == null)
                 {
-                    c.Write("Radius is too large.");
+                    c.Write("Fillet radius is too large");
                     return false;
                 }
 
@@ -1362,7 +1370,7 @@ namespace OpenCAD2D
                 || corner.Along2 > corner.Length2 + c.Session.Tolerance.EqualPoint
             )
             {
-                c.Write(fillet ? "Radius is too large." : "Distance is too large.");
+                c.Write(fillet ? "Fillet radius is too large" : "Distance is too large.");
                 return false;
             }
 

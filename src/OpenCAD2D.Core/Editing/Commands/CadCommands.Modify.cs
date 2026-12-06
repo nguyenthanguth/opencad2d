@@ -56,16 +56,16 @@ namespace OpenCAD2D
             while (true)
             {
                 bool quick = c.Remembered(ModeKey, 1.0) != 0.0;
-                var keywords = new List<string>();
+                var keywords = new List<string> { extend ? "Boundary edges" : "cuTting edges" };
 
-                if (quick)
+                if (!quick)
                 {
-                    keywords.Add(extend ? "Boundary edges" : "cuTting edges");
+                    keywords.Add("Fence");
                 }
 
-                keywords.AddRange(new[] { "Fence", "Crossing", "mOde", "Project" });
+                keywords.AddRange(new[] { "Crossing", "mOde", "Project" });
 
-                if (extend || !quick)
+                if (!quick)
                 {
                     keywords.Add("Edge");
                 }
@@ -93,6 +93,11 @@ namespace OpenCAD2D
                             : "Fence/cuTting edges/Crossing/mOde/Project/Edge"
                     );
 
+                if (quick)
+                {
+                    asked = asked.Hiding("Fence");
+                }
+
                 // The object under the cursor previews the piece a trim takes out, faded, or the object an extension runs on,
                 // and with Shift held what the other command does to it.
                 IReadOnlyList<string> cutting = edges.Value;
@@ -119,7 +124,7 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Undo"))
                 {
-                    TakeBackLast(c, undo);
+                    TakeBackModify(c, undo);
                 }
                 else if (c.Input.Is("Fence") || c.Input.Is("Crossing"))
                 {
@@ -188,11 +193,6 @@ namespace OpenCAD2D
                     if (c.Input.Is("Standard"))
                     {
                         c.Remember(ModeKey, 0.0);
-
-                        foreach (CadPrompt prompt in SelectEdges(c, extend, edges))
-                        {
-                            yield return prompt;
-                        }
                     }
                     else if (c.Input.Is("Quick"))
                     {
@@ -321,6 +321,21 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Takes back the last step inside TRIM, EXTEND or LENGTHEN and writes AutoCAD's "Command has been completely undone." once none remain.</summary>
+        private static void TakeBackModify(CadCommandContext c, List<CadGroupMark> marks)
+        {
+            if (marks.Count > 0)
+            {
+                c.Document.BackTo(marks[marks.Count - 1]);
+                marks.RemoveAt(marks.Count - 1);
+            }
+
+            if (marks.Count == 0)
+            {
+                c.Write("Command has been completely undone.");
+            }
+        }
+
         /// <summary>Asks the points of a fence and gives each crossing of it with an object, along the fence.</summary>
         private static IEnumerable<CadPrompt> Fence(
             CadCommandContext c,
@@ -329,30 +344,38 @@ namespace OpenCAD2D
         )
         {
             var points = new List<GeoPoint2>();
-            yield return CadPrompt.ForPoint("Specify first fence point");
-
-            if (!c.Input.IsPoint)
-            {
-                yield break;
-            }
-
-            points.Add(c.Input.Point);
 
             while (true)
             {
+                if (points.Count == 0)
+                {
+                    yield return CadPrompt
+                        .ForPoint("Specify first fence point or pick/drag cursor")
+                        .Refusing("Invalid response.");
+
+                    if (!c.Input.IsPoint)
+                    {
+                        yield break;
+                    }
+
+                    points.Add(c.Input.Point);
+                    continue;
+                }
+
                 yield return CadPrompt
                     .ForPoint("Specify next fence point", points[points.Count - 1], new[] { "Undo" })
-                    .Banding(CadSelectionBandKind.Fence, points);
+                    .Banding(CadSelectionBandKind.Fence, points)
+                    .Refusing("Invalid response.");
 
                 if (c.Input.IsPoint)
                 {
                     points.Add(c.Input.Point);
                 }
-                else if (c.Input.Is("Undo") && points.Count > 1)
+                else if (c.Input.Is("Undo"))
                 {
                     points.RemoveAt(points.Count - 1);
                 }
-                else if (!c.Input.Is("Undo"))
+                else
                 {
                     break;
                 }
@@ -2172,7 +2195,11 @@ namespace OpenCAD2D
                                 "Enter delta angle",
                                 null,
                                 null,
-                                Number(c.Remembered("lengthen.deltaAngle", 0.0) * 180.0 / Math.PI)
+                                CadUnits.Angle(
+                                    c.Remembered("lengthen.deltaAngle", 0.0),
+                                    c.Database.Aunits == 4 ? 1 : c.Database.Aunits,
+                                    c.Database.Auprec
+                                )
                             )
                             .Turning();
                         angle = true;
@@ -2192,12 +2219,14 @@ namespace OpenCAD2D
                     // A value of nought or below is said and asked again, as AutoCAD asks it.
                     while (true)
                     {
-                        yield return CadPrompt.ForDistance(
-                            "Enter percentage length",
-                            null,
-                            null,
-                            Length(c.Remembered("lengthen.percent", 100.0))
-                        );
+                        yield return CadPrompt
+                            .ForDistance(
+                                "Enter percentage length",
+                                null,
+                                null,
+                                Length(c.Remembered("lengthen.percent", 100.0))
+                            )
+                            .Refusing("Requires numeric value.");
 
                         if (NotPositive(c))
                         {
@@ -2234,7 +2263,11 @@ namespace OpenCAD2D
                                         "Specify total angle",
                                         null,
                                         null,
-                                        Number(c.Remembered("lengthen.totalAngle", 1.0) * 180.0 / Math.PI)
+                                        CadUnits.Angle(
+                                            c.Remembered("lengthen.totalAngle", 1.0),
+                                            c.Database.Aunits == 4 ? 1 : c.Database.Aunits,
+                                            c.Database.Auprec
+                                        )
                                     )
                                     .Turning();
 
@@ -2270,14 +2303,13 @@ namespace OpenCAD2D
 
                 while (true)
                 {
-                    yield return CadPrompt.ForEntity(
-                        "Select an object to change",
-                        undo.Count > 0 ? new[] { "Undo" } : null
-                    );
+                    yield return CadPrompt
+                        .ForEntity("Select an object to change", new[] { "Undo" })
+                        .Expecting("Fence/Undo]:");
 
                     if (c.Input.Is("Undo"))
                     {
-                        TakeBackLast(c, undo);
+                        TakeBackModify(c, undo);
                         continue;
                     }
 

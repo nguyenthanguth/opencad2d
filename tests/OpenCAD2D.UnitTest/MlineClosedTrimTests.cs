@@ -352,7 +352,7 @@ namespace OpenCAD2D.UnitTest
                 Run(session, "LINE", Point(ends[0]), Point(ends[1]), Enter);
             }
 
-            Run(session, "TRIM", "O", "S", Enter, Point(parts[2]), Enter);
+            Run(session, "TRIM", "O", "S", Point(parts[2]), Enter);
 
             Assert.Equal(parts[3], Describe(Assert.Single(Mlines(document))));
         }

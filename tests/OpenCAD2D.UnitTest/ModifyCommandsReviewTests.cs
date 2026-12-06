@@ -333,18 +333,18 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = CadDocument.From(database, "lengthen-angle.dxf");
 
             CadCommandSession session = Start(document, "LENGTHEN", "T", "A");
-            Assert.Equal("Specify total angle <57.2958>:", session.PromptText);
+            Assert.Equal("Specify total angle <57>:", session.PromptText);
 
             foreach (string bad in new[] { "-10", "0", "360", "400" })
             {
                 int before = session.History.Count;
                 Run(session, bad);
                 Assert.Contains("Value must be greater than 0 and less than 360.", session.History.Skip(before));
-                Assert.Equal("Specify total angle <57.2958>:", session.PromptText);
+                Assert.Equal("Specify total angle <57>:", session.PromptText);
             }
 
             Run(session, "180");
-            Assert.Equal("Select an object to change:", session.PromptText);
+            Assert.Equal("Select an object to change or [Undo]:", session.PromptText);
             Run(session, P(1, 10), Enter);
 
             DxfArc changed = Entity<DxfArc>(document, arc.Handle);
@@ -363,7 +363,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Start(document, "LENGTHEN", "T", "A", "45");
 
             Assert.Contains("Value must be greater than 0 and less than 360.", session.History);
-            Assert.Equal("Specify total angle <57.2958>:", session.PromptText);
+            Assert.Equal("Specify total angle <57>:", session.PromptText);
 
             Run(session, "-45", P(1, 10), Enter);
             Assert.Equal(Math.PI / 4, Entity<DxfArc>(document, arc.Handle).TotalAngle, 9);

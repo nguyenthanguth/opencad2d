@@ -361,6 +361,32 @@ namespace OpenCAD2D
             return this;
         }
 
+        /// <summary>
+        /// Filters objects found at "Select objects:" before they are added to the selection, returning the handles to keep
+        /// while reporting any excluded objects right after "N found" (as EXPLODE rejects non-explodable objects immediately).
+        /// </summary>
+        internal Func<List<string>, List<string>> FilterFound { get; private set; }
+
+        /// <summary>Gives a selection a filter that drops and reports unaccepted objects right after "N found" (<see cref="FilterFound"/>).</summary>
+        internal CadPrompt FilteringFound(Func<List<string>, List<string>> filter)
+        {
+            FilterFound = filter;
+            return this;
+        }
+
+        /// <summary>
+        /// Whether a point fed on empty space at "Select objects:" starts an implied selection box (as STRETCH opens its
+        /// crossing/window box from a missed pick even without canvas drag handling).
+        /// </summary>
+        internal bool OpensWindowOnMiss { get; private set; }
+
+        /// <summary>Starts an implied selection box when a point fed on empty space hits no object (<see cref="OpensWindowOnMiss"/>).</summary>
+        internal CadPrompt OpeningWindowOnMiss()
+        {
+            OpensWindowOnMiss = true;
+            return this;
+        }
+
         /// <summary>The words written for a pick on nothing where they are not "Nothing selected.": CAL's "No object picked."; null for the usual.</summary>
         internal string MissText { get; private set; }
 
@@ -1159,6 +1185,16 @@ namespace OpenCAD2D
         /// </summary>
         internal IReadOnlyList<Tuple<string, DisplayBox, bool>> Windows { get; set; } =
             Array.Empty<Tuple<string, DisplayBox, bool>>();
+
+        /// <summary>The crossing boxes drawn during a selection that hit at least one kept object, for STRETCH.</summary>
+        internal IReadOnlyList<DisplayBox> CrossingBoxes { get; set; } = Array.Empty<DisplayBox>();
+
+        /// <summary>The crossing polygons drawn during a selection that hit at least one kept object, for STRETCH.</summary>
+        internal IReadOnlyList<IReadOnlyList<GeoPoint2>> CrossingPolygons { get; set; } =
+            Array.Empty<IReadOnlyList<GeoPoint2>>();
+
+        /// <summary>The handles whose first selection in a selection prompt was not a crossing box or crossing polygon, so STRETCH moves them whole.</summary>
+        internal IReadOnlyList<string> WholeByFirstPick { get; set; } = Array.Empty<string>();
 
         /// <summary>The handles of a selection in the order they were taken, which <see cref="Handles"/> (ordinal order) loses; empty for every other answer.</summary>
         internal IReadOnlyList<string> PickOrder { get; set; } = Array.Empty<string>();

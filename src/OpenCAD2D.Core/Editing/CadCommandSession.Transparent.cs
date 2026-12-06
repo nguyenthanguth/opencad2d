@@ -399,6 +399,8 @@ namespace OpenCAD2D
             private readonly List<string> _whole;
             private readonly List<Tuple<string, DisplayBox, bool>> _windows;
             private readonly List<string> _unwindowed;
+            private readonly List<Tuple<string, IReadOnlyList<GeoPoint2>>> _crossingPolygons;
+            private readonly List<string> _firstNotCrossing;
             private readonly bool _lockedSeen;
             private readonly List<KeyValuePair<List<string>, List<string>>> _steps;
             private bool _outerGatheringCleared;
@@ -442,6 +444,8 @@ namespace OpenCAD2D
                     _whole = new List<string>(session._whole);
                     _windows = new List<Tuple<string, DisplayBox, bool>>(session._windows);
                     _unwindowed = new List<string>(session._unwindowed);
+                    _crossingPolygons = new List<Tuple<string, IReadOnlyList<GeoPoint2>>>(session._crossingPolygons);
+                    _firstNotCrossing = new List<string>(session._firstNotCrossing);
                     _lockedSeen = session._lockedSeen;
                     _steps = new List<KeyValuePair<List<string>, List<string>>>(session._steps);
                 }
@@ -517,6 +521,8 @@ namespace OpenCAD2D
                     session._whole.UnionWith(_whole);
                     session._windows.AddRange(_windows);
                     session._unwindowed.UnionWith(_unwindowed);
+                    session._crossingPolygons.AddRange(_crossingPolygons);
+                    session._firstNotCrossing.UnionWith(_firstNotCrossing);
                     session._lockedSeen = _lockedSeen;
                     session._steps.Clear();
                     session._steps.AddRange(_steps);
