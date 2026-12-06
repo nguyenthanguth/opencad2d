@@ -375,5 +375,128 @@ namespace OpenCAD2D.UnitTest
                 }
             }
         }
+
+        [Fact]
+        public void DashPageSetupAndDashPlot_PreservePaperUnitsNoneDeviceAndShadeHidePaperFirstFlags()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            document.CurrentSpace = document.Spaces[1];
+            DxfLayout layout = document.CurrentSpace.Layout;
+
+            // (a) Choosing Inches in -PAGESETUP writes PlotPaperUnits = Inches and offers <Inches> next time.
+            Run(session, "-PAGESETUP", "OpenCAD2D PDF", Enter, "I");
+            while (session.IsRunning)
+            {
+                Run(session, Enter);
+            }
+
+            Assert.Equal(DxfPlotPaperUnit.Inches, layout.PlotPaperUnits);
+
+            Run(session, "-PAGESETUP", Enter, Enter);
+            Assert.Equal("Enter paper units [Inches/Millimeters] <Inches>:", session.PromptText);
+            Run(session, Esc);
+
+            // (b) -PAGESETUP accepts None (none_device) and offers <None> next time; -PLOT refuses None.
+            Run(session, "-PAGESETUP", "None");
+            while (session.IsRunning)
+            {
+                Run(session, Enter);
+            }
+
+            Assert.Equal("none_device", layout.PlotConfigurationName);
+
+            Run(session, "-PAGESETUP");
+            Assert.Equal("Enter an output device name or [?] <None>:", session.PromptText);
+            Run(session, Esc);
+
+            Run(session, "-PLOT", "N", "Layout1", Enter, "None");
+            Assert.False(session.IsRunning);
+            Assert.Equal("Can not use None device for plotting.", session.History.Last());
+
+            Run(session, "-PLOT", "Y", "Layout1", "None");
+            Assert.False(session.IsRunning);
+            Assert.Equal("Can not use None device for plotting.", session.History.Last());
+
+            // (c) Layout: Plot paper space first? (bit 512 inverted) & Hide paperspace objects? (bit 8).
+            Run(
+                session,
+                "-PAGESETUP",
+                Enter, // Device <None>
+                Enter, // Paper size
+                Enter, // Paper units <Inches>
+                Enter, // Orientation
+                Enter, // Upside down
+                Enter, // Plot area
+                Enter, // Scale
+                Enter, // Offset
+                Enter, // Plot with plot styles
+                Enter, // Style sheet
+                Enter, // Lineweights
+                Enter, // Scale lineweights
+                "Y", // Plot paper space first?
+                "Y" // Hide paperspace objects?
+            );
+            Assert.False(session.IsRunning);
+            Assert.False(layout.DrawViewportsFirst);
+            Assert.True(layout.PlotHidden);
+
+            Run(
+                session,
+                "-PAGESETUP",
+                Enter,
+                Enter,
+                Enter,
+                Enter,
+                Enter,
+                Enter,
+                Enter,
+                Enter,
+                Enter,
+                Enter,
+                Enter,
+                Enter
+            );
+            Assert.Equal("Plot paper space first? [Yes/No] <Yes>:", session.PromptText);
+            Run(session, "N");
+            Assert.Equal("Hide paperspace objects? [Yes/No] <Yes>:", session.PromptText);
+            Run(session, "N");
+            Assert.False(session.IsRunning);
+            Assert.True(layout.DrawViewportsFirst);
+            Assert.False(layout.PlotHidden);
+
+            // (c) Model: Shade plot setting (group 76 & bit 8 for Hidden) persists and offers saved default.
+            document.CurrentSpace = document.ModelSpace;
+            DxfLayout modelLayout = CadPlotSettings.LayoutOf(document, document.ModelSpace);
+            Run(
+                session,
+                "-PAGESETUP",
+                "None",
+                Enter, // Paper size
+                "M", // Paper units
+                Enter, // Orientation
+                Enter, // Upside down
+                "E", // Plot area
+                "F", // Scale
+                "C", // Offset
+                Enter, // Plot with plot styles
+                Enter, // Style sheet
+                Enter, // Lineweights
+                "H" // Shade plot -> legacy Hidden
+            );
+            Assert.False(session.IsRunning);
+            Assert.Equal(DxfPlotSettingsShadePlotType.Hidden, modelLayout.ShadePlot);
+            Assert.True(modelLayout.PlotHidden);
+
+            Run(session, "-PAGESETUP", Enter, Enter, Enter, Enter, Enter, Enter, Enter, Enter, Enter, Enter, Enter);
+            Assert.Equal(
+                "Enter shade plot setting [As displayed/legacy Wireframe/legacy Hidden/Visual styles/Rendered] <Legacy hidden>:",
+                session.PromptText
+            );
+            Run(session, "W");
+            Assert.False(session.IsRunning);
+            Assert.Equal(DxfPlotSettingsShadePlotType.Wireframe, modelLayout.ShadePlot);
+            Assert.False(modelLayout.PlotHidden);
+        }
     }
 }

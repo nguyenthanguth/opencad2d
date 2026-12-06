@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `-PAGESETUP` and `-PLOT` now read and persist the layout's paper units (`Inches` / `Millimeters`, DXF group 72), `-PAGESETUP` offers and accepts `None` (`none_device`) while `-PLOT` refuses `None` with `Can not use None device for plotting.`, and `Shade plot` (group 76), `Plot paper space first?` (group 70 flag 512 inverted) and `Hide paperspace objects?` (group 70 flag 8) are now saved into `AcDbPlotSettings` and offered as defaults on the next run, matching AutoCAD 2021 (`docs/presenter/plot.md`).
+
 - **FIXED.** `VPLAYER ?` now prints a blank line followed by `  *NONE*` when no layers are frozen or unindented `"<name>"` lines when frozen layers exist, `VPLAYER Thaw` prompts `Enter layer name(s) to thaw:` without object selection, `LAYOUT` (`Set`, `New`, `Rename`, `Copy`, `Delete`) and `CTAB` keep spaces in layout names when run from `.scr` scripts, and `LAYOUT New` with an existing layout name returns silently, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 
 - **FIXED.** `CHSPACE` now skips the `Set the SOURCE/TARGET viewport active` prompt when the layout has only one active viewport, moves objects in place keeping their original entity handles (instead of erasing and cloning with new handles), and records the space switch inside the undo step so `UNDO` restores both the objects and `MSPACE`/`PSPACE`, matching AutoCAD 2021 (`docs/presenter/editing.md`).

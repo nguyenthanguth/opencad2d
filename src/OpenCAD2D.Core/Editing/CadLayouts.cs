@@ -581,9 +581,20 @@ namespace OpenCAD2D
             DxfLayout layout,
             IReadOnlyList<KeyValuePair<int, string>> updates,
             params int[] insertAfterCodes
+        ) => SetSubclassGroups(layout, "AcDbLayout", updates, insertAfterCodes);
+
+        /// <summary>
+        /// Updates existing DXF groups in <paramref name="target"/>'s <paramref name="subclass"/> and inserts any
+        /// missing groups right after the last group whose code appears in <paramref name="insertAfterCodes"/>.
+        /// </summary>
+        internal static void SetSubclassGroups(
+            DxfDBObject target,
+            string subclass,
+            IReadOnlyList<KeyValuePair<int, string>> updates,
+            params int[] insertAfterCodes
         )
         {
-            DxfItem item = layout?.Item;
+            DxfItem item = target?.Item;
 
             if (item?.File == null || updates == null || updates.Count == 0)
             {
@@ -592,7 +603,7 @@ namespace OpenCAD2D
 
             DxfFile file = item.File;
             IReadOnlyList<DxfTypedValue> groups = file.GroupsOf(item);
-            List<int> indices = SubclassGroups(groups, "AcDbLayout", out int markerIndex);
+            List<int> indices = SubclassGroups(groups, subclass, out int markerIndex);
 
             if (markerIndex < 0)
             {
@@ -627,7 +638,7 @@ namespace OpenCAD2D
             }
 
             groups = file.GroupsOf(item);
-            indices = SubclassGroups(groups, "AcDbLayout", out markerIndex);
+            indices = SubclassGroups(groups, subclass, out markerIndex);
             int insertAfter = markerIndex;
 
             foreach (int i in indices)
