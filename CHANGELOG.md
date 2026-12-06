@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Dimension blocks now draw the default closed-filled arrowheads in `DIMCLRD` colour and radial/diameter centre marks and centre lines in `DIMCLRE` colour and `DIMLWE` lineweight, matching AutoCAD 2021.
+
 - **FIXED.** MCP `edit_text` changing the justification of a single-line text now updates its alignment point so the words stay in place (matching AutoCAD 2021) instead of jumping to `(0, 0)`, and rejects locked layers and unknown justification names.
 - **FIXED.** MCP `add_dimension_style` now creates `"ISO-25"` cleanly on drawings that do not already have it in both file and attached modes.
 - **FIXED.** MCP `add_insert` now trims block names and refuses anonymous or special `*` blocks (such as `*Model_Space` and `*D1`).

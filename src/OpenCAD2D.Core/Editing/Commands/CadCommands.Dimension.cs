@@ -3367,7 +3367,7 @@ namespace OpenCAD2D
 
             if (name.Length == 0)
             {
-                picture.Add(Tag(Arrowhead(tip, way, size), end));
+                picture.Add(Tag(Lined(Arrowhead(tip, way, size), style.Dimclrd, DxfLineWeight.ByBlock), end));
                 return;
             }
 

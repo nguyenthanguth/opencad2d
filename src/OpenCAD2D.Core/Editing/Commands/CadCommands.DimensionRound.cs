@@ -683,13 +683,13 @@ namespace OpenCAD2D
             var y = new GeoVector2(0.0, 1.0);
             picture.Add(
                 Tag(
-                    Lined(new DxfLine(P3(center - x * mark), P3(center + x * mark)), style.Dimclrd, style.Dimlwd),
+                    Lined(new DxfLine(P3(center - x * mark), P3(center + x * mark)), style.Dimclre, style.Dimlwe),
                     CadStylePart.CentreMark
                 )
             );
             picture.Add(
                 Tag(
-                    Lined(new DxfLine(P3(center - y * mark), P3(center + y * mark)), style.Dimclrd, style.Dimlwd),
+                    Lined(new DxfLine(P3(center - y * mark), P3(center + y * mark)), style.Dimclre, style.Dimlwe),
                     CadStylePart.CentreMark
                 )
             );
@@ -702,8 +702,8 @@ namespace OpenCAD2D
                         Tag(
                             Lined(
                                 new DxfLine(P3(center + way * (2.0 * mark)), P3(center + way * (radius + mark))),
-                                style.Dimclrd,
-                                style.Dimlwd
+                                style.Dimclre,
+                                style.Dimlwe
                             ),
                             CadStylePart.CentreMark
                         )
