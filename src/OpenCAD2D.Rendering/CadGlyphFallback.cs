@@ -114,7 +114,12 @@ namespace OpenCAD2D.Wpf
                 if (found == null)
                 {
                     SKTypeface linked = SKFontManager.Default.MatchCharacter(face.FamilyName, style, null, c);
-                    found = linked != null && Has(linked, c) ? Matching(linked.FamilyName, style) : null;
+
+                    if (linked != null && Has(linked, c))
+                    {
+                        SKTypeface styled = Matching(linked.FamilyName, style);
+                        found = styled != null && Has(styled, c) ? styled : linked;
+                    }
                 }
 
                 Chosen[key] = found;

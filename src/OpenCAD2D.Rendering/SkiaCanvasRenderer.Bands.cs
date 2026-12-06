@@ -314,7 +314,7 @@ namespace OpenCAD2D.Wpf
         {
             double det = m.Determinant;
 
-            if (det == 0.0 || double.IsNaN(det) || double.IsInfinity(det))
+            if (!CadRender.IsFinite(det) || Math.Abs(det) <= 1e-300)
             {
                 return visible;
             }
