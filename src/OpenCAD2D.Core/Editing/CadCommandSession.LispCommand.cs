@@ -428,7 +428,12 @@ namespace OpenCAD2D
                 return;
             }
 
-            command = Registry.FindTwin(command) ?? command;
+            // HATCH from AutoLISP (command "_.HATCH" ...) runs classic HATCH (pattern/scale/angle then Select objects),
+            // not -HATCH (which asks Specify internal point first), matching AutoCAD 2021.
+            if (!string.Equals(command.Name, "HATCH", StringComparison.OrdinalIgnoreCase))
+            {
+                command = Registry.FindTwin(command) ?? command;
+            }
             WriteEcho(open + given);
 
             if (Document.BlockEditor != null && CadCommands.LeavesBlockEditor(command.Name))

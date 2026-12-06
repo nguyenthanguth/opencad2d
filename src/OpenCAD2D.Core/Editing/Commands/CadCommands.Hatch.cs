@@ -28,6 +28,97 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> Hatch(CadCommandContext c)
         {
+            if (c.Session.RunsForLisp)
+            {
+                foreach (CadPrompt prompt in HatchClassic(c))
+                {
+                    yield return prompt;
+                }
+
+                yield break;
+            }
+
+            foreach (CadPrompt prompt in HatchInteractive(c))
+            {
+                yield return prompt;
+            }
+        }
+
+        /// <summary>
+        /// Classic command-line HATCH used when invoked from AutoLISP <c>(command "_.HATCH" ...)</c>, matching AutoCAD 2021:
+        /// asks pattern/scale/angle (or Solid / User defined / Gradient) via <see cref="HatchPropertiesTyped"/>, then
+        /// "Select objects to define hatch boundary or &lt;direct hatch&gt;," -> "Select objects:" (empty Enter runs
+        /// <see cref="HatchDrawBoundary"/>), and creates a non-associative hatch.
+        /// </summary>
+        private static IEnumerable<CadPrompt> HatchClassic(CadCommandContext c)
+        {
+            CadHatchSettings settings = c.Document.HatchSettings.Clone();
+            bool[] accepted = { true };
+
+            foreach (CadPrompt prompt in HatchPropertiesTyped(c, settings, accepted))
+            {
+                yield return prompt;
+            }
+
+            if (!accepted[0])
+            {
+                yield break;
+            }
+
+            c.Document.HatchSettings = settings.Clone();
+            var picks = new List<IReadOnlyList<CadBoundaryLoop>>();
+            var run = new HatchRun();
+
+            c.Write("Select objects to define hatch boundary or <direct hatch>,");
+            yield return CadPrompt.ForSelection();
+
+            if (c.Input.Kind == CadInputKind.Selection && c.Input.Handles.Count > 0)
+            {
+                IReadOnlyList<CadBoundaryLoop> loops = LoopsOfSelected(c, out int passed);
+
+                if (passed > 0)
+                {
+                    c.Write(
+                        passed.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                            + (passed == 1 ? " object is" : " objects are")
+                            + " not closed and cannot be a hatch boundary."
+                    );
+                }
+
+                if (loops.Count > 0)
+                {
+                    picks.Add(loops);
+                }
+            }
+            else if (
+                c.Input.Kind == CadInputKind.None
+                || (c.Input.Kind == CadInputKind.Selection && c.Input.Handles.Count == 0)
+            )
+            {
+                foreach (CadPrompt prompt in HatchDrawBoundary(c, settings, run, picks))
+                {
+                    yield return prompt;
+                }
+            }
+
+            if (picks.Count > 0)
+            {
+                CadHatchSettings classicSettings = settings.Clone();
+                classicSettings.Associative = false;
+                MakeHatches(
+                    c,
+                    picks,
+                    classicSettings,
+                    c.Remembered(HatchSeparateKey, 0.0) != 0.0,
+                    false,
+                    (int)c.Remembered(HatchOrderKey, 3.0),
+                    run
+                );
+            }
+        }
+
+        private static IEnumerable<CadPrompt> HatchInteractive(CadCommandContext c)
+        {
             var picks = new List<IReadOnlyList<CadBoundaryLoop>>();
             var run = new HatchRun();
 
@@ -241,7 +332,11 @@ namespace OpenCAD2D
         /// for a pattern its scale and angle, for lines of the user's their angle, spacing and whether double, for a gradient its
         /// name; ? lists the patterns of the presenter's own set.
         /// </summary>
-        private static IEnumerable<CadPrompt> HatchPropertiesTyped(CadCommandContext c, CadHatchSettings settings)
+        private static IEnumerable<CadPrompt> HatchPropertiesTyped(
+            CadCommandContext c,
+            CadHatchSettings settings,
+            bool[] accepted = null
+        )
         {
             string offered =
                 settings.Type == CadHatchType.Solid ? "Solid"
@@ -286,6 +381,12 @@ namespace OpenCAD2D
                         }
 
                         c.Write("Pattern file not found.");
+
+                        if (accepted != null)
+                        {
+                            accepted[0] = false;
+                        }
+
                         yield break;
                     }
 

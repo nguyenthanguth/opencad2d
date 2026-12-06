@@ -509,5 +509,59 @@ namespace OpenCAD2D.UnitTest
         }
 
         #endregion
+
+        #region Row 20: HATCH from AutoLISP (command "_.HATCH" ...)
+
+        [Fact]
+        public void Row20_HatchFromAutoLisp_UsesClassicPatternThenSelectObjectsAndDirectHatchPrompts()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = StartSession(document);
+            Run(session, "RECTANG", "0,0", "50,50");
+            DxfPolyline rect = document.ModelSpace.Block.OfType<DxfPolyline>().Single();
+
+            // 1. Pattern hatch: (command "_.HATCH" "ANSI31" "2" "30" ent "")
+            Run(session, "(setq *r* (entlast))");
+            Run(session, "(command \"_.HATCH\" \"ANSI31\" \"2\" \"30\" *r* \"\")");
+            Assert.False(session.IsRunning);
+            DxfHatch patHatch = document.ModelSpace.Block.OfType<DxfHatch>().Last();
+            Assert.Equal("ANSI31", patHatch.PatternName);
+            Assert.Equal(2.0, patHatch.PatternScale, 6);
+            Assert.Equal(30.0 * Math.PI / 180.0, patHatch.PatternAngle, 6);
+            Assert.False(patHatch.Associative);
+
+            // 2. Solid hatch: (command "_.HATCH" "_S" ent "")
+            Run(session, "(command \"_.HATCH\" \"_S\" *r* \"\")");
+            Assert.False(session.IsRunning);
+            DxfHatch solidHatch = document.ModelSpace.Block.OfType<DxfHatch>().Last();
+            Assert.True(solidHatch.IsSolidFill);
+            Assert.False(solidHatch.Associative);
+
+            // 3. User-defined hatch: (command "_.HATCH" "_U" "45" "5" "_Y" ent "")
+            Run(session, "(command \"_.HATCH\" \"_U\" \"45\" \"5\" \"_Y\" *r* \"\")");
+            Assert.False(session.IsRunning);
+            DxfHatch userHatch = document.ModelSpace.Block.OfType<DxfHatch>().Last();
+            Assert.Equal(DxfHatchPatternType.UserDefined, userHatch.PatternType);
+            Assert.Equal(5.0, userHatch.PatternSpace, 6);
+            Assert.True(userHatch.PatternDouble);
+
+            // 4. Direct hatch when Enter is given at Select objects:
+            Run(
+                session,
+                "(command \"_.HATCH\" \"ANSI31\" \"1\" \"0\" \"\" \"_N\" \"0,0\" \"20,0\" \"20,20\" \"0,20\" \"_C\" \"\")"
+            );
+            Assert.False(session.IsRunning);
+            DxfHatch directHatch = document.ModelSpace.Block.OfType<DxfHatch>().Last();
+            Assert.Equal(400.0, directHatch.Area, 4);
+            Assert.False(directHatch.Associative);
+            Assert.Equal(rect.Handle, document.ModelSpace.Block.OfType<DxfPolyline>().Single().Handle);
+
+            // Interactive HATCH (outside AutoLISP) still prompts Pick internal point...
+            Run(session, "HATCH");
+            Assert.Equal("Pick internal point or [Select objects/Undo/seTtings]:", session.PromptText);
+            Run(session, Esc);
+        }
+
+        #endregion
     }
 }

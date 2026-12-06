@@ -1056,7 +1056,7 @@ is no pixel (HATCH takes the same value),
 and separate Hatches makes one hatch of each pick. DRaw order asks `Enter draw order [do Not assign/send to Back/bring to
 Front/send beHind boundary/bring in front of bounDary] <send beHind boundary>:`, as AutoCAD starts (HPDRAWORDER 3): the hatch
 is put under the lowest object of its boundary, and -HATCH and HATCH share the choice. HATCH draws the hatch behind its
-boundary now too, as AutoCAD 2021's does: a square of four lines hatched by HATCH has the hatch first in the draw order. A
+boundary now too, as AutoCAD 2021's does: a square of four lines hatched by HATCH has the hatch first in the draw order. Invoked from AutoLISP `(command "_.HATCH" ...)`, HATCH runs AutoCAD 2021's classic sequence (`Enter a pattern name or [?/Solid/User defined/Gradient] <...>:`, scale/angle or user-defined/gradient prompts, then `Select objects to define hatch boundary or <direct hatch>,` with direct-hatch drawing on empty Enter, making a non-associative hatch). A
 hatch whose loops no object makes (draW boundary) stays on top. GRADIENT is HATCH with the type set to a gradient, as
 AutoCAD's ribbon takes it; HATCHTOBACK sends every hatch of the current space behind the other objects (`1 hatch object(s)
 sent to back.`, or `No hatch objects found.`).
