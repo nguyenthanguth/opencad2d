@@ -475,22 +475,26 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    if (HasZeroArea(points))
+                    var ucsPoints = new List<GeoPoint2>(points.Count);
+
+                    foreach (GeoPoint2 point in points)
+                    {
+                        ucsPoints.Add(ucs.ToUcs(point));
+                    }
+
+                    if (HasZeroArea(ucsPoints))
                     {
                         c.Write("Boundaries with zero area are not acceptable.");
                         yield break;
                     }
 
-                    if (IsSelfIntersecting(points, ClipIntersectionTolerance(ClipScale(points))))
+                    if (IsSelfIntersecting(ucsPoints, ClipIntersectionTolerance(ClipScale(ucsPoints))))
                     {
                         c.Write("Self-intersecting clip boundaries are not acceptable.");
                         yield break;
                     }
 
-                    foreach (GeoPoint2 point in points)
-                    {
-                        boundary.Add(ucs.ToUcs(point));
-                    }
+                    boundary.AddRange(ucsPoints);
                 }
                 else if (c.Input.IsNone || c.Input.Is("Rectangular"))
                 {
@@ -506,7 +510,7 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    double minSide = ClipThicknessTolerance(ClipScale(corners));
+                    double minSide = ClipExtentTolerance(ClipScale(corners));
 
                     if (
                         !(Math.Abs(corners[1].X - corners[0].X) > minSide)
@@ -624,13 +628,13 @@ namespace OpenCAD2D
         // AutoCAD 2021 XCLIP point-entry zero-length cutoff: 1e-8 refused, 1e-7 accepted at origin (probe_xclip2).
         private const double ClipSegmentEpsilon = 3E-8;
 
-        // AutoCAD 2021 XCLIP absolute zero-area cutoff: 8e-7/9e-7 squares and 100 x 9e-7 slivers refused,
-        // 1e-6 squares and 100 x 1e-6 / 1e8 x 1e-6 slivers accepted (probe_xclip3/4, probe_r2).
-        private const double ClipThicknessEpsilon = 9.5E-7;
+        // AutoCAD 2021 XCLIP absolute UCS-axis extent cutoff: 9.7e-7 and 9.9e-7 squares and 100 x 6e-7 / 100 x 9e-7
+        // boundaries refused; 1e-6 right triangle, 1e-6 square and 100 x 1e-6 rectangle accepted (probe_r2, rvfu5r2-acad p).
+        private const double ClipExtentEpsilon = 9.95E-7;
 
-        // AutoCAD 2021 XCLIP Select-polyline relative sliver cutoff: thickness <= 5e-7 * longestSide refused
-        // (1e6 x 0.5, 1e3 x 5e-4, 100 x 1e-5) and >= 1e-6 * longestSide accepted (1e6 x 1, 1e3 x 1e-3, 100 x 1e-4; probe_r2).
-        private const double SelectPolylineSliverRatio = 7.5E-7;
+        // AutoCAD 2021 XCLIP Select-polyline opening-corner collinearity cutoff on the first three distinct vertices:
+        // sine <= 8e-7 refused (1e6 x 0.8 triangle) and >= 1e-6 accepted (1e6 x 1 triangle, 1e6 x 0.5 diamond; rvfu5r2-acad p/r).
+        private const double SelectPolylineCollinearSine = 9E-7;
 
         private static double ClipSegmentTolerance(GeoPoint2 a, GeoPoint2 b)
         {
@@ -661,28 +665,53 @@ namespace OpenCAD2D
         private static double ClipScale(IReadOnlyList<GeoPoint2> points, GeoPoint2 extra) =>
             Math.Max(ClipScale(points), Math.Max(Math.Abs(extra.X), Math.Abs(extra.Y)));
 
-        private static double ClipThicknessTolerance(double scale) => Math.Max(ClipThicknessEpsilon, 1E-15 * scale);
+        private static double ClipExtentTolerance(double scale) => Math.Max(ClipExtentEpsilon, 1E-15 * scale);
 
-        // AutoCAD 2021 XCLIP near-touching self-intersection cutoff: 1e-12 gap refused, 1e-10 gap accepted (probe_r2).
+        // AutoCAD 2021 XCLIP near-touching self-intersection cutoff: 1e-11 and 1e-12 gaps refused, 1e-10 gap accepted (probe_r2, rvfu5r2-acad p).
         private static double ClipIntersectionTolerance(double scale) => Math.Max(1E-11, 1E-15 * scale);
 
         /// <summary>
-        /// Whether a clip boundary polygon has fewer than three corners or a thickness (twice area over longest side) within the
-        /// scale-aware zero-area tolerance matching AutoCAD 2021 (with <paramref name="relativeSliverRatio"/> enforcing the extra
-        /// sliver cutoff AutoCAD applies to Select polyline).
+        /// Whether a clip boundary polygon in UCS coordinates has fewer than three corners, an extent along either UCS axis
+        /// within <see cref="ClipExtentEpsilon"/> (matching AutoCAD 2021), or degenerate area when turned off the UCS axes.
         /// </summary>
-        private static bool HasZeroArea(IReadOnlyList<GeoPoint2> points, double relativeSliverRatio = 0.0)
+        private static bool HasZeroArea(IReadOnlyList<GeoPoint2> points)
         {
             if (points.Count < 3)
             {
                 return true;
             }
 
+            double minX = points[0].X;
+            double maxX = minX;
+            double minY = points[0].Y;
+            double maxY = minY;
             double longestSide = 0.0;
 
             for (int i = 0, j = points.Count - 1; i < points.Count; j = i++)
             {
-                double side = (points[i] - points[j]).Length;
+                GeoPoint2 p = points[i];
+
+                if (p.X < minX)
+                {
+                    minX = p.X;
+                }
+
+                if (p.X > maxX)
+                {
+                    maxX = p.X;
+                }
+
+                if (p.Y < minY)
+                {
+                    minY = p.Y;
+                }
+
+                if (p.Y > maxY)
+                {
+                    maxY = p.Y;
+                }
+
+                double side = (p - points[j]).Length;
 
                 if (side > longestSide)
                 {
@@ -690,15 +719,42 @@ namespace OpenCAD2D
                 }
             }
 
-            double absThickness = ClipThicknessTolerance(ClipScale(points));
+            double scale = ClipScale(points);
+            double minExtent = ClipExtentTolerance(scale);
 
-            if (!(longestSide > absThickness))
+            if (!(maxX - minX > minExtent) || !(maxY - minY > minExtent))
             {
                 return true;
             }
 
-            double minThickness = Math.Max(absThickness, relativeSliverRatio * longestSide);
-            return !(2.0 * Math.Abs(Area(points)) > minThickness * longestSide);
+            // Fallback for zero-area or thin slivers turned off the UCS axes (e.g. 45-degree 100 x 5e-7 refused in AutoCAD).
+            double areaTol = longestSide > 2.0 * minExtent ? minExtent : ClipIntersectionTolerance(scale);
+            return !(2.0 * Math.Abs(Area(points)) > areaTol * longestSide);
+        }
+
+        /// <summary>
+        /// Whether the first three distinct vertices of a picked polyline are nearly collinear:
+        /// <c>|cross(p1 - p0, p2 - p1)| &lt;= k * |p1 - p0| * |p2 - p1|</c> with <c>k = 9e-7</c>, matching AutoCAD 2021
+        /// Select polyline (sine 8e-7 refused, 1e-6 accepted).
+        /// </summary>
+        private static bool HasCollinearOpeningCorner(IReadOnlyList<GeoPoint2> points)
+        {
+            if (points.Count < 3)
+            {
+                return true;
+            }
+
+            GeoVector2 u = points[1] - points[0];
+            GeoVector2 v = points[2] - points[1];
+            double product = u.Length * v.Length;
+
+            if (!(product > 0.0))
+            {
+                return true;
+            }
+
+            double cross = Math.Abs(u.X * v.Y - u.Y * v.X);
+            return !(cross > SelectPolylineCollinearSine * product);
         }
 
         /// <summary>Rectangular: "Specify first corner:", "Specify opposite corner:", the sides along the axes of the user coordinate system; the two corners in it, none where the command was given up.</summary>
@@ -1015,7 +1071,7 @@ namespace OpenCAD2D
                     points.RemoveAt(points.Count - 1);
                 }
 
-                if (HasZeroArea(points, SelectPolylineSliverRatio))
+                if (HasZeroArea(points) || HasCollinearOpeningCorner(points))
                 {
                     c.Write("Boundaries with zero area are not acceptable.");
                     yield break;
