@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -96,7 +97,7 @@ namespace OpenCAD2D
                         {
                             double radius = Flat(circle.Center).DistanceTo(at.Value);
 
-                            if (radius > 0.0)
+                            if (radius > c.Session.Tolerance.EqualPoint && Guard.IsFinite(radius))
                             {
                                 ChangeApply(c, circle, "Radius", Length(circle.Radius), Length(radius), e =>
                                     ((DxfCircle)e).Radius = radius
@@ -157,8 +158,12 @@ namespace OpenCAD2D
         {
             string handle = entity.Handle;
             c.Apply(new[] { new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, label, old, now) }, s =>
-                write(s.Document.FindEntity(handle))
-            );
+            {
+                if (!s.IsHandled(handle))
+                {
+                    write(s.Document.FindEntity(handle));
+                }
+            });
         }
 
         /// <summary>
@@ -196,7 +201,7 @@ namespace OpenCAD2D
                         IsometricOrtho(held, pointed, turn, pair != null && pair.Length > 0 ? (int)pair[0] : 0)
                     );
                 }
-                else if (Math.Abs(Math.IEEERemainder(turn, 2.0 * Math.PI)) > c.Session.Tolerance.EqualAngleRad)
+                else if (Math.Abs(Math.IEEERemainder(turn, 2.0 * Math.PI)) > AngleEpsilon)
                 {
                     double cos = Math.Cos(turn);
                     double sin = Math.Sin(turn);
@@ -282,7 +287,7 @@ namespace OpenCAD2D
 
                 double radius = c.Input.Number;
 
-                if (!(radius > 0.0))
+                if (!(radius > c.Session.Tolerance.EqualPoint) || !Guard.IsFinite(radius))
                 {
                     c.Write("Value must be positive and nonzero.");
                     continue;
@@ -351,7 +356,7 @@ namespace OpenCAD2D
 
                 double height = c.Input.Number;
 
-                if (!(height > 0.0))
+                if (!(height > c.Session.Tolerance.EqualPoint) || !Guard.IsFinite(height))
                 {
                     c.Write("Value must be positive and nonzero.");
                     continue;
@@ -657,7 +662,7 @@ namespace OpenCAD2D
 
                         if (c.Input.Kind == CadInputKind.Number)
                         {
-                            if (c.Input.Number == 0.0)
+                            if (c.Input.Number == 0.0 || !Guard.IsFinite(c.Input.Number))
                             {
                                 c.Write("Value must be nonzero.");
                                 continue;
@@ -952,6 +957,11 @@ namespace OpenCAD2D
             {
                 foreach (string handle in handles)
                 {
+                    if (s.IsHandled(handle))
+                    {
+                        continue;
+                    }
+
                     DxfEntity entity = s.Document.FindEntity(handle);
 
                     if (entity != null)

@@ -146,26 +146,7 @@ namespace OpenCAD2D
             double deep = 1.0;
 
             // The moves of the copies, each column and row but the first, along the axes of the UCS.
-            List<GeoTransform3> Moves()
-            {
-                var moves = new List<GeoTransform3>();
-
-                for (int row = 0; row < rows; row++)
-                {
-                    for (int column = 0; column < columns; column++)
-                    {
-                        if (row == 0 && column == 0)
-                        {
-                            continue;
-                        }
-
-                        GeoVector2 step = c.Session.Ucs.ToWorld(new GeoVector2(column * across, row * up));
-                        moves.Add(GeoTransform3.Translation(new GeoVector3(step.X, step.Y, 0.0)));
-                    }
-                }
-
-                return moves;
-            }
+            List<GeoTransform3> Moves() => RectangularMoves(c, rows, columns, across, up);
 
             while (true)
             {
@@ -792,7 +773,7 @@ namespace OpenCAD2D
                 CadPrompt filling = CadPrompt
                     .ForAngle("Specify the angle to fill " + FillWays(c), centre, null, "360")
                     .Turning();
-                yield return items < 2
+                yield return items < 2 || (long)(items - 1) * c.Selected.Count > CadAssocArray.MostItems
                     ? filling
                     : filling.Previewing(
                         CadPreview.Moving(
@@ -823,7 +804,7 @@ namespace OpenCAD2D
                                         return null;
                                     }
 
-                                    double between = input.Number * Math.Sign(fill == 0.0 ? 1.0 : fill);
+                                    double between = Math.Abs(input.Number) * Math.Sign(fill == 0.0 ? 1.0 : fill);
                                     int previewItems = Between(fill, between);
 
                                     if (
@@ -847,7 +828,7 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    step = c.Input.Number * Math.Sign(fill == 0.0 ? 1.0 : fill);
+                    step = Math.Abs(c.Input.Number) * Math.Sign(fill == 0.0 ? 1.0 : fill);
                     items = Between(fill, step);
                 }
                 else if (Math.Abs(fill) <= AngleEpsilon)
@@ -1102,7 +1083,7 @@ namespace OpenCAD2D
         /// <summary>The angle between the items of a polar array filling an angle: a whole turn shared by them all, else from the first to the last.</summary>
         private static double StepOf(int items, double fill)
         {
-            bool whole = Math.Abs(Math.Abs(fill) - 2.0 * Math.PI) <= Tolerance.Default.EqualAngleRad;
+            bool whole = Math.Abs(Math.Abs(fill) - 2.0 * Math.PI) <= AngleEpsilon;
             return whole || items < 2 ? fill / items : fill / (items - 1);
         }
 

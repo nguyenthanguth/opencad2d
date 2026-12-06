@@ -127,11 +127,36 @@ namespace OpenCAD2D
             );
             GeoTransform3 transform = fromModel ? toPaper : toPaper.Inverse();
             CadSpace target = fromModel ? shown : document.ModelSpace;
-            var planned = new List<CadEditRecord>();
+            var movable = new List<KeyValuePair<string, DxfEntity>>();
 
             foreach (string handle in chosen)
             {
-                planned.Add(new CadEditRecord(CadEditRecordKind.Erased, handle));
+                DxfEntity entity = document.FindEntity(handle);
+
+                if (entity == null)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    movable.Add(new KeyValuePair<string, DxfEntity>(handle, entity.GetTransformedCopy(transform)));
+                }
+                catch (ArgumentException) { }
+                catch (InvalidOperationException) { }
+                catch (NotSupportedException) { }
+            }
+
+            if (movable.Count == 0)
+            {
+                yield break;
+            }
+
+            var planned = new List<CadEditRecord>(movable.Count);
+
+            foreach (KeyValuePair<string, DxfEntity> pair in movable)
+            {
+                planned.Add(new CadEditRecord(CadEditRecordKind.Erased, pair.Key));
             }
 
             int moved = 0;
@@ -139,34 +164,21 @@ namespace OpenCAD2D
             {
                 moved = 0;
 
-                foreach (string handle in chosen)
+                foreach (KeyValuePair<string, DxfEntity> pair in movable)
                 {
-                    if (s.IsHandled(handle))
+                    if (s.IsHandled(pair.Key))
                     {
                         continue;
                     }
 
-                    DxfEntity entity = s.Document.FindEntity(handle);
-                    DxfEntity copy;
+                    DxfEntity entity = s.Document.FindEntity(pair.Key);
 
-                    try
-                    {
-                        copy = entity.GetTransformedCopy(transform);
-                    }
-                    catch (ArgumentException)
-                    {
-                        continue;
-                    }
-                    catch (InvalidOperationException)
-                    {
-                        continue;
-                    }
-                    catch (NotSupportedException)
+                    if (entity == null)
                     {
                         continue;
                     }
 
-                    s.Append(target, copy);
+                    s.Append(target, pair.Value);
                     entity.Erase();
                     moved++;
                 }

@@ -3042,7 +3042,7 @@ BACTION asks `Enter action type [Array/Lookup/Flip/Move/Rotate/Scale/sTretch/Pol
 (a pick near the parameter's glyph; one the action cannot follow is refused in AutoCAD's words, `Invalid selection.  Action
 requires a Rotation parameter.`), for a move, a stretch and an array `Specify parameter point to associate with action or
 enter [sTart point/Second point] <Second point>:`, then the objects (a stretch asks the frame's two corners first, a polar
-stretch the objects to turn only as well; an array the distance between rows for an XY parameter and between columns) and,
+stretch the objects to turn only as well; an array the distance between rows or a two-point unit cell for an XY parameter and between columns) and,
 for Move, Stretch and Polar stretch, `Specify action location or [Multiplier/Offset]:` (Scale, Rotate and Flip ask
 `Specify action location:` without `[Multiplier/Offset]`, and Array asks no action location). The action is tied to the second point of its parameter, its end, as the
 library ties one; the start point, the corners of an XY parameter and a polygonal frame are not in this version. Each
@@ -3805,7 +3805,7 @@ to Group and Remove from Group of the Edit shortcut menu start it (the last two 
 **ATTREDEF**, the Express Tools command, as AutoCAD 2021's own ATTREDEF.LSP does it (run in its console to check): `Enter name of the block
 you wish to redefine:` (`Block "X" is not defined. Please try again.`), `Select objects for new Block...`, `Specify insertion base point of new
 Block:`. The block is defined again from the objects, which are used up as -BLOCK uses them, and each reference of it in the space shown is put
-anew at its point, scale, rotation and normal: an attribute whose tag the new block has keeps its value, a new one is given the default
+anew at its point, scale, rotation and normal (keeping `MINSERT` array rows, columns and spacings as well as the block's annotative and paper-orientation flags): an attribute whose tag the new block has keeps its value, a new one is given the default
 of its definition, one the new block lacks is dropped. As AutoCAD's does, the new references are drawn on the current layer, not that of
 the old ones, and what an old reference carried (ATTEDIT's formats, extended data) is left behind; a reference on a locked layer is left
 as it is, and a new block with no attribute that is not constant is refused (`New block has no attributes.`). The block is defined in the

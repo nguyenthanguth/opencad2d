@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -355,39 +356,67 @@ namespace OpenCAD2D
                         ? c.Session.Ucs.AngleToWorld(-Math.PI / 2.0 + (about ? 0.0 : step / 2.0))
                         : Math.Atan2(input.Point.Y - center.Y, input.Point.X - center.X);
                     double first = about ? toward - step / 2.0 : toward;
-                    double reach = Math.Abs(input.Number) / (about ? Math.Cos(step / 2.0) : 1.0);
+                    double reach = input.Number / (about ? Math.Cos(step / 2.0) : 1.0);
+
+                    if (!Guard.IsFinite(reach) || !(reach > c.Session.Tolerance.EqualPoint))
+                    {
+                        return null;
+                    }
 
                     for (int i = 0; i < sides; i++)
                     {
                         double angle = first + i * step;
-                        round[i] = new GeoPoint2(
-                            center.X + reach * Math.Cos(angle),
-                            center.Y + reach * Math.Sin(angle)
-                        );
+                        double x = center.X + reach * Math.Cos(angle);
+                        double y = center.Y + reach * Math.Sin(angle);
+
+                        if (!Guard.IsFinite(x) || !Guard.IsFinite(y))
+                        {
+                            return null;
+                        }
+
+                        round[i] = new GeoPoint2(x, y);
                     }
 
                     return round;
                 }
 
-                yield return CadPrompt
-                    .ForDistance("Specify radius of circle", center)
-                    .Previewing(
-                        CadPreview.MakingOne(
-                            c,
-                            input =>
-                                Math.Abs(input.Number) <= c.Session.Tolerance.EqualPoint
-                                    ? null
-                                    : PolygonOf(c, Round(input), elevation),
-                            true
-                        )
-                    );
-
-                if (c.Input.Kind != CadInputKind.Number || Math.Abs(c.Input.Number) <= c.Session.Tolerance.EqualPoint)
+                while (true)
                 {
-                    yield break;
-                }
+                    yield return CadPrompt
+                        .ForDistance("Specify radius of circle", center)
+                        .Previewing(
+                            CadPreview.MakingOne(
+                                c,
+                                input =>
+                                    input.Number > c.Session.Tolerance.EqualPoint
+                                    && Round(input) is GeoPoint2[] previewCorners
+                                        ? PolygonOf(c, previewCorners, elevation)
+                                        : null,
+                                true
+                            )
+                        );
 
-                corners = Round(c.Input);
+                    if (c.Input.Kind != CadInputKind.Number)
+                    {
+                        yield break;
+                    }
+
+                    if (!(c.Input.Number > c.Session.Tolerance.EqualPoint) || !Guard.IsFinite(c.Input.Number))
+                    {
+                        c.Write("Value must be positive and nonzero.");
+                        continue;
+                    }
+
+                    corners = Round(c.Input);
+
+                    if (corners == null)
+                    {
+                        c.Write("*Invalid*");
+                        yield break;
+                    }
+
+                    break;
+                }
             }
             else
             {
@@ -495,15 +524,29 @@ namespace OpenCAD2D
             c.Remember("donut.outside", outside);
 
             // The ring's middle circle, drawn as two half circles as wide as the ring; an inside of nought fills it.
-            double radius = (inside + outside) / 4.0;
-            double width = Math.Abs(outside - inside) / 2.0;
+            double radius = inside / 4.0 + outside / 4.0;
+            double width = Math.Abs(outside / 2.0 - inside / 2.0);
+
+            if (!Guard.IsFinite(radius) || !Guard.IsFinite(width))
+            {
+                c.Write("*Invalid*");
+                yield break;
+            }
 
             // The donut about a centre, as it is dragged at the cursor and made.
             DxfPolyline Make(GeoPoint2 center, double elevation)
             {
+                double left = center.X - radius;
+                double right = center.X + radius;
+
+                if (!Guard.IsFinite(left) || !Guard.IsFinite(right) || !Guard.IsFinite(center.Y))
+                {
+                    return null;
+                }
+
                 var donut = new DxfPolyline();
-                donut.AddVertexAt(0, new GeoPoint2(center.X - radius, center.Y), 1.0, 0.0, 0.0);
-                donut.AddVertexAt(1, new GeoPoint2(center.X + radius, center.Y), 1.0, 0.0, 0.0);
+                donut.AddVertexAt(0, new GeoPoint2(left, center.Y), 1.0, 0.0, 0.0);
+                donut.AddVertexAt(1, new GeoPoint2(right, center.Y), 1.0, 0.0, 0.0);
                 donut.Closed = true;
                 donut.ConstantWidth = width;
 
@@ -528,7 +571,15 @@ namespace OpenCAD2D
 
                 GeoPoint2 at = c.Input.Point;
                 double elevation = PointElevation(c);
-                c.Apply(null, s => s.Append(c.Space, OfPlineType(c, Make(at, elevation))));
+                DxfPolyline made = Make(at, elevation);
+
+                if (made == null)
+                {
+                    c.Write("*Invalid*");
+                    continue;
+                }
+
+                c.Apply(null, s => s.Append(c.Space, OfPlineType(c, made)));
             }
         }
 

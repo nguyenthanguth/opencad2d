@@ -107,18 +107,12 @@ namespace OpenCAD2D
             if (!c.Input.IsPoint)
             {
                 var once = new Ref<GeoVector2?>();
-                GeoVector2 last = new GeoVector2(
-                    c.Remembered("displacement.x", 0.0),
-                    c.Remembered("displacement.y", 0.0)
-                );
-                yield return CadPrompt.ForPoint(
-                    "Specify displacement",
-                    null,
-                    null,
-                    Length(last.X) + ", " + Length(last.Y) + ", " + Length(0.0)
-                );
-                once.Value = c.Input.IsPoint ? AsDisplacement(c, c.Input.Point) : last;
-                Remember(c, once.Value.Value);
+
+                foreach (CadPrompt prompt in AskDisplacement(c, once))
+                {
+                    yield return prompt;
+                }
+
                 Transform(
                     c,
                     c.Selected,
@@ -636,6 +630,12 @@ namespace OpenCAD2D
             foreach (string handle in c.Selected)
             {
                 DxfEntity entity = c.Document.FindEntity(handle);
+
+                if (entity == null)
+                {
+                    continue;
+                }
+
                 IReadOnlyList<DxfEntity> pieces = null;
 
                 // A MINSERT is not exploded, as AutoCAD 2021's EXPLODE says: "1 was minserted."
@@ -796,31 +796,10 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            var targets = new List<string>();
-            int locked = 0;
-
-            foreach (string handle in c.Input.Handles)
-            {
-                DxfEntity entity = c.Document.FindEntity(handle);
-
-                if (entity == null || string.Equals(handle, source, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                if (CadLayerEditor.IsLocked(c.Database, entity.Layer))
-                {
-                    locked++;
-                    continue;
-                }
-
-                targets.Add(handle);
-            }
-
-            if (locked > 0)
-            {
-                c.Write(CadCommandContext.LockedLine(locked));
-            }
+            List<string> targets = c.Unlocked(
+                    c.Input.Handles.Where(h => !string.Equals(h, source, StringComparison.OrdinalIgnoreCase)).ToList()
+                )
+                .ToList();
 
             if (targets.Count == 0)
             {
@@ -1003,12 +982,14 @@ namespace OpenCAD2D
                     {
                         yield return CadPrompt.ForString("Enter Plot Style Name or [?]", "Normal");
 
-                        if (c.Input.IsNone || c.Input.Kind != CadInputKind.Text)
+                        if (c.Input.Kind != CadInputKind.Text)
                         {
                             break;
                         }
 
-                        if (c.Input.Text == "?")
+                        string wanted = c.Input.Text.Trim();
+
+                        if (wanted == "?")
                         {
                             c.Write("Plot Style Names:");
                             c.Write("=================");
@@ -1026,9 +1007,7 @@ namespace OpenCAD2D
 
                         plotStyle = c
                             .Database.PlotStyleNameDictionary?.Select(e => e.Key)
-                            .FirstOrDefault(k =>
-                                string.Equals(k, c.Input.Text.Trim(), StringComparison.OrdinalIgnoreCase)
-                            );
+                            .FirstOrDefault(k => string.Equals(k, wanted, StringComparison.OrdinalIgnoreCase));
 
                         if (plotStyle != null)
                         {
@@ -1047,12 +1026,12 @@ namespace OpenCAD2D
                 {
                     yield return CadPrompt.ForString("Enter layer description").AllowingSpaces();
 
-                    if (c.Input.Kind != CadInputKind.Text)
+                    if (c.Input.Kind != CadInputKind.Text && !c.Input.IsNone)
                     {
                         continue;
                     }
 
-                    description = c.Input.Text;
+                    description = c.Input.Kind == CadInputKind.Text ? c.Input.Text : string.Empty;
                 }
 
                 string current = null;
@@ -1688,6 +1667,14 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            foreach (CadPrompt prompt in AskDisplacement(c, result))
+            {
+                yield return prompt;
+            }
+        }
+
+        private static IEnumerable<CadPrompt> AskDisplacement(CadCommandContext c, Ref<GeoVector2?> result)
+        {
             var last = new GeoVector2(c.Remembered("displacement.x", 0.0), c.Remembered("displacement.y", 0.0));
             yield return CadPrompt.ForPoint(
                 "Specify displacement",
