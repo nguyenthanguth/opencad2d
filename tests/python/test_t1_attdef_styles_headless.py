@@ -95,3 +95,19 @@ def test_an_attribute_in_a_style_nobody_has_is_still_refused_in_words() -> None:
 
     with pytest.raises(ValueError, match='The text style "NOPE" is not in the drawing: add it with text_styles.add first'):
         drawing.commit()
+
+
+def test_modifying_a_newly_added_text_to_a_missing_style_is_refused_and_keeps_other_queued_ops() -> None:
+    drawing = new_file()
+    text = drawing.add_text("hello", (0, 0), 2.5)
+    drawing.commit()
+
+    surviving = drawing.add_line((0, 0), (10, 0))
+    text.net.TextStyleName = "NOPE"
+    drawing.modify(text)
+
+    with pytest.raises(ValueError, match='The text style "NOPE" is not in the drawing: add it with text_styles.add first'):
+        drawing.commit()
+
+    assert drawing.commit() == [surviving.handle]
+    assert drawing.entity(surviving.handle).dxf_type == "LINE"

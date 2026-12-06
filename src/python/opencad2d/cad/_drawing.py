@@ -18,7 +18,7 @@ import json
 import math
 import os
 import unicodedata
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, Generic, Literal, NamedTuple, Protocol, TypeVar, cast, overload
@@ -2498,25 +2498,18 @@ class Drawing:
             for kind, name in needs(entity.net):
                 if kind in wanted and name:
                     wanted[kind].setdefault(name, []).append(entity.handle)
-        added = {"text_style": "STYLE", "dim_style": "DIMSTYLE", "linetype": "LTYPE"}
-        for kind, by_name in wanted.items():
-            if not by_name:
-                continue
-            have = {n.upper() for n in self._backend.names(kind)}
-            have |= {op.spec.name.upper() for op in self._ops if added.get(op.kind) == kind}
-            for name in sorted(by_name, key=lambda n: (n.upper(), n)):
-                if name.upper() not in have:
-                    bad_handles = set(by_name[name])
-                    self._ops = [
-                        op
-                        for op in self._ops
-                        if not (op.kind == "modify" and op.entity is not None and op.entity.handle in bad_handles)
-                    ]
-                    for key in [k for k, e in self._changed_entities.items() if e.handle in bad_handles]:
-                        del self._changed_entities[key]
-                    raise ValueError(
-                        f'The {_WORDS[kind]} "{name}" is not in the drawing: add it with {_ADDED_BY[kind]} first.'
-                    )
+
+        def drop(kind: str, name: str) -> None:
+            bad_handles = set(wanted[kind][name])
+            self._ops = [
+                op
+                for op in self._ops
+                if not (op.kind == "modify" and op.entity is not None and op.entity.handle in bad_handles)
+            ]
+            for key in [k for k, e in self._changed_entities.items() if e.handle in bad_handles]:
+                del self._changed_entities[key]
+
+        self._named(self._ops, wanted, drop)
 
     def _take(self) -> tuple[list[Op], list[Layer]]:
         """What is queued as the ops a backend applies, the queue emptied; with the layers that were changed."""
@@ -2532,18 +2525,25 @@ class Drawing:
         self._noted = False
         return ops, changed_layers
 
-    def _named(self, ops: list[Op]) -> None:
+    def _named(
+        self,
+        ops: list[Op],
+        wanted: Mapping[str, Collection[str]] | None = None,
+        on_missing: Callable[[str, str], None] | None = None,
+    ) -> None:
         """``ValueError`` for a text style, dimension style or linetype that an object queued names and the drawing lacks and
         the commit does not add: the same words on every backend, before anything is sent. What each object names is kept on its
         op, for the backend to give the small drawing it adds the object to."""
-        wanted: dict[str, set[str]] = {"STYLE": set(), "DIMSTYLE": set(), "LTYPE": set()}
-        for op in ops:
-            if op.kind != "insert":
-                continue
-            op.needs = needs(op.copy)
-            for kind, name in op.needs:
-                if kind in wanted:
-                    wanted[kind].add(name)
+        if wanted is None:
+            needed: dict[str, set[str]] = {"STYLE": set(), "DIMSTYLE": set(), "LTYPE": set()}
+            for op in ops:
+                if op.kind != "insert":
+                    continue
+                op.needs = needs(op.copy)
+                for kind, name in op.needs:
+                    if kind in needed:
+                        needed[kind].add(name)
+            wanted = needed
         added = {"text_style": "STYLE", "dim_style": "DIMSTYLE", "linetype": "LTYPE"}
         for kind, names in wanted.items():
             if not names:
@@ -2552,7 +2552,11 @@ class Drawing:
             have |= {op.spec.name.upper() for op in ops if added.get(op.kind) == kind}
             for name in sorted(names, key=lambda n: (n.upper(), n)):
                 if name and name.upper() not in have:
-                    raise ValueError(f'The {_WORDS[kind]} "{name}" is not in the drawing: add it with {_ADDED_BY[kind]} first.')
+                    if on_missing is not None:
+                        on_missing(kind, name)
+                    raise ValueError(
+                        f'The {_WORDS[kind]} "{name}" is not in the drawing: add it with {_ADDED_BY[kind]} first.'
+                    )
 
     def _staged(self, ops: list[Op]) -> list[Op]:
         """The ops a backend is given: the table records queued (styles, linetypes, blocks) made in one small drawing and put
