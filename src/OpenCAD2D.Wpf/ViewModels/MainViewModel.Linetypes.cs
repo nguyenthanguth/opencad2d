@@ -22,6 +22,8 @@ namespace OpenCAD2D.Wpf
         // The Hatch dialog closed by Click to set new origin, and its drawing, shown again once HATCH has the point.
         private HatchSettingsViewModel _hatchPickingOrigin;
         private CadDocument _hatchPickingOriginOf;
+        private CadDocument _hatchRestoreOriginOf;
+        private Action _hatchRestoreAction;
 
         /// <summary>
         /// Gets or sets the linetype the linetype box of the ribbon's Properties panel shows: ByLayer, ByBlock or a linetype
@@ -196,22 +198,33 @@ namespace OpenCAD2D.Wpf
                                 restore = () =>
                                 {
                                     // Run after each input; the origin is given back once HATCH has ended.
+                                    if (!ReferenceEquals(_hatchRestoreOriginOf, document))
+                                    {
+                                        return;
+                                    }
+
                                     if (IsCommandRunning)
                                     {
+                                        _hatchRestoreAction = restore;
                                         _afterCommand = restore;
                                         return;
                                     }
 
+                                    _hatchRestoreOriginOf = null;
+                                    _hatchRestoreAction = null;
                                     CadHatchSettings kept = document.HatchSettings.Clone();
                                     kept.OriginX = x;
                                     kept.OriginY = y;
                                     document.HatchSettings = kept;
                                 };
-                                _afterCommand = () =>
+                                Action combined = () =>
                                 {
                                     before?.Invoke();
                                     restore();
                                 };
+                                _hatchRestoreOriginOf = document;
+                                _hatchRestoreAction = combined;
+                                _afterCommand = combined;
                             }
                         }
 
@@ -268,6 +281,17 @@ namespace OpenCAD2D.Wpf
             {
                 _hatchPickingOrigin = null;
                 _hatchPickingOriginOf = null;
+            }
+
+            if (ReferenceEquals(_hatchRestoreOriginOf, document))
+            {
+                if (ReferenceEquals(_afterCommand, _hatchRestoreAction))
+                {
+                    _afterCommand = null;
+                }
+
+                _hatchRestoreOriginOf = null;
+                _hatchRestoreAction = null;
             }
         }
 

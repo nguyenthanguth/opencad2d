@@ -269,7 +269,8 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.Equal("(0.0 0.0 5.0)", Value(splineSession, "(cdr (assoc 10 (entget sp)))"));
 
-            // HATCH with an arc edge whose centre is (5 5): partial entmod of elevation 10 must keep the edge centre.
+            // AutoCAD 2021 (probe-r3.utf8.txt [H-partial-10]): a partial HATCH list with only group 10 is refused (nil),
+            // leaving both the elevation 10 and the arc edge centre (5 5) unchanged.
             CadCommandSession hatchSession = Session(
                 CadDocument.From(
                     TestDrawings.Drawing(
@@ -284,13 +285,13 @@ namespace OpenCAD2D.UnitTest
                 )
             );
             Value(hatchSession, "(setq h (entlast))");
-            Value(hatchSession, "(entmod (list (cons -1 h) '(10 0.0 0.0 5.0)))");
+            Assert.Equal("nil", Value(hatchSession, "(entmod (list (cons -1 h) '(10 0.0 0.0 5.0)))"));
             Assert.Equal(
                 "2",
                 Value(hatchSession, "(length (vl-remove-if-not '(lambda (g) (= (car g) 10)) (entget h)))")
             );
             Assert.Equal(
-                "((10 0.0 0.0 5.0) (10 5.0 5.0 0.0))",
+                "((10 0.0 0.0 0.0) (10 5.0 5.0 0.0))",
                 Value(hatchSession, "(vl-remove-if-not '(lambda (g) (= (car g) 10)) (entget h))")
             );
         }

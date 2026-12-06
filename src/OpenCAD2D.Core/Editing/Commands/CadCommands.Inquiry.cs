@@ -107,6 +107,7 @@ namespace OpenCAD2D
                     {
                         sum += adding ? area : -area;
                         c.Write("Total area = " + Length(sum));
+                        c.Remember(AreaKey, sum);
                     }))
                 {
                     yield return prompt;
@@ -152,6 +153,7 @@ namespace OpenCAD2D
                 if (
                     !(c.Document.FindEntity(c.Input.Handles[0]) is DxfCurve curve)
                     || curve is DxfLine
+                    || curve is DxfArc
                     || curve is DxfXline
                     || curve is DxfRay
                 )
@@ -171,15 +173,16 @@ namespace OpenCAD2D
                     curve is DxfCircle ? "Circumference"
                     : curve.Closed ? "Perimeter"
                     : "Length";
-                c.Write("Area = " + Length(curve.Closed ? curve.Area : 0.0) + ", " + around + " = " + Length(length));
-                KeepArea(c, curve.Closed ? curve.Area : 0.0, length);
+                double area = curve.Area;
+                c.Write("Area = " + Length(area) + ", " + around + " = " + Length(length));
+                KeepArea(c, area, length);
 
                 if (mode == null)
                 {
                     yield break;
                 }
 
-                measured(curve.Closed ? curve.Area : 0.0);
+                measured(area);
             }
 
             if (!c.Input.IsPoint)
@@ -325,7 +328,7 @@ namespace OpenCAD2D
                     yield break;
                 case DxfPolyline polyline:
                     yield return "                            " + (polyline.Closed ? "Closed" : "Open");
-                    yield return "                    area   " + Length(polyline.Closed ? polyline.Area : 0.0);
+                    yield return "                    area   " + Length(polyline.Area);
                     yield return "                "
                         + (polyline.Closed ? "perimeter " : "   length ")
                         + Length(polyline.Length);
@@ -394,19 +397,42 @@ namespace OpenCAD2D
             yield return new string(' ', 24) + "Perimeter: " + Length(shape.Perimeter);
             double[] low = { double.MaxValue, double.MaxValue, double.MaxValue };
             double[] high = { double.MinValue, double.MinValue, double.MinValue };
+            bool any = false;
+            CadUcs ucs = c.Session.Ucs;
 
             foreach (DxfRegionLoop loop in shape.Loops)
             {
                 foreach (DxfCurve curve in loop.Curves)
                 {
                     GeoAabb3 box = curve.GeometricExtents;
-                    low[0] = Math.Min(low[0], box.Min.X);
-                    low[1] = Math.Min(low[1], box.Min.Y);
-                    low[2] = Math.Min(low[2], box.Min.Z);
-                    high[0] = Math.Max(high[0], box.Max.X);
-                    high[1] = Math.Max(high[1], box.Max.Y);
-                    high[2] = Math.Max(high[2], box.Max.Z);
+                    double[] xs = { box.Min.X, box.Max.X };
+                    double[] ys = { box.Min.Y, box.Max.Y };
+                    double[] zs = { box.Min.Z, box.Max.Z };
+
+                    foreach (double x in xs)
+                    {
+                        foreach (double y in ys)
+                        {
+                            foreach (double z in zs)
+                            {
+                                GeoPoint3 corner = new GeoPoint3(x, y, z);
+                                GeoPoint3 p = ucs.IsWorld ? corner : ucs.ToUcs(corner);
+                                low[0] = Math.Min(low[0], p.X);
+                                low[1] = Math.Min(low[1], p.Y);
+                                low[2] = Math.Min(low[2], p.Z);
+                                high[0] = Math.Max(high[0], p.X);
+                                high[1] = Math.Max(high[1], p.Y);
+                                high[2] = Math.Max(high[2], p.Z);
+                                any = true;
+                            }
+                        }
+                    }
                 }
+            }
+
+            if (!any)
+            {
+                yield break;
             }
 
             string Bound(double[] v) =>

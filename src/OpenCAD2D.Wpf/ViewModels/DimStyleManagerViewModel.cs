@@ -494,16 +494,22 @@ namespace OpenCAD2D.Wpf
         /// <returns>The dialog's view model, or null.</returns>
         public DimStyleEditViewModel CreateNew()
         {
-            string start = _selected?.Name ?? CadDimStyleEditor.Current(_document.Database);
+            List<string> choices = Styles.Where(s => !s.IsOverrides).Select(s => s.Name).ToList();
+            string start = SelectedStyleName
+                ?? CadDimStyleEditor.Current(_document.Database)
+                ?? choices.FirstOrDefault();
             var ask = new StyleNameViewModel(
                 "Create New Dimension Style",
                 "Copy of " + start,
                 n => _document.Database.DimStyleTable.Has(n),
-                Styles.Select(s => s.Name).ToList(),
+                choices,
                 start
             );
             string name = AskName?.Invoke(ask);
-            return name == null
+            return
+                name == null
+                || string.IsNullOrEmpty(ask.StartWith)
+                || !_document.Database.DimStyleTable.Has(ask.StartWith)
                 ? null
                 : new DimStyleEditViewModel(_document, DimStyleEditMode.New, name, ask.StartWith);
         }

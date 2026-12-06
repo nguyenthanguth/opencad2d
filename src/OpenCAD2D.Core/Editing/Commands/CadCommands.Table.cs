@@ -65,7 +65,7 @@ namespace OpenCAD2D
     internal static partial class CadCommands
     {
         /// <summary>AutoCAD 2021's upper limit on columns and data rows in TABLE / -TABLE.</summary>
-        private const int MaxTableCount = 32767;
+        internal const int MaxTableCount = 32767;
 
         private static void AddTablesTo(CadCommandRegistry registry)
         {

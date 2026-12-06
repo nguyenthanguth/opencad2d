@@ -186,7 +186,9 @@ namespace OpenCAD2D
                 : edge == 2 ? new GeoPoint2(v.X, maxY)
                 : new GeoPoint2(minX, v.Y);
 
-            // The slit's way, and across it, the first pass out set to one side by a hair.
+            // The slit's way, and across it, the first pass out set to one side by a hair so it stays on the side of the
+            // outer loop's first corner without crossing the return pass.
+            bool outsideClockwise = area > 0.0;
             double dx =
                 edge == 1 ? 1.0
                 : edge == 3 ? -1.0
@@ -195,8 +197,9 @@ namespace OpenCAD2D
                 edge == 2 ? 1.0
                 : edge == 0 ? -1.0
                 : 0.0;
-            double ox = dy * Slit;
-            double oy = -dx * Slit;
+            double side = outsideClockwise ? Slit : -Slit;
+            double ox = dy * side;
+            double oy = -dx * side;
 
             // The corners of the box counter-clockwise from the south-west, and which way round the outside goes: against the
             // polygon, so that the slit and the box make a ring round it.
@@ -207,7 +210,6 @@ namespace OpenCAD2D
                 new GeoPoint2(maxX, maxY),
                 new GeoPoint2(minX, maxY),
             };
-            bool outsideClockwise = area > 0.0;
             var ring = new List<GeoPoint2>(polygon.Count + 7);
 
             for (int i = 0; i < vertex; i++)

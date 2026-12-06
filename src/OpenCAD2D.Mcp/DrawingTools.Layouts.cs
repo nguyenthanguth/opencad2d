@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
+using GeometryHelper.Dxf;
 using ModelContextProtocol.Server;
 
 namespace OpenCAD2D.Mcp
@@ -10,22 +11,17 @@ namespace OpenCAD2D.Mcp
     /// <summary>The tools of layouts: a sheet with its paper, the tab shown, viewports at a scale.</summary>
     internal sealed partial class DrawingTools
     {
-        private static readonly char[] LayoutNameFaults =
+        private static string LayoutName(string name)
         {
-            '<',
-            '>',
-            '/',
-            '\\',
-            '"',
-            ':',
-            ';',
-            '?',
-            '*',
-            '|',
-            ',',
-            '=',
-            '`',
-        };
+            string label = RecordName(name, "layout");
+
+            if (label.Equals("Model", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException("A layout name cannot be Model.");
+            }
+
+            return label;
+        }
 
         private static string LayoutNamed(IDrawingBackend drawing, string name)
         {
@@ -58,42 +54,28 @@ namespace OpenCAD2D.Mcp
             [Description("True for the long side across; false for the sheet turned.")] bool landscape = true
         ) => _session.Run("create_layout", true, drawing =>
             {
-                string label = name?.Trim();
-
-                if (
-                    string.IsNullOrEmpty(label)
-                    || label.Length > 255
-                    || label.IndexOfAny(LayoutNameFaults) >= 0
-                    || label.Equals("Model", StringComparison.OrdinalIgnoreCase)
-                )
-                {
-                    throw new ArgumentException(
-                        "A layout needs a name of up to 255 characters, not Model, without any of < > / \\ \" : ; ? * | , = ` in it."
-                    );
-                }
+                string label = LayoutName(name);
 
                 if (drawing.Layouts.Any(l => string.Equals(l, label, StringComparison.OrdinalIgnoreCase)))
                 {
                     throw new ArgumentException("Layout \"" + label + "\" already exists.");
                 }
 
-                CadMake.Paper(paper ?? "ISO A3");
+                string sheetPaper = paper ?? "ISO A3";
+                CadMake.Paper(sheetPaper);
                 IDrawingEditing editing = Editing(drawing);
                 editing.Group(() =>
                 {
                     editing.AddLayout(label, null, landscape);
                     editing.Make(
                         "page_setup",
-                        new CadMakeArgs()
-                            .Set("layout", label)
-                            .Set("paper", paper ?? "ISO A3")
-                            .Set("landscape", landscape)
+                        new CadMakeArgs().Set("layout", label).Set("paper", sheetPaper).Set("landscape", landscape)
                     );
                 });
                 return new LayoutResult
                 {
                     Name = drawing.Layouts.First(l => string.Equals(l, label, StringComparison.OrdinalIgnoreCase)),
-                    Paper = paper,
+                    Paper = sheetPaper,
                 };
             });
 
@@ -113,13 +95,11 @@ namespace OpenCAD2D.Mcp
         ) => _session.Run("rename_layout", true, drawing =>
             {
                 string sheet = LayoutNamed(drawing, name);
-                Editing(drawing)
-                    .Make("rename_layout", new CadMakeArgs().Set("name", sheet).Set("new_name", new_name?.Trim()));
+                string next = LayoutName(new_name);
+                Editing(drawing).Make("rename_layout", new CadMakeArgs().Set("name", sheet).Set("new_name", next));
                 return new LayoutResult
                 {
-                    Name = drawing.Layouts.First(l =>
-                        string.Equals(l, new_name.Trim(), StringComparison.OrdinalIgnoreCase)
-                    ),
+                    Name = drawing.Layouts.First(l => string.Equals(l, next, StringComparison.OrdinalIgnoreCase)),
                 };
             });
 
@@ -204,18 +184,71 @@ namespace OpenCAD2D.Mcp
                         ? new string[0]
                         : freeze_layers.Select(l => FoundLayer(drawing, l).Name).ToArray();
                 string on = string.IsNullOrWhiteSpace(layer) ? null : FoundLayer(drawing, layer).Name;
+                IReadOnlyList<LayerRow> allLayers = drawing.Layers();
+                LayerRow currentRow = allLayers.FirstOrDefault(l =>
+                    string.Equals(l.Name, drawing.CurrentLayer, StringComparison.OrdinalIgnoreCase)
+                );
+                bool hasOtherLayer =
+                    on != null
+                    && (currentRow == null || !string.Equals(on, currentRow.Name, StringComparison.OrdinalIgnoreCase));
+                LayerRow targetRow = !hasOtherLayer
+                    ? currentRow
+                    : allLayers.FirstOrDefault(l => string.Equals(l.Name, on, StringComparison.OrdinalIgnoreCase));
+
+                if (hasOtherLayer && targetRow != null && targetRow.IsLocked)
+                {
+                    throw new ArgumentException(
+                        "The layer \"" + targetRow.Name + "\" is locked: unlock it before adding a viewport on it."
+                    );
+                }
+
+                bool switchLayer = currentRow != null && currentRow.IsLocked && hasOtherLayer;
+
+                if (switchLayer && targetRow != null && targetRow.IsFrozen)
+                {
+                    throw new ArgumentException(
+                        "The layer \""
+                            + targetRow.Name
+                            + "\" is frozen and cannot be made current while \""
+                            + currentRow.Name
+                            + "\" is locked."
+                    );
+                }
+
                 IDrawingEditing editing = Editing(drawing);
                 string handle = null;
                 editing.Group(() =>
                 {
-                    handle = editing.AddViewport(
-                        sheet,
-                        new[] { box.MinX, box.MinY, box.MaxX, box.MaxY },
-                        "1:" + scale.ToString("0.###############", CultureInfo.InvariantCulture),
-                        at,
-                        layers
-                    );
-                    Look(editing, new[] { handle }, on, null);
+                    if (switchLayer)
+                    {
+                        editing.SetCurrentLayer(on);
+
+                        try
+                        {
+                            handle = editing.AddViewport(
+                                sheet,
+                                new[] { box.MinX, box.MinY, box.MaxX, box.MaxY },
+                                "1:" + scale.ToString("0.###############", CultureInfo.InvariantCulture),
+                                at,
+                                layers
+                            );
+                        }
+                        finally
+                        {
+                            editing.SetCurrentLayer(currentRow.Name);
+                        }
+                    }
+                    else
+                    {
+                        handle = editing.AddViewport(
+                            sheet,
+                            new[] { box.MinX, box.MinY, box.MaxX, box.MaxY },
+                            "1:" + scale.ToString("0.###############", CultureInfo.InvariantCulture),
+                            at,
+                            layers
+                        );
+                        Look(editing, new[] { handle }, hasOtherLayer ? on : null, null);
+                    }
                 });
                 return new LayoutResult { Name = sheet, Handles = new[] { handle } };
             });
@@ -261,7 +294,7 @@ namespace OpenCAD2D.Mcp
         public ChangedResult EditViewport(
             [Description("The handle of the viewport (add_viewport answers it).")] string handle,
             [Description(
-                "The new frame on the sheet [minX, minY, maxX, maxY] in millimetres, the corners in either order; the scale and the view's centre are kept."
+                "The new frame on the sheet [minX, minY, maxX, maxY] in millimetres, the corners in either order; the scale is kept and the model stands still on the sheet."
             )]
                 double[] frame = null,
             [Description(
@@ -318,14 +351,29 @@ namespace OpenCAD2D.Mcp
             [Description("True to lock, false to unlock.")] bool locked = true
         ) => _session.Run("lock_viewport", true, drawing =>
             {
-                Editing(drawing)
-                    .Make(
-                        "set_rows",
-                        new CadMakeArgs()
-                            .Set("handles", new[] { handle?.Trim() })
-                            .Set("rows", new[] { new[] { "Display locked", locked ? "Yes" : "No" } })
-                    );
-                return Changed(handle);
+                string trimmed = handle?.Trim();
+
+                if (string.IsNullOrEmpty(trimmed))
+                {
+                    throw new ArgumentException("A handle is not empty.");
+                }
+
+                IDrawingEditing editing = Editing(drawing);
+                DxfEntity entity = editing.Objects(new[] { trimmed }).FirstOrDefault()?.Entity
+                    ?? throw new ArgumentException("The drawing has no object " + trimmed + ".");
+
+                if (!(entity is DxfViewport viewport) || viewport.Number == 1)
+                {
+                    throw new ArgumentException("The object " + trimmed + " is not a layout viewport.");
+                }
+
+                editing.Make(
+                    "set_rows",
+                    new CadMakeArgs()
+                        .Set("handles", new[] { trimmed })
+                        .Set("rows", new[] { new[] { "Display locked", locked ? "Yes" : "No" } })
+                );
+                return Changed(trimmed);
             });
     }
 }

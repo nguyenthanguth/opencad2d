@@ -15,7 +15,7 @@ A locked set (another user holds it) opens a dialog read-only: every value is gr
 
 ## Sheet Set Properties
 
-Right-click the set, Properties… A grid in four sections, then the custom properties of the set and the defaults of the
+Right-click the set, Properties… A grid in three fixed sections (`Sheet Set`, `Project Control`, `Sheet Creation`), then the custom properties of the set and the defaults of the
 custom properties of every sheet.
 
 | Section | Rows |

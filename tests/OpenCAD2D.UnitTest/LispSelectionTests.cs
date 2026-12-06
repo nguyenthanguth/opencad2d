@@ -88,12 +88,13 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void AFilterThatIsNoListOfGroups_GivesNil()
+        public void AFilterThatIsNoListOfGroups_RaisesAutoCadErrors()
         {
             CadCommandSession session = Q5();
 
-            Assert.Equal("nil", Value(session, "(ssget \"X\" '((0 . 5)))"));
-            Assert.Equal("nil", Value(session, "(ssget \"X\" '(1 2 3))"));
+            // AutoCAD 2021 (probe2): bad group values raise "bad SSGET list value"; non-pair items raise "bad point argument".
+            Assert.Equal("; error: bad SSGET list value", Value(session, "(ssget \"X\" '((0 . 5)))"));
+            Assert.Equal("; error: bad point argument", Value(session, "(ssget \"X\" '(1 2 3))"));
         }
 
         [Fact]

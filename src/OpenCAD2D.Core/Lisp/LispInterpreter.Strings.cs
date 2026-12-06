@@ -355,7 +355,7 @@ namespace OpenCAD2D.Lisp
                 if (string.Compare(text, i, "nan", 0, 3, StringComparison.OrdinalIgnoreCase) == 0)
                 {
                     return BitConverter.Int64BitsToDouble(
-                        negative ? unchecked((long)0xFFF8000000000000UL) : 0x7FF8000000000000L
+                        negative ? unchecked((long)0xFFF8000000000001UL) : 0x7FF8000000000000L
                     );
                 }
             }

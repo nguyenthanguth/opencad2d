@@ -517,11 +517,7 @@ namespace OpenCAD2D.Wpf
         {
             try
             {
-                return string.Equals(
-                    Path.GetFullPath(a).TrimEnd('\\', '/'),
-                    Path.GetFullPath(b).TrimEnd('\\', '/'),
-                    StringComparison.OrdinalIgnoreCase
-                );
+                return string.Equals(NormalizeFolder(a), NormalizeFolder(b), StringComparison.OrdinalIgnoreCase);
             }
             catch (Exception ex) when (IsProblem(ex))
             {

@@ -288,17 +288,26 @@ namespace OpenCAD2D
                     {
                         yield return CadPrompt.ForString("Enter name of block to insert");
 
-                        if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Trim().Length == 0)
-                        {
-                            yield break;
-                        }
+                        string name = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
 
-                        string name = c.Input.Text.Trim();
+                        if (!IsBlockName(name))
+                        {
+                            c.Write("Invalid block name.");
+                            continue;
+                        }
 
                         if (c.Database.BlockTable.Has(name))
                         {
-                            block = c.Database.BlockTable[name].Name;
-                            break;
+                            DxfBlockTableRecord record = c.Database.BlockTable[name];
+
+                            if (!record.IsLayout && !record.IsAnonymous)
+                            {
+                                block = record.Name;
+                                break;
+                            }
+
+                            c.Write("Invalid block name.");
+                            continue;
                         }
 
                         c.Write("Cannot find block \"" + name + "\".");
@@ -343,6 +352,11 @@ namespace OpenCAD2D
             else if (answer > total)
             {
                 c.Write("Object isn't that long.");
+                yield break;
+            }
+            else if (!(total / answer <= 32767.0))
+            {
+                c.Write("Object is too long.");
                 yield break;
             }
             else
@@ -535,31 +549,36 @@ namespace OpenCAD2D
             }
 
             bool saved = IsolationSaved(c.Session);
-            c.Remember(IsolationKindKey, isolate ? 0.0 : 1.0);
-            SetShown(c, hidden, false, s =>
-            {
-                var listed = IsolatedList(s.Database);
 
-                foreach (string handle in hidden)
+            if (!SetShown(c, hidden, false, s =>
                 {
-                    if (!listed.Contains(handle, StringComparer.OrdinalIgnoreCase))
-                    {
-                        listed.Add(handle);
-                    }
+                    var listed = IsolatedList(s.Database);
 
-                    if (saved && s.Document.FindEntity(handle) is DxfEntity entity)
+                    foreach (string handle in hidden)
                     {
-                        entity.XData = new[]
+                        if (!listed.Contains(handle, StringComparer.OrdinalIgnoreCase))
                         {
-                            new DxfTypedValue(1001, IsolationMark),
-                            new DxfTypedValue(1070, "100"),
-                            new DxfTypedValue(1070, "1"),
-                        };
-                    }
-                }
+                            listed.Add(handle);
+                        }
 
-                WriteIsolatedList(s.Database, listed);
-            });
+                        if (saved && s.Document.FindEntity(handle) is DxfEntity entity)
+                        {
+                            entity.XData = new[]
+                            {
+                                new DxfTypedValue(1001, IsolationMark),
+                                new DxfTypedValue(1070, "100"),
+                                new DxfTypedValue(1070, "1"),
+                            };
+                        }
+                    }
+
+                    WriteIsolatedList(s.Database, listed);
+                }))
+            {
+                yield break;
+            }
+
+            c.Remember(IsolationKindKey, isolate ? 0.0 : 1.0);
 
             if (!saved)
             {
@@ -711,35 +730,40 @@ namespace OpenCAD2D
                 }
             }
 
-            c.Document.IsolationHidden.Clear();
-
             if (shown.Count == 0)
             {
+                c.Document.IsolationHidden.Clear();
                 c.Write("No objects to unisolate.");
                 yield break;
             }
 
             int kind = (int)Kept(c.Session, IsolationKindKey, 0.0);
-            SetShown(c, shown, true, s =>
-            {
-                foreach (string handle in shown)
-                {
-                    if (
-                        s.Document.FindEntity(handle) is DxfEntity entity
-                        && (entity.GetXDataForApplication(IsolationMark)?.Count ?? 0) > 0
-                    )
-                    {
-                        entity.XData = new[] { new DxfTypedValue(1001, IsolationMark) };
-                    }
-                }
 
-                WriteIsolatedList(s.Database, Array.Empty<string>());
-                WriteIsolationRecord(s.Database, kind);
-            });
+            if (!SetShown(c, shown, true, s =>
+                {
+                    foreach (string handle in shown)
+                    {
+                        if (
+                            s.Document.FindEntity(handle) is DxfEntity entity
+                            && (entity.GetXDataForApplication(IsolationMark)?.Count ?? 0) > 0
+                        )
+                        {
+                            entity.XData = new[] { new DxfTypedValue(1001, IsolationMark) };
+                        }
+                    }
+
+                    WriteIsolatedList(s.Database, Array.Empty<string>());
+                    WriteIsolationRecord(s.Database, kind);
+                }))
+            {
+                yield break;
+            }
+
+            c.Document.IsolationHidden.Clear();
             c.Write(shown.Count.ToString(CultureInfo.InvariantCulture) + " object(s) unisolated.");
         }
 
-        private static void SetShown(
+        private static bool SetShown(
             CadCommandContext c,
             IReadOnlyList<string> handles,
             bool visible,
@@ -748,7 +772,7 @@ namespace OpenCAD2D
         {
             if (handles.Count == 0)
             {
-                return;
+                return true;
             }
 
             var records = new List<CadEditRecord>();
@@ -766,7 +790,7 @@ namespace OpenCAD2D
                 );
             }
 
-            c.Apply(records, s =>
+            CadEditResult result = c.Apply(records, s =>
             {
                 foreach (string handle in handles)
                 {
@@ -780,6 +804,8 @@ namespace OpenCAD2D
 
                 also?.Invoke(s);
             });
+
+            return result.Succeeded;
         }
     }
 }

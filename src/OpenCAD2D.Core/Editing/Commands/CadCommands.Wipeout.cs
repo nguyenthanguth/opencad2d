@@ -33,13 +33,27 @@ namespace OpenCAD2D
                         s => WipeoutFrameOf(s),
                         (c, v) => SetWipeoutFrame(c, v),
                         "WIPEOUTFRAME",
-                        (c, v) =>
-                            c.Database.NamedObjectsDictionary == null
-                                ? "WIPEOUTFRAME is kept in the drawing's objects, which a drawing of R12 has none of."
-                                : null
+                        WipeoutFrameRefused
                     )
                     .Recorded(CadEditRecordKind.TableChanged)
+                    .AlsoRecording(WipeoutFrameRecord)
             );
+        }
+
+        private static string WipeoutFrameRefused(CadCommandContext c, int _) =>
+            c.Database.NamedObjectsDictionary == null
+                ? "WIPEOUTFRAME is kept in the drawing's objects, which a drawing of R12 has none of."
+                : null;
+
+        /// <summary>The record that puts WIPEOUTFRAME's display-but-not-plot mode back (false) or forward (true) when its step is undone or redone.</summary>
+        private static CadEditRecord WipeoutFrameRecord(CadCommandSession session, int value)
+        {
+            int was = WipeoutFrameOf(session);
+            return new CadEditRecord(CadEditRecordKind.SettingChanged, null, "WIPEOUTFRAME", Values(was), Values(value))
+            {
+                InMemory = true,
+                Replay = (document, forward) => session.Remembered[WipeoutFrameKey] = forward ? value : was,
+            };
         }
 
         /// <summary>WIPEOUTFRAME as the drawing keeps it: 0 for frames off, 2 where they are shown and the session has them not plotted, 1 otherwise, and where the drawing keeps no variables of wipeouts.</summary>
@@ -151,10 +165,19 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            string refused = WipeoutFrameRefused(c, value);
+
+            if (refused != null)
+            {
+                c.Write(refused);
+                yield break;
+            }
+
             c.Apply(
                 new[]
                 {
                     new CadEditRecord(CadEditRecordKind.TableChanged, null, "WIPEOUTFRAME", Values(old), Values(value)),
+                    WipeoutFrameRecord(c.Session, value),
                 },
                 s => SetWipeoutFrame(c, value)
             );

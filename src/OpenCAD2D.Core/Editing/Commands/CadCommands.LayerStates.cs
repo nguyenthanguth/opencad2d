@@ -623,6 +623,7 @@ namespace OpenCAD2D
 
             List<string> names = null;
             c.OpenUndoStep();
+            CadGroupMark mark = c.Document.MarkGroup();
             c.Apply(
                 new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Import layer states", null, path) },
                 s => names = CadLayerStates.Import(s.Database, text)
@@ -630,6 +631,7 @@ namespace OpenCAD2D
 
             if (names == null)
             {
+                c.Document.BackTo(mark);
                 return "The file \"" + path + "\" is not a layer states file.";
             }
 

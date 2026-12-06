@@ -406,7 +406,7 @@ namespace OpenCAD2D
             );
             registry.AddVariable(
                 CadSystemVariable.ReadOnly("CMDNAMES", CadVariableKind.Text, s =>
-                    "\"" + (s.Current?.Name ?? string.Empty) + "\""
+                    "\"" + (s.ActiveCommand?.Name ?? string.Empty) + "\""
                 )
             );
             registry.AddVariable(KeptWhole("BLIPMODE", 0, 1, "blipmode", 0));
@@ -442,11 +442,13 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// CMDACTIVE: 1 while a command runs and 2 while a transparent one does too, as AutoCAD sums them. The bits of a script
-        /// (4) and of AutoLISP (32) wait for the session to say when one runs.
+        /// CMDACTIVE: 1 while a command runs, 2 while a transparent one does too, and 4 while a script runs, as AutoCAD 2021
+        /// sums them.
         /// </summary>
         private static int CommandsActive(CadCommandSession session) =>
-            (session.IsRunning ? 1 : 0) | (session.IsRunning && session.IsTransparent ? 2 : 0);
+            (session.ActiveCommand != null ? 1 : 0)
+            | (session.HasTransparentCommand ? 2 : 0)
+            | (session.IsScriptRunning ? 4 : 0);
 
         /// <summary>The view VIEWCTR and VIEWSIZE read from: the canvas's work view, or the session's headless console view.</summary>
         private static CadView ActiveView(CadCommandSession session) => session.WorkView ?? session.CommandView;

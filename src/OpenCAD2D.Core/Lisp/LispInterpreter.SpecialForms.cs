@@ -276,6 +276,7 @@ namespace OpenCAD2D.Lisp
                 throw Syntax();
             }
 
+            ValidateProperList(rest.Cdr);
             object list = Eval(rest.Car);
             var symbols = new[] { variable };
             var saved = new[] { variable.Value };
@@ -287,6 +288,8 @@ namespace OpenCAD2D.Lisp
 
                 while (cell != null)
                 {
+                    CheckAbort();
+
                     if (!(cell is LispCons item))
                     {
                         throw TypeError("consp", cell);

@@ -1,4 +1,5 @@
 using System;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
@@ -68,7 +69,6 @@ namespace OpenCAD2D
             }
         }
 
-        private static double? Finite(double value) =>
-            double.IsNaN(value) || double.IsInfinity(value) ? (double?)null : value;
+        private static double? Finite(double value) => Guard.IsFinite(value) ? value : (double?)null;
     }
 }

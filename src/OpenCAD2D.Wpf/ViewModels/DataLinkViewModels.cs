@@ -622,7 +622,11 @@ namespace OpenCAD2D.Wpf
                         Sheets.Add(sheet);
                     }
 
-                    foreach (string name in book.NamedRanges.Keys.OrderBy(n => n, StringComparer.OrdinalIgnoreCase))
+                    foreach (
+                        string name in book
+                            .NamedRanges.Keys.OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+                            .ThenBy(n => n, StringComparer.Ordinal)
+                    )
                     {
                         NamedRanges.Add(name);
                     }
@@ -632,6 +636,9 @@ namespace OpenCAD2D.Wpf
                 when (exception is IOException
                     || exception is InvalidDataException
                     || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is System.Xml.XmlException
                 )
             {
                 Message =

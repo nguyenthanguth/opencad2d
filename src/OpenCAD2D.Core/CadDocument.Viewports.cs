@@ -391,8 +391,11 @@ namespace OpenCAD2D
             if (
                 viewport.IsErased
                 || viewport.Number <= 1
+                || !Guard.IsFinite(viewport.Width)
                 || !(viewport.Width > 0.0)
+                || !Guard.IsFinite(viewport.Height)
                 || !(viewport.Height > 0.0)
+                || !Guard.IsFinite(viewport.ViewHeight)
                 || !(viewport.ViewHeight > 0.0)
             )
             {
@@ -418,7 +421,12 @@ namespace OpenCAD2D
             }
 
             GeoVector3 direction = viewport.ViewDirection;
-            return Math.Abs(direction.X) <= 1E-12 && Math.Abs(direction.Y) <= 1E-12 && direction.Z > 0.0;
+            return Guard.IsFinite(direction.X)
+                && Guard.IsFinite(direction.Y)
+                && Guard.IsFinite(direction.Z)
+                && direction.Z > 0.0
+                && Math.Abs(direction.X / direction.Z) <= 1E-12
+                && Math.Abs(direction.Y / direction.Z) <= 1E-12;
         }
 
         /// <summary>
@@ -715,11 +723,7 @@ namespace OpenCAD2D
 
             if (twist != 0.0)
             {
-                double cos = Math.Abs(Math.Cos(twist));
-                double sin = Math.Abs(Math.Sin(twist));
-                double turned = width * cos + height * sin;
-                height = width * sin + height * cos;
-                width = turned;
+                CadView.RotatedBounds(width, height, twist, out width, out height);
             }
 
             view = FromView(viewport, view);
@@ -748,21 +752,38 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(viewport));
             }
 
+            if (
+                box.IsEmpty
+                || !Guard.IsFinite(box.MinX)
+                || !Guard.IsFinite(box.MinY)
+                || !Guard.IsFinite(box.MaxX)
+                || !Guard.IsFinite(box.MaxY)
+            )
+            {
+                viewCenter = viewport.ViewCenter;
+                viewHeight =
+                    Guard.IsFinite(viewport.ViewHeight) && viewport.ViewHeight > 0.0 ? viewport.ViewHeight : 1.0;
+                return;
+            }
+
             double width = box.Width;
             double height = box.Height;
             double twist = viewport.TwistAngle;
 
             if (twist != 0.0)
             {
-                double cos = Math.Abs(Math.Cos(twist));
-                double sin = Math.Abs(Math.Sin(twist));
-                double turned = width * cos + height * sin;
-                height = width * sin + height * cos;
-                width = turned;
+                CadView.RotatedBounds(width, height, twist, out width, out height);
             }
 
             viewCenter = ToView(viewport, new GeoPoint2((box.MinX + box.MaxX) / 2.0, (box.MinY + box.MaxY) / 2.0));
-            viewHeight = Math.Max(Math.Max(height, width * viewport.Height / viewport.Width), 1E-9);
+            double ratio =
+                Guard.IsFinite(viewport.Width)
+                && viewport.Width > 0.0
+                && Guard.IsFinite(viewport.Height)
+                && viewport.Height > 0.0
+                    ? viewport.Height / viewport.Width
+                    : 1.0;
+            viewHeight = Math.Max(Math.Max(height, width * ratio), 1E-9);
         }
 
         /// <summary>
@@ -778,9 +799,15 @@ namespace OpenCAD2D
                 return string.Empty;
             }
 
-            return scale < 1.0
-                ? "1:" + (1.0 / scale).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)
-                : scale.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + ":1";
+            if (scale < 1.0)
+            {
+                double inverse = 1.0 / scale;
+                return Guard.IsFinite(inverse)
+                    ? "1:" + inverse.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)
+                    : string.Empty;
+            }
+
+            return scale.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + ":1";
         }
 
         /// <summary>The paper length of one model unit a scale's name gives, 0.02 for 1:50; false for a name that is none.</summary>
@@ -806,7 +833,14 @@ namespace OpenCAD2D
                 return false;
             }
 
-            scale = paper / model;
+            double ratio = paper / model;
+
+            if (!(ratio > 0.0) || double.IsInfinity(ratio))
+            {
+                return false;
+            }
+
+            scale = ratio;
             return true;
         }
 

@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using OpenCAD2D.Remote;
 
@@ -212,28 +213,35 @@ namespace OpenCAD2D
                 throw Bad("standard.version", "has to be " + Version.ToString(CultureInfo.InvariantCulture));
             }
 
-            Name = root.GetString("name") ?? string.Empty;
+            OptionalString(root, "standard.$schema", "$schema");
+            Name = OptionalString(root, "standard.name", "name") ?? string.Empty;
 
-            if (root.Get("layers") is JsonObject layers)
+            JsonObject layers = OptionalObject(root, "standard.layers", "layers");
+
+            if (layers != null)
             {
                 ReadLayers(layers);
             }
 
-            if (root.Get("byLayer") is JsonObject byLayer)
+            JsonObject byLayer = OptionalObject(root, "standard.byLayer", "byLayer");
+
+            if (byLayer != null)
             {
                 Only(byLayer, "standard.byLayer", "color", "linetype", "lineweight");
-                ByLayerColor = Flag(byLayer, "standard.byLayer.color");
-                ByLayerLinetype = Flag(byLayer, "standard.byLayer.linetype");
-                ByLayerLineweight = Flag(byLayer, "standard.byLayer.lineweight");
+                ByLayerColor = OptionalFlag(byLayer, "standard.byLayer.color");
+                ByLayerLinetype = OptionalFlag(byLayer, "standard.byLayer.linetype");
+                ByLayerLineweight = OptionalFlag(byLayer, "standard.byLayer.lineweight");
             }
 
             TextStyles = Styles(root, "textStyles");
             DimStyles = Styles(root, "dimStyles");
 
-            if (root.Get("textHeights") is JsonObject heights)
+            JsonObject heights = OptionalObject(root, "standard.textHeights", "textHeights");
+
+            if (heights != null)
             {
                 Only(heights, "standard.textHeights", "paper", "tolerance");
-                JsonArray paper = heights.GetArray("paper");
+                JsonArray paper = RequiredArray(heights, "standard.textHeights.paper", "paper");
 
                 if (paper.Count == 0)
                 {
@@ -250,7 +258,7 @@ namespace OpenCAD2D
                     .OrderBy(h => h)
                     .ToArray();
 
-                if (Heights.Any(h => !(h > 0.0)))
+                if (Heights.Any(h => !Guard.IsFinite(h) || !(h > 0.0)))
                 {
                     throw Bad("standard.textHeights.paper", "holds heights above nought");
                 }
@@ -258,22 +266,33 @@ namespace OpenCAD2D
                 HeightTolerance = Number(heights, "standard.textHeights.tolerance", false, 0.01);
             }
 
-            if (root.Get("gaps") is JsonObject gaps)
+            JsonObject gaps = OptionalObject(root, "standard.gaps", "gaps");
+
+            if (gaps != null)
             {
                 Only(gaps, "standard.gaps", "wordLine", "wordWord");
-                WordLine = gaps.Get("wordLine") == null ? -1.0 : Number(gaps, "standard.gaps.wordLine", true, 0.0);
-                WordWord = gaps.Get("wordWord") == null ? -1.0 : Number(gaps, "standard.gaps.wordWord", true, 0.0);
+                WordLine = gaps.ContainsKey("wordLine") ? Number(gaps, "standard.gaps.wordLine", true, 0.0) : -1.0;
+                WordWord = gaps.ContainsKey("wordWord") ? Number(gaps, "standard.gaps.wordWord", true, 0.0) : -1.0;
             }
 
-            if (root.Get("dimensionChains") is JsonObject chains)
+            JsonObject chains = OptionalObject(root, "standard.dimensionChains", "dimensionChains");
+
+            if (chains != null)
             {
                 Only(chains, "standard.dimensionChains", "tolerance", "reach");
                 Chains = true;
                 ChainTolerance = Number(chains, "standard.dimensionChains.tolerance", false, 0.5);
                 ChainReach = Number(chains, "standard.dimensionChains.reach", false, 10.0);
+
+                if (!(ChainReach > 0.0))
+                {
+                    throw Bad("standard.dimensionChains.reach", "has to be a number above nought");
+                }
             }
 
-            if (root.Get("weights") is JsonObject weights)
+            JsonObject weights = OptionalObject(root, "standard.weights", "weights");
+
+            if (weights != null)
             {
                 foreach (KeyValuePair<string, object> weight in weights.Members)
                 {
@@ -287,7 +306,7 @@ namespace OpenCAD2D
                         );
                     }
 
-                    Weights[rule] = Number(weights, "standard.weights." + weight.Key, false, 1.0);
+                    Weights[rule] = Number(weights, "standard.weights." + weight.Key, true, 1.0);
                 }
             }
         }
@@ -295,10 +314,12 @@ namespace OpenCAD2D
         private void ReadLayers(JsonObject layers)
         {
             Only(layers, "standard.layers", "allowed", "allowOthers", "allowLayer0");
-            AllowOthers = layers.GetBool("allowOthers", false);
-            AllowLayer0 = layers.Get("allowLayer0") == null ? (bool?)null : Flag(layers, "standard.layers.allowLayer0");
+            AllowOthers = OptionalFlag(layers, "standard.layers.allowOthers") ?? false;
+            AllowLayer0 = OptionalFlag(layers, "standard.layers.allowLayer0");
 
-            if (!(layers.Get("allowed") is JsonArray allowed))
+            JsonArray allowed = OptionalArray(layers, "standard.layers.allowed", "allowed");
+
+            if (allowed == null)
             {
                 return;
             }
@@ -321,12 +342,11 @@ namespace OpenCAD2D
                     {
                         Pattern = pattern,
                         Match = CadWildcard.ToRegex(pattern, true, true),
-                        Color = ColorOf(entry.Get("color"), where + ".color"),
-                        Linetype = entry.GetString("linetype"),
-                        Lineweight =
-                            entry.Get("lineweight") == null
-                                ? (double?)null
-                                : Number(entry, where + ".lineweight", false, 0.0),
+                        Color = entry.ContainsKey("color") ? ColorOf(entry.Get("color"), where + ".color") : null,
+                        Linetype = OptionalNonEmptyString(entry, where + ".linetype", "linetype"),
+                        Lineweight = entry.ContainsKey("lineweight")
+                            ? Number(entry, where + ".lineweight", true, 0.0)
+                            : (double?)null,
                     }
                 );
             }
@@ -334,7 +354,9 @@ namespace OpenCAD2D
 
         private static List<StyleEntry> Styles(JsonObject root, string member)
         {
-            if (!(root.Get(member) is JsonArray styles))
+            JsonArray styles = OptionalArray(root, "standard." + member, member);
+
+            if (styles == null)
             {
                 return null;
             }
@@ -357,12 +379,69 @@ namespace OpenCAD2D
                     {
                         Pattern = pattern,
                         Match = CadWildcard.ToRegex(pattern, true, true),
-                        Font = entry.GetString("font"),
+                        Font = OptionalNonEmptyString(entry, where + ".font", "font"),
                     }
                 );
             }
 
             return list;
+        }
+
+        private static JsonObject OptionalObject(JsonObject owner, string where, string member)
+        {
+            if (!owner.ContainsKey(member))
+            {
+                return null;
+            }
+
+            return owner.Get(member) is JsonObject obj ? obj : throw Bad(where, "has to be an object");
+        }
+
+        private static JsonArray OptionalArray(JsonObject owner, string where, string member)
+        {
+            if (!owner.ContainsKey(member))
+            {
+                return null;
+            }
+
+            return owner.Get(member) is JsonArray array ? array : throw Bad(where, "has to be an array");
+        }
+
+        private static JsonArray RequiredArray(JsonObject owner, string where, string member) =>
+            owner.Get(member) is JsonArray array ? array : throw Bad(where, "has to be an array");
+
+        private static string OptionalString(JsonObject owner, string where, string member)
+        {
+            if (!owner.ContainsKey(member))
+            {
+                return null;
+            }
+
+            return owner.Get(member) is string text ? text : throw Bad(where, "has to be text");
+        }
+
+        private static string OptionalNonEmptyString(JsonObject owner, string where, string member)
+        {
+            if (!owner.ContainsKey(member))
+            {
+                return null;
+            }
+
+            return owner.Get(member) is string text && text.Length > 0
+                ? text
+                : throw Bad(where, "has to be a non-empty text");
+        }
+
+        private static bool? OptionalFlag(JsonObject owner, string where)
+        {
+            string member = where.Substring(where.LastIndexOf('.') + 1);
+
+            if (!owner.ContainsKey(member))
+            {
+                return null;
+            }
+
+            return owner.Get(member) is bool flag ? flag : throw Bad(where, "has to be true or false");
         }
 
         private static string Pattern(JsonObject entry, string where)
@@ -398,26 +477,16 @@ namespace OpenCAD2D
             throw Bad(where, "is an AutoCAD colour number from 1 to 255 or a text \"#RRGGBB\"");
         }
 
-        private static bool Flag(JsonObject owner, string where)
-        {
-            object value = owner.Get(where.Substring(where.LastIndexOf('.') + 1));
-
-            if (value == null)
-            {
-                return false;
-            }
-
-            return value is bool flag ? flag : throw Bad(where, "has to be true or false");
-        }
-
         private static double Number(JsonObject owner, string where, bool required, double fallback)
         {
-            object value = owner.Get(where.Substring(where.LastIndexOf('.') + 1));
+            string member = where.Substring(where.LastIndexOf('.') + 1);
 
-            if (value == null)
+            if (!owner.ContainsKey(member))
             {
                 return required ? throw Bad(where, "is a number") : fallback;
             }
+
+            object value = owner.Get(member);
 
             if (!(value is long || value is double))
             {
@@ -426,7 +495,7 @@ namespace OpenCAD2D
 
             double number = Convert.ToDouble(value, CultureInfo.InvariantCulture);
 
-            if (double.IsNaN(number) || double.IsInfinity(number) || number < 0.0)
+            if (!Guard.IsFinite(number) || number < 0.0)
             {
                 throw Bad(where, "has to be a number of nought or more");
             }

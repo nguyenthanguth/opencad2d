@@ -122,7 +122,14 @@ namespace OpenCAD2D
                 texts.Add(text);
             }
 
-            if (texts.Count < 2 || texts[0].Length == 0 || texts[1].Length == 0)
+            if (
+                texts.Count < 2
+                || texts[0].Length == 0
+                || texts[1].Length == 0
+                || Escape(texts[0]).Length > LongestText
+                || Escape(texts[1]).Length > LongestText
+                || (texts.Count > 2 && Escape(texts[2]).Length > LongestText)
+            )
             {
                 return false;
             }
@@ -248,6 +255,11 @@ namespace OpenCAD2D
         private static bool TryUnescape(string written, out string text)
         {
             text = null;
+
+            if (written == null)
+            {
+                return false;
+            }
 
             if (written.IndexOf('%') < 0)
             {

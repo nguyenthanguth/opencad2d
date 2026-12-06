@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 using GeometryHelper;
@@ -184,18 +185,7 @@ namespace OpenCAD2D.Mcp
                         page_size,
                         result
                     )
-                    .Select(l => new LayerInfo
-                    {
-                        Name = l.Name,
-                        Color = l.Color,
-                        Linetype = l.Linetype,
-                        LineWeight = l.LineWeight,
-                        On = l.IsOn,
-                        Frozen = l.IsFrozen,
-                        Locked = l.IsLocked,
-                        Plottable = l.IsPlottable,
-                        Description = l.Description,
-                    })
+                    .Select(Info)
                     .ToList();
                 return result;
             });
@@ -458,7 +448,24 @@ namespace OpenCAD2D.Mcp
                 );
         }
 
-        private static List<string> Upper(string[] kinds) => kinds.Select(k => k.Trim().ToUpperInvariant()).ToList();
+        private static List<string> Upper(string[] kinds)
+        {
+            var list = new List<string>(kinds.Length);
+
+            foreach (string kind in kinds)
+            {
+                string trimmed = kind?.Trim();
+
+                if (string.IsNullOrEmpty(trimmed))
+                {
+                    throw new ArgumentException("A kind name is not empty.");
+                }
+
+                list.Add(trimmed.ToUpperInvariant());
+            }
+
+            return list;
+        }
 
         private static List<string> Handles(string[] handles)
         {
@@ -499,12 +506,17 @@ namespace OpenCAD2D.Mcp
                 throw new ArgumentException(name + " is [minX, minY, maxX, maxY], four numbers.");
             }
 
-            return new DisplayBox(
-                Math.Min(box[0], box[2]),
-                Math.Min(box[1], box[3]),
-                Math.Max(box[0], box[2]),
-                Math.Max(box[1], box[3])
-            );
+            double minX = Math.Min(box[0], box[2]);
+            double minY = Math.Min(box[1], box[3]);
+            double maxX = Math.Max(box[0], box[2]);
+            double maxY = Math.Max(box[1], box[3]);
+
+            if (double.IsInfinity(maxX - minX) || double.IsInfinity(maxY - minY))
+            {
+                throw new ArgumentException(name + " has a finite width and height.");
+            }
+
+            return new DisplayBox(minX, minY, maxX, maxY);
         }
 
         /// <summary>A box of the caller's as <c>[minX, minY, maxX, maxY]</c> in that order, whichever corners it was given by; null for none.</summary>
@@ -605,7 +617,9 @@ namespace OpenCAD2D.Mcp
 
         private static string UnitsName(object insunits)
         {
-            switch (Convert.ToInt32(insunits))
+            int code = Convert.ToInt32(insunits, CultureInfo.InvariantCulture);
+
+            switch (code)
             {
                 case 0:
                     return "unitless";
@@ -622,7 +636,7 @@ namespace OpenCAD2D.Mcp
                 case 14:
                     return "decimetres";
                 default:
-                    return "INSUNITS " + Convert.ToInt32(insunits);
+                    return "INSUNITS " + code.ToString(CultureInfo.InvariantCulture);
             }
         }
     }
