@@ -92,7 +92,20 @@ namespace OpenCAD2D
                 else if (c.Input.Is("="))
                 {
                     yield return CadPrompt.ForEntity("Select an object with the desired layer name").Expecting("Last");
-                    layer = LayerOf(c);
+                    string picked = LayerOf(c);
+
+                    if (
+                        picked != null
+                        && c.Database.LayerTable.Has(picked)
+                        && c.Database.LayerTable[picked].IsDependent
+                    )
+                    {
+                        c.Write("Invalid Layer name.");
+                    }
+                    else
+                    {
+                        layer = picked;
+                    }
                 }
                 else if (c.Input.Kind == CadInputKind.Text)
                 {

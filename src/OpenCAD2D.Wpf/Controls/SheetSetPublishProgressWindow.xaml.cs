@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace OpenCAD2D.Wpf
 {
@@ -15,6 +16,8 @@ namespace OpenCAD2D.Wpf
     public partial class SheetSetPublishProgressWindow : Window
     {
         private bool _finished;
+        private bool _waiting;
+        private bool _closed;
 
         /// <summary>Makes the window over its view model.</summary>
         /// <param name="model">The view model.</param>
@@ -81,14 +84,7 @@ namespace OpenCAD2D.Wpf
                     CadPublisher.PublishWithDisplays(list, knownPrinters, progress, model.Token, displays)
                 );
                 run.ContinueWith(
-                    done =>
-                        window.Dispatcher.BeginInvoke(
-                            new Action(() =>
-                            {
-                                window._finished = true;
-                                window.Close();
-                            })
-                        ),
+                    done => window.Dispatcher.BeginInvoke(new Action(window.FinishPublish)),
                     TaskScheduler.Default
                 );
             };
@@ -100,25 +96,77 @@ namespace OpenCAD2D.Wpf
             using (
                 host?.TrackPublishJob(
                     () => model.Cancel(),
-                    () =>
-                    {
-                        if (run != null)
-                        {
-                            run.GetAwaiter().GetResult();
-                        }
-
-                        if (!window._finished && window.IsLoaded)
-                        {
-                            window._finished = true;
-                            window.Close();
-                        }
-                    },
+                    () => window.WaitForPublish(run),
                     () => run != null && run.IsCompleted
                 )
             )
             {
                 window.ShowDialog();
+                WaitOnDispatcher(run, window.Dispatcher);
                 return run == null ? new CadPublishResult() : run.GetAwaiter().GetResult();
+            }
+        }
+
+        /// <summary>Marks the publish complete and closes the progress window on the UI thread.</summary>
+        internal void FinishPublish()
+        {
+            _finished = true;
+
+            if (!_closed)
+            {
+                Close();
+            }
+        }
+
+        /// <summary>
+        /// Waits for <paramref name="run"/> on the UI dispatcher without blocking message pumping, preventing re-entrant
+        /// waits while still letting the window close once the publish completes.
+        /// </summary>
+        internal void WaitForPublish(Task run)
+        {
+            if (_waiting)
+            {
+                return;
+            }
+
+            _waiting = true;
+
+            try
+            {
+                WaitOnDispatcher(run, Dispatcher);
+            }
+            finally
+            {
+                _waiting = false;
+            }
+
+            if (run != null && !_closed)
+            {
+                _finished = true;
+                Close();
+            }
+        }
+
+        /// <summary>
+        /// Waits for <paramref name="task"/> without blocking the WPF message pump and without rethrowing worker exceptions
+        /// (so a faulted background publish never crashes <see cref="Window.Closing"/>).
+        /// </summary>
+        internal static void WaitOnDispatcher(Task task, Dispatcher dispatcher)
+        {
+            if (task == null || task.IsCompleted)
+            {
+                return;
+            }
+
+            var frame = new DispatcherFrame();
+            task.ContinueWith(
+                _ => dispatcher.BeginInvoke(new Action(() => frame.Continue = false)),
+                TaskScheduler.Default
+            );
+
+            if (!task.IsCompleted)
+            {
+                Dispatcher.PushFrame(frame);
             }
         }
 
@@ -136,10 +184,21 @@ namespace OpenCAD2D.Wpf
             if (!_finished)
             {
                 e.Cancel = true;
-                Model.Cancel();
+
+                if (!_waiting)
+                {
+                    Model.Cancel();
+                }
             }
 
             base.OnClosing(e);
+        }
+
+        /// <inheritdoc />
+        protected override void OnClosed(EventArgs e)
+        {
+            _closed = true;
+            base.OnClosed(e);
         }
 
         private void OnCancel(object sender, RoutedEventArgs e) => Model.Cancel();

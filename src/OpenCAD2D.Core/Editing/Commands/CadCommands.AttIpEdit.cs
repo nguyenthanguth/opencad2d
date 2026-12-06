@@ -35,12 +35,27 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    attribute = insert.AttributeCollection.FirstOrDefault(a => !a.IsErased && !a.Invisible);
+                    int mode = c.Database.Attmode;
+
+                    if (mode != 0)
+                    {
+                        attribute = insert.AttributeCollection.FirstOrDefault(a =>
+                            !a.IsErased && (mode == 2 || !a.Invisible)
+                        );
+                    }
                 }
 
                 if (attribute != null && CadLayerEditor.IsLocked(c.Database, insert.Layer))
                 {
                     c.Write("The block is on a locked layer.");
+                    yield break;
+                }
+
+                Func<string, bool> held = c.Document.RefEditLockTest();
+
+                if (attribute != null && held != null && held(insert.Handle))
+                {
+                    c.Write("The object is not in the working set.");
                     yield break;
                 }
             }
@@ -71,11 +86,7 @@ namespace OpenCAD2D
                 )
             );
 
-            if (
-                c.Input.Kind != CadInputKind.Text
-                || c.Input.Text.Length == 0
-                || string.Equals(c.Input.Text, was, StringComparison.Ordinal)
-            )
+            if (c.Input.Kind != CadInputKind.Text || string.Equals(c.Input.Text, was, StringComparison.Ordinal))
             {
                 yield break;
             }

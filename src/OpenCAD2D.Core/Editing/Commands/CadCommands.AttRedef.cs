@@ -55,6 +55,7 @@ namespace OpenCAD2D
             }
 
             string name = block.Name;
+            Func<string, bool> held = c.Document.RefEditLockTest();
             var olds = new List<DxfBlockReference>();
 
             foreach (DxfEntity entity in c.Space.Block)
@@ -64,6 +65,7 @@ namespace OpenCAD2D
                     && !reference.IsErased
                     && string.Equals(reference.Name, name, StringComparison.OrdinalIgnoreCase)
                     && !CadLayerEditor.IsLocked(c.Database, reference.Layer)
+                    && (held == null || !held(reference.Handle))
                 )
                 {
                     olds.Add(reference);
@@ -111,7 +113,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            GeoPoint3 origin = P3(c.Input.Point);
+            GeoPoint3 origin = InputPoint3(c);
 
             // What the references hold before the block changes: where each stands, and each attribute's value by its tag.
             var before = new List<OldReference>();
@@ -128,6 +130,7 @@ namespace OpenCAD2D
                     }
                 }
 
+                DxfMInsertBlock array = old as DxfMInsertBlock;
                 before.Add(
                     new OldReference
                     {
@@ -136,6 +139,11 @@ namespace OpenCAD2D
                         Scale = old.ScaleFactors,
                         Rotation = old.Rotation,
                         Normal = old.Normal,
+                        IsArray = array != null,
+                        Rows = array != null ? array.Rows : (short)0,
+                        Columns = array != null ? array.Columns : (short)0,
+                        RowSpacing = array != null ? array.RowSpacing : 0.0,
+                        ColumnSpacing = array != null ? array.ColumnSpacing : 0.0,
                         Values = values,
                     }
                 );
@@ -150,6 +158,8 @@ namespace OpenCAD2D
                 ObjectAction = CadBlockObjectAction.Delete,
                 ScaleUniformly = block.BlockScaling == DxfBlockScaling.Uniform,
                 AllowExploding = block.Explodable,
+                Annotative = block.Annotative == DxfAnnotativeStates.True,
+                OrientToLayout = HasBlockOrientXData(block),
                 Description = block.Comments,
                 Units = block.Units,
             };
@@ -180,13 +190,22 @@ namespace OpenCAD2D
                         values.Add(old.Values.TryGetValue(definition.Tag, out string kept) ? kept : null);
                     }
 
-                    var insert = new DxfBlockReference(old.Position, record);
+                    DxfBlockReference insert = old.IsArray
+                        ? new DxfMInsertBlock(
+                            old.Position,
+                            record,
+                            old.Columns,
+                            old.Rows,
+                            old.ColumnSpacing,
+                            old.RowSpacing
+                        )
+                        : new DxfBlockReference(old.Position, record);
                     Current(c, insert);
                     insert.Normal = old.Normal;
                     insert.ScaleFactors = old.Scale;
                     insert.Rotation = old.Rotation;
                     s.Append(c.Space, insert);
-                    AddAttributes(insert, record, values);
+                    FillInsert(s, c.Space, insert, record, values);
                     s.Document.FindEntity(old.Handle)?.Erase();
                 }
             });
@@ -200,6 +219,11 @@ namespace OpenCAD2D
             public GeoVector3 Scale;
             public double Rotation;
             public GeoVector3 Normal;
+            public bool IsArray;
+            public short Rows;
+            public short Columns;
+            public double RowSpacing;
+            public double ColumnSpacing;
             public Dictionary<string, string> Values;
         }
     }

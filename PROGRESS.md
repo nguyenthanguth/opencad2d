@@ -411,14 +411,21 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     style, plot octal). F3INT25: build, unit 20296/20298 (the Share stalled-body test, 6/6 alone), wpf 4849/4852
     (AutoCadReferencePictures menu flake, 9/9 three times alone; a27wpfa fixes it), plugins 170+131, remote 482,
     pystubs 77, mcp 810, python 1848 (both), csharpier green. MERGED to main.
-  - (running, 2026-12-06 afternoon) int26 next, approved and waiting: a26core, a21sty, a25af, a25pz, a25go, a27wpfa,
-    a27wpfb, a27unit (lead: drop the Share CHANGELOG line, keep the client change as hardening), a27rem (lead: drop
-    the never-failing APPDATA assert), fu2, a28ed, a23ui (lead: restore round 2's #8 test, fix the 29b race), fu1
-    (row 6, a viewport 2 on a layout's first visit, LEFT: needs the maintainer's decision vs MCP sheets), fu3 (lead:
-    drop row 5), a26py (lead: remove the xref-layer refusal). In review/rounds: acan r2 (G2, canvas rows of audit10
-    and audit24, from int25), ghgeo2, ghdw2, ghcore2 (GeometryHelper, audit30 rows). Audits DONE, fix packages after
-    int26: audit31 (40 command prompt/message differences from AutoCAD), audit32 (20 system-variable differences);
-    audit29 (GeometryHelper DXF second pass) finishing on G4.
+  - fix3/int26 (from main 7f598185): a26core, a21sty, a25pz, a25go, a25af (editing.md word-merged), a27wpfa (WPF
+    statics per STA thread: the menu flake gone), a27wpfb, a27unit, a27rem, fu2, a28ed, a23ui, fu1 (row 6, a viewport
+    2 on a layout's first visit, LEFT: needs the maintainer's decision vs MCP/API sheets), fu3, a26py; lead fixes
+    a96057ac (CHANGELOG lines, xref-layer refusal removed in the Python local backend, never-failing APPDATA assert
+    dropped, a23ui #8 test without a window and 29b race, fu3 row 5 dropped). F3INT26: build, unit 20469/20470, wpf
+    4891/4894 (TextWindowSpeedTests under load, 2/2 alone), plugins 170+135, remote 482, pystubs 77, mcp 810, python
+    1862 (both), csharpier green. MERGED to main.
+  - (running, 2026-12-06 afternoon) int27 next: fu4 (approved), acan (approved r3; at merge the faded viewport is
+    blanked at 2 px: clean pictures over speed). Packages from audit31 (40 command prompt/message differences from
+    AutoCAD) and audit32 (20 system-variable differences): a31draw, a31mod, a32var, from main after int26.
+    GeometryHelper packages (audit29 DXF, audit30 DWG/2D geometry): ghdw2 approved; ghgeo2 r3, ghcore2 r2, ghdx2a r2
+    running; ghdx2b, ghdx2c in review; cross-branch rules set by the lead (a NaN line's offset is the NaN segment, a
+    face with a non-finite corner meets on its finite sides both ways, a NaN bulge is refused); then GH ghint2, the
+    full GH suite, Lib update. Follow-ups: fast and clean viewport fade; Dimblk unknown name ignored in Python;
+    a21sty IsUsed walk per unused style; XCLIP tiny squares AutoCAD accepts.
   - (running) Read-only audits 2026-12-06 (from main 4638eba5), each turned into fix packages after: audit9 draw/modify
     commands in Editing/Commands (other1), audit10 Rendering + Mcp (G3; G1 quota), audit11 Wpf + Remote client (G3; G2, G4 quota), audit12 Core top-level files, Plugins/Pythons/Lisps/Spatial/Standards/
     ToolPalettes/Owners/DrawingTemplates/Hatches and src/python (other1); audit13 docs/ guides and CHANGELOG against

@@ -85,6 +85,9 @@ namespace OpenCAD2D
         /// <summary>Gets the points of the ring as x, y pairs, the last not repeating the first.</summary>
         public double[] Ring => _ring;
 
+        /// <summary>Gets every ring of <see cref="Outline"/> (the first ring followed by its holes/islands), already flattened.</summary>
+        internal double[][] Rings => _rings;
+
         /// <summary>Gets whether a point is in the region, inside its ring and its parent's; a point on an edge may fall either side.</summary>
         /// <param name="x">The x.</param>
         /// <param name="y">The y.</param>

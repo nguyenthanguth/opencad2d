@@ -13,8 +13,6 @@ namespace OpenCAD2D.Wpf.UnitTest
     /// </summary>
     public sealed class ScreenshotFoldersTests
     {
-        private static string Kept(string kind) => Kept(Path.GetTempPath(), kind);
-
         private static string Kept(string temporary, string kind) => Path.Combine(temporary, "OpenCAD2D", kind);
 
         private static string[] Names(string temporary, string kind) =>
@@ -64,39 +62,50 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void TheFolderOfAProcessThatRuns_IsLeftToIt_HoweverOldItsLastWriteTime()
         {
-            var start = new ProcessStartInfo("ping.exe", "-n 60 127.0.0.1")
+            using (var folder = new TestFolder())
             {
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-            };
+                string temporary = Path.Combine(folder.FullPath, "temp");
+                Directory.CreateDirectory(temporary);
 
-            using (Process live = Process.Start(start))
-            {
-                string alive = Path.Combine(Kept("ScreenshotSettings"), live.Id.ToString(CultureInfo.InvariantCulture));
-
-                try
+                var start = new ProcessStartInfo("ping.exe", "-n 60 127.0.0.1")
                 {
-                    Directory.CreateDirectory(alive);
-                    File.WriteAllText(Path.Combine(alive, "settings.json"), "{}");
-                    Directory.SetLastWriteTimeUtc(alive, DateTime.UtcNow.AddDays(-2));
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                };
 
-                    CadAppHost.CleanScreenshotFolders();
-
-                    Assert.True(Directory.Exists(alive), alive + " of a running process was removed.");
-                }
-                finally
+                using (Process live = Process.Start(start))
                 {
-                    if (!live.HasExited)
+                    string alive = Path.Combine(
+                        Kept(temporary, "ScreenshotSettings"),
+                        live.Id.ToString(CultureInfo.InvariantCulture)
+                    );
+
+                    try
                     {
-                        live.Kill();
+                        Directory.CreateDirectory(alive);
+                        File.WriteAllText(Path.Combine(alive, "settings.json"), "{}");
+                        Directory.SetLastWriteTimeUtc(alive, DateTime.UtcNow.AddDays(-2));
+
+                        (int code, string output) = AppHostTests.RunAppIn(
+                            temporary,
+                            "--screenshot",
+                            Path.Combine(folder.FullPath, "home.png"),
+                            "--tab",
+                            "home"
+                        );
+                        Assert.True(code == 0, output);
+
+                        Assert.True(Directory.Exists(alive), alive + " of a running process was removed.");
                     }
-
-                    live.WaitForExit();
-
-                    if (Directory.Exists(alive))
+                    finally
                     {
-                        Directory.Delete(alive, true);
+                        if (!live.HasExited)
+                        {
+                            live.Kill();
+                        }
+
+                        Assert.True(live.WaitForExit(30000), "Helper process did not exit.");
                     }
                 }
             }
@@ -105,38 +114,34 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void AScreenshot_RemovesTheFoldersOfRunsOlderThanADay_AndKeepsTheRecentOnes()
         {
-            string old = Path.Combine(Kept("ScreenshotSettings"), "probe-old-" + Guid.NewGuid().ToString("N"));
-            string recent = Path.Combine(Kept("ScreenshotPlugins"), "probe-recent-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(old);
-            File.WriteAllText(Path.Combine(old, "settings.json"), "{}");
-            Directory.CreateDirectory(recent);
-            Directory.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-2));
-
-            try
+            using (var folder = new TestFolder())
             {
-                using (var folder = new TestFolder())
-                {
-                    (int code, string output) = AppHostTests.RunApp(
-                        "--screenshot",
-                        Path.Combine(folder.FullPath, "home.png"),
-                        "--tab",
-                        "home"
-                    );
-                    Assert.True(code == 0, output);
-                }
+                string temporary = Path.Combine(folder.FullPath, "temp");
+                Directory.CreateDirectory(temporary);
+                string old = Path.Combine(
+                    Kept(temporary, "ScreenshotSettings"),
+                    "probe-old-" + Guid.NewGuid().ToString("N")
+                );
+                string recent = Path.Combine(
+                    Kept(temporary, "ScreenshotPlugins"),
+                    "probe-recent-" + Guid.NewGuid().ToString("N")
+                );
+                Directory.CreateDirectory(old);
+                File.WriteAllText(Path.Combine(old, "settings.json"), "{}");
+                Directory.CreateDirectory(recent);
+                Directory.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-2));
+
+                (int code, string output) = AppHostTests.RunAppIn(
+                    temporary,
+                    "--screenshot",
+                    Path.Combine(folder.FullPath, "home.png"),
+                    "--tab",
+                    "home"
+                );
+                Assert.True(code == 0, output);
 
                 Assert.False(Directory.Exists(old), old + " was kept.");
                 Assert.True(Directory.Exists(recent), recent + " was removed.");
-            }
-            finally
-            {
-                foreach (string probe in new[] { old, recent })
-                {
-                    if (Directory.Exists(probe))
-                    {
-                        Directory.Delete(probe, true);
-                    }
-                }
             }
         }
     }

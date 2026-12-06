@@ -170,6 +170,11 @@ namespace OpenCAD2D
                 {
                     piece.Linetype = insert.Linetype;
                 }
+
+                if (piece.LineWeight == DxfLineWeight.ByBlock)
+                {
+                    piece.LineWeight = insert.LineWeight;
+                }
             }
 
             return made;

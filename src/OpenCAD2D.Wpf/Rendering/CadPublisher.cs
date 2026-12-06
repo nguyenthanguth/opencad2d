@@ -280,6 +280,7 @@ namespace OpenCAD2D.Wpf
             exception is InvalidOperationException
             || exception is IOException
             || exception is UnauthorizedAccessException
-            || exception is ArgumentException;
+            || exception is ArgumentException
+            || exception is NotSupportedException;
     }
 }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -239,7 +240,7 @@ namespace OpenCAD2D
             switch (key.Replace(" ", string.Empty).ToUpperInvariant())
             {
                 case "ARROWSIZE":
-                    return leader.Length <= 1E-12
+                    return leader.Length <= 1E-12 || !IsFinite(settings.ArrowSize)
                         ? none
                         : new[]
                         {
@@ -252,7 +253,7 @@ namespace OpenCAD2D
                             ),
                         };
                 case "LANDINGDISTANCE":
-                    return !landed
+                    return !landed || !IsFinite(settings.LandingDistance)
                         ? none
                         : new[]
                         {
@@ -265,7 +266,7 @@ namespace OpenCAD2D
                             ),
                         };
                 case "LANDINGGAP":
-                    return !landed
+                    return !landed || !IsFinite(settings.LandingGap)
                         ? none
                         : new[]
                         {
@@ -278,7 +279,7 @@ namespace OpenCAD2D
                             ),
                         };
                 case "TEXTHEIGHT":
-                    return shape.Words == null
+                    return shape.Words == null || !IsFinite(settings.TextHeight)
                         ? none
                         : new[]
                         {
@@ -295,7 +296,7 @@ namespace OpenCAD2D
                         };
                 case "INCLUDELANDING":
                     // Of a style that leaves the landing out, the ghost of the dogleg it would have: from where the leader would end.
-                    return settings.IncludeLanding || leader.Length <= 1E-12
+                    return settings.IncludeLanding || leader.Length <= 1E-12 || !IsFinite(settings.LandingDistance)
                         ? none
                         : new[]
                         {
@@ -318,7 +319,7 @@ namespace OpenCAD2D
                                 shape.Centre,
                                 shape.Centre + new GeoVector2(0.6 * leader.Length, 0.0),
                                 degrees * Math.PI / 180.0,
-                                "FirstSegmentAngle = " + degrees.ToString("0.####", CultureInfo.InvariantCulture)
+                                "FirstSegmentAngle = " + CadStyleMeasure.FormatAngleDegrees(degrees)
                             ),
                         };
                 default:
@@ -326,14 +327,10 @@ namespace OpenCAD2D
             }
         }
 
+        private static bool IsFinite(double value) => Guard.IsFinite(value);
+
         private static CadStyleMeasure Callout(string key, GeoPoint2 from, GeoPoint2 to, double? angle, double value) =>
-            new CadStyleMeasure(
-                key,
-                from,
-                to,
-                angle,
-                key + " = " + value.ToString("0.0###", CultureInfo.InvariantCulture)
-            );
+            new CadStyleMeasure(key, from, to, angle, key + " = " + CadStyleMeasure.FormatFieldNumber(value));
 
         /// <summary>The degrees an angle constraint holds a segment to; nought for none and for horizontal.</summary>
         private static double SegmentDegrees(DxfAngleConstraint constraint)

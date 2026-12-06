@@ -18,6 +18,9 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     public sealed class StyleRowViewModel : ObservableObject
     {
+        private readonly Func<int> _countUses;
+        private int? _uses;
+
         internal StyleRowViewModel(
             string name,
             bool isCurrent,
@@ -28,7 +31,22 @@ namespace OpenCAD2D.Wpf
         {
             Name = name;
             IsCurrent = isCurrent;
-            Uses = uses;
+            _uses = uses;
+            Detail = detail ?? string.Empty;
+            IsOverrides = isOverrides;
+        }
+
+        internal StyleRowViewModel(
+            string name,
+            bool isCurrent,
+            Func<int> countUses,
+            string detail = null,
+            bool isOverrides = false
+        )
+        {
+            Name = name;
+            IsCurrent = isCurrent;
+            _countUses = countUses;
             Detail = detail ?? string.Empty;
             IsOverrides = isOverrides;
         }
@@ -43,7 +61,7 @@ namespace OpenCAD2D.Wpf
         public bool IsCurrent { get; }
 
         /// <summary>Gets how many texts (or dimensions) are drawn in the style.</summary>
-        public int Uses { get; }
+        public int Uses => _uses ?? (_uses = _countUses != null ? _countUses() : 0).Value;
 
         /// <summary>Gets what the list shows after the name: the font of a text style, as romans.shx or Arial; empty for a dimension style.</summary>
         public string Detail { get; }
@@ -780,19 +798,16 @@ namespace OpenCAD2D.Wpf
 
             foreach (DxfTextStyleTableRecord style in CadTextStyleEditor.Styles(_document.Database))
             {
-                int uses = CadTextStyleEditor.CountUses(_document.Database, style.Name);
+                string styleName = style.Name;
+                bool isCurrent = string.Equals(styleName, current, StringComparison.OrdinalIgnoreCase);
 
-                if (
-                    _filter == AllStyles
-                    || uses > 0
-                    || string.Equals(style.Name, current, StringComparison.OrdinalIgnoreCase)
-                )
+                if (_filter == AllStyles || isCurrent || CadTextStyleEditor.IsUsed(_document.Database, styleName))
                 {
                     Styles.Add(
                         new StyleRowViewModel(
-                            style.Name,
-                            string.Equals(style.Name, current, StringComparison.OrdinalIgnoreCase),
-                            uses,
+                            styleName,
+                            isCurrent,
+                            () => CadTextStyleEditor.CountUses(_document.Database, styleName),
                             FontOf(CadTextStyleSettings.Of(style))
                         )
                     );

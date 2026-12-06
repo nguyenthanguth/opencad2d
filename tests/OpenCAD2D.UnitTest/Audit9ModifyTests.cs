@@ -84,6 +84,42 @@ namespace OpenCAD2D.UnitTest
             Near(new GeoPoint3(3, 0, 0), Entity<DxfLine>(extendDoc, "B1").EndPoint);
         }
 
+        [Fact]
+        public void QuickTrimAndExtendHeader_PrintsEdgeNoneEvenWhenEdgeExtendIsRemembered()
+        {
+            // Measured in AutoCAD 2021 (fu-acad/p4b_trim): with EDGEMODE=1 and TRIMEXTENDMODE=1 (Quick),
+            // both TRIM and EXTEND print "Current settings: Projection=UCS, Edge=None, Mode=Quick",
+            // while Standard mode prints "Current settings: Projection=UCS, Edge=Extend, Mode=Standard".
+            CadDocument doc = Drawing(
+                TestDrawings.Line(0, 0, 100, 0, handle: "B1"),
+                TestDrawings.Line(50, -20, 50, 20, handle: "B2")
+            );
+
+            // Turn Edge=Extend on, then run Quick TRIM and Quick EXTEND.
+            CadCommandSession session = Start(doc, "EXTEND", "E", "E", Enter);
+
+            int trimMark = session.History.Count;
+            Run(session, "TRIM", Enter);
+            var trimLines = session.History.Skip(trimMark).ToList();
+            Assert.Contains("Current settings: Projection=UCS, Edge=None, Mode=Quick", trimLines);
+            Assert.DoesNotContain("Current settings: Projection=UCS, Edge=Extend, Mode=Quick", trimLines);
+
+            int extMark = session.History.Count;
+            Run(session, "EXTEND", Enter);
+            var extLines = session.History.Skip(extMark).ToList();
+            Assert.Contains("Current settings: Projection=UCS, Edge=None, Mode=Quick", extLines);
+            Assert.DoesNotContain("Current settings: Projection=UCS, Edge=Extend, Mode=Quick", extLines);
+
+            // Switching to Standard mode still prints Edge=Extend.
+            Run(session, "TRIM", "O", "S", Enter, Enter);
+            int stdMark = session.History.Count;
+            Run(session, "TRIM", Enter, Enter);
+            Assert.Contains(
+                "Current settings: Projection=UCS, Edge=Extend, Mode=Standard",
+                session.History.Skip(stdMark)
+            );
+        }
+
         // Row 3: CHAMFER Angle with negative / clockwise (ANGDIR=1) / >= 180 angles.
 
         [Fact]

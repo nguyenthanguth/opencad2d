@@ -44,6 +44,7 @@ namespace OpenCAD2D
             }
 
             string name = fileName.Trim().Trim('"');
+            CadSupportKind? kind;
 
             try
             {
@@ -52,15 +53,7 @@ namespace OpenCAD2D
                     return File.Exists(name) ? Path.GetFullPath(name) : null;
                 }
 
-                foreach (string folder in FoldersOf(document, KindOf(name)))
-                {
-                    string path = Path.Combine(folder, name);
-
-                    if (File.Exists(path))
-                    {
-                        return Path.GetFullPath(path);
-                    }
-                }
+                kind = KindOf(name);
             }
             catch (Exception e)
                 when (e is ArgumentException
@@ -71,6 +64,32 @@ namespace OpenCAD2D
                 )
             {
                 GeometryHelperLog.Debug("CadSupportFiles: " + name + " was not looked for (" + e.Message + ").");
+                return null;
+            }
+
+            foreach (string folder in FoldersOf(document, kind))
+            {
+                try
+                {
+                    string path = Path.Combine(folder, name);
+
+                    if (File.Exists(path))
+                    {
+                        return Path.GetFullPath(path);
+                    }
+                }
+                catch (Exception e)
+                    when (e is ArgumentException
+                        || e is IOException
+                        || e is NotSupportedException
+                        || e is UnauthorizedAccessException
+                        || e is System.Security.SecurityException
+                    )
+                {
+                    GeometryHelperLog.Debug(
+                        "CadSupportFiles: " + name + " was not looked for in " + folder + " (" + e.Message + ")."
+                    );
+                }
             }
 
             return null;
@@ -154,7 +173,7 @@ namespace OpenCAD2D
 
             foreach (string folder in document.SupportFolders)
             {
-                if (!folders.Contains(folder, StringComparer.OrdinalIgnoreCase))
+                if (!folders.Contains(folder, FolderPathComparer.Instance))
                 {
                     folders.Add(folder);
                 }
@@ -164,7 +183,7 @@ namespace OpenCAD2D
             {
                 foreach (string folder in document.SupportRoots.SearchFoldersOf(kind.Value))
                 {
-                    if (!folders.Contains(folder, StringComparer.OrdinalIgnoreCase))
+                    if (!folders.Contains(folder, FolderPathComparer.Instance))
                     {
                         folders.Add(folder);
                     }
@@ -172,6 +191,40 @@ namespace OpenCAD2D
             }
 
             return folders;
+        }
+
+        /// <summary>Compares support folder paths case-insensitively while ignoring trailing directory separators.</summary>
+        internal sealed class FolderPathComparer : IEqualityComparer<string>
+        {
+            internal static readonly FolderPathComparer Instance = new FolderPathComparer();
+
+            public bool Equals(string x, string y) =>
+                string.Equals(
+                    NormalizeFolder(x ?? string.Empty),
+                    NormalizeFolder(y ?? string.Empty),
+                    StringComparison.OrdinalIgnoreCase
+                );
+
+            public int GetHashCode(string obj) =>
+                StringComparer.OrdinalIgnoreCase.GetHashCode(NormalizeFolder(obj ?? string.Empty));
+        }
+
+        /// <summary>Trims whitespace and trailing directory separators (preserving root paths like <c>C:\</c>).</summary>
+        internal static string NormalizeFolder(string folder)
+        {
+            string trimmed = folder.Trim();
+
+            while (
+                trimmed.Length > 1
+                && (trimmed[trimmed.Length - 1] == '\\' || trimmed[trimmed.Length - 1] == '/')
+                && !(trimmed.Length == 3 && trimmed[1] == ':')
+                && !(trimmed.Length == 2 && (trimmed[0] == '\\' || trimmed[0] == '/'))
+            )
+            {
+                trimmed = trimmed.Substring(0, trimmed.Length - 1);
+            }
+
+            return trimmed;
         }
 
         /// <summary>The kind of default folder a file name belongs in: Linetypes for .lin, Hatches for .pat; none for any other.</summary>
@@ -203,7 +256,7 @@ namespace OpenCAD2D
                 _supportFolders = (value ?? throw new ArgumentNullException(nameof(value)))
                     .Where(f => !string.IsNullOrWhiteSpace(f))
                     .Select(f => f.Trim())
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Distinct(CadSupportFiles.FolderPathComparer.Instance)
                     .ToList()
                     .AsReadOnly();
         }

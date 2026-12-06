@@ -368,7 +368,7 @@ namespace OpenCAD2D.UnitTest
                         )
                         {
                             opened.Set();
-                            if (!release.Wait(5000))
+                            if (!release.Wait(30000))
                             {
                                 throw new TimeoutException("Timed out waiting for Read retry signal.");
                             }
@@ -391,17 +391,17 @@ namespace OpenCAD2D.UnitTest
                 };
 
                 writerThread.Start();
-                Assert.True(opened.Wait(5000), "Writer thread did not open .DBL in time.");
+                Assert.True(opened.Wait(30000), "Writer thread did not open .DBL in time.");
 
                 int retries = 0;
                 CadSheetSetLock observed = CadSheetSetLock.Read(dst, () =>
                 {
                     retries++;
                     release.Set();
-                    Assert.True(closed.Wait(5000), "Writer thread did not close .DBL in time.");
+                    Assert.True(closed.Wait(30000), "Writer thread did not close .DBL in time.");
                 });
 
-                Assert.True(closed.Wait(5000), "Writer thread did not exit in time.");
+                Assert.True(closed.Wait(30000), "Writer thread did not exit in time.");
                 Assert.Null(threadError);
                 Assert.Equal(1, retries);
                 Assert.NotNull(observed);

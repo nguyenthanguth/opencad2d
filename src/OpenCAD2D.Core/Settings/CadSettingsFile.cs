@@ -465,7 +465,9 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="temp">The finished file, beside the target.</param>
         /// <param name="target">The file to replace, not a link.</param>
-        internal static void Replace(string temp, string target)
+        internal static void Replace(string temp, string target) => Replace(temp, target, null);
+
+        internal static void Replace(string temp, string target, Action onRetry)
         {
             temp = LongIfNeeded(temp);
             target = LongIfNeeded(target);
@@ -490,7 +492,15 @@ namespace OpenCAD2D
                 {
                     if (attempt < 5 && (exception is IOException || !IsReadOnly(target)))
                     {
-                        Thread.Sleep(pause);
+                        if (onRetry != null)
+                        {
+                            onRetry();
+                        }
+                        else
+                        {
+                            Thread.Sleep(pause);
+                        }
+
                         pause *= 2;
                         continue;
                     }
@@ -540,7 +550,7 @@ namespace OpenCAD2D
 
                 if (File.Exists(target) && (File.GetAttributes(target) & FileAttributes.ReparsePoint) != 0)
                 {
-                    using (SafeFileHandle handle = CreateFile(target, 0, 7, IntPtr.Zero, 3, 0, IntPtr.Zero))
+                    using (SafeFileHandle handle = CadPaths.OpenExistingHandle(target))
                     {
                         return FinalPath(handle, path, reserveTempSuffix: true);
                     }
@@ -613,14 +623,9 @@ namespace OpenCAD2D
             try
             {
                 using (
-                    SafeFileHandle handle = CreateFile(
+                    SafeFileHandle handle = CadPaths.OpenExistingHandle(
                         LongDirectoryIfNeeded(folder),
-                        0,
-                        7,
-                        IntPtr.Zero,
-                        3,
-                        FileFlagBackupSemantics,
-                        IntPtr.Zero
+                        FileFlagBackupSemantics
                     )
                 )
                 {
@@ -670,17 +675,6 @@ namespace OpenCAD2D
             int margin = reserveTempSuffix ? MaxTempSuffix : 0;
             return plain.Length + margin < MaxPlainPath ? plain : final;
         }
-
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern SafeFileHandle CreateFile(
-            string fileName,
-            uint access,
-            uint share,
-            IntPtr security,
-            uint disposition,
-            uint flags,
-            IntPtr template
-        );
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern uint GetFinalPathNameByHandle(
@@ -848,10 +842,11 @@ namespace OpenCAD2D
         /// </summary>
         /// <typeparam name="T">What is read.</typeparam>
         /// <param name="read">Reads the file.</param>
+        /// <param name="onRetry">Optional callback run instead of sleeping between retries (for deterministic tests).</param>
         /// <returns>What <paramref name="read"/> gave.</returns>
         /// <exception cref="IOException">Thrown when the file could not be read at the last try.</exception>
         /// <exception cref="UnauthorizedAccessException">Thrown when the file might not be read at the last try.</exception>
-        internal static T ReadWithRetry<T>(Func<T> read)
+        internal static T ReadWithRetry<T>(Func<T> read, Action onRetry = null)
         {
             for (int attempt = 1; ; attempt++)
             {
@@ -866,7 +861,14 @@ namespace OpenCAD2D
                         && !(exception is DirectoryNotFoundException)
                     )
                 {
-                    System.Threading.Thread.Sleep(ReadPause);
+                    if (onRetry != null)
+                    {
+                        onRetry();
+                    }
+                    else
+                    {
+                        System.Threading.Thread.Sleep(ReadPause);
+                    }
                 }
             }
         }

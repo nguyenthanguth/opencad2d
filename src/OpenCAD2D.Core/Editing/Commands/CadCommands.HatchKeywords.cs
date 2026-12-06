@@ -258,7 +258,7 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Whether two loops are one shape drawn twice: the same corners, each with a corner of the other where it stands, and the same area.</summary>
+        /// <summary>Whether two loops are one shape drawn twice: the same corners, matching bulge-aware edge midpoints, and the same area.</summary>
         private static bool Copies(CadBoundaryLoop a, CadBoundaryLoop b, double tolerance)
         {
             if (
@@ -277,7 +277,45 @@ namespace OpenCAD2D
                 }
             }
 
+            int n = a.Vertices.Count;
+
+            if (n >= 2 && a.Bulges.Count == n && b.Bulges.Count == n)
+            {
+                var bMids = new GeoPoint2[n];
+
+                for (int i = 0; i < n; i++)
+                {
+                    bMids[i] = BoundaryEdgeMidpoint(b.Vertices[i], b.Vertices[(i + 1) % n], b.Bulges[i]);
+                }
+
+                for (int i = 0; i < n; i++)
+                {
+                    GeoPoint2 aMid = BoundaryEdgeMidpoint(a.Vertices[i], a.Vertices[(i + 1) % n], a.Bulges[i]);
+
+                    if (!bMids.Any(m => (m - aMid).Length <= tolerance))
+                    {
+                        return false;
+                    }
+                }
+            }
+
             return true;
+        }
+
+        /// <summary>Midpoint of a polyline edge, displaced by its arc sagitta when bulged so opposing arcs (e.g. symmetric semicircles) stay distinct.</summary>
+        private static GeoPoint2 BoundaryEdgeMidpoint(GeoPoint2 p, GeoPoint2 q, double bulge)
+        {
+            double mx = 0.5 * (p.X + q.X);
+            double my = 0.5 * (p.Y + q.Y);
+
+            if (Math.Abs(bulge) <= 1E-12)
+            {
+                return new GeoPoint2(mx, my);
+            }
+
+            double hx = 0.5 * (q.X - p.X);
+            double hy = 0.5 * (q.Y - p.Y);
+            return new GeoPoint2(mx + bulge * hy, my - bulge * hx);
         }
 
         /// <summary>
@@ -483,12 +521,41 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> HatchOrigin(CadCommandContext c, CadHatchSettings settings, HatchRun run)
         {
             string[] choices = { "Use current origin", "Set new origin", "Default to boundary extents" };
-            yield return CadPrompt.ForString(
-                "[" + string.Join("/", choices) + "]",
-                settings.OriginMode == CadHatchOriginMode.Current ? choices[0] : choices[2]
-            );
+            string offered = settings.OriginMode == CadHatchOriginMode.Current ? choices[0] : choices[2];
+            string chosen;
 
-            string chosen = c.Input.Kind == CadInputKind.Text ? Matched(c.Input.Text, choices) : null;
+            while (true)
+            {
+                yield return CadPrompt.ForString("[" + string.Join("/", choices) + "]", offered);
+
+                if (c.Input.IsNone)
+                {
+                    chosen = offered;
+                    break;
+                }
+
+                if (c.Input.Kind != CadInputKind.Text)
+                {
+                    yield break;
+                }
+
+                string text = c.Input.Text.Trim();
+
+                if (text.Length == 0)
+                {
+                    chosen = offered;
+                    break;
+                }
+
+                chosen = Matched(text, choices);
+
+                if (chosen != null)
+                {
+                    break;
+                }
+
+                c.Write("Invalid option keyword.");
+            }
 
             if (chosen == choices[0])
             {
@@ -531,16 +598,38 @@ namespace OpenCAD2D
                     settings.OriginMode == CadHatchOriginMode.Current
                         ? CadHatchOriginMode.BottomLeft
                         : settings.OriginMode;
-                yield return CadPrompt.ForString(
-                    "[" + string.Join("/", HatchCorners) + "]",
-                    HatchCorners[(int)mode - 1]
-                );
+                string offeredCorner = HatchCorners[(int)mode - 1];
 
-                string corner = c.Input.Kind == CadInputKind.Text ? Matched(c.Input.Text, HatchCorners) : null;
-
-                if (corner != null)
+                while (true)
                 {
-                    mode = (CadHatchOriginMode)(Array.IndexOf(HatchCorners, corner) + 1);
+                    yield return CadPrompt.ForString("[" + string.Join("/", HatchCorners) + "]", offeredCorner);
+
+                    if (c.Input.IsNone)
+                    {
+                        break;
+                    }
+
+                    if (c.Input.Kind != CadInputKind.Text)
+                    {
+                        yield break;
+                    }
+
+                    string text = c.Input.Text.Trim();
+
+                    if (text.Length == 0)
+                    {
+                        break;
+                    }
+
+                    string corner = Matched(text, HatchCorners);
+
+                    if (corner != null)
+                    {
+                        mode = (CadHatchOriginMode)(Array.IndexOf(HatchCorners, corner) + 1);
+                        break;
+                    }
+
+                    c.Write("Invalid option keyword.");
                 }
 
                 foreach (CadPrompt prompt in YesNoKept(c, "Store as default origin?", HatchOriginStoreKey, 0.0))

@@ -99,6 +99,14 @@ namespace OpenCAD2D
                         yield return prompt;
                     }
 
+                    string preflight = ValidateMlineStyleSettings(c.Database, settings);
+
+                    if (preflight != null)
+                    {
+                        c.Write(preflight);
+                        continue;
+                    }
+
                     c.Apply(
                         WithStandardMlineStyleRecord(
                             c.Database,
@@ -117,14 +125,7 @@ namespace OpenCAD2D
                         "Enter name of the style to modify",
                         CurrentMlineStyleName(c.Database)
                     );
-                    string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
-                    DxfMlineStyle style = typed.Length == 0 ? null : FindOrApartMlineStyle(c.Database, typed);
-
-                    if (typed.Length > 0 && style == null)
-                    {
-                        c.Write("Cannot find multiline style \"" + typed + "\".");
-                        continue;
-                    }
+                    DxfMlineStyle style = TypedMlineStyle(c, CurrentMlineStyleName(c.Database));
 
                     if (style == null)
                     {

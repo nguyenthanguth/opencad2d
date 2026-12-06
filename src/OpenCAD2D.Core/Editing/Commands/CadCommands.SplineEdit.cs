@@ -186,6 +186,21 @@ namespace OpenCAD2D
             });
         }
 
+        /// <summary>Maps a non-writable custom knot parameterization (from Kink/Trim/Break) to Chord before writing FitData.</summary>
+        private static DxfKnotParameterizationEnum WritableKnotParam(DxfKnotParameterizationEnum param) =>
+            param == DxfKnotParameterizationEnum.CustomParameterization ? DxfKnotParameterizationEnum.Chord : param;
+
+        /// <summary>Builds a writable copy of <paramref name="data"/> with <paramref name="points"/>.</summary>
+        private static DxfFitData RebuildFitData(DxfFitData data, IReadOnlyList<GeoPoint3> points) =>
+            new DxfFitData(points, data.Degree, data.FitTolerance)
+            {
+                KnotParam = WritableKnotParam(data.KnotParam),
+                StartTangent = data.StartTangent,
+                EndTangent = data.EndTangent,
+                TangentsExist = data.TangentsExist,
+                Periodic = data.Periodic,
+            };
+
         /// <summary>
         /// A spline of fit points closed through its first point, the periodic cubic AutoCAD makes (its first point again as
         /// the last), or opened again: the cubic through the points without that last one, as AutoCAD gives back (the library
@@ -197,6 +212,7 @@ namespace OpenCAD2D
 
             if (close)
             {
+                data.KnotParam = WritableKnotParam(data.KnotParam);
                 data.Periodic = true;
                 spline.FitData = data;
                 return;
@@ -210,7 +226,10 @@ namespace OpenCAD2D
             }
 
             var open = new DxfSpline();
-            open.FitData = new DxfFitData(points, data.Degree, data.FitTolerance) { KnotParam = data.KnotParam };
+            open.FitData = new DxfFitData(points, data.Degree, data.FitTolerance)
+            {
+                KnotParam = WritableKnotParam(data.KnotParam),
+            };
             spline.NurbsData = open.NurbsData;
             spline.FitData = open.FitData;
         }
@@ -230,6 +249,8 @@ namespace OpenCAD2D
             var others = new List<string>();
             int discarded = 0;
 
+            Func<string, bool> held = c.Document.RefEditLockTest();
+
             foreach (string other in picked.Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 if (string.Equals(other, handle, StringComparison.OrdinalIgnoreCase))
@@ -237,7 +258,11 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (CanChange(c, other, "joined") && Joinable(c.Document.FindEntity(other)))
+                if (
+                    (held == null || !held(other))
+                    && CanChange(c, other, "joined")
+                    && Joinable(c.Document.FindEntity(other))
+                )
                 {
                     others.Add(other);
                 }
@@ -249,22 +274,58 @@ namespace OpenCAD2D
 
             int joined = 0;
 
-            if (others.Count > 0)
+            if (others.Count > 0 && c.Document.FindEntity(handle) is DxfSpline sourceSpline)
             {
-                PeditEach(c, new[] { handle }, "Join", marks, (s, curve) =>
-                {
-                    List<DxfEntity> found = others.Select(h => s.Document.FindEntity(h)).ToList();
-                    IReadOnlyList<int> taken = curve.JoinEntities(found);
-                    joined = taken.Count;
-                    discarded += others.Count - joined;
-                    var alive = new List<DxfCurve>();
-                    var joinedAll = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                // Probe on clones so a 0-joined attempt does not push an empty undo mark, and so planned includes every erased entity.
+                var probeSource = (DxfSpline)sourceSpline.Clone();
+                List<DxfEntity> probeOthers = others.Select(h => (DxfEntity)c.Document.FindEntity(h).Clone()).ToList();
+                IReadOnlyList<int> willTake = probeSource.JoinEntities(probeOthers);
 
-                    foreach (int i in taken)
+                if (willTake.Count == 0)
+                {
+                    discarded += others.Count;
+                }
+                else
+                {
+                    var joinHandles = willTake.Select(i => others[i]).ToList();
+                    var planned = new List<CadEditRecord>
                     {
-                        Gone(s, (DxfCurve)found[i], alive, joinedAll);
+                        new CadEditRecord(CadEditRecordKind.Reshaped, handle, "Join", null, null),
+                    };
+
+                    foreach (string joinedHandle in joinHandles)
+                    {
+                        planned.Add(new CadEditRecord(CadEditRecordKind.Erased, joinedHandle));
                     }
-                });
+
+                    c.OpenUndoStep();
+                    CadGroupMark before = c.Document.MarkGroup();
+                    CadEditResult result = c.Apply(planned, s =>
+                    {
+                        var curve = (DxfSpline)s.Document.FindEntity(handle);
+                        List<DxfEntity> found = joinHandles.Select(h => s.Document.FindEntity(h)).ToList();
+                        IReadOnlyList<int> taken = curve.JoinEntities(found);
+                        joined = taken.Count;
+                        var alive = new List<DxfCurve>();
+                        var joinedAll = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                        foreach (int i in taken)
+                        {
+                            Gone(s, (DxfCurve)found[i], alive, joinedAll);
+                        }
+                    });
+
+                    if (result.Succeeded)
+                    {
+                        marks.Add(before);
+                        discarded += others.Count - joined;
+                    }
+                    else
+                    {
+                        joined = 0;
+                        discarded += others.Count;
+                    }
+                }
             }
 
             c.Write(
@@ -366,12 +427,16 @@ namespace OpenCAD2D
                         {
                             c.Write("Not a fit point.");
                         }
-                        else if (spline.NumFitPoints > minimum)
+                        else if (SplineCanRemoveFitPoint(spline, index, c.Session.Tolerance))
                         {
                             Tolerance tol = c.Session.Tolerance;
                             PeditEach(c, new[] { handle }, "Delete fit point", marks, (s, curve) =>
                                 SplineRemoveFitPoint((DxfSpline)curve, index, tol)
                             );
+                        }
+                        else
+                        {
+                            c.Write("Cannot delete beyond this.");
                         }
                     }
                 }
@@ -387,7 +452,14 @@ namespace OpenCAD2D
                         }
 
                         GeoPoint2 at = c.Input.Point;
-                        PeditEach(c, new[] { handle }, "Kink", marks, (s, curve) => SplineKink((DxfSpline)curve, at));
+                        spline = (DxfSpline)c.Document.FindEntity(handle);
+
+                        if (SplineKinkParam(spline, at, out _, out _))
+                        {
+                            PeditEach(c, new[] { handle }, "Kink", marks, (s, curve) =>
+                                SplineKink((DxfSpline)curve, at)
+                            );
+                        }
                     }
                 }
                 else if (c.Input.Is("Move"))
@@ -425,6 +497,7 @@ namespace OpenCAD2D
                         {
                             var fit = (DxfSpline)curve;
                             DxfFitData data = fit.FitData;
+                            data.KnotParam = WritableKnotParam(data.KnotParam);
                             data.FitTolerance = tolerance;
                             fit.FitData = data;
                         });
@@ -456,6 +529,29 @@ namespace OpenCAD2D
             return repeatsStart ? 4 : 3;
         }
 
+        /// <summary>Whether removing the fit point at <paramref name="index"/> leaves a valid fit spline without adjacent duplicates.</summary>
+        private static bool SplineCanRemoveFitPoint(DxfSpline spline, int index, Tolerance tolerance)
+        {
+            int count = spline.NumFitPoints;
+
+            if (count <= SplineMinFitPoints(spline, tolerance))
+            {
+                return false;
+            }
+
+            if (
+                !spline.Closed
+                && index > 0
+                && index + 1 < count
+                && spline.GetFitPointAt(index - 1).IsEqualTo(spline.GetFitPointAt(index + 1), tolerance)
+            )
+            {
+                return false;
+            }
+
+            return true;
+        }
+
         /// <summary>Removes a fit point from an open or closed fit spline, dropping both seam entries when deleting the closing point.</summary>
         private static void SplineRemoveFitPoint(DxfSpline spline, int index, Tolerance tolerance)
         {
@@ -479,14 +575,7 @@ namespace OpenCAD2D
                 points.RemoveAt(index);
             }
 
-            spline.FitData = new DxfFitData(points, data.Degree, data.FitTolerance)
-            {
-                KnotParam = data.KnotParam,
-                StartTangent = data.StartTangent,
-                EndTangent = data.EndTangent,
-                TangentsExist = data.TangentsExist,
-                Periodic = data.Periodic,
-            };
+            spline.FitData = RebuildFitData(data, points);
         }
 
         /// <summary>The index of the fit point nearest a point within the pick aperture; -1 where there is none.</summary>
@@ -494,13 +583,20 @@ namespace OpenCAD2D
         {
             int found = -1;
             double best = c.Session.PickAperture;
+            int count = spline.NumFitPoints;
+            int limit =
+                spline.Closed
+                && count >= 2
+                && spline.GetFitPointAt(0).IsEqualTo(spline.GetFitPointAt(count - 1), c.Session.Tolerance)
+                    ? count - 1
+                    : count;
 
-            for (int i = 0; i < spline.NumFitPoints; i++)
+            for (int i = 0; i < limit; i++)
             {
                 GeoPoint3 p = spline.GetFitPointAt(i);
                 double d = new GeoPoint2(p.X, p.Y).DistanceTo(at);
 
-                if (d <= best)
+                if (found < 0 ? d <= best : d < best)
                 {
                     best = d;
                     found = i;
@@ -621,13 +717,12 @@ namespace OpenCAD2D
         /// the knot of its fit point 2 had knots 2, 2, 2 and 2 + 1E-8 and the control point there twice, and given a knot that
         /// was none, three of it; the fit data become the points at the knots.
         /// </summary>
-        private static void SplineKink(DxfSpline spline, GeoPoint2 at)
+        private static bool SplineKinkParam(DxfSpline spline, GeoPoint2 at, out double param, out double knotTolerance)
         {
-            const double Offset = 1E-8;
             GeoPoint3 near = spline.GetClosestPointTo(new GeoPoint3(at.X, at.Y, spline.GetControlPointAt(0).Z), false);
-            double param = spline.GetParameterAtPoint(near);
+            param = spline.GetParameterAtPoint(near);
             double span = spline.EndParam - spline.StartParam;
-            double knotTolerance = Math.Min(1E-9, span * 1E-6);
+            knotTolerance = Math.Min(1E-9, span * 1E-6);
 
             // A knot the spline has within the knot tolerance is that knot, as the nearest point of the curve is by rounding.
             foreach (double knot in spline.Knots)
@@ -639,7 +734,14 @@ namespace OpenCAD2D
                 }
             }
 
-            if (!(param > spline.StartParam && param < spline.EndParam))
+            return param > spline.StartParam && param < spline.EndParam;
+        }
+
+        private static void SplineKink(DxfSpline spline, GeoPoint2 at)
+        {
+            const double Offset = 1E-8;
+
+            if (!SplineKinkParam(spline, at, out double param, out double knotTolerance))
             {
                 return;
             }
@@ -714,6 +816,7 @@ namespace OpenCAD2D
             {
                 var tangent = (DxfSpline)curve;
                 DxfFitData data = tangent.FitData;
+                data.KnotParam = WritableKnotParam(data.KnotParam);
                 data.StartTangent = start.Length > 1E-9 ? start / start.Length : default;
                 data.EndTangent = end.Length > 1E-9 ? end / end.Length : default;
                 data.TangentsExist = start.Length > 1E-9 || end.Length > 1E-9;
@@ -762,10 +865,21 @@ namespace OpenCAD2D
                         }
 
                         GeoPoint2 at = c.Input.Point;
+                        var targetSpline = (DxfSpline)c.Document.FindEntity(handle);
+                        GeoPoint3 nearCheck = targetSpline.GetClosestPointTo(
+                            new GeoPoint3(at.X, at.Y, targetSpline.GetControlPointAt(0).Z),
+                            false
+                        );
+                        double paramCheck = targetSpline.GetParameterAtPoint(nearCheck);
+
+                        if (!(paramCheck > targetSpline.StartParam && paramCheck < targetSpline.EndParam))
+                        {
+                            continue;
+                        }
+
                         PeditEach(c, new[] { handle }, "Add control vertex", marks, (s, curve) =>
                         {
                             var refined = (DxfSpline)curve;
-                            refined.PurgeFitData();
                             GeoPoint3 near = refined.GetClosestPointTo(
                                 new GeoPoint3(at.X, at.Y, refined.GetControlPointAt(0).Z),
                                 false
@@ -774,6 +888,7 @@ namespace OpenCAD2D
 
                             if (param > refined.StartParam && param < refined.EndParam)
                             {
+                                refined.PurgeFitData();
                                 refined.InsertKnot(param);
                             }
                         });
@@ -1006,7 +1121,7 @@ namespace OpenCAD2D
 
                         if (hitsNeighbor)
                         {
-                            if (count <= SplineMinFitPoints(spline, c.Session.Tolerance))
+                            if (!SplineCanRemoveFitPoint(spline, moving, c.Session.Tolerance))
                             {
                                 c.Write("Cannot reduce to a point.");
                                 continue;
@@ -1045,14 +1160,7 @@ namespace OpenCAD2D
                                     pts[pts.Count - 1] = target;
                                 }
 
-                                moved.FitData = new DxfFitData(pts, data.Degree, data.FitTolerance)
-                                {
-                                    KnotParam = data.KnotParam,
-                                    StartTangent = data.StartTangent,
-                                    EndTangent = data.EndTangent,
-                                    TangentsExist = data.TangentsExist,
-                                    Periodic = data.Periodic,
-                                };
+                                moved.FitData = RebuildFitData(data, pts);
                             }
                         }
                         else

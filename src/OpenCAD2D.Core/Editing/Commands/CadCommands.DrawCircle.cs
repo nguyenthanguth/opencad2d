@@ -660,8 +660,16 @@ namespace OpenCAD2D
                 // Fall back to 3D closest point on malformed spline data.
             }
 
-            z = spline.GetClosestPointTo(P3(at), false).Z;
-            return true;
+            try
+            {
+                z = spline.GetClosestPointTo(P3(at), false).Z;
+                return true;
+            }
+            catch (Exception e)
+                when (e is InvalidOperationException || e is ArgumentException || e is NotSupportedException)
+            {
+                return false;
+            }
         }
 
         /// <summary>

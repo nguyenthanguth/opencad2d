@@ -1,3 +1,4 @@
+using System.Globalization;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
@@ -39,5 +40,13 @@ namespace OpenCAD2D
 
         /// <inheritdoc/>
         public override string ToString() => Label;
+
+        /// <summary>A number as the field of a style dialog shows it: at least one decimal, up to four (1.25, 2.5, 3.75, 1.0).</summary>
+        internal static string FormatFieldNumber(double number) =>
+            number.ToString("0.0###", CultureInfo.InvariantCulture);
+
+        /// <summary>An angle in degrees as a style preview callout shows it: up to four decimals without trailing zeros.</summary>
+        internal static string FormatAngleDegrees(double degrees) =>
+            degrees.ToString("0.####", CultureInfo.InvariantCulture);
     }
 }

@@ -845,7 +845,10 @@ namespace OpenCAD2D.Wpf
             )
             {
                 string path = Path.Combine(folder, copy[0]);
-                File.WriteAllText(path, new string('0', int.Parse(copy[2]) * 1024));
+                File.WriteAllText(
+                    path,
+                    new string('0', int.Parse(copy[2], System.Globalization.CultureInfo.InvariantCulture) * 1024)
+                );
                 rows.Add(new BackupFileRow(path, copy[1]));
             }
 

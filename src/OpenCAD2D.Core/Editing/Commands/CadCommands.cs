@@ -525,7 +525,7 @@ namespace OpenCAD2D
                 // The box of what is selected, as the objects draw it; nothing selected leaves the view as it was.
                 DisplayBox box = CadZoom.ObjectsBox(
                     c.Document,
-                    intoViewport ? c.Document.ModelSpace : shown,
+                    through != null ? c.Document.ModelSpace : shown,
                     c.Selected
                 );
 
@@ -545,6 +545,20 @@ namespace OpenCAD2D
                 }
                 else
                 {
+                    if (through != null)
+                    {
+                        GeoPoint2 p0 = CadViewports.ToPaper(through, new GeoPoint2(box.MinX, box.MinY));
+                        GeoPoint2 p1 = CadViewports.ToPaper(through, new GeoPoint2(box.MaxX, box.MinY));
+                        GeoPoint2 p2 = CadViewports.ToPaper(through, new GeoPoint2(box.MaxX, box.MaxY));
+                        GeoPoint2 p3 = CadViewports.ToPaper(through, new GeoPoint2(box.MinX, box.MaxY));
+                        box = new DisplayBox(
+                            Math.Min(Math.Min(p0.X, p1.X), Math.Min(p2.X, p3.X)),
+                            Math.Min(Math.Min(p0.Y, p1.Y), Math.Min(p2.Y, p3.Y)),
+                            Math.Max(Math.Max(p0.X, p1.X), Math.Max(p2.X, p3.X)),
+                            Math.Max(Math.Max(p0.Y, p1.Y), Math.Max(p2.Y, p3.Y))
+                        );
+                    }
+
                     view.ZoomTo(box);
                 }
             }
@@ -558,6 +572,11 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 centre = c.Input.Point;
+
+                if (!intoViewport && through != null)
+                {
+                    centre = CadViewports.ToPaper(through, centre);
+                }
 
                 if (intoViewport)
                 {
@@ -583,9 +602,40 @@ namespace OpenCAD2D
                         true
                     );
 
-                    if (c.Input.Kind != CadInputKind.Text)
+                    if (c.Input.IsNone)
                     {
                         break;
+                    }
+
+                    if (c.Input.IsPoint)
+                    {
+                        GeoPoint2 first = c.Input.Point;
+                        yield return CadPrompt.ForPoint("Specify second point", first);
+
+                        if (!c.Input.IsPoint)
+                        {
+                            yield break;
+                        }
+
+                        double measured = (c.Input.Point - first).Length;
+
+                        if (
+                            !(measured > c.Session.Tolerance.EqualPoint)
+                            || double.IsNaN(measured)
+                            || double.IsInfinity(measured)
+                        )
+                        {
+                            c.Write(PositiveNonZero);
+                            continue;
+                        }
+
+                        height = measured;
+                        break;
+                    }
+
+                    if (c.Input.Kind != CadInputKind.Text)
+                    {
+                        yield break;
                     }
 
                     // A number is the height of the view; nX is the height now, over n (3X from 30 is 10); nXP in a viewport sets its paper scale.
@@ -602,10 +652,18 @@ namespace OpenCAD2D
                         )
                     )
                     {
-                        height =
+                        double next =
                             paper ? viewport.Height / factor
                             : relative ? height / factor
                             : factor;
+
+                        if (!(next > c.Session.Tolerance.EqualPoint) || double.IsNaN(next) || double.IsInfinity(next))
+                        {
+                            c.Write(PositiveNonZero);
+                            continue;
+                        }
+
+                        height = next;
                         break;
                     }
 
@@ -664,6 +722,12 @@ namespace OpenCAD2D
                 if (intoViewport)
                 {
                     CadZoom.ScaleViewport(viewport, extents, factor, paper, relative, ref center, ref height);
+
+                    if (!(height > c.Session.Tolerance.EqualPoint) || double.IsNaN(height) || double.IsInfinity(height))
+                    {
+                        c.Write(PositiveNonZero);
+                        yield break;
+                    }
                 }
                 else
                 {
@@ -683,6 +747,12 @@ namespace OpenCAD2D
                         ref center,
                         ref height
                     );
+
+                    if (!(height > c.Session.Tolerance.EqualPoint) || double.IsNaN(height) || double.IsInfinity(height))
+                    {
+                        c.Write(PositiveNonZero);
+                        yield break;
+                    }
                 }
                 else
                 {
@@ -861,8 +931,18 @@ namespace OpenCAD2D
 
                 GeoPoint2 start = c.Input.Point;
                 yield return CadPrompt.ForPoint("Specify second point", start);
-                GeoVector2 shift = c.Input.IsPoint ? c.Input.Point - start : new GeoVector2(start.X, start.Y);
-                var viewport = (DxfViewport)c.Document.FindEntity(handle);
+
+                if (!c.Input.IsPoint && !c.Input.IsNone)
+                {
+                    yield break;
+                }
+
+                GeoVector2 shift = c.Input.IsPoint ? c.Input.Point - start : AsDisplacement(c, start);
+
+                if (!(c.Document.FindEntity(handle) is DxfViewport viewport))
+                {
+                    yield break;
+                }
 
                 // The view's centre is kept turned by its twist: the shift of model space turned with it.
                 CadZoom.SetViewport(
@@ -891,7 +971,13 @@ namespace OpenCAD2D
 
             GeoPoint2 from = c.Input.Point;
             yield return CadPrompt.ForPoint("Specify second point", from);
-            GeoVector2 move = c.Input.IsPoint ? c.Input.Point - from : new GeoVector2(from.X, from.Y);
+
+            if (!c.Input.IsPoint && !c.Input.IsNone)
+            {
+                yield break;
+            }
+
+            GeoVector2 move = c.Input.IsPoint ? c.Input.Point - from : AsDisplacement(c, from);
 
             // A displacement through a locked viewport is of model space, the paper moving by it at the viewport's scale.
             if (through != null)

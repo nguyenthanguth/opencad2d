@@ -355,7 +355,21 @@ namespace OpenCAD2D
 
             if (!kept.Contains(c.Database.Clayer))
             {
-                CadLayerEditor.SetCurrent(c.Document, kept.Min);
+                bool switched = false;
+
+                foreach (string candidate in kept)
+                {
+                    if (CadLayerEditor.SetCurrent(c.Document, candidate).Succeeded)
+                    {
+                        switched = true;
+                        break;
+                    }
+                }
+
+                if (!switched)
+                {
+                    kept.Add(c.Database.Clayer);
+                }
             }
 
             foreach (string name in LayerNames(c))

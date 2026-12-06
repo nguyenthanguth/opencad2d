@@ -333,6 +333,93 @@ namespace OpenCAD2D.UnitTest
             Run(edit1, Esc);
         }
 
+        [Fact]
+        public void ArrayPolarAndArrayEdit_UnderAngdirOne_RefusesPositiveAngleBetweenAndMatchesAutoCadDirections()
+        {
+            // Measured in AutoCAD 2021 (fu-acad/p5_arraypolar, p5b_arraypolar, p5c_arrayedit) with ANGDIR = 1:
+            // - Angle between (A): 30 is refused ("Value must be positive and nonzero."), -30 is accepted (CCW: +30, +60);
+            // - Fill angle (F): 30 is accepted (CW: -15, -30) and -30 is accepted (CCW: +15, +30);
+            // - A -> EX -> 30 and F -> EX -> 30 both place items CCW (+30, +60 and +15, +30);
+            // - ARRAYEDIT -> A: 30 is refused ("Value must be positive and nonzero.") and -30 is accepted (CCW).
+            CadDocument doc = Blank();
+            doc.ApplyEdit("angdir", null, s => s.Database.Angdir = true);
+            string c1 = AddCircle(doc, 10, 0, 1);
+
+            CadCommandSession s1 = Start(
+                doc,
+                "ARRAYPOLAR",
+                new[] { c1 },
+                Enter,
+                P(0, 0),
+                "AS",
+                "N",
+                "I",
+                "3",
+                "A",
+                "30"
+            );
+            Assert.True(s1.IsRunning);
+            Assert.Contains("Value must be positive and nonzero.", s1.History);
+            Assert.StartsWith("Specify angle between items", s1.PromptText, StringComparison.Ordinal);
+
+            // Typing -30 under ANGDIR=1 is accepted and places items CCW at 0, +30, +60 deg.
+            Run(s1, "-30", "X");
+            Assert.False(s1.IsRunning);
+            List<GeoPoint3> centers = All<DxfCircle>(doc.ModelSpace).Select(c => c.Center).ToList();
+            Assert.Equal(3, centers.Count);
+            Assert.Contains(centers, p => Math.Abs(p.X - 8.660254) < 1e-3 && Math.Abs(p.Y - 5.0) < 1e-3);
+            Assert.Contains(centers, p => Math.Abs(p.X - 5.0) < 1e-3 && Math.Abs(p.Y - 8.660254) < 1e-3);
+
+            // Fill angle 30 under ANGDIR=1 is accepted and places items CW at 0, -15, -30 deg.
+            CadDocument docFill = Blank();
+            docFill.ApplyEdit("angdir", null, s => s.Database.Angdir = true);
+            string c2 = AddCircle(docFill, 10, 0, 1);
+            CadCommandSession s2 = Start(
+                docFill,
+                "ARRAYPOLAR",
+                new[] { c2 },
+                Enter,
+                P(0, 0),
+                "AS",
+                "N",
+                "I",
+                "3",
+                "F",
+                "30",
+                "X"
+            );
+            Assert.False(s2.IsRunning);
+            Assert.DoesNotContain("Value must be positive and nonzero.", s2.History);
+            List<GeoPoint3> fillCenters = All<DxfCircle>(docFill.ModelSpace).Select(c => c.Center).ToList();
+            Assert.Equal(3, fillCenters.Count);
+            Assert.Contains(fillCenters, p => Math.Abs(p.X - 8.660254) < 1e-3 && Math.Abs(p.Y + 5.0) < 1e-3);
+
+            // A -> EX -> 30 under ANGDIR=1 places items CCW at 0, +30, +60 deg.
+            CadDocument docEx = Blank();
+            docEx.ApplyEdit("angdir", null, s => s.Database.Angdir = true);
+            string c3 = AddCircle(docEx, 10, 0, 1);
+            Start(docEx, "ARRAYPOLAR", new[] { c3 }, Enter, P(0, 0), "AS", "N", "I", "3", "A", "EX", "30", "X");
+            List<GeoPoint3> exCenters = All<DxfCircle>(docEx.ModelSpace).Select(c => c.Center).ToList();
+            Assert.Equal(3, exCenters.Count);
+            Assert.Contains(exCenters, p => Math.Abs(p.X - 8.660254) < 1e-3 && Math.Abs(p.Y - 5.0) < 1e-3);
+            Assert.Contains(exCenters, p => Math.Abs(p.X - 5.0) < 1e-3 && Math.Abs(p.Y - 8.660254) < 1e-3);
+
+            // ARRAYEDIT -> A -> 30 under ANGDIR=1 also refuses "Value must be positive and nonzero.".
+            CadDocument docEdit = Blank();
+            docEdit.ApplyEdit("angdir", null, s => s.Database.Angdir = true);
+            string c4 = AddCircle(docEdit, 10, 0, 1);
+            Start(docEdit, "ARRAYPOLAR", new[] { c4 }, Enter, P(0, 0), "AS", "Y", "I", "3", "X");
+            string arrHandle = Assert.Single(All<DxfBlockReference>(docEdit.ModelSpace)).Handle;
+            CadCommandSession sEdit = Start(docEdit, "ARRAYEDIT", new[] { arrHandle }, "A", "30");
+            Assert.True(sEdit.IsRunning);
+            Assert.Contains("Value must be positive and nonzero.", sEdit.History);
+            Run(sEdit, "-30", "X");
+            Assert.False(sEdit.IsRunning);
+            CadAssocArray edited = ReadArray(docEdit);
+            Assert.Equal(30.0, edited.Between * 180.0 / Math.PI, 4);
+            Assert.False(edited.Clockwise);
+        }
+
         // Row 27: ARRAYEDIT REPlace supports Key Point keyword
         [Fact]
         public void Row27_ArrayEdit_Replace_HandlesKeyPointKeyword()

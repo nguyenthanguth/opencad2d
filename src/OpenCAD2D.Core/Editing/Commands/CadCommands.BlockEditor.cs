@@ -30,6 +30,7 @@ namespace OpenCAD2D
             "-PDFATTACH",
             "EXTERNALREFERENCES",
             "LAYOUT",
+            "-LAYOUT",
             "PLOT",
             "-PLOT",
             "PREVIEW",
@@ -44,6 +45,7 @@ namespace OpenCAD2D
             "VPORTS",
             "-VPORTS",
             "QSAVE",
+            "SAVE",
             "SAVEAS",
         };
 

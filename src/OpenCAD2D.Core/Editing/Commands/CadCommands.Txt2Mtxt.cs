@@ -49,7 +49,11 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                texts = TextsOf(c, c.Input.Handles, false);
+                IReadOnlyList<string> chosen =
+                    c.Input.PickOrder.Count == c.Input.Handles.Count && c.Input.PickOrder.Count > 0
+                        ? c.Input.PickOrder
+                        : c.Input.Handles;
+                texts = TextsOf(c, chosen, false);
                 break;
             }
 
@@ -180,6 +184,44 @@ namespace OpenCAD2D
             public GeoPoint2? TopLeft { get; set; }
         }
 
+        /// <summary>Replaces unescaped <c>\P</c> paragraph breaks with spaces while preserving escaped backslashes such as <c>\\P</c>.</summary>
+        private static string FlattenParagraphBreaks(string contents)
+        {
+            var result = new StringBuilder(contents.Length);
+            int i = 0;
+
+            while (i < contents.Length)
+            {
+                if (contents[i] == '\\')
+                {
+                    int run = 0;
+
+                    while (i + run < contents.Length && contents[i + run] == '\\')
+                    {
+                        run++;
+                    }
+
+                    if (run % 2 == 1 && i + run < contents.Length && contents[i + run] == 'P')
+                    {
+                        result.Append('\\', run - 1);
+                        result.Append(' ');
+                        i += run + 1;
+                    }
+                    else
+                    {
+                        result.Append('\\', run);
+                        i += run;
+                    }
+                }
+                else
+                {
+                    result.Append(contents[i++]);
+                }
+            }
+
+            return result.ToString();
+        }
+
         /// <summary>
         /// The words of a text as MTEXT writes them: a backslash and a brace as their codes, a TEXT's <c>%%u</c> and <c>%%o</c>
         /// toggles as <c>\L \l</c> and <c>\O \o</c> (one left open closed at the end) and its <c>%%nnn</c> as the character, an
@@ -190,7 +232,7 @@ namespace OpenCAD2D
             if (entity is DxfMText mtext)
             {
                 string contents = mtext.Contents ?? string.Empty;
-                return paragraphs ? contents : contents.Replace("\\P", " ");
+                return paragraphs ? contents : FlattenParagraphBreaks(contents);
             }
 
             var plain = new StringBuilder();

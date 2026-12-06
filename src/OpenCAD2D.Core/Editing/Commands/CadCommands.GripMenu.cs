@@ -369,7 +369,7 @@ namespace OpenCAD2D
                 c.OpenUndoStep();
                 CadEditResult result =
                     scale ? CadGrips.ChangeHatchScale(c.Document, handle, input.Number)
-                    : angle ? CadGrips.ChangeHatchAngle(c.Document, handle, input.Number)
+                    : angle ? CadGrips.ChangeHatchAngle(c.Document, handle, c.Session.Ucs.AngleToWorld(input.Number))
                     : CadGrips.SetHatchOrigin(c.Document, handle, input.Point);
 
                 if (result.Succeeded)

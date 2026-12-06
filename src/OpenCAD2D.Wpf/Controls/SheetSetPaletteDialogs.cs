@@ -44,7 +44,24 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            file.ReloadIfChanged();
+            try
+            {
+                file.ReloadIfChanged();
+            }
+            catch (Exception ex)
+                when (ex is System.IO.IOException
+                    || ex is UnauthorizedAccessException
+                    || ex is FormatException
+                    || ex is System.Xml.XmlException
+                )
+            {
+                GeometryHelper.GeometryHelperLog.Warn(
+                    "SheetSetPaletteDialogs: could not reload " + file.Path + ".",
+                    ex
+                );
+                return false;
+            }
+
             CadSheetComponent part = file.SheetSet.Find(e.Node.Id);
             if (part == null)
             {

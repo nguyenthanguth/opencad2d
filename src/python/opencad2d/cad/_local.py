@@ -24,6 +24,7 @@ from ._drawing import (
     Look,
     Op,
     RenderOptions,
+    boxes_of,
     dxf_type_of,
     look_color,
     names_of,
@@ -175,12 +176,12 @@ class _LocalBackend:
                 found.append(entity)
         return self._pack(found)
 
-    def read_one(self, handle: str) -> tuple[Any, Any] | None:
+    def read_one(self, handle: str) -> tuple[str, Any, Any] | None:
         entity = self.document.FindEntity(handle)
         if entity is None or entity.IsErased or self.document.FindSpace(handle) is None:
             return None
         packed = self._pack([entity])
-        return (packed[0][1], packed[0][2]) if packed else None
+        return packed[0] if packed else None
 
     def selected(self) -> list[tuple[str, Any, Any]]:
         entities: list[Any] = []
@@ -242,6 +243,7 @@ class _LocalBackend:
         records = None if made is None else made.records
         has = self._holds(records)
         planned: list[Any] = []
+        deleted: set[str] = set()
         batch: Any = None
         for op in steps:
             if op.kind == "insert":
@@ -262,8 +264,18 @@ class _LocalBackend:
                 handle = op.handle if op.kind == "erase" else op.entity.handle  # pyright: ignore[reportOptionalMemberAccess]
                 assert handle is not None
                 self._existing(handle)
+                if op.kind == "erase":
+                    key = handle.upper()
+                    if key in deleted:
+                        raise RuntimeError(f"The object {handle} is erased by the same commit.")
+                    deleted.add(key)
                 kind = _cad.CadEditRecordKind.Erased if op.kind == "erase" else _cad.CadEditRecordKind.Reshaped
                 planned.append(_cad.CadEditRecord(kind, handle, "Python"))
+        for op in steps:
+            if op.kind == "modify":
+                assert op.entity is not None
+                if op.entity.handle.upper() in deleted:
+                    raise RuntimeError(f"The object {op.entity.handle} is erased by the same commit.")
         inserted: list[str | None] = []
 
         def apply(scope: Any) -> None:
@@ -331,7 +343,17 @@ class _LocalBackend:
         writing (an owner that does not take the edit itself) cancels the group of its own and, inside the script's, is the
         refusal of any commit."""
         document = self.document
-        handles = list(dict.fromkeys(item.handle for item in items))
+        handles: list[str] = []
+        seen: set[str] = set()
+        for item in items:
+            key = item.handle.upper()
+            if key not in seen:
+                seen.add(key)
+                handles.append(item.handle)
+        erased = {op.handle.upper() for op in ops if op.kind == "erase" and op.handle is not None}
+        for handle in handles:
+            if handle.upper() in erased:
+                raise RuntimeError(f"The object {handle} is erased by the same commit.")
         entities = [self._found(handle) for handle in handles]
         self._check(how, entities, args)
         own = not document.IsInGroup
@@ -484,6 +506,12 @@ class _LocalBackend:
             if not layers.Has(look.name):
                 raise RuntimeError(f'The drawing {self.name} has no layer "{look.name}".')
             layer = layers[look.name]
+            if (
+                look.is_frozen
+                and not bool(layer.IsFrozen)
+                and str(layer.Name).upper() == str(self.document.Database.Clayer).upper()
+            ):
+                raise RuntimeError(f'Cannot freeze layer "{layer.Name}".  It is the CURRENT layer.')
         layer.Color = look_color(look)
         layer.LinetypeName = look.linetype
         layer.LineWeight = _dxf.DxfLineWeight(look.line_weight)
@@ -953,8 +981,7 @@ class _LocalBackend:
             )
         except (_net.ArgumentException, _net.InvalidOperationException) as error:
             raise _refused(error) from None
-        numbers = [float(n) for n in table.Boxes]
-        return [(numbers[i], numbers[i + 1], numbers[i + 2], numbers[i + 3]) for i in range(0, len(numbers), 4)]
+        return boxes_of(table.Boxes)
 
     def fits(
         self,

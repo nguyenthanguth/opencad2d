@@ -128,7 +128,7 @@ namespace OpenCAD2D.Wpf
                 throw new ArgumentNullException(nameof(toolFolder));
             }
 
-            string full = Path.GetFullPath(toolFolder).TrimEnd('\\', '/');
+            string full = PythonToolFolder.NormalizeFolder(toolFolder);
             byte[] hash;
 
             using (SHA256 sha = SHA256.Create())
@@ -169,7 +169,7 @@ namespace OpenCAD2D.Wpf
                 throw new ArgumentNullException(nameof(python));
             }
 
-            string folder = Path.GetFullPath(toolFolder).TrimEnd('\\', '/');
+            string folder = PythonToolFolder.NormalizeFolder(toolFolder);
             string tool = Path.GetFileName(folder);
             string target = FolderOf(folder);
             string requirementsPath = Path.Combine(folder, "requirements.txt");

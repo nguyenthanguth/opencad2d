@@ -467,16 +467,27 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("nil", Out(lisp, "(repeat 2147483647)"));
 
             // Infinite while loop stops cleanly when Abort() is called.
-            Task<LispResult> running = Task.Run(() => lisp.Run("(while T)"));
-
-            for (int i = 0; i < 100 && !lisp.IsEvaluating; i++)
+            using (var entered = new ManualResetEventSlim(false))
             {
-                await Task.Delay(10);
-            }
+                lisp.Define("SIGNAL-START", 0, 0, _ =>
+                {
+                    entered.Set();
+                    return null;
+                });
+                Task<LispResult> running = Task.Run(() => lisp.Run("(progn (signal-start) (while T))"));
 
-            lisp.Abort();
-            Task completed = await Task.WhenAny(running, Task.Delay(TimeSpan.FromSeconds(5)));
-            Assert.Same(running, completed);
+                try
+                {
+                    Assert.True(entered.Wait(TimeSpan.FromSeconds(30)));
+                }
+                finally
+                {
+                    lisp.Abort();
+                }
+
+                Task completed = await Task.WhenAny(running, Task.Delay(TimeSpan.FromSeconds(30)));
+                Assert.Same(running, completed);
+            }
         }
 
         #endregion

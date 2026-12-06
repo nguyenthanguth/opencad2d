@@ -289,14 +289,19 @@ namespace OpenCAD2D.Share
         // One GET, as the app is known by it; a failure of the network is a sentence.
         private async Task<HttpResponseMessage> SendAsync(Uri address, CancellationToken cancel)
         {
+            cancel.ThrowIfCancellationRequested();
+
             using (var request = new HttpRequestMessage(HttpMethod.Get, address))
             {
                 request.Headers.UserAgent.ParseAdd(Agent);
 
                 try
                 {
-                    return await _http
-                        .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel)
+                    return await AwaitWithCancelAsync(
+                            _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel),
+                            cancel,
+                            r => CloseQuietly(null, r)
+                        )
                         .ConfigureAwait(false);
                 }
                 catch (HttpRequestException e)
@@ -338,11 +343,16 @@ namespace OpenCAD2D.Share
             CancellationToken limit
         )
         {
+            limit.ThrowIfCancellationRequested();
+
             using (limit.Register(() => CloseQuietly(null, response)))
             {
                 try
                 {
-                    return await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+                    return await AwaitWithCancelAsync(response.Content.ReadAsStreamAsync(), limit, s =>
+                            CloseQuietly(s, null)
+                        )
+                        .ConfigureAwait(false);
                 }
                 catch (Exception e) when (limit.IsCancellationRequested)
                 {
@@ -362,9 +372,12 @@ namespace OpenCAD2D.Share
             CancellationToken limit
         )
         {
+            limit.ThrowIfCancellationRequested();
+
             try
             {
-                return await source.ReadAsync(buffer, 0, buffer.Length, limit).ConfigureAwait(false);
+                return await AwaitWithCancelAsync(source.ReadAsync(buffer, 0, buffer.Length, limit), limit)
+                    .ConfigureAwait(false);
             }
             catch (Exception e) when (limit.IsCancellationRequested)
             {
@@ -374,6 +387,60 @@ namespace OpenCAD2D.Share
             {
                 throw BrokenOff(what, e);
             }
+        }
+
+        // Guarantees the request timeout or caller cancellation fires even if an underlying read ignores both CancellationToken and Dispose.
+        private static async Task<T> AwaitWithCancelAsync<T>(
+            Task<T> task,
+            CancellationToken limit,
+            Action<T> onAbandonedResult = null
+        )
+        {
+            if (task.IsCompleted)
+            {
+                return await task.ConfigureAwait(false);
+            }
+
+            if (limit.IsCancellationRequested)
+            {
+                Abandon(task, onAbandonedResult);
+                throw new OperationCanceledException(limit);
+            }
+
+            var cancelled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            using (limit.Register(() => cancelled.TrySetResult(true)))
+            {
+                Task completed = await Task.WhenAny(task, cancelled.Task).ConfigureAwait(false);
+
+                if (completed != task)
+                {
+                    Abandon(task, onAbandonedResult);
+                    throw new OperationCanceledException(limit);
+                }
+            }
+
+            return await task.ConfigureAwait(false);
+        }
+
+        private static void Abandon<T>(Task<T> task, Action<T> onAbandonedResult)
+        {
+            _ = task.ContinueWith(
+                t =>
+                {
+                    if (t.IsFaulted)
+                    {
+                        _ = t.Exception;
+                    }
+                    else if (t.Status == TaskStatus.RanToCompletion && onAbandonedResult != null)
+                    {
+                        onAbandonedResult(t.Result);
+                    }
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default
+            );
         }
 
         private static void CloseQuietly(Stream source, HttpResponseMessage response)

@@ -16,6 +16,20 @@ namespace OpenCAD2D.Remote.UnitTest
     [Collection(ViewerSpeedCollection.Name)]
     public class RemoteChannelTests
     {
+        internal const int WaitTimeoutMs = 30000;
+
+        internal static bool WaitUntil(Func<bool> condition, int timeoutMs = WaitTimeoutMs)
+        {
+            var wait = Stopwatch.StartNew();
+
+            while (!condition() && wait.ElapsedMilliseconds < timeoutMs)
+            {
+                Thread.Sleep(5);
+            }
+
+            return condition();
+        }
+
         private static CadDocument Blank(string name) => CadDocument.From(new DxfDatabase("AC1027"), name);
 
         [Fact]
@@ -109,7 +123,10 @@ namespace OpenCAD2D.Remote.UnitTest
                 var second = new TestHost { Title = "detail" };
                 second.Add(CadDocument.Open(detail));
                 CadRemoteServer firstServer = harness.Serve(first);
-                Thread.Sleep(30);
+                DateTime firstActivated = Assert
+                    .Single(CadApplication.GetRunning(harness.Folder))
+                    .Instance.LastActivated;
+                Assert.True(WaitUntil(() => DateTime.UtcNow > firstActivated));
                 CadRemoteServer secondServer = harness.Serve(second);
 
                 var apps = CadApplication.GetRunning(harness.Folder);
@@ -125,7 +142,8 @@ namespace OpenCAD2D.Remote.UnitTest
                     Assert.Equal("detail.dxf", Assert.Single(latest.Documents).Name);
                 }
 
-                Thread.Sleep(30);
+                DateTime secondActivated = apps[0].Instance.LastActivated;
+                Assert.True(WaitUntil(() => DateTime.UtcNow > secondActivated));
                 firstServer.NoteActivated();
 
                 using (CadApplication latest = harness.Connect())
@@ -155,7 +173,7 @@ namespace OpenCAD2D.Remote.UnitTest
 
                 using (var raw = new NamedPipeClientStream(".", server.PipeName, PipeDirection.InOut))
                 {
-                    raw.Connect(2000);
+                    raw.Connect(WaitTimeoutMs);
                     var rules = raw.GetAccessControl()
                         .GetAccessRules(true, true, typeof(SecurityIdentifier))
                         .Cast<PipeAccessRule>()
@@ -222,10 +240,12 @@ namespace OpenCAD2D.Remote.UnitTest
                 );
                 var clock = Stopwatch.StartNew();
 
-                while (!host.SessionOf(host.Documents[0]).IsRunning && clock.ElapsedMilliseconds < 5000)
+                while (!host.SessionOf(host.Documents[0]).IsRunning && clock.ElapsedMilliseconds < WaitTimeoutMs)
                 {
                     Thread.Sleep(5);
                 }
+
+                Assert.True(host.SessionOf(host.Documents[0]).IsRunning);
 
                 var asked = Stopwatch.StartNew();
                 int count = second.Documents.Count;

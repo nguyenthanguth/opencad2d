@@ -141,7 +141,8 @@ namespace OpenCAD2D.Wpf
                     }
                 }
             }
-            catch (PrintSystemException exception)
+            catch (Exception exception)
+                when (exception is PrintSystemException || exception is InvalidOperationException)
             {
                 GeometryHelperLog.Warn(
                     "WindowsPlotPrinter: the sheets of " + _fullName + " could not be listed.",
@@ -219,22 +220,22 @@ namespace OpenCAD2D.Wpf
         /// <summary>A sheet with the margins of the imageable area the driver gives for it; the margins of 5 where it gives none.</summary>
         private static CadPaper PaperOf(PrintQueue queue, PageMediaSize size, string name, double width, double height)
         {
-            double left = 5.0;
-            double top = 5.0;
-            double right = 5.0;
-            double bottom = 5.0;
-
             try
             {
-                var ticket = new PrintTicket { PageMediaSize = size };
+                PrintTicket ticket = PaperTicket(size, width, height);
                 PageImageableArea area = queue.GetPrintCapabilities(ticket).PageImageableArea;
 
                 if (area != null && area.ExtentWidth > 0.0 && area.ExtentHeight > 0.0)
                 {
-                    left = Math.Max(0.0, area.OriginWidth * MillimetresPerUnit);
-                    top = Math.Max(0.0, area.OriginHeight * MillimetresPerUnit);
-                    right = Math.Max(0.0, width - left - area.ExtentWidth * MillimetresPerUnit);
-                    bottom = Math.Max(0.0, height - top - area.ExtentHeight * MillimetresPerUnit);
+                    return BuildPaper(
+                        name,
+                        width,
+                        height,
+                        area.OriginWidth,
+                        area.OriginHeight,
+                        area.ExtentWidth,
+                        area.ExtentHeight
+                    );
                 }
             }
             catch (PrintSystemException exception)
@@ -242,16 +243,49 @@ namespace OpenCAD2D.Wpf
                 GeometryHelperLog.Debug("WindowsPlotPrinter: no margins for " + name + ": " + exception.Message);
             }
 
+            return FallbackPaper(name, width, height);
+        }
+
+        /// <summary>
+        /// Computes a <see cref="CadPaper"/> from a driver's <see cref="PageImageableArea"/> in 1/96-inch units.
+        /// Windows print drivers report the imageable area in the ticket's orientation (matching <paramref name="width"/>
+        /// and <paramref name="height"/>), so one formula applies to both portrait and landscape sheets.
+        /// </summary>
+        internal static CadPaper BuildPaper(
+            string name,
+            double width,
+            double height,
+            double originWidthUnits,
+            double originHeightUnits,
+            double extentWidthUnits,
+            double extentHeightUnits
+        )
+        {
+            double left = Math.Max(0.0, originWidthUnits * MillimetresPerUnit);
+            double top = Math.Max(0.0, originHeightUnits * MillimetresPerUnit);
+            double right = Math.Max(0.0, width - left - (extentWidthUnits * MillimetresPerUnit));
+            double bottom = Math.Max(0.0, height - top - (extentHeightUnits * MillimetresPerUnit));
+
             try
             {
                 return new CadPaper(name, width, height, left, bottom, right, top);
             }
             catch (ArgumentException)
             {
-                // Margins that leave no room on the sheet: a sheet with margins of 5, or none where the sheet is smaller.
-                return width > 10.0 && height > 10.0 ? new CadPaper(name, width, height, 5.0, 5.0, 5.0, 5.0) : null;
+                return FallbackPaper(name, width, height);
             }
         }
+
+        private static CadPaper FallbackPaper(string name, double width, double height) =>
+            width > 10.0 && height > 10.0 ? new CadPaper(name, width, height, 5.0, 5.0, 5.0, 5.0) : null;
+
+        /// <summary>Builds a print ticket with explicit orientation matching <paramref name="width"/> and <paramref name="height"/> so a printer whose default preference is Landscape still reports margins for the requested orientation.</summary>
+        internal static PrintTicket PaperTicket(PageMediaSize size, double width, double height) =>
+            new PrintTicket
+            {
+                PageMediaSize = size,
+                PageOrientation = width > height ? PageOrientation.Landscape : PageOrientation.Portrait,
+            };
 
         /// <summary>Whole units of 1/96 inch to millimetres, to a hundredth.</summary>
         private static double Mm(double units) => Math.Round(units * MillimetresPerUnit, 2);

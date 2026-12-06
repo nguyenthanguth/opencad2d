@@ -1169,6 +1169,25 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        private static readonly ContentKind[] ContentKinds =
+        {
+            new ContentKind("Block", new[] { "BLOCK", "INSERT" }, "-INSERT", "GhIconInsertBlock", (m, db) =>
+                CadBlocks.Named(db).Select(b => b.Name)
+            ),
+            new ContentKind("Layer", new[] { "LAYER" }, "CLAYER", "GhIconLayers", (m, db) =>
+                m._layers.Select(l => l.Name)
+            ),
+            new ContentKind("Hatch", new[] { "HATCH" }, "HATCH", null, (m, db) =>
+                CadPatternFile.BuiltIn.Select(p => p.Name)
+            ),
+            new ContentKind("Text Style", new[] { "TEXTSTYLE", "STYLE" }, "TEXTSTYLE", "GhIconText", (m, db) =>
+                CadTextStyleEditor.Styles(db).Select(s => s.Name)
+            ),
+            new ContentKind("Dim Style", new[] { "DIMSTYLE" }, "DIMSTYLE", "GhIconDimension", (m, db) =>
+                CadDimStyleEditor.Styles(db).Select(s => s.Name)
+            ),
+        };
+
         /// <summary>
         /// The rows of Search Content for a name typed: the blocks, layers, hatch patterns, text styles and dimension styles of
         /// the drawing, in the order of <see cref="GlobalSettings.ContentTypes"/> (AutoCAD 2021's Content Type list), a kind not
@@ -1184,44 +1203,12 @@ namespace OpenCAD2D.Wpf
             string key = typed.ToUpperInvariant();
             DxfDatabase database = _current.Document.Database;
             var rows = new List<CommandSuggestionViewModel>();
-            var kinds = new[]
-            {
-                new ContentKind(
-                    "Block",
-                    new[] { "BLOCK", "INSERT" },
-                    "-INSERT",
-                    "GhIconInsertBlock",
-                    CadBlocks.Named(database).Select(b => b.Name)
-                ),
-                new ContentKind("Layer", new[] { "LAYER" }, "CLAYER", "GhIconLayers", _layers.Select(l => l.Name)),
-                new ContentKind(
-                    "Hatch",
-                    new[] { "HATCH" },
-                    "HATCH",
-                    IconOf("HATCH"),
-                    CadPatternFile.BuiltIn.Select(p => p.Name)
-                ),
-                new ContentKind(
-                    "Text Style",
-                    new[] { "TEXTSTYLE", "STYLE" },
-                    "TEXTSTYLE",
-                    "GhIconText",
-                    CadTextStyleEditor.Styles(database).Select(s => s.Name)
-                ),
-                new ContentKind(
-                    "Dim Style",
-                    new[] { "DIMSTYLE" },
-                    "DIMSTYLE",
-                    "GhIconDimension",
-                    CadDimStyleEditor.Styles(database).Select(s => s.Name)
-                ),
-            };
 
             // In the order of Input Search Options' Content type list, the kinds not searched left out; Visual Style, of which
             // the app's drawings have none, finds nothing.
             var ordered = _settings
                 .ContentTypes.Where(t => t.IsSearched)
-                .Select(t => kinds.FirstOrDefault(k => k.Name == t.Name))
+                .Select(t => ContentKinds.FirstOrDefault(k => k.Name == t.Name))
                 .Where(k => k != null)
                 .ToList();
 
@@ -1230,8 +1217,8 @@ namespace OpenCAD2D.Wpf
             foreach (ContentKind kind in ordered)
             {
                 bool every = kind.Keywords.Contains(key);
-                IEnumerable<string> names = kind
-                    .Names.Where(n => !string.IsNullOrEmpty(n))
+                IEnumerable<string> names = kind.NamesOf(this, database)
+                    .Where(n => !string.IsNullOrEmpty(n))
                     .Distinct(StringComparer.OrdinalIgnoreCase);
                 IEnumerable<string> begin = names.Where(n => n.StartsWith(key, StringComparison.OrdinalIgnoreCase));
                 IEnumerable<string> inside =
@@ -1347,13 +1334,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private void ActOnContent(string kind, string name)
         {
-            string command =
-                kind == "Layer" ? "CLAYER"
-                : kind == "Block" ? "-INSERT"
-                : kind == "Text Style" ? "TEXTSTYLE"
-                : kind == "Dim Style" ? "DIMSTYLE"
-                : kind == "Hatch" ? "HATCH"
-                : null;
+            string command = ContentKinds.FirstOrDefault(k => k.Name == kind)?.Command;
 
             if (_current == null || command == null || RefusedWhileOpening(command))
             {
@@ -1363,13 +1344,9 @@ namespace OpenCAD2D.Wpf
             switch (kind)
             {
                 case "Layer":
-                    StartWithAnswer("CLAYER", name);
-                    break;
                 case "Block":
-                    StartWithAnswer("-INSERT", name);
-                    break;
                 case "Text Style":
-                    StartWithAnswer("TEXTSTYLE", name);
+                    StartWithAnswer(command, name);
                     break;
                 case "Dim Style":
                     SayRefused(CadDimStyleEditor.SetCurrent(_current.Document, name));
@@ -1380,7 +1357,7 @@ namespace OpenCAD2D.Wpf
                     hatch.Type = CadHatchType.Pattern;
                     hatch.PatternName = name;
                     hatch.PatternFile = null;
-                    StartCommand("HATCH");
+                    StartCommand(command);
                     break;
             }
         }
@@ -1415,19 +1392,21 @@ namespace OpenCAD2D.Wpf
         /// <summary>A kind of named object Search Content lists: its name, the keywords that list it whole, the command that acts on it, its icon and the names of the drawing.</summary>
         private sealed class ContentKind
         {
+            private readonly string _iconKey;
+
             public ContentKind(
                 string name,
                 string[] keywords,
                 string command,
                 string iconKey,
-                IEnumerable<string> names
+                Func<MainViewModel, DxfDatabase, IEnumerable<string>> namesOf
             )
             {
                 Name = name;
                 Keywords = keywords;
                 Command = command;
-                IconKey = iconKey;
-                Names = names.ToList();
+                _iconKey = iconKey;
+                NamesOf = namesOf;
             }
 
             public string Name { get; }
@@ -1442,9 +1421,9 @@ namespace OpenCAD2D.Wpf
 
             public string Command { get; }
 
-            public string IconKey { get; }
+            public string IconKey => _iconKey ?? IconOf(Command);
 
-            public IReadOnlyList<string> Names { get; }
+            public Func<MainViewModel, DxfDatabase, IEnumerable<string>> NamesOf { get; }
         }
 
         /// <summary>A name the list may show: a command's, a synonym's or a variable's, and what it runs.</summary>

@@ -92,7 +92,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 CadRemoteServer server = harness.Serve(host);
                 CadRunningApp before = Assert.Single(CadApplication.GetRunning(harness.Folder));
                 Assert.Equal("OpenCAD2D  ", before.Title);
-                Thread.Sleep(30);
+                Assert.True(RemoteChannelTests.WaitUntil(() => DateTime.UtcNow > before.Instance.LastActivated));
 
                 host.Title = "OpenCAD2D  plan.dxf";
                 server.NoteTitleChanged();

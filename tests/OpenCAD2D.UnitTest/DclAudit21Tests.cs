@@ -10,6 +10,7 @@ using static OpenCAD2D.UnitTest.EditingDrawings;
 
 namespace OpenCAD2D.UnitTest
 {
+    [Collection(ViewerSpeedCollection.Name)]
     public sealed class DclAudit21Tests : IDisposable
     {
         private readonly string _root = Path.Combine(

@@ -107,7 +107,16 @@ namespace OpenCAD2D.Wpf
         private static int MinorOf(string version)
         {
             Match match = Minor.Match(version ?? string.Empty);
-            return match.Success ? int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture) : 0;
+            return
+                match.Success
+                && int.TryParse(
+                    match.Groups[1].Value,
+                    NumberStyles.Integer,
+                    CultureInfo.InvariantCulture,
+                    out int minor
+                )
+                ? minor
+                : 0;
         }
 
         /// <summary>Runs the interpreter once to ask its version and its width; the reason it cannot be used (with {path} for its name), or null with the version.</summary>
@@ -284,9 +293,18 @@ namespace OpenCAD2D.Wpf
                     return "no InstallPath";
                 }
 
-                string exe = !string.IsNullOrEmpty(entry.ExecutablePath)
-                    ? entry.ExecutablePath
-                    : Path.Combine(entry.InstallPath, "python.exe");
+                string exe;
+
+                try
+                {
+                    exe = !string.IsNullOrEmpty(entry.ExecutablePath)
+                        ? entry.ExecutablePath
+                        : Path.Combine(entry.InstallPath, "python.exe");
+                }
+                catch (ArgumentException)
+                {
+                    return "invalid InstallPath";
+                }
 
                 if (!File.Exists(exe))
                 {

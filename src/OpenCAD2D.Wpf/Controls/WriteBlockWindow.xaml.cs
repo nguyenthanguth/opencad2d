@@ -62,9 +62,8 @@ namespace OpenCAD2D.Wpf
                     ? 1
                     : 2,
                 Title = "Browse for Drawing File",
-                FileName = Path.GetFileName(Model.FileName ?? string.Empty),
-                InitialDirectory = Path.GetDirectoryName(Model.FileName ?? string.Empty),
             };
+            CadGetFileDialog.ApplyInitialPath(dialog, Model.FileName, setDirectory: true);
 
             if (dialog.ShowDialog(this) == true)
             {

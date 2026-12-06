@@ -20,6 +20,8 @@ namespace OpenCAD2D.Remote.UnitTest
     /// </summary>
     public class RemoteAudit22Tests
     {
+        private const int WaitTimeoutMs = RemoteChannelTests.WaitTimeoutMs;
+
         private static string UniquePipe(string prefix) => prefix + "." + Guid.NewGuid().ToString("N").Substring(0, 12);
 
         private static Task StartScriptedPipe(
@@ -114,7 +116,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 },
                 ready
             );
-            ready.Wait(5000);
+            Assert.True(ready.Wait(WaitTimeoutMs), "Scripted pipe server did not become ready.");
             return new CadApplication(pipeName, "test-token");
         }
 
@@ -164,7 +166,7 @@ namespace OpenCAD2D.Remote.UnitTest
             {
                 Assert.Empty(app.Documents);
                 app.Dispose();
-                await Task.WhenAny(ownServer, Task.Delay(2000));
+                await Task.WhenAny(ownServer, Task.Delay(WaitTimeoutMs));
             }
 
             // Spoofed foreign-owned pipe: connection closes before sending hello, 0 bytes received, token never leaked.
@@ -181,7 +183,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 ready
             );
 
-            ready.Wait(5000);
+            Assert.True(ready.Wait(WaitTimeoutMs), "Scripted pipe server did not become ready.");
             const string tokenPlaceholder = "not-a-real-secret-token";
 
             using (
@@ -198,7 +200,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 Assert.Contains("current user", error.Message, StringComparison.OrdinalIgnoreCase);
             }
 
-            await Task.WhenAny(serverTask, Task.Delay(2000));
+            await Task.WhenAny(serverTask, Task.Delay(WaitTimeoutMs));
             Assert.Equal(0, bytesReceived);
         }
 
@@ -421,7 +423,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 Assert.Throws<CadRemoteException>(() => run.Ask(CadAskKind.Selection, "Select"));
 
                 app.Dispose();
-                await Task.WhenAny(serverTask, Task.Delay(2000));
+                await Task.WhenAny(serverTask, Task.Delay(WaitTimeoutMs));
             }
         }
 
@@ -479,14 +481,14 @@ namespace OpenCAD2D.Remote.UnitTest
                     }.Write();
                 }
 
-                ready.Wait(5000);
+                Assert.True(ready.Wait(WaitTimeoutMs), "Scripted pipe server did not become ready.");
                 IReadOnlyList<CadRunningApp> apps = CadApplication.GetRunning(folder);
                 Assert.Single(apps);
                 Assert.Empty(apps[0].Drawings);
             }
             finally
             {
-                await Task.WhenAny(serverTask, Task.Delay(2000));
+                await Task.WhenAny(serverTask, Task.Delay(WaitTimeoutMs));
                 Directory.Delete(folder, true);
             }
         }
@@ -552,7 +554,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 Assert.Equal(0L, app.Connection.RunId);
 
                 app.Dispose();
-                await Task.WhenAny(serverTask, Task.Delay(2000));
+                await Task.WhenAny(serverTask, Task.Delay(WaitTimeoutMs));
             }
         }
 
@@ -801,7 +803,7 @@ namespace OpenCAD2D.Remote.UnitTest
                     AnswerHello(server, hello.GetLong("id"));
                     _ = RemoteFrames.Read(server);
                     enteredWait.Set();
-                    releaseServer.Wait(5000);
+                    releaseServer.Wait(WaitTimeoutMs);
                     return Task.CompletedTask;
                 },
                 ready
@@ -809,19 +811,19 @@ namespace OpenCAD2D.Remote.UnitTest
 
             try
             {
-                ready.Wait(5000);
+                Assert.True(ready.Wait(WaitTimeoutMs), "Scripted pipe server did not become ready.");
                 var connection = new RemoteConnection(pipeName, 1, null) { ReadTimeout = 0 };
                 Task<Exception> blockedRequest = Task.Run(() =>
                     Record.Exception(() => connection.Request(new JsonObject().Set("op", RemoteOps.Documents)))
                 );
 
-                Assert.True(enteredWait.Wait(3000), "Request never reached server.");
+                Assert.True(enteredWait.Wait(WaitTimeoutMs), "Request never reached server.");
 
                 Task disposeTask = Task.Run(() => connection.Dispose());
-                Task disposeWinner = await Task.WhenAny(disposeTask, Task.Delay(1500));
+                Task disposeWinner = await Task.WhenAny(disposeTask, Task.Delay(WaitTimeoutMs));
                 Assert.True(disposeWinner == disposeTask, "Dispose deadlocked while Request was waiting.");
 
-                Task reqWinner = await Task.WhenAny(blockedRequest, Task.Delay(1500));
+                Task reqWinner = await Task.WhenAny(blockedRequest, Task.Delay(WaitTimeoutMs));
                 Assert.True(
                     reqWinner == blockedRequest,
                     "Blocked Request did not wake up when connection was disposed."
@@ -832,7 +834,7 @@ namespace OpenCAD2D.Remote.UnitTest
             finally
             {
                 releaseServer.Set();
-                await Task.WhenAny(serverTask, Task.Delay(2000));
+                await Task.WhenAny(serverTask, Task.Delay(WaitTimeoutMs));
             }
         }
 
@@ -873,7 +875,7 @@ namespace OpenCAD2D.Remote.UnitTest
                             {
                                 try
                                 {
-                                    start.SignalAndWait(5000);
+                                    Assert.True(start.SignalAndWait(WaitTimeoutMs));
 
                                     for (int i = 0; i < insertsPerWorker; i++)
                                     {
@@ -906,7 +908,7 @@ namespace OpenCAD2D.Remote.UnitTest
                             {
                                 try
                                 {
-                                    start.SignalAndWait(5000);
+                                    Assert.True(start.SignalAndWait(WaitTimeoutMs));
 
                                     for (int i = 0; i < 20; i++)
                                     {
@@ -1053,7 +1055,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 Assert.Equal(0, requestCount);
 
                 app.Dispose();
-                await Task.WhenAny(serverTask, Task.Delay(2000));
+                await Task.WhenAny(serverTask, Task.Delay(WaitTimeoutMs));
             }
         }
 
@@ -1148,7 +1150,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 var cache = (Dictionary<int, CadRemoteDocument>)field.GetValue(app);
                 Assert.Empty(cache);
 
-                await Task.WhenAny(serverTask, Task.Delay(2000));
+                await Task.WhenAny(serverTask, Task.Delay(WaitTimeoutMs));
             }
         }
 

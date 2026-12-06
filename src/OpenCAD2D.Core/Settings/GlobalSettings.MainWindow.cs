@@ -26,7 +26,9 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="path">The file.</param>
         /// <returns>The placement; null where the file is missing, does not read, or keeps none that is valid.</returns>
-        internal static CadWindowPlacement PeekMainWindow(string path)
+        internal static CadWindowPlacement PeekMainWindow(string path) => PeekMainWindow(path, null);
+
+        internal static CadWindowPlacement PeekMainWindow(string path, Action onRetry)
         {
             string target = string.IsNullOrEmpty(path) ? null : CadSettingsFile.LongIfNeeded(path);
 
@@ -39,7 +41,7 @@ namespace OpenCAD2D
 
             try
             {
-                byte[] bytes = CadSettingsFile.ReadWithRetry(() => File.ReadAllBytes(target));
+                byte[] bytes = CadSettingsFile.ReadWithRetry(() => File.ReadAllBytes(target), onRetry);
                 root = ParseJsonObject(bytes);
             }
             catch (Exception exception)

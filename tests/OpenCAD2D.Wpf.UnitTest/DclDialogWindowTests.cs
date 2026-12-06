@@ -1,10 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Packaging;
 using System.Linq;
 using System.Text;
-using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -120,26 +118,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             return dialog;
         }
 
-        private static void OnSta(Action test)
-        {
-            Exception failure = null;
-            var thread = new Thread(() =>
-            {
-                try
-                {
-                    _ = PackUriHelper.UriSchemePack;
-                    test();
-                }
-                catch (Exception e)
-                {
-                    failure = e;
-                }
-            });
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.Start();
-            thread.Join();
-            Assert.Null(failure);
-        }
+        private static void OnSta(Action test) => PythonWindowKit.OnWindowThread(test);
 
         private static void WithWindow(DclDialog dialog, Action<DclDialogWindow> body)
         {
@@ -1066,6 +1045,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Left = 30100,
                     Top = 30100,
                     ShowInTaskbar = false,
+                    ShowActivated = false,
                 };
                 var host = new DclWindowHost(() => main);
                 DclDialog dialog = Make("ghedit");
@@ -1113,6 +1093,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Left = 30100,
                     Top = 30100,
                     ShowInTaskbar = false,
+                    ShowActivated = false,
                     Content = held,
                 };
                 var host = new DclWindowHost(() => main);
@@ -1155,6 +1136,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Left = 30100,
                     Top = 30100,
                     ShowInTaskbar = false,
+                    ShowActivated = false,
                     Content = elsewhere,
                 };
                 var host = new DclWindowHost(() => main, () => Keyboard.Focus(elsewhere));
@@ -1194,6 +1176,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Left = 30100,
                     Top = 30100,
                     ShowInTaskbar = false,
+                    ShowActivated = false,
                     Content = workspace,
                 };
                 DclDialog dialog = Make("ghedit");
@@ -1213,6 +1196,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     model.DclHost.Close(dialog);
                     main.Close();
+                    workspace.CanvasView.Dispose();
                 }
             });
         }
@@ -1230,6 +1214,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Left = 30050,
                     Top = 30040,
                     ShowInTaskbar = false,
+                    ShowActivated = false,
                 };
                 var host = new DclWindowHost(() => main);
                 DclDialog centred = Make("ghedit");
@@ -1278,6 +1263,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Left = 30100,
                     Top = 30100,
                     ShowInTaskbar = false,
+                    ShowActivated = false,
                 };
                 var host = new DclWindowHost(() => main);
                 DclDialog parent = Make("ghedit");
@@ -1615,50 +1601,50 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void TheEditDialog_TheFieldsDialog_AndEveryKind_AreDrawnToPngFiles()
         {
             // ours: D333 (4): the pictures to lay beside the design boards and AutoCAD's own screenshots
-            string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gh-dcl-shots");
-            Directory.CreateDirectory(folder);
-
-            OnSta(() =>
+            using (var folder = new TestFolder())
             {
-                DclDialog edit = Make("ghedit");
-                edit.Find("text").Value = "OLD";
-                DclDialog fields = Make("ghfields");
-                fields.Find("lst").Items.AddRange(new[] { "DESC", "LENGTH", "MARK", "MATERIAL", "QTY" });
-                fields.Find("lst").Value = "2 4";
-                DclDialog every = Make("ghall");
-                every.Find("img").Picture.Add(new DclImageOp(DclImageOpKind.Fill, 0, 0, 120, 52, 2));
-                every.Find("img").Picture.Add(new DclImageOp(DclImageOpKind.Vector, 0, 0, 12, 12, 1));
-                every.Find("error").Value = "An error tile message";
-                every.Find("lst").Value = "1";
-                every.Find("ib").IsFlipped = false;
-
-                foreach (
-                    KeyValuePair<string, DclDialog> shot in new[]
-                    {
-                        new KeyValuePair<string, DclDialog>("e1.png", edit),
-                        new KeyValuePair<string, DclDialog>("fdval.png", fields),
-                        new KeyValuePair<string, DclDialog>("all.png", every),
-                    }
-                )
+                OnSta(() =>
                 {
-                    var host = new DclWindowHost(() => null);
-                    host.Open(shot.Value);
+                    DclDialog edit = Make("ghedit");
+                    edit.Find("text").Value = "OLD";
+                    DclDialog fields = Make("ghfields");
+                    fields.Find("lst").Items.AddRange(new[] { "DESC", "LENGTH", "MARK", "MATERIAL", "QTY" });
+                    fields.Find("lst").Value = "2 4";
+                    DclDialog every = Make("ghall");
+                    every.Find("img").Picture.Add(new DclImageOp(DclImageOpKind.Fill, 0, 0, 120, 52, 2));
+                    every.Find("img").Picture.Add(new DclImageOp(DclImageOpKind.Vector, 0, 0, 12, 12, 1));
+                    every.Find("error").Value = "An error tile message";
+                    every.Find("lst").Value = "1";
+                    every.Find("ib").IsFlipped = false;
 
-                    try
+                    foreach (
+                        KeyValuePair<string, DclDialog> shot in new[]
+                        {
+                            new KeyValuePair<string, DclDialog>("e1.png", edit),
+                            new KeyValuePair<string, DclDialog>("fdval.png", fields),
+                            new KeyValuePair<string, DclDialog>("all.png", every),
+                        }
+                    )
                     {
-                        DclDialogWindow window = host.WindowOf(shot.Value);
-                        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-                        string path = System.IO.Path.Combine(folder, shot.Key);
-                        window.RenderPng(path);
+                        var host = new DclWindowHost(() => null);
+                        host.Open(shot.Value);
 
-                        Assert.True(new FileInfo(path).Length > 1000, shot.Key);
+                        try
+                        {
+                            DclDialogWindow window = host.WindowOf(shot.Value);
+                            Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                            string path = System.IO.Path.Combine(folder.FullPath, shot.Key);
+                            window.RenderPng(path);
+
+                            Assert.True(new FileInfo(path).Length > 1000, shot.Key);
+                        }
+                        finally
+                        {
+                            host.Close(shot.Value);
+                        }
                     }
-                    finally
-                    {
-                        host.Close(shot.Value);
-                    }
-                }
-            });
+                });
+            }
         }
     }
 }

@@ -38,11 +38,19 @@
                 />
                 <TextBox
                     x:Name="FileBox"
-                    Style="{StaticResource SheetSetBox}"
                     Text="{Binding FileName, UpdateSourceTrigger=LostFocus}"
-                    Tag="{Binding HasError}"
                     AutomationProperties.Name="File name"
-                />
+                >
+                    <TextBox.Style>
+                        <Style TargetType="TextBox" BasedOn="{StaticResource SheetSetBox}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasError}" Value="True">
+                                    <Setter Property="Tag" Value="True" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBox.Style>
+                </TextBox>
             </DockPanel>
             <TextBlock Text="{Binding ListCaption}" Margin="0,0,0,6" />
             <ListBox

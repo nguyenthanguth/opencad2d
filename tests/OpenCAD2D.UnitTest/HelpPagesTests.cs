@@ -19,7 +19,7 @@ namespace OpenCAD2D.UnitTest
         private static readonly string[] Guides = { "editing", "plot", "sheet-sets", "sheet-sets-dialogs" };
 
         private static readonly Regex Word = new Regex(
-            @"(?<![A-Za-z0-9_])-?[A-Z][A-Z0-9]*(?![A-Za-z0-9_])",
+            @"(?<![A-Za-z0-9_])-?(?:[0-9]+[A-Z]|[A-Z])[A-Z0-9]*(?![A-Za-z0-9_])",
             RegexOptions.CultureInvariant
         );
 
@@ -222,11 +222,25 @@ namespace OpenCAD2D.UnitTest
             }
 
             foreach (
-                string name in new[] { "LINE", "MOVE", "TRIM", "PLINE", "CIRCLE", "HATCH", "PLOT", "LAYER", "TEXT" }
+                string name in new[]
+                {
+                    "LINE",
+                    "MOVE",
+                    "TRIM",
+                    "PLINE",
+                    "3DPOLY",
+                    "CIRCLE",
+                    "HATCH",
+                    "PLOT",
+                    "LAYER",
+                    "TEXT",
+                }
             )
             {
                 Assert.True(CadHelp.Pages.ContainsKey(name), name + " has no page.");
             }
+
+            Assert.Equal("editing.html#the-commands", CadHelp.Pages["3DPOLY"]);
         }
 
         [Fact]

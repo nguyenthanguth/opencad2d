@@ -42,6 +42,8 @@ namespace OpenCAD2D
                 return;
             }
 
+            folder = CadLoadSecurity.StripExtendedPrefix(folder);
+
             Action<string> observer = Observer;
 
             if (observer != null)

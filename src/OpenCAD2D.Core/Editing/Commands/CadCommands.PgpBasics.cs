@@ -85,6 +85,11 @@ namespace OpenCAD2D
                 return name.ToUpperInvariant();
             }
 
+            if (color.IsByColor)
+            {
+                return name;
+            }
+
             return color.ColorIndex >= 1 && color.ColorIndex <= 7
                 ? color.ColorIndex.ToString(CultureInfo.InvariantCulture) + " (" + name.ToLowerInvariant() + ")"
                 : name;
@@ -444,16 +449,19 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 center;
+            double z;
             double radius;
 
             switch (c.Document.FindEntity(c.Input.Handles[0]))
             {
                 case DxfCircle circle:
                     center = Flat(circle.Center);
+                    z = circle.Center.Z;
                     radius = circle.Radius;
                     break;
                 case DxfArc arc:
                     center = Flat(arc.Center);
+                    z = arc.Center.Z;
                     radius = arc.Radius;
                     break;
                 default:
@@ -462,19 +470,20 @@ namespace OpenCAD2D
             }
 
             double mark = Math.Abs(dimcen) * Dimscale(c);
-            var x = new GeoVector2(1.0, 0.0);
-            var y = new GeoVector2(0.0, 1.0);
+            double ucsAngle = c.Session.Ucs.AngleToWorld(0.0);
+            var x = new GeoVector2(Math.Cos(ucsAngle), Math.Sin(ucsAngle));
+            var y = new GeoVector2(-Math.Sin(ucsAngle), Math.Cos(ucsAngle));
             var lines = new List<DxfLine>
             {
-                new DxfLine(P3(center - x * mark), P3(center + x * mark)),
-                new DxfLine(P3(center - y * mark), P3(center + y * mark)),
+                new DxfLine(P3(center - x * mark, z), P3(center + x * mark, z)),
+                new DxfLine(P3(center - y * mark, z), P3(center + y * mark, z)),
             };
 
             if (dimcen < 0.0 && CentreLinesFit(radius, mark))
             {
                 foreach (GeoVector2 way in new[] { x, -x, y, -y })
                 {
-                    lines.Add(new DxfLine(P3(center + way * (2.0 * mark)), P3(center + way * (radius + mark))));
+                    lines.Add(new DxfLine(P3(center + way * (2.0 * mark), z), P3(center + way * (radius + mark), z)));
                 }
             }
 
@@ -506,21 +515,25 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            foreach (CadPrompt prompt in c.SelectObjects())
+            foreach (CadPrompt prompt in c.SelectFirst(CadPrompt.ForSelection("Select objects")))
             {
                 yield return prompt;
             }
 
-            if (c.Selected.Count == 0)
+            IReadOnlyList<string> selected =
+                c.Input.Kind == CadInputKind.Selection ? c.Input.Handles : Array.Empty<string>();
+
+            if (selected.Count == 0)
             {
                 yield break;
             }
 
+            Func<string, bool> held = c.Document.RefEditLockTest();
             var hidden = new List<string>();
 
             if (isolate)
             {
-                var kept = new HashSet<string>(c.Selected, StringComparer.OrdinalIgnoreCase);
+                var kept = new HashSet<string>(selected, StringComparer.OrdinalIgnoreCase);
 
                 foreach (DxfEntity entity in c.Space.Block)
                 {
@@ -529,6 +542,7 @@ namespace OpenCAD2D
                         && !kept.Contains(entity.Handle)
                         && !(entity is DxfViewport)
                         && entity.Visible
+                        && (held == null || !held(entity.Handle))
                     )
                     {
                         hidden.Add(entity.Handle);
@@ -537,11 +551,11 @@ namespace OpenCAD2D
             }
             else
             {
-                foreach (string handle in c.Selected)
+                foreach (string handle in selected)
                 {
                     DxfEntity entity = c.Document.FindEntity(handle);
 
-                    if (entity != null && !(entity is DxfViewport) && entity.Visible)
+                    if (entity != null && !(entity is DxfViewport) && entity.Visible && (held == null || !held(handle)))
                     {
                         hidden.Add(handle);
                     }

@@ -12,6 +12,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import pytest
 from tool_process import ToolProcess
 
 from GeometryHelper.Dxf import DxfCircle, DxfDatabase, DxfDBText
@@ -90,7 +91,11 @@ def test_marktops_writes_one_text_2_5_high_at_the_top_of_the_selected_circle(
     tool, _, _ = start_tool(EXAMPLE, {"OPENCAD2D_TOOL_PIPE": pipe, "OPENCAD2D_TOOL_TOKEN": token})
     tool.receive("ready")
     run_command(tool, "MARKTOPS", token)
-    time.sleep(2.0)  # the run asks "Select objects:" within milliseconds
+    deadline = time.monotonic() + 30.0
+    while "Select objects" not in drawing.GetHistory().Prompt:
+        if time.monotonic() >= deadline:
+            pytest.fail(f"MARKTOPS never asked for objects: {drawing.GetHistory().Prompt!r}")
+        time.sleep(0.02)
 
     assert server.send("type ALL") == "DONE"
     assert server.send("type ") == "DONE"

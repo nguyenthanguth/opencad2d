@@ -257,9 +257,8 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> XClipDepth(CadCommandContext c, IReadOnlyList<string> clipped)
         {
             var distances = new double?[2];
-            var picked = new GeoPoint2?[2];
+            var picked = new GeoPoint3?[2];
             var set = new bool[2];
-            double height = c.Session.Ucs.Origin.Z;
 
             for (int plane = 0; plane < 2; plane++)
             {
@@ -273,7 +272,7 @@ namespace OpenCAD2D
 
                 if (c.Input.IsPoint)
                 {
-                    picked[plane] = c.Input.Point;
+                    picked[plane] = InputPoint3(c);
                 }
                 else if (c.Input.Is("Distance"))
                 {
@@ -298,7 +297,9 @@ namespace OpenCAD2D
             }
 
             // A plane as a reference's filter would hold it: the answer, or the one it has where Enter kept it.
-            double? Plane(DxfSpatialFilter filter, int plane)
+            // A picked world point is mapped back through the reference's current BlockTransform into the block's coordinates
+            // and then to the world coordinates the filter was recorded in, so moving/rotating the reference keeps Clipdepth accurate.
+            double? Plane(DxfBlockReference reference, DxfSpatialFilter filter, int plane)
             {
                 if (!set[plane])
                 {
@@ -310,18 +311,46 @@ namespace OpenCAD2D
                     return distances[plane];
                 }
 
-                GeoPoint2 at = picked[plane].Value;
+                GeoPoint3 world = picked[plane].Value;
+                GeoPoint3 inFilterWorld = world;
+                IReadOnlyList<double> inv = filter.InverseBlockTransform;
+
+                if (inv != null && inv.Count == 12)
+                {
+                    try
+                    {
+                        GeoTransform3 worldToBlock = reference.BlockTransform.Inverse(c.Session.Tolerance);
+                        GeoTransform3 blockToFilterWorld = new GeoTransform3(
+                            new[,]
+                            {
+                                { inv[0], inv[1], inv[2], inv[3] },
+                                { inv[4], inv[5], inv[6], inv[7] },
+                                { inv[8], inv[9], inv[10], inv[11] },
+                                { 0.0, 0.0, 0.0, 1.0 },
+                            }
+                        ).Inverse(c.Session.Tolerance);
+                        inFilterWorld = blockToFilterWorld.Transform(worldToBlock.Transform(world));
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        inFilterWorld = world;
+                    }
+                }
+
                 GeoPoint3 origin = filter.Origin;
                 GeoVector3 normal = filter.Normal;
-                return (at.X - origin.X) * normal.X + (at.Y - origin.Y) * normal.Y + (height - origin.Z) * normal.Z;
+                return (inFilterWorld.X - origin.X) * normal.X
+                    + (inFilterWorld.Y - origin.Y) * normal.Y
+                    + (inFilterWorld.Z - origin.Z) * normal.Z;
             }
 
             // Each reference's planes as they would stand: the front has to be above the back by more than AutoCAD's millionth.
             foreach (string handle in clipped)
             {
-                DxfSpatialFilter filter = ((DxfBlockReference)c.Document.FindEntity(handle)).SpatialFilter;
-                double? f = Plane(filter, 0);
-                double? b = Plane(filter, 1);
+                var reference = (DxfBlockReference)c.Document.FindEntity(handle);
+                DxfSpatialFilter filter = reference.SpatialFilter;
+                double? f = Plane(reference, filter, 0);
+                double? b = Plane(reference, filter, 1);
 
                 if (f.HasValue && b.HasValue && f.Value - b.Value <= 1E-6 + 1E-10)
                 {
@@ -334,9 +363,10 @@ namespace OpenCAD2D
             {
                 foreach (string handle in clipped)
                 {
-                    DxfSpatialFilter filter = ((DxfBlockReference)s.Document.FindEntity(handle)).SpatialFilter;
-                    double? f = Plane(filter, 0);
-                    double? b = Plane(filter, 1);
+                    var reference = (DxfBlockReference)s.Document.FindEntity(handle);
+                    DxfSpatialFilter filter = reference.SpatialFilter;
+                    double? f = Plane(reference, filter, 0);
+                    double? b = Plane(reference, filter, 1);
 
                     if (set[0])
                     {
@@ -440,7 +470,7 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    if (points.Count < 3 || Math.Abs(Area(points)) <= c.Session.Tolerance.EqualPoint)
+                    if (HasZeroArea(points, c.Session.Tolerance.EqualPoint))
                     {
                         c.Write("Boundaries with zero area are not acceptable.");
                         yield break;
@@ -566,14 +596,50 @@ namespace OpenCAD2D
         /// <summary>The area of a polygon, positive where it runs counter-clockwise.</summary>
         private static double Area(IReadOnlyList<GeoPoint2> points)
         {
+            if (points.Count < 3)
+            {
+                return 0.0;
+            }
+
+            GeoPoint2 origin = points[0];
             double sum = 0.0;
 
             for (int i = 0, j = points.Count - 1; i < points.Count; j = i++)
             {
-                sum += points[j].X * points[i].Y - points[i].X * points[j].Y;
+                sum +=
+                    (points[j].X - origin.X) * (points[i].Y - origin.Y)
+                    - (points[i].X - origin.X) * (points[j].Y - origin.Y);
             }
 
             return sum / 2.0;
+        }
+
+        /// <summary>Whether a clip boundary polygon has fewer than three corners or a thickness (twice area over longest side) within the point tolerance.</summary>
+        private static bool HasZeroArea(IReadOnlyList<GeoPoint2> points, double tolerance)
+        {
+            if (points.Count < 3)
+            {
+                return true;
+            }
+
+            double longestSide = 0.0;
+
+            for (int i = 0, j = points.Count - 1; i < points.Count; j = i++)
+            {
+                double side = (points[i] - points[j]).Length;
+
+                if (side > longestSide)
+                {
+                    longestSide = side;
+                }
+            }
+
+            if (!(longestSide > tolerance))
+            {
+                return true;
+            }
+
+            return !(2.0 * Math.Abs(Area(points)) > tolerance * longestSide);
         }
 
         /// <summary>Rectangular: "Specify first corner:", "Specify opposite corner:", the sides along the axes of the user coordinate system; the two corners in it, none where the command was given up.</summary>
@@ -883,7 +949,7 @@ namespace OpenCAD2D
                     points.RemoveAt(points.Count - 1);
                 }
 
-                if (points.Count < 3 || Math.Abs(Area(points)) <= tolerance)
+                if (HasZeroArea(points, tolerance))
                 {
                     c.Write("Boundaries with zero area are not acceptable.");
                     yield break;

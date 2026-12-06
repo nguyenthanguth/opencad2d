@@ -178,7 +178,7 @@ namespace OpenCAD2D
             }
 
             DxfDimStyleTableRecord data = dimension.GetDimstyleData();
-            double drawn = data.Dimscale > 0.0 ? data.Dimscale : 1.0;
+            double drawn = PositiveScale(data.Dimscale);
 
             foreach (string name in AnnotativeSizes)
             {
@@ -261,6 +261,11 @@ namespace OpenCAD2D
 
             foreach (DxfDBObject.DimensionPicture held in dimension.DimensionPictures())
             {
+                if (held.Block == null || !held.Block.IsAnonymous)
+                {
+                    return false;
+                }
+
                 List<DxfEntity> picture = PictureAtScale(dimension, held.Scale);
 
                 if (picture == null)

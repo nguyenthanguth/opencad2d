@@ -57,6 +57,8 @@ namespace OpenCAD2D.Remote.UnitTest
                         }
                     };
 
+                    var clientThreads = new List<Thread>();
+
                     for (int i = 0; i < 5; i++)
                     {
                         var server = new CadRemoteServer(
@@ -71,8 +73,14 @@ namespace OpenCAD2D.Remote.UnitTest
                         {
                             Assert.NotNull(app.Documents);
 
-                            // The server's thread for this client has answered and is waiting for the next request.
-                            Thread.Sleep(150);
+                            // Wait until the server's thread for this client has answered and entered Receive.
+                            Assert.True(
+                                RemoteChannelTests.WaitUntil(server.HasClientInRead),
+                                "The client thread did not enter Receive before Stop."
+                            );
+                            Thread[] threads = server.SnapshotClientThreads();
+                            Assert.NotEmpty(threads);
+                            clientThreads.AddRange(threads);
                             server.Stop();
 
                             // The first instance of the name can be made at once, with the client still holding its end.
@@ -80,8 +88,14 @@ namespace OpenCAD2D.Remote.UnitTest
                         }
                     }
 
-                    // The threads of the clients end on their own after Stop: a read cancelled by it is the way they end, not a failure.
-                    Thread.Sleep(300);
+                    // Wait for every client thread to exit Serve so any failure log would already be written.
+                    foreach (Thread thread in clientThreads)
+                    {
+                        Assert.True(
+                            thread.Join(RemoteChannelTests.WaitTimeoutMs),
+                            "A client thread did not exit after Stop."
+                        );
+                    }
                 }
                 finally
                 {

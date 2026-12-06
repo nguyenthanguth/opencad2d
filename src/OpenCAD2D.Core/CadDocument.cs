@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -98,9 +99,6 @@ namespace OpenCAD2D
         /// </summary>
         public DisplayBox? PendingView { get; set; }
 
-        /// <summary>Gets or sets what VPMAX left of the viewport it maximized in this layout, for VPMIN to put back; null where none is.</summary>
-        internal CadMaximizedViewport Maximized { get; set; }
-
         /// <summary>
         /// Gets or sets the view last recorded for this space as an undo step (<see cref="CadDocument.RecordSpaceView(CadSpace, CadView, DisplayBox, string, bool)"/>): the
         /// one an undo or a redo of a zoom or a pan of the space puts back; null before any was.
@@ -148,7 +146,7 @@ namespace OpenCAD2D
 
             GeoPoint2 size = layout.PlotPaperSize;
 
-            if (!(size.X > 0.0) || !(size.Y > 0.0))
+            if (!Guard.IsFinite(size.X) || !Guard.IsFinite(size.Y) || !(size.X > 0.0) || !(size.Y > 0.0))
             {
                 return DisplayBox.Empty;
             }
@@ -158,6 +156,17 @@ namespace OpenCAD2D
             double divisor = inches ? 25.4 : 1.0;
             DxfExtents2d margins = layout.PlotPaperMargins;
             GeoPoint2 origin = layout.PlotOrigin;
+
+            if (
+                !Guard.IsFinite(margins.MinPoint.X)
+                || !Guard.IsFinite(margins.MinPoint.Y)
+                || !Guard.IsFinite(origin.X)
+                || !Guard.IsFinite(origin.Y)
+            )
+            {
+                return DisplayBox.Empty;
+            }
+
             bool turned =
                 layout.PlotRotation == DxfPlotRotation.Degrees090 || layout.PlotRotation == DxfPlotRotation.Degrees270;
             double width = (turned ? size.Y : size.X) / divisor;
@@ -177,7 +186,8 @@ namespace OpenCAD2D
                 maxY = Math.Round(maxY, 12);
             }
 
-            return new DisplayBox(minX, minY, maxX, maxY);
+            var sheet = new DisplayBox(minX, minY, maxX, maxY);
+            return sheet.IsFinite ? sheet : DisplayBox.Empty;
         }
 
         private DisplayBox Paper()
@@ -198,7 +208,12 @@ namespace OpenCAD2D
                     return new DisplayBox(limits.MinPoint.X, limits.MinPoint.Y, limits.MaxPoint.X, limits.MaxPoint.Y);
                 }
             }
-            catch (Exception)
+            catch (Exception exception)
+                when (exception is InvalidOperationException
+                    || exception is ArgumentException
+                    || exception is FormatException
+                    || exception is NotSupportedException
+                )
             {
                 // A layout whose plot settings cannot be read is given the paper of what it draws.
             }
@@ -345,6 +360,7 @@ namespace OpenCAD2D
         // and weak, so that a drawing let go lets its document go.
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DxfDatabase, CadDocument> ShownBy =
             new System.Runtime.CompilerServices.ConditionalWeakTable<DxfDatabase, CadDocument>();
+        private static readonly object ShownByGate = new object();
 
         private readonly object _keptGate = new object();
         private Dictionary<DxfMText, DisplayBuilder.KeptLayout> _keptLayouts =
@@ -401,8 +417,11 @@ namespace OpenCAD2D
 
         private void ShowDatabase(DxfDatabase database)
         {
-            ShownBy.Remove(database);
-            ShownBy.Add(database, this);
+            lock (ShownByGate)
+            {
+                ShownBy.Remove(database);
+                ShownBy.Add(database, this);
+            }
         }
 
         private CadDocument(DxfDatabase database, string fileName)
@@ -515,10 +534,10 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
-            DxfDatabase database = CadDrawingFile.Open(path, progress, cancellationToken);
+            DxfDatabase database = CadDrawingFile.Open(path, progress, cancellationToken, out bool isDwg);
 
             // A DXF's header values left out read as AutoCAD's own drawing has them; a DWG's header is whole.
-            if (!CadDrawingFile.IsDwg(path))
+            if (!isDwg)
             {
                 CadHeaderDefaults.Apply(database);
             }
@@ -596,7 +615,25 @@ namespace OpenCAD2D
         }
 
         /// <summary>Gets the name of the file without its folder, or "Drawing" where it has none.</summary>
-        public string Title => string.IsNullOrEmpty(FileName) ? "Drawing" : Path.GetFileName(FileName);
+        public string Title => TitleOf(FileName);
+
+        private static string TitleOf(string path)
+        {
+            if (string.IsNullOrEmpty(path))
+            {
+                return "Drawing";
+            }
+
+            string trimmed = path.TrimEnd('\\', '/');
+
+            if (trimmed.Length == 0)
+            {
+                return "Drawing";
+            }
+
+            int slash = trimmed.LastIndexOfAny(new[] { '\\', '/' });
+            return slash >= 0 ? trimmed.Substring(slash + 1) : trimmed;
+        }
 
         /// <summary>Gets the spaces in the order of their tabs: model space first, then the layouts.</summary>
         public IReadOnlyList<CadSpace> Spaces => _spaces;
@@ -902,13 +939,36 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(space));
             }
 
-            _builder.Progress = progress;
             _builder.Cancellation = cancellationToken;
 
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                GetDisplay(space);
+
+                if (progress != null && !space.IsModel && !_displays.ContainsKey(ModelSpace))
+                {
+                    int modelCount = ModelSpace.Block.WalkedItems(out _, out _, out _).Count;
+                    int layoutCount = space.Block.WalkedItems(out _, out _, out _).Count;
+                    int total = modelCount + layoutCount;
+                    double split = total > 0 ? (double)modelCount / total : 0.5;
+                    double highWater = 0.0;
+
+                    _builder.Progress = new ScaledProgress(v =>
+                        ReportMonotonic(progress, 0.0, split, v, ref highWater)
+                    );
+                    GetDisplay(ModelSpace);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    _builder.Progress = new ScaledProgress(v =>
+                        ReportMonotonic(progress, split, 1.0 - split, v, ref highWater)
+                    );
+                    GetDisplay(space);
+                }
+                else
+                {
+                    _builder.Progress = progress;
+                    GetDisplay(space);
+                }
+
                 cancellationToken.ThrowIfCancellationRequested();
                 GetPickIndex(space);
             }
@@ -917,6 +977,33 @@ namespace OpenCAD2D
                 _builder.Progress = null;
                 _builder.Cancellation = System.Threading.CancellationToken.None;
             }
+        }
+
+        private static void ReportMonotonic(
+            IProgress<double> target,
+            double offset,
+            double span,
+            double value,
+            ref double highWater
+        )
+        {
+            double clamped = Math.Max(0.0, Math.Min(1.0, value));
+            double scaled = offset + clamped * span;
+
+            if (scaled > highWater)
+            {
+                highWater = scaled;
+                target.Report(scaled);
+            }
+        }
+
+        private sealed class ScaledProgress : IProgress<double>
+        {
+            private readonly Action<double> _report;
+
+            internal ScaledProgress(Action<double> report) => _report = report;
+
+            public void Report(double value) => _report(value);
         }
 
         /// <summary>Gets the entity with a handle, or null.</summary>

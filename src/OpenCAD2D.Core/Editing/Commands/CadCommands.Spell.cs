@@ -123,7 +123,9 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (CadLayerEditor.IsLocked(c.Database, entity.Layer))
+                Func<string, bool> held = c.Document.RefEditLockTest();
+
+                if (CadLayerEditor.IsLocked(c.Database, entity.Layer) || (held != null && held(entity.Handle)))
                 {
                     locked++;
                     continue;
@@ -133,17 +135,20 @@ namespace OpenCAD2D
                 {
                     foreach (DxfAttributeReference attribute in insert.AttributeCollection)
                     {
-                        if (!attribute.IsErased)
+                        if (attribute.IsErased)
                         {
-                            items.Add(
-                                new SpellItem(
-                                    insert.Handle,
-                                    attribute.Handle,
-                                    attribute.TextString ?? string.Empty,
-                                    false
-                                )
-                            );
+                            continue;
                         }
+
+                        if (CadLayerEditor.IsLocked(c.Database, attribute.Layer))
+                        {
+                            locked++;
+                            continue;
+                        }
+
+                        items.Add(
+                            new SpellItem(insert.Handle, attribute.Handle, attribute.TextString ?? string.Empty, false)
+                        );
                     }
                 }
                 else if (entity is DxfMText mtext)

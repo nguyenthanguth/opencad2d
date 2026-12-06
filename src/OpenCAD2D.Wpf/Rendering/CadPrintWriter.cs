@@ -115,9 +115,15 @@ namespace OpenCAD2D.Wpf
             }
 
             double dpi = DotsPerInch(page.SheetWidth, page.SheetHeight);
+
+            if (!(dpi > 0.0) || double.IsInfinity(dpi))
+            {
+                throw new InvalidOperationException("The sheet is too large to print.");
+            }
+
             double perMillimetre = dpi / 25.4;
-            int width = Math.Max(1, (int)Math.Ceiling(page.SheetWidth * perMillimetre));
-            int height = Math.Max(1, (int)Math.Ceiling(page.SheetHeight * perMillimetre));
+            int width = Math.Max(1, (int)Math.Min(MaxPixels, Math.Ceiling(page.SheetWidth * perMillimetre)));
+            int height = Math.Max(1, (int)Math.Min(MaxPixels, Math.Ceiling(page.SheetHeight * perMillimetre)));
             int bandRows = Math.Max(64, (int)(BandPixels / width));
             double unit = 96.0 / dpi;
             var visual = new DrawingVisual();

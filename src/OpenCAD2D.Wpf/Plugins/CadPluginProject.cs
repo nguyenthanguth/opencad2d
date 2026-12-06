@@ -597,6 +597,12 @@ namespace OpenCAD2D.Wpf.Plugins
         private void ApplyPackage(XElement item, List<CadPluginError> errors)
         {
             string id = item.Attribute("Include")?.Value.Trim() ?? string.Empty;
+
+            if (string.IsNullOrEmpty(id))
+            {
+                return;
+            }
+
             string version = Meta(item, "Version");
 
             if (string.IsNullOrEmpty(version))

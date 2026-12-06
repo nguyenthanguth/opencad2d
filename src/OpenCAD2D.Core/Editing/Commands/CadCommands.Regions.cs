@@ -183,7 +183,10 @@ namespace OpenCAD2D
                     case DxfPolyline closed when closed.Closed && closed.NumberOfVertices > 1:
                         loops.Add(new List<DxfCurve> { closed });
                         break;
-                    case DxfPolyline2d old when old.Closed && old.PolyType == DxfPoly2dType.SimplePoly:
+                    case DxfPolyline2d old
+                        when old.Closed
+                            && old.PolyType == DxfPoly2dType.SimplePoly
+                            && old.Cast<DxfVertex2d>().Skip(1).Any():
                         loops.Add(new List<DxfCurve> { old });
                         break;
                     case DxfSpline spline when spline.Closed:
@@ -201,7 +204,10 @@ namespace OpenCAD2D
                     case DxfPolyline chain when !chain.Closed && chain.NumberOfVertices > 1:
                         open.Add(chain);
                         break;
-                    case DxfPolyline2d heavy when !heavy.Closed && heavy.PolyType == DxfPoly2dType.SimplePoly:
+                    case DxfPolyline2d heavy
+                        when !heavy.Closed
+                            && heavy.PolyType == DxfPoly2dType.SimplePoly
+                            && heavy.Cast<DxfVertex2d>().Skip(1).Any():
                         open.Add(heavy);
                         break;
                 }

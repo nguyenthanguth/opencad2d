@@ -363,7 +363,7 @@ namespace OpenCAD2D.UnitTest
         {
             // Measured in AutoCAD 2021 (probeA): -LAYOUT N L2, TILEMODE 0, MVIEW, -LAYOUT D Layout1, U,
             // switch to Layout1 keeps Layout1's initial view unchanged. In OpenCAD2D, Layout1 without a saved
-            // viewport 1 at open must still read PaperBounds' 10.0 after delete+U, not MVIEW's synthesized 9.9.
+            // viewport 1 at open must still read its sheet fit (8.993) after delete+U, not MVIEW's synthesized 9.9.
             CadCommandSession readFirst = Session(Blank());
             Run(readFirst, "TILEMODE", "0");
             double expectedSize = ViewSize(readFirst);
@@ -1452,6 +1452,127 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal("Layout1", doc.CurrentSpace.Name);
                 Assert.Single(doc.CurrentSpace.Layout.GetViewports(), v => v.Number == 1);
             }
+        }
+
+        [Fact]
+        public void UndoOfLayoutRename_KeepsPaperAndViewportZoomPreviousLists()
+        {
+            // Measured in AutoCAD 2021 (fu-acad/row4a.utf8.txt, row4c.utf8.txt):
+            // U of -LAYOUT Rename keeps the layout's paper ZOOM Previous list (and REDO keeps it too).
+            CadCommandSession session = Session(Blank());
+            Run(session, "TILEMODE", "0");
+            Run(session, "ZOOM", "C", "100,50", "200");
+            Run(session, "ZOOM", "C", "10,10", "40");
+            Run(session, "-LAYOUT", "R", "Layout1", "XX");
+            Assert.Equal("XX", session.Document.CurrentSpace.Name);
+            Assert.Equal(40.0, ViewSize(session), 6);
+
+            Run(session, "U");
+            Assert.Equal("Layout1", session.Document.CurrentSpace.Name);
+            Assert.Equal(40.0, ViewSize(session), 6);
+            AssertCenter(10.0, 10.0, session);
+
+            Run(session, "ZOOM", "P");
+            Assert.Equal(200.0, ViewSize(session), 6);
+            AssertCenter(100.0, 50.0, session);
+
+            Run(session, "ZOOM", "P");
+            Assert.Equal(8.993, ViewSize(session), 6);
+            AssertCenter(5.25, 4.0, session);
+
+            // Single floating viewport (created by MVIEW, matching row4c's single-viewport layout): both paper and
+            // viewport ZOOM P survive rename + U.
+            CadCommandSession withVp = Session(Blank());
+            Run(withVp, "TILEMODE", "0");
+            Run(withVp, "MVIEW", "1,1", "5,4");
+            Run(withVp, "MSPACE");
+            Run(withVp, "ZOOM", "C", "10,20", "30");
+            Run(withVp, "ZOOM", "C", "50,60", "80");
+            Run(withVp, "PSPACE");
+            Run(withVp, "ZOOM", "C", "100,50", "200");
+            Run(withVp, "ZOOM", "C", "10,10", "40");
+            Run(withVp, "-LAYOUT", "R", "Layout1", "XX");
+            Run(withVp, "U");
+
+            Assert.Equal("Layout1", withVp.Document.CurrentSpace.Name);
+            Assert.Equal(40.0, ViewSize(withVp), 6);
+            Run(withVp, "ZOOM", "P");
+            Assert.Equal(200.0, ViewSize(withVp), 6);
+            AssertCenter(100.0, 50.0, withVp);
+
+            Run(withVp, "MSPACE");
+            Assert.Equal(80.0, ViewSize(withVp), 6);
+            AssertCenter(50.0, 60.0, withVp);
+            Run(withVp, "ZOOM", "P");
+            Assert.Equal(30.0, ViewSize(withVp), 6);
+            AssertCenter(10.0, 20.0, withVp);
+        }
+
+        [Fact]
+        public void LayoutRename_InMspace_KeepsActiveViewportAcrossRenameUndoAndRedo()
+        {
+            // Measured in AutoCAD 2021 (rvfu-acad/q1.out): renaming the current layout while in MSPACE keeps
+            // viewport 2 (CVPORT = 2) active after the rename, after U, and after REDO.
+            CadCommandSession session = Session(Blank());
+            Run(session, "TILEMODE", "0");
+            Run(session, "MVIEW", "1,1", "5,4");
+            Assert.Null(session.Document.ActiveViewport);
+
+            Run(session, "MSPACE");
+            Assert.Equal("Layout1", session.Document.CurrentSpace.Name);
+            Assert.NotNull(session.Document.ActiveViewport);
+            Assert.Equal(2, session.Document.ActiveViewport.Number);
+            string vpHandle = session.Document.ActiveViewport.Handle;
+
+            Run(session, "-LAYOUT", "R", "Layout1", "XX");
+            Assert.Equal("XX", session.Document.CurrentSpace.Name);
+            Assert.NotNull(session.Document.ActiveViewport);
+            Assert.Equal(2, session.Document.ActiveViewport.Number);
+            Assert.Equal(vpHandle, session.Document.ActiveViewport.Handle);
+
+            Run(session, "U");
+            Assert.Equal("Layout1", session.Document.CurrentSpace.Name);
+            Assert.NotNull(session.Document.ActiveViewport);
+            Assert.Equal(2, session.Document.ActiveViewport.Number);
+            Assert.Equal(vpHandle, session.Document.ActiveViewport.Handle);
+
+            Run(session, "REDO");
+            Assert.Equal("XX", session.Document.CurrentSpace.Name);
+            Assert.NotNull(session.Document.ActiveViewport);
+            Assert.Equal(2, session.Document.ActiveViewport.Number);
+            Assert.Equal(vpHandle, session.Document.ActiveViewport.Handle);
+        }
+
+        [Fact]
+        public void TwoHeadlessSessions_OnSameDocument_KeepSeparateConsoleViews()
+        {
+            CadDocument doc = Blank();
+            CadCommandSession a = Session(doc);
+            Run(a, "ZOOM", "C", "0,0", "50");
+            Assert.Equal(50.0, ViewSize(a), 6);
+            AssertCenter(0.0, 0.0, a);
+
+            CadCommandSession b = Session(doc);
+            Run(b, "ZOOM", "C", "7,7", "9");
+            Assert.Equal(9.0, ViewSize(b), 6);
+            AssertCenter(7.0, 7.0, b);
+
+            // Session b must not have mutated session a's console view.
+            Assert.Equal(50.0, ViewSize(a), 6);
+            AssertCenter(0.0, 0.0, a);
+
+            // Same isolation for layouts, while session a still keeps its own view across -LAYOUT Rename.
+            Run(a, "TILEMODE", "0");
+            Run(a, "ZOOM", "C", "100,50", "200");
+            Run(b, "ZOOM", "C", "15,25", "30");
+            Assert.Equal(200.0, ViewSize(a), 6);
+            AssertCenter(100.0, 50.0, a);
+            Assert.Equal(30.0, ViewSize(b), 6);
+            AssertCenter(15.0, 25.0, b);
+
+            Run(a, "-LAYOUT", "R", "Layout1", "SheetA");
+            Assert.Equal(200.0, ViewSize(a), 6);
+            AssertCenter(100.0, 50.0, a);
         }
     }
 }

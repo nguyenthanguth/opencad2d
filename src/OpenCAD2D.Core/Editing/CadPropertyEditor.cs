@@ -1017,7 +1017,7 @@ namespace OpenCAD2D
         internal static double Direction(DxfDatabase db, double degrees) =>
             Turn(CadUnits.ToDirection((degrees % 360.0) * Math.PI / 180.0, db.Angbase, db.Angdir) * 180.0 / Math.PI);
 
-        private static double Turn(double degrees)
+        internal static double Turn(double degrees)
         {
             double radians = degrees * Math.PI / 180.0;
             radians -= Math.Floor(radians / (2.0 * Math.PI)) * 2.0 * Math.PI;

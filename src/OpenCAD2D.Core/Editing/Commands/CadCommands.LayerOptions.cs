@@ -208,7 +208,7 @@ namespace OpenCAD2D
             {
                 char raw = composed[i];
 
-                if (raw > '~' && !IsRegAppCombiningMark(raw))
+                if (raw > '~' && !IsRegAppCombiningMark(raw) && !char.IsSurrogate(raw))
                 {
                     char upper = raw == 'ſ' ? raw : char.ToUpperInvariant(raw);
 
@@ -835,9 +835,10 @@ namespace OpenCAD2D
             }
 
             c.OpenUndoStep();
-            CadEditResult result = c.Database.LayerTable[layer].IsDependent
-                ? CadEditResult.Refuse("Invalid layer name.")
-                : CadLayerEditor.SetCurrent(c.Document, layer);
+            CadEditResult result =
+                !c.Database.LayerTable.Has(layer) || c.Database.LayerTable[layer].IsDependent
+                    ? CadEditResult.Refuse("Invalid layer name.")
+                    : CadLayerEditor.SetCurrent(c.Document, layer);
 
             if (!result.Succeeded)
             {

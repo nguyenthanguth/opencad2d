@@ -91,14 +91,14 @@ namespace OpenCAD2D
         /// <summary>The maximized state before and after a VPMAX or VPMIN edit record, kept per undo record.</summary>
         private sealed class MaximizedChange
         {
-            internal MaximizedChange(CadSpace space, CadMaximizedViewport before, CadMaximizedViewport after)
+            internal MaximizedChange(string spaceKey, CadMaximizedViewport before, CadMaximizedViewport after)
             {
-                Space = space;
+                SpaceKey = spaceKey;
                 Before = before;
                 After = after;
             }
 
-            internal CadSpace Space { get; }
+            internal string SpaceKey { get; }
 
             internal CadMaximizedViewport Before { get; }
 
@@ -108,7 +108,7 @@ namespace OpenCAD2D
         private readonly object _maximizedCacheLock = new object();
         private ConditionalWeakTable<CadEditRecord, MaximizedChange> _maximizedRecords;
         private ConditionalWeakTable<CadUndoStep, List<MaximizedChange>> _maximizedSteps;
-        private Dictionary<CadSpace, CadMaximizedViewport> _resolvedMaximized;
+        private Dictionary<string, CadMaximizedViewport> _resolvedMaximized;
         private bool _hasPendingGroupMaximized;
         private int _maximizedChangeCount;
         private int _cachePosition = -1;
@@ -121,6 +121,22 @@ namespace OpenCAD2D
         private int _cacheGroupRecordCount;
         private int _cacheMaximizedChangeCount = -1;
 
+        /// <summary>Stable key for a paper space that survives layout renames and delete+undo reloads.</summary>
+        private static string MaximizedSpaceKey(CadSpace space)
+        {
+            if (space == null || space.IsModel)
+            {
+                return null;
+            }
+
+            if (!string.IsNullOrEmpty(space.Layout?.Handle))
+            {
+                return space.Layout.Handle;
+            }
+
+            return !string.IsNullOrEmpty(space.Block?.Handle) ? space.Block.Handle : space.Name;
+        }
+
         private void RecordMaximized(
             CadEditRecord record,
             CadSpace space,
@@ -128,12 +144,19 @@ namespace OpenCAD2D
             CadMaximizedViewport after
         )
         {
+            string spaceKey = MaximizedSpaceKey(space);
+
+            if (spaceKey == null)
+            {
+                return;
+            }
+
             lock (_maximizedCacheLock)
             {
                 (
                     _maximizedRecords
                     ?? (_maximizedRecords = new ConditionalWeakTable<CadEditRecord, MaximizedChange>())
-                ).Add(record, new MaximizedChange(space, before, after));
+                ).Add(record, new MaximizedChange(spaceKey, before, after));
             }
         }
 
@@ -192,9 +215,27 @@ namespace OpenCAD2D
             return found;
         }
 
+        private bool HasMaximizedInCurrentGroup()
+        {
+            if (_groupDepth <= 0 || _groupFailed || _groupRecords == null || _maximizedRecords == null)
+            {
+                return false;
+            }
+
+            for (int k = 0; k < _groupRecords.Count; k++)
+            {
+                if (_maximizedRecords.TryGetValue(_groupRecords[k], out _))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private void FlushPendingGroupMaximized()
         {
-            if (!_hasPendingGroupMaximized || _groupDepth > 0)
+            if (!_hasPendingGroupMaximized)
             {
                 return;
             }
@@ -209,16 +250,19 @@ namespace OpenCAD2D
                 }
             }
 
-            _hasPendingGroupMaximized = false;
+            // Keep the flag set only while the currently open group itself holds an uncommitted VPMAX/VPMIN record.
+            _hasPendingGroupMaximized = HasMaximizedInCurrentGroup();
         }
 
         /// <summary>
         /// Resolves a space's maximized record at the current undo position using a snapshot cache and per-step index,
-        /// avoiding walking the undo history on queries and falling back to <see cref="CadSpace.Maximized"/> when undo is off.
+        /// avoiding walking the undo history on queries.
         /// </summary>
         private CadMaximizedViewport ResolveMaximized(CadSpace space)
         {
-            if (space == null)
+            string spaceKey = MaximizedSpaceKey(space);
+
+            if (spaceKey == null)
             {
                 return null;
             }
@@ -227,7 +271,7 @@ namespace OpenCAD2D
             {
                 if (_maximizedRecords == null)
                 {
-                    return space.Maximized;
+                    return null;
                 }
 
                 int pos = _position;
@@ -253,12 +297,10 @@ namespace OpenCAD2D
                     && _maximizedChangeCount == _cacheMaximizedChangeCount
                 )
                 {
-                    return _resolvedMaximized.TryGetValue(space, out CadMaximizedViewport cached)
-                        ? cached
-                        : space.Maximized;
+                    return _resolvedMaximized.TryGetValue(spaceKey, out CadMaximizedViewport cached) ? cached : null;
                 }
 
-                if (_hasPendingGroupMaximized && gDepth == 0)
+                if (_hasPendingGroupMaximized)
                 {
                     FlushPendingGroupMaximized();
                 }
@@ -288,7 +330,7 @@ namespace OpenCAD2D
                         {
                             for (int k = 0; k < changes.Count; k++)
                             {
-                                _resolvedMaximized[changes[k].Space] = changes[k].After;
+                                _resolvedMaximized[changes[k].SpaceKey] = changes[k].After;
                             }
                         }
 
@@ -304,7 +346,7 @@ namespace OpenCAD2D
                         {
                             for (int k = changes.Count - 1; k >= 0; k--)
                             {
-                                _resolvedMaximized[changes[k].Space] = changes[k].Before;
+                                _resolvedMaximized[changes[k].SpaceKey] = changes[k].Before;
                             }
                         }
 
@@ -322,7 +364,7 @@ namespace OpenCAD2D
                         {
                             for (int k = 0; k < changes.Count; k++)
                             {
-                                _resolvedMaximized[changes[k].Space] = changes[k].After;
+                                _resolvedMaximized[changes[k].SpaceKey] = changes[k].After;
                             }
                         }
 
@@ -334,7 +376,9 @@ namespace OpenCAD2D
                 {
                     if (_resolvedMaximized == null)
                     {
-                        _resolvedMaximized = new Dictionary<CadSpace, CadMaximizedViewport>();
+                        _resolvedMaximized = new Dictionary<string, CadMaximizedViewport>(
+                            StringComparer.OrdinalIgnoreCase
+                        );
                     }
                     else
                     {
@@ -349,7 +393,7 @@ namespace OpenCAD2D
                             {
                                 for (int k = 0; k < changes.Count; k++)
                                 {
-                                    _resolvedMaximized[changes[k].Space] = changes[k].After;
+                                    _resolvedMaximized[changes[k].SpaceKey] = changes[k].After;
                                 }
                             }
                         }
@@ -363,9 +407,9 @@ namespace OpenCAD2D
                             {
                                 for (int k = 0; k < changes.Count; k++)
                                 {
-                                    if (!_resolvedMaximized.ContainsKey(changes[k].Space))
+                                    if (!_resolvedMaximized.ContainsKey(changes[k].SpaceKey))
                                     {
-                                        _resolvedMaximized[changes[k].Space] = changes[k].Before;
+                                        _resolvedMaximized[changes[k].SpaceKey] = changes[k].Before;
                                     }
                                 }
                             }
@@ -378,7 +422,7 @@ namespace OpenCAD2D
                         {
                             if (_maximizedRecords.TryGetValue(_groupRecords[k], out MaximizedChange change))
                             {
-                                _resolvedMaximized[change.Space] = change.After;
+                                _resolvedMaximized[change.SpaceKey] = change.After;
                             }
                         }
                     }
@@ -394,9 +438,7 @@ namespace OpenCAD2D
                 _cacheGroupRecordCount = gRecs;
                 _cacheMaximizedChangeCount = _maximizedChangeCount;
 
-                return _resolvedMaximized.TryGetValue(space, out CadMaximizedViewport resolved)
-                    ? resolved
-                    : space.Maximized;
+                return _resolvedMaximized.TryGetValue(spaceKey, out CadMaximizedViewport resolved) ? resolved : null;
             }
         }
 
@@ -441,15 +483,27 @@ namespace OpenCAD2D
             }
 
             if (
-                window.IsEmpty
-                || !Guard.IsFinite(window.MinX)
-                || !Guard.IsFinite(window.MinY)
-                || !Guard.IsFinite(window.MaxX)
-                || !Guard.IsFinite(window.MaxY)
+                !window.IsFinite
                 || !Guard.IsFinite(window.Width)
                 || !(window.Width > 0.0)
                 || !Guard.IsFinite(window.Height)
                 || !(window.Height > 0.0)
+            )
+            {
+                return CadEditResult.Refuse("There is no area to maximize the viewport into.");
+            }
+
+            double scale = viewport.Height / viewport.ViewHeight;
+            double viewHeight = Guard.IsFinite(scale) && scale > 0.0 ? window.Height / scale : double.NaN;
+            var maximizedCenter = new GeoPoint3(window.MidX, window.MidY, viewport.CenterPoint.Z);
+            GeoPoint2 underMiddle = CadViewports.ToModel(viewport, new GeoPoint2(maximizedCenter.X, maximizedCenter.Y));
+            GeoPoint2 viewCenter = CadViewports.ToView(viewport, underMiddle);
+
+            if (
+                !Guard.IsFinite(viewHeight)
+                || !(viewHeight > 0.0)
+                || !Guard.IsFinite(viewCenter.X)
+                || !Guard.IsFinite(viewCenter.Y)
             )
             {
                 return CadEditResult.Refuse("There is no area to maximize the viewport into.");
@@ -462,21 +516,10 @@ namespace OpenCAD2D
                 Height = viewport.Height,
                 ViewCenter = viewport.ViewCenter,
                 ViewHeight = viewport.ViewHeight,
-                MaximizedCenter = new GeoPoint3(
-                    (window.MinX + window.MaxX) / 2.0,
-                    (window.MinY + window.MaxY) / 2.0,
-                    viewport.CenterPoint.Z
-                ),
+                MaximizedCenter = maximizedCenter,
                 MaximizedWidth = window.Width,
                 MaximizedHeight = window.Height,
             };
-            double scale = viewport.Height / viewport.ViewHeight;
-            GeoPoint2 underMiddle = CadViewports.ToModel(
-                viewport,
-                new GeoPoint2(state.MaximizedCenter.X, state.MaximizedCenter.Y)
-            );
-            GeoPoint2 viewCenter = CadViewports.ToView(viewport, underMiddle);
-            double viewHeight = window.Height / scale;
             CadMaximizedViewport previous = MaximizedOf(space);
             var maximizedRecord = new CadEditRecord(
                 CadEditRecordKind.PropertyChanged,
@@ -520,17 +563,11 @@ namespace OpenCAD2D
                 {
                     ((DxfViewport)s.Document.FindEntity(off)).On = false;
                 }
-
-                space.Maximized = state;
             });
 
             if (result.Succeeded)
             {
                 OnMaximizedStepApplied();
-            }
-            else
-            {
-                space.Maximized = previous;
             }
 
             return result;
@@ -739,17 +776,11 @@ namespace OpenCAD2D
                         other.On = true;
                     }
                 }
-
-                space.Maximized = null;
             });
 
             if (result.Succeeded)
             {
                 OnMaximizedStepApplied();
-            }
-            else
-            {
-                space.Maximized = state;
             }
 
             return result;

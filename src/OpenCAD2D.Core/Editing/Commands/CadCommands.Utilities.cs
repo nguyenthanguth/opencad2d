@@ -248,7 +248,7 @@ namespace OpenCAD2D
                 {
                     GeoPoint2 center = Flat(circle.Center);
                     GeoPoint2 first =
-                        (c.Input.Point - center).Length > c.Session.Tolerance.EqualPoint
+                        c.Input.IsPickedAt && (c.Input.Point - center).Length > c.Session.Tolerance.EqualPoint
                             ? c.Input.Point
                             : new GeoPoint2(center.X + circle.Radius, center.Y);
                     yield return CadPrompt.ForPoint("Specify second angle endpoint", center);
@@ -502,13 +502,15 @@ namespace OpenCAD2D
 
             int aunits = answer.Value - 1;
 
+            int clampedAuprec = Math.Max(0, Math.Min(8, database.Auprec));
+
             foreach (
                 CadPrompt prompt in WholeIn(
                     c,
                     "Enter number of fractional places for display of angles (0 to 8)",
                     0,
                     8,
-                    database.Auprec,
+                    clampedAuprec,
                     answer
                 )
             )
@@ -524,19 +526,50 @@ namespace OpenCAD2D
             }
 
             double angbase = database.Angbase;
-            string shown = (angbase * 180.0 / Math.PI).ToString(
-                "F" + auprec.ToString(CultureInfo.InvariantCulture),
-                CultureInfo.InvariantCulture
-            );
-            yield return CadPrompt.ForAngle("Enter direction for angle 0", null, null, shown).Plain();
+            string shown = CadUnits.Angle(angbase, aunits, auprec);
 
-            if (c.Input.Kind == CadInputKind.Number)
+            while (true)
             {
-                angbase = c.Input.Number;
-            }
-            else if (!c.Input.IsNone)
-            {
-                yield break;
+                yield return CadPrompt.ForPoint("Enter direction for angle 0", null, null, shown, true);
+
+                if (c.Input.IsNone)
+                {
+                    break;
+                }
+
+                if (c.Input.IsPoint)
+                {
+                    GeoPoint2 first = c.Input.Point;
+                    yield return CadPrompt.ForPoint("Specify second point", first);
+
+                    if (!c.Input.IsPoint)
+                    {
+                        yield break;
+                    }
+
+                    GeoVector2 dir = c.Input.Point - first;
+
+                    if (dir.Length <= c.Session.Tolerance.EqualPoint)
+                    {
+                        continue;
+                    }
+
+                    angbase = c.Session.Ucs.AngleToUcs(Math.Atan2(dir.Y, dir.X));
+                    break;
+                }
+
+                if (
+                    c.Input.Kind == CadInputKind.Text
+                    && CadUnits.TryAngle(c.Input.Text, aunits, out double parsedAngle)
+                    && !double.IsNaN(parsedAngle)
+                    && !double.IsInfinity(parsedAngle)
+                )
+                {
+                    angbase = parsedAngle;
+                    break;
+                }
+
+                c.Write("Requires valid numeric angle or two points.");
             }
 
             yield return CadPrompt.ForKeyword(

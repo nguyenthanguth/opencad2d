@@ -1,10 +1,11 @@
 using System;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
-using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Xunit;
@@ -23,43 +24,37 @@ namespace OpenCAD2D.Wpf.UnitTest
         private const string Opposite = "Specify opposite corner or [Fence/WPolygon/CPolygon]:";
 
         /// <summary>Runs a test on an STA thread with the room open in a view model and a canvas of 800 by 600 over it.</summary>
-        private static void OnCanvas(Action<MainViewModel, CadCanvas, string> test)
-        {
-            Exception failure = null;
-            var thread = new Thread(() =>
+        private static void OnCanvas(Action<MainViewModel, CadCanvas, string> test) =>
+            PythonWindowKit.OnWindowThread(() =>
             {
-                try
+                using (var folder = new TestFolder())
                 {
-                    using (var folder = new TestFolder())
+                    var model = new MainViewModel { SettingsPath = Path.Combine(folder.FullPath, "settings.json") };
+                    Assert.True(model.Open(folder.Write("room.dxf", TestFiles.Room(out string bottom, out _))));
+                    var canvas = new CadCanvas
                     {
-                        var model = new MainViewModel();
-                        Assert.True(model.Open(folder.Write("room.dxf", TestFiles.Room(out string bottom, out _))));
-                        var canvas = new CadCanvas
-                        {
-                            Document = model.Document,
-                            Space = model.Space,
-                            View = model.View,
-                            Session = model.Session,
-                            Snap = model.Snap,
-                        };
+                        Document = model.Document,
+                        Space = model.Space,
+                        View = model.View,
+                        Session = model.Session,
+                        Snap = model.Snap,
+                        KeysHeld = () => ModifierKeys.None,
+                    };
+
+                    try
+                    {
                         canvas.PixelSizeChanged += (s, e) => model.SetCanvasSize(canvas.PixelWidth, canvas.PixelHeight);
                         canvas.Measure(new Size(Width, Height));
                         canvas.Arrange(new Rect(0, 0, Width, Height));
                         canvas.RenderNow();
                         test(model, canvas, bottom);
+                    }
+                    finally
+                    {
                         canvas.Dispose();
                     }
                 }
-                catch (Exception ex)
-                {
-                    failure = ex;
-                }
             });
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.Start();
-            thread.Join();
-            Assert.Null(failure);
-        }
 
         /// <summary>The canvas drawn now, as 0xRRGGBB a pixel, row after row.</summary>
         private static int[] Picture(CadCanvas canvas)
@@ -257,45 +252,31 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void TheAutoCompleteList_ShowsFiveRowsAtATime_TheRestScrolledTo()
-        {
-            Exception failure = null;
-            var thread = new Thread(() =>
+        public void TheAutoCompleteList_ShowsFiveRowsAtATime_TheRestScrolledTo() =>
+            PythonWindowKit.OnWindowThread(() =>
             {
-                try
+                using (var folder = new TestFolder())
                 {
-                    using (var folder = new TestFolder())
-                    {
-                        var model = new MainViewModel();
-                        Assert.True(model.Open(folder.Write("room.dxf", TestFiles.Room(out _, out _))));
-                        model.CommandText = "A";
-                        model.ShowSuggestions();
-                        Assert.True(model.Suggestions.Count > 10);
+                    var model = new MainViewModel { SettingsPath = Path.Combine(folder.FullPath, "settings.json") };
+                    Assert.True(model.Open(folder.Write("room.dxf", TestFiles.Room(out _, out _))));
+                    model.CommandText = "A";
+                    model.ShowSuggestions();
+                    Assert.True(model.Suggestions.Count > 10);
 
-                        var list = new CommandSuggestionList { DataContext = model };
-                        list.Measure(new Size(380, 1000));
-                        list.Arrange(new Rect(0, 0, 380, list.DesiredSize.Height));
-                        list.UpdateLayout();
+                    var list = new CommandSuggestionList { DataContext = model };
+                    list.Measure(new Size(380, 1000));
+                    list.Arrange(new Rect(0, 0, 380, list.DesiredSize.Height));
+                    list.UpdateLayout();
 
-                        var scroller = (ScrollViewer)list.FindName("Scroller");
-                        var rows = (ItemsControl)list.FindName("Rows");
-                        var sixth = (FrameworkElement)rows.ItemContainerGenerator.ContainerFromIndex(5);
-                        double five = sixth.TranslatePoint(new Point(0, 0), rows).Y;
+                    var scroller = (ScrollViewer)list.FindName("Scroller");
+                    var rows = (ItemsControl)list.FindName("Rows");
+                    var sixth = (FrameworkElement)rows.ItemContainerGenerator.ContainerFromIndex(5);
+                    double five = sixth.TranslatePoint(new Point(0, 0), rows).Y;
 
-                        Assert.Equal(five, scroller.ViewportHeight, 1);
-                        Assert.True(scroller.ExtentHeight > 2 * five, scroller.ExtentHeight + " " + five);
-                        Assert.True(list.DesiredSize.Height < five + 10, list.DesiredSize.Height + " " + five);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    failure = ex;
+                    Assert.Equal(five, scroller.ViewportHeight, 1);
+                    Assert.True(scroller.ExtentHeight > 2 * five, scroller.ExtentHeight + " " + five);
+                    Assert.True(list.DesiredSize.Height < five + 10, list.DesiredSize.Height + " " + five);
                 }
             });
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.Start();
-            thread.Join();
-            Assert.Null(failure);
-        }
     }
 }

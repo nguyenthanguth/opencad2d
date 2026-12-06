@@ -248,6 +248,12 @@ namespace OpenCAD2D.Wpf
             for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
             {
                 DependencyObject child = VisualTreeHelper.GetChild(parent, i);
+
+                if (child is FrameworkElement tagged && string.Equals(GetKey(tagged), key, StringComparison.Ordinal))
+                {
+                    return StyleFieldLinks.IsControl(tagged) ? tagged : StyleFieldLinks.FirstControl(tagged) ?? tagged;
+                }
+
                 string[] keys = child is Grid grid && GetRowKeys(grid) != null ? GetRowKeys(grid).Split(',') : null;
                 int row = keys == null ? -1 : Array.IndexOf(keys, key);
 

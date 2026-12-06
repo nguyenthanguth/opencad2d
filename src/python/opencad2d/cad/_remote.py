@@ -19,7 +19,7 @@ from collections.abc import Callable
 from types import TracebackType
 from typing import Any
 
-from ._drawing import Backend, Box, Documents, Drawing, Entity, Look, Op, RenderOptions, look_color
+from ._drawing import Backend, Box, Documents, Drawing, Entity, Look, Op, RenderOptions, boxes_of, look_color
 
 _net: Any = importlib.import_module("System")
 _dxf: Any = importlib.import_module("GeometryHelper.Dxf")
@@ -92,9 +92,9 @@ class _RemoteBackend:
         selector.Layout = layout
         return self._pairs(self._document.GetObjects(selector))
 
-    def read_one(self, handle: str) -> tuple[Any, Any] | None:
+    def read_one(self, handle: str) -> tuple[str, Any, Any] | None:
         found = self._document.GetObject(handle)
-        return None if found is None else (found, None)
+        return None if found is None else (str(self._document.HandleOf(found)), found, None)
 
     def selected(self) -> list[tuple[str, Any, Any]]:
         return self._pairs(self._document.GetSelectedObjects())
@@ -528,8 +528,7 @@ class _RemoteBackend:
             min_height,
             tolerance,
         )
-        numbers = [float(n) for n in table.Boxes]
-        return [(numbers[i], numbers[i + 1], numbers[i + 2], numbers[i + 3]) for i in range(0, len(numbers), 4)]
+        return boxes_of(table.Boxes)
 
     def fits(
         self,

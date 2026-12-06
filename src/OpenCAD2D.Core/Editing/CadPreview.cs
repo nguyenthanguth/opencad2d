@@ -233,7 +233,7 @@ namespace OpenCAD2D
 
             GeoVector2 way = cursor - from.Value;
             double number = prompt.Kind == CadPromptKind.Distance ? way.Length : _session.PickedAngle(prompt, way);
-            return new CadInput(CadInputKind.Number, cursor, number, null, null);
+            return new CadInput(CadInputKind.Number, cursor, number, null, null) { IsPickedAt = true };
         }
 
         /// <summary>A preview of entities made from the answer a point picked at the cursor gives.</summary>

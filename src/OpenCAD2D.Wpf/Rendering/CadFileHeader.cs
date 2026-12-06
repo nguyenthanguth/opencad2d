@@ -67,7 +67,8 @@ namespace OpenCAD2D.Wpf
                     )
                 )
                 {
-                    byte[] head = ReadAt(stream, 0, (int)Math.Min(stream.Length, HeadBytes));
+                    long length = stream.Length;
+                    byte[] head = ReadAt(stream, 0, (int)Math.Min(length, HeadBytes));
 
                     if (
                         Latin1(head, 0, Math.Min(head.Length, 22))
@@ -78,11 +79,9 @@ namespace OpenCAD2D.Wpf
                     }
 
                     string version = Value(Lines(Latin1(head, 0, head.Length)), "$ACADVER");
-                    long start = Math.Max(0L, stream.Length - TailBytes);
-                    byte[] tail =
-                        start == 0 && head.Length == stream.Length
-                            ? head
-                            : ReadAt(stream, start, (int)(stream.Length - start));
+                    long start = Math.Max(0L, length - TailBytes);
+                    int tailCount = (int)Math.Max(0L, Math.Min(TailBytes, length - start));
+                    byte[] tail = start == 0 && head.Length == length ? head : ReadAt(stream, start, tailCount);
                     return new CadFileHeader(version, Picture(Lines(Latin1(tail, 0, tail.Length))));
                 }
             }

@@ -104,9 +104,20 @@ namespace OpenCAD2D
         /// that a stop is answered as fast as a DXF's, and not at the end of the reading.
         /// </summary>
         /// <exception cref="OperationCanceledException">Thrown when the token is stopped before the file is read.</exception>
-        internal static DxfDatabase Open(string path, IProgress<double> progress, CancellationToken stop)
+        internal static DxfDatabase Open(string path, IProgress<double> progress, CancellationToken stop) =>
+            Open(path, progress, stop, out _);
+
+        /// <summary>As <see cref="Open(string, IProgress{double}, CancellationToken)"/>, also reporting whether the file was read as a DWG.</summary>
+        internal static DxfDatabase Open(
+            string path,
+            IProgress<double> progress,
+            CancellationToken stop,
+            out bool isDwg
+        )
         {
-            if (IsDwg(path))
+            isDwg = IsDwg(path);
+
+            if (isDwg)
             {
                 stop.ThrowIfCancellationRequested();
                 return DwgReader.Open(path, null, progress, stop);
@@ -606,12 +617,13 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Clears the read-only mark of a file where it has one, so that it can be replaced.</summary>
+        /// <summary>Clears the read-only mark of a file where it has one, preserving any other attributes such as Hidden.</summary>
         private static void ClearReadOnly(string path)
         {
             if (CadSettingsFile.IsReadOnly(path))
             {
-                File.SetAttributes(path, FileAttributes.Normal);
+                FileAttributes cleared = File.GetAttributes(path) & ~FileAttributes.ReadOnly;
+                File.SetAttributes(path, cleared == 0 ? FileAttributes.Normal : cleared);
             }
         }
 

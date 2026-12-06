@@ -461,12 +461,24 @@ namespace OpenCAD2D.Wpf
             _renderer.LazyImages = true;
             Loaded += (s, e) =>
             {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _unloaded = false;
+                CadImageCache.Decoded -= OnPictureDecoded;
                 CadImageCache.Decoded += OnPictureDecoded;
+                AttachDocument(Document);
+                AttachSession(Session);
                 RequestRender();
             };
             Unloaded += (s, e) =>
             {
+                _unloaded = true;
                 CadImageCache.Decoded -= OnPictureDecoded;
+                DetachDocument(Document);
+                DetachSession(Session);
                 _renderQueued = false;
                 StopQueue();
                 _settle?.Stop();
@@ -975,7 +987,12 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private static double AdaptiveStep(double pixelsPerUnit, double spacing, double leastPixels, int major)
         {
-            if (!(spacing > 0.0) || !(pixelsPerUnit > 0.0))
+            if (
+                !(spacing > 0.0)
+                || !(pixelsPerUnit > 0.0)
+                || double.IsInfinity(spacing)
+                || double.IsInfinity(pixelsPerUnit)
+            )
             {
                 return 0.0;
             }
@@ -990,7 +1007,7 @@ namespace OpenCAD2D.Wpf
                     : 2.0;
             }
 
-            return step;
+            return step * pixelsPerUnit >= leastPixels && !double.IsInfinity(step) ? step : 0.0;
         }
 
         /// <summary>Gets the width of the canvas in device pixels.</summary>
@@ -1082,6 +1099,11 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public void RenderNow()
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             _renderQueued = false;
             StopQueue();
             _settle?.Stop();
@@ -1201,6 +1223,11 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         internal void RenderNowWithImages()
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             _renderer.LazyImages = false;
             _sceneKey = null;
 
@@ -1749,7 +1776,13 @@ namespace OpenCAD2D.Wpf
                 EndPan();
             }
 
-            if (_gripPress.HasValue || (_boxFrom.HasValue && !_boxOpen))
+            if (
+                _gripPress.HasValue
+                || (_boxFrom.HasValue && !_boxOpen)
+                || _cellPress.HasValue
+                || _cellDragging
+                || _tableDragPress.HasValue
+            )
             {
                 Dispatcher.BeginInvoke(new Action(DropPressWithoutCapture));
             }
@@ -1764,7 +1797,17 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private void DropPressWithoutCapture()
         {
-            if (!IsMouseCaptured && !LeftButtonHeld() && (_gripPress.HasValue || (_boxFrom.HasValue && !_boxOpen)))
+            if (
+                !IsMouseCaptured
+                && !LeftButtonHeld()
+                && (
+                    _gripPress.HasValue
+                    || (_boxFrom.HasValue && !_boxOpen)
+                    || _cellPress.HasValue
+                    || _cellDragging
+                    || _tableDragPress.HasValue
+                )
+            )
             {
                 CancelGesture();
             }
@@ -1794,6 +1837,9 @@ namespace OpenCAD2D.Wpf
         {
             _disposed = true;
             CadImageCache.Decoded -= OnPictureDecoded;
+            DetachDocument(Document);
+            DetachSession(Session);
+            _ghost.Follow(null);
             _renderQueued = false;
             StopQueue();
             _settle?.Stop();
@@ -2014,7 +2060,7 @@ namespace OpenCAD2D.Wpf
             }
             else if (
                 e.ChangedButton == MouseButton.Left
-                && ((KeysHeld?.Invoke() ?? Keyboard.Modifiers) & ModifierKeys.Control) != 0
+                && (Modifiers & ModifierKeys.Control) != 0
                 && !IsRunning
                 && HyperlinkClicked != null
                 && HyperlinkTooltip != null
@@ -2028,6 +2074,11 @@ namespace OpenCAD2D.Wpf
                 HyperlinkClicked(this, new CadObjectEventArgs(linked));
                 e.Handled = true;
             }
+            else if (e.ChangedButton == MouseButton.Left && e.ClickCount == 2 && !IsRunning && EditAttributesAt(p))
+            {
+                _swallowUp = true;
+                e.Handled = true;
+            }
             else if (
                 e.ChangedButton == MouseButton.Left
                 && e.ClickCount == 2
@@ -2037,6 +2088,7 @@ namespace OpenCAD2D.Wpf
             )
             {
                 CancelGesture();
+                _swallowUp = true;
                 ObjectDoubleClicked(this, new CadObjectEventArgs(handle));
                 e.Handled = true;
             }
@@ -2044,11 +2096,7 @@ namespace OpenCAD2D.Wpf
             {
                 Track(p);
 
-                if (e.ClickCount == 2 && EditAttributesAt(p))
-                {
-                    _swallowUp = true;
-                }
-                else if (_boxOpen && _boxFrom.HasValue)
+                if (_boxOpen && _boxFrom.HasValue)
                 {
                     // The click that ends a box started by a click; its release is not a click of its own. The implied window
                     // the command line asks about ends with it, the box shown selecting.
@@ -2066,7 +2114,7 @@ namespace OpenCAD2D.Wpf
                     CancelGesture();
                     Session?.EndWindow();
                     _swallowUp = true;
-                    SelectBox(corner, from, end, (Keyboard.Modifiers & ModifierKeys.Shift) != 0);
+                    SelectBox(corner, from, end, (Modifiers & ModifierKeys.Shift) != 0);
                 }
                 else if (CadPicking.WantsPoint(Session) || ReadsInput)
                 {
@@ -2081,7 +2129,7 @@ namespace OpenCAD2D.Wpf
                     CadGripKind kind = _grips[_hotGrip].Grip.Kind;
 
                     if (
-                        (Keyboard.Modifiers & ModifierKeys.Shift) == 0
+                        (Modifiers & ModifierKeys.Shift) == 0
                         && (
                             kind == CadGripKind.CustomFlip
                             || kind == CadGripKind.CustomList
@@ -2094,7 +2142,7 @@ namespace OpenCAD2D.Wpf
                         _swallowUp = true;
                         CustomGripClicked?.Invoke(this, new CadGripEventArgs(grip.Key, grip.Value));
                     }
-                    else if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0)
+                    else if ((Modifiers & ModifierKeys.Shift) != 0)
                     {
                         if (!_hot.Remove(grip))
                         {
@@ -2229,7 +2277,7 @@ namespace OpenCAD2D.Wpf
                 List<GeoPoint2> lasso = _lasso;
                 _lasso = null;
                 ReleaseMouseCapture();
-                bool shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+                bool shift = (Modifiers & ModifierKeys.Shift) != 0;
 
                 if (lasso != null && CadPicking.IsLoop(lasso))
                 {
@@ -2284,7 +2332,7 @@ namespace OpenCAD2D.Wpf
             }
             else if (
                 e.ChangedButton == MouseButton.Right
-                && (Keyboard.Modifiers & ModifierKeys.Shift) != 0
+                && (Modifiers & ModifierKeys.Shift) != 0
                 && CadPicking.WantsModifiers(Session)
             )
             {
@@ -2447,8 +2495,10 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets where a mouse event happened; null for the mouse itself. A test sets it, having no mouse to move.</summary>
         internal Func<MouseEventArgs, Point> Pointer { get; set; }
 
-        /// <summary>The modifier keys held for a Ctrl+click on a hyperlink, which a test sets in the place of the keyboard's; null reads the keyboard.</summary>
+        /// <summary>The modifier keys held, which a test sets in place of the keyboard's; null reads the keyboard.</summary>
         internal Func<ModifierKeys> KeysHeld { get; set; }
+
+        private ModifierKeys Modifiers => KeysHeld != null ? KeysHeld() : Keyboard.Modifiers;
 
         private bool IsRunning => Session != null && Session.IsRunning;
 
@@ -2476,23 +2526,70 @@ namespace OpenCAD2D.Wpf
             return freezable;
         }
 
+        private bool _unloaded;
+
+        private void AttachDocument(CadDocument document)
+        {
+            if (document == null || _disposed)
+            {
+                return;
+            }
+
+            document.Selection.Changed -= OnSelectionChanged;
+            document.Selection.Changed += OnSelectionChanged;
+            document.ActiveViewportChanged -= OnActiveViewportChanged;
+            document.ActiveViewportChanged += OnActiveViewportChanged;
+        }
+
+        private void DetachDocument(CadDocument document)
+        {
+            if (document == null)
+            {
+                return;
+            }
+
+            document.Selection.Changed -= OnSelectionChanged;
+            document.ActiveViewportChanged -= OnActiveViewportChanged;
+        }
+
+        private void AttachSession(CadCommandSession session)
+        {
+            if (session == null || _disposed)
+            {
+                return;
+            }
+
+            session.PromptChanged -= OnPromptChanged;
+            session.PromptChanged += OnPromptChanged;
+            session.UiRequested -= OnImageRequested;
+            session.UiRequested += OnImageRequested;
+            session.TemporaryGraphicsChanged -= OnTemporaryGraphicsChanged;
+            session.TemporaryGraphicsChanged += OnTemporaryGraphicsChanged;
+        }
+
+        private void DetachSession(CadCommandSession session)
+        {
+            if (session == null)
+            {
+                return;
+            }
+
+            session.PromptChanged -= OnPromptChanged;
+            session.UiRequested -= OnImageRequested;
+            session.TemporaryGraphicsChanged -= OnTemporaryGraphicsChanged;
+        }
+
         private static void OnDocumentChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
             var canvas = (CadCanvas)d;
 
             // A gesture of the drawing left is not recorded in the one shown.
             canvas._gestureBefore = null;
+            canvas.DetachDocument(e.OldValue as CadDocument);
 
-            if (e.OldValue is CadDocument old)
+            if (!canvas._unloaded)
             {
-                old.Selection.Changed -= canvas.OnSelectionChanged;
-                old.ActiveViewportChanged -= canvas.OnActiveViewportChanged;
-            }
-
-            if (e.NewValue is CadDocument next)
-            {
-                next.Selection.Changed += canvas.OnSelectionChanged;
-                next.ActiveViewportChanged += canvas.OnActiveViewportChanged;
+                canvas.AttachDocument(e.NewValue as CadDocument);
             }
 
             canvas.Options.Hover = null;
@@ -2505,22 +2602,14 @@ namespace OpenCAD2D.Wpf
         private static void OnSessionChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
         {
             var canvas = (CadCanvas)d;
+            canvas.DetachSession(e.OldValue as CadCommandSession);
 
-            if (e.OldValue is CadCommandSession old)
+            if (!canvas._unloaded)
             {
-                old.PromptChanged -= canvas.OnPromptChanged;
-                old.UiRequested -= canvas.OnImageRequested;
-                old.TemporaryGraphicsChanged -= canvas.OnTemporaryGraphicsChanged;
+                canvas.AttachSession(e.NewValue as CadCommandSession);
             }
 
-            if (e.NewValue is CadCommandSession next)
-            {
-                next.PromptChanged += canvas.OnPromptChanged;
-                next.UiRequested += canvas.OnImageRequested;
-                next.TemporaryGraphicsChanged += canvas.OnTemporaryGraphicsChanged;
-            }
-
-            canvas._ghost.Follow(e.NewValue as CadCommandSession);
+            canvas._ghost.Follow(canvas._disposed ? null : e.NewValue as CadCommandSession);
 
             canvas.RequestRender();
         }
@@ -2532,6 +2621,11 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private void OnImageRequested(object sender, CadUiRequestEventArgs e)
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             CadImageJob job = e.Image;
             CadView view = View;
 
@@ -2855,32 +2949,61 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            for (long k = (long)Math.Ceiling(visible.MinX / step); k * step <= visible.MaxX; k++)
-            {
-                view.DrawingToPixel(k * step, 0.0, out double px, out _);
-                int ix = (int)Math.Round(px);
-                int color = k % every == 0 ? major : minor;
+            // Indices above 2^52 cannot represent consecutive grid lines distinctly in IEEE 754 double and would risk
+            // overflowing long when casting Math.Ceiling(visible / step); cap the loop count to the canvas dimensions.
+            const double maxGridIndex = 1L << 52;
+            double minKx = Math.Ceiling(visible.MinX / step);
+            double maxKx = Math.Floor(visible.MaxX / step);
 
-                for (int iy = 0; ix >= 0 && ix < width && iy < height; iy++)
+            if (
+                !double.IsNaN(minKx)
+                && !double.IsNaN(maxKx)
+                && Math.Abs(minKx) <= maxGridIndex
+                && Math.Abs(maxKx) <= maxGridIndex
+                && maxKx >= minKx
+                && maxKx - minKx <= width + 2
+            )
+            {
+                for (long k = (long)minKx; k <= (long)maxKx; k++)
                 {
-                    if (pixels[iy * stride + ix] == background)
+                    view.DrawingToPixel(k * step, 0.0, out double px, out _);
+                    int ix = (int)Math.Round(px);
+                    int color = k % every == 0 ? major : minor;
+
+                    for (int iy = 0; ix >= 0 && ix < width && iy < height; iy++)
                     {
-                        pixels[iy * stride + ix] = color;
+                        if (pixels[iy * stride + ix] == background)
+                        {
+                            pixels[iy * stride + ix] = color;
+                        }
                     }
                 }
             }
 
-            for (long k = (long)Math.Ceiling(visible.MinY / stepY); k * stepY <= visible.MaxY; k++)
-            {
-                view.DrawingToPixel(0.0, k * stepY, out _, out double py);
-                int iy = (int)Math.Round(py);
-                int color = k % every == 0 ? major : minor;
+            double minKy = Math.Ceiling(visible.MinY / stepY);
+            double maxKy = Math.Floor(visible.MaxY / stepY);
 
-                for (int ix = 0; iy >= 0 && iy < height && ix < width; ix++)
+            if (
+                !double.IsNaN(minKy)
+                && !double.IsNaN(maxKy)
+                && Math.Abs(minKy) <= maxGridIndex
+                && Math.Abs(maxKy) <= maxGridIndex
+                && maxKy >= minKy
+                && maxKy - minKy <= height + 2
+            )
+            {
+                for (long k = (long)minKy; k <= (long)maxKy; k++)
                 {
-                    if (pixels[iy * stride + ix] == background)
+                    view.DrawingToPixel(0.0, k * stepY, out _, out double py);
+                    int iy = (int)Math.Round(py);
+                    int color = k % every == 0 ? major : minor;
+
+                    for (int ix = 0; iy >= 0 && iy < height && ix < width; ix++)
                     {
-                        pixels[iy * stride + ix] = color;
+                        if (pixels[iy * stride + ix] == background)
+                        {
+                            pixels[iy * stride + ix] = color;
+                        }
                     }
                 }
             }
@@ -4433,7 +4556,7 @@ namespace OpenCAD2D.Wpf
             }
 
             // TRIM and EXTEND preview the other's result while Shift is held, as a pick with it gives.
-            preview.Shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+            preview.Shift = (Modifiers & ModifierKeys.Shift) != 0;
             double tolerance = 0.5 * scale / view.PixelsPerUnit;
             DisplayBox grown = view.VisibleBox.Inflate(4.0 * scale / view.PixelsPerUnit);
             IReadOnlyList<Affine2> moves = preview.Moves(target);
@@ -4491,21 +4614,13 @@ namespace OpenCAD2D.Wpf
                     switch (item)
                     {
                         case DisplayPolyline2 chain:
-                            IReadOnlyList<double> chainXy = chain.Xy;
-                            var xy = new double[chainXy.Count + (chain.Closed ? 2 : 0)];
+                            double[] xy = CadGhost.PolylineCoordinates(chain);
 
-                            for (int i = 0; i < chainXy.Count; i++)
+                            if (xy != null)
                             {
-                                xy[i] = chainXy[i];
+                                Trace(context, view, scale, xy, Affine2.Identity, false);
                             }
 
-                            if (chain.Closed && chainXy.Count >= 2)
-                            {
-                                xy[xy.Length - 2] = chainXy[0];
-                                xy[xy.Length - 1] = chainXy[1];
-                            }
-
-                            Trace(context, view, scale, xy, Affine2.Identity, false);
                             break;
                         case DisplaySegments2 segments:
                             for (int i = 0; i + 3 < segments.Xy.Count; i += 4)
@@ -5064,7 +5179,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            if (Snap != null && Snap.AcquiresWithShift && (Keyboard.Modifiers & ModifierKeys.Shift) == 0)
+            if (Snap != null && Snap.AcquiresWithShift && (Modifiers & ModifierKeys.Shift) == 0)
             {
                 return false;
             }
@@ -5416,7 +5531,7 @@ namespace OpenCAD2D.Wpf
             }
 
             // A field of dynamic input that holds a number gives the point, the click its direction or its distance.
-            bool control = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+            bool control = (Modifiers & ModifierKeys.Control) != 0;
             GeoPoint2? fields =
                 HeldAt != null && CadPicking.WantsPoint(Session)
                     ? HeldAt(
@@ -7311,7 +7426,7 @@ namespace OpenCAD2D.Wpf
 
         private void RequestRender()
         {
-            if (_disposed || _renderQueued)
+            if (_disposed || _unloaded || _renderQueued)
             {
                 return;
             }

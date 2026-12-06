@@ -72,6 +72,11 @@ namespace OpenCAD2D.Wpf
         private SpaceTabsPanel _spaceTabsPanel;
         private LayerManagerWindow _layerManagerWindow;
 
+        /// <summary>The modifier keys held, which a test sets in place of the keyboard's; null reads the keyboard.</summary>
+        internal Func<ModifierKeys> KeysHeld { get; set; }
+
+        private ModifierKeys Modifiers => KeysHeld != null ? KeysHeld() : Keyboard.Modifiers;
+
         /// <summary>The window lost the focus: the AutoComplete list closes.</summary>
         private void OnWindowDeactivated(object sender, EventArgs e) => _model?.CloseSuggestions();
 
@@ -547,7 +552,7 @@ namespace OpenCAD2D.Wpf
                 CanvasView.OnOtherInput();
             }
 
-            ModifierKeys modifiers = Keyboard.Modifiers;
+            ModifierKeys modifiers = Modifiers;
             bool inEditor =
                 (Keyboard.FocusedElement is TextBoxBase box && box != CommandBox)
                 || Keyboard.FocusedElement is CadMTextEditBox;
@@ -866,7 +871,7 @@ namespace OpenCAD2D.Wpf
             }
             else if (
                 e.Key == Key.Space
-                && Keyboard.Modifiers == ModifierKeys.Shift
+                && Modifiers == ModifierKeys.Shift
                 && _model.Document != null
                 && _model.Document.SelectionCycling >= 1
             )
@@ -1389,7 +1394,7 @@ namespace OpenCAD2D.Wpf
             }
             else
             {
-                ModifierKeys modifiers = Keyboard.Modifiers;
+                ModifierKeys modifiers = Modifiers;
                 _model.SelectFileRow(
                     row,
                     (modifiers & ModifierKeys.Control) != 0,
@@ -2130,7 +2135,7 @@ namespace OpenCAD2D.Wpf
         private bool DynamicInputKey(Key key)
         {
             if (
-                Keyboard.Modifiers != ModifierKeys.None
+                Modifiers != ModifierKeys.None
                 || !(Keyboard.FocusedElement == CommandBox || Keyboard.FocusedElement == CanvasView)
             )
             {
@@ -2438,7 +2443,7 @@ namespace OpenCAD2D.Wpf
                 e.Handled = true;
                 _model.CancelInPlace();
             }
-            else if (e.Key == Key.F && (Keyboard.Modifiers & ModifierKeys.Control) != 0 && _model.ShowField != null)
+            else if (e.Key == Key.F && (Modifiers & ModifierKeys.Control) != 0 && _model.ShowField != null)
             {
                 // Insert Field: the field's code goes in the box at the caret, as the words of a TEXT hold it while it is edited.
                 e.Handled = true;

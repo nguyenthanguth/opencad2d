@@ -75,6 +75,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Left = 30100,
                     Top = 30100,
                     ShowInTaskbar = false,
+                    ShowActivated = false,
                 };
                 owner.Show();
 

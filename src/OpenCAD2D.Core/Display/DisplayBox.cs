@@ -1,4 +1,5 @@
 using System;
+using GeometryHelper;
 
 namespace OpenCAD2D
 {
@@ -41,6 +42,16 @@ namespace OpenCAD2D
 
         /// <summary>Gets whether the box holds nothing.</summary>
         public bool IsEmpty => !(MinX <= MaxX) || !(MinY <= MaxY);
+
+        /// <summary>Gets whether the box is non-empty and all four bounds are finite numbers.</summary>
+        internal bool IsFinite =>
+            !IsEmpty && Guard.IsFinite(MinX) && Guard.IsFinite(MinY) && Guard.IsFinite(MaxX) && Guard.IsFinite(MaxY);
+
+        /// <summary>Gets the midpoint X without overflowing <c>MinX + MaxX</c> on extreme finite coordinates.</summary>
+        internal double MidX => MinX * 0.5 + MaxX * 0.5;
+
+        /// <summary>Gets the midpoint Y without overflowing <c>MinY + MaxY</c> on extreme finite coordinates.</summary>
+        internal double MidY => MinY * 0.5 + MaxY * 0.5;
 
         /// <summary>Gets the width, nought for an empty box.</summary>
         public double Width => IsEmpty ? 0.0 : MaxX - MinX;

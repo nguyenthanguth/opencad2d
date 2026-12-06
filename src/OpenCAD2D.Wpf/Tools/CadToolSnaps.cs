@@ -34,6 +34,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>How long a point typed after the snap's keyword waits for the tool: 1 second.</summary>
         internal static readonly TimeSpan TypedWait = TimeSpan.FromSeconds(1);
 
+        /// <summary>Maximum wait for a typed point on this instance; defaults to <see cref="TypedWait"/> and may be raised in tests.</summary>
+        internal TimeSpan WaitLimit { get; set; } = TypedWait;
+
         /// <summary>The most entries the cache of a tool holds; the next one clears it whole.</summary>
         internal const int MaxEntries = 10000;
 
@@ -194,6 +197,7 @@ namespace OpenCAD2D.Wpf
             string key = keyword + "|" + request.Handle + "|" + string.Join("/", request.BlockReferences);
             Entry entry;
             bool asked = false;
+            bool flushNow = false;
             int epoch;
 
             lock (_gate)
@@ -231,19 +235,21 @@ namespace OpenCAD2D.Wpf
                         }
                     );
                     asked = true;
+                    flushNow = request.IsTyped;
+                }
+                else if (request.IsTyped && entry.State == State.Queued)
+                {
+                    flushNow = true;
                 }
             }
 
-            if (asked)
+            if (flushNow)
             {
-                if (request.IsTyped)
-                {
-                    Flush();
-                }
-                else
-                {
-                    Post();
-                }
+                Flush();
+            }
+            else if (asked)
+            {
+                Post();
             }
 
             if (request.IsTyped)
@@ -306,7 +312,8 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                long end = now + (long)(TypedWait.TotalSeconds * Stopwatch.Frequency);
+                long limitTicks = (long)(WaitLimit.TotalSeconds * Stopwatch.Frequency);
+                long end = now + limitTicks;
 
                 while (_epoch == epoch && !_closed && (entry.State == State.Queued || entry.State == State.Asked))
                 {
@@ -314,7 +321,7 @@ namespace OpenCAD2D.Wpf
 
                     if (left <= 0)
                     {
-                        _silentUntil = end + (long)(TypedWait.TotalSeconds * Stopwatch.Frequency);
+                        _silentUntil = end + limitTicks;
                         return;
                     }
 

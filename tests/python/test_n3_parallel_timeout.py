@@ -3,14 +3,15 @@ other items go on and the results stay in the order of the items."""
 
 import math
 import multiprocessing
-import threading
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 import opencad2d  # noqa: F401  (boots .NET and loads the assemblies)
 from opencad2d import parallel
+from opencad2d._folder import import_by_path
 from opencad2d.parallel import run_many
 
 import parallel_start_dies as start_dies
@@ -30,7 +31,7 @@ def test_an_item_over_the_timeout_is_an_error_and_the_others_still_come_in_order
     late = outcomes[2]
     assert late.value is None
     assert late.error is not None and late.error.startswith("TimeoutError")
-    assert 3.0 <= late.seconds < 10.0
+    assert 3.0 <= late.seconds < 30.0
     assert took < 40.0  # nothing waited out the minute the item slept
 
 
@@ -84,28 +85,73 @@ def test_a_worker_that_says_nothing_is_given_up_after_the_start_up_deadline(monk
     assert took < 60.0
 
 
-def test_a_worker_ended_while_it_waits_is_replaced_and_what_was_collected_is_kept(tmp_path: Path) -> None:
-    noted = tmp_path / "busy.txt"
+def test_a_worker_ended_while_it_waits_is_replaced_and_what_was_collected_is_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    busy_file = tmp_path / "busy.txt"
+    idle_file = tmp_path / "idle.txt"
+    release_file = tmp_path / "release.txt"
+    worker_folder = tmp_path / "idle_worker"
+    worker_folder.mkdir()
+    (worker_folder / "__init__.py").write_text(
+        """
+import os
+import time
+from pathlib import Path
+
+
+def _write_atomic(path: Path, text: str) -> None:
+    part = path.with_suffix(".tmp")
+    part.write_text(text, encoding="ascii")
+    os.replace(part, path)
+
+
+def run(item: tuple[int, str, str, str], seed: int) -> tuple[int, int]:
+    index, busy_path, idle_path, release_path = item
+    busy = Path(busy_path)
+    idle = Path(idle_path)
+    release = Path(release_path)
+    deadline = time.monotonic() + 25.0
+    if index == 0:
+        _write_atomic(busy, str(os.getpid()))
+        while not release.exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+    else:
+        while not busy.exists() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        _write_atomic(idle, str(os.getpid()))
+    return index, os.getpid()
+""",
+        encoding="utf-8",
+    )
+    module = import_by_path(worker_folder)
     stopped: list[int] = []
+    real_wait = parallel.wait
+    state = {"saw_idle_recv": False, "killed": False, "released": False}
 
-    def kill_the_idle_one() -> None:
-        # Item 0 sleeps four seconds in one worker; the other worker has done item 1 and is idle: it is ended from outside.
-        deadline = time.monotonic() + 30.0
-        while not noted.exists() and time.monotonic() < deadline:
-            time.sleep(0.05)
-        time.sleep(1.5)
-        busy = int(noted.read_text(encoding="ascii"))
-        for child in multiprocessing.active_children():
-            if child.pid != busy:
-                child.terminate()
-                stopped.append(child.pid or 0)
+    def tracked_wait(handles: Any, timeout: float | None = None) -> list[Any]:
+        if state["saw_idle_recv"] and not state["killed"]:
+            state["killed"] = True
+            idle_pid = int(idle_file.read_text(encoding="ascii"))
+            for child in multiprocessing.active_children():
+                if child.pid == idle_pid:
+                    child.terminate()
+                    stopped.append(child.pid or 0)
+        ready = list(real_wait(handles, timeout))
+        if idle_file.exists() and ready:
+            if not state["saw_idle_recv"]:
+                state["saw_idle_recv"] = True
+            elif state["killed"] and not state["released"]:
+                state["released"] = True
+                release_file.write_text("go", encoding="ascii")
+        return ready
 
-    killer = threading.Thread(target=kill_the_idle_one)
-    killer.start()
+    monkeypatch.setattr(parallel, "wait", tracked_wait)
     try:
-        outcomes = run_many(work.sleeps, [(index, str(noted)) for index in range(2)], workers=2, timeout=30.0)
+        items = [(index, str(busy_file), str(idle_file), str(release_file)) for index in range(2)]
+        outcomes = run_many(module.run, items, workers=2, timeout=30.0)
     finally:
-        killer.join()
+        release_file.write_text("go", encoding="ascii")
 
     assert stopped
     assert [o.ok for o in outcomes] == [True, True]

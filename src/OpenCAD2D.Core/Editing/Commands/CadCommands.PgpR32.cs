@@ -154,11 +154,17 @@ namespace OpenCAD2D
                 }
 
                 if (
-                    int.TryParse(c.Input.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out value)
-                    && value >= 0
-                    && value <= 100
+                    int.TryParse(
+                        c.Input.Text.Trim(),
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out int parsed
+                    )
+                    && parsed >= 0
+                    && parsed <= 100
                 )
                 {
+                    value = parsed;
                     break;
                 }
 

@@ -137,7 +137,13 @@ namespace OpenCAD2D
 
             if (block == null)
             {
-                return name != null && database.BlockTable.Has(name) ? database.BlockTable[name] : null;
+                if (name != null && database.BlockTable.Has(name))
+                {
+                    DxfBlockTableRecord user = database.BlockTable[name];
+                    return user.IsLayout ? null : user;
+                }
+
+                return null;
             }
 
             if (block.Length == 0)

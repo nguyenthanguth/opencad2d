@@ -141,7 +141,7 @@ namespace OpenCAD2D
 
                     if (c.Input.IsPoint)
                     {
-                        request.BasePoint = P3(c.Input.Point);
+                        request.BasePoint = InputPoint3(c);
                     }
                 }
                 else if (request.Action == CadDialogAction.SelectObjects)
@@ -168,7 +168,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                request.BasePoint = P3(c.Input.Point);
+                request.BasePoint = InputPoint3(c);
             }
 
             if (request.SpecifyObjectsOnScreen)
@@ -200,6 +200,12 @@ namespace OpenCAD2D
                     }
 
                     yield break;
+                }
+
+                if (c.Input.IsNone)
+                {
+                    c.Write("Invalid block name.");
+                    continue;
                 }
 
                 if (c.Input.Kind != CadInputKind.Text)
@@ -277,7 +283,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            request.BasePoint = P3(c.Input.Point);
+            request.BasePoint = InputPoint3(c);
 
             foreach (CadPrompt prompt in c.SelectObjects())
             {
@@ -737,10 +743,7 @@ namespace OpenCAD2D
             // The block's own origin is nought where its objects are moved to it, else the base point they were not moved from.
             GeoPoint3 origin = placing != null ? GeoPoint3.Origin : basePoint;
 
-            if (request.ObjectAction != CadBlockObjectAction.Retain)
-            {
-                RememberErased(c, handles);
-            }
+            ErasedSet snapshot = request.ObjectAction != CadBlockObjectAction.Retain ? CaptureErased(c, handles) : null;
 
             CadEditResult result = c.Apply(planned, s =>
             {
@@ -854,6 +857,12 @@ namespace OpenCAD2D
                     AddAttributes(insert, record, null);
                 }
             });
+
+            if (result.Succeeded && snapshot != null)
+            {
+                LastErased.Remove(c.Document);
+                LastErased.Add(c.Document, snapshot);
+            }
 
             if (result.Succeeded && !exists)
             {
@@ -1159,6 +1168,7 @@ namespace OpenCAD2D
 
             if (string.IsNullOrEmpty(typed))
             {
+                c.Write("Invalid block name.");
                 yield break;
             }
 
@@ -1176,6 +1186,11 @@ namespace OpenCAD2D
                 if (CadCommandSession.IsQuotedToken(file))
                 {
                     file = file.Substring(1, file.Length - 2);
+                }
+
+                if (file.Length == 0)
+                {
+                    file = block;
                 }
             }
             else if (
@@ -1203,7 +1218,7 @@ namespace OpenCAD2D
             {
                 name = null;
 
-                foreach (CadPrompt prompt in BringInFile(c, file, block, false, n => name = n))
+                foreach (CadPrompt prompt in BringInFile(c, file, block, false, n => name = n, equals < 0))
                 {
                     yield return prompt;
                 }
@@ -1401,7 +1416,8 @@ namespace OpenCAD2D
             string file,
             string block,
             bool window,
-            Action<string> brought
+            Action<string> brought,
+            bool wholeFile = false
         )
         {
             brought(null);
@@ -1419,7 +1435,13 @@ namespace OpenCAD2D
                 c.Write("\"" + file + "\": Invalid file name.");
                 yield break;
             }
-            bool ofFile = block == null || !other.BlockTable.Has(block) || other.BlockTable[block].IsLayout;
+            bool ofFile =
+                wholeFile
+                || block == null
+                || !other.BlockTable.Has(block)
+                || other.BlockTable[block].IsLayout
+                || other.BlockTable[block].IsFromExternalReference
+                || other.BlockTable[block].IsAnonymous;
             bool redefine = false;
 
             if (c.Database.BlockTable.Has(whole))
@@ -1685,7 +1707,7 @@ namespace OpenCAD2D
                         if (c.Input.IsPoint)
                         {
                             // The point of the block that comes to the insertion point, in place of its origin.
-                            shift = record.Origin - P3(c.Input.Point);
+                            shift = record.Origin - InputPoint3(c);
                         }
 
                         continue;
@@ -1794,6 +1816,11 @@ namespace OpenCAD2D
                         yield return CadPrompt
                             .ForPoint("Specify opposite corner", at)
                             .Dragging(DragOf(CadBlockDragMode.Corner));
+
+                        if (!c.Input.IsPoint)
+                        {
+                            yield break;
+                        }
                     }
                     else if (c.Input.Is("XYZ"))
                     {
@@ -1977,6 +2004,16 @@ namespace OpenCAD2D
             double angle = c.Session.Ucs.AngleToWorld(placing.Rotation);
             GeoPoint3 point = placing.Point;
             GeoVector3 scale = placing.Scale;
+
+            if (
+                !IsNonZeroScale(scale.X * unitFactor)
+                || !IsNonZeroScale(scale.Y * unitFactor)
+                || !IsNonZeroScale(scale.Z * unitFactor)
+            )
+            {
+                c.Write("Scale factor is out of range.");
+                yield break;
+            }
 
             // The base point picked comes to the insertion point: the INSERT moved by where the block's origin then lands, the
             // shift scaled as the block is, its units made the drawing's too.
@@ -2225,10 +2262,14 @@ namespace OpenCAD2D
             string.IsNullOrEmpty(definition.Prompt) ? definition.Tag : definition.Prompt;
 
         /// <summary>The factor that takes a block's units to the drawing's, as AutoCAD's INSERT scales by it: 1 where either gives none.</summary>
-        internal static double UnitFactor(DxfDatabase database, DxfBlockTableRecord record)
+        internal static double UnitFactor(DxfDatabase database, DxfBlockTableRecord record) =>
+            UnitFactor(record.Units, database.Insunits);
+
+        /// <summary>The factor that takes <paramref name="fromUnits"/> to <paramref name="toUnits"/>; 1 where either is unspecified.</summary>
+        internal static double UnitFactor(DxfUnits fromUnits, DxfUnits toUnits)
         {
-            double from = UnitMillimetres(record.Units);
-            double to = UnitMillimetres(database.Insunits);
+            double from = UnitMillimetres(fromUnits);
+            double to = UnitMillimetres(toUnits);
             return from > 0.0 && to > 0.0 ? from / to : 1.0;
         }
 
@@ -2310,7 +2351,7 @@ namespace OpenCAD2D
 
                     if (c.Input.IsPoint)
                     {
-                        request.BasePoint = P3(c.Input.Point);
+                        request.BasePoint = InputPoint3(c);
                     }
                 }
                 else if (request.Action == CadDialogAction.SelectObjects)
@@ -2416,7 +2457,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                request.BasePoint = P3(c.Input.Point);
+                request.BasePoint = InputPoint3(c);
 
                 foreach (CadPrompt prompt in c.SelectObjects())
                 {
@@ -2456,7 +2497,12 @@ namespace OpenCAD2D
             switch (request.Source)
             {
                 case CadWriteBlockSource.Block:
-                    if (string.IsNullOrEmpty(request.BlockName) || !c.Database.BlockTable.Has(request.BlockName))
+                    if (
+                        string.IsNullOrEmpty(request.BlockName)
+                        || !c.Database.BlockTable.Has(request.BlockName)
+                        || c.Database.BlockTable[request.BlockName].IsLayout
+                        || c.Database.BlockTable[request.BlockName].IsFromExternalReference
+                    )
                     {
                         c.Write("Block \"" + request.BlockName + "\" not found.");
                         return;
@@ -2523,7 +2569,11 @@ namespace OpenCAD2D
                 }
 
                 target.Insunits = units;
-                string full = Path.GetFullPath(path);
+                string full = Path.GetFullPath(
+                    !Path.IsPathRooted(path) && !string.IsNullOrEmpty(c.Document.DrawingFolder)
+                        ? Path.Combine(c.Document.DrawingFolder, path)
+                        : path
+                );
                 string folder = Path.GetDirectoryName(full);
 
                 if (!string.IsNullOrEmpty(folder))
@@ -2590,8 +2640,13 @@ namespace OpenCAD2D
             }
 
             List<string> written = entities.Select(e => e.Handle).ToList();
-            RememberErased(c, written);
-            EraseAll(c, written);
+            ErasedSet snapshot = CaptureErased(c, written);
+
+            if (EraseAll(c, written) && snapshot != null)
+            {
+                LastErased.Remove(c.Document);
+                LastErased.Add(c.Document, snapshot);
+            }
         }
 
         /// <summary>
@@ -3131,6 +3186,20 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                if (CadLayerEditor.IsLocked(c.Database, insert.Layer))
+                {
+                    c.Write("The block is on a locked layer.");
+                    continue;
+                }
+
+                Func<string, bool> held = c.Document.RefEditLockTest();
+
+                if (held != null && held(insert.Handle))
+                {
+                    c.Write("The object is not in the working set.");
+                    continue;
+                }
+
                 picked(Rows(c.Document, insert.Handle));
                 yield break;
             }
@@ -3154,7 +3223,7 @@ namespace OpenCAD2D
                         Handle = attribute.Handle,
                         Tag = attribute.Tag,
                         Prompt = definition?.Prompt ?? string.Empty,
-                        Value = attribute.TextString,
+                        Value = attribute.TextString ?? string.Empty,
                         TextStyle = attribute.TextStyleName,
                         Justification = attribute.Justify,
                         Height = attribute.Height,
@@ -3451,7 +3520,7 @@ namespace OpenCAD2D
             yield return CadPrompt.ForSelection("Select Attributes");
             List<KeyValuePair<string, string>> found = MatchingAttributes(
                 c,
-                c.Input.Handles,
+                c.Unlocked(c.Input.Handles),
                 blocks,
                 tags,
                 values,
@@ -3550,7 +3619,12 @@ namespace OpenCAD2D
                     }
                     else if (option == "Height")
                     {
-                        yield return CadPrompt.ForDistance("Specify new height", null, null, Length(row.Height));
+                        yield return CadPrompt.ForDistance(
+                            "Specify new height",
+                            HeldAt(c, pair.Key, pair.Value),
+                            null,
+                            Length(row.Height)
+                        );
 
                         if (c.Input.Kind == CadInputKind.Number)
                         {
@@ -3561,9 +3635,9 @@ namespace OpenCAD2D
                     {
                         yield return CadPrompt.ForAngle(
                             "Specify new rotation angle",
+                            HeldAt(c, pair.Key, pair.Value),
                             null,
-                            null,
-                            Number(row.Rotation * 180.0 / Math.PI)
+                            Counted(c, c.Session.Ucs.AngleToUcs(row.Rotation))
                         );
 
                         if (c.Input.Kind == CadInputKind.Number)
@@ -3737,9 +3811,16 @@ namespace OpenCAD2D
                 .ToList();
             var used = new bool[texts.Count];
 
+            int mode = c.Database.Attmode;
+
+            if (mode == 0)
+            {
+                return shown;
+            }
+
             foreach (DxfAttributeReference attribute in insert.AttributeCollection)
             {
-                if (attribute.IsErased || attribute.Invisible)
+                if (attribute.IsErased || (mode != 2 && attribute.Invisible))
                 {
                     continue;
                 }
@@ -3772,15 +3853,16 @@ namespace OpenCAD2D
             return shown;
         }
 
-        /// <summary>A pattern of AutoCAD's wildcards, * and ?, matched whole, letters of either case alike; commas separate several.</summary>
+        /// <summary>A pattern of AutoCAD's wildcards, matched whole, letters of either case alike; commas separate several.</summary>
         private static Regex Wildcard(string pattern)
         {
-            string[] parts = (string.IsNullOrWhiteSpace(pattern) ? "*" : pattern.Trim()).Split(',');
-            string joined = string.Join(
-                "|",
-                parts.Select(p => Regex.Escape(p.Trim()).Replace("\\*", ".*").Replace("\\?", "."))
-            );
-            return new Regex("^(?:" + joined + ")$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            if (string.IsNullOrWhiteSpace(pattern))
+            {
+                return CadWildcard.ToRegex("*", true, true);
+            }
+
+            string normalized = string.Join(",", pattern.Split(',').Select(p => p.Trim()).Where(p => p.Length > 0));
+            return CadWildcard.ToRegex(normalized.Length == 0 ? "*" : normalized, true, true);
         }
 
         /// <summary>
@@ -3813,7 +3895,9 @@ namespace OpenCAD2D
                 {
                     while (true)
                     {
-                        yield return CadPrompt.ForKeywordOrText("Enter name of block to sync or", new[] { "?" }, null);
+                        yield return CadPrompt
+                            .ForKeywordOrText("Enter name of block to sync or", new[] { "?" }, null)
+                            .KeepingSpacesWhenTyped();
 
                         if (c.Input.Is("?"))
                         {
@@ -4180,11 +4264,12 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> Base(CadCommandContext c)
         {
             GeoPoint3 now = c.Database.Insbase;
+            GeoPoint3 shown = c.Session.Ucs.ToUcs(now);
             yield return CadPrompt.ForPoint(
                 "Enter base point",
                 null,
                 null,
-                Length(now.X) + "," + Length(now.Y) + "," + Length(now.Z)
+                Length(shown.X) + "," + Length(shown.Y) + "," + Length(shown.Z)
             );
 
             if (!c.Input.IsPoint)
@@ -4192,7 +4277,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            GeoPoint3 to = new GeoPoint3(c.Input.Point.X, c.Input.Point.Y, now.Z);
+            GeoPoint3 to = InputPoint3(c);
             c.Apply(
                 new[]
                 {

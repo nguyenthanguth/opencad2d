@@ -111,8 +111,8 @@ class Runtime:
                 for rest in queued[index + 1 :]:
                     rest._discard()  # pyright: ignore[reportPrivateUsage]
                 raise
-        run, self.run = self.run, None
-        run.End()
+        self.run.End()
+        self.run = None
 
     def abandon(self) -> None:
         """Forgets the run and what its drawings queued; the app has ended it, or the tool failed it."""
@@ -300,7 +300,10 @@ def put_setting(name: str, value: object) -> None:
     if isinstance(value, bool):
         wire = _net.Boolean(value)
     elif isinstance(value, int):
-        wire = _net.Int64(value)
+        try:
+            wire = _net.Int64(value)
+        except OverflowError:
+            raise ValueError(f"The setting {name} is out of range for a 64-bit integer: {value!r}.") from None
     elif isinstance(value, float):
         wire = _net.Double(value)
     elif isinstance(value, str):

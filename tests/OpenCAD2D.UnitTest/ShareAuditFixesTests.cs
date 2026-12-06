@@ -93,12 +93,25 @@ namespace OpenCAD2D.UnitTest
             ) => _send(request, cancellationToken);
         }
 
-        // Mimics .NET Framework 4.8 ConnectStream: ReadAsync ignores CancellationToken and only unblocks when disposed.
+        // Mimics a stalled body stream: ReadAsync ignores CancellationToken and optionally ignores Dispose() too.
         private sealed class TokenIgnoringStream : Stream
         {
-            private readonly TaskCompletionSource<int> _disposed = new TaskCompletionSource<int>(
+            private readonly bool _unblockOnDispose;
+            private readonly TaskCompletionSource<int> _unblock = new TaskCompletionSource<int>(
                 TaskCreationOptions.RunContinuationsAsynchronously
             );
+            private readonly TaskCompletionSource<bool> _readEntered = new TaskCompletionSource<bool>(
+                TaskCreationOptions.RunContinuationsAsynchronously
+            );
+
+            public TokenIgnoringStream(bool unblockOnDispose = true)
+            {
+                _unblockOnDispose = unblockOnDispose;
+            }
+
+            public Task ReadEntered => _readEntered.Task;
+
+            public void Release() => _unblock.TrySetResult(0);
 
             public override bool CanRead => true;
             public override bool CanSeek => false;
@@ -121,8 +134,15 @@ namespace OpenCAD2D.UnitTest
                 CancellationToken cancellationToken
             )
             {
-                await _disposed.Task.ConfigureAwait(false);
-                throw new ObjectDisposedException(nameof(TokenIgnoringStream));
+                _readEntered.TrySetResult(true);
+                await _unblock.Task.ConfigureAwait(false);
+
+                if (_unblockOnDispose)
+                {
+                    throw new ObjectDisposedException(nameof(TokenIgnoringStream));
+                }
+
+                return 0;
             }
 
             public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
@@ -133,7 +153,11 @@ namespace OpenCAD2D.UnitTest
 
             protected override void Dispose(bool disposing)
             {
-                _disposed.TrySetResult(0);
+                if (_unblockOnDispose)
+                {
+                    _unblock.TrySetResult(0);
+                }
+
                 base.Dispose(disposing);
             }
         }
@@ -156,16 +180,20 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public async Task ShareClient_StalledBodyReadOnNet48_TimesOutAndHonorsCancellation()
         {
+            var timeoutStream = new TokenIgnoringStream();
+            var cancelStream = new TokenIgnoringStream();
+            int call = 0;
+
             using (
                 var http = new HttpClient(
                     new DelegateHandler(
                         (_, __) =>
-                            Task.FromResult(
-                                new HttpResponseMessage(HttpStatusCode.OK)
-                                {
-                                    Content = new StreamContent(new TokenIgnoringStream()),
-                                }
-                            )
+                        {
+                            Stream body = Interlocked.Increment(ref call) == 1 ? timeoutStream : cancelStream;
+                            return Task.FromResult(
+                                new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(body) }
+                            );
+                        }
                     )
                 )
             )
@@ -177,9 +205,9 @@ namespace OpenCAD2D.UnitTest
                 Assert.Same(timedOut, completed);
                 await Assert.ThrowsAsync<ShareException>(() => timedOut);
 
-                using (var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(120)))
+                using (var cts = new CancellationTokenSource())
                 {
-                    var slowClient = new ShareClient(http, ShareLink.Site, TimeSpan.FromSeconds(10));
+                    var slowClient = new ShareClient(http, ShareLink.Site, TimeSpan.FromSeconds(60));
                     var file = new ShareFile(
                         "a.lsp",
                         10,
@@ -187,7 +215,11 @@ namespace OpenCAD2D.UnitTest
                         new Uri("https://opencad2d.com/api/files/a.lsp")
                     );
                     Task<string> cancelled = slowClient.DownloadAsync(file, Path.Combine(_root, "out.lsp"), cts.Token);
-                    Task done = await Task.WhenAny(cancelled, Task.Delay(8000));
+                    Task entered = await Task.WhenAny(cancelStream.ReadEntered, Task.Delay(30000));
+                    Assert.Same(cancelStream.ReadEntered, entered);
+                    cts.Cancel();
+
+                    Task done = await Task.WhenAny(cancelled, Task.Delay(30000));
                     Assert.Same(cancelled, done);
                     await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled);
                 }
@@ -207,6 +239,66 @@ namespace OpenCAD2D.UnitTest
             {
                 var client = new ShareClient(http, ShareLink.Site, TimeSpan.FromSeconds(5));
                 await Assert.ThrowsAsync<ShareException>(() => client.FindAsync("https://opencad2d.com/share/stairs"));
+            }
+        }
+
+        [Fact]
+        public async Task ShareClient_UninterruptibleStalledBodyRead_TimesOutAndHonorsCancellation()
+        {
+            var timeoutStream = new TokenIgnoringStream(unblockOnDispose: false);
+            var cancelStream = new TokenIgnoringStream(unblockOnDispose: false);
+            int call = 0;
+
+            try
+            {
+                using (
+                    var http = new HttpClient(
+                        new DelegateHandler(
+                            (_, __) =>
+                            {
+                                Stream body = Interlocked.Increment(ref call) == 1 ? timeoutStream : cancelStream;
+                                return Task.FromResult(
+                                    new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(body) }
+                                );
+                            }
+                        )
+                    )
+                )
+                {
+                    var client = new ShareClient(http, ShareLink.Site, TimeSpan.FromMilliseconds(150));
+                    Task<ShareTool> timedOut = client.FindAsync("https://opencad2d.com/share/stairs");
+                    Task completed = await Task.WhenAny(timedOut, Task.Delay(30000));
+                    Assert.Same(timedOut, completed);
+                    await Assert.ThrowsAsync<ShareException>(() => timedOut);
+
+                    using (var cts = new CancellationTokenSource())
+                    {
+                        var slowClient = new ShareClient(http, ShareLink.Site, TimeSpan.FromSeconds(60));
+                        var file = new ShareFile(
+                            "a.lsp",
+                            10,
+                            new string('a', 64),
+                            new Uri("https://opencad2d.com/api/files/a.lsp")
+                        );
+                        Task<string> cancelled = slowClient.DownloadAsync(
+                            file,
+                            Path.Combine(_root, "out-uninterruptible.lsp"),
+                            cts.Token
+                        );
+                        Task entered = await Task.WhenAny(cancelStream.ReadEntered, Task.Delay(30000));
+                        Assert.Same(cancelStream.ReadEntered, entered);
+                        cts.Cancel();
+
+                        Task done = await Task.WhenAny(cancelled, Task.Delay(30000));
+                        Assert.Same(cancelled, done);
+                        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelled);
+                    }
+                }
+            }
+            finally
+            {
+                timeoutStream.Release();
+                cancelStream.Release();
             }
         }
 

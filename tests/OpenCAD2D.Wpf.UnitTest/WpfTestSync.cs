@@ -1,0 +1,130 @@
+using System;
+using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Threading;
+using Xunit;
+
+namespace OpenCAD2D.Wpf.UnitTest
+{
+    /// <summary>
+    /// Shared synchronization helpers for WPF tests: polling with a generous deadline, waiting for a background thread to queue
+    /// work onto the current STA dispatcher, and running a background client while the STA dispatcher pumps.
+    /// </summary>
+    internal static class WpfTestSync
+    {
+        /// <summary>The generous timeout for non-timing waits in these tests (30 seconds).</summary>
+        internal static readonly TimeSpan GenerousTimeout = TimeSpan.FromSeconds(PythonWindowKit.GiveUpSeconds);
+
+        /// <summary>Polls <paramref name="condition"/> every few milliseconds until it becomes true or <paramref name="timeout"/> elapses.</summary>
+        internal static bool WaitUntil(Func<bool> condition, TimeSpan timeout)
+        {
+            var watch = Stopwatch.StartNew();
+
+            while (!condition())
+            {
+                if (watch.Elapsed >= timeout)
+                {
+                    return condition();
+                }
+
+                Thread.Sleep(5);
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Starts <paramref name="trigger"/> on the current STA thread and waits until a background thread queues a
+        /// <see cref="DispatcherPriority.Normal"/> operation on <see cref="Dispatcher.CurrentDispatcher"/> (without pumping it).
+        /// </summary>
+        internal static void WaitForBackgroundPost(Action trigger, string what)
+        {
+            Thread sta = Thread.CurrentThread;
+            Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
+
+            using (var posted = new ManualResetEventSlim(false))
+            {
+                DispatcherHookEventHandler onPosted = (s, e) =>
+                {
+                    if (Thread.CurrentThread != sta && e.Operation.Priority == DispatcherPriority.Normal)
+                    {
+                        posted.Set();
+                    }
+                };
+                dispatcher.Hooks.OperationPosted += onPosted;
+
+                try
+                {
+                    trigger();
+                    Assert.True(
+                        posted.Wait(GenerousTimeout),
+                        what + " was not posted to the dispatcher within " + PythonWindowKit.GiveUpSeconds + " seconds."
+                    );
+                }
+                finally
+                {
+                    dispatcher.Hooks.OperationPosted -= onPosted;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Runs <paramref name="work"/> on a background thread while the current STA dispatcher pumps. When
+        /// <paramref name="onWindowThread"/> is supplied, it runs once on the STA thread as soon as <paramref name="when"/>
+        /// returns true (or immediately if <paramref name="when"/> is null).
+        /// </summary>
+        internal static T RunClient<T>(
+            Func<T> work,
+            Func<bool> when = null,
+            Action onWindowThread = null,
+            int seconds = PythonWindowKit.GiveUpSeconds
+        )
+        {
+            Task<T> sent = Task.Run(work);
+            var frame = new DispatcherFrame();
+            sent.ContinueWith(_ => frame.Continue = false, TaskContinuationOptions.ExecuteSynchronously);
+            DispatcherTimer timeout = new DispatcherTimer(
+                TimeSpan.FromSeconds(seconds),
+                DispatcherPriority.Normal,
+                (s, e) => frame.Continue = false,
+                Dispatcher.CurrentDispatcher
+            );
+            DispatcherTimer trigger = null;
+
+            if (onWindowThread != null)
+            {
+                bool fired = false;
+                trigger = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher.CurrentDispatcher)
+                {
+                    Interval = TimeSpan.FromMilliseconds(5),
+                };
+                trigger.Tick += (s, e) =>
+                {
+                    if (fired || (when != null && !when()))
+                    {
+                        return;
+                    }
+
+                    fired = true;
+                    trigger.Stop();
+                    onWindowThread();
+                };
+                trigger.Start();
+            }
+
+            try
+            {
+                Dispatcher.PushFrame(frame);
+            }
+            finally
+            {
+                timeout.Stop();
+                trigger?.Stop();
+            }
+
+            Assert.True(sent.IsCompleted, "the client's request did not come back");
+            return sent.Result;
+        }
+    }
+}

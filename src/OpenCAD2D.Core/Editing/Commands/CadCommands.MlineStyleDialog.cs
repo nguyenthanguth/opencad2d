@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
@@ -12,6 +13,9 @@ namespace OpenCAD2D
     /// </summary>
     internal static partial class CadCommands
     {
+        private static readonly ConditionalWeakTable<DxfDatabase, CadMlineStyleRequest> ActiveMlineStyleRequests =
+            new ConditionalWeakTable<DxfDatabase, CadMlineStyleRequest>();
+
         /// <summary>
         /// MLSTYLE: the window's Multiline Style dialog over a <see cref="CadMlineStyleRequest"/>, whose buttons act at once, each
         /// an edit of the command's one undo step; the style Set Current chose is made current when it closes with OK. With
@@ -20,8 +24,20 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> MlineStyleDialog(CadCommandContext c)
         {
             var request = new CadMlineStyleRequest(c);
+            bool handled;
+            ActiveMlineStyleRequests.Remove(c.Database);
+            ActiveMlineStyleRequests.Add(c.Database, request);
 
-            if (!c.Session.Request("MLSTYLE", c.Document, request))
+            try
+            {
+                handled = c.Session.Request("MLSTYLE", c.Document, request);
+            }
+            finally
+            {
+                ActiveMlineStyleRequests.Remove(c.Database);
+            }
+
+            if (!handled)
             {
                 foreach (CadPrompt prompt in MlineStyleTyped(c))
                 {
@@ -66,9 +82,19 @@ namespace OpenCAD2D
                 return "Cannot find multiline style \"" + name + "\".";
             }
 
+            string pendingCurrent =
+                ActiveMlineStyleRequests.TryGetValue(database, out CadMlineStyleRequest active)
+                && !string.IsNullOrWhiteSpace(active.Current)
+                    ? active.Current.Trim()
+                    : null;
+
             return
                 string.Equals(style.Name, "STANDARD", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(style.Name, CurrentMlineStyleName(database), StringComparison.OrdinalIgnoreCase)
+                || (
+                    pendingCurrent != null
+                    && string.Equals(style.Name, pendingCurrent, StringComparison.OrdinalIgnoreCase)
+                )
                 || MlineStyleInUse(database, style)
                 ? "The multiline style "
                     + style.Name
@@ -86,6 +112,13 @@ namespace OpenCAD2D
             if (refusal != null)
             {
                 return refusal;
+            }
+
+            string preflight = ValidateMlineStyleSettings(c.Database, settings);
+
+            if (preflight != null)
+            {
+                return preflight;
             }
 
             string trimmed = name.Trim();
@@ -242,6 +275,13 @@ namespace OpenCAD2D
                 return "Multiline style " + name.Trim().ToUpperInvariant() + " already exists.";
             }
 
+            string loadRefusal = ValidateMlineStyleLoad(c.Database, name, found);
+
+            if (loadRefusal != null)
+            {
+                return loadRefusal;
+            }
+
             return Refusal(
                 c.Apply(
                     WithStandardMlineStyleRecord(
@@ -273,7 +313,12 @@ namespace OpenCAD2D
                 return "Enter a file name.";
             }
 
-            file = MlineStyleFileFor(c, Path.HasExtension(file) ? file : file + ".mln");
+            if (!IsUsablePathText(file))
+            {
+                return "Cannot save to multiline style file \"" + file + "\": Invalid file name.";
+            }
+
+            file = MlineStyleFileFor(c, WithDefaultExtension(file, ".mln", ".mln"));
 
             try
             {
@@ -300,12 +345,12 @@ namespace OpenCAD2D
         {
             string file = (path ?? string.Empty).Trim().Trim('"');
 
-            if (file.Length == 0)
+            if (file.Length == 0 || !IsUsablePathText(file))
             {
                 return null;
             }
 
-            file = Path.HasExtension(file) ? file : file + ".mln";
+            file = WithDefaultExtension(file, ".mln", ".mln");
 
             if (File.Exists(file))
             {

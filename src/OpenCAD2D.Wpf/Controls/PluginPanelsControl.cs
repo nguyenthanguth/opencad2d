@@ -66,6 +66,8 @@ namespace OpenCAD2D.Wpf
         {
             if (element is RibbonPanel panel)
             {
+                panel.IsPinned = false;
+                panel.IsDropDownOpen = false;
                 panel.Body = null;
                 panel.SlideOut = null;
                 panel.Header = null;

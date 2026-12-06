@@ -7,10 +7,10 @@ namespace OpenCAD2D
     /// The views ZOOM Previous goes back to, as AutoCAD keeps them: a list for model space, one for the paper of each layout,
     /// and one for each viewport of a layout, the newest last, 20 at most each. AutoCAD 2021's console, zooming one viewport
     /// 30 times, gives back 20 of them, and a viewport never zoomed answers "No previous view saved." while another has
-    /// twelve; switching MSPACE/PSPACE on the same layout, no-op switches to the current space, and renaming the current
-    /// layout keep the lists, while switching spaces clears paper-space and floating-viewport lists (including U/REDO landing
-    /// in a layout), and switching forward into Model space (TILEMODE 1, CTAB Model, tab click) clears Model's list while
-    /// U/REDO landing back in Model keeps Model's list.
+    /// twelve; switching MSPACE/PSPACE on the same layout, no-op switches to the current space, and renaming (or undoing a
+    /// rename of) the current layout keep the lists, while switching spaces clears paper-space and floating-viewport lists
+    /// (including U/REDO landing in a layout), and switching forward into Model space (TILEMODE 1, CTAB Model, tab click)
+    /// clears Model's list while U/REDO landing back in Model keeps Model's list.
     /// </summary>
     internal sealed class CadViewHistory
     {

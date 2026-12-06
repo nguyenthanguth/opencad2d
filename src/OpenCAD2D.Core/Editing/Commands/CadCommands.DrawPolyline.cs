@@ -275,10 +275,16 @@ namespace OpenCAD2D
                     yield break;
                 }
 
+                if (!Guard.IsFinite(next.X) || !Guard.IsFinite(next.Y))
+                {
+                    c.Write("*Invalid*");
+                    continue;
+                }
+
                 GeoVector2 span = next - last;
                 bool zeroLine = !arcs && !close && span.Length <= c.Session.Tolerance.EqualPoint;
 
-                if (!zeroLine && span.Length <= c.Session.Tolerance.EqualPoint)
+                if (!zeroLine && (!Guard.IsFinite(span.Length) || span.Length <= c.Session.Tolerance.EqualPoint))
                 {
                     c.Write("Invalid point: a segment needs two points apart.");
                     continue;
@@ -290,6 +296,12 @@ namespace OpenCAD2D
                 }
 
                 double bulge = Math.Tan(sweep / 4.0);
+
+                if (!Guard.IsFinite(bulge))
+                {
+                    c.Write("*Invalid*");
+                    continue;
+                }
                 GeoVector2 leaving = zeroLine ? along : LeavingTangent(span, arcs, sweep);
 
                 double w0 = widths[0];
@@ -320,22 +332,28 @@ namespace OpenCAD2D
                 {
                     string growing = handle;
                     int at = points.Count - 1;
-                    c.Apply(new[] { new CadEditRecord(CadEditRecordKind.Reshaped, growing) }, s =>
-                        PlineChange(s, growing, p =>
-                        {
-                            p.SetBulgeAt(at, bulge);
-                            SetWidths(p, at, w0, w1);
+                    CadEditResult updated = c.Apply(
+                        new[] { new CadEditRecord(CadEditRecordKind.Reshaped, growing) },
+                        s => PlineChange(s, growing, p =>
+                            {
+                                p.SetBulgeAt(at, bulge);
+                                SetWidths(p, at, w0, w1);
 
-                            if (close)
-                            {
-                                p.Closed = true;
-                            }
-                            else
-                            {
-                                p.AddVertexAt(at + 1, next, bulge, w1, w1);
-                            }
-                        })
+                                if (close)
+                                {
+                                    p.Closed = true;
+                                }
+                                else
+                                {
+                                    p.AddVertexAt(at + 1, next, bulge, w1, w1);
+                                }
+                            })
                     );
+
+                    if (!updated.Succeeded)
+                    {
+                        yield break;
+                    }
                 }
 
                 widths[0] = w1;
@@ -582,10 +600,7 @@ namespace OpenCAD2D
                             {
                                 double closingSweep = SweepLeaving(c.Session.Tolerance, along, closing);
 
-                                if (
-                                    !NoArc(c, closingSweep)
-                                    && Math.Abs(closingSweep) > c.Session.Tolerance.EqualAngleRad
-                                )
+                                if (!NoArc(c, closingSweep) && Math.Abs(closingSweep) > AngleEpsilon)
                                 {
                                     bulges[bulges.Count - 1] = Math.Tan(closingSweep / 4.0);
                                 }
@@ -672,7 +687,7 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    if (arcs && Math.Abs(sweep) <= c.Session.Tolerance.EqualAngleRad)
+                    if (arcs && Math.Abs(sweep) <= AngleEpsilon)
                     {
                         c.Write("*Invalid*");
                         continue;
@@ -685,10 +700,7 @@ namespace OpenCAD2D
 
                 // An arc segment ending at the last point or straight ahead along its leaving tangent has no arc: AutoCAD says
                 // "*Invalid*". A line segment of no length (clicked or Length 0) is kept and resets the leaving tangent to +X.
-                if (
-                    span.Length <= c.Session.Tolerance.EqualPoint
-                    || (arcs && Math.Abs(sweep) <= c.Session.Tolerance.EqualAngleRad)
-                )
+                if (span.Length <= c.Session.Tolerance.EqualPoint || (arcs && Math.Abs(sweep) <= AngleEpsilon))
                 {
                     if (arcs)
                     {
@@ -793,7 +805,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            if (current < 0.0 || ending < 0.0)
+            if (current < 0.0 || ending < 0.0 || !Guard.IsFinite(current) || !Guard.IsFinite(ending))
             {
                 c.Write("Value must be positive or zero.");
                 yield break;
@@ -872,18 +884,15 @@ namespace OpenCAD2D
                         }
 
                         double radius = Math.Abs(c.Input.Number);
+                        double chord = 2.0 * radius * Math.Sin(Math.Abs(sweep) / 2.0);
 
-                        foreach (
-                            CadPrompt prompt in ChordDirection(
-                                c,
-                                from,
-                                along,
-                                2.0 * radius * Math.Sin(Math.Abs(sweep) / 2.0),
-                                sweep,
-                                result,
-                                widths
-                            )
-                        )
+                        if (!Guard.IsFinite(chord) || chord <= tolerance.EqualPoint)
+                        {
+                            c.Write("*Invalid*");
+                            yield break;
+                        }
+
+                        foreach (CadPrompt prompt in ChordDirection(c, from, along, chord, sweep, result, widths))
                         {
                             yield return prompt;
                         }
@@ -1029,19 +1038,8 @@ namespace OpenCAD2D
                     double radius = c.Input.Number;
 
                     // The shorter arc of the radius counter-clockwise, the longer where the radius is below nought; none where the
-                    // end lies farther than the diameter.
-                    double Bent(GeoPoint2 end)
-                    {
-                        double half = (end - from).Length / 2.0;
-
-                        if (half > Math.Abs(radius) + tolerance.EqualPoint)
-                        {
-                            return double.NaN;
-                        }
-
-                        double small = 2.0 * Math.Asin(Math.Min(1.0, half / Math.Abs(radius)));
-                        return radius > 0.0 ? small : 2.0 * Math.PI - small;
-                    }
+                    // end lies farther than the diameter or the sweep degenerates.
+                    double Bent(GeoPoint2 end) => RadiusSweep(c, (end - from).Length, radius, false);
 
                     yield return CadPrompt
                         .ForPoint("Specify endpoint of arc" + HoldCtrl, from, new[] { "Angle" })
@@ -1067,17 +1065,15 @@ namespace OpenCAD2D
                             yield break;
                         }
 
-                        foreach (
-                            CadPrompt prompt in ChordDirection(
-                                c,
-                                from,
-                                along,
-                                2.0 * Math.Abs(radius) * Math.Sin(Math.Abs(sweep) / 2.0),
-                                sweep,
-                                result,
-                                widths
-                            )
-                        )
+                        double chord = 2.0 * Math.Abs(radius) * Math.Sin(Math.Abs(sweep) / 2.0);
+
+                        if (!Guard.IsFinite(chord) || chord <= tolerance.EqualPoint)
+                        {
+                            c.Write("*Invalid*");
+                            yield break;
+                        }
+
+                        foreach (CadPrompt prompt in ChordDirection(c, from, along, chord, sweep, result, widths))
                         {
                             yield return prompt;
                         }
@@ -1108,7 +1104,13 @@ namespace OpenCAD2D
                         double a0 = Math.Atan2(from.Y - center.Y, from.X - center.X);
                         double a1 = Math.Atan2(end.Y - center.Y, end.X - center.X);
                         bool ccw = Cross(end - from, second - from) < 0.0;
-                        return ccw ? Turn(a1 - a0) : -Turn(a0 - a1);
+                        double turn = ccw ? Turn(a1 - a0) : -Turn(a0 - a1);
+                        return
+                            !Guard.IsFinite(turn)
+                            || Math.Abs(turn) <= AngleEpsilon
+                            || Math.Abs(turn) >= 2.0 * Math.PI - AngleEpsilon
+                            ? double.NaN
+                            : turn;
                     }
 
                     yield return CadPrompt

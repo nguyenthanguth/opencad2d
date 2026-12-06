@@ -18,7 +18,7 @@ namespace OpenCAD2D.UnitTest
     /// loop, an <c>*error*</c> that starts a command, the undo step left open when a transparent wait ends, a load refused
     /// while a routine waits, and a built-in that fails with a .NET exception inside a function with local variables.
     /// </summary>
-    [Collection("LispSerial")]
+    [Collection(ViewerSpeedCollection.Name)]
     public sealed class LispReviewFixTests : IDisposable
     {
         private readonly string _folder = Path.Combine(

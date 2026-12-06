@@ -92,7 +92,15 @@ namespace OpenCAD2D.Wpf
                         DxfRowType.DataRow,
                     };
             double[] tall = kinds
-                .Select(k => settings.Cell(k).TextHeight * 4.0 / 3.0 + 2.0 * settings.VerticalMargin)
+                .Select(k =>
+                {
+                    double textHeight = SafeHeight(settings.Cell(k).TextHeight);
+                    double margin =
+                        double.IsNaN(settings.VerticalMargin) || double.IsInfinity(settings.VerticalMargin)
+                            ? 0.0
+                            : settings.VerticalMargin;
+                    return Math.Max(0.0, textHeight * 4.0 / 3.0 + 2.0 * margin);
+                })
                 .ToArray();
             double total = tall.Sum();
             bool up = settings.FlowDirection == DxfFlowDirection.BottomToTop;
@@ -138,19 +146,42 @@ namespace OpenCAD2D.Wpf
         {
             if (!_widths.TryGetValue(kind, out double width))
             {
-                width = new FormattedText(
-                    WordOf(kind),
-                    CultureInfo.InvariantCulture,
-                    FlowDirection.LeftToRight,
-                    Face,
-                    _settings.Cell(kind).TextHeight,
-                    Brushes.Black,
-                    1.0
-                ).WidthIncludingTrailingWhitespace;
+                double height = SafeHeight(_settings.Cell(kind).TextHeight);
+                width =
+                    height > 0.0
+                        ? new FormattedText(
+                            WordOf(kind),
+                            CultureInfo.InvariantCulture,
+                            FlowDirection.LeftToRight,
+                            Face,
+                            height,
+                            Brushes.Black,
+                            1.0
+                        ).WidthIncludingTrailingWhitespace
+                        : 0.0;
                 _widths[kind] = width;
             }
 
             return width;
+        }
+
+        private static double SafeHeight(double value) =>
+            value > 0.0 && !double.IsNaN(value) && !double.IsInfinity(value) ? value : 0.0;
+
+        /// <summary>Splits a DXF cell alignment (1..9) into horizontal (0..2) and vertical (0..2) indices, falling back to TopLeft.</summary>
+        internal static void AlignmentIndices(DxfCellAlignment alignment, out int across, out int upDown)
+        {
+            int code = (int)alignment;
+
+            if (code < 1 || code > 9)
+            {
+                across = 0;
+                upDown = 0;
+                return;
+            }
+
+            across = (code - 1) % 3;
+            upDown = (code - 1) / 3;
         }
 
         /// <summary>The box of the word of a cell in millimetres: where the alignment of the cell style puts it, inside the margins.</summary>
@@ -159,9 +190,8 @@ namespace OpenCAD2D.Wpf
             CadTableCellStyleSettings style = _settings.Cell(row.Kind);
             Rect cell = Cell(row, column);
             double width = WordWidth(row.Kind);
-            double height = style.TextHeight * 4.0 / 3.0;
-            int across = ((int)style.Alignment - 1) % 3;
-            int upDown = ((int)style.Alignment - 1) / 3;
+            double height = SafeHeight(style.TextHeight) * 4.0 / 3.0;
+            AlignmentIndices(style.Alignment, out int across, out int upDown);
             double x =
                 across == 0 ? cell.Left + _settings.HorizontalMargin
                 : across == 1 ? cell.Left + (cell.Width - width) / 2.0
@@ -190,8 +220,7 @@ namespace OpenCAD2D.Wpf
             Rect cell = Cell(row, column);
             Rect word = WordBox(row, column);
             CadTableCellStyleSettings style = _settings.Cell(picked);
-            int across = ((int)style.Alignment - 1) % 3;
-            int upDown = ((int)style.Alignment - 1) / 3;
+            AlignmentIndices(style.Alignment, out int across, out int upDown);
             double middle = cell.Top + cell.Height / 2.0;
             double h = _settings.HorizontalMargin;
             double v = _settings.VerticalMargin;

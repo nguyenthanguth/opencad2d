@@ -228,7 +228,7 @@ namespace OpenCAD2D.Wpf
             else if (
                 _hotGrip >= 0
                 && _hotGrip < _grips.Count
-                && (Keyboard.Modifiers & ModifierKeys.Shift) == 0
+                && (Modifiers & ModifierKeys.Shift) == 0
                 && Document != null
             )
             {
@@ -359,7 +359,7 @@ namespace OpenCAD2D.Wpf
                     _boxFrom = null;
                     _boxing = false;
                     _lasso = null;
-                    Click(pressed, (Keyboard.Modifiers & ModifierKeys.Shift) != 0);
+                    Click(pressed, (Modifiers & ModifierKeys.Shift) != 0);
                     return true;
                 }
 
@@ -440,7 +440,7 @@ namespace OpenCAD2D.Wpf
                 cursor = BandEnd(cursor);
             }
 
-            _tableDrag.Update(cursor, (Keyboard.Modifiers & ModifierKeys.Control) != 0);
+            _tableDrag.Update(cursor, (Modifiers & ModifierKeys.Control) != 0);
         }
 
         /// <summary>The point a grip of the cells selected stands at, in the drawing: the middle of its edge, or the corner of the autofill grip; null for none.</summary>

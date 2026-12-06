@@ -32,11 +32,19 @@
                 <TextBox
                     x:Name="NameBox"
                     Grid.Column="1"
-                    Style="{StaticResource SheetSetBox}"
                     Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
-                    Tag="{Binding HasError}"
                     AutomationProperties.Name="Name"
-                />
+                >
+                    <TextBox.Style>
+                        <Style TargetType="TextBox" BasedOn="{StaticResource SheetSetBox}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasError}" Value="True">
+                                    <Setter Property="Tag" Value="True" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBox.Style>
+                </TextBox>
             </Grid>
             <Grid Margin="0,0,0,8">
                 <Grid.ColumnDefinitions>

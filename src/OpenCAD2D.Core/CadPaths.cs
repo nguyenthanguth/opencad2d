@@ -24,6 +24,7 @@ namespace OpenCAD2D
         private const uint FileShareAll = 7;
         private const uint OpenExisting = 3;
         private const uint FileAttributeDirectory = 0x10;
+        private const uint FileAttributeReparsePoint = 0x0400;
         private const int ErrorFileNotFound = 2;
         private const int ErrorPathNotFound = 3;
         private const int ErrorBadNetPath = 53;
@@ -116,9 +117,11 @@ namespace OpenCAD2D
                         return CadFileComparison.Different;
                     }
 
-                    // Neither path exists on disk yet: expand any 8.3 names in existing parent folders.
-                    string longA = CadLoadSecurity.StripExtendedPrefix(CadRemoteServer.LongPath(existing));
-                    string longB = CadLoadSecurity.StripExtendedPrefix(CadRemoteServer.LongPath(target));
+                    // Neither path exists on disk yet: expand any 8.3 names in existing parent folders on normalized paths.
+                    string normA = CadLoadSecurity.StripExtendedPrefix(extA);
+                    string normB = CadLoadSecurity.StripExtendedPrefix(extB);
+                    string longA = CadLoadSecurity.StripExtendedPrefix(CadRemoteServer.LongPath(normA));
+                    string longB = CadLoadSecurity.StripExtendedPrefix(CadRemoteServer.LongPath(normB));
                     return string.Equals(longA, longB, StringComparison.OrdinalIgnoreCase)
                         ? CadFileComparison.Same
                         : CadFileComparison.Different;
@@ -131,7 +134,7 @@ namespace OpenCAD2D
 
                 if (resA == IdentityLookup.Unreadable && resB == IdentityLookup.Ok)
                 {
-                    return CouldTargetAliasUnreadableExisting(existing, target, infoB)
+                    return CouldTargetAliasUnreadableExisting(existing, extA, target, infoB)
                         ? CadFileComparison.Unknown
                         : CadFileComparison.Different;
                 }
@@ -152,6 +155,7 @@ namespace OpenCAD2D
 
         private static bool CouldTargetAliasUnreadableExisting(
             string existing,
+            string extendedExisting,
             string target,
             ByHandleInformation targetInfo
         )
@@ -164,8 +168,16 @@ namespace OpenCAD2D
                 return true;
             }
 
-            string existingName = Path.GetFileName(existing);
-            string targetName = Path.GetFileName(target);
+            // A symbolic link with a different file name does not increment targetInfo.NumberOfLinks; inspect the
+            // parent directory entry for existing to confirm it is not a reparse point (if the parent folder itself
+            // is unreadable, we cannot rule out a symlink).
+            if (!IsKnownNonReparseEntry(extendedExisting))
+            {
+                return true;
+            }
+
+            string existingName = Path.GetFileName(CadLoadSecurity.StripExtendedPrefix(existing));
+            string targetName = Path.GetFileName(CadLoadSecurity.StripExtendedPrefix(target));
 
             if (string.IsNullOrEmpty(existingName) || string.IsNullOrEmpty(targetName))
             {
@@ -177,6 +189,53 @@ namespace OpenCAD2D
                 || existingName.IndexOf('~') >= 0
                 || targetName.IndexOf('~') >= 0;
         }
+
+        /// <summary>
+        /// Returns true only when <paramref name="extendedPath"/>'s directory entry can be read via
+        /// <c>FindFirstFileW</c> and does not carry <c>FILE_ATTRIBUTE_REPARSE_POINT</c>.
+        /// </summary>
+        private static bool IsKnownNonReparseEntry(string extendedPath)
+        {
+            IntPtr find = FindFirstFile(extendedPath, out Win32FindData data);
+
+            if (find == InvalidHandleValue)
+            {
+                return false;
+            }
+
+            FindClose(find);
+            return (data.FileAttributes & FileAttributeReparsePoint) == 0;
+        }
+
+        /// <summary>Adds the Win32 extended-length prefix (<c>\\?\</c> or <c>\\?\UNC\</c>) to an already-normalized full path.</summary>
+        internal static string AddExtendedPrefix(string normalized)
+        {
+            if (string.IsNullOrEmpty(normalized) || normalized.StartsWith(@"\\?\", StringComparison.Ordinal))
+            {
+                return normalized;
+            }
+
+            if (normalized.StartsWith(@"\\", StringComparison.Ordinal))
+            {
+                return @"\\?\UNC\" + normalized.Substring(2);
+            }
+
+            if (
+                normalized.Length >= 3
+                && CadLoadSecurity.IsAsciiLetter(normalized[0])
+                && normalized[1] == ':'
+                && normalized[2] == '\\'
+            )
+            {
+                return @"\\?\" + normalized;
+            }
+
+            return normalized;
+        }
+
+        /// <summary>Opens an existing file or directory with zero access (metadata only) and full sharing.</summary>
+        internal static SafeFileHandle OpenExistingHandle(string path, uint flags = 0) =>
+            CreateFile(path, 0, FileShareAll, IntPtr.Zero, OpenExisting, flags, IntPtr.Zero);
 
         /// <summary>
         /// Converts a full path to its Win32 <c>\\?\</c> or <c>\\?\UNC\</c> form so <c>CreateFileW</c> works past
@@ -235,27 +294,7 @@ namespace OpenCAD2D
                 normalized = work.Replace('/', '\\');
             }
 
-            if (normalized.StartsWith(@"\\?\", StringComparison.Ordinal))
-            {
-                return normalized;
-            }
-
-            if (normalized.StartsWith(@"\\", StringComparison.Ordinal))
-            {
-                return @"\\?\UNC\" + normalized.Substring(2);
-            }
-
-            if (
-                normalized.Length >= 3
-                && CadLoadSecurity.IsAsciiLetter(normalized[0])
-                && normalized[1] == ':'
-                && normalized[2] == '\\'
-            )
-            {
-                return @"\\?\" + normalized;
-            }
-
-            return normalized;
+            return AddExtendedPrefix(normalized);
         }
 
         private static bool IsNotFoundError(int error) =>
@@ -278,17 +317,7 @@ namespace OpenCAD2D
 
             // Open with zero desired access so metadata can be read even for files locked exclusively by another process,
             // using the \\?\ extended form so paths over 260 characters work on hosts without a longPathAware manifest.
-            using (
-                SafeFileHandle handle = CreateFile(
-                    extendedPath,
-                    0,
-                    FileShareAll,
-                    IntPtr.Zero,
-                    OpenExisting,
-                    0,
-                    IntPtr.Zero
-                )
-            )
+            using (SafeFileHandle handle = OpenExistingHandle(extendedPath))
             {
                 if (handle.IsInvalid)
                 {
@@ -355,6 +384,33 @@ namespace OpenCAD2D
             public uint FileIndexHigh;
             public uint FileIndexLow;
         }
+
+        private static readonly IntPtr InvalidHandleValue = new IntPtr(-1);
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct Win32FindData
+        {
+            public uint FileAttributes;
+            public System.Runtime.InteropServices.ComTypes.FILETIME CreationTime;
+            public System.Runtime.InteropServices.ComTypes.FILETIME LastAccessTime;
+            public System.Runtime.InteropServices.ComTypes.FILETIME LastWriteTime;
+            public uint FileSizeHigh;
+            public uint FileSizeLow;
+            public uint Reserved0;
+            public uint Reserved1;
+
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+            public string FileName;
+
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)]
+            public string AlternateFileName;
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr FindFirstFile(string fileName, out Win32FindData findFileData);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool FindClose(IntPtr findFile);
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern SafeFileHandle CreateFile(

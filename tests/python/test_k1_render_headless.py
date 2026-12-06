@@ -11,6 +11,7 @@ ceiling against a hang.
 
 import ast
 import json
+import os
 import re
 import shutil
 import statistics
@@ -323,8 +324,8 @@ def test_the_picture_is_the_canvas_of_the_app_byte_for_byte_on_this_runtime(tmp_
     drawing_file = _file(tmp_path)
     window = tmp_path / "window.png"
     canvas = tmp_path / "canvas.png"
-    settings = Path.home() / "AppData" / "Roaming" / "OpenCAD2D" / "settings.json"
-    before = settings.read_bytes() if settings.is_file() else None
+    # A --screenshot run keeps its settings in its own folder under %TEMP% (AppHostTests in the Wpf suite checks
+    # that path); this test never reads the user's settings file.
 
     process = subprocess.run(
         [
@@ -346,7 +347,6 @@ def test_the_picture_is_the_canvas_of_the_app_byte_for_byte_on_this_runtime(tmp_
     )
 
     assert process.returncode == 0, process.stdout + process.stderr
-    assert (settings.read_bytes() if settings.is_file() else None) == before, "the app wrote the user's settings"
     pixels = _decode_png(canvas.read_bytes())
     height, width = pixels.shape[:2]
     mine = open_file(str(drawing_file)).render_image(width=width, height=height)

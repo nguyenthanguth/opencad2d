@@ -416,6 +416,11 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("The drawing has no table style \"" + name + "\".");
             }
 
+            if (CadTableStyleSettings.Of(style).SameAs(settings))
+            {
+                return CadEditResult.Done(Array.Empty<CadEditRecord>());
+            }
+
             if (
                 !(settings.HorizontalMargin >= 0.0)
                 || !(settings.VerticalMargin >= 0.0)
@@ -450,11 +455,6 @@ namespace OpenCAD2D
                         "Table style colours must be AutoCAD index colours, ByLayer or ByBlock."
                     );
                 }
-            }
-
-            if (CadTableStyleSettings.Of(style).SameAs(settings))
-            {
-                return CadEditResult.Done(Array.Empty<CadEditRecord>());
             }
 
             string set = style.Name;
@@ -673,6 +673,10 @@ namespace OpenCAD2D
                 settings.Data.TextHeight = 0.18;
             }
 
+            string textStyle = CadTextStyleEditor.DefaultOrCurrent(database);
+            settings.Title.TextStyle = textStyle;
+            settings.Header.TextStyle = textStyle;
+            settings.Data.TextStyle = textStyle;
             return settings;
         }
 

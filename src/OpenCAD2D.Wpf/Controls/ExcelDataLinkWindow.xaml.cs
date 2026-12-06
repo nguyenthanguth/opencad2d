@@ -25,8 +25,8 @@ namespace OpenCAD2D.Wpf
                 {
                     Title = "Open Excel File",
                     Filter = "Excel and comma delimited files (*.xlsx;*.csv)|*.xlsx;*.csv|All files (*.*)|*.*",
-                    FileName = Path.GetFileName(file ?? string.Empty),
                 };
+                CadGetFileDialog.ApplyInitialPath(dialog, file);
                 return dialog.ShowDialog(this) == true ? dialog.FileName : null;
             };
             model.CloseRequested += (s, ok) =>
@@ -62,5 +62,16 @@ namespace OpenCAD2D.Wpf
         private void OnBrowse(object sender, RoutedEventArgs e) => Model.Browse();
 
         private void OnCancel(object sender, RoutedEventArgs e) => Model.CancelCommand.Execute(null);
+
+        /// <inheritdoc/>
+        protected override void OnPreviewKeyDown(KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter)
+            {
+                CommitOnEnter.FlushFocusedText(this);
+            }
+
+            base.OnPreviewKeyDown(e);
+        }
     }
 }

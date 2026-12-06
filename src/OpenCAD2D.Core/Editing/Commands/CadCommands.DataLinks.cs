@@ -184,7 +184,10 @@ namespace OpenCAD2D
 
                 if (c.Input.Kind == CadInputKind.Selection)
                 {
-                    foreach (string handle in c.Input.Handles ?? Array.Empty<string>())
+                    IReadOnlyList<string> picked = c.Input.Handles ?? Array.Empty<string>();
+                    IReadOnlyList<string> eligible = write ? picked : c.Unlocked(picked);
+
+                    foreach (string handle in eligible)
                     {
                         objects++;
 
@@ -344,12 +347,13 @@ namespace OpenCAD2D
                 CadTableStyleEditor.EnsureStandard(s.Database);
                 DxfTableStyle style = CadTableStyleEditor.Find(s.Database, styleName)
                     ?? CadTableStyleEditor.Find(s.Database, "Standard");
+                DxfTableStyle layoutStyle = style ?? CadTableStyleEditor.StandardApart(s.Database);
                 int rows = Math.Max(1, cells.RowCount);
                 int columns = Math.Max(1, cells.ColumnCount);
 
                 if (
                     !TableLayout(
-                        style,
+                        layoutStyle,
                         corner,
                         null,
                         columns,
@@ -367,14 +371,18 @@ namespace OpenCAD2D
 
                 var table = new DxfTable(P3(top), rows, columns, heights[heights.Length - 1], 63.5);
                 s.Append(c.Space, Current(c, table));
-                table.TableStyle = style;
+
+                if (style != null)
+                {
+                    table.TableStyle = style;
+                }
 
                 for (int r = 0; r < Math.Min(2, rows); r++)
                 {
                     table.SetRowHeight(r, heights[r]);
                 }
 
-                double letter = style.TextHeight(DxfRowType.DataRow) * 0.8;
+                double letter = layoutStyle.TextHeight(DxfRowType.DataRow) * 0.8;
 
                 for (int column = 0; column < columns; column++)
                 {
@@ -390,7 +398,7 @@ namespace OpenCAD2D
 
                     table.SetColumnWidth(
                         column,
-                        Math.Max(20.0, Math.Min(100.0, longest * letter + 2.0 * style.HorizontalCellMargin))
+                        Math.Max(20.0, Math.Min(100.0, longest * letter + 2.0 * layoutStyle.HorizontalCellMargin))
                     );
                 }
 
@@ -445,9 +453,9 @@ namespace OpenCAD2D
             });
             c.CloseUndoStep();
 
-            if (!result.Succeeded)
+            if (!result.Succeeded && string.IsNullOrEmpty(result.Message))
             {
-                c.Write(result.Message ?? "The table could not be made.");
+                c.Write("The table could not be made.");
             }
 
             return result.Succeeded ? handle : null;
@@ -874,7 +882,7 @@ namespace OpenCAD2D
                 ? CadTableStyleEditor.Current(c.Database)
                 : settings.TableStyle;
             bool linked = CadDataLinks.CanHold(c.Document);
-            MakeDataTable(
+            string made = MakeDataTable(
                 c,
                 style,
                 c.Input.Point,
@@ -886,7 +894,7 @@ namespace OpenCAD2D
                 true
             );
 
-            if (!linked)
+            if (made != null && !linked)
             {
                 c.Write("The drawing's format has no data links: the table was inserted without one.");
             }

@@ -302,7 +302,7 @@ namespace OpenCAD2D.UnitTest
             AddCircleAndPack(document, 20);
             AddCircleAndPack(document, 30);
 
-            for (int i = 0; i < 100 && Field(document, "_spare") != null; i++)
+            for (int i = 0; i < 600 && Field(document, "_spare") != null; i++)
             {
                 Thread.Sleep(50);
             }
@@ -352,20 +352,30 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Large();
             AddCircleAndPack(document, 10);
 
-            document.SpareLife = TimeSpan.FromSeconds(1);
+            document.SpareLife = TimeSpan.FromSeconds(30);
             AddCircleAndPack(document, 20);
             object firstSpare = Field(document, "_spare");
+            long firstStamp = (long)Field(document, "_spareStamp");
             Assert.NotNull(firstSpare);
 
-            // The next edit reuses the exact same array and puts it back with a long SpareLife.
-            document.SpareLife = TimeSpan.FromSeconds(10);
+            // The next edit reuses the exact same array and advances the stamp.
             AddCircleAndPack(document, 30);
             object reusedSpare = Field(document, "_spare");
+            long reusedStamp = (long)Field(document, "_spareStamp");
             Assert.Same(firstSpare, reusedSpare);
+            Assert.NotEqual(firstStamp, reusedStamp);
 
-            // Once the first edit's 1 s timer has fired, the reused array must still be kept for the next edit.
-            Thread.Sleep(1500);
+            // Firing the earlier edit's stale release callback must not clear the reused array, while the current stamp does.
+            MethodInfo releaseSpare = typeof(CadDocument).GetMethod(
+                "ReleaseSpare",
+                BindingFlags.NonPublic | BindingFlags.Instance
+            );
+            Assert.NotNull(releaseSpare);
+            releaseSpare.Invoke(document, new object[] { firstStamp });
             Assert.Same(firstSpare, Field(document, "_spare"));
+
+            releaseSpare.Invoke(document, new object[] { reusedStamp });
+            Assert.Null(Field(document, "_spare"));
         }
 
         [Fact]

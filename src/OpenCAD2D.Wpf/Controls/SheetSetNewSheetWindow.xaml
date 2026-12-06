@@ -69,12 +69,20 @@
                     x:Name="FileBox"
                     Grid.Row="2"
                     Grid.Column="1"
-                    Style="{StaticResource SheetSetBox}"
                     Margin="0,0,0,10"
                     Text="{Binding FileName, UpdateSourceTrigger=PropertyChanged}"
-                    Tag="{Binding HasError}"
                     AutomationProperties.Name="File name"
-                />
+                >
+                    <TextBox.Style>
+                        <Style TargetType="TextBox" BasedOn="{StaticResource SheetSetBox}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasError}" Value="True">
+                                    <Setter Property="Tag" Value="True" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBox.Style>
+                </TextBox>
                 <TextBlock Grid.Row="3" Style="{StaticResource SheetSetLabel}" Text="Folder path:" Margin="0,0,10,10" />
                 <TextBox
                     x:Name="FolderBox"

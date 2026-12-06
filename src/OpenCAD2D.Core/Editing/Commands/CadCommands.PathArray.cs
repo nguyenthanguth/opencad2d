@@ -464,37 +464,57 @@ namespace OpenCAD2D
         {
             double chosenSpacing = currentSpacing;
             string spacingDefault = Length(currentSpacing);
-            yield return CadPrompt.ForDistance(
-                "Specify the distance between items along path",
-                null,
-                new[] { "Expression" },
-                spacingDefault
-            );
 
-            if (c.Input.Is("Expression"))
+            while (true)
             {
-                var evaluated = new Ref<double?>();
+                yield return CadPrompt.ForDistance(
+                    "Specify the distance between items along path",
+                    null,
+                    new[] { "Expression" },
+                    spacingDefault
+                );
 
-                foreach (
-                    CadPrompt prompt in AskArrayExpression(
-                        c,
-                        spacingDefault,
-                        v => !(v > c.Session.Tolerance.EqualPoint) ? "Value must be positive and nonzero." : null,
-                        evaluated
+                if (c.Input.Is("Expression"))
+                {
+                    var evaluated = new Ref<double?>();
+
+                    foreach (
+                        CadPrompt prompt in AskArrayExpression(
+                            c,
+                            spacingDefault,
+                            v => !(v > c.Session.Tolerance.EqualPoint) ? "Value must be positive and nonzero." : null,
+                            evaluated
+                        )
                     )
-                )
-                {
-                    yield return prompt;
+                    {
+                        yield return prompt;
+                    }
+
+                    if (evaluated.Value.HasValue)
+                    {
+                        chosenSpacing = evaluated.Value.Value;
+                    }
+
+                    break;
                 }
 
-                if (evaluated.Value.HasValue)
+                if (c.Input.Kind == CadInputKind.Number)
                 {
-                    chosenSpacing = evaluated.Value.Value;
+                    if (
+                        c.Input.Number > c.Session.Tolerance.EqualPoint
+                        && !double.IsInfinity(c.Input.Number)
+                        && !double.IsNaN(c.Input.Number)
+                    )
+                    {
+                        chosenSpacing = c.Input.Number;
+                        break;
+                    }
+
+                    c.Write("Value must be positive and nonzero.");
+                    continue;
                 }
-            }
-            else if (c.Input.Kind == CadInputKind.Number && c.Input.Number > c.Session.Tolerance.EqualPoint)
-            {
-                chosenSpacing = c.Input.Number;
+
+                break;
             }
 
             long factor = Math.Max(1L, otherItems);

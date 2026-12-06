@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Windows;
@@ -69,7 +70,11 @@ namespace OpenCAD2D.Wpf
         private int _dragIndex;
         private CadMTextTabStop _tab;
         private double _tabAt = double.NaN;
+        private List<IReadOnlyList<CadMTextTabStop>> _tabOthers;
         private double _value;
+
+        /// <summary>Gets the kind of the tab stop currently being dragged (<c>'l'</c>, <c>'c'</c>, <c>'r'</c>, or <c>'d'</c>).</summary>
+        internal char DraggedTabKind => _tab.Kind == '\0' ? 'l' : _tab.Kind;
 
         internal MTextRuler(TextEditorViewModel model)
         {
@@ -392,6 +397,7 @@ namespace OpenCAD2D.Wpf
             {
                 _tab = format.TabStops[index];
                 _tabAt = _tab.Position;
+                _tabOthers = null;
             }
 
             Editor.BeginChange();
@@ -420,7 +426,12 @@ namespace OpenCAD2D.Wpf
                         if (!double.IsNaN(_tabAt))
                         {
                             double from = _tabAt;
-                            Editor.SetFormat(f => f.WithTabStops(f.TabStops.Where(s => !Same(s.Position, from))));
+                            int paragraph = 0;
+                            Editor.SetFormat(f =>
+                            {
+                                IReadOnlyList<CadMTextTabStop> kept = KeptTabStops(f, paragraph++, from);
+                                return f.WithTabStops(kept);
+                            });
                             _tabAt = double.NaN;
                         }
 
@@ -477,6 +488,7 @@ namespace OpenCAD2D.Wpf
             }
 
             _drag = MTextRulerPart.None;
+            _tabOthers = null;
             Editor.EndChange(true);
         }
 
@@ -490,6 +502,7 @@ namespace OpenCAD2D.Wpf
             }
 
             _drag = MTextRulerPart.None;
+            _tabOthers = null;
             Editor.EndChange(false);
             return true;
         }
@@ -520,6 +533,27 @@ namespace OpenCAD2D.Wpf
             );
         }
 
+        /// <summary>
+        /// Captures every tab stop other than the dragged one per paragraph on the first move so dragging across another
+        /// tab stop never deletes it.
+        /// </summary>
+        private IReadOnlyList<CadMTextTabStop> KeptTabStops(CadMTextParagraphFormat format, int paragraph, double from)
+        {
+            if (_tabOthers == null)
+            {
+                _tabOthers = new List<IReadOnlyList<CadMTextTabStop>>();
+            }
+
+            if (paragraph >= _tabOthers.Count)
+            {
+                List<CadMTextTabStop> others = format.TabStops.Where(s => !Same(s.Position, from)).ToList();
+                _tabOthers.Add(others);
+                return others;
+            }
+
+            return _tabOthers[paragraph];
+        }
+
         /// <summary>The stop dragged put at a place: moved there, or put back from off the ruler.</summary>
         private void MoveStop(double place)
         {
@@ -531,14 +565,15 @@ namespace OpenCAD2D.Wpf
             }
 
             var moved = new CadMTextTabStop(place, _tab.Kind, _tab.DecimalSeparator);
+            int paragraph = 0;
             Editor.SetFormat(f =>
             {
-                bool had = double.IsNaN(from) || f.TabStops.Any(s => Same(s.Position, from));
-                return had
-                    ? f.WithTabStops(
-                        f.TabStops.Where(s => double.IsNaN(from) || !Same(s.Position, from)).Concat(new[] { moved })
-                    )
-                    : f;
+                IReadOnlyList<CadMTextTabStop> kept = KeptTabStops(
+                    f,
+                    paragraph++,
+                    double.IsNaN(from) ? _tab.Position : from
+                );
+                return f.WithTabStops(kept.Concat(new[] { moved }));
             });
             _tabAt = place;
         }

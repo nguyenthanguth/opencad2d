@@ -378,6 +378,17 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal(200.0, ViewSize(model), 6);
                 Assert.Equal(100.0, model.View.CenterX, 6);
                 Assert.Equal(50.0, model.View.CenterY, 6);
+
+                // U of -LAYOUT Rename also keeps the layout's paper view and paper ZOOM Previous list in the window.
+                Run(model, "ZOOM", "C", "10,10", "40");
+                Run(model, "-LAYOUT", "R", "XX", "YY");
+                Run(model, "U");
+                Assert.Equal("XX", model.Space.Name);
+                Assert.Equal(40.0, ViewSize(model), 6);
+                Run(model, "ZOOM", "P");
+                Assert.Equal(200.0, ViewSize(model), 6);
+                Assert.Equal(100.0, model.View.CenterX, 6);
+                Assert.Equal(50.0, model.View.CenterY, 6);
             }
         }
     }

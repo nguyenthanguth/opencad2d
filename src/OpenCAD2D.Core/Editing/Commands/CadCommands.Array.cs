@@ -146,26 +146,7 @@ namespace OpenCAD2D
             double deep = 1.0;
 
             // The moves of the copies, each column and row but the first, along the axes of the UCS.
-            List<GeoTransform3> Moves()
-            {
-                var moves = new List<GeoTransform3>();
-
-                for (int row = 0; row < rows; row++)
-                {
-                    for (int column = 0; column < columns; column++)
-                    {
-                        if (row == 0 && column == 0)
-                        {
-                            continue;
-                        }
-
-                        GeoVector2 step = c.Session.Ucs.ToWorld(new GeoVector2(column * across, row * up));
-                        moves.Add(GeoTransform3.Translation(new GeoVector3(step.X, step.Y, 0.0)));
-                    }
-                }
-
-                return moves;
-            }
+            List<GeoTransform3> Moves() => RectangularMoves(c, rows, columns, across, up);
 
             while (true)
             {
@@ -792,7 +773,7 @@ namespace OpenCAD2D
                 CadPrompt filling = CadPrompt
                     .ForAngle("Specify the angle to fill " + FillWays(c), centre, null, "360")
                     .Turning();
-                yield return items < 2
+                yield return items < 2 || (long)(items - 1) * c.Selected.Count > CadAssocArray.MostItems
                     ? filling
                     : filling.Previewing(
                         CadPreview.Moving(
@@ -809,46 +790,60 @@ namespace OpenCAD2D
 
                 if (items <= 0)
                 {
-                    yield return CadPrompt
-                        .ForAngle("Angle between items", centre)
-                        .Turning()
-                        .Previewing(
-                            CadPreview.Moving(
-                                c,
-                                c.Selected,
-                                input =>
-                                {
-                                    if (Math.Abs(input.Number) <= AngleEpsilon)
-                                    {
-                                        return null;
-                                    }
-
-                                    double between = input.Number * Math.Sign(fill == 0.0 ? 1.0 : fill);
-                                    int previewItems = Between(fill, between);
-
-                                    if (
-                                        previewItems < 2
-                                        || (long)(previewItems - 1) * c.Selected.Count > CadAssocArray.MostItems
-                                    )
-                                    {
-                                        return null;
-                                    }
-
-                                    return PolarMoves(centre, basePoint, previewItems, between, 1, 0.0, true)
-                                        .ConvertAll(CadPreview.Flat);
-                                },
-                                true
-                            )
-                        );
-
-                    if (c.Input.Kind != CadInputKind.Number || Math.Abs(c.Input.Number) <= AngleEpsilon)
+                    while (true)
                     {
-                        c.Write("Requires an angle between items other than nought.");
-                        yield break;
-                    }
+                        yield return CadPrompt
+                            .ForAngle("Angle between items", centre)
+                            .Turning()
+                            .Previewing(
+                                CadPreview.Moving(
+                                    c,
+                                    c.Selected,
+                                    input =>
+                                    {
+                                        double previewAngle = input.IsPickedAt ? Turn(input.Number) : input.Number;
 
-                    step = c.Input.Number * Math.Sign(fill == 0.0 ? 1.0 : fill);
-                    items = Between(fill, step);
+                                        if (previewAngle <= AngleEpsilon)
+                                        {
+                                            return null;
+                                        }
+
+                                        double between = previewAngle * Math.Sign(fill == 0.0 ? 1.0 : fill);
+                                        int previewItems = Between(fill, between);
+
+                                        if (
+                                            previewItems < 2
+                                            || (long)(previewItems - 1) * c.Selected.Count > CadAssocArray.MostItems
+                                        )
+                                        {
+                                            return null;
+                                        }
+
+                                        return PolarMoves(centre, basePoint, previewItems, between, 1, 0.0, true)
+                                            .ConvertAll(CadPreview.Flat);
+                                    },
+                                    true
+                                )
+                            );
+
+                        if (c.Input.Kind != CadInputKind.Number)
+                        {
+                            c.Write("Requires valid numeric angle or second point.");
+                            continue;
+                        }
+
+                        double angle = c.Input.IsPickedAt ? Turn(c.Input.Number) : c.Input.Number;
+
+                        if (angle <= AngleEpsilon)
+                        {
+                            c.Write("Value must be positive and nonzero.");
+                            continue;
+                        }
+
+                        step = angle * Math.Sign(fill == 0.0 ? 1.0 : fill);
+                        items = Between(fill, step);
+                        break;
+                    }
                 }
                 else if (Math.Abs(fill) <= AngleEpsilon)
                 {
@@ -1102,7 +1097,7 @@ namespace OpenCAD2D
         /// <summary>The angle between the items of a polar array filling an angle: a whole turn shared by them all, else from the first to the last.</summary>
         private static double StepOf(int items, double fill)
         {
-            bool whole = Math.Abs(Math.Abs(fill) - 2.0 * Math.PI) <= Tolerance.Default.EqualAngleRad;
+            bool whole = Math.Abs(Math.Abs(fill) - 2.0 * Math.PI) <= AngleEpsilon;
             return whole || items < 2 ? fill / items : fill / (items - 1);
         }
 
@@ -1760,13 +1755,14 @@ namespace OpenCAD2D
                 : "The parameter cannot be set to 0.  Enter a non-zero number or expression.";
 
         /// <summary>
-        /// Asks an angle of a polar array, or with EXpression an expression in degrees turned by ANGDIR. When
-        /// <paramref name="positiveOnly"/> is true (Angle between), typed zero or negative angles are refused with
-        /// "Value must be positive and nonzero." and zero or negative expressions with "The parameter cannot be set to 0
+        /// Asks an angle of a polar array, or with EXpression an expression in CCW degrees. When
+        /// <paramref name="positiveOnly"/> is true (Angle between), typed angles whose CCW value (after ANGDIR) is zero
+        /// or negative are refused with "Value must be positive and nonzero." (matching AutoCAD 2021, where typing 30 under
+        /// ANGDIR 1 is refused and -30 places CCW), and zero or negative expressions with "The parameter cannot be set to 0
         /// or negative value.  Enter a positive number or expression."; otherwise (Fill angle), typed zero is refused with
         /// "The parameter cannot be set to 0.  Enter a non-zero number or expression.", an EXpression of zero keeps the
-        /// current fill silently and returns to the option prompt, negative typed angles set clockwise, and negative
-        /// Fill angle expressions are normalised modulo 360 into (0, 360] while remembering the entered expression.
+        /// current fill silently and returns to the option prompt, negative typed angles set clockwise (or CCW under ANGDIR 1),
+        /// and negative Fill angle expressions are normalised modulo 360 into (0, 360] while remembering the entered expression.
         /// </summary>
         private static IEnumerable<CadPrompt> AskArrayAngle(
             CadCommandContext c,
@@ -1825,8 +1821,7 @@ namespace OpenCAD2D
                             }
                         }
 
-                        double radians = deg * Math.PI / 180.0;
-                        result.Value = c.Database.Angdir ? -radians : radians;
+                        result.Value = deg * Math.PI / 180.0;
                     }
 
                     yield break;
@@ -1834,15 +1829,13 @@ namespace OpenCAD2D
 
                 if (c.Input.Kind == CadInputKind.Number)
                 {
-                    double signed = c.Database.Angdir ? -c.Input.Number : c.Input.Number;
-
-                    if (positiveOnly && signed <= angleTolRad)
+                    if (positiveOnly && c.Input.Number <= angleTolRad)
                     {
                         c.Write("Value must be positive and nonzero.");
                         continue;
                     }
 
-                    if (!positiveOnly && Math.Abs(signed) <= angleTolRad)
+                    if (!positiveOnly && Math.Abs(c.Input.Number) <= angleTolRad)
                     {
                         c.Write("The parameter cannot be set to 0.  Enter a non-zero number or expression.");
                         continue;
