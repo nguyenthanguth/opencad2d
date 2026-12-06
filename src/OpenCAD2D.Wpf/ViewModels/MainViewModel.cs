@@ -2613,6 +2613,7 @@ namespace OpenCAD2D.Wpf
             file.Session.Lisp.HelpOpener = PlotHelp.Open;
             SeedRevcloudLengths(file.Session);
             SeedArrayAssociativity(file.Session);
+            SeedPlotTransparencyOverride(file.Session);
             file.Session.SelectionFilter.FilePath = FilterListsPath;
             file.Session.Clipboard = _clipboard;
             file.Session.SpellDictionaryPath = _spellDictionaryPath;
@@ -2776,9 +2777,10 @@ namespace OpenCAD2D.Wpf
                 RaiseModified();
             }
 
-            // REVCLOUD's shortest and longest arc and ARRAYASSOCIATIVITY are kept between sessions, as AutoCAD keeps them.
+            // REVCLOUD's shortest and longest arc, ARRAYASSOCIATIVITY and PLOTTRANSPARENCYOVERRIDE are kept between sessions, as AutoCAD keeps them.
             KeepRevcloudLengths(_current.Session);
             KeepArrayAssociativity(_current.Session);
+            KeepPlotTransparencyOverride(_current.Session);
 
             // LAYOUT Set shows another space from the command line: the tabs follow, as a tab clicked.
             SyncActiveSpaceTab();

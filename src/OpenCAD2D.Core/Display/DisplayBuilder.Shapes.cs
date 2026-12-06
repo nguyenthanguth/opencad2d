@@ -549,6 +549,7 @@ namespace OpenCAD2D
                 W1;
             public bool IsArc;
             public bool HasWidth;
+            public bool JoinedNext;
 
             // Straight segment unit tangent, left normal and mutable quad corners (left start/end, right start/end).
             public double Tx,
@@ -579,6 +580,10 @@ namespace OpenCAD2D
                 Rad1x,
                 Rad1y;
         }
+
+        // Reused buffers for wide polylines so building a display of thin entities allocates nothing for AddWide.
+        private List<WideSegment> _wideSegments;
+        private List<double> _wideRing;
 
         /// <summary>Intersects two infinite 2D lines through (ax, ay) along (adx, ady) and (bx, by) along (bdx, bdy).</summary>
         private static bool TryIntersectLines(
@@ -637,7 +642,8 @@ namespace OpenCAD2D
 
             int edges = polyline.Closed ? n : n - 1;
             bool inverted = normal.Z < 0.0;
-            var segs = new List<WideSegment>(edges);
+            List<WideSegment> segs = _wideSegments ?? (_wideSegments = new List<WideSegment>(edges));
+            segs.Clear();
 
             for (int i = 0; i < edges; i++)
             {
@@ -647,7 +653,7 @@ namespace OpenCAD2D
                 double dy = p1.Y - p0.Y;
                 double chord = Math.Sqrt(dx * dx + dy * dy);
 
-                if (!(chord > 0.0))
+                if (!(chord > 1E-9))
                 {
                     continue;
                 }
@@ -816,6 +822,7 @@ namespace OpenCAD2D
                                 prev.L1Y = mly;
                                 prev.R1X = mrx;
                                 prev.R1Y = mry;
+                                prev.JoinedNext = true;
                                 next.L0X = mlx;
                                 next.L0Y = mly;
                                 next.R0X = mrx;
@@ -824,6 +831,11 @@ namespace OpenCAD2D
                                 segs[j] = next;
                             }
                         }
+                    }
+                    else if (dot > 0.0 && Math.Abs(cross) < 1E-9 && Math.Abs(prev.W1 - next.W0) <= 1E-9)
+                    {
+                        prev.JoinedNext = true;
+                        segs[i] = prev;
                     }
                 }
                 else if (!prev.IsArc && next.IsArc)
@@ -928,10 +940,69 @@ namespace OpenCAD2D
                 }
             }
 
-            for (int i = 0; i < segs.Count; i++)
+            List<double> ring = _wideRing ?? (_wideRing = new List<double>());
+
+            // Special case: a closed polyline whose entire perimeter is joined straight wide segments is emitted as one
+            // DisplayFill2 with two rings (left boundary and right boundary), eliminating anti-aliasing seams at every corner.
+            if (polyline.Closed && segs.Count >= 3)
             {
-                WideSegment seg = segs[i];
-                var ring = new List<double>();
+                bool allJoinedStraight = true;
+
+                for (int i = 0; i < segs.Count; i++)
+                {
+                    if (segs[i].IsArc || !segs[i].HasWidth || !segs[i].JoinedNext)
+                    {
+                        allJoinedStraight = false;
+                        break;
+                    }
+                }
+
+                if (allJoinedStraight)
+                {
+                    ring.Clear();
+
+                    for (int i = 0; i < segs.Count; i++)
+                    {
+                        Ring(ring, m, projection, segs[i].L0X, segs[i].L0Y, segs[i].Z);
+                    }
+
+                    double[] leftLoop = ring.ToArray();
+                    ring.Clear();
+
+                    for (int i = 0; i < segs.Count; i++)
+                    {
+                        Ring(ring, m, projection, segs[i].R0X, segs[i].R0Y, segs[i].Z);
+                    }
+
+                    double[] rightLoop = ring.ToArray();
+                    AddFilled(list, new[] { leftLoop, rightLoop }, style, handle, layer);
+                    return true;
+                }
+            }
+
+            // For a closed polyline with at least one unjoined corner, start right after an unjoined corner so a joined
+            // straight run that wraps across vertex 0 stays in one ring.
+            int firstIndex = 0;
+
+            if (polyline.Closed && segs.Count >= 2)
+            {
+                for (int i = 0; i < segs.Count; i++)
+                {
+                    if (!segs[i].JoinedNext)
+                    {
+                        firstIndex = (i + 1) % segs.Count;
+                        break;
+                    }
+                }
+            }
+
+            int visited = 0;
+
+            while (visited < segs.Count)
+            {
+                int idx = (firstIndex + visited) % segs.Count;
+                WideSegment seg = segs[idx];
+                ring.Clear();
 
                 if (!seg.IsArc)
                 {
@@ -940,13 +1011,42 @@ namespace OpenCAD2D
                         Ring(ring, m, projection, seg.P0X, seg.P0Y, seg.Z);
                         Ring(ring, m, projection, seg.P1X, seg.P1Y, seg.Z);
                         list.Add(new DisplayPolyline2(ring.ToArray(), false, style, handle, layer));
+                        visited++;
                         continue;
                     }
 
+                    // Emit the maximal contiguous run of miter-joined straight wide segments as a single polygon ring
+                    // so every mitered corner is interior to one fill with no anti-aliasing seam.
+                    int runLen = 1;
+
+                    while (
+                        visited + runLen < segs.Count
+                        && segs[(firstIndex + visited + runLen - 1) % segs.Count].JoinedNext
+                    )
+                    {
+                        runLen++;
+                    }
+
                     Ring(ring, m, projection, seg.L0X, seg.L0Y, seg.Z);
-                    Ring(ring, m, projection, seg.L1X, seg.L1Y, seg.Z);
-                    Ring(ring, m, projection, seg.R1X, seg.R1Y, seg.Z);
-                    Ring(ring, m, projection, seg.R0X, seg.R0Y, seg.Z);
+
+                    for (int k = 0; k < runLen; k++)
+                    {
+                        WideSegment s = segs[(firstIndex + visited + k) % segs.Count];
+                        Ring(ring, m, projection, s.L1X, s.L1Y, s.Z);
+                    }
+
+                    WideSegment last = segs[(firstIndex + visited + runLen - 1) % segs.Count];
+                    Ring(ring, m, projection, last.R1X, last.R1Y, last.Z);
+
+                    for (int k = runLen - 1; k >= 0; k--)
+                    {
+                        WideSegment s = segs[(firstIndex + visited + k) % segs.Count];
+                        Ring(ring, m, projection, s.R0X, s.R0Y, s.Z);
+                    }
+
+                    AddFilled(list, new[] { ring.ToArray() }, style, handle, layer);
+                    visited += runLen;
+                    continue;
                 }
                 else
                 {
@@ -970,6 +1070,7 @@ namespace OpenCAD2D
                         list.Add(
                             new DisplayPolyline2(ring.ToArray(), false, style, handle, layer) { IsSampled = true }
                         );
+                        visited++;
                         continue;
                     }
 
@@ -1037,9 +1138,10 @@ namespace OpenCAD2D
                             );
                         }
                     }
-                }
 
-                AddFilled(list, new[] { ring.ToArray() }, style, handle, layer);
+                    AddFilled(list, new[] { ring.ToArray() }, style, handle, layer);
+                    visited++;
+                }
             }
 
             return true;

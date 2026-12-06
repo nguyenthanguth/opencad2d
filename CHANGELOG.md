@@ -4,14 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** Gradient hatches now render as real gradients (all nine AutoCAD shapes — `LINEAR`, `CYLINDER`, `INVCYLINDER`, `SPHERICAL`, `INVSPHERICAL`, `HEMISPHERICAL`, `INVHEMISPHERICAL`, `CURVED`, `INVCURVED` — with angle, shift, and one-colour/two-colour stops) on screen, in PDF and in raster output, keeping their TrueColors under `.ctb` plot style tables such as `monochrome.ctb` just like AutoCAD 2021.
-
-- **FIXED.** Plotting with transparency enabled (via the Plot transparency setting or `PLOTTRANSPARENCYOVERRIDE` 0/1/2, defaulting to 1 as in AutoCAD 2021) now blends entity and layer transparency in PDF, raster and print output, and plots solid when off or overridden to 0.
-
-- **FIXED.** Wide polylines now join corners on screen and in plots as AutoCAD 2021 does: straight corners at or above ~28.96 degrees miter cleanly instead of leaving an outer notch, sharper corners stay square-cut, and straight segments meeting a non-tangent bulge arc trim along the arc's radial cap.
-
+- **FIXED.** Gradient hatches now render as real gradients (all nine AutoCAD shapes — `LINEAR`, `CYLINDER`, `INVCYLINDER`, `SPHERICAL`, `INVSPHERICAL`, `HEMISPHERICAL`, `INVHEMISPHERICAL`, `CURVED`, `INVCURVED` — with angle, shift, mirrored block transforms, and one-colour/two-colour stops) on screen, in PDF and in raster output, keeping their TrueColors under `.ctb` plot style tables such as `monochrome.ctb` just like AutoCAD 2021.
+- **FIXED.** Plotting with transparency enabled (via the Plot transparency setting or `PLOTTRANSPARENCYOVERRIDE` 0/1/2, defaulting to 1 and saved in app settings as in AutoCAD 2021) now blends entity and layer transparency in PDF, raster and print output, and plots solid when off or overridden to 0.
+- **FIXED.** Wide polylines now join corners on screen and in plots as AutoCAD 2021 does: straight corners at or above about 29 degrees miter cleanly as one polygon ring with no outer notch or diagonal seam, sharper corners stay square-cut, and straight segments meeting a non-tangent bulge arc trim along the arc's radial cap.
 - **FIXED.** Pattern hatches with a background colour now draw the background fill underneath the pattern lines on screen and in plots (mapped through `.ctb`/`.stb` plot styles the same way as AutoCAD 2021).
-
 - **FIXED.** MCP `edit_text` changing the justification of a single-line text now updates its alignment point so the words stay in place (matching AutoCAD 2021) instead of jumping to `(0, 0)`, and rejects locked layers and unknown justification names.
 - **FIXED.** MCP `add_dimension_style` now creates `"ISO-25"` cleanly on drawings that do not already have it in both file and attached modes.
 - **FIXED.** MCP `add_insert` now trims block names and refuses anonymous or special `*` blocks (such as `*Model_Space` and `*D1`).

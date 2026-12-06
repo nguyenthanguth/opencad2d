@@ -231,7 +231,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             pBulge.AddVertexAt(2, new GeoPoint2(90, 80), 0.0, 6.0, 6.0);
             db.ModelSpace.AppendEntity(pBulge);
 
-            // 5. Closed rectangle, width 6 -> vertex 0 mitered at outer (117, 67).
+            // 5. Closed rectangle, width 6 -> single hollow fill with 2 rings, vertex 0 mitered at outer (117, 67).
             var pRect = new DxfPolyline { Closed = true, Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 5) };
             pRect.AddVertexAt(0, new GeoPoint2(120, 70), 0.0, 6.0, 6.0);
             pRect.AddVertexAt(1, new GeoPoint2(160, 70), 0.0, 6.0, 6.0);
@@ -239,20 +239,24 @@ namespace OpenCAD2D.Wpf.UnitTest
             pRect.AddVertexAt(3, new GeoPoint2(120, 110), 0.0, 6.0, 6.0);
             db.ModelSpace.AppendEntity(pRect);
 
+            // 6. Near-duplicate vertex (1e-10 mm apart) at a 90-degree corner still joins cleanly.
+            var pDup = new DxfPolyline { Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 5) };
+            pDup.AddVertexAt(0, new GeoPoint2(10, 140), 0.0, 6.0, 6.0);
+            pDup.AddVertexAt(1, new GeoPoint2(50, 140), 0.0, 6.0, 6.0);
+            pDup.AddVertexAt(2, new GeoPoint2(50 + 1E-10, 140), 0.0, 6.0, 6.0);
+            pDup.AddVertexAt(3, new GeoPoint2(50, 180), 0.0, 6.0, 6.0);
+            db.ModelSpace.AppendEntity(pDup);
+
             CadDocument doc = CadDocument.From(db, "wide-corners.dxf");
             DisplayList2 list = doc.GetDisplay(doc.ModelSpace);
 
-            // Check 90-degree outer corner (52, 8) is filled (no notch) and reaches (53, 7).
-            var f90 = list.Items.OfType<DisplayFill2>().Where(f => f.Handle == p90.Handle).ToList();
-            Assert.Equal(2, f90.Count);
-            Assert.True(
-                f90.Any(f => f.Contains(52.0, 8.0)),
-                "90-degree outer corner (52, 8) must be filled, not notched."
-            );
-            Assert.True(Math.Abs(f90[0].Bounds.MaxX - 53.0) <= tol.EqualPoint, "Seg 0 miter maxX should be 53.");
-            Assert.True(Math.Abs(f90[1].Bounds.MinY - 7.0) <= tol.EqualPoint, "Seg 1 miter minY should be 7.");
+            // Check 90-degree corner is emitted as ONE single ring (no seam), filling outer corner (52, 8) and reaching (53, 7).
+            DisplayFill2 f90 = Assert.Single(list.Items.OfType<DisplayFill2>(), f => f.Handle == p90.Handle);
+            Assert.True(f90.Contains(52.0, 8.0), "90-degree outer corner (52, 8) must be filled, not notched.");
+            Assert.True(Math.Abs(f90.Bounds.MaxX - 53.0) <= tol.EqualPoint, "Miter maxX should be 53.");
+            Assert.True(Math.Abs(f90.Bounds.MinY - 7.0) <= tol.EqualPoint, "Miter minY should be 7.");
 
-            // Check sharp 20-degree corner stays unjoined (square-cut): seg 0 maxX == 120.
+            // Check sharp 20-degree corner stays unjoined (2 separate square-cut rings): seg 0 maxX == 120.
             var f20 = list.Items.OfType<DisplayFill2>().Where(f => f.Handle == p20.Handle).ToList();
             Assert.Equal(2, f20.Count);
             Assert.True(
@@ -260,12 +264,11 @@ namespace OpenCAD2D.Wpf.UnitTest
                 "Sharp 20-degree corner must stay square-cut at x=120, got " + f20[0].Bounds.MaxX
             );
 
-            // Check 29-degree corner IS mitered: seg 0 outer miter extends past 241 (230 + 3/tan(14.5 deg) = 241.6).
-            var f29 = list.Items.OfType<DisplayFill2>().Where(f => f.Handle == p29.Handle).ToList();
-            Assert.Equal(2, f29.Count);
-            Assert.True(f29[0].Bounds.MaxX > 241.0, "29-degree corner must miter to ~241.6, got " + f29[0].Bounds.MaxX);
+            // Check 29-degree corner IS mitered into ONE ring: outer miter extends past 241 (230 + 3/tan(14.5 deg) = 241.6).
+            DisplayFill2 f29 = Assert.Single(list.Items.OfType<DisplayFill2>(), f => f.Handle == p29.Handle);
+            Assert.True(f29.Bounds.MaxX > 241.0, "29-degree corner must miter to ~241.6, got " + f29.Bounds.MaxX);
 
-            // Check line next to bulge=0.5: line end reaches (54, 83) and (46, 77).
+            // Check line next to bulge=0.5 stays 2 fills (arc cap separate), with line end reaching (54, 83) and (46, 77).
             var fBulge = list.Items.OfType<DisplayFill2>().Where(f => f.Handle == pBulge.Handle).ToList();
             Assert.Equal(2, fBulge.Count);
             Assert.True(
@@ -273,12 +276,17 @@ namespace OpenCAD2D.Wpf.UnitTest
                 "Line next to bulge=0.5 should extend to x=54 along arc radial cap, got " + fBulge[0].Bounds.MaxX
             );
 
-            // Check closed rectangle vertex 0 outer corner (118, 68) is filled.
-            var fRect = list.Items.OfType<DisplayFill2>().Where(f => f.Handle == pRect.Handle).ToList();
-            Assert.Equal(4, fRect.Count);
-            Assert.True(fRect.Any(f => f.Contains(118.0, 68.0)), "Closed rectangle corner (118, 68) must be filled.");
+            // Check closed rectangle is ONE fill with 2 rings (outer + inner), filling (118, 68) and hollow at center (140, 90).
+            DisplayFill2 fRect = Assert.Single(list.Items.OfType<DisplayFill2>(), f => f.Handle == pRect.Handle);
+            Assert.Equal(2, fRect.Rings.Count);
+            Assert.True(fRect.Contains(118.0, 68.0), "Closed rectangle corner (118, 68) must be filled.");
+            Assert.False(fRect.Contains(140.0, 90.0), "Closed rectangle interior (140, 90) must be hollow.");
 
-            // Screen render also shows the filled 90-degree outer corner (no notch).
+            // Check near-duplicate vertex at 90-degree corner still joins into ONE ring reaching (53, 137).
+            DisplayFill2 fDup = Assert.Single(list.Items.OfType<DisplayFill2>(), f => f.Handle == pDup.Handle);
+            Assert.True(fDup.Contains(52.0, 138.0), "Corner with 1e-10 duplicate vertex must still join.");
+
+            // Screen render shows full blue (255) across both the outer corner AND directly along the miter diagonal (zero seam).
             var dbSingle = new DxfDatabase("AC1027");
             var single = new DxfPolyline { Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 5) };
             single.AddVertexAt(0, new GeoPoint2(0, 0), 0.0, 20.0, 20.0);
@@ -295,20 +303,20 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Box = new DisplayBox(0, -10, 60, 50),
                 }
             );
-            // Drawing bounds are X:[0..60], Y:[-10..50]; (53, -7) and (57, -3) lie in the mitered outer corner
-            // (both were empty background in the old square-cut 10x10 notch).
-            foreach ((double wx, double wy) in new[] { (53.0, -7.0), (57.0, -3.0) })
+            foreach (
+                (double wx, double wy) in new[] { (53.0, -7.0), (57.0, -3.0), (45.0, 5.0), (50.0, 0.0), (55.0, -5.0) }
+            )
             {
                 int px = (int)Math.Round(wx / 60.0 * (img.Width - 1));
                 int py = (int)Math.Round((50.0 - wy) / 60.0 * (img.Height - 1));
                 int off = (py * img.Width + px) * 3;
                 Assert.True(
-                    img.Rgb[off + 2] > 240 && img.Rgb[off] < 20,
-                    "Expected solid blue pixel at 90-deg outer corner ("
+                    img.Rgb[off] == 0 && img.Rgb[off + 1] == 0 && img.Rgb[off + 2] == 255,
+                    "Expected solid blue (0,0,255) at ("
                         + wx
                         + ","
                         + wy
-                        + ") on screen, got RGB("
+                        + ") with no miter seam, got RGB("
                         + img.Rgb[off]
                         + ","
                         + img.Rgb[off + 1]
@@ -684,6 +692,168 @@ namespace OpenCAD2D.Wpf.UnitTest
                     maxR - minR > 120,
                     "Gradient " + kind + " should shade across the hatch, got red range " + minR + ".." + maxR
                 );
+            }
+        }
+
+        [Fact]
+        public void MirroredBlockGradient_MatchesAutoCad2021_AndHoverDrawsNormalGradient()
+        {
+            var db = new DxfDatabase("AC1027");
+            DxfColor blue = DxfColor.FromRgb(0, 0, 255);
+            DxfColor yellow = DxfColor.FromRgb(255, 255, 0);
+
+            var gradBlk = new DxfBlockTableRecord { Name = "GRADBLK" };
+            db.BlockTable.Add(gradBlk);
+            var hLin = new DxfHatch();
+            gradBlk.AppendEntity(hLin);
+            hLin.SetGradient(DxfGradientPatternType.PreDefinedGradient, "LINEAR");
+            hLin.SetGradientColors(new[] { new DxfGradientColor(blue, 0f), new DxfGradientColor(yellow, 1f) });
+            hLin.GradientAngle = Math.PI / 4.0;
+            AddRectLoop(hLin, 0, 0, 40, 20);
+
+            var hemiBlk = new DxfBlockTableRecord { Name = "HEMIBLK" };
+            db.BlockTable.Add(hemiBlk);
+            var hHemi = new DxfHatch();
+            hemiBlk.AppendEntity(hHemi);
+            hHemi.SetGradient(DxfGradientPatternType.PreDefinedGradient, "HEMISPHERICAL");
+            hHemi.SetGradientColors(new[] { new DxfGradientColor(blue, 0f), new DxfGradientColor(yellow, 1f) });
+            hHemi.GradientAngle = 0.0;
+            AddRectLoop(hHemi, 0, 0, 40, 20);
+
+            // 1. Y-mirrored 45-degree LINEAR block at (0,20) -> box (0,0)-(40,20), runs TL(blue) -> BR(yellow).
+            var insY = new DxfBlockReference(new GeoPoint3(0, 20, 0), gradBlk)
+            {
+                ScaleFactors = new GeoVector3(1.0, -1.0, 1.0),
+            };
+            db.ModelSpace.AppendEntity(insY);
+
+            // 2. X-mirrored 45-degree LINEAR block at (90,0) -> box (50,0)-(90,20), runs BR(blue) -> TL(yellow).
+            var insX = new DxfBlockReference(new GeoPoint3(90, 0, 0), gradBlk)
+            {
+                ScaleFactors = new GeoVector3(-1.0, 1.0, 1.0),
+            };
+            db.ModelSpace.AppendEntity(insX);
+
+            // 3. Y-mirrored HEMISPHERICAL block at (0,50) -> box (0,30)-(40,50), bright at TOP, darker at BOTTOM.
+            var insHemiY = new DxfBlockReference(new GeoPoint3(0, 50, 0), hemiBlk)
+            {
+                ScaleFactors = new GeoVector3(1.0, -1.0, 1.0),
+            };
+            db.ModelSpace.AppendEntity(insHemiY);
+
+            CadDocument doc = CadDocument.From(db, "mirror-grad.dxf");
+            CadRenderImage img = CadRender.Draw(
+                doc,
+                new CadRenderOptions
+                {
+                    Width = 270,
+                    Height = 150,
+                    Box = new DisplayBox(0, 0, 90, 50),
+                }
+            );
+
+            SKColor At(double wx, double wy)
+            {
+                int px = Math.Max(0, Math.Min(img.Width - 1, (int)Math.Round(wx / 90.0 * (img.Width - 1))));
+                int py = Math.Max(0, Math.Min(img.Height - 1, (int)Math.Round((50.0 - wy) / 50.0 * (img.Height - 1))));
+                int off = (py * img.Width + px) * 3;
+                return new SKColor(img.Rgb[off], img.Rgb[off + 1], img.Rgb[off + 2]);
+            }
+
+            // Y-mirrored 45 deg: TL is blue (t~0), BR is yellow (t~1).
+            SKColor yTL = At(2, 18);
+            SKColor yBR = At(38, 2);
+            Assert.True(yTL.Blue > 200 && yTL.Red < 60, "Y-mirrored 45 deg TL should be blue, got " + yTL);
+            Assert.True(yBR.Red > 200 && yBR.Blue < 60, "Y-mirrored 45 deg BR should be yellow, got " + yBR);
+
+            // X-mirrored 45 deg: BR is blue (t~0), TL is yellow (t~1).
+            SKColor xBR = At(88, 2);
+            SKColor xTL = At(52, 18);
+            Assert.True(xBR.Blue > 200 && xBR.Red < 60, "X-mirrored 45 deg BR should be blue, got " + xBR);
+            Assert.True(xTL.Red > 200 && xTL.Blue < 60, "X-mirrored 45 deg TL should be yellow, got " + xTL);
+
+            // Y-mirrored HEMISPHERICAL: top-center much warmer (more red/yellow) than bottom-center.
+            SKColor hemiTC = At(20, 48);
+            SKColor hemiBC = At(20, 32);
+            Assert.True(
+                hemiTC.Red > hemiBC.Red + 80,
+                "Y-mirrored HEMISPHERICAL should peak at top, got TC=" + hemiTC + " BC=" + hemiBC
+            );
+
+            // Also verify the batched screen atlas path (<= 64 px per hatch) produces the same mirrored orientations.
+            CadRenderImage smallImg = CadRender.Draw(
+                doc,
+                new CadRenderOptions
+                {
+                    Width = 90,
+                    Height = 50,
+                    Box = new DisplayBox(0, 0, 90, 50),
+                }
+            );
+            SKColor SmallAt(double wx, double wy)
+            {
+                int px = Math.Max(0, Math.Min(smallImg.Width - 1, (int)Math.Round(wx / 90.0 * (smallImg.Width - 1))));
+                int py = Math.Max(
+                    0,
+                    Math.Min(smallImg.Height - 1, (int)Math.Round((50.0 - wy) / 50.0 * (smallImg.Height - 1)))
+                );
+                int off = (py * smallImg.Width + px) * 3;
+                return new SKColor(smallImg.Rgb[off], smallImg.Rgb[off + 1], smallImg.Rgb[off + 2]);
+            }
+
+            SKColor syTL = SmallAt(2, 18);
+            SKColor syBR = SmallAt(38, 2);
+            SKColor sxBR = SmallAt(88, 2);
+            SKColor sxTL = SmallAt(52, 18);
+            SKColor sHemiTC = SmallAt(20, 48);
+            SKColor sHemiBC = SmallAt(20, 32);
+            Assert.True(syTL.Blue > 180 && syTL.Red < 80, "Atlas Y-mirrored 45 deg TL should be blue, got " + syTL);
+            Assert.True(syBR.Red > 180 && syBR.Blue < 80, "Atlas Y-mirrored 45 deg BR should be yellow, got " + syBR);
+            Assert.True(sxBR.Blue > 180 && sxBR.Red < 80, "Atlas X-mirrored 45 deg BR should be blue, got " + sxBR);
+            Assert.True(sxTL.Red > 180 && sxTL.Blue < 80, "Atlas X-mirrored 45 deg TL should be yellow, got " + sxTL);
+            Assert.True(
+                sHemiTC.Red > sHemiBC.Red + 80,
+                "Atlas Y-mirrored HEMISPHERICAL should peak at top, got TC=" + sHemiTC + " BC=" + sHemiBC
+            );
+
+            // Hover draws the gradient as normal draw does (not flattened to one middle colour).
+            using (var renderer = new SkiaCanvasRenderer())
+            using (var surface = SKSurface.Create(new SKImageInfo(270, 150)))
+            {
+                var view = new CadView(270, 150);
+                view.ZoomTo(new DisplayBox(0, 0, 90, 50), 0.0);
+                var hoverOptions = new CanvasOptions { Hover = insY.Handle };
+                renderer.Render(surface.Canvas, doc, doc.ModelSpace, view, hoverOptions);
+                using (SKImage snap = surface.Snapshot())
+                using (SKBitmap bmp = SKBitmap.FromImage(snap))
+                {
+                    SKColor hTL = bmp.GetPixel(6, bmp.Height - 1 - 54);
+                    SKColor hBR = bmp.GetPixel(114, bmp.Height - 1 - 6);
+                    Assert.True(hTL.Blue > 200 && hTL.Red < 60, "Hovered gradient TL must remain blue, got " + hTL);
+                    Assert.True(hBR.Red > 200 && hBR.Blue < 60, "Hovered gradient BR must remain yellow, got " + hBR);
+                }
+            }
+
+            // PLOTTRANSPARENCYOVERRIDE is persisted via GlobalSettings (matching AutoCAD's profile registry).
+            CadSystemVariable ptoVar = CadCommandRegistry.CreateDefault().FindVariable("PLOTTRANSPARENCYOVERRIDE");
+            Assert.NotNull(ptoVar);
+            Assert.Equal(CadVariableStorage.App, ptoVar.Storage);
+            string tempDir = Path.Combine(Path.GetTempPath(), "opencad2d-pto-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(tempDir);
+                string settingsPath = Path.Combine(tempDir, "settings.json");
+                var gs = new GlobalSettings { PlotTransparencyOverride = 2 };
+                gs.Save(settingsPath);
+                GlobalSettings loaded = GlobalSettings.Load(settingsPath);
+                Assert.Equal(2, loaded.PlotTransparencyOverride);
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir))
+                {
+                    Directory.Delete(tempDir, true);
+                }
             }
         }
     }

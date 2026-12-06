@@ -36,6 +36,8 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("-PLOTSTAMP", PlotStamp));
         }
 
+        internal const string PlotTransparencyOverrideKey = "plottransparencyoverride";
+
         /// <summary>
         /// Gives a plot the session's plot stamp, as a copy, where it is on, and the SHX text of PDFSHX 1, so that the PDF
         /// writer reads them from the settings.
@@ -44,7 +46,7 @@ namespace OpenCAD2D
         {
             settings.PlotStamp = c.Session.PlotStamp.On ? c.Session.PlotStamp.Clone() : null;
             settings.PdfShx = Kept(c.Session, "pdfshx", 0.0) != 0.0;
-            settings.PlotTransparencyOverride = (int)Kept(c.Session, "plottransparencyoverride", 1.0);
+            settings.PlotTransparencyOverride = (int)Kept(c.Session, PlotTransparencyOverrideKey, 1.0);
         }
 
         /// <summary>

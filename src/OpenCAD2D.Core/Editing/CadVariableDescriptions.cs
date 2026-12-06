@@ -263,7 +263,7 @@ namespace OpenCAD2D
             ["PDFOSNAP"] = "1 lets object snaps find the geometry of an attached PDF underlay, 0 does not.",
             ["PDFSHX"] = "1 turns the text of a PDF you create from SHX fonts into text objects, 0 into plain shapes.",
             ["PLOTTRANSPARENCYOVERRIDE"] =
-                "Controls whether object and layer transparency is plotted: 0 never, 1 uses the plot setting, 2 always.",
+                "Controls whether object and layer transparency is plotted: 0 never, 1 uses the plot setting, 2 always (saved in app settings, matching AutoCAD's profile registry).",
             ["OLEFRAME"] = "The frame of an OLE object: 0 none, 1 shown and plotted, 2 shown but not plotted.",
             ["OLEHIDE"] =
                 "Which OLE objects show: 0 all, 1 only those in paper space, 2 only those in model space, 3 none.",

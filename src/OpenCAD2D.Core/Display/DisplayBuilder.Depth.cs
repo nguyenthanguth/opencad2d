@@ -1153,11 +1153,7 @@ namespace OpenCAD2D
 
             phase *= frame.Matrix.Scale;
             return phase > 0.0 && !double.IsInfinity(phase)
-                ? new DisplayStyle(style.Rgb, style.LineWeight, style.Dashes, phase)
-                {
-                    ColorIndex = style.ColorIndex,
-                    Alpha = style.Alpha,
-                }
+                ? new DisplayStyle(style.Rgb, style.LineWeight, style.Dashes, phase) { ColorIndex = style.ColorIndex }
                 : style;
         }
 
