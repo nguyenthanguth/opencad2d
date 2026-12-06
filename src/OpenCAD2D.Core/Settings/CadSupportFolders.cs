@@ -96,22 +96,45 @@ namespace OpenCAD2D
 
         private static string ProgramFolderOfTheDll()
         {
+            System.Reflection.Assembly dll = typeof(CadSupportFolders).Assembly;
+            return ProgramFolderOf(() => dll.CodeBase, () => dll.Location);
+        }
+
+        internal static string ProgramFolderOf(Func<string> getCodeBase, Func<string> getLocation)
+        {
             try
             {
-                System.Reflection.Assembly dll = typeof(CadSupportFolders).Assembly;
-
                 // Where the dll was loaded from, not where a host with shadow copying put the copy it runs: the copy is alone in its folder.
-                string folder = FolderOfCodeBase(dll.CodeBase);
+                string folder = FolderOfCodeBase(getCodeBase());
 
                 if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder))
                 {
                     return folder;
                 }
-
-                return string.IsNullOrEmpty(dll.Location) ? null : Path.GetDirectoryName(dll.Location);
             }
             catch (Exception e)
-                when (e is ArgumentException || e is NotSupportedException || e is System.Security.SecurityException)
+                when (e is ArgumentException
+                    || e is NotSupportedException
+                    || e is PathTooLongException
+                    || e is IOException
+                    || e is System.Security.SecurityException
+                )
+            {
+                // On .NET 8 single-file, Assembly.CodeBase throws NotSupportedException; fall through to Location.
+            }
+
+            try
+            {
+                string location = getLocation();
+                return string.IsNullOrEmpty(location) ? null : TryDirectoryName(location);
+            }
+            catch (Exception e)
+                when (e is ArgumentException
+                    || e is NotSupportedException
+                    || e is PathTooLongException
+                    || e is IOException
+                    || e is System.Security.SecurityException
+                )
             {
                 return null;
             }
@@ -130,11 +153,15 @@ namespace OpenCAD2D
 
             if (codeBase.StartsWith("file:///", StringComparison.OrdinalIgnoreCase))
             {
-                direct = Path.GetDirectoryName(codeBase.Substring(8).Replace('/', '\\'));
+                direct = TryDirectoryName(codeBase.Substring(8).Replace('/', '\\'));
+            }
+            else if (codeBase.StartsWith("file://localhost/", StringComparison.OrdinalIgnoreCase))
+            {
+                direct = TryDirectoryName(codeBase.Substring(17).Replace('/', '\\'));
             }
             else if (codeBase.StartsWith("file://", StringComparison.OrdinalIgnoreCase))
             {
-                direct = Path.GetDirectoryName(codeBase.Substring(5).Replace('/', '\\'));
+                direct = TryDirectoryName(codeBase.Substring(5).Replace('/', '\\'));
             }
 
             if (!string.IsNullOrEmpty(direct) && Directory.Exists(direct))
@@ -142,9 +169,11 @@ namespace OpenCAD2D
                 return direct;
             }
 
+            string fromUri = null;
+
             if (Uri.TryCreate(codeBase, UriKind.Absolute, out Uri origin) && origin.IsFile)
             {
-                string fromUri = Path.GetDirectoryName(origin.LocalPath);
+                fromUri = TryDirectoryName(origin.LocalPath);
 
                 if (!string.IsNullOrEmpty(fromUri) && Directory.Exists(fromUri))
                 {
@@ -152,7 +181,19 @@ namespace OpenCAD2D
                 }
             }
 
-            return direct;
+            return direct ?? fromUri;
+        }
+
+        private static string TryDirectoryName(string path)
+        {
+            try
+            {
+                return Path.GetDirectoryName(path);
+            }
+            catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
+            {
+                return null;
+            }
         }
     }
 }
