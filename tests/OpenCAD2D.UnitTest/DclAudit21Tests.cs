@@ -176,9 +176,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("0", dialog.GetValue(dialog.Find("r3")));
         }
 
-        // Row #58: DclLibrary rejects root-relative/drive-relative paths and continues past invalid support folders.
+        // Row #58: DclLibrary skips invalid support folders and resolves root-relative/drive-relative names against CWD as AutoCAD 2021 does.
         [Fact]
-        public void DclLibrary_RejectsRootRelativePathsAndSkipsInvalidFolders()
+        public void DclLibrary_SkipsInvalidFoldersAndResolvesRootAndDriveRelativePaths()
         {
             string validPath = Path.Combine(_root, "valid.dcl");
             File.WriteAllText(validPath, "d : dialog { ok_only; }", new UTF8Encoding(false));
@@ -188,7 +188,7 @@ namespace OpenCAD2D.UnitTest
             int id = libWithBad.Load("valid.dcl");
             Assert.True(id > 0);
 
-            // Root-relative path must not resolve against CWD / drive root even when folders list is non-empty.
+            // AutoCAD 2021 findfile resolves both root-relative (\...) and drive-relative (D:...) names against CWD.
             string rootRelative = validPath.Substring(Path.GetPathRoot(validPath).Length - 1);
             Assert.StartsWith("\\", rootRelative, StringComparison.Ordinal);
             string prevCwd = Environment.CurrentDirectory;
@@ -197,9 +197,8 @@ namespace OpenCAD2D.UnitTest
             {
                 Environment.CurrentDirectory = _root;
                 var libRoot = new DclLibrary(() => new[] { Path.Combine(_root, "other") });
-                Assert.Equal(-1, libRoot.Load(rootRelative));
+                Assert.True(libRoot.Load(rootRelative) > 0);
 
-                // Drive-relative path (e.g. D:valid.dcl) resolves as on base (AutoCAD findfile resolves drive-relative paths).
                 string drivePrefix = Path.GetPathRoot(validPath).Substring(0, 2);
                 Assert.True(libRoot.Load(drivePrefix + "valid.dcl") > 0);
             }
