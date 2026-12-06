@@ -239,27 +239,60 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
         }
 
-        // ---- #8: Closing QuickPropertiesWindow clears cached reference in CadWorkspace ----
+        // ---- #8: Closing QuickPropertiesWindow (Alt+F4) clears cached reference so next selection opens a fresh panel ----
 
         [Fact]
-        public void Audit23_08_CadWorkspace_ClearsCachedQuickProperties_WhenWindowCloses()
+        public void Audit23_08_CadWorkspace_ReopensQuickPropertiesAfterClose_WithoutThrowing()
         {
             OnSta(() =>
             {
                 var model = new MainViewModel();
+                var db = CadTemplate.CreateMetric();
+                var line = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0));
+                db.ModelSpace.AppendEntity(line);
+                var doc = CadDocument.From(db, "qp.dxf");
+                model.OpenDocument(doc, "qp.dxf");
+                model.QuickPropertiesMode = 1;
+
                 var workspace = new CadWorkspace { DataContext = model };
-                var qp = new QuickPropertiesWindow(model);
+                var owner = new Window
+                {
+                    Content = workspace,
+                    Width = 400,
+                    Height = 300,
+                    WindowStyle = WindowStyle.None,
+                    AllowsTransparency = true,
+                    Opacity = 0,
+                    ShowInTaskbar = false,
+                    ShowActivated = false,
+                    Left = NoWindowsGuard.OffScreen,
+                    Top = 0,
+                };
 
-                FieldInfo qpField = typeof(CadWorkspace).GetField(
-                    "_quickProperties",
-                    BindingFlags.Instance | BindingFlags.NonPublic
-                );
-                workspace.TrackQuickProperties(qp);
-                Assert.Same(qp, qpField.GetValue(workspace));
+                try
+                {
+                    owner.Show();
 
-                qp.Close();
+                    // First selection opens the Quick Properties panel.
+                    model.Document.Selection.Set(new[] { line.Handle });
+                    QuickPropertiesWindow first = owner.OwnedWindows.OfType<QuickPropertiesWindow>().Single();
+                    Assert.True(first.IsVisible);
 
-                Assert.Null(qpField.GetValue(workspace));
+                    // Simulate user closing the panel via Alt+F4.
+                    first.Close();
+                    Assert.Empty(owner.OwnedWindows.OfType<QuickPropertiesWindow>());
+
+                    // Selecting again must create and show a new QuickPropertiesWindow rather than calling Show() on the closed one.
+                    model.Document.Selection.Clear();
+                    model.Document.Selection.Set(new[] { line.Handle });
+                    QuickPropertiesWindow second = owner.OwnedWindows.OfType<QuickPropertiesWindow>().Single();
+                    Assert.NotSame(first, second);
+                    Assert.True(second.IsVisible);
+                }
+                finally
+                {
+                    owner.Close();
+                }
             });
         }
 
@@ -510,6 +543,39 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                     Assert.True(pumped, "Dispatcher must keep pumping messages while waiting for publish task.");
                     Assert.True(worker.IsFaulted);
+                },
+                timeoutMs: 30000
+            );
+        }
+
+        [Fact]
+        public void Audit23_24_SheetSetPublishProgressWindow_WaitForPublish_ClosesWindowWhenPublishEndsDuringWait()
+        {
+            OnSta(
+                () =>
+                {
+                    // Reproduce the real host-wait race across 40 rounds on an unshown SheetSetPublishProgressWindow:
+                    // the Loaded continuation posts FinishPublish() while WaitForPublish() is pumping its nested frame.
+                    for (int round = 0; round < 40; round++)
+                    {
+                        var model = new SheetSetPublishProgressViewModel("Sheets", "out.pdf");
+                        var window = new SheetSetPublishProgressWindow(model);
+                        bool closed = false;
+                        window.Closed += (s, e) => closed = true;
+
+                        Task run = Task.Run(() => Thread.Sleep(15));
+                        run.ContinueWith(
+                            _ => window.Dispatcher.BeginInvoke(new Action(window.FinishPublish)),
+                            TaskScheduler.Default
+                        );
+
+                        window.WaitForPublish(run);
+
+                        Assert.True(
+                            closed,
+                            "SheetSetPublishProgressWindow stayed open after host wait on round " + (round + 1) + "."
+                        );
+                    }
                 },
                 timeoutMs: 30000
             );

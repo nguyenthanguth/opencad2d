@@ -83,49 +83,47 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
         }
 
-        // ---- #27: WindowsPlotPrinter sets explicit PageOrientation and computes margins against the rotated media frame ----
+        // ---- #27: WindowsPlotPrinter computes asymmetric margins in the ticket's orientation frame for portrait and landscape sheets ----
 
         [Fact]
-        public void Audit23_27_WindowsPlotPrinter_ComputesPortraitAndLandscapeWideMediaMarginsAccurately()
+        public void Audit23_27_WindowsPlotPrinter_ComputesAsymmetricPortraitAndLandscapeMarginsInTicketFrame()
         {
             const double unitsPerMm = 96.0 / 25.4;
 
-            // Upright A4 (210 x 297 mm) with Portrait ticket: imageable area 5 mm left/right, 4 mm top/bottom.
+            // Asymmetric margins (left 5.0, top 4.26, right 5.1, bottom 4.2 mm) distinguish every axis on a portrait sheet.
             CadPaper portrait = WindowsPlotPrinter.BuildPaper(
                 "ISO A4",
                 210.0,
                 297.0,
-                landscapeTicket: false,
                 originWidthUnits: 5.0 * unitsPerMm,
-                originHeightUnits: 4.0 * unitsPerMm,
-                extentWidthUnits: 200.0 * unitsPerMm,
-                extentHeightUnits: 289.0 * unitsPerMm
+                originHeightUnits: 4.26 * unitsPerMm,
+                extentWidthUnits: (210.0 - 5.0 - 5.1) * unitsPerMm,
+                extentHeightUnits: (297.0 - 4.26 - 4.2) * unitsPerMm
             );
 
             Assert.NotNull(portrait);
             Assert.Equal(5.0, portrait.MarginLeft, 3);
-            Assert.Equal(5.0, portrait.MarginRight, 3);
-            Assert.Equal(4.0, portrait.MarginTop, 3);
-            Assert.Equal(4.0, portrait.MarginBottom, 3);
+            Assert.Equal(5.1, portrait.MarginRight, 3);
+            Assert.Equal(4.26, portrait.MarginTop, 3);
+            Assert.Equal(4.2, portrait.MarginBottom, 3);
 
-            // Wide-only media listed wider than tall (297 x 210 mm) with Landscape ticket:
-            // driver returns imageable area in the 90-degree-rotated 210 x 297 mm frame (4 mm along 210, 5 mm along 297).
-            CadPaper wide = WindowsPlotPrinter.BuildPaper(
-                "Custom Wide",
+            // Asymmetric driver-like Landscape measurements (297 x 210 mm wide frame, e.g. OneNote Desktop):
+            // drivers report PageImageableArea in the ticket's orientation (width x height), not rotated.
+            CadPaper landscape = WindowsPlotPrinter.BuildPaper(
+                "ISO A4 Wide",
                 297.0,
                 210.0,
-                landscapeTicket: true,
-                originWidthUnits: 4.0 * unitsPerMm,
-                originHeightUnits: 5.0 * unitsPerMm,
-                extentWidthUnits: 202.0 * unitsPerMm,
-                extentHeightUnits: 287.0 * unitsPerMm
+                originWidthUnits: 5.0 * unitsPerMm,
+                originHeightUnits: 4.26 * unitsPerMm,
+                extentWidthUnits: (297.0 - 5.0 - 5.1) * unitsPerMm,
+                extentHeightUnits: (210.0 - 4.26 - 4.2) * unitsPerMm
             );
 
-            Assert.NotNull(wide);
-            Assert.Equal(5.0, wide.MarginLeft, 3);
-            Assert.Equal(5.0, wide.MarginRight, 3);
-            Assert.Equal(4.0, wide.MarginTop, 3);
-            Assert.Equal(4.0, wide.MarginBottom, 3);
+            Assert.NotNull(landscape);
+            Assert.Equal(5.0, landscape.MarginLeft, 3);
+            Assert.Equal(5.1, landscape.MarginRight, 3);
+            Assert.Equal(4.26, landscape.MarginTop, 3);
+            Assert.Equal(4.2, landscape.MarginBottom, 3);
         }
 
         // ---- #28: PythonToolFolder preserves drive roots and handles invalid path characters safely ----
@@ -465,42 +463,43 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
         }
 
-        // ---- #34: CadMTextEditBox renders MTEXT with invalid font-name characters without throwing ----
+        // ---- #34: CadMTextEditBox.DrawText handles TrueType DisplayText2 with invalid path characters in FontName ----
 
         [Fact]
-        public void Audit23_34_CadMTextEditBox_RendersMTextWithInvalidFontNameCharactersWithoutThrowing()
+        public void Audit23_34_CadMTextEditBox_DrawText_HandlesInvalidFontNameCharactersWithoutThrowing()
         {
             OnSta(() =>
             {
-                var model = new MainViewModel();
-                var db = new DxfDatabase("AC1027");
-                var style = new DxfTextStyleTableRecord { Name = "BadFont", FileName = "Arial|Bold" };
-                db.TextStyleTable.Add(style);
-                var mtext = new DxfMText
-                {
-                    Location = new GeoPoint3(0, 0, 0),
-                    TextHeight = 5.0,
-                    Width = 80.0,
-                    TextStyleName = "BadFont",
-                    Contents = "Hello",
-                };
-                db.ModelSpace.AppendEntity(mtext);
-                var doc = CadDocument.From(db, "badfont.dxf");
-                model.OpenDocument(doc, "badfont.dxf");
-                Assert.True(model.EditTextAt(mtext.Handle));
+                var box = new CadMTextEditBox { PixelsPerUnit = 4.0 };
+                var text = new DisplayText2(
+                    "Hello",
+                    0.0,
+                    0.0,
+                    5.0,
+                    0.0,
+                    1.0,
+                    0,
+                    0,
+                    new DisplayStyle(0xFFFFFF, 0.0, null),
+                    "1",
+                    "0",
+                    "Arial|Bold.ttf",
+                    0.0
+                );
+                Assert.Null(text.Strokes);
+                Assert.Contains("|", text.FontName);
 
-                var box = new CadMTextEditBox
-                {
-                    Document = doc,
-                    Model = model.TextEditor,
-                    PixelsPerUnit = 4.0,
-                };
-                box.Measure(new Size(400, 200));
-                box.Arrange(new Rect(0, 0, 400, 200));
-                box.UpdateLayout();
+                MethodInfo drawText = typeof(CadMTextEditBox).GetMethod(
+                    "DrawText",
+                    BindingFlags.Instance | BindingFlags.NonPublic
+                );
+                Assert.NotNull(drawText);
 
-                var bitmap = new RenderTargetBitmap(400, 200, 96, 96, PixelFormats.Pbgra32);
-                bitmap.Render(box);
+                var visual = new DrawingVisual();
+                using (DrawingContext dc = visual.RenderOpen())
+                {
+                    drawText.Invoke(box, new object[] { dc, text });
+                }
             });
         }
 

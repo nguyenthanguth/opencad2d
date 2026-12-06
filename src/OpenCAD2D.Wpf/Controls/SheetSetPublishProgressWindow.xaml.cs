@@ -17,6 +17,7 @@ namespace OpenCAD2D.Wpf
     {
         private bool _finished;
         private bool _waiting;
+        private bool _closed;
 
         /// <summary>Makes the window over its view model.</summary>
         /// <param name="model">The view model.</param>
@@ -83,14 +84,7 @@ namespace OpenCAD2D.Wpf
                     CadPublisher.PublishWithDisplays(list, knownPrinters, progress, model.Token, displays)
                 );
                 run.ContinueWith(
-                    done =>
-                        window.Dispatcher.BeginInvoke(
-                            new Action(() =>
-                            {
-                                window._finished = true;
-                                window.Close();
-                            })
-                        ),
+                    done => window.Dispatcher.BeginInvoke(new Action(window.FinishPublish)),
                     TaskScheduler.Default
                 );
             };
@@ -102,30 +96,7 @@ namespace OpenCAD2D.Wpf
             using (
                 host?.TrackPublishJob(
                     () => model.Cancel(),
-                    () =>
-                    {
-                        if (window._waiting)
-                        {
-                            return;
-                        }
-
-                        window._waiting = true;
-
-                        try
-                        {
-                            WaitOnDispatcher(run, window.Dispatcher);
-                        }
-                        finally
-                        {
-                            window._waiting = false;
-                        }
-
-                        if (!window._finished && window.IsLoaded)
-                        {
-                            window._finished = true;
-                            window.Close();
-                        }
-                    },
+                    () => window.WaitForPublish(run),
                     () => run != null && run.IsCompleted
                 )
             )
@@ -133,6 +104,46 @@ namespace OpenCAD2D.Wpf
                 window.ShowDialog();
                 WaitOnDispatcher(run, window.Dispatcher);
                 return run == null ? new CadPublishResult() : run.GetAwaiter().GetResult();
+            }
+        }
+
+        /// <summary>Marks the publish complete and closes the progress window on the UI thread.</summary>
+        internal void FinishPublish()
+        {
+            _finished = true;
+
+            if (!_closed)
+            {
+                Close();
+            }
+        }
+
+        /// <summary>
+        /// Waits for <paramref name="run"/> on the UI dispatcher without blocking message pumping, preventing re-entrant
+        /// waits while still letting the window close once the publish completes.
+        /// </summary>
+        internal void WaitForPublish(Task run)
+        {
+            if (_waiting)
+            {
+                return;
+            }
+
+            _waiting = true;
+
+            try
+            {
+                WaitOnDispatcher(run, Dispatcher);
+            }
+            finally
+            {
+                _waiting = false;
+            }
+
+            if (run != null && !_closed)
+            {
+                _finished = true;
+                Close();
             }
         }
 
@@ -170,19 +181,24 @@ namespace OpenCAD2D.Wpf
         /// <summary>A window closed before the publish is done asks it to stop, and closes when it has.</summary>
         protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
         {
-            if (_waiting)
-            {
-                e.Cancel = true;
-                return;
-            }
-
             if (!_finished)
             {
                 e.Cancel = true;
-                Model.Cancel();
+
+                if (!_waiting)
+                {
+                    Model.Cancel();
+                }
             }
 
             base.OnClosing(e);
+        }
+
+        /// <inheritdoc />
+        protected override void OnClosed(EventArgs e)
+        {
+            _closed = true;
+            base.OnClosed(e);
         }
 
         private void OnCancel(object sender, RoutedEventArgs e) => Model.Cancel();

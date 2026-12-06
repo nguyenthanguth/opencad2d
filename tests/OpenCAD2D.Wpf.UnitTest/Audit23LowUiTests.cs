@@ -162,7 +162,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.False(found.IsUsable);
         }
 
-        // ---- #69: Empty closed DisplayPolyline2 in CadGhost, while 1-point dots are kept; TableStyleFieldLinks.Find checks KeyProperty ----
+        // ---- #69: Empty closed DisplayPolyline2 in CadGhost.Shape does not inject (0,0), while 1-point dots are kept ----
 
         [Fact]
         public void Audit23_69_CadGhost_DoesNotInjectOriginForEmptyClosedPolyline_AndKeepsOnePointDots()
@@ -171,8 +171,17 @@ namespace OpenCAD2D.Wpf.UnitTest
             var emptyClosed = new DisplayPolyline2(Array.Empty<double>(), true, style, "1", "0");
             var dot = new DisplayPolyline2(new[] { 10.0, 20.0 }, false, style, "2", "0");
 
-            Assert.Null(CadGhost.PolylineCoordinates(emptyClosed));
-            Assert.Equal(new[] { 10.0, 20.0 }, CadGhost.PolylineCoordinates(dot));
+            MethodInfo shape = typeof(CadGhost).GetMethod("Shape", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.NotNull(shape);
+
+            var emptyPaths = new List<double[]>();
+            var rays = new List<DisplayRay2>();
+            shape.Invoke(null, new object[] { emptyClosed, 0.1, emptyPaths, rays });
+            Assert.Empty(emptyPaths);
+
+            var dotPaths = new List<double[]>();
+            shape.Invoke(null, new object[] { dot, 0.1, dotPaths, rays });
+            Assert.Equal(new[] { 10.0, 20.0 }, Assert.Single(dotPaths));
         }
 
         [Fact]
