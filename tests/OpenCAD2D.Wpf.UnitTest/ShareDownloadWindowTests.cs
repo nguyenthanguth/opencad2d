@@ -772,37 +772,56 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 var window = new ShareDownloadWindow(dialog);
-                Layout(window.Body);
-                window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
-                var box = (TextBox)Named(Descendants(window.Body), "LinkBox");
-                Assert.Empty(_server.Requests);
 
-                using (
-                    var source = new System.Windows.Interop.HwndSource(
-                        new System.Windows.Interop.HwndSourceParameters("ShareInput") { ParentWindow = new IntPtr(-3) }
-                    )
-                )
+                try
                 {
-                    box.RaiseEvent(
-                        new System.Windows.Input.KeyEventArgs(
-                            System.Windows.Input.Keyboard.PrimaryDevice,
-                            source,
-                            0,
-                            System.Windows.Input.Key.Return
-                        )
+                    Layout(window.Body);
+                    window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                    var box = (TextBox)Named(Descendants(window.Body), "LinkBox");
+                    Assert.Empty(_server.Requests);
+
+                    using (var requested = new ManualResetEventSlim(false))
+                    {
+                        _server.OnRequest = _ => requested.Set();
+
+                        try
                         {
-                            RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent,
+                            using (
+                                var source = new System.Windows.Interop.HwndSource(
+                                    new System.Windows.Interop.HwndSourceParameters("ShareInput")
+                                    {
+                                        ParentWindow = new IntPtr(-3),
+                                    }
+                                )
+                            )
+                            {
+                                box.RaiseEvent(
+                                    new System.Windows.Input.KeyEventArgs(
+                                        System.Windows.Input.Keyboard.PrimaryDevice,
+                                        source,
+                                        0,
+                                        System.Windows.Input.Key.Return
+                                    )
+                                    {
+                                        RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent,
+                                    }
+                                );
+                            }
+
+                            PythonWindowKit.Pump(() => requested.IsSet, "Find request");
                         }
-                    );
-                }
+                        finally
+                        {
+                            _server.OnRequest = null;
+                        }
+                    }
 
-                for (int i = 0; i < 100 && _server.Requests.Count == 0; i++)
+                    Assert.Equal(new[] { "/api/tools/stairs" }, _server.Requests);
+                }
+                finally
                 {
-                    Thread.Sleep(50);
+                    window.Close();
                 }
-
-                Assert.Equal(new[] { "/api/tools/stairs" }, _server.Requests);
-                window.Close();
             });
         }
 

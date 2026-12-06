@@ -318,8 +318,46 @@ namespace OpenCAD2D.Wpf.UnitTest
             _python = python;
         }
 
+        private static void RunWhileBlockedOnStartLock(Action action, ManualResetEventSlim allowStart)
+        {
+            using (var entered = new ManualResetEventSlim(false))
+            {
+                Exception failure = null;
+                var caller = new Thread(() =>
+                {
+                    try
+                    {
+                        entered.Set();
+                        action();
+                    }
+                    catch (Exception ex)
+                    {
+                        failure = ex;
+                    }
+                })
+                {
+                    IsBackground = true,
+                };
+                caller.Start();
+                Assert.True(entered.Wait(WpfTestSync.GenerousTimeout), "Caller thread did not start.");
+
+                // Wait until the caller blocks on _startLock (or exits early if synchronization is broken).
+                Assert.True(
+                    WpfTestSync.WaitUntil(
+                        () => !caller.IsAlive || (caller.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0,
+                        WpfTestSync.GenerousTimeout
+                    ),
+                    "Caller thread did not reach _startLock."
+                );
+
+                allowStart.Set();
+                Assert.True(caller.Join(WpfTestSync.GenerousTimeout), "Caller thread did not finish.");
+                Assert.Null(failure);
+            }
+        }
+
         [Fact]
-        public async Task FolderTool_StopWhileEnsureStartedQuietlyIsInMake_DoesNotLeaveOrphanProcess()
+        public void FolderTool_StopWhileEnsureStartedQuietlyIsInMake_DoesNotLeaveOrphanProcess()
         {
             var app = new ToolTestApp();
             CadDocument document = app.Add(CadDocument.From(new DxfDatabase("AC1027"), "race-stop.dxf"));
@@ -336,7 +374,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 tool.OnMakeStarting = () =>
                 {
                     enteredMake.Set();
-                    allowStart.Wait(TimeSpan.FromSeconds(10));
+                    allowStart.Wait(WpfTestSync.GenerousTimeout);
                 };
 
                 try
@@ -349,16 +387,18 @@ namespace OpenCAD2D.Wpf.UnitTest
                         new CadSnapRequest(document, circle, circle.Handle, new GeoPoint2(0, 10), 5.0, null)
                     );
 
-                    Assert.True(enteredMake.Wait(TimeSpan.FromSeconds(10)), "EnsureStartedQuietly did not enter Make.");
+                    Assert.True(
+                        enteredMake.Wait(WpfTestSync.GenerousTimeout),
+                        "EnsureStartedQuietly did not enter Make."
+                    );
 
                     // Call Stop() while EnsureStartedQuietly is inside Make().
-                    Task stopping = Task.Run(() => tool.Stop());
-                    await Task.Delay(50);
-                    allowStart.Set();
-                    await stopping;
+                    RunWhileBlockedOnStartLock(() => tool.Stop(), allowStart);
 
-                    // Give the worker thread a moment to exit if it raced past Stop().
-                    await Task.Delay(150);
+                    Assert.True(
+                        WpfTestSync.WaitUntil(() => !tool.IsStartingQuietly, WpfTestSync.GenerousTimeout),
+                        "EnsureStartedQuietly worker did not finish."
+                    );
 
                     Assert.False(
                         tool.IsRunning,
@@ -388,7 +428,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public async Task FolderTool_UnloadWhileEnsureStartedQuietlyIsInMake_UnloadsAndEndsStartedProcess()
+        public void FolderTool_UnloadWhileEnsureStartedQuietlyIsInMake_UnloadsAndEndsStartedProcess()
         {
             var app = new ToolTestApp();
             CadDocument document = app.Add(CadDocument.From(new DxfDatabase("AC1027"), "race-unload.dxf"));
@@ -405,7 +445,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 tool.OnMakeStarting = () =>
                 {
                     enteredMake.Set();
-                    allowStart.Wait(TimeSpan.FromSeconds(10));
+                    allowStart.Wait(WpfTestSync.GenerousTimeout);
                 };
 
                 try
@@ -417,20 +457,20 @@ namespace OpenCAD2D.Wpf.UnitTest
                         new CadSnapRequest(document, circle, circle.Handle, new GeoPoint2(0, 10), 5.0, null)
                     );
 
-                    Assert.True(enteredMake.Wait(TimeSpan.FromSeconds(10)), "EnsureStartedQuietly did not enter Make.");
+                    Assert.True(
+                        enteredMake.Wait(WpfTestSync.GenerousTimeout),
+                        "EnsureStartedQuietly did not enter Make."
+                    );
 
-                    Task unloading = Task.Run(() => tool.Unload());
-                    await Task.Delay(50);
-                    allowStart.Set();
-                    await unloading;
+                    RunWhileBlockedOnStartLock(() => tool.Unload(), allowStart);
+
+                    Assert.True(
+                        WpfTestSync.WaitUntil(() => !tool.IsStartingQuietly, WpfTestSync.GenerousTimeout),
+                        "EnsureStartedQuietly worker did not finish."
+                    );
 
                     // If Unload() properly synchronized with Make(), the process received "op":"unload" and exits cleanly.
-                    var watch = Stopwatch.StartNew();
-
-                    while (tool.IsRunning && watch.Elapsed < TimeSpan.FromSeconds(10))
-                    {
-                        await Task.Delay(50);
-                    }
+                    WpfTestSync.WaitUntil(() => !tool.IsRunning, WpfTestSync.GenerousTimeout);
 
                     Assert.False(
                         tool.IsRunning,

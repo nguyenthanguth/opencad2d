@@ -403,22 +403,39 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void ATypedPointWhoseProcessEnds_StopsWaiting()
         {
             var link = new FakeToolLink();
+            link.Snaps.WaitLimit = TimeSpan.FromSeconds(10);
             MainViewModel model = Window(link, out _);
             model.Session.SnapAperture = Aperture;
-            link.OnSend = line =>
-                Task.Run(() =>
-                {
-                    Thread.Sleep(100);
-                    link.Snaps.Clear();
-                });
-            model.Execute("LINE");
-            model.Execute("CTOP");
-            var watch = Stopwatch.StartNew();
+            Thread caller = Thread.CurrentThread;
+            using (var cleared = new ManualResetEventSlim(false))
+            {
+                link.OnSend = line =>
+                    Task.Run(() =>
+                    {
+                        try
+                        {
+                            // Wait until the caller thread enters Monitor.Wait inside WaitFor, then clear as a dead process does.
+                            WpfTestSync.WaitUntil(
+                                () => (caller.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0,
+                                TimeSpan.FromSeconds(5)
+                            );
+                            link.Snaps.Clear();
+                        }
+                        finally
+                        {
+                            cleared.Set();
+                        }
+                    });
+                model.Execute("LINE");
+                model.Execute("CTOP");
+                var watch = Stopwatch.StartNew();
 
-            model.Execute("2004,1597");
+                model.Execute("2004,1597");
 
-            Assert.Contains("No Circle top found for specified point.", model.History);
-            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(0.9), "took " + watch.Elapsed);
+                Assert.Contains("No Circle top found for specified point.", model.History);
+                Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), "took " + watch.Elapsed);
+                Assert.True(cleared.Wait(WpfTestSync.GenerousTimeout));
+            }
         }
 
         // ---- A failure

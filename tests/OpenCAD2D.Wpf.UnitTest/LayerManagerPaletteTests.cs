@@ -483,21 +483,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.False(model.LayerManagerOpenedFromRibbon);
 
                     model.CancelOpening();
-                    var frame = new System.Windows.Threading.DispatcherFrame();
-                    var timer = new System.Windows.Threading.DispatcherTimer
-                    {
-                        Interval = TimeSpan.FromMilliseconds(20),
-                    };
-                    timer.Tick += (s, e) =>
-                    {
-                        if (opening.IsCompleted)
-                        {
-                            timer.Stop();
-                            frame.Continue = false;
-                        }
-                    };
-                    timer.Start();
-                    System.Windows.Threading.Dispatcher.PushFrame(frame);
+                    PythonWindowKit.Pump(() => opening.IsCompleted, "The cancelled opening");
 
                     bool? seenFromRibbon = null;
                     model.LayerManagerRequested += (s, e) => seenFromRibbon = model.LayerManagerOpenedFromRibbon;
@@ -632,18 +618,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                             Assert.Equal(5, sizeChangedCount);
                             Assert.Empty(saved);
 
-                            var frame = new System.Windows.Threading.DispatcherFrame();
-                            var wait = new System.Windows.Threading.DispatcherTimer
-                            {
-                                Interval = TimeSpan.FromMilliseconds(120),
-                            };
-                            wait.Tick += (s, e) =>
-                            {
-                                wait.Stop();
-                                frame.Continue = false;
-                            };
-                            wait.Start();
-                            System.Windows.Threading.Dispatcher.PushFrame(frame);
+                            PythonWindowKit.Pump(() => saved.Count > 0, "The debounced bounds save");
 
                             Assert.Single(saved);
                             Assert.Equal(900, saved[0].Width);

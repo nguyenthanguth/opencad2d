@@ -22,22 +22,8 @@ namespace OpenCAD2D.Wpf.UnitTest
         public void Dispose() => _folder.Dispose();
 
         // Runs the client's work on a thread of its own while the window's thread pumps, as the app's does.
-        private static T Client<T>(Func<T> work, int seconds = 8)
-        {
-            Task<T> sent = Task.Run(work);
-            var frame = new DispatcherFrame();
-            sent.ContinueWith(_ => frame.Continue = false, TaskContinuationOptions.ExecuteSynchronously);
-            var timeout = new DispatcherTimer(
-                TimeSpan.FromSeconds(seconds),
-                DispatcherPriority.Normal,
-                (s, e) => frame.Continue = false,
-                Dispatcher.CurrentDispatcher
-            );
-            Dispatcher.PushFrame(frame);
-            timeout.Stop();
-            Assert.True(sent.IsCompleted, "the client's request did not come back");
-            return sent.Result;
-        }
+        private static T Client<T>(Func<T> work, int seconds = PythonWindowKit.GiveUpSeconds) =>
+            WpfTestSync.RunClient(work, seconds: seconds);
 
         [Fact]
         public void ARequestWhileAStyleDialogIsOpen_IsRefused_AndTheDialogsStepStaysOne()

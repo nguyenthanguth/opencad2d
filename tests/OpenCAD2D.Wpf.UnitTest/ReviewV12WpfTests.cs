@@ -89,8 +89,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     // The publish window is modal, so the dispatcher goes on while it runs: the work is queued from a thread
                     // of its own, as the Remote channel's is, and the dispatcher is given the time to run it.
-                    sent = Task.Run(() => host.Invoke(() => ran = true));
-                    Thread.Sleep(300);
+                    WpfTestSync.WaitForBackgroundPost(
+                        () => sent = Task.Run(() => host.Invoke(() => ran = true)),
+                        "Remote host Invoke during sheet set publish"
+                    );
                     Pump();
                     ranInsidePublish = ran;
                     return new CadPublishResult();

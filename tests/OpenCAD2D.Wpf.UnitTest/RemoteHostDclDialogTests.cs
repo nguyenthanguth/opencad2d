@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
 using GeometryHelper.Dxf;
@@ -14,6 +17,7 @@ namespace OpenCAD2D.Wpf.UnitTest
     /// modal to the whole app, so a new request is refused at once, "busy", where a save is waited for; a command already
     /// running keeps its own deadline, and the host itself holds nothing back (a run's polls pass through it).
     /// </summary>
+    [Collection(ViewerSpeedCollection.Name)]
     public sealed class RemoteHostDclDialogTests : IDisposable
     {
         private const string Busy = "OpenCAD2D is busy: a dialog is open in the app. Close it and try again.";
@@ -22,46 +26,69 @@ namespace OpenCAD2D.Wpf.UnitTest
 
         public void Dispose() => _folder.Dispose();
 
-        // Runs the client's work on a thread of its own while the window's thread pumps, as the app's does; a hang ends in a few
-        // seconds, not never.
-        private static T Client<T>(Func<T> work, Action onWindowThread = null, int seconds = 8)
+        private static T Client<T>(
+            Func<T> work,
+            Func<bool> when = null,
+            Action onWindowThread = null,
+            int seconds = PythonWindowKit.GiveUpSeconds
+        ) => WpfTestSync.RunClient(work, when, onWindowThread, seconds);
+
+        // Forwards to CadAppRemoteHost while letting a test observe when CadRemoteServer checks IsDialogUp on the STA thread.
+        private sealed class ObservingHost
+            : ICadRemoteHost,
+                ICadRemoteDialogs,
+                ICadRemoteDispatcher,
+                ICadRemoteOwnerThread
         {
-            Task<T> sent = Task.Run(work);
-            var frame = new DispatcherFrame();
-            sent.ContinueWith(_ => frame.Continue = false, TaskContinuationOptions.ExecuteSynchronously);
-            DispatcherTimer timeout = new DispatcherTimer(
-                TimeSpan.FromSeconds(seconds),
-                DispatcherPriority.Normal,
-                (s, e) => frame.Continue = false,
-                Dispatcher.CurrentDispatcher
-            );
+            private readonly CadAppRemoteHost _inner;
 
-            if (onWindowThread != null)
+            public ObservingHost(CadAppRemoteHost inner) => _inner = inner;
+
+            public Action OnDialogCheck { get; set; }
+
+            public string Title => _inner.Title;
+
+            public IReadOnlyList<CadDocument> Documents => _inner.Documents;
+
+            public CadDocument ActiveDocument => _inner.ActiveDocument;
+
+            public CadDocument Open(string path) => _inner.Open(path);
+
+            public CadDocument New(string template) => _inner.New(template);
+
+            public void Activate(CadDocument document) => _inner.Activate(document);
+
+            public CadCommandSession SessionOf(CadDocument document) => _inner.SessionOf(document);
+
+            public void Type(CadDocument document, string line) => _inner.Type(document, line);
+
+            public void Save(CadDocument document) => _inner.Save(document);
+
+            public void SaveAs(CadDocument document, string path, string version) =>
+                _inner.SaveAs(document, path, version);
+
+            public void Close(CadDocument document) => _inner.Close(document);
+
+            public void Invoke(Action action) => _inner.Invoke(action);
+
+            public bool IsOwnerThread() => _inner.IsOwnerThread();
+
+            public bool IsDialogUp
             {
-                var once = new DispatcherTimer(DispatcherPriority.Normal, Dispatcher.CurrentDispatcher)
+                get
                 {
-                    Interval = TimeSpan.FromMilliseconds(150),
-                };
-                once.Tick += (s, e) =>
-                {
-                    once.Stop();
-                    onWindowThread();
-                };
-                once.Start();
+                    OnDialogCheck?.Invoke();
+                    return _inner.IsDialogUp;
+                }
             }
-
-            Dispatcher.PushFrame(frame);
-            timeout.Stop();
-            Assert.True(sent.IsCompleted, "the client's request did not come back");
-            return sent.Result;
         }
 
-        private (MainViewModel Model, CadAppRemoteHost Host, CadRemoteServer Server, string Files) Serve()
+        private (MainViewModel Model, ObservingHost Host, CadRemoteServer Server, string Files) Serve()
         {
             string a = _folder.Write("a.dxf", new DxfDatabase("AC1027"));
             var model = new MainViewModel();
             Assert.True(model.Open(a));
-            var host = new CadAppRemoteHost(model, () => "test", Dispatcher.CurrentDispatcher);
+            var host = new ObservingHost(new CadAppRemoteHost(model, () => "test", Dispatcher.CurrentDispatcher));
             string files = Path.Combine(_folder.FullPath, "remote");
             var server = new CadRemoteServer(host, host, files, "dcl-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             server.Start();
@@ -120,6 +147,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        [Trait("Category", "Timing")]
         public void ACommandRunningWhenADclDialogComesUp_KeepsItsDeadline_AndAnswersThatItIsNotDone()
         {
             PythonWindowKit.OnWindowThread(() =>
@@ -129,16 +157,17 @@ namespace OpenCAD2D.Wpf.UnitTest
                 using (server)
                 using (CadApplication app = Client(() => new CadApplication(CadApplication.GetRunning(files).Single())))
                 {
-                    DateTime start = DateTime.UtcNow;
+                    var watch = Stopwatch.StartNew();
 
-                    // LINE waits for its first point; 150 ms in, a dialog is up: the run's polls go on and its 600 ms end it.
+                    // LINE waits for its first point; once LINE is running, a dialog comes up: the run's polls go on and its 600 ms end it.
                     CadRemoteCommandResult result = Client(
                         () => app.Documents.First().SendCommand("LINE\n", TimeSpan.FromMilliseconds(600)),
+                        () => model.Session.IsRunning,
                         () => model.Session.Lisp.RunningDialogs = 1
                     );
 
                     Assert.False(result.Completed);
-                    Assert.True(DateTime.UtcNow - start < TimeSpan.FromSeconds(6), "took " + (DateTime.UtcNow - start));
+                    Assert.True(watch.Elapsed < TimeSpan.FromSeconds(6), "took " + watch.Elapsed);
                     model.Session.Lisp.RunningDialogs = 0;
                 }
             });
@@ -149,7 +178,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             PythonWindowKit.OnWindowThread(() =>
             {
-                var (model, _, server, files) = Serve();
+                var (model, host, server, files) = Serve();
 
                 using (server)
                 using (
@@ -158,19 +187,28 @@ namespace OpenCAD2D.Wpf.UnitTest
                 using (
                     CadApplication second = Client(() => new CadApplication(CadApplication.GetRunning(files).Single()))
                 )
+                using (var lineStarted = new ManualResetEventSlim(false))
                 {
                     int before = model.Document.EntityCount;
+                    CadRemoteDocument firstDrawing = Client(() => first.Documents.First());
                     CadRemoteDocument drawing = Client(() => second.Documents.First());
+                    int checksWhileHolding = 0;
 
-                    // The first request holds the lock for 600 ms (a LINE that waits for its point); the second waits for it, and
-                    // 150 ms in a dialog is up.
+                    // Check #1 after LINE starts is second's initial pre-lock check; check #2 is inside the server's
+                    // wait-for-lock loop, guaranteeing second is actively waiting for the lock when the dialog comes up.
+                    host.OnDialogCheck = () =>
+                    {
+                        if (lineStarted.IsSet && ++checksWhileHolding == 2)
+                        {
+                            model.Session.Lisp.RunningDialogs = 1;
+                        }
+                    };
+
                     CadRemoteException refused = Client(
                         () =>
                         {
-                            Task holding = Task.Run(() =>
-                                first.Documents.First().SendCommand("LINE\n", TimeSpan.FromMilliseconds(600))
-                            );
-                            System.Threading.Thread.Sleep(60);
+                            Task holding = Task.Run(() => firstDrawing.SendCommand("LINE\n", TimeSpan.FromSeconds(15)));
+                            Assert.True(lineStarted.Wait(WpfTestSync.GenerousTimeout), "LINE did not start.");
                             CadRemoteException caught = Assert.Throws<CadRemoteException>(() =>
                             {
                                 drawing.Insert(
@@ -181,10 +219,13 @@ namespace OpenCAD2D.Wpf.UnitTest
                                 );
                                 drawing.CommitChanges();
                             });
-                            holding.Wait();
+                            Assert.False(holding.IsCompleted);
+                            host.Invoke(() => model.Session.Escape());
+                            Assert.True(holding.Wait(WpfTestSync.GenerousTimeout), "holding command did not end.");
                             return caught;
                         },
-                        () => model.Session.Lisp.RunningDialogs = 1
+                        () => model.Session.IsRunning,
+                        () => lineStarted.Set()
                     );
 
                     Assert.Equal(Busy, refused.Message);

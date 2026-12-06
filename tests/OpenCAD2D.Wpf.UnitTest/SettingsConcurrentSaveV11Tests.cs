@@ -367,27 +367,94 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 // Holding the named mutex blocks a save until released (proving the fallback is locked, not unlocked).
                 using (var held = new ManualResetEventSlim(false))
+                using (var release = new ManualResetEventSlim(false))
+                using (var saveStarted = new ManualResetEventSlim(false))
                 {
                     bool released = false;
+                    bool acquired = false;
+                    Exception holderError = null;
                     var holder = new Thread(() =>
                     {
-                        using (var m = new Mutex(false, mutexName))
+                        try
                         {
-                            Assert.True(m.WaitOne(3000));
-                            held.Set();
-                            Thread.Sleep(250);
-                            Volatile.Write(ref released, true);
-                            m.ReleaseMutex();
+                            using (var m = new Mutex(false, mutexName))
+                            {
+                                acquired = m.WaitOne(30000);
+
+                                if (!acquired)
+                                {
+                                    return;
+                                }
+
+                                try
+                                {
+                                    held.Set();
+                                    release.Wait(30000);
+                                    Volatile.Write(ref released, true);
+                                }
+                                finally
+                                {
+                                    m.ReleaseMutex();
+                                }
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            holderError = ex;
                         }
                     });
                     holder.Start();
-                    Assert.True(held.Wait(3000));
 
-                    GlobalSettings waiting = GlobalSettings.Load(path);
-                    waiting.AperturePixels = 18;
-                    waiting.SaveChanged(path);
-                    Assert.True(Volatile.Read(ref released));
-                    holder.Join();
+                    try
+                    {
+                        Assert.True(held.Wait(30000));
+
+                        GlobalSettings waiting = GlobalSettings.Load(path);
+                        waiting.AperturePixels = 18;
+                        Exception saveError = null;
+                        var saving = new Thread(() =>
+                        {
+                            try
+                            {
+                                saveStarted.Set();
+                                waiting.SaveChanged(path);
+                            }
+                            catch (Exception ex)
+                            {
+                                saveError = ex;
+                            }
+                        });
+                        saving.Start();
+
+                        try
+                        {
+                            Assert.True(saveStarted.Wait(30000));
+                            Assert.False(
+                                saving.Join(250),
+                                "SaveChanged completed while the named mutex was still held."
+                            );
+                            release.Set();
+                            Assert.True(
+                                saving.Join(30000),
+                                "SaveChanged did not finish after the named mutex was released."
+                            );
+                            Assert.Null(saveError);
+                            Assert.True(Volatile.Read(ref released));
+                        }
+                        finally
+                        {
+                            release.Set();
+                            Assert.True(saving.Join(30000));
+                        }
+                    }
+                    finally
+                    {
+                        release.Set();
+                        Assert.True(holder.Join(30000));
+                    }
+
+                    Assert.Null(holderError);
+                    Assert.True(acquired);
                 }
 
                 Assert.Equal(18, GlobalSettings.Load(path).AperturePixels);
@@ -395,16 +462,27 @@ namespace OpenCAD2D.Wpf.UnitTest
                 // An abandoned mutex from a crashed copy is treated as acquired rather than failing the save.
                 using (var keepAlive = new Mutex(false, mutexName))
                 {
+                    bool abandoned = false;
+                    Exception abandonerError = null;
                     var abandoner = new Thread(() =>
                     {
-                        using (var m = new Mutex(false, mutexName))
+                        try
                         {
-                            Assert.True(m.WaitOne(3000));
-                            // Intentionally exit without ReleaseMutex to abandon the mutex.
+                            using (var m = new Mutex(false, mutexName))
+                            {
+                                abandoned = m.WaitOne(30000);
+                                // Intentionally exit without ReleaseMutex to abandon the mutex.
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            abandonerError = ex;
                         }
                     });
                     abandoner.Start();
-                    abandoner.Join();
+                    Assert.True(abandoner.Join(30000));
+                    Assert.Null(abandonerError);
+                    Assert.True(abandoned);
 
                     GlobalSettings afterAbandon = GlobalSettings.Load(path);
                     afterAbandon.AperturePixels = 20;

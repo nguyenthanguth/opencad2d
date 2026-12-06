@@ -238,10 +238,10 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 var model = new MainViewModel();
-                Task<bool> opened = model.OpenAsync(brokenPath);
+                Task<bool> opened = null;
 
-                // Let the worker thread fault on the broken DWG while the STA dispatcher has not pumped Read yet.
-                Thread.Sleep(250);
+                // Wait until the worker thread faults on the broken DWG and posts Read onto our unpumped STA dispatcher.
+                WpfTestSync.WaitForBackgroundPost(() => opened = model.OpenAsync(brokenPath), "Faulted Read callback");
                 Assert.True(model.CancelOpening());
 
                 var frame = new DispatcherFrame();
@@ -311,7 +311,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     PrepareOpeningDisplay = (doc, space, progress, stop) =>
                     {
-                        allowFault.Wait(TimeSpan.FromSeconds(10));
+                        allowFault.Wait(WpfTestSync.GenerousTimeout);
                         throw new InvalidOperationException("display fault");
                     },
                 };
@@ -336,9 +336,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Dispatcher.PushFrame(readFrame);
                 readTimeout.Stop();
 
-                // Let PrepareOpeningDisplay throw and post Drawn into our unpumped STA dispatcher queue, then cancel.
-                allowFault.Set();
-                Thread.Sleep(150);
+                // Wait until PrepareOpeningDisplay throws and posts Drawn into our unpumped STA dispatcher queue, then cancel.
+                WpfTestSync.WaitForBackgroundPost(() => allowFault.Set(), "Faulted Drawn callback");
                 Assert.True(model.CancelOpening());
 
                 var doneFrame = new DispatcherFrame();
