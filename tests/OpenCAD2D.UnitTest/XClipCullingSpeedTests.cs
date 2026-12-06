@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using GeometryHelper.UnitTest;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -13,6 +15,10 @@ namespace OpenCAD2D.UnitTest
     {
         private const int Runs = 3;
         private const int MostRuns = 8;
+        private const double MaxRatio = 0.60;
+        private const int Inserts = 10;
+        private const int ItemsPerStrip = 576;
+        private const int ItemsPerUnclippedInsert = ItemsPerStrip * 10;
 
         private readonly ITestOutputHelper _output;
 
@@ -23,60 +29,75 @@ namespace OpenCAD2D.UnitTest
 
         /// <summary>
         /// Ten INSERTs of a 10-strip block holding nested sub-blocks, lines, circles, arcs, texts and patterned hatches,
-        /// each clipped to one tenth of the block. With pre-draw block and entity culling, building the display list skips
-        /// the nine hidden tenths before drawing them and runs in well under a third of the unclipped build time.
+        /// each clipped to one tenth of the block. Checks deterministically that every clipped INSERT keeps only its visible
+        /// tenth (576 vs 5 760 items per INSERT, 5 760 vs 57 600 overall), and guards pre-draw culling speed through
+        /// <see cref="SpeedGuard.AssertWithin{T}(double, Func{T}, Action{T}, int)"/> against 60% of the
+        /// unclipped build time (culling on is ~0.14 idle / ~0.40 loaded; pre-draw culling off is ~0.86).
         /// </summary>
         [Fact]
         [Trait("Category", "Timing")]
         public void TenInsertsClippedToOneTenth_BuildFarFasterThanUnculledUnclippedInserts()
         {
-            CadDocument unclipped = TenInserts(clipped: false);
-            CadDocument clipped = TenInserts(clipped: true);
+            CadDocument unclipped = TenInserts(clipped: false, out List<string> unclippedHandles);
+            CadDocument clipped = TenInserts(clipped: true, out List<string> clippedHandles);
 
             // Warm up JIT and lazy caches on both documents.
             DisplayList2 fullList = unclipped.GetDisplay(unclipped.ModelSpace);
             DisplayList2 cutList = clipped.GetDisplay(clipped.ModelSpace);
 
-            Assert.True(
-                cutList.Count * 5 < fullList.Count,
-                $"Expected clipped item count ({cutList.Count}) to be well below unclipped ({fullList.Count})."
-            );
+            // Deterministic culling assertions that machine load cannot change.
+            Assert.Equal(Inserts * ItemsPerUnclippedInsert, fullList.Count);
+            Assert.Equal(Inserts * ItemsPerStrip, cutList.Count);
+            Assert.Equal(fullList.Count, cutList.Count * 10);
+
+            Dictionary<string, int> fullByInsert = fullList
+                .Items.GroupBy(i => i.Handle, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, int> cutByInsert = cutList
+                .Items.GroupBy(i => i.Handle, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+
+            Assert.Equal(Inserts, fullByInsert.Count);
+            Assert.Equal(Inserts, cutByInsert.Count);
+            Assert.All(unclippedHandles, h => Assert.Equal(ItemsPerUnclippedInsert, fullByInsert[h]));
+            Assert.All(clippedHandles, h => Assert.Equal(ItemsPerStrip, cutByInsert[h]));
+            Assert.All(cutList.Items, item => Assert.NotNull(item.BlockClip));
 
             double bestFull = double.MaxValue;
-            double bestCut = double.MaxValue;
-            var fullTimes = new List<double>();
-            var cutTimes = new List<double>();
+            var fullTimes = new List<double>(Runs);
 
-            for (int run = 0; run < MostRuns && (run < Runs || bestCut >= bestFull * 0.35); run++)
+            for (int run = 0; run < Runs; run++)
             {
                 unclipped.Regen();
                 double f = Time(() => unclipped.GetDisplay(unclipped.ModelSpace));
                 fullTimes.Add(f);
                 bestFull = Math.Min(bestFull, f);
-
-                clipped.Regen();
-                double c = Time(() => clipped.GetDisplay(clipped.ModelSpace));
-                cutTimes.Add(c);
-                bestCut = Math.Min(bestCut, c);
             }
 
-            _output.WriteLine(
-                $"unclipped best {bestFull:0.0} ms ({string.Join(", ", fullTimes.ConvertAll(t => t.ToString("0.0")))}), "
-                    + $"clipped best {bestCut:0.0} ms ({string.Join(", ", cutTimes.ConvertAll(t => t.ToString("0.0")))}), "
-                    + $"ratio {bestCut / bestFull:0.00}, items {cutList.Count}/{fullList.Count}"
+            TimeSpan bestCut = SpeedGuard.AssertWithin(
+                (bestFull * MaxRatio) / 1000.0,
+                () =>
+                {
+                    clipped.Regen();
+                    return clipped;
+                },
+                doc => doc.GetDisplay(doc.ModelSpace),
+                attempts: MostRuns
             );
 
-            Assert.True(
-                bestCut < bestFull * 0.35,
-                $"Clipped 10-INSERT GetDisplay took {bestCut:0.0} ms vs unclipped {bestFull:0.0} ms "
-                    + $"(ratio {bestCut / bestFull:0.00}, expected < 0.35)."
+            _output.WriteLine(
+                $"unclipped best {bestFull:0.0} ms ({SpeedGuard.Describe(fullTimes)}), "
+                    + $"clipped best {bestCut.TotalMilliseconds:0.0} ms, "
+                    + $"ratio {bestCut.TotalMilliseconds / bestFull:0.00} (limit {MaxRatio:0.00}), "
+                    + $"items {cutList.Count}/{fullList.Count}"
             );
         }
 
-        private static CadDocument TenInserts(bool clipped)
+        private static CadDocument TenInserts(bool clipped, out List<string> insertHandles)
         {
             var database = new DxfDatabase("AC1027");
             database.XclipFrame = 0;
+            insertHandles = new List<string>(Inserts);
 
             var detail = new DxfBlockTableRecord { Name = "DETAIL" };
             database.BlockTable.Add(detail);
@@ -140,11 +161,12 @@ namespace OpenCAD2D.UnitTest
                 sheet.AppendEntity(hatch);
             }
 
-            for (int n = 0; n < 10; n++)
+            for (int n = 0; n < Inserts; n++)
             {
                 double ox = n * 1200.0;
                 var insert = new DxfBlockReference(new GeoPoint3(ox, 0, 0), sheet);
                 database.ModelSpace.AppendEntity(insert);
+                insertHandles.Add(insert.Handle);
 
                 if (clipped)
                 {

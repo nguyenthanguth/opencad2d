@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
-using System.Threading.Tasks;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using OpenCAD2D.Lisp;
@@ -542,35 +541,66 @@ namespace OpenCAD2D.UnitTest
         #region Row 51: foreach validates proper body list and checks abort
 
         [Fact]
-        public async Task Row51_Foreach_RejectsDottedBodyAndStopsOnAbort()
+        public void Row51_Foreach_RejectsDottedBodyAndStopsOnAbort()
         {
             // AutoCAD 2021 (accoreconsole): both give ; error: bad argument type: consp 2
             Assert.Equal("; error: bad argument type: consp 2", Out("(foreach x nil 1 . 2)"));
             Assert.Equal("; error: bad argument type: consp 2", Out("(foreach x nil . 2)"));
 
             var lisp = new LispInterpreter();
-            lisp.Run("(setq big nil) (repeat 100000 (setq big (cons 1 big)))");
+            lisp.Run("(setq x 99 big '(1 2 3 4 5))");
+
+            int seen = 0;
+            bool abortedSignalled = false;
+            bool abortRequested = false;
 
             using (var entered = new ManualResetEventSlim(false))
+            using (var aborted = new ManualResetEventSlim(false))
             {
-                lisp.Define("SIGNAL-START", 0, 0, _ =>
+                var aborter = new Thread(() =>
                 {
-                    entered.Set();
-                    return null;
-                });
-                Task<LispResult> running = Task.Run(() => lisp.Run("(while T (foreach x big (signal-start) (+ x 1)))"));
+                    entered.Wait();
+
+                    if (abortRequested)
+                    {
+                        lisp.Abort();
+                    }
+
+                    aborted.Set();
+                })
+                {
+                    IsBackground = true,
+                };
+                aborter.Start();
 
                 try
                 {
-                    Assert.True(entered.Wait(TimeSpan.FromSeconds(30)));
+                    lisp.Define("ON-STEP", 0, 0, _ =>
+                    {
+                        if (++seen == 1)
+                        {
+                            abortRequested = true;
+                            entered.Set();
+                            abortedSignalled = aborted.Wait(TimeSpan.FromSeconds(60));
+                        }
+
+                        return null;
+                    });
+
+                    LispResult result = lisp.Run("(foreach x big (on-step) (+ x 1))");
+
+                    Assert.True(aborter.Join(TimeSpan.FromSeconds(60)));
+                    Assert.True(abortedSignalled);
+                    Assert.True(result.Failed);
+                    Assert.Equal("evaluation aborted", result.Error);
+                    Assert.Equal(1, seen);
+                    Assert.Equal("99", Out(lisp, "x"));
                 }
                 finally
                 {
-                    lisp.Abort();
+                    entered.Set();
+                    aborter.Join(TimeSpan.FromSeconds(60));
                 }
-
-                Task completed = await Task.WhenAny(running, Task.Delay(TimeSpan.FromSeconds(30)));
-                Assert.Same(running, completed);
             }
         }
 
