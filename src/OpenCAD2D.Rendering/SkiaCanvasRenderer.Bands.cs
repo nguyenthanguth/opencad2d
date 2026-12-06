@@ -363,7 +363,8 @@ namespace OpenCAD2D.Wpf
         /// with no allocation for a text but its reach (<see cref="ReachOf"/>, arithmetic on its height, words and slant), made
         /// by the window's thread for the first frame drawn in bands after a drawing's display list is made, which an edit does
         /// (the list is made again, its items mostly the same): 11 ms for 400 000 texts among 400 500 items on .NET Framework
-        /// 4.8 and 5 ms on .NET 8, measured. A list with no text costs the walk alone.
+        /// 4.8, and on .NET 8 23 to 30 ms for the first calls and 5 ms once the code is compiled for speed, measured. A list
+        /// with no text costs the walk alone.
         /// </summary>
         private static TextInks MakeTexts(DisplayList2 list)
         {

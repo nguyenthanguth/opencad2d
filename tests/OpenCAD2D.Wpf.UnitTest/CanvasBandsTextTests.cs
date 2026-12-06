@@ -229,6 +229,35 @@ namespace OpenCAD2D.Wpf.UnitTest
             return Drawing(all.ToArray());
         }
 
+        /// <summary>
+        /// The drawing of <see cref="DrawingWithTheFewTaken"/> with the entities given placed ahead of the 32 far texts: a text
+        /// among them is kept as one of the few at first and then pushed out by the 32 that reach farther, so that the reach of
+        /// the others must count it (<c>MaxReach</c>) for the pick index to find it.
+        /// </summary>
+        private static CadDocument DrawingWithTheFewTakenLater(params DxfEntity[] entities)
+        {
+            var all = new List<DxfEntity>(entities);
+
+            for (int i = 0; i < 32; i++)
+            {
+                all.Add(Text("WWWWWWWWWW", 1e7 + i * 1e6, 0, 1e4));
+            }
+
+            return Drawing(all.ToArray());
+        }
+
+        [Fact]
+        public void ADescenderLeftOfASeamIsNotCutOffWhenTheTextIsPushedOutOfTheFew()
+        {
+            AssertWholeInBands(
+                DrawingWithTheFewTakenLater(Text("gjpqy gjpqy", 20, 230, 150)),
+                "descenders over the seam of 2, the text pushed out of the few",
+                2,
+                3,
+                4
+            );
+        }
+
         [Fact]
         public void ADescenderLeftOfASeamIsNotCutOffWhenThePickIndexFindsTheText()
         {
