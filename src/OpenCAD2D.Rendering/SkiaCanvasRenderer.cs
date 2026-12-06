@@ -836,49 +836,79 @@ namespace OpenCAD2D.Wpf
             {
                 ClipViewport(canvas, vp, layoutM, layoutZoom, layoutAxisAligned, 0f, true);
 
-                if (paper.IsEmpty || paper.Contains(vp.VisibleBounds))
+                // When non-faded layout items sit over the viewport, isolate the blank and faded passes in a layer so
+                // those items can be composited back with SrcATop strictly over blanked pixels; pixels the fade did not
+                // touch stay untouched and antialiased note edges never darken from a second pass.
+                bool isolateForOverVp = overVp.Count > 0;
+
+                if (isolateForOverVp)
                 {
-                    RenderFaded(
-                        canvas,
-                        document,
-                        document.ModelSpace,
-                        modelView,
-                        options,
-                        activeHandles,
-                        clampedShare,
-                        options.Paper
-                    );
+                    canvas.SaveLayer();
                 }
-                else
+
+                try
                 {
-                    if (paper.Intersects(vp.VisibleBounds))
+                    if (paper.IsEmpty || paper.Contains(vp.VisibleBounds))
                     {
-                        canvas.Save();
-
-                        try
+                        RenderFaded(
+                            canvas,
+                            document,
+                            document.ModelSpace,
+                            modelView,
+                            options,
+                            activeHandles,
+                            clampedShare,
+                            options.Paper
+                        );
+                    }
+                    else
+                    {
+                        if (paper.Intersects(vp.VisibleBounds))
                         {
-                            ClipPaper(canvas, paper, layoutM, layoutAxisAligned, SKClipOperation.Intersect);
-                            RenderFaded(
-                                canvas,
-                                document,
-                                document.ModelSpace,
-                                modelView,
-                                options,
-                                activeHandles,
-                                0.0,
-                                options.Paper
-                            );
+                            canvas.Save();
+
+                            try
+                            {
+                                ClipPaper(canvas, paper, layoutM, layoutAxisAligned, SKClipOperation.Intersect);
+                                RenderFaded(
+                                    canvas,
+                                    document,
+                                    document.ModelSpace,
+                                    modelView,
+                                    options,
+                                    activeHandles,
+                                    0.0,
+                                    options.Paper
+                                );
+                            }
+                            finally
+                            {
+                                canvas.Restore();
+                            }
+
+                            canvas.Save();
+
+                            try
+                            {
+                                ClipPaper(canvas, paper, layoutM, layoutAxisAligned, SKClipOperation.Difference);
+                                RenderFaded(
+                                    canvas,
+                                    document,
+                                    document.ModelSpace,
+                                    modelView,
+                                    options,
+                                    activeHandles,
+                                    0.0,
+                                    options.Background
+                                );
+                            }
+                            finally
+                            {
+                                canvas.Restore();
+                            }
                         }
-                        finally
+                        else
                         {
-                            canvas.Restore();
-                        }
-
-                        canvas.Save();
-
-                        try
-                        {
-                            ClipPaper(canvas, paper, layoutM, layoutAxisAligned, SKClipOperation.Difference);
                             RenderFaded(
                                 canvas,
                                 document,
@@ -890,98 +920,100 @@ namespace OpenCAD2D.Wpf
                                 options.Background
                             );
                         }
-                        finally
+
+                        if (clampedShare > 0.0)
                         {
-                            canvas.Restore();
-                        }
-                    }
-                    else
-                    {
-                        RenderFaded(
-                            canvas,
-                            document,
-                            document.ModelSpace,
-                            modelView,
-                            options,
-                            activeHandles,
-                            0.0,
-                            options.Background
-                        );
-                    }
+                            Affine2 modelM = modelView.DrawingToScreen;
+                            double modelZoom = modelM.Scale;
 
-                    if (clampedShare > 0.0)
-                    {
-                        Affine2 modelM = modelView.DrawingToScreen;
-                        double modelZoom = modelM.Scale;
-
-                        if (modelZoom > 0.0 && !double.IsInfinity(modelZoom))
-                        {
-                            List<DisplayItem2> modelItems = VisibleItems(
-                                document,
-                                document.ModelSpace,
-                                modelView,
-                                activeHandles
-                            );
-
-                            if (modelItems.Count > 0)
+                            if (modelZoom > 0.0 && !double.IsInfinity(modelZoom))
                             {
-                                _fading = true;
+                                List<DisplayItem2> modelItems = VisibleItems(
+                                    document,
+                                    document.ModelSpace,
+                                    modelView,
+                                    activeHandles
+                                );
 
-                                try
+                                if (modelItems.Count > 0)
                                 {
-                                    using (var stroke = NewStroke())
-                                    using (var fill = NewFill())
-                                    using (var dashes = new DashCache(stroke))
+                                    _fading = true;
+
+                                    try
                                     {
-                                        DrawFadedLayer(
-                                            canvas,
-                                            document,
-                                            modelItems,
-                                            modelM,
-                                            modelZoom,
-                                            options,
-                                            stroke,
-                                            fill,
-                                            options.Paper,
-                                            clampedShare,
-                                            dashes
-                                        );
+                                        using (var stroke = NewStroke())
+                                        using (var fill = NewFill())
+                                        using (var dashes = new DashCache(stroke))
+                                        {
+                                            DrawFadedLayer(
+                                                canvas,
+                                                document,
+                                                modelItems,
+                                                modelM,
+                                                modelZoom,
+                                                options,
+                                                stroke,
+                                                fill,
+                                                options.Paper,
+                                                clampedShare,
+                                                dashes
+                                            );
+                                        }
                                     }
-                                }
-                                finally
-                                {
-                                    _fading = false;
+                                    finally
+                                    {
+                                        _fading = false;
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                if (overVp.Count > 0)
-                {
-                    using (var stroke = NewStroke())
-                    using (var fill = NewFill())
-                    using (var dashes = new DashCache(stroke))
+                    if (isolateForOverVp)
                     {
-                        RedrawUnfadedOverViewports(
-                            canvas,
-                            document,
-                            spaceList,
-                            overVp,
-                            oneVp,
-                            zeroPad,
-                            null,
-                            null,
-                            layoutM,
-                            layoutZoom,
-                            layoutAxisAligned,
-                            options,
-                            stroke,
-                            fill,
-                            options.BackgroundOf(layout),
-                            dashes,
-                            false
-                        );
+                        using (var atop = new SKPaint { BlendMode = SKBlendMode.SrcATop })
+                        {
+                            canvas.SaveLayer(atop);
+
+                            try
+                            {
+                                using (var stroke = NewStroke())
+                                using (var fill = NewFill())
+                                using (var dashes = new DashCache(stroke))
+                                {
+                                    RedrawUnfadedOverViewports(
+                                        canvas,
+                                        document,
+                                        spaceList,
+                                        overVp,
+                                        oneVp,
+                                        zeroPad,
+                                        null,
+                                        null,
+                                        layoutM,
+                                        layoutZoom,
+                                        layoutAxisAligned,
+                                        options,
+                                        stroke,
+                                        fill,
+                                        options.BackgroundOf(layout),
+                                        dashes,
+                                        false
+                                    );
+                                }
+                            }
+                            finally
+                            {
+                                canvas.Restore();
+                            }
+                        }
+                    }
+                }
+                finally
+                {
+                    if (isolateForOverVp)
+                    {
+                        canvas.Restore();
                     }
                 }
             }
@@ -1102,6 +1134,7 @@ namespace OpenCAD2D.Wpf
             return pad > 0f ? raw.Inflate(pad / zoom) : raw;
         }
 
+        // Returns the thread-static kept _chainPath (via RingsPath): callers must use it immediately and never dispose it.
         private static SKPath ViewportOutlinePath(DisplayViewport2 viewport, Affine2 m, double zoom, float pad) =>
             viewport.Clip != null
                 ? RingsPath(viewport.Clip.FlattenAll(OutlineTolerance / zoom), m)
@@ -1109,6 +1142,7 @@ namespace OpenCAD2D.Wpf
 
         private static SKPath ExpandedClipPath(DisplayViewport2 viewport, Affine2 m, double zoom, float pad)
         {
+            // RingsPath returns the thread-static kept _chainPath (do not dispose basePath).
             SKPath basePath = RingsPath(viewport.Clip.FlattenAll(OutlineTolerance / zoom), m);
 
             using (
@@ -3745,7 +3779,7 @@ namespace OpenCAD2D.Wpf
                     stroke.IsAntialias && !blanking
                         ? color.WithAlpha((byte)Math.Round(color.Alpha * (1.0 - bare)))
                         : color;
-                canvas.DrawPath(RingsPath(segments.Rings, m), fill);
+                DrawFillPath(canvas, segments.Rings, m, fill, blanking);
                 return;
             }
 
@@ -4011,7 +4045,37 @@ namespace OpenCAD2D.Wpf
                         ? new SKColor(color.Red, color.Green, color.Blue, options.SelectedFillAlpha)
                         : color
                 );
-            canvas.DrawPath(RingsPath(area.Rings, m), fill);
+            DrawFillPath(canvas, area.Rings, m, fill, _blankFilter != null && !area.IsMask);
+        }
+
+        private static void DrawFillPath(
+            SKCanvas canvas,
+            IReadOnlyList<double[]> rings,
+            Affine2 m,
+            SKPaint fill,
+            bool growBlank
+        )
+        {
+            SKPath path = RingsPath(rings, m);
+
+            if (!growBlank)
+            {
+                canvas.DrawPath(path, fill);
+                return;
+            }
+
+            fill.Style = SKPaintStyle.StrokeAndFill;
+            fill.StrokeWidth = 2f;
+            fill.StrokeJoin = SKStrokeJoin.Round;
+
+            try
+            {
+                canvas.DrawPath(path, fill);
+            }
+            finally
+            {
+                fill.Style = SKPaintStyle.Fill;
+            }
         }
 
         /// <summary>

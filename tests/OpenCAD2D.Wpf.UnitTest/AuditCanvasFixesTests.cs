@@ -1113,6 +1113,210 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void H7_RenderFaded_ThroughViewport_Mspace_DoesNotDarkenUntouchedPaperNoteEdges()
+        {
+            DxfDatabase db = CadTemplate.CreateMetric();
+            var modelHandles = new List<string>();
+
+            for (int k = 0; k < 6; k++)
+            {
+                var line = new DxfLine(new GeoPoint3(0, k * 12, 0), new GeoPoint3(100, k * 12 + 30, 0))
+                {
+                    Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 1),
+                };
+                db.ModelSpace.AppendEntity(line);
+                modelHandles.Add(line.Handle);
+            }
+
+            var solidHatch = new DxfHatch();
+            solidHatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "SOLID");
+            solidHatch.AppendLoop(
+                DxfHatchLoopTypes.External,
+                new[] { new GeoPoint2(60, 10), new GeoPoint2(90, 10), new GeoPoint2(90, 30), new GeoPoint2(60, 30) },
+                null
+            );
+            solidHatch.Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 4);
+            db.ModelSpace.AppendEntity(solidHatch);
+            modelHandles.Add(solidHatch.Handle);
+
+            CadDocument doc = CadDocument.From(db, "h7-through-edges.dxf");
+            CadSpace layout = doc.Spaces.Single(s => s.Name == "Layout1");
+            string vpHandle = CadLayouts.AddViewport(
+                doc,
+                "Layout1",
+                new[] { 20.0, 20.0, 180.0, 140.0 },
+                "1:1",
+                new[] { 50.0, 50.0 },
+                null
+            );
+            layout.Block.AppendEntity(
+                new DxfLine(new GeoPoint3(10, 60, 0), new GeoPoint3(200, 60, 0))
+                {
+                    Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 5),
+                    LineWeight = DxfLineWeight.LineWeight050,
+                }
+            );
+            layout.Block.AppendEntity(
+                new DxfDBText
+                {
+                    TextString = "NOTE OVER VP",
+                    Position = new GeoPoint3(40, 100, 0),
+                    Height = 8,
+                    Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 6),
+                }
+            );
+            doc.Regen();
+
+            DxfDatabase emptyDb = CadTemplate.CreateMetric();
+            CadDocument emptyDoc = CadDocument.From(emptyDb, "h7-through-edges-empty.dxf");
+            CadSpace emptyLayout = emptyDoc.Spaces.Single(s => s.Name == "Layout1");
+            CadLayouts.AddViewport(
+                emptyDoc,
+                "Layout1",
+                new[] { 20.0, 20.0, 180.0, 140.0 },
+                "1:1",
+                new[] { 50.0, 50.0 },
+                null
+            );
+            emptyLayout.Block.AppendEntity(
+                new DxfLine(new GeoPoint3(10, 60, 0), new GeoPoint3(200, 60, 0))
+                {
+                    Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 5),
+                    LineWeight = DxfLineWeight.LineWeight050,
+                }
+            );
+            emptyLayout.Block.AppendEntity(
+                new DxfDBText
+                {
+                    TextString = "NOTE OVER VP",
+                    Position = new GeoPoint3(40, 100, 0),
+                    Height = 8,
+                    Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 6),
+                }
+            );
+            emptyDoc.Regen();
+
+            var view = new CadView(1000, 700);
+            view.ZoomTo(new DisplayBox(0, 0, 220, 160));
+            var options = new CanvasOptions
+            {
+                Background = 0x202020,
+                Paper = 0xFFFFFF,
+                ShowLineWeights = true,
+            };
+            var through = (DxfViewport)doc.FindEntity(vpHandle);
+            CadView modelView = CadViewports.ModelView(view, through);
+
+            using (
+                SKBitmap noModel = RenderToBitmap(1000, 700, (c, r) =>
+                    r.RenderScene(c, emptyDoc, emptyLayout, view, options)
+                )
+            )
+            using (SKBitmap scene = RenderToBitmap(1000, 700, (c, r) => r.RenderScene(c, doc, layout, view, options)))
+            {
+                foreach (double share in new[] { 0.0, 0.2 })
+                {
+                    using (SKBitmap faded = RenderToBitmap(1000, 700, (c, r) =>
+                        {
+                            r.RenderScene(c, doc, layout, view, options);
+                            r.RenderFadedThrough(
+                                c,
+                                doc,
+                                layout,
+                                through,
+                                view,
+                                modelView,
+                                options,
+                                modelHandles,
+                                share
+                            );
+                        }))
+                    {
+                        int untouchedOff32 = 0;
+                        int untouchedWorst = 0;
+
+                        for (int y = 0; y < 700; y++)
+                        {
+                            for (int x = 0; x < 1000; x++)
+                            {
+                                SKColor s = scene.GetPixel(x, y);
+                                SKColor e = noModel.GetPixel(x, y);
+
+                                // Pixels equal in scene and noModel are untouched by the faded model entities (including
+                                // antialiased edges of paper notes over the viewport).
+                                if (s != e)
+                                {
+                                    continue;
+                                }
+
+                                SKColor f = faded.GetPixel(x, y);
+                                int d = Math.Max(
+                                    Math.Abs(f.Red - e.Red),
+                                    Math.Max(Math.Abs(f.Green - e.Green), Math.Abs(f.Blue - e.Blue))
+                                );
+
+                                if (d > 32)
+                                {
+                                    untouchedOff32++;
+                                }
+
+                                if (d > untouchedWorst)
+                                {
+                                    untouchedWorst = d;
+                                }
+                            }
+                        }
+
+                        Assert.True(
+                            untouchedOff32 == 0,
+                            $"MSPACE fade (share={share}) must not darken untouched paper-note edges over the viewport, got {untouchedOff32} pixels >32 off (worst={untouchedWorst})."
+                        );
+
+                        if (share == 0.0)
+                        {
+                            // Model hatch (60..90, 10..30) maps to paper (110..140, 40..60); verify the hatch and its
+                            // entire outline leave no >32-level edge trace against the no-model scene.
+                            int hMinX = (int)Math.Floor(view.DrawingToScreen.X(108, 62));
+                            int hMaxX = (int)Math.Ceiling(view.DrawingToScreen.X(142, 62));
+                            int hMinY = (int)Math.Floor(view.DrawingToScreen.Y(108, 62));
+                            int hMaxY = (int)Math.Ceiling(view.DrawingToScreen.Y(108, 38));
+                            int hatchOff32 = 0;
+                            int hatchWorst = 0;
+
+                            for (int y = hMinY; y <= hMaxY; y++)
+                            {
+                                for (int x = hMinX; x <= hMaxX; x++)
+                                {
+                                    SKColor f = faded.GetPixel(x, y);
+                                    SKColor e = noModel.GetPixel(x, y);
+                                    int d = Math.Max(
+                                        Math.Abs(f.Red - e.Red),
+                                        Math.Max(Math.Abs(f.Green - e.Green), Math.Abs(f.Blue - e.Blue))
+                                    );
+
+                                    if (d > 32)
+                                    {
+                                        hatchOff32++;
+                                    }
+
+                                    if (d > hatchWorst)
+                                    {
+                                        hatchWorst = d;
+                                    }
+                                }
+                            }
+
+                            Assert.True(
+                                hatchOff32 == 0,
+                                $"MSPACE fade at share 0 must erase the solid fill and its outline cleanly against the no-model scene, got {hatchOff32} pixels >32 off (worst={hatchWorst})."
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        [Fact]
         public void H7_RenderFaded_PolygonalClippedViewport_MatchesSceneWithoutViewportAlongBoundary()
         {
             DxfDatabase db = CadTemplate.CreateMetric();
