@@ -498,5 +498,71 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(DxfPlotSettingsShadePlotType.Wireframe, modelLayout.ShadePlot);
             Assert.False(modelLayout.PlotHidden);
         }
+
+        [Fact]
+        public void Psltscale_StoredPerLayoutInAcDbLayoutGroup70_PersistsAndUndoesIndependently()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            CadSystemVariable psltscale = session.Registry.FindVariable("PSLTSCALE");
+
+            Run(session, "LAYOUT", "N", "Layout2");
+            Run(session, "CTAB", "Layout1");
+            Run(session, "MV", P(10, 10), P(210, 110));
+            Assert.Equal("1", psltscale.GetValue(session));
+
+            Run(session, "CTAB", "Layout2");
+            Run(session, "MV", P(10, 10), P(210, 110));
+            Assert.Equal("1", psltscale.GetValue(session));
+
+            // Setting PSLTSCALE 0 on Layout1 leaves Layout2 and Model at 1.
+            Run(session, "CTAB", "Layout1");
+            Run(session, "PSLTSCALE", "0");
+            Assert.Equal("0", psltscale.GetValue(session));
+
+            Run(session, "CTAB", "Layout2");
+            Assert.Equal("1", psltscale.GetValue(session));
+
+            Run(session, "TILEMODE", "1");
+            Assert.Equal("1", psltscale.GetValue(session));
+
+            // Save and reopen preserves per-layout PSLTSCALE in AcDbLayout group 70 bit 1.
+            string tempDir = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(),
+                "oc2d-lay43b-pslt-" + Guid.NewGuid().ToString("N")
+            );
+            System.IO.Directory.CreateDirectory(tempDir);
+
+            try
+            {
+                string path = System.IO.Path.Combine(tempDir, "psltscale.dxf");
+                document.SaveAs(path);
+                CadDocument reopened = CadDocument.Open(path);
+                CadCommandSession rs = Session(reopened);
+                CadSystemVariable rps = rs.Registry.FindVariable("PSLTSCALE");
+
+                Run(rs, "CTAB", "Layout1");
+                Assert.Equal("0", rps.GetValue(rs));
+                Run(rs, "CTAB", "Layout2");
+                Assert.Equal("1", rps.GetValue(rs));
+                Run(rs, "TILEMODE", "1");
+                Assert.Equal("1", rps.GetValue(rs));
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(tempDir))
+                {
+                    System.IO.Directory.Delete(tempDir, true);
+                }
+            }
+
+            // Undo on Layout1 restores PSLTSCALE to 1.
+            Run(session, "CTAB", "Layout1");
+            Assert.Equal("0", psltscale.GetValue(session));
+            Run(session, "PSLTSCALE", "1");
+            Assert.Equal("1", psltscale.GetValue(session));
+            Assert.True(document.Undo());
+            Assert.Equal("0", psltscale.GetValue(session));
+        }
     }
 }

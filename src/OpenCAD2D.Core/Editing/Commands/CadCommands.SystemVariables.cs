@@ -80,9 +80,7 @@ namespace OpenCAD2D
                     )
                     .Asking(LinetypeScale)
             );
-            registry.AddVariable(
-                Flag("PSLTSCALE", s => s.Document.Database.Psltscale, (c, v) => c.Database.Psltscale = v, "$PSLTSCALE")
-            );
+            registry.AddVariable(Flag("PSLTSCALE", ReadPsltscale, WritePsltscale, "$PSLTSCALE"));
             registry.AddVariable(
                 Flag("MSLTSCALE", s => s.Document.Database.MsLtScale, (c, v) => c.Database.MsLtScale = v, "MSLTSCALE")
             );
@@ -1102,6 +1100,26 @@ namespace OpenCAD2D
                 s => CadAnnotationScale.Set(s.Database, canonical, c.Document.AnnoAutoScale)
             );
             return result.Succeeded ? null : string.Empty;
+        }
+
+        /// <summary>PSLTSCALE: read per layout from bit 1 of AcDbLayout group 70 (falling back to $PSLTSCALE on R12).</summary>
+        private static bool ReadPsltscale(CadCommandSession session)
+        {
+            DxfLayout layout = CadPlotSettings.LayoutOf(session.Document, session.Document.CurrentSpace);
+            return layout != null ? CadLayouts.PaperSpaceLinetypeScaleOf(layout) : session.Document.Database.Psltscale;
+        }
+
+        /// <summary>PSLTSCALE: writes bit 1 of AcDbLayout group 70 on the current layout and syncs $PSLTSCALE.</summary>
+        private static void WritePsltscale(CadCommandContext c, bool value)
+        {
+            DxfLayout layout = CadPlotSettings.LayoutOf(c.Document, c.Document.CurrentSpace);
+
+            if (layout != null)
+            {
+                CadLayouts.SetPaperSpaceLinetypeScale(layout, value);
+            }
+
+            c.Database.Psltscale = value;
         }
 
         /// <summary>TILEMODE: 1 shows model space, 0 the last active layout (or default paper space), as AutoCAD 2021 does; the selection, which belongs to a space, cleared.</summary>

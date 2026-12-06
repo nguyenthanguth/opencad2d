@@ -673,6 +673,78 @@ namespace OpenCAD2D
             );
 
         /// <summary>
+        /// Gets the per-layout <c>PSLTSCALE</c> flag (bit 1 of group 70 in <c>AcDbLayout</c>), matching AutoCAD 2021;
+        /// returns <c>true</c> when the layout or group 70 is absent.
+        /// </summary>
+        internal static bool PaperSpaceLinetypeScaleOf(DxfLayout layout)
+        {
+            DxfItem item = layout?.Item;
+
+            if (item?.File == null)
+            {
+                return true;
+            }
+
+            IReadOnlyList<DxfTypedValue> groups = item.File.GroupsOf(item);
+
+            foreach (int i in SubclassGroups(groups, "AcDbLayout", out _))
+            {
+                if (
+                    groups[i].TypeCode == 70
+                    && int.TryParse(
+                        groups[i].Value.Trim(),
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out int flags
+                    )
+                )
+                {
+                    return (flags & 1) != 0;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>Sets or clears bit 1 of group 70 in <paramref name="layout"/>'s <c>AcDbLayout</c> subclass (<c>PSLTSCALE</c>).</summary>
+        internal static void SetPaperSpaceLinetypeScale(DxfLayout layout, bool on)
+        {
+            DxfItem item = layout?.Item;
+
+            if (item?.File == null)
+            {
+                return;
+            }
+
+            IReadOnlyList<DxfTypedValue> groups = item.File.GroupsOf(item);
+            int flags = 1;
+
+            foreach (int i in SubclassGroups(groups, "AcDbLayout", out _))
+            {
+                if (
+                    groups[i].TypeCode == 70
+                    && int.TryParse(
+                        groups[i].Value.Trim(),
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out int parsed
+                    )
+                )
+                {
+                    flags = parsed;
+                    break;
+                }
+            }
+
+            int next = on ? (flags | 1) : (flags & ~1);
+            SetLayoutSubclassGroups(
+                layout,
+                new[] { new KeyValuePair<int, string>(70, next.ToString(CultureInfo.InvariantCulture)) },
+                1
+            );
+        }
+
+        /// <summary>
         /// Changes the page setup of a layout, as the Page Setup dialog does: only what is given is changed. One undo step.
         /// </summary>
         /// <param name="document">The drawing.</param>

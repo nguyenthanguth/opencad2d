@@ -2925,6 +2925,7 @@ namespace OpenCAD2D
             string.Equals(property, PdfFrameProperty, StringComparison.Ordinal)
             || string.Equals(property, PdfOsnapProperty, StringComparison.Ordinal)
             || string.Equals(property, "$LTSCALE", StringComparison.Ordinal)
+            || string.Equals(property, "$PSLTSCALE", StringComparison.Ordinal)
             || string.Equals(property, "$PDMODE", StringComparison.Ordinal)
             || string.Equals(property, "$PDSIZE", StringComparison.Ordinal)
             || string.Equals(property, "$ATTMODE", StringComparison.Ordinal)

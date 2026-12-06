@@ -1807,7 +1807,7 @@ namespace OpenCAD2D.Wpf
 
                 if (dashes != null && dashes.Length > 0)
                 {
-                    dashCache.Apply(dashes, zoom, item.Style.DashPhase, out ownedEffect);
+                    dashCache.Apply(dashes, zoom * _dashZoomFactor, item.Style.DashPhase, out ownedEffect);
                 }
                 else
                 {
@@ -1923,6 +1923,8 @@ namespace OpenCAD2D.Wpf
                 }
             }
         }
+
+        private double _dashZoomFactor = 1.0;
 
         /// <summary>
         /// Gets or sets whether the pictures of images are decoded off the calling thread, the frame alone drawn until one is
@@ -2558,7 +2560,7 @@ namespace OpenCAD2D.Wpf
         /// A dashed one starts a whole number of its patterns from its base point, so that its dashes stay put as the view
         /// pans, as AutoCAD's do.
         /// </summary>
-        private static void DrawRay(SKCanvas canvas, DisplayRay2 ray, Affine2 m, SKPaint stroke)
+        private void DrawRay(SKCanvas canvas, DisplayRay2 ray, Affine2 m, SKPaint stroke)
         {
             double det = m.Determinant;
 
@@ -2600,7 +2602,7 @@ namespace OpenCAD2D.Wpf
                     period += Math.Abs(dash);
                 }
 
-                period *= dashes.Length % 2 == 0 ? 1.0 : 2.0;
+                period *= (dashes.Length % 2 == 0 ? 1.0 : 2.0) * _dashZoomFactor;
                 double along = (x0 - ray.X) * ray.Dx + (y0 - ray.Y) * ray.Dy;
 
                 // Not for a pattern so long on the screen that the start would be pushed far off it.
@@ -3867,10 +3869,13 @@ namespace OpenCAD2D.Wpf
             )
             {
                 Affine2 inner = viewport.ModelToPaper.Then(m);
+                double previousDashZoomFactor = _dashZoomFactor;
                 canvas.Save();
 
                 try
                 {
+                    // PSLTSCALE = 1 scales model-space linetypes inside this viewport to paper units (1 / viewport.Scale).
+                    _dashZoomFactor = viewport.PaperSpaceLinetypeScale ? (1.0 / viewport.Scale) : 1.0;
                     // A viewport clipped by an entity shows model space through the entity's outline, arcs kept to a tenth of a pixel.
                     if (viewport.Clip != null)
                     {
@@ -3920,6 +3925,7 @@ namespace OpenCAD2D.Wpf
                 }
                 finally
                 {
+                    _dashZoomFactor = previousDashZoomFactor;
                     canvas.Restore();
                 }
             }
