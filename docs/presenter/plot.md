@@ -55,29 +55,29 @@ The page setups of the drawing's ACAD_PLOTSETTINGS are listed by
 
 ## The sheet
 
-[`CadPaper.Standard`](xref:OpenCAD2D.CadPaper) lists the 99 sheets of OpenCAD2D PDF: first OpenCAD2D's original 10
-landscape sheets (ISO A0 to A4 and ANSI A to E, with margins of 5 mm all round, keeping `ISO A3` as `CadPaper.Default`),
-followed by the remaining 89 media of AutoCAD 2021's `DWG To PDF.pc3` in AutoCAD's order — ISO, ARCH and ANSI full bleed
-with 0 mm margins (such as `ISO full bleed B5 (250.00 x 176.00 MM)` and `ARCH full bleed D (36.00 x 24.00 Inches)`), ISO,
-ARCH and ANSI expand with 5 mm side and 10 mm top/bottom margins, and portrait ISO plus ARCH and ANSI standard sheets with
-5 mm side and 17 mm top/bottom margins (all writing AutoCAD's exact canonical name to DXF group 4 and reading back the
-matching sheet). [`CadPlotPage.Compute`](xref:OpenCAD2D.CadPlotPage)
+[`CadPaper.Standard`](xref:OpenCAD2D.CadPaper) lists the 94 sheets of OpenCAD2D PDF: first the 5 landscape ISO sheets
+(ISO A0 to A4, with AutoCAD 2021 `DWG To PDF.pc3` margins of 5 mm at the sides and 17 mm above and below, keeping `ISO A3`
+as `CadPaper.Default`), followed by the remaining 89 media of AutoCAD 2021's `DWG To PDF.pc3` in AutoCAD's order — ISO,
+ARCH and ANSI full bleed with 0 mm margins (such as `ISO full bleed B5 (250.00 x 176.00 MM)` and `ARCH full bleed D (36.00 x 24.00 Inches)`),
+ISO, ARCH and ANSI expand with 5 mm side and 10 mm top/bottom margins, and portrait ISO plus ARCH and ANSI standard sheets
+(including landscape and portrait ANSI A to E in inches) with 5 mm side and 17 mm top/bottom margins (all writing AutoCAD's
+exact canonical name to DXF group 4 and reading back the matching sheet). [`CadPlotPage.Compute`](xref:OpenCAD2D.CadPlotPage)
 lays a plot on its sheet:
 
 ```csharp
 CadPlotPage page = CadPlotPage.Compute(document, document.ModelSpace, settings, view.VisibleBox);
-// page.SheetWidth 420, SheetHeight 297; Printable (5, 5) to (415, 292)
-// page.Scale 0.05; OffsetX 17.5, OffsetY 11: the plot 375 by 265, centred
+// page.SheetWidth 420, SheetHeight 297; Printable (5, 17) to (415, 280)
+// page.Scale 0.05; OffsetX 17.5, OffsetY -1: the plot 375 by 265, centred
 // page.DrawingToSheet: (120, 60) at (22.5, 16), (7 620, 5 360) at (397.5, 281)
 // page.SheetWidthPoints 1 190.55, SheetHeightPoints 841.89
 ```
 
 | Case | What it gives |
 |---|---|
-| Fit to paper | the larger scale that keeps the area in the printable area: 1 mm to 18.4669 units for the window above, 406.13 by 287, moved (1.93, 0) |
-| Portrait | the sheet upright, 297 by 420, its margins turning with it |
-| Upside down | the sheet turned half round about its middle after the plot is laid: (120, 60) at (397.5, 281) |
-| Not centred | the area's lower left corner at the printable corner plus the offset: (3, 4) puts (120, 60) at (8, 9) |
+| Fit to paper | the larger scale that keeps the area in the printable area: 1 mm to 20.1521 units for the window above, 372.17 by 263, moved (18.92, 0) |
+| Portrait | the sheet upright, 297 by 420, its margins turning with it; in PDF, a sheet rotated from its physical media keeps its physical `/MediaBox` and writes `/Rotate 270` (or `/Rotate 90` when also upside down) |
+| Upside down | the sheet turned half round about its middle after the plot is laid: (120, 60) at (397.5, 281); in PDF, `/Rotate 180` is written on the page so viewers show it upright as AutoCAD 2021 does |
+| Not centred | the area's lower left corner at the printable corner plus the offset: (3, 4) puts (120, 60) at (8, 21) |
 | Layout | a layout's sheet, its origin at the printable corner plus the offset, at 1:1 unless fitted: the paper (-7.5, -20) to (412.5, 277) of an A3 layout lies on the whole sheet |
 | Window | the window given; an empty one or one narrower or lower than AutoCAD 2021's `1e-6` limit gives an empty page, which plots nothing, as AutoCAD's -PLOT answers it with `Invalid Window` |
 | Extents | the extents of the space's display list; when the space has nothing drawn, a blank page of the chosen sheet is laid out (using Model's drawing limits, a layout's paper bounds, or the sheet's printable size), matching AutoCAD 2021 |
@@ -119,19 +119,21 @@ and the end and join of the line are applied in a PDF, an image and a printout a
 
 | Property | Effect |
 |---|---|
-| Color | the style's colour, else the object's; the object's white (colour 7, or within 2 per cent of white) plots black, a colour the style sets plots as set |
+| Color | the style's colour, else the object's; only ACI colour 7 turns black on white paper while true-colour white `RGB(255, 255, 255)` stays white, and a colour the style sets plots as set |
 | Convert to grayscale | the grey of the colour's brightness, 0.299 red + 0.587 green + 0.114 blue |
-| Screening | 0 to 100 per cent: each channel part way to white, red #FF0000 at 50 is #FF8080 |
+| Screening | 0 to 100 per cent: each channel part way to white as `255 - ((255 - channel) * percent) / 100` (red `#FF0000` is `#FFC0C0` at 25%, `#FF8080` at 50% and `#FF4040` at 75%, matching AutoCAD 2021) |
 | Lineweight | the table's lineweight list (27 entries from 0.05 to 2.11 mm; entry 0 is the object's own) |
 | Linetype | one of AutoCAD's 31 names (Solid, Dashed, … ISO Dash Triple Dot) as dashes of our own, a unit of which is a quarter of the style's pattern size (3.175 mm at 0.5 inch); the pattern is not adapted to the line's length |
-| Line end, line join | butt, square, round, diamond (drawn round) and the object's own; miter, bevel, round, diamond (drawn mitred) |
+| Line end, line join | butt, square, round, diamond (drawn round) and the object's own (plotted round, matching AutoCAD 2021); miter, bevel, round, diamond (drawn mitred) and the object's own (plotted round) |
 | Dithering, pens, adaptive adjustment, fill style | kept and shown in the editor, not used: a PDF or an image has no pens to dither or number, and a filled area is plotted solid |
 
-A colour-dependent table gives an object the style of its colour: a true colour takes the style of the colour of AutoCAD's
-index nearest it (white is 7), and plots in its own colour where the style's colour is the object's. A named table gives it
-the style its entity names (group 380 of 3 and 390, the entry of the drawing's ACAD_PLOTSTYLENAME), else its layer's (group
-390 of the layer), else Normal; ByBlock is taken as Normal, and a block reference given a style gives it to everything it
-draws. [`CadPlotStyleResolver`](xref:OpenCAD2D.CadPlotStyleResolver) does it for the items of a plot and
+A colour-dependent table (`.ctb`) applies only to AutoCAD Color Index (ACI 1 to 255) objects: a true-colour (24-bit RGB)
+object bypasses the `.ctb` completely, keeping its own RGB colour, lineweight, linetype and Object end/join styles as
+AutoCAD 2021 does. A named table (`.stb`) gives an object the style its entity names (group 380 of 3 and 390, the entry of
+the drawing's ACAD_PLOTSTYLENAME), else its layer's (group 390 of the layer), else Normal, matching a style's internal name
+first and then its localized name (so AutoCAD's `"Style 1"` and `"30% Screen"` match `Style_1` and `30%_Screen`); ByBlock
+is taken as Normal, and a block reference given a style gives it to everything it draws.
+[`CadPlotStyleResolver`](xref:OpenCAD2D.CadPlotStyleResolver) does it for the items of a plot and
 is open to a caller that plots by itself:
 
 ```csharp
@@ -143,8 +145,8 @@ string name = resolver.StyleNameOf("Walls", handle);    // Heavy, in a drawing o
 **The folder.** The tables are files of a folder, set in Global settings › Save and export › Plot style tables folder; where
 that is empty, the folder `PlotStyles` beside the settings file (`%AppData%\OpenCAD2D\PlotStyles`). The
 presenter makes it as it starts and writes the tables it makes itself there where they are missing, never replacing one
-the user edited: `acad.ctb` (changes nothing), `monochrome.ctb` (every colour black), `grayscale.ctb`, `Screening 25%.ctb`,
-50 and 75, and `acad.stb`, `monochrome.stb`, `grayscale.stb`. None is a file of AutoCAD's.
+the user edited: `acad.ctb` (changes nothing), `monochrome.ctb` (every ACI colour black), `grayscale.ctb`, `Screening 25%.ctb`,
+50 and 75, and `acad.stb`, `monochrome.stb` (`Normal` keeps the object's colour, `Style 1` plots black), `grayscale.stb`. None is a file of AutoCAD's.
 [`CadDocument.PlotStyleFolder`](xref:OpenCAD2D.CadDocument) is the folder a document plots from; left empty
 no disk is read and the built-in tables stand in, as does a built-in table missing from the folder.
 A table a drawing names that is not found, and is none of those, plots as None.
@@ -193,8 +195,9 @@ nothing of its block, whatever layers the block's entities are on, and an entity
 layer is left out; Defpoints never plots whatever its flag says (AutoCAD refuses a drawing that gives it a Plot of on); a layer of
 an external reference is read from the reference's own drawing where the drawing showing it has no record of it. The frame of a
 viewport on such a layer is left out, though the viewport still shows its model space: a sheet whose viewports sit on Defpoints
-has no frame round them in the PDF. On a plottable layer, an unclipped viewport's border plots in the viewport entity's own
-colour, lineweight and plot style. The display list carries it, one flag on each item (`DisplayItem2.IsNotPlotted`,
+has no frame round them in the PDF. On a plottable layer, a rectangular unclipped viewport's border plots at 0.0 mm hairline
+in the viewport entity's own colour and plot style (while a clipped viewport keeps its clip boundary's lineweight, and screen
+display keeps the viewport's lineweight). The display list carries it, one flag on each item (`DisplayItem2.IsNotPlotted`,
 `DisplayViewport2.IsFrameNotPlotted`). `CadPlot.WritePdf(path, document, layout, paper, scale, fit, window, plotStyle)` plots with a
 plot style table for that plot alone (`monochrome.ctb`, empty for none, null for the page setup's own).
 
@@ -620,7 +623,7 @@ EXPORTPDF (`EPDF`) shows the window's Save As PDF dialog, as AutoCAD 2021's: the
   writes one PDF of a page for each layout in the order of the tabs. Window < closes the dialog; `Specify first corner:` and
   `Specify opposite corner:` are then asked and the window is written.
 - **Page setup** Current writes each space by its own page setup. Override writes it by the one Page Setup Override… sets:
-  the paper size (the 99 sheets of the PDF plotter — ISO A0 to A4 and ANSI A to E followed by AutoCAD 2021's remaining 89 `DWG To PDF.pc3` media — keeping any non-standard sheet already set),
+  the paper size (the 94 sheets of the PDF plotter — landscape ISO A0 to A4 followed by AutoCAD 2021's remaining 89 `DWG To PDF.pc3` media including ANSI A to E in inches — keeping any non-standard sheet already set),
   the plot style table (None and the tables of the drawing's plot style folder of its kind, keeping any table already set
   such as `company.ctb`), portrait or landscape, Fit to paper or a scale of millimetres to drawing units, and Scale
   lineweights. A scale not above nought is refused with `Enter a scale above nought.`; Override and its settings are kept

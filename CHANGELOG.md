@@ -4,6 +4,12 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** True-colour (24-bit RGB) objects now keep their own colour, lineweight, linetype and end/join styles when plotted through a colour-dependent plot style table (`.ctb`), and true-colour white `RGB(255, 255, 255)` stays white on paper while only ACI colour 7 turns black, matching AutoCAD 2021 (`docs/presenter/plot.md`).
+- **FIXED.** Named plot style tables (`.stb`) now match styles by localized name as well as internal name (such as `"Style 1"` and `"30% Screen"` in AutoCAD's `.stb` files), the built-in `monochrome.stb` leaves `Normal` at the object's colour with `Style 1` in black, and plot-style screening now uses AutoCAD 2021's exact integer rounding at 25%, 50% and 75% (`docs/presenter/plot.md`).
+- **FIXED.** Standard landscape ISO paper sizes in the built-in PDF plotter now use AutoCAD 2021 `DWG To PDF.pc3` margins (5 mm left/right and 17 mm top/bottom instead of 5 mm all round), and duplicate millimetre ANSI entries have been removed in favour of AutoCAD's canonical inch entries (`docs/presenter/plot.md`).
+- **FIXED.** `WIPEOUTFRAME` now reads from `AcDbVariableDictionary` first (falling back to `ACAD_WIPEOUT_VARS` when absent) and keeps both in step when written, so AutoCAD 2021 drawings saved with `WIPEOUTFRAME = 2` hide wipeout frames on plot (`docs/presenter/editing.md`).
+- **FIXED.** Rectangular unclipped viewport borders now plot at 0.0 mm hairline regardless of their lineweight (while clipped viewports keep their clip boundary's lineweight and screen display is unchanged), `Plot upside down` and rotated sheets now write PDF page `/Rotate` (`90`/`180`/`270`) so PDF viewers display pages upright as AutoCAD 2021 does, and default `Object` line end and join styles now plot round/round while explicit plot-style overrides still win (`docs/presenter/plot.md`).
+
 - **FIXED.** MCP `edit_text` changing the justification of a single-line text now updates its alignment point so the words stay in place (matching AutoCAD 2021) instead of jumping to `(0, 0)`, and rejects locked layers and unknown justification names.
 - **FIXED.** MCP `add_dimension_style` now creates `"ISO-25"` cleanly on drawings that do not already have it in both file and attached modes.
 - **FIXED.** MCP `add_insert` now trims block names and refuses anonymous or special `*` blocks (such as `*Model_Space` and `*D1`).
