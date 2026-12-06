@@ -1256,13 +1256,6 @@ namespace OpenCAD2D.Lisp
 
         #region entmod
 
-        /// <summary>
-        /// Changes an entity to the groups of a list, as <c>entmod</c> does: the list has the entity's name (group -1), and the groups
-        /// it gives replace those of the same code, which the entity has in the order of its record, a group the entity lacks is put
-        /// where AutoCAD's list has it. The groups AutoCAD derives are not taken: the handle, the owner, the space (67, 410) and the
-        /// subclass markers. Gives the list, or nil where the list has no name, the entity is not there, its type is changed,
-        /// or a value is of the wrong kind.
-        /// </summary>
         /// <summary>Ensures an entity data list passed to <c>entmake</c>, <c>entmakex</c> or <c>entmod</c> is nil or a proper list.</summary>
         private static void EnsureEntityList(object list)
         {
@@ -1279,6 +1272,13 @@ namespace OpenCAD2D.Lisp
             }
         }
 
+        /// <summary>
+        /// Changes an entity to the groups of a list, as <c>entmod</c> does: the list has the entity's name (group -1), and the groups
+        /// it gives replace those of the same code, which the entity has in the order of its record, a group the entity lacks is put
+        /// where AutoCAD's list has it. The groups AutoCAD derives are not taken: the handle, the owner, the space (67, 410) and the
+        /// subclass markers. Gives the list, or nil where the list has no name, the entity is not there, its type is changed,
+        /// or a value is of the wrong kind.
+        /// </summary>
         private static object EntMod(LispInterpreter lisp, CadCommandSession session, DrawingState state, object list)
         {
             EnsureEntityList(list);

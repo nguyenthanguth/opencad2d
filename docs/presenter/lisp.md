@@ -158,7 +158,7 @@ error and gives it back as a value:
 (vl-catch-all-error-message r)     ; "bad argument type: consp 1"
 ```
 
-The list of arguments may be left out: `(vl-catch-all-apply '(lambda () 5))` is `5`. A dotted argument list such as `(vl-catch-all-apply '+ '(1 . 2))` escapes uncaught with `; error: bad tail of lambda formal arguments list: 2`, matching AutoCAD 2021.
+The list of arguments may be left out: `(vl-catch-all-apply '(lambda () 5))` is `5`. A dotted argument list such as `(vl-catch-all-apply '+ '(1 . 2))` is caught as an error object whose message is `bad tail of lambda formal arguments list: 2`, matching AutoCAD 2021.
 
 A routine that calls itself without end stops at 20 000 nested calls with `internal stack limit reached (simulated)`, as
 AutoCAD's does at its own limit, and neither `*error*` nor `vl-catch-all-apply` sees it. The presenter keeps running. So

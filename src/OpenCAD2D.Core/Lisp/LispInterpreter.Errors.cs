@@ -119,12 +119,11 @@ namespace OpenCAD2D.Lisp
                 return _empty;
             }
 
-            object[] callArguments = CallArgumentsOf(arguments, "bad tail of lambda formal arguments list: ");
             int depth = _depth;
 
             try
             {
-                return Apply(function, callArguments);
+                return Apply(function, CallArgumentsOf(arguments, "bad tail of lambda formal arguments list: "));
             }
             catch (LispException error) when (!error.IsHard)
             {

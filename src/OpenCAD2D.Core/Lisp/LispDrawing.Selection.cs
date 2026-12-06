@@ -457,10 +457,30 @@ namespace OpenCAD2D.Lisp
                         return false;
                     }
 
-                    // AutoCAD 2021 (probe-high2 / probe-high3): ":", ":Q", ":Z" raise "too few arguments".
-                    if (mode == ":" || mode == ":Q" || mode == ":Z")
+                    // AutoCAD 2021 (probe-high2 / probe-high3 / rva34lisp-acad p3): single colon modes :A..:Z.
+                    if (mode == ":")
                     {
                         throw new LispException("too few arguments");
+                    }
+
+                    if (mode.Length == 2)
+                    {
+                        switch (mode[1])
+                        {
+                            case 'C':
+                            case 'W':
+                                throw new LispException("bad point argument");
+                            case 'F':
+                                throw new LispException("bad list of points");
+                            case 'H':
+                            case 'J':
+                            case 'O':
+                            case 'Q':
+                            case 'T':
+                            case 'Y':
+                            case 'Z':
+                                throw new LispException("too few arguments");
+                        }
                     }
 
                     if (!IsValidColonMode(mode))
@@ -1059,7 +1079,7 @@ namespace OpenCAD2D.Lisp
             return kept;
         }
 
-        /// <summary>Whether a colon-prefixed <c>ssget</c> mode string contains only valid AutoCAD modifier pairs (e.g. <c>:S</c>, <c>:L</c>, <c>:E</c>, <c>:N</c>, <c>:S:L</c>).</summary>
+        /// <summary>Whether a colon-prefixed <c>ssget</c> mode string contains only valid AutoCAD prompting modifier pairs (<c>A, D, E, L, N, P, S</c>, plus <c>$</c> and base <c>K</c>).</summary>
         private static bool IsValidColonMode(string mode)
         {
             if (mode.Length < 2 || (mode.Length & 1) != 0)
@@ -1069,7 +1089,7 @@ namespace OpenCAD2D.Lisp
 
             for (int i = 0; i < mode.Length; i += 2)
             {
-                if (mode[i] != ':' || "SLENDUV$KCRP".IndexOf(mode[i + 1]) < 0)
+                if (mode[i] != ':' || "ADELNPS$K".IndexOf(mode[i + 1]) < 0)
                 {
                     return false;
                 }

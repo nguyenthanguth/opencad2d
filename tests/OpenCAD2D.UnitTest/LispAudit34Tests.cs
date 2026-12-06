@@ -109,6 +109,53 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("too many arguments", SessionErr(session, "(ssget '(0 0) '((0 . \"LINE\")) 1)"));
         }
 
+        [Theory]
+        // AutoCAD 2021 (rva34lisp-acad/p3.txt): colon modes that prompt Select objects: and return nil on Enter.
+        [InlineData(":A")]
+        [InlineData(":D")]
+        [InlineData(":E")]
+        [InlineData(":L")]
+        [InlineData(":N")]
+        [InlineData(":P")]
+        [InlineData(":S")]
+        public void Row02_SsgetColonModes_PromptingLetters_AskSelectObjectsAndReturnNilOnEnter(string mode)
+        {
+            CadCommandSession session = NewSession();
+            int before = session.History.Count;
+            session.Feed("(ssget \"" + mode + "\")");
+            Run(session, Enter);
+
+            Assert.Contains(session.History, line => line.StartsWith("Select objects:", StringComparison.Ordinal));
+            Assert.Equal("nil", session.History[session.History.Count - 1].Trim());
+            Assert.True(session.History.Count > before + 1);
+        }
+
+        [Theory]
+        // AutoCAD 2021 (rva34lisp-acad/p3.txt): colon modes :B..:Z error messages (:K left as base; AutoCAD crashes).
+        [InlineData(":B", "bad ssget mode string")]
+        [InlineData(":C", "bad point argument")]
+        [InlineData(":F", "bad list of points")]
+        [InlineData(":G", "bad ssget mode string")]
+        [InlineData(":H", "too few arguments")]
+        [InlineData(":I", "bad ssget mode string")]
+        [InlineData(":J", "too few arguments")]
+        [InlineData(":M", "bad ssget mode string")]
+        [InlineData(":O", "too few arguments")]
+        [InlineData(":Q", "too few arguments")]
+        [InlineData(":R", "bad ssget mode string")]
+        [InlineData(":T", "too few arguments")]
+        [InlineData(":U", "bad ssget mode string")]
+        [InlineData(":V", "bad ssget mode string")]
+        [InlineData(":W", "bad point argument")]
+        [InlineData(":X", "bad ssget mode string")]
+        [InlineData(":Y", "too few arguments")]
+        [InlineData(":Z", "too few arguments")]
+        public void Row02_SsgetColonModes_ErrorLetters_MatchAutoCadSweep(string mode, string expectedError)
+        {
+            CadCommandSession session = NewSession();
+            Assert.Equal(expectedError, SessionErr(session, "(ssget \"" + mode + "\")"));
+        }
+
         [Fact]
         public void Row03_Tblobjname_UnknownTable_ReturnsNil_AfterTypeCheckingBothArguments()
         {
@@ -175,6 +222,9 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.Equal("\"c:\"", Out("(vl-filename-directory \"c:file.dwg\")"));
             Assert.Equal("\"\"", Out("(vl-filename-directory \"c:\")"));
+            // AutoCAD 2021 (rva34lisp-acad/p1.txt [vfd-dbl-root], [vfd-3slash]):
+            Assert.Equal("\"\"", Out("(vl-filename-directory \"\\\\\\\\file.dwg\")"));
+            Assert.Equal("\"/\"", Out("(vl-filename-directory \"///x\")"));
         }
 
         [Fact]
@@ -190,11 +240,13 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row09_Mapcar_NilList_ReturnsNilWithoutResolvingSymbolFunction()
         {
-            // AutoCAD 2021 (03-lists.txt [mapcar-nil-badfn], 02-edge-probes.txt, 03-edge-probes.txt):
+            // AutoCAD 2021 (03-lists.txt [mapcar-nil-badfn], 02-edge-probes.txt, 03-edge-probes.txt, rva34lisp-acad/p1.txt [mapcar-num-nil]):
             Assert.Equal("nil", Out("(mapcar 'no_such_fn_xyz nil)"));
             Assert.Equal("nil", Out("(mapcar 'no_such_fn_xyz '(1 2) nil)"));
             Assert.Equal("nil", Out("(mapcar 'no_such_fn_xyz nil 123)"));
             Assert.Equal("nil", Out("(mapcar 'car nil 123)"));
+            Assert.Equal("nil", Out("(mapcar '+ 123 nil)"));
+            Assert.Equal("nil", Out("(mapcar 'no_such_fn_xyz 123 nil)"));
             Assert.Equal("bad function: 123", Err("(mapcar 123 nil)"));
             Assert.Equal("bad function: nil", Err("(mapcar nil nil)"));
             Assert.Equal("bad argument type: listp 123", Err("(mapcar 'no_such_fn_xyz '(1) 123)"));
@@ -333,6 +385,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("(0.0 0.0 0.0)", Value(session, "(trans '(1 2 3) '(0 0) 0)"));
             Assert.Equal("(0.0 0.0 0.0)", Value(session, "(trans '(1 2 3) '(0 0 0) 0)"));
             Assert.Equal("(0.0 0.0 0.0)", Value(session, "(trans '(1 2 3) 0 '(0 0 0))"));
+            Assert.Equal("(0.0 0.0 0.0)", Value(session, "(trans '(1 2 3) '(1e200 0 0) 0)"));
+            // AutoCAD 2021 (rva34lisp-acad/p1.txt [trans-ext-tiny], [trans-ext-tiny2]): tiny vectors stay unnormalised.
+            Assert.Equal("(3.0e-13 2.0e-26 -1.0e-13)", Value(session, "(trans '(1 2 3) '(1e-13 0 0) 0)"));
+            Assert.Equal("(3.0e-200 0.0 -1.0e-200)", Value(session, "(trans '(1 2 3) '(1e-200 0 0) 0)"));
             Assert.Equal("(3.0 1.0 2.0)", Value(session, "(trans '(1 2 3) '(1 0) 0)"));
             Assert.Equal("(1.0 2.0 3.0)", Value(session, "(trans '(1 2 3) 0 99)"));
             Assert.Equal("nil", Value(session, "(trans '(1 2 3) -1 0)"));
@@ -356,10 +412,35 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row20_VlCatchAllApply_DottedArgumentList_EscapesUncaughtWithLambdaTailMessage()
+        public void Row20_VlCatchAllApply_DottedArgumentList_CatchesLambdaTailMessage()
         {
-            // AutoCAD 2021 (06-more-edge.txt [vl-catch-dotargs], 02-edge-probes.txt [vca-badfn-dot]):
-            Assert.Equal("bad tail of lambda formal arguments list: 2", Err("(vl-catch-all-apply '+ '(1 . 2))"));
+            // AutoCAD 2021 (rva34lisp-acad/p2.txt): dotted argument list is caught as #<%catch-all-apply-error%>.
+            var lisp = new LispInterpreter();
+
+            LispResult r1 = lisp.Run("(setq r1 (vl-catch-all-apply '+ '(1 . 2)))");
+            Assert.False(r1.Failed, r1.Error);
+            Assert.Equal("#<%catch-all-apply-error%>", r1.Output);
+            Assert.Equal("T", lisp.Run("(vl-catch-all-error-p r1)").Output);
+            Assert.Equal(
+                "\"bad tail of lambda formal arguments list: 2\"",
+                lisp.Run("(vl-catch-all-error-message r1)").Output
+            );
+
+            LispResult r2 = lisp.Run("(setq r2 (vl-catch-all-apply 'list '(1 2 . 3)))");
+            Assert.False(r2.Failed, r2.Error);
+            Assert.Equal(
+                "\"bad tail of lambda formal arguments list: 3\"",
+                lisp.Run("(vl-catch-all-error-message r2)").Output
+            );
+
+            LispResult r3 = lisp.Run("(setq r3 (vl-catch-all-apply '(lambda (a b) a) '(1 . 2)))");
+            Assert.False(r3.Failed, r3.Error);
+            Assert.Equal(
+                "\"bad tail of lambda formal arguments list: 2\"",
+                lisp.Run("(vl-catch-all-error-message r3)").Output
+            );
+
+            // Undefined symbol function still escapes uncaught (02-edge-probes.txt [vca-badfn-dot]).
             Assert.Equal("bad function: NO_SUCH_FN_XYZ", Err("(vl-catch-all-apply 'no_such_fn_xyz '(1 . 2))"));
         }
 

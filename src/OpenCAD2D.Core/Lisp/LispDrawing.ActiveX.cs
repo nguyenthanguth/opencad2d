@@ -244,6 +244,7 @@ namespace OpenCAD2D.Lisp
             LispVlaObject target = LispActiveX.ObjectOf(a[0]);
             string name = LispActiveX.NameOfMember(a[1]);
 
+            // Unmeasured for a valid COM object in accoreconsole (ActiveX unavailable headless); follows vla-get-* wording.
             if (a.Length > 2)
             {
                 throw new LispException("Too many actual parameters");
@@ -256,6 +257,7 @@ namespace OpenCAD2D.Lisp
         {
             LispVlaObject target = LispActiveX.ObjectOf(a[0]);
 
+            // Unmeasured for a valid COM object in accoreconsole; only the nil-object check order was measured.
             if (a.Length < 3)
             {
                 throw new LispException("too few arguments");
