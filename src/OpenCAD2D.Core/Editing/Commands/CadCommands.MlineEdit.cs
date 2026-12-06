@@ -86,6 +86,12 @@ namespace OpenCAD2D
                     }
                     else if (MlinePicked(c) is DxfUnknownEntity picked)
                     {
+                        if (MlineLocked(c, picked))
+                        {
+                            c.Write("The object is on a locked layer.");
+                            continue;
+                        }
+
                         first = picked;
                         firstAt = c.Input.Point;
                     }
@@ -116,6 +122,12 @@ namespace OpenCAD2D
 
                     if (MlinePicked(c) is DxfUnknownEntity picked)
                     {
+                        if (MlineLocked(c, picked))
+                        {
+                            c.Write("The object is on a locked layer.");
+                            continue;
+                        }
+
                         if (cuts && !string.Equals(picked.Handle, first.Handle, StringComparison.OrdinalIgnoreCase))
                         {
                             c.Write("Please pick the same mline.");
@@ -174,6 +186,18 @@ namespace OpenCAD2D
             return entity != null && CadMlineEdit.IsMline(entity) ? entity : null;
         }
 
+        /// <summary>Whether a multiline sits on a locked layer or outside the REFEDIT working set.</summary>
+        private static bool MlineLocked(CadCommandContext c, DxfEntity entity)
+        {
+            if (CadLayerEditor.IsLocked(c.Database, entity.Layer))
+            {
+                return true;
+            }
+
+            Func<string, bool> held = c.Document.RefEditLockTest();
+            return held != null && held(entity.Handle);
+        }
+
         /// <summary>The crossing, tee or corner of two multilines picked, written into their records; false where the two do not meet as the option needs.</summary>
         private static bool MlineJoin(
             CadCommandContext c,
@@ -192,8 +216,8 @@ namespace OpenCAD2D
             };
             var a = new DxfMlineBuilder(first);
             var b = new DxfMlineBuilder(second);
-            GeoPoint3 pickFirst = P3(firstAt);
-            GeoPoint3 pickSecond = P3(secondAt);
+            GeoPoint3 pickFirst = P3(firstAt, a.Points.Count > 0 ? a.Points[0].Z : 0.0);
+            GeoPoint3 pickSecond = P3(secondAt, b.Points.Count > 0 ? b.Points[0].Z : 0.0);
             CadMlineEdit.Joint joint =
                 option[0] == 'C' ? CadMlineEdit.Joint.Closed
                 : option[0] == 'O' ? CadMlineEdit.Joint.Open
@@ -265,14 +289,20 @@ namespace OpenCAD2D
                     // AutoCAD 2021 says the stem would run through itself and puts its start caps off, changing nothing else.
                     a.SuppressStartCaps = true;
                     c.Write("Invalid operation on a self intersecting multiline.");
-                    MlineWrite(
-                        c,
-                        new List<KeyValuePair<string, DxfMlineBuilder>>
-                        {
-                            new KeyValuePair<string, DxfMlineBuilder>(first.Handle, a),
-                        }
-                    );
-                    steps.Add(before.GetRange(0, 1));
+
+                    if (
+                        MlineWrite(
+                            c,
+                            new List<KeyValuePair<string, DxfMlineBuilder>>
+                            {
+                                new KeyValuePair<string, DxfMlineBuilder>(first.Handle, a),
+                            }
+                        )
+                    )
+                    {
+                        steps.Add(before.GetRange(0, 1));
+                    }
+
                     return true;
                 }
 
@@ -303,9 +333,8 @@ namespace OpenCAD2D
                     }
                 }
 
-                if (broken.Count > 0)
+                if (broken.Count > 0 && MlineWrite(c, broken))
                 {
-                    MlineWrite(c, broken);
                     steps.Add(wasBroken);
                 }
 
@@ -323,8 +352,10 @@ namespace OpenCAD2D
                 after.Add(new KeyValuePair<string, DxfMlineBuilder>(second.Handle, b));
             }
 
-            MlineWrite(c, after);
-            steps.Add(before.GetRange(0, changesSecond ? 2 : 1));
+            if (MlineWrite(c, after))
+            {
+                steps.Add(before.GetRange(0, changesSecond ? 2 : 1));
+            }
 
             if (selfIntersecting)
             {
@@ -369,7 +400,8 @@ namespace OpenCAD2D
         {
             var before = new KeyValuePair<string, DxfMlineBuilder>(entity.Handle, new DxfMlineBuilder(entity));
             var builder = new DxfMlineBuilder(entity);
-            GeoPoint3 pick = P3(firstAt);
+            double z = builder.Points.Count > 0 ? builder.Points[0].Z : 0.0;
+            GeoPoint3 pick = P3(firstAt, z);
 
             if (option == "AV")
             {
@@ -387,8 +419,9 @@ namespace OpenCAD2D
             }
             else
             {
+                GeoPoint3 secondPick = P3(secondAt, z);
                 CadMlineEdit.Nearest(builder, pick, out int segment, out int element);
-                CadMlineEdit.Nearest(builder, P3(secondAt), out int secondSegment, out int _);
+                CadMlineEdit.Nearest(builder, secondPick, out int secondSegment, out int _);
                 CadMlineEdit.Cut(
                     builder,
                     segment,
@@ -396,24 +429,52 @@ namespace OpenCAD2D
                     option != "CS",
                     pick,
                     secondSegment,
-                    P3(secondAt),
+                    secondPick,
                     option == "WA"
                 );
             }
 
-            MlineWrite(
-                c,
-                new List<KeyValuePair<string, DxfMlineBuilder>>
+            try
+            {
+                if (SameRecord(builder, before.Value))
                 {
-                    new KeyValuePair<string, DxfMlineBuilder>(entity.Handle, builder),
+                    return;
                 }
-            );
-            steps.Add(new List<KeyValuePair<string, DxfMlineBuilder>> { before });
+            }
+            catch (Exception e) when (e is ArgumentException || e is InvalidOperationException)
+            {
+                return;
+            }
+
+            if (
+                MlineWrite(
+                    c,
+                    new List<KeyValuePair<string, DxfMlineBuilder>>
+                    {
+                        new KeyValuePair<string, DxfMlineBuilder>(entity.Handle, builder),
+                    }
+                )
+            )
+            {
+                steps.Add(new List<KeyValuePair<string, DxfMlineBuilder>> { before });
+            }
         }
 
-        /// <summary>Writes the records of some multilines from their builders, one edit.</summary>
-        private static void MlineWrite(CadCommandContext c, List<KeyValuePair<string, DxfMlineBuilder>> builders)
+        /// <summary>Writes the records of some multilines from their builders, one edit; false when a builder is degenerate or refused.</summary>
+        private static bool MlineWrite(CadCommandContext c, List<KeyValuePair<string, DxfMlineBuilder>> builders)
         {
+            foreach (KeyValuePair<string, DxfMlineBuilder> each in builders)
+            {
+                try
+                {
+                    each.Value.Build();
+                }
+                catch (Exception e) when (e is ArgumentException || e is InvalidOperationException)
+                {
+                    return false;
+                }
+            }
+
             var planned = new List<CadEditRecord>();
 
             foreach (KeyValuePair<string, DxfMlineBuilder> each in builders)
@@ -421,13 +482,13 @@ namespace OpenCAD2D
                 planned.Add(new CadEditRecord(CadEditRecordKind.Reshaped, each.Key));
             }
 
-            c.Apply(planned, s =>
+            return c.Apply(planned, s =>
             {
                 foreach (KeyValuePair<string, DxfMlineBuilder> each in builders)
                 {
                     each.Value.Rebuild((DxfUnknownEntity)s.Document.FindEntity(each.Key));
                 }
-            });
+            }).Succeeded;
         }
 
         /// <summary>Takes back the last edit of the command: the multilines it changed written again from what they were.</summary>

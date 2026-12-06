@@ -377,14 +377,14 @@ namespace OpenCAD2D
                     return GripTransform(
                         c,
                         objects,
-                        GeoTransform3.RotationAxis(P3(basePoint), Up, number),
+                        CadEdits.Rotation(basePoint, number),
                         copy,
                         placed,
                         "Rotate",
                         Values(basePoint.X, basePoint.Y, number)
                     );
                 case 3:
-                    if (!(number > 0.0))
+                    if (!(number > 0.0) || double.IsInfinity(number))
                     {
                         c.Write("Value must be positive and nonzero.");
                         return false;
@@ -400,21 +400,27 @@ namespace OpenCAD2D
                         Values(basePoint.X, basePoint.Y, number)
                     );
                 default:
-                    if (!(way.Length > c.Session.Tolerance.EqualPoint))
+                    GeoTransform3 mirror = CadEdits.MirrorAcross(basePoint, point, c.Session.Tolerance);
+
+                    if (mirror == null)
                     {
-                        c.Write("Invalid point: the mirror line needs two points apart.");
+                        c.Write(
+                            way.Length > c.Session.Tolerance.EqualPoint
+                                ? "Invalid point: the mirror line is too short."
+                                : "Invalid point: the mirror line needs two points apart."
+                        );
                         return false;
                     }
 
-                    var normal = new GeoVector3(-way.Y, way.X, 0.0).Normalize();
                     return GripTransform(
                         c,
                         objects,
-                        GeoTransform3.Mirror(new GeoPlane3(P3(basePoint), normal)),
+                        mirror,
                         copy,
                         placed,
                         "Mirror",
-                        Values(basePoint.X, basePoint.Y, point.X, point.Y)
+                        Values(basePoint.X, basePoint.Y, point.X, point.Y),
+                        MirrorReadable(c.Session, mirror)
                     );
             }
         }
@@ -427,7 +433,8 @@ namespace OpenCAD2D
             bool copy,
             List<List<string>> placed,
             string how,
-            string value
+            string value,
+            Func<DxfEntity, ReadableMirror> each = null
         )
         {
             if (objects.Count == 0)
@@ -435,7 +442,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            List<string> made = Transform(c, objects, transform, copy, how, value);
+            List<string> made = Transform(c, objects, transform, copy, how, value, each);
 
             if (copy)
             {

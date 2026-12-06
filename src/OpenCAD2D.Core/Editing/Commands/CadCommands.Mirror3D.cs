@@ -101,6 +101,8 @@ namespace OpenCAD2D
 
                         GeoPoint2 onPlane = c.Input.Point;
 
+                        GeoVector3 zNormal;
+
                         while (true)
                         {
                             yield return CadPrompt.ForPoint(
@@ -113,7 +115,12 @@ namespace OpenCAD2D
                                 yield break;
                             }
 
-                            if ((c.Input.Point - onPlane).Length > tolerance.EqualPoint)
+                            GeoVector2 across = c.Input.Point - onPlane;
+
+                            if (
+                                across.Length > tolerance.EqualPoint
+                                && new GeoVector3(across.X, across.Y, 0.0).TryGetNormal(out zNormal)
+                            )
                             {
                                 break;
                             }
@@ -121,8 +128,7 @@ namespace OpenCAD2D
                             c.Write("The two points coincide.");
                         }
 
-                        GeoVector2 across = c.Input.Point - onPlane;
-                        plane = new GeoPlane3(P3(onPlane), new GeoVector3(across.X, across.Y, 0.0).Normalize());
+                        plane = new GeoPlane3(P3(onPlane), zNormal);
                         break;
                     case "View":
                         yield return CadPrompt.ForPoint("Specify point on view plane", null, null, "0,0,0");
@@ -245,9 +251,28 @@ namespace OpenCAD2D
                 case DxfArc arc:
                     return new GeoPlane3(arc.Center, arc.Normal);
                 case DxfPolyline polyline:
-                    return polyline.GetPlane();
+                    if (polyline.NumberOfVertices == 0)
+                    {
+                        return null;
+                    }
+
+                    try
+                    {
+                        return polyline.GetPlane();
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        return null;
+                    }
                 case DxfPolyline2d polyline2d:
-                    return polyline2d.GetPlane();
+                    try
+                    {
+                        return polyline2d.GetPlane();
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        return null;
+                    }
                 default:
                     return null;
             }
