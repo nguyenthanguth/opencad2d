@@ -198,13 +198,24 @@ namespace OpenCAD2D.Lisp
         private static LispSymbol KindSymbol(LispInterpreter lisp, LispReactorKind kind) =>
             lisp.Registered(":" + LispReactions.TypeName(kind));
 
-        /// <summary>The owner an argument is: an object of the drawing, else AutoCAD's <c>parameter is not a valid dispatch interface (IDispatch) argument: 1</c>.</summary>
-        private static LispVlaObject OwnerOf(object value) =>
-            value as LispVlaObject
-            ?? throw new LispException(
-                "parameter is not a valid dispatch interface (IDispatch) argument: "
-                    + LispInterpreter.Print(value, true)
-            );
+        /// <summary>The owner an argument is: a live object of the drawing, else AutoCAD's <c>parameter is not a valid dispatch interface (IDispatch) argument: 1</c> or <c>null interface pointer</c>.</summary>
+        private static LispVlaObject OwnerOf(object value)
+        {
+            if (!(value is LispVlaObject owner))
+            {
+                throw new LispException(
+                    "parameter is not a valid dispatch interface (IDispatch) argument: "
+                        + LispInterpreter.Print(value, true)
+                );
+            }
+
+            if (owner.IsReleased)
+            {
+                throw LispActiveX.Released();
+            }
+
+            return owner;
+        }
 
         /// <summary>
         /// <c>(vlr-command-reactor data callbacks)</c> and its sisters, and <c>(vlr-object-reactor owners data callbacks)</c>:

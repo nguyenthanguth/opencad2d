@@ -107,7 +107,18 @@ namespace OpenCAD2D
         /// <param name="handles">The handles.</param>
         public void Set(IEnumerable<string> handles)
         {
-            var next = new HashSet<string>(handles, StringComparer.OrdinalIgnoreCase);
+            var next = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            if (handles != null)
+            {
+                foreach (string handle in handles)
+                {
+                    if (handle != null)
+                    {
+                        next.Add(handle);
+                    }
+                }
+            }
 
             if (next.SetEquals(_handles))
             {
@@ -1467,6 +1478,11 @@ namespace OpenCAD2D
 
                 double distance = item.DistanceTo(x, y);
 
+                if (distance <= tolerance && hasClipped && item.BlockClip != null)
+                {
+                    distance = ClippedDistanceTo(item, x, y);
+                }
+
                 if (distance <= tolerance && (!best.TryGetValue(item.Handle, out double known) || distance < known))
                 {
                     best[item.Handle] = distance;
@@ -1523,7 +1539,9 @@ namespace OpenCAD2D
                 return runs.TryLastRun(handle, out int run) ? run : HiddenFrameRun(handle, last: true);
             }
 
-            return ByHandle().TryGetValue(handle, out List<int> group) ? group[group.Count - 1] : -1;
+            return ByHandle().TryGetValue(handle, out List<int> group)
+                ? group[group.Count - 1]
+                : HiddenFrameRun(handle, last: true);
         }
 
         /// <summary>The place in the list of the first item an entity is drawn as: the lower, the earlier it is drawn.</summary>
@@ -1536,7 +1554,7 @@ namespace OpenCAD2D
                 return runs.TryFirstRun(handle, out int run) ? run : HiddenFrameRun(handle, last: false);
             }
 
-            return ByHandle().TryGetValue(handle, out List<int> group) ? group[0] : -1;
+            return ByHandle().TryGetValue(handle, out List<int> group) ? group[0] : HiddenFrameRun(handle, last: false);
         }
 
         private int HiddenFrameRun(string handle, bool last)
@@ -1680,7 +1698,11 @@ namespace OpenCAD2D
                     !string.IsNullOrEmpty(item.Handle)
                     && !found.Contains(item.Handle)
                     && item.Touches(box)
-                    && (!hasClipped || item.BlockClip == null || item.BlockClip.Meets(box))
+                    && (
+                        !hasClipped
+                        || item.BlockClip == null
+                        || (item.BlockClip.Meets(box) && ClippedTouches(item, box))
+                    )
                 )
                 {
                     found.Add(item.Handle);
@@ -2456,16 +2478,26 @@ namespace OpenCAD2D
 
         private void CellRange(DisplayBox box, out int ix0, out int iy0, out int ix1, out int iy1)
         {
-            ix0 = Clamp((int)Math.Floor((box.MinX - _x0) / _cellW));
-            iy0 = Clamp((int)Math.Floor((box.MinY - _y0) / _cellH));
-            ix1 = Clamp((int)Math.Floor((box.MaxX - _x0) / _cellW));
-            iy1 = Clamp((int)Math.Floor((box.MaxY - _y0) / _cellH));
+            ix0 = ClampCell((box.MinX - _x0) / _cellW);
+            iy0 = ClampCell((box.MinY - _y0) / _cellH);
+            ix1 = ClampCell((box.MaxX - _x0) / _cellW);
+            iy1 = ClampCell((box.MaxY - _y0) / _cellH);
         }
 
-        private int Clamp(int cell) =>
-            cell < 0 ? 0
-            : cell >= _n ? _n - 1
-            : cell;
+        private int ClampCell(double cell)
+        {
+            if (double.IsNaN(cell) || cell <= 0.0)
+            {
+                return 0;
+            }
+
+            if (cell >= _n - 1)
+            {
+                return _n - 1;
+            }
+
+            return (int)Math.Floor(cell);
+        }
 
         /// <summary>
         /// The runs of a display list a document made by handle: each entity's items stand together, so an entity is found by

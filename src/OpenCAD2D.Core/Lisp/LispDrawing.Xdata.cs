@@ -93,7 +93,8 @@ namespace OpenCAD2D.Lisp
                     continue;
                 }
 
-                application += GroupSize(group.TypeCode, group.Value);
+                string value = group.TypeCode == 1000 ? DxfReader.Carets(group.Value) : group.Value;
+                application += GroupSize(group.TypeCode, value);
             }
 
             return total + (application > 0 ? 3 + application : 0);
@@ -147,8 +148,7 @@ namespace OpenCAD2D.Lisp
             }
 
             CadDocument document = session.Document;
-            int total = 0;
-            var counted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var sizes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
             foreach (KeyValuePair<string, List<KeyValuePair<int, object>>> application in applications)
             {
@@ -168,15 +168,27 @@ namespace OpenCAD2D.Lisp
                     return null;
                 }
 
-                if (!counted.Add(application.Key))
-                {
-                    continue;
-                }
-
+                string current = application.Key;
                 int data = 0;
 
                 foreach (KeyValuePair<int, object> entry in application.Value)
                 {
+                    if (entry.Key == 1001)
+                    {
+                        string other = (string)entry.Value;
+
+                        if (!IsRegistered(document, other))
+                        {
+                            return null;
+                        }
+
+                        // A segment closed by a nested 1001 is non-trailing and takes its 3-byte header even with no data groups.
+                        sizes[current] = 3 + data;
+                        current = other;
+                        data = 0;
+                        continue;
+                    }
+
                     if (entry.Key == 1003 && !document.Database.LayerTable.Has((string)entry.Value))
                     {
                         return null;
@@ -187,7 +199,15 @@ namespace OpenCAD2D.Lisp
                         : GroupSize(entry.Key, string.Empty);
                 }
 
-                total += application.Value.Count == 0 ? 0 : 3 + data;
+                // The trailing segment of an application entry takes 0 bytes when it has no groups after its 1001 header.
+                sizes[current] = data > 0 ? 3 + data : 0;
+            }
+
+            int total = 0;
+
+            foreach (int size in sizes.Values)
+            {
+                total += size;
             }
 
             return total;
@@ -348,11 +368,12 @@ namespace OpenCAD2D.Lisp
 
                     return false;
                 case 1070:
-                    if (!(value is int))
+                    if (!(value is int shortValue))
                     {
                         return false;
                     }
 
+                    value = (int)unchecked((short)shortValue);
                     break;
                 default:
                     return false;

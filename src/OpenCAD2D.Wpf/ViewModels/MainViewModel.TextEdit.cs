@@ -265,6 +265,7 @@ namespace OpenCAD2D.Wpf
             if (
                 session == null
                 || session.IsRunning
+                || RefusedWhileOpening("TEXTEDIT")
                 || !(entity is DxfDBText || entity is DxfMText || entity is DxfDimension || entity is DxfTolerance)
                 || entity is DxfAttributeDefinition
             )
@@ -273,6 +274,12 @@ namespace OpenCAD2D.Wpf
             }
 
             StartCommand("TEXTEDIT");
+
+            if (!session.IsRunning)
+            {
+                return false;
+            }
+
             session.FeedSelection(new[] { handle });
             return entity is DxfTolerance || session.Prompt?.InPlace != null;
         }

@@ -193,14 +193,7 @@ namespace OpenCAD2D.Remote
 
             Positive(nameof(distance), distance, "An offset distance is a finite number above nought.");
             Finite(nameof(side), side.X, side.Y);
-            return Edit(new[] { curve }, handles =>
-                new JsonObject()
-                    .Set("op", "offset")
-                    .Set("handle", handles[0])
-                    .Set("distance", distance)
-                    .Set("x", side.X)
-                    .Set("y", side.Y)
-            );
+            return Edit(new[] { curve }, handles => OffsetOperation((string)handles[0], distance, side, false));
         }
 
         /// <summary>

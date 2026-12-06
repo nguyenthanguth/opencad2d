@@ -105,32 +105,7 @@ namespace OpenCAD2D.Wpf
             return dialog.ShowDialog(this) == true ? dialog.FileName : null;
         }
 
-        private string AskFolder(string current)
-        {
-            bool start = !string.IsNullOrEmpty(current) && Directory.Exists(current);
-#if NET8_0_OR_GREATER
-            var dialog = new OpenFolderDialog { Title = "Choose a folder" };
-            if (start)
-            {
-                dialog.InitialDirectory = current;
-            }
-
-            return dialog.ShowDialog(this) == true ? dialog.FolderName : null;
-#else
-            var dialog = new SaveFileDialog
-            {
-                Title = "Choose a folder",
-                FileName = "Use this folder",
-                Filter = "Folders|*.folder",
-                OverwritePrompt = false,
-            };
-            if (start)
-            {
-                dialog.InitialDirectory = current;
-            }
-
-            return dialog.ShowDialog(this) == true ? Path.GetDirectoryName(dialog.FileName) : null;
-#endif
-        }
+        private string AskFolder(string current) =>
+            CadFolderDialog.Pick(this, "Choose a folder", current, "Use this folder");
     }
 }

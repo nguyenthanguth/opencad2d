@@ -302,7 +302,8 @@ namespace OpenCAD2D
         {
             var layout = new DxfLayout { LayoutName = name };
             layout.AddToLayoutDictionary(database, null);
-            layout.Initialize();
+            DxfViewport sheetViewport = layout.Initialize();
+            CadZoom.FitSheetViewport(sheetViewport, CadSpace.SheetBox(layout), CadZoom.ConsoleAspect);
             return layout;
         }
 
@@ -349,15 +350,22 @@ namespace OpenCAD2D
             DxfBlockTableRecord block = layout.BlockTableRecord;
             deleted.Add(layout.LayoutName);
 
-            if (string.Equals(block.Name, DxfBlockTableRecord.PaperSpace, StringComparison.OrdinalIgnoreCase))
+            if (
+                block != null
+                && string.Equals(block.Name, DxfBlockTableRecord.PaperSpace, StringComparison.OrdinalIgnoreCase)
+            )
             {
                 RemoveHolderOfPaperSpace(database, layout, deleted);
                 return;
             }
 
-            ForgetOverrides(database, block);
+            if (block != null)
+            {
+                ForgetOverrides(database, block);
+            }
+
             database.LayoutDictionary.Remove(layout.LayoutName);
-            block.Remove();
+            block?.Remove();
 
             if (!database.Layouts.Any(l => !string.Equals(l.LayoutName, "Model", StringComparison.OrdinalIgnoreCase)))
             {

@@ -122,7 +122,18 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(request));
             }
 
+            if (double.IsNaN(request.Dpi) || double.IsInfinity(request.Dpi) || request.Dpi < 0.0)
+            {
+                throw new ArgumentException(
+                    "The pixels to the inch must be above nought: "
+                        + request.Dpi.ToString(CultureInfo.InvariantCulture)
+                        + ".",
+                    nameof(request)
+                );
+            }
+
             double? smallText = SmallTextPixels(request.Text);
+            DisplayBox? box = WindowOf(request.Box);
             var options = new CadRenderOptions
             {
                 Layout = string.IsNullOrEmpty(request.Layout) ? "Model" : request.Layout,
@@ -136,14 +147,14 @@ namespace OpenCAD2D
                 PlotStyle = request.PlotStyle,
             };
 
-            if (request.Width == 0 && request.Height == 0 && request.Dpi <= 0.0)
+            if (request.Width == 0 && request.Height == 0 && request.Dpi == 0.0)
             {
                 options.Width = DefaultWidth;
             }
 
-            if (request.Box != null)
+            if (box.HasValue)
             {
-                options.Box = new DisplayBox(request.Box[0], request.Box[1], request.Box[2], request.Box[3]);
+                options.Box = box.Value;
             }
 
             return options;
@@ -245,6 +256,11 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(sheets));
             }
 
+            if (sheets.Count == 0)
+            {
+                throw new ArgumentException("A PDF has a page at least.", nameof(sheets));
+            }
+
             CadRender.Prepare(document);
 
             // The sheet list is PUBLISH's: each sheet a space of the drawing with the window, sheet and scale of its own, planned
@@ -254,12 +270,19 @@ namespace OpenCAD2D
             for (int i = 0; i < sheets.Count; i++)
             {
                 CadRemotePlotRequest sheet = sheets[i];
+
+                if (sheet == null)
+                {
+                    throw new ArgumentException(
+                        "Sheet " + (i + 1).ToString(CultureInfo.InvariantCulture) + ": the sheet is null.",
+                        nameof(sheets)
+                    );
+                }
+
                 string layout = string.IsNullOrEmpty(sheet.Layout) ? "Model" : sheet.Layout;
 
                 // A layout the app deleted since the sheet was checked is refused as the check refuses it.
-                CadSpace space = document.Spaces.FirstOrDefault(s =>
-                    string.Equals(s.Name, layout, StringComparison.OrdinalIgnoreCase)
-                )
+                CadSpace space = CadRender.FindOrNull(document, layout)
                     ?? throw new ArgumentException(
                         "Sheet "
                             + (i + 1).ToString(CultureInfo.InvariantCulture)
@@ -299,7 +322,13 @@ namespace OpenCAD2D
             }
 
             // Every sheet is planned before the file's folder is made: a publish that is refused leaves no folder.
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string folder = Path.GetDirectoryName(path);
+
+            if (!string.IsNullOrEmpty(folder))
+            {
+                Directory.CreateDirectory(CadSettingsFile.LongIfNeeded(Path.GetFullPath(folder)));
+            }
+
             return CadPdfWriter.WritePages(
                 path,
                 steps.Select(s => s.Sheet.Document).ToList(),
@@ -308,7 +337,34 @@ namespace OpenCAD2D
         }
 
         /// <summary>The window of a box given as <c>[minX, minY, maxX, maxY]</c>; null for none.</summary>
-        private static DisplayBox? WindowOf(double[] box) =>
-            box == null ? (DisplayBox?)null : new DisplayBox(box[0], box[1], box[2], box[3]);
+        private static DisplayBox? WindowOf(double[] box)
+        {
+            if (box == null)
+            {
+                return null;
+            }
+
+            if (box.Length != 4)
+            {
+                throw new ArgumentException("A box is four numbers: [minX, minY, maxX, maxY].", nameof(box));
+            }
+
+            for (int i = 0; i < 4; i++)
+            {
+                if (!CadRender.IsFinite(box[i]))
+                {
+                    throw new ArgumentException("A box must have finite coordinates.", nameof(box));
+                }
+            }
+
+            var result = new DisplayBox(box[0], box[1], box[2], box[3]);
+
+            if (!result.IsEmpty && (!CadRender.IsFinite(result.Width) || !CadRender.IsFinite(result.Height)))
+            {
+                throw new ArgumentException("A box must have finite width and height.", nameof(box));
+            }
+
+            return result;
+        }
     }
 }

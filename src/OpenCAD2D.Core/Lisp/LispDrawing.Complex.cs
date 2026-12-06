@@ -116,7 +116,7 @@ namespace OpenCAD2D.Lisp
                             ? Refuse(lisp, pending)
                             : BeginComplex(lisp, session, pending, type, given, list);
                     return true;
-                case "INSERT" when given.Exists(p => p.Key == 66 && p.Value is int attributes && attributes != 0):
+                case "INSERT" when HasAttributesFlag(given):
                     result =
                         pending.Complex != null
                             ? Refuse(lisp, pending)
@@ -168,6 +168,7 @@ namespace OpenCAD2D.Lisp
         )
         {
             CadDocument document = session.Document;
+            RejectInvalidNegativeGroups(given);
 
             if (!TryXdata(lisp, document, given, out XdataChange headXdata))
             {
@@ -198,12 +199,12 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            if (type == "INSERT" && !document.Database.BlockTable.Has((string)groups.Find(p => p.Key == 2).Value))
+            if (type == "INSERT" && !document.Database.BlockTable.Has((string)groups.FindLast(p => p.Key == 2).Value))
             {
                 return null;
             }
 
-            int layerAt = groups.FindIndex(p => p.Key == 8);
+            int layerAt = groups.FindLastIndex(p => p.Key == 8);
             string layer = layerAt >= 0 ? (string)groups[layerAt].Value : document.Database.Clayer;
             groups.RemoveAll(p => p.Key == 8);
             pending.Complex = new PendingComplex(type, layer, groups, headXdata);
@@ -223,6 +224,7 @@ namespace OpenCAD2D.Lisp
             object list
         )
         {
+            RejectInvalidNegativeGroups(given);
             PendingComplex complex = pending.Complex;
 
             if (complex == null)
@@ -259,6 +261,12 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
+            if (partXdata != null && XdataExceedsLimit(partXdata.Written))
+            {
+                pending.Complex = null;
+                return null;
+            }
+
             List<KeyValuePair<int, object>> part =
                 type == "VERTEX" ? CheckedVertex(given) : CheckedAttribute(session.Document, given);
 
@@ -279,7 +287,7 @@ namespace OpenCAD2D.Lisp
             List<KeyValuePair<int, object>> groups = ChangesOf(given);
             CompletePoints("VERTEX", groups);
 
-            if (!(groups.Find(p => p.Key == 10).Value is double[]))
+            if (!(groups.FindLast(p => p.Key == 10).Value is double[]))
             {
                 return null;
             }
@@ -313,7 +321,7 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
-            if (!FitsLook(document.Database, groups))
+            if (!Fits(document, "ATTRIB", groups))
             {
                 return null;
             }
@@ -340,27 +348,19 @@ namespace OpenCAD2D.Lisp
             List<KeyValuePair<int, object>> groups
         )
         {
-            double[] at = (double[])groups.Find(p => p.Key == 10).Value;
-            string value = ((string)groups.Find(p => p.Key == 1).Value ?? string.Empty)
+            double[] at = (double[])groups.FindLast(p => p.Key == 10).Value;
+            string value = ((string)groups.FindLast(p => p.Key == 1).Value ?? string.Empty)
                 .Replace("\r", string.Empty)
                 .Replace('\n', ' ');
-            string tag = (string)groups.Find(p => p.Key == 2).Value;
-            string styleName = groups.Find(p => p.Key == 7).Value as string;
+            string tag = (string)groups.FindLast(p => p.Key == 2).Value;
+            string styleName = groups.FindLast(p => p.Key == 7).Value as string;
 
             if (styleName != null && !database.TextStyleTable.Has(styleName))
             {
                 throw new ArgumentException("The text style " + styleName + " is not in the drawing.");
             }
 
-            double Real(int code, double otherwise)
-            {
-                object found = groups.Find(p => p.Key == code).Value;
-                return found is double d ? d
-                    : found is int i ? i
-                    : otherwise;
-            }
-
-            int Whole(int code) => groups.Find(p => p.Key == code).Value is int i ? i : 0;
+            int Whole(int code) => groups.FindLast(p => p.Key == code).Value is int i ? i : 0;
 
             int textGen = Whole(71);
             var attribute = new DxfAttributeReference(
@@ -370,15 +370,27 @@ namespace OpenCAD2D.Lisp
                 styleName == null ? null : database.TextStyleTable[styleName]
             )
             {
-                Height = Real(40, 2.5),
-                Rotation = Real(50, 0.0),
-                WidthFactor = Real(41, 1.0),
-                Oblique = Real(51, 0.0),
-                Thickness = Real(39, 0.0),
+                Height = RealOf(groups, 40, 2.5),
+                Rotation = RealOf(groups, 50, 0.0),
+                WidthFactor = RealOf(groups, 41, 1.0),
+                Oblique = RealOf(groups, 51, 0.0),
+                Thickness = RealOf(groups, 39, 0.0),
+                FieldLength = Whole(73),
                 Invisible = (Whole(70) & 1) != 0,
                 IsMirroredInX = (textGen & 2) != 0,
                 IsMirroredInY = (textGen & 4) != 0,
             };
+
+            if (groups.FindLast(p => p.Key == 210).Value is double[] normal && normal.Length >= 3)
+            {
+                var vector = new GeoVector3(normal[0], normal[1], normal[2]);
+                double length = vector.Length;
+
+                if (length > 0.0 && !double.IsNaN(length) && !double.IsInfinity(length))
+                {
+                    attribute.Normal = vector;
+                }
+            }
 
             if (groups.FindLast(p => p.Key == 280).Value is int lockPos)
             {
@@ -390,7 +402,7 @@ namespace OpenCAD2D.Lisp
                 attribute.HorizontalMode = (DxfTextHorizontalMode)Whole(72);
                 attribute.VerticalMode = (DxfTextVerticalMode)Whole(74);
 
-                if (groups.Find(p => p.Key == 11).Value is double[] held)
+                if (groups.FindLast(p => p.Key == 11).Value is double[] held)
                 {
                     attribute.AlignmentPoint = new GeoPoint3(held[0], held[1], held.Length > 2 ? held[2] : 0.0);
                 }
@@ -404,27 +416,10 @@ namespace OpenCAD2D.Lisp
         {
             DxfDatabase database = document.Database;
             DxfAttributeReference attribute = BuildAttribute(database, groups);
-            string layer = groups.Find(p => p.Key == 8).Value as string ?? database.Clayer;
+            string layer = groups.FindLast(p => p.Key == 8).Value as string ?? database.Clayer;
             EnsureLayer(document, layer);
             attribute.Layer = layer;
-
-            if (
-                groups.Find(p => p.Key == 6).Value is string linetype
-                && !string.Equals(linetype, "ByLayer", StringComparison.OrdinalIgnoreCase)
-                && (
-                    string.Equals(linetype, "ByBlock", StringComparison.OrdinalIgnoreCase)
-                    || database.LinetypeTable.Has(linetype)
-                )
-            )
-            {
-                attribute.Linetype = linetype;
-            }
-
-            if (groups.Find(p => p.Key == 62).Value is int colour && colour >= 0 && colour <= 255)
-            {
-                attribute.Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)colour);
-            }
-
+            ApplyEntityLinetypeAndColor(database, attribute, groups);
             ApplyCommonEntityLook(attribute, groups);
             return attribute;
         }
@@ -573,7 +568,7 @@ namespace OpenCAD2D.Lisp
         {
             var text = new StringBuilder();
             List<KeyValuePair<int, object>> head = complex.Head;
-            int flags = head.Find(p => p.Key == 70).Value is int given ? given : 0;
+            int flags = head.FindLast(p => p.Key == 70).Value is int given ? given : 0;
             bool mesh = (flags & 64) != 0;
             bool net = !mesh && (flags & 16) != 0;
             bool space = !mesh && !net && (flags & 8) != 0;
@@ -583,7 +578,7 @@ namespace OpenCAD2D.Lisp
                 : space ? "AcDb3dPolyline"
                 : "AcDb2dPolyline";
             List<KeyValuePair<int, object>> look = head.FindAll(p => LispEntityData.IsHeadCode(p.Key));
-            double[] at = head.Find(p => p.Key == 10).Value as double[] ?? new[] { 0.0, 0.0, 0.0 };
+            double[] at = head.FindLast(p => p.Key == 10).Value as double[] ?? new[] { 0.0, 0.0, 0.0 };
 
             void Common(string type, string subclass)
             {
@@ -629,7 +624,7 @@ namespace OpenCAD2D.Lisp
 
             foreach (List<KeyValuePair<int, object>> vertex in complex.Parts)
             {
-                int vertexFlags = vertex.Find(p => p.Key == 70).Value is int own ? own : 0;
+                int vertexFlags = vertex.FindLast(p => p.Key == 70).Value is int own ? own : 0;
                 bool faceRecord = mesh && (vertexFlags & 192) == 128;
                 string kind =
                     faceRecord ? "AcDbFaceRecord"
@@ -711,20 +706,22 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         private static object BeginBlock(Pending pending, List<KeyValuePair<int, object>> given, object list)
         {
+            RejectInvalidNegativeGroups(given);
+
             if (pending.Block != null)
             {
                 pending.Block = null;
                 return null;
             }
 
-            string name = (given.Find(p => p.Key == 2).Value as string)?.Trim();
+            string name = (given.FindLast(p => p.Key == 2).Value as string)?.Trim();
 
-            if (string.IsNullOrEmpty(name) || !(given.Find(p => p.Key == 10).Value is double[] origin))
+            if (string.IsNullOrEmpty(name) || !(given.FindLast(p => p.Key == 10).Value is double[] origin))
             {
                 return null;
             }
 
-            int? flags = given.Find(p => p.Key == 70).Value is int own ? own : (int?)null;
+            int? flags = given.FindLast(p => p.Key == 70).Value is int own ? own : (int?)null;
             string comments = given.FindLast(p => p.Key == 4).Value as string;
             pending.Block = new PendingBlock(name, flags, origin, comments);
             return list;

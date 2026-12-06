@@ -631,40 +631,9 @@ namespace OpenCAD2D
 
                 if (typed == "?")
                 {
-                    yield return CadPrompt.ForString("Enter linetype name(s) to list", "*");
-
-                    if (!c.Input.IsNone && c.Input.Kind != CadInputKind.Text)
+                    foreach (CadPrompt prompt in ListLoadedLinetypes(c))
                     {
-                        yield break;
-                    }
-
-                    string pattern =
-                        c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim() : "*";
-                    var listed = new List<DxfLinetypeTableRecord>();
-
-                    foreach (DxfLinetypeTableRecord record in c.Database.LinetypeTable)
-                    {
-                        if (
-                            !string.Equals(record.Name, "ByLayer", StringComparison.OrdinalIgnoreCase)
-                            && !string.Equals(record.Name, "ByBlock", StringComparison.OrdinalIgnoreCase)
-                            && CadWildcard.IsMatch(record.Name, pattern, true)
-                        )
-                        {
-                            listed.Add(record);
-                        }
-                    }
-
-                    listed.Sort((a, b) => CompareListedNames(a.Name, b.Name));
-                    c.Write("Loaded linetypes:");
-                    c.Write(string.Empty);
-                    c.Write("      Name          Description");
-                    c.Write("---------------- ------------------");
-
-                    foreach (DxfLinetypeTableRecord record in listed)
-                    {
-                        c.Write(
-                            ("\"" + record.Name + "\"").PadRight(16) + " " + (record.AsciiDescription ?? string.Empty)
-                        );
+                        yield return prompt;
                     }
 
                     yield break;

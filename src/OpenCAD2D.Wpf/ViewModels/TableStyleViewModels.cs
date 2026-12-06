@@ -181,15 +181,21 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the cell style of the other rows: the data.</summary>
         public string OtherRowStyle => "Data";
 
-        /// <summary>Gets whether every number typed is one a table takes: whole columns and rows of 1 or more, a width above nought.</summary>
+        /// <summary>Gets whether every number typed is one a table takes: whole columns and rows of 1 to 32767, a width above nought.</summary>
         public bool IsValid =>
             _startFrom == 2
             || (_startFrom == 1 && _dataLink.Length > 0)
             || (
                 _startFrom == 0
-                && Whole(_columns) >= 1
-                && Whole(_dataRows) >= 1
-                && Whole(_rowLines) >= 1
+                && Whole(_columns) is int cols
+                && cols >= 1
+                && cols <= CadCommands.MaxTableCount
+                && Whole(_dataRows) is int rows
+                && rows >= 1
+                && rows <= CadCommands.MaxTableCount
+                && Whole(_rowLines) is int lines
+                && lines >= 1
+                && lines <= CadCommands.MaxTableCount
                 && Real(_columnWidth) > 0.0
             );
 
@@ -872,7 +878,11 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets the alignment of the cell style shown.</summary>
         public string Alignment
         {
-            get => Alignments[(int)Cell.Alignment - 1];
+            get
+            {
+                int index = (int)Cell.Alignment - 1;
+                return index >= 0 && index < Alignments.Count ? Alignments[index] : Alignments[0];
+            }
             set
             {
                 int at = Alignments.ToList().IndexOf(value);

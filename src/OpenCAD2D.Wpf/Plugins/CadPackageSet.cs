@@ -309,7 +309,20 @@ namespace OpenCAD2D.Wpf.Plugins
                     File.ReadAllText(path),
                     Json
                 );
-                return entries != null && entries.TrueForAll(e => e != null && e.Id.Length > 0 && e.Version.Length > 0)
+                return
+                    entries != null
+                    && entries.TrueForAll(e =>
+                        e != null
+                        && !string.IsNullOrEmpty(e.Id)
+                        && !string.IsNullOrEmpty(e.Version)
+                        && CadPackageRestorer.Normalize(e.Version) != null
+                        && e.Compile != null
+                        && e.Runtime != null
+                        && e.Native != null
+                        && e.Compile.TrueForAll(p => p != null)
+                        && e.Runtime.TrueForAll(p => p != null)
+                        && e.Native.TrueForAll(p => p != null)
+                    )
                     ? entries
                     : null;
             }

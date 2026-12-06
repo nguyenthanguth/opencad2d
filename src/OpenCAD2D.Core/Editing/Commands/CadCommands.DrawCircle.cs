@@ -490,9 +490,31 @@ namespace OpenCAD2D
                     return true;
                 case DxfPolyline3d poly3d:
                 {
+                    GeoPoint3? first = null;
                     GeoPoint3? prev = null;
                     double bestDist2 = double.PositiveInfinity;
                     double bestZ = 0.0;
+
+                    void ConsiderSegment(GeoPoint3 a, GeoPoint3 b)
+                    {
+                        double dx = b.X - a.X;
+                        double dy = b.Y - a.Y;
+                        double l2 = dx * dx + dy * dy;
+
+                        if (l2 > 1E-18)
+                        {
+                            double t = Math.Max(0.0, Math.Min(1.0, ((at.X - a.X) * dx + (at.Y - a.Y) * dy) / l2));
+                            double px = a.X + t * dx - at.X;
+                            double py = a.Y + t * dy - at.Y;
+                            double sd2 = px * px + py * py;
+
+                            if (sd2 < bestDist2)
+                            {
+                                bestDist2 = sd2;
+                                bestZ = a.Z + t * (b.Z - a.Z);
+                            }
+                        }
+                    }
 
                     foreach (DxfPolylineVertex3d vertex in poly3d)
                     {
@@ -507,27 +529,19 @@ namespace OpenCAD2D
 
                         if (prev.HasValue)
                         {
-                            GeoPoint3 a = prev.Value;
-                            double dx = cur.X - a.X;
-                            double dy = cur.Y - a.Y;
-                            double l2 = dx * dx + dy * dy;
-
-                            if (l2 > 1E-18)
-                            {
-                                double t = Math.Max(0.0, Math.Min(1.0, ((at.X - a.X) * dx + (at.Y - a.Y) * dy) / l2));
-                                double px = a.X + t * dx - at.X;
-                                double py = a.Y + t * dy - at.Y;
-                                double sd2 = px * px + py * py;
-
-                                if (sd2 < bestDist2)
-                                {
-                                    bestDist2 = sd2;
-                                    bestZ = a.Z + t * (cur.Z - a.Z);
-                                }
-                            }
+                            ConsiderSegment(prev.Value, cur);
+                        }
+                        else
+                        {
+                            first = cur;
                         }
 
                         prev = cur;
+                    }
+
+                    if (poly3d.Closed && first.HasValue && prev.HasValue)
+                    {
+                        ConsiderSegment(prev.Value, first.Value);
                     }
 
                     if (!double.IsPositiveInfinity(bestDist2))

@@ -11,6 +11,11 @@ namespace OpenCAD2D.Remote
     {
         internal CadRemoteOverlaps(string[] words, string[] others, double[] boxes)
         {
+            if (others.Length != words.Length || boxes.Length != 4 * words.Length)
+            {
+                throw new CadRemoteException("The app sent an overlaps answer whose rows do not match.");
+            }
+
             Words = words;
             Others = others;
             Boxes = boxes;

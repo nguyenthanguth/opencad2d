@@ -218,8 +218,14 @@ namespace OpenCAD2D
         {
             if (!_consoleViews.TryGetValue(space, out CadView view))
             {
-                view = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
-                CadZoom.FitInitialView(Document, space, view, headless: true);
+                view = space.ShownView;
+
+                if (view == null)
+                {
+                    view = new CadView(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
+                    CadZoom.FitInitialView(Document, space, view, headless: true);
+                }
+
                 _consoleViews.Add(space, view);
             }
 
@@ -950,9 +956,9 @@ namespace OpenCAD2D
             }
 
             // AutoLISP: a line that starts with ( or !, or goes on one that waited for its closing parenthesis, except at a
-            // prompt for text or at a typed name prompt that keeps spaces (matching AutoCAD 2021 where typed -INSERT takes
-            // "(strcat \"A\" \"B\")" and "!blk" literally while .scr scripts still evaluate them). An argument of command is
-            // text to the prompt, never AutoLISP.
+            // prompt for text or at a typed/app-fed name prompt that keeps spaces (matching AutoCAD 2021 where typed -INSERT
+            // takes "(strcat \"A\" \"B\")" and "!blk" literally while .scr scripts still evaluate them). An argument of
+            // command is text to the prompt, never AutoLISP.
             if (
                 !_refeeding
                 && !_lispFeeding
@@ -993,7 +999,11 @@ namespace OpenCAD2D
 
                 if (keyword != null)
                 {
-                    return Answer(new CadInput(CadInputKind.Keyword, default, 0.0, keyword, null), echo, null);
+                    return Answer(
+                        new CadInput(CadInputKind.Keyword, default, 0.0, keyword, null) { Typed = typed },
+                        echo,
+                        null
+                    );
                 }
             }
 
@@ -2289,6 +2299,9 @@ namespace OpenCAD2D
             _repeatAsked = true;
         }
 
+        /// <summary>Gets whether the session is currently feeding lines of a script (<see cref="QueueScript"/>).</summary>
+        internal bool IsScriptRunning => _scriptFeeding;
+
         /// <summary>Keeps the lines of a script for the end of the SCRIPT that read them, which feeds them then.</summary>
         internal void QueueScript(List<string> lines) => _script = lines;
 
@@ -2409,6 +2422,26 @@ namespace OpenCAD2D
             }
 
             return FeedScriptLine(line, true);
+        }
+
+        /// <summary>
+        /// Feeds one literal answer supplied by the app or a script step (such as a block, layer, layout or view name)
+        /// without splitting at spaces and without running leading <c>(</c> or <c>!</c> as AutoLISP at a name prompt
+        /// that keeps spaces when typed (<see cref="CadPrompt.KeepsSpacesWhenTyped"/>), matching a typed line.
+        /// </summary>
+        internal bool FeedLiteralAnswer(string text)
+        {
+            bool wasTyped = _feedingTypedLine;
+            _feedingTypedLine = true;
+
+            try
+            {
+                return Feed(text);
+            }
+            finally
+            {
+                _feedingTypedLine = wasTyped;
+            }
         }
 
         private bool FeedScriptLine(string line, bool asTyped)
@@ -2626,6 +2659,12 @@ namespace OpenCAD2D
             CadUnits.TryLength(text, Document.Database.Lunits, out value);
 
         /// <summary>
+        /// Whether <paramref name="input"/> was answered by typing an angle (including unit marks and &lt; overrides) rather
+        /// than picking or typing a point.
+        /// </summary>
+        internal bool IsTypedAngle(CadInput input) => input.Text != null && TryAngle(input.Text, null, false, out _);
+
+        /// <summary>
         /// An angle typed, read in the drawing's AUNITS: grads or radians where they are its units, and any angle with its own
         /// mark. It is counted as the drawing counts angles, from ANGBASE and clockwise with ANGDIR 1, as AutoCAD counts
         /// @100&lt;30: at a prompt for an amount turned (<see cref="CadPrompt.AsksTurn"/>) ANGDIR alone turns it, and at one
@@ -2635,13 +2674,16 @@ namespace OpenCAD2D
         /// <param name="text">The text after the &lt; of a polar point, or the answer to a prompt for an angle.</param>
         /// <param name="prompt">The prompt for an angle answered; null for the angle of a polar point.</param>
         /// <param name="radians">The angle, in radians, counter-clockwise in the UCS.</param>
-        private bool TryAngle(string text, CadPrompt prompt, out double radians)
+        private bool TryAngle(string text, CadPrompt prompt, out double radians) =>
+            TryAngle(text, prompt, prompt == null, out radians);
+
+        private bool TryAngle(string text, CadPrompt prompt, bool polar, out double radians)
         {
             string typed = text.Trim();
             DxfDatabase database = Document.Database;
 
             // A polar point has one < before its angle already; a prompt for an angle takes << and <<< whole.
-            int marks = prompt == null ? 1 : 0;
+            int marks = polar ? 1 : 0;
 
             while (marks < 3 && typed.StartsWith("<", StringComparison.Ordinal))
             {

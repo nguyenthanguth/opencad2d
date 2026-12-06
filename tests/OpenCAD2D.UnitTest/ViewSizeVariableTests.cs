@@ -113,10 +113,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Null(session.View);
 
             Run(session, "TILEMODE", "0");
-            // Layout1 starts from its PaperBounds (Layout.Limits (0,0)-(12,9) with ZoomTo's 5% margin -> height 10.0,
-            // centre (6.0, 4.5, 0.0)), independent of model space's view.
-            Assert.Equal("10.0", Value(session, "(getvar \"VIEWSIZE\")"));
-            Assert.Equal("(6.0 4.5 0.0)", Value(session, "(getvar \"VIEWCTR\")"));
+            // Layout1 starts from AutoCAD 2021's default imperial sheet (11x8.5 with 0.25" margins, factor 1.058 ->
+            // height 8.993, centre (5.25, 4.0, 0.0)), independent of model space's view.
+            Assert.Equal("8.993", Value(session, "(getvar \"VIEWSIZE\")"));
+            Assert.Equal("(5.25 4.0 0.0)", Value(session, "(getvar \"VIEWCTR\")"));
 
             Run(session, "ZOOM", "C", "100,50", "200");
             Assert.Equal("200.0", Value(session, "(getvar \"VIEWSIZE\")"));

@@ -141,14 +141,14 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Union_OfTwoRegionsFarApart_IsOneRegionOfTwoFaces_TheLowestHandleKept()
+        public void Union_OfTwoRegionsFarApart_IsOneRegionOfTwoFaces_TheFirstSelectedHandleKept()
         {
             CadDocument document = Drawing("AC1032", 100, out DxfUnknownEntity box, out DxfUnknownEntity disc);
 
             Start(document, "UNION", new[] { disc.Handle, box.Handle }, Enter);
 
             DxfUnknownEntity only = Assert.Single(Regions(document));
-            Assert.Equal(box.Handle, only.Handle);
+            Assert.Equal(disc.Handle, only.Handle);
             Assert.Equal(1514.159265359, only.GetRegionShape().Area, 6);
             Assert.Equal(2, only.GetRegionShape().Loops.Count);
         }

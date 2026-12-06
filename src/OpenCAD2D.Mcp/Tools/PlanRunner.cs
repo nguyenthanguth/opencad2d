@@ -8,6 +8,7 @@ using System.Threading;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using OpenCAD2D.Lisp;
 
 namespace OpenCAD2D.Mcp
 {
@@ -38,6 +39,14 @@ namespace OpenCAD2D.Mcp
             { "undo", "it steps through the history the plan's undo step is part of" },
         };
 
+        /// <summary>The tools that move the app's view (and push a ZOOM undo step) when attached, or update <see cref="McpViews"/> in file mode.</summary>
+        private static readonly SortedSet<string> ZoomTools = new SortedSet<string>(StringComparer.Ordinal)
+        {
+            "zoom_extents",
+            "zoom_object",
+            "zoom_window",
+        };
+
         /// <summary>
         /// The commands a plan's <c>run_command</c> may not start: they step through the history the plan's undo step is part of, or
         /// write or replace the drawing's file, which a plan that stops cannot take back.
@@ -45,6 +54,8 @@ namespace OpenCAD2D.Mcp
         private static readonly SortedSet<string> RefusedCommands = new SortedSet<string>(StringComparer.Ordinal)
         {
             "CLOSE",
+            "EXIT",
+            "MREDO",
             "NEW",
             "OPEN",
             "QSAVE",
@@ -55,6 +66,17 @@ namespace OpenCAD2D.Mcp
             "U",
             "UNDO",
         };
+
+        /// <summary>Commands that finish immediately with no prompt, so the next word or line starts a new command.</summary>
+        private static readonly SortedSet<string> ZeroPromptCommands = new SortedSet<string>(StringComparer.Ordinal)
+        {
+            "REDRAW",
+            "REDRAWALL",
+            "REGEN",
+            "REGENALL",
+        };
+
+        private static readonly LispSymbol QuoteSymbol = new LispSymbol("QUOTE");
 
         private readonly McpSession _session;
         private readonly McpServerPrimitiveCollection<McpServerTool> _tools;
@@ -126,9 +148,25 @@ namespace OpenCAD2D.Mcp
 
             var results = new Dictionary<string, JsonNode>(StringComparer.OrdinalIgnoreCase);
             var answers = new List<PlanStepResult>();
-            bool drafting = prepared.Take(trailStart).Any(p => p.Writes);
+            bool drafting = prepared
+                .Take(trailStart)
+                .Any(p =>
+                    p.Writes
+                    || (_session.Options.Attach && !_session.Options.ReadOnly && ZoomTools.Contains(p.ToolName))
+                );
+            Dictionary<string, double[]> savedViews = drawing is LocalBackend localStart
+                ? McpViews.Capture(localStart.Document)
+                : null;
             PlanTransaction transaction = drafting ? PlanTransaction.Open(drawing) : null;
+            _session.Snapshots.BeginPlan();
             _session.PlanOpen = transaction != null;
+            _session.PlanDrawing = drawing;
+            if (drawing is RemoteBackend pinned)
+            {
+                pinned.InPlan = transaction != null;
+            }
+
+            bool finishedPlanState = false;
             bool taken = false;
             bool stopped = false;
             int next = 0;
@@ -177,18 +215,38 @@ namespace OpenCAD2D.Mcp
 
                 if (transaction != null)
                 {
+                    PlanTransaction finishing = transaction;
+                    transaction = null;
+                    _session.PlanOpen = false;
+                    if (drawing is RemoteBackend pinnedDone)
+                    {
+                        pinnedDone.InPlan = false;
+                    }
+
                     if (back)
                     {
-                        transaction.Rollback();
+                        finishing.Rollback();
                     }
                     else
                     {
-                        transaction.Commit();
+                        finishing.Commit();
                     }
-
-                    transaction = null;
-                    _session.PlanOpen = false;
                 }
+                else if (back && drawing is LocalBackend localBack && savedViews != null)
+                {
+                    McpViews.Restore(localBack.Document, savedViews);
+                }
+
+                if (back)
+                {
+                    _session.Snapshots.RollbackPlan();
+                }
+                else
+                {
+                    _session.Snapshots.CommitPlan();
+                }
+
+                finishedPlanState = true;
 
                 // The files at the end are written once what the plan drew is kept: a dry run writes none, and a plan that was stopped
                 // has none to write.
@@ -236,6 +294,16 @@ namespace OpenCAD2D.Mcp
             finally
             {
                 _session.PlanOpen = false;
+                _session.PlanDrawing = null;
+                if (drawing is RemoteBackend pinnedEnd)
+                {
+                    pinnedEnd.InPlan = false;
+                }
+
+                if (!finishedPlanState)
+                {
+                    _session.Snapshots.RollbackPlan();
+                }
 
                 // An exception on the way (a cancel, a lost app) leaves nothing half done.
                 if (transaction != null)
@@ -248,6 +316,10 @@ namespace OpenCAD2D.Mcp
                     {
                         Console.Error.WriteLine(exception);
                     }
+                }
+                else if (!finishedPlanState && drawing is LocalBackend localErr && savedViews != null)
+                {
+                    McpViews.Restore(localErr.Document, savedViews);
                 }
             }
         }
@@ -390,15 +462,11 @@ namespace OpenCAD2D.Mcp
 
             if (item.ToolName == "run_command")
             {
-                string first = FirstWord(item.Arguments["text"]);
+                string refusal = RefusedCommandError(item.Arguments["text"]);
 
-                if (first != null && RefusedCommands.Contains(first))
+                if (refusal != null)
                 {
-                    item.Errors.Add(
-                        "run_command is not allowed to start "
-                            + first
-                            + " in a plan: it steps through the history the plan's undo step is part of, or writes or replaces the drawing's file, which a plan that stops cannot take back. Call it alone."
-                    );
+                    item.Errors.Add(refusal);
                     return;
                 }
             }
@@ -412,19 +480,14 @@ namespace OpenCAD2D.Mcp
             }
 
             // A null for an argument that has a default leaves it out, as it does in a call alone.
-            foreach (
-                string name in item
-                    .Arguments.Where(m =>
-                        m.Value == null && !CheckedTool.IsRequired(tool.ProtocolTool.InputSchema, m.Key)
-                    )
-                    .Select(m => m.Key)
-                    .ToList()
-            )
-            {
-                item.Arguments.Remove(name);
-            }
-
-            item.Errors.AddRange(PlanSchema.Validate(tool.ProtocolTool.InputSchema, item.Arguments));
+            PlanSchema.StripOptionalNulls(tool.ProtocolTool.InputSchema, item.Arguments);
+            item.Errors.AddRange(
+                PlanSchema.Validate(
+                    tool.ProtocolTool.InputSchema,
+                    item.Arguments,
+                    allowReferences: item.ToolName != "run_command"
+                )
+            );
 
             // The text of run_command is typed as written: no reference puts another step's answer on the command line.
             if (item.ToolName != "run_command")
@@ -433,17 +496,289 @@ namespace OpenCAD2D.Mcp
             }
         }
 
-        /// <summary>The command a text of <c>run_command</c> starts: its first word in upper case, without the underscore or dot that asks for the English name; null for none.</summary>
-        private static string FirstWord(JsonNode text)
+        /// <summary>
+        /// Refusal message for a <c>run_command</c> text that visibly starts a refused command: checks only the first word of a
+        /// script line that begins a command (the first non-blank command line and words/lines immediately after a zero-prompt
+        /// command) and AutoLISP <c>(command ...)</c> / <c>(command-s ...)</c> / <c>(vl-cmdf ...)</c> (first argument or right
+        /// after a zero-prompt command literal) / <c>(c:...)</c> calls using <see cref="LispReader"/>; blank lines and <c>""</c>
+        /// can accept defaults and are not treated as command starts. Null when none is found.
+        /// </summary>
+        private static string RefusedCommandError(JsonNode text)
+        {
+            string refused = RefusedCommand(text);
+
+            if (refused == null)
+            {
+                return null;
+            }
+
+            if (refused == DynamicCommandMarker)
+            {
+                return "run_command is not allowed to pass a non-literal command name to AutoLISP (command ...) in a plan: the plan cannot verify before running that it will not start a refused history or file command. Pass a literal command name, or call run_command alone.";
+            }
+
+            return "run_command is not allowed to start "
+                + refused
+                + " in a plan: it steps through the history the plan's undo step is part of, or writes or replaces the drawing's file, which a plan that stops cannot take back. Call it alone.";
+        }
+
+        private const string DynamicCommandMarker = "#dynamic";
+
+        private static string RefusedCommand(JsonNode text)
         {
             if (!(text is JsonValue leaf) || leaf.GetValueKind() != JsonValueKind.String)
             {
                 return null;
             }
 
-            string[] words = leaf.GetValue<string>()
-                .Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-            return words.Length == 0 ? null : words[0].TrimStart('_', '.').ToUpperInvariant();
+            string raw = leaf.GetValue<string>();
+            string[] lines = raw.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+            bool commandStart = true;
+
+            for (int lineIndex = 0; lineIndex < lines.Length; lineIndex++)
+            {
+                string trimmed = lines[lineIndex].Trim();
+
+                if (trimmed.Length == 0 || trimmed[0] == ';')
+                {
+                    continue;
+                }
+
+                if (trimmed[0] == '(')
+                {
+                    string lispBlock = CollectLisp(lines, ref lineIndex);
+                    string lisp = RefusedInLisp(lispBlock, out bool runsCommand);
+
+                    if (lisp != null)
+                    {
+                        return lisp;
+                    }
+
+                    if (runsCommand)
+                    {
+                        // An AutoLISP block that runs a command (such as (command "-LAYER")) may leave prompts waiting on the next line.
+                        commandStart = false;
+                    }
+
+                    continue;
+                }
+
+                if (!commandStart)
+                {
+                    continue;
+                }
+
+                string[] words = trimmed.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                string first = CanonicalCommand(words[0]);
+
+                if (first != null)
+                {
+                    return first;
+                }
+
+                string head = words[0].TrimStart('\'', '_', '.').ToUpperInvariant();
+
+                if (ZeroPromptCommands.Contains(head))
+                {
+                    for (int w = 1; w < words.Length; w++)
+                    {
+                        string next = CanonicalCommand(words[w]);
+
+                        if (next != null)
+                        {
+                            return next;
+                        }
+
+                        string nextHead = words[w].TrimStart('\'', '_', '.').ToUpperInvariant();
+
+                        if (!ZeroPromptCommands.Contains(nextHead))
+                        {
+                            commandStart = false;
+                            break;
+                        }
+                    }
+                }
+                else
+                {
+                    commandStart = false;
+                }
+            }
+
+            return null;
+        }
+
+        private static string CollectLisp(string[] lines, ref int index)
+        {
+            var block = new System.Text.StringBuilder(lines[index]);
+
+            while (LispInterpreter.OpenParens(block.ToString(), out bool inString) > 0 || inString)
+            {
+                if (index + 1 >= lines.Length)
+                {
+                    break;
+                }
+
+                index++;
+                block.Append('\n').Append(lines[index]);
+            }
+
+            return block.ToString();
+        }
+
+        private static string CanonicalCommand(string token)
+        {
+            if (string.IsNullOrEmpty(token))
+            {
+                return null;
+            }
+
+            string stripped = token.TrimStart('\'', '_', '.', '-').ToUpperInvariant();
+
+            if (RefusedCommands.Contains(stripped))
+            {
+                return stripped;
+            }
+
+            string resolved = RemoteBackend.Commands.Value.Find(token.TrimStart('\''))?.Name;
+            return resolved != null && RefusedCommands.Contains(resolved) ? resolved : null;
+        }
+
+        /// <summary>
+        /// Parses AutoLISP text with the engine's <see cref="LispReader"/>, inspects calls to <c>command</c>, <c>command-s</c>,
+        /// <c>vl-cmdf</c> and <c>c:</c> commands, and reports in <paramref name="runsCommand"/> whether any such call was seen.
+        /// </summary>
+        private static string RefusedInLisp(string source, out bool runsCommand)
+        {
+            runsCommand = false;
+            var reader = new LispReader(source, name => new LispSymbol(name), QuoteSymbol);
+
+            try
+            {
+                while (reader.TryRead(out object form))
+                {
+                    string found = RefusedInForm(form, ref runsCommand);
+
+                    if (found != null)
+                    {
+                        return found;
+                    }
+                }
+            }
+            catch (LispException)
+            {
+                // Malformed LISP is left for run_command itself to report.
+            }
+
+            return null;
+        }
+
+        private static string RefusedInForm(object form, ref bool runsCommand)
+        {
+            if (!(form is LispCons cell))
+            {
+                return null;
+            }
+
+            if (cell.Car is LispSymbol head)
+            {
+                if (string.Equals(head.Name, "QUOTE", StringComparison.OrdinalIgnoreCase))
+                {
+                    return null;
+                }
+
+                if (head.Name.StartsWith("C:", StringComparison.OrdinalIgnoreCase))
+                {
+                    runsCommand = true;
+                    string cmd = CanonicalCommand(head.Name.Substring(2));
+
+                    if (cmd != null)
+                    {
+                        return cmd;
+                    }
+                }
+                else if (
+                    string.Equals(head.Name, "COMMAND", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(head.Name, "COMMAND-S", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(head.Name, "VL-CMDF", StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    runsCommand = true;
+                    return RefusedInCommandCall(cell.Cdr, ref runsCommand);
+                }
+            }
+
+            for (object current = cell; current is LispCons node; current = node.Cdr)
+            {
+                string found = RefusedInForm(node.Car, ref runsCommand);
+
+                if (found != null)
+                {
+                    return found;
+                }
+
+                if (!(node.Cdr is LispCons) && node.Cdr != null)
+                {
+                    return RefusedInForm(node.Cdr, ref runsCommand);
+                }
+            }
+
+            return null;
+        }
+
+        private static string RefusedInCommandCall(object arguments, ref bool runsCommand)
+        {
+            bool atCommandStart = true;
+
+            for (object rest = arguments; rest is LispCons arg; rest = arg.Cdr)
+            {
+                object item = arg.Car;
+
+                if (item is string literal)
+                {
+                    if (literal.Length == 0)
+                    {
+                        // "" can accept a prompt default (e.g. (command "TEXT" "0,0" "2.5" "" "Open")), so do not treat it as a new command.
+                        atCommandStart = false;
+                        continue;
+                    }
+
+                    if (atCommandStart)
+                    {
+                        string cmd = CanonicalCommand(literal);
+
+                        if (cmd != null)
+                        {
+                            return cmd;
+                        }
+
+                        string head = literal.TrimStart('\'', '_', '.').ToUpperInvariant();
+                        atCommandStart = ZeroPromptCommands.Contains(head);
+                    }
+
+                    continue;
+                }
+
+                if (item == null)
+                {
+                    atCommandStart = false;
+                    continue;
+                }
+
+                if (atCommandStart)
+                {
+                    // A non-literal first command argument in (command ...) cannot be verified against the refused command list.
+                    return DynamicCommandMarker;
+                }
+
+                string nested = RefusedInForm(item, ref runsCommand);
+
+                if (nested != null)
+                {
+                    return nested;
+                }
+            }
+
+            return null;
         }
 
         /// <summary>Finds the references of a value and checks that each names an earlier step.</summary>
@@ -546,7 +881,8 @@ namespace OpenCAD2D.Mcp
                         : Fill(step.Arguments.DeepClone(), results, string.Empty)
                 );
 
-                // What a reference put in is checked as what was written is: a value of the wrong type is refused here.
+                // What a reference put in is checked as what was written is: optional nulls are stripped and wrong types refused here.
+                PlanSchema.StripOptionalNulls(step.Tool.ProtocolTool.InputSchema, filled);
                 List<string> wrong = PlanSchema.Validate(step.Tool.ProtocolTool.InputSchema, filled);
 
                 if (wrong.Count > 0)

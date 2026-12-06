@@ -14,6 +14,12 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
 
 ## Open
 
+- Canvas speed (the maintainer, 2026-12-06: full authority to the lead). The GPU spike (.reports/gpu1/REPORT.md) showed
+  Skia GPU slower than the CPU (the time is the managed walk over the items, not raster), so the GPU plan was dropped
+  at the maintainer's word; the spike branch spike/gpu1 is kept for reference only. Speed work instead:
+  - [ ] R1 banded multi-threaded scene drawing + R3 BigDrawing hatches (Claude coder, perf/r1-bands from main 4638eba5).
+  - [ ] R2 cut the per-frame managed walk (DrawWhole, dot path; after R1, profile first).
+
 - REVIEW BY GEMINI (the maintainer, 2026-12-03): five review streams (speed, commands, ui, api, robustness), reports in
   .reports/gemini/review-<area>/REPORT.md, each verified by a Claude reviewer (VERIFY.md) before any fix.
   - [x] commands: DONE (audit1 2026-12-05: every item fixed and pinned by a test; CMD-12 MATCHPROP and CMD-19 BREAK wait on the AutoCAD GUI) VERIFIED (12 real, 8 partly, 1 needs a GUI check; AutoCAD probed in accoreconsole). Fix packages, no
@@ -360,6 +366,53 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     order when the other space is empty (unmeasured); -LAYOUT Delete then U loses the first-read flag; AutoCAD clears the
     paper-space ZOOM Previous list on a space change; after the -INSERT ? list AutoCAD ends the command (we ask again);
     block names fed by the app (Search Content, Block Definition, MCP script) starting with ( or ! run as AutoLISP.
+  - fix3/int19 (from main 4638eba5): misc83 (r3), a11ctl, a13ed (editing.md merged word by word), a10out, a11rem (r2),
+    a9drw (r2), a11etc (r2), misc84 (rebased onto int19 by Gemini, r4), lead fixes (CHANGELOG -LAYOUT Rename line,
+    plugins.md NuGet timeout wording, CHANGELOG blank lines; two a11etc Stopwatch tests listed as not timing assertions
+    b8f779ac). F3INT19 at 8b3359fb: build, unit 19591, plugins (net48 156), remote 448, pystubs 77, mcp 708, python 1815
+    (both), csharpier green; Wpf 4725/4726 and Plugins net8 129/130, both TimingTraitTests only (fixed b8f779ac, green in
+    Wpf and Plugins net48 + net8). MERGED to main.
+  - FOLLOW-UPS (after int19): ConsoleViewOf shares a space's ShownView between two sessions of one document (latent);
+    U of -LAYOUT Rename loses the paper ZOOM Previous list (AutoCAD unmeasured); viewport 2 that AutoCAD creates on a
+    layout's first visit is not created by us; Quick TRIM header prints Edge=Extend (AutoCAD Edge=None, a9mod nit).
+  - fix3/int20 (from main 4c714f79): a12plug, a9mod, a12view, a10mcpb, a9hat, a9crv, a11vm, a10mcpa; lead fix: CMLSTYLE
+    takes Standard back before the style is made (bb206623). F3INT20: build, unit 19733/19734 (that test, fixed), wpf
+    4766/4767 (AutoCadReferencePicturesTests flake, 9/9 alone), plugins, remote 448, pystubs 77, mcp 757, python 1815
+    (both), csharpier green. MERGED to main.
+  - fix3/int21 (from main acbb81f5): a13rest, a17data, a9blk, a13code, a9etc, a17sel, a17ent, a17core; lead fix:
+    PDFCLIP and IMAGECLIP keep the proper-crossing self-intersection test (f68e55af). F3INT21: build, unit 19942/19943
+    (Medium41, fixed; Pdf 139/139 after), wpf 4766/4768 (AutoCadReferencePicturesTests flake and a ToolHostTests NRE
+    at CadToolHost.cs:307, both 32/32 alone), plugins 165, remote 448, pystubs 77, mcp 757, python 1821 (both),
+    csharpier green. MERGED to main.
+  - (running) Read-only audits 2026-12-06 (from main 4638eba5), each turned into fix packages after: audit9 draw/modify
+    commands in Editing/Commands (other1), audit10 Rendering + Mcp (G3; G1 quota), audit11 Wpf + Remote client (G3; G2, G4 quota), audit12 Core top-level files, Plugins/Pythons/Lisps/Spatial/Standards/
+    ToolPalettes/Owners/DrawingTemplates/Hatches and src/python (other1); audit13 docs/ guides and CHANGELOG against
+    the code, audit14 GeometryHelper Dxf, audit15 GeometryHelper Dwg (all G3).
+    audit9 DONE (120 rows, 43 HIGH): fix packages from main on G3: a9mod (Modify/Stretch/Offset/Blend/Overkill/
+    Fillet), a9hat (Hatch*/Array*/PgpBasics), a9crv (Revcloud/Spline*/Sketch/Mline*), a9drw (Draw*/Construction/
+    Rectangle/Trace/Pedit*), a9blk (Blocks*/XClip/Wipeout/Clipboard/MInsert), a9etc (the rest).
+    audit12 DONE (84 rows, 21 HIGH): fix packages from main on G3: a12py (src/python), a12view (CadDocument.*
+    viewports/handles, clips, CadPaths, CadProperties, PickIndex; CadDocument.cs rows wait for misc83/84), a12plug
+    (Plugins/Owners/ToolPalettes/Spatial/Standards/SheetSetExamples).
+    audit11 DONE (68 rows): fix packages from main on G3: a11rem (Remote client), a11ctl (Wpf Controls), a11vm (Wpf
+    ViewModels), a11etc (Wpf Plugins/Tools/Rendering).
+    audit10 DONE (82 rows): fix packages from main on G3: a10out (Rendering PDF/raster/plot), a10mcpa (MCP plans,
+    session, backends), a10mcpb (MCP drawing tools); queued after R1: a10skia (SkiaCanvasRenderer, CadImageCache rows).
+    audit14 DONE (111 rows, GeometryHelper Dxf): GH-only fix packages from GH main 9309bed9 on G3, GH worktrees
+    D:/GitHub/GeometryHelper/.claude/worktrees/ghdx*: ghdxa (version converter), ghdxb (Engine rest + Reader), ghdxc
+    (Database), ghdxd (Entities + Acis); the lead merges to GH main, runs update-lib and brings Lib over.
+    audit13 DONE (91 rows, guides vs code): doc-fix packages from main on G3: a13ed (editing.md), a13rest (other
+    guides, CHANGELOG); code faults they find come back as CODE FAULT rows for a later fix package.
+    audit15 DONE (62 rows, GeometryHelper Dwg): GH-only fix packages on G3: ghdwr (DWG reading), ghdww (DWG writing).
+    audit16 DONE (41 rows, GeometryHelper 2D geometry + Tolerance): GH-only fix packages on G3: ghgeoa (Tolerance, arcs,
+    edges, circles, splines), ghgeob (polylines, polygons, faces), ghgeoc (transforms, lines, rays, triangles, rectangles).
+    audit17 DONE (72 rows + 23 duplicated helpers, AutoLISP second pass): a17ent, a17core, a17sel, a17data running.
+    audit18 DONE (104 rows, Editing second pass): a18ses, a18doc, a18snap, a18rest; audit19 DONE (74 rows: Text, Fields,
+    DataLinks, Xrefs, Hatching, Fonts): a19txt, a19fld, a19xh. a19txt, a19fld, a18rest, a18ses, a18snap done (review queue);
+    a18doc, a19xh done; a17ent r3 in int21, a17core r3 done. audit20 DONE (64 rows + 6 duplicated helpers): a20plt,
+    a20rex (G3), a20pdf, a20ss (other1). audit21
+    (Display/Styles/Linetypes/Ucs/Dcl) DONE (73 rows): a21dsp, a21dcl (G3), a21sty (other1); audit22 DONE (44 rows, Remote/Settings/Security/Share): a22srv
+    (G3), a22cli, a22set (other1).
   - PARKED (misc60 review): the row-15 Remote stop test waits a fixed 200 ms before asserting.
   - PARKED (misc50 review): open curves whose depth split fails are shown whole; the midpoint check closed curves use
     could serve them too (DisplayGeometryAuditTests.Row05 pins the old behaviour).
@@ -769,6 +822,10 @@ DROPPED 2026-12-04 (the maintainer: not needed); kept for the record.
       check) and `D:\GeometryHelper-run`; the app is tested from the setup.
 
 ## Parked (taken up only on the maintainer's word; details in the long version and .claude/tmp/review)
+
+- Canvas: own retained GPU renderer (Direct3D 11 + D3DImage, geometry kept on the card) PARKED by the maintainer on
+  2026-12-06 as "for later"; he may take it up when he has time, or never. Plan with six stages (about 4-7 months) in
+  .claude/plans/gpu-renderer-deferred.md; spike numbers in .reports/gpu1/REPORT.md. Not started without his word.
 
 - Tests: RemoteServerRestartTests failed once in the 2.2.0 release check ("The pipe OpenCAD2D.<pid>.again could not be
   made: Windows error 5" at CadRemotePipe.CreateOwn; three reruns and CI green; again 2026-11-30 in the SYSVDLG check, "again2", two reruns green: now a

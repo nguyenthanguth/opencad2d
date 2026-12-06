@@ -648,18 +648,20 @@ namespace OpenCAD2D
                 CadSystemVariable.Point(
                     "LIMMIN",
                     false,
-                    s => P3(s.Document.Database.Limmin),
+                    s => LimitPoint(s, false),
                     (c, v) => c.Database.Limmin = v,
-                    "$LIMMIN"
+                    "$LIMMIN",
+                    c => LayoutLimitReadOnlyReason(c, "LIMMIN")
                 )
             );
             registry.AddVariable(
                 CadSystemVariable.Point(
                     "LIMMAX",
                     false,
-                    s => P3(s.Document.Database.Limmax),
+                    s => LimitPoint(s, true),
                     (c, v) => c.Database.Limmax = v,
-                    "$LIMMAX"
+                    "$LIMMAX",
+                    c => LayoutLimitReadOnlyReason(c, "LIMMAX")
                 )
             );
             registry.AddVariable(
@@ -766,7 +768,7 @@ namespace OpenCAD2D
             );
             registry.AddVariable(
                 CadSystemVariable.ReadOnly("CDATE", CadVariableKind.Real, s =>
-                    DateTime.Now.ToString("yyyyMMdd.HHmmssfff", CultureInfo.InvariantCulture)
+                    s.Document.Times.Clock().ToString("yyyyMMdd.HHmmssfff", CultureInfo.InvariantCulture)
                 )
             );
         }
@@ -855,7 +857,7 @@ namespace OpenCAD2D
         {
             foreach (CadSystemVariable variable in c.Session.Registry.Variables)
             {
-                if (WildcardMatches(variable.Name, pattern))
+                if (CadWildcard.IsMatch(variable.Name, pattern, true))
                 {
                     c.Write(
                         variable.Name.PadRight(18)
@@ -1071,16 +1073,25 @@ namespace OpenCAD2D
                 return null;
             }
 
+            DxfAnnotationScale scale = ScaleNamed(c.Database, typed);
+
             // A name the drawing's list does not hold is refused as AutoCAD refuses it, not with the library's exception text.
-            if (ScaleNamed(c.Database, typed) == null)
+            if (scale == null)
             {
                 c.Write("Cannot set CANNOSCALE to that value.");
                 return "*Invalid*";
             }
 
+            string canonical = scale.Name;
+
+            if (string.Equals(old, canonical, StringComparison.Ordinal))
+            {
+                return null;
+            }
+
             CadEditResult result = c.Apply(
-                new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "CANNOSCALE", old, typed) },
-                s => CadAnnotationScale.Set(s.Database, typed, c.Document.AnnoAutoScale)
+                new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "CANNOSCALE", old, canonical) },
+                s => CadAnnotationScale.Set(s.Database, canonical, c.Document.AnnoAutoScale)
             );
             return result.Succeeded ? null : string.Empty;
         }
@@ -1154,14 +1165,38 @@ namespace OpenCAD2D
         /// <summary>The folder of the drawing's file with its separator, as AutoCAD's DWGPREFIX; the user's documents for a drawing not saved yet.</summary>
         private static string Prefix(CadDocument document)
         {
-            string folder =
-                document.HasFile && !string.IsNullOrEmpty(document.FileName)
-                    ? Path.GetDirectoryName(Path.GetFullPath(document.FileName))
-                    : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            string folder;
+
+            if (document.HasFile && !string.IsNullOrEmpty(document.FileName))
+            {
+                string full = Path.GetFullPath(document.FileName);
+                folder = Path.GetDirectoryName(full) ?? Path.GetPathRoot(full);
+            }
+            else
+            {
+                folder = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            }
+
+            if (string.IsNullOrEmpty(folder))
+            {
+                folder = Directory.GetCurrentDirectory();
+            }
+
             return folder.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal)
                 ? folder
                 : folder + Path.DirectorySeparatorChar;
         }
+
+        /// <summary>The lower-left or upper-right limit of the working space, matching <see cref="CadLimits.Of"/>.</summary>
+        private static GeoPoint3 LimitPoint(CadCommandSession session, bool upper)
+        {
+            CadLimits.Of(session.Document, out GeoPoint2 min, out GeoPoint2 max);
+            return P3(upper ? max : min);
+        }
+
+        /// <summary>Refusal sentence when <c>LIMMIN</c> or <c>LIMMAX</c> is written in a layout (paper background always shown), matching AutoCAD 2021.</summary>
+        private static string LayoutLimitReadOnlyReason(CadCommandContext c, string name) =>
+            c.Space.IsModel ? null : "Cannot set " + name + " when paper margins or background are displayed.";
 
         /// <summary>The three coordinates of a point, as CAL's getvar takes them.</summary>
         private static double[] CoordinatesOf(GeoPoint3 point) => new[] { point.X, point.Y, point.Z };

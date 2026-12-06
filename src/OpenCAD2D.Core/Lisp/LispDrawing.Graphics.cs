@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using GeometryHelper;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D.Lisp
@@ -63,6 +64,7 @@ namespace OpenCAD2D.Lisp
             }
 
             double[][] matrix = a.Length > 1 ? MatrixOf(a[1]) : null;
+            bool finiteMatrix = matrix == null || IsFiniteMatrix(matrix);
             var vectors = new List<CadTemporaryVector>();
             int colour = 7;
             GeoPoint3? pending = null;
@@ -82,7 +84,7 @@ namespace OpenCAD2D.Lisp
 
                 GeoPoint3 point = PointOf(item) ?? throw LispInterpreter.TypeError("2D/3D point", item, colon: true);
 
-                if (matrix != null)
+                if (matrix != null && finiteMatrix)
                 {
                     point = Moved(matrix, point);
                 }
@@ -93,15 +95,24 @@ namespace OpenCAD2D.Lisp
                     continue;
                 }
 
-                bool highlight = colour < 0;
-                int drawnColour = colour < 0 ? (colour == int.MinValue ? 7 : -colour) : colour;
-                vectors.Add(new CadTemporaryVector(pending.Value, point, drawnColour, highlight));
+                if (finiteMatrix && IsFinitePoint(pending.Value) && IsFinitePoint(point))
+                {
+                    bool highlight = colour < 0;
+                    int drawnColour = colour < 0 ? (colour == int.MinValue ? 7 : -colour) : colour;
+                    vectors.Add(new CadTemporaryVector(pending.Value, point, drawnColour, highlight));
+                }
+
                 pending = null;
             }
 
             if (pending.HasValue)
             {
                 throw new LispException("grvecs missing endpoint");
+            }
+
+            if (!finiteMatrix)
+            {
+                return null;
             }
 
             lisp.OnOwner(() =>
@@ -198,5 +209,26 @@ namespace OpenCAD2D.Lisp
 
             return new GeoPoint3(x, y, z);
         }
+
+        private static bool IsFiniteMatrix(double[][] matrix)
+        {
+            for (int r = 0; r < matrix.Length; r++)
+            {
+                double[] row = matrix[r];
+
+                for (int c = 0; c < row.Length; c++)
+                {
+                    if (!Guard.IsFinite(row[c]))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        private static bool IsFinitePoint(GeoPoint3 point) =>
+            Guard.IsFinite(point.X) && Guard.IsFinite(point.Y) && Guard.IsFinite(point.Z);
     }
 }

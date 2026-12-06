@@ -24,17 +24,16 @@ namespace OpenCAD2D.Remote
             }
 
             var fragment = new DxfDatabase(RemoteFragment.Version);
-            DxfEntity copy = entity.Clone();
 
-            if (copy is DxfDimension dimension && dimension.DimBlock == null)
+            if (Read.TryGetValue(entity, out ReadObject read))
             {
-                var picture = new DxfBlockTableRecord { Name = "*D" };
-                fragment.BlockTable.Add(picture);
-                dimension.DimBlock = picture;
+                read.Source.WblockCloneObjects(new[] { entity }, fragment.ModelSpace);
+            }
+            else
+            {
+                PrepareEntity(entity, fragment);
             }
 
-            Provide(copy, fragment);
-            fragment.ModelSpace.AppendEntity(copy);
             return MeasurementOf(Ask(RemoteOps.Measure, request => request.Set("fragment", fragment.ToText())));
         }
 

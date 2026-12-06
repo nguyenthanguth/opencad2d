@@ -143,13 +143,38 @@ namespace OpenCAD2D.Remote
             );
             JsonObject min = answer.GetObject("min");
             JsonObject max = answer.GetObject("max");
+
+            if (min == null || max == null)
+            {
+                throw new CadRemoteException("The app sent an incomplete screenshot answer.");
+            }
+
             return new CadRemoteScreenshot(
-                Convert.FromBase64String(answer.GetString("png") ?? string.Empty),
+                DecodeBase64(answer, "png"),
                 (int)answer.GetLong("width"),
                 (int)answer.GetLong("height"),
                 new[] { min.GetDouble("x"), min.GetDouble("y"), max.GetDouble("x"), max.GetDouble("y") },
                 answer.GetString("document") ?? string.Empty
             );
+        }
+
+        internal static byte[] DecodeBase64(JsonObject answer, string member)
+        {
+            string text = answer.GetString(member);
+
+            if (text == null)
+            {
+                throw new CadRemoteException("The app sent an answer without '" + member + "'.");
+            }
+
+            try
+            {
+                return Convert.FromBase64String(text);
+            }
+            catch (FormatException ex)
+            {
+                throw new CadRemoteException("The app sent a malformed '" + member + "' value.", ex);
+            }
         }
 
         /// <summary>

@@ -579,13 +579,19 @@ namespace OpenCAD2D
                 c.Write("Value must be positive and nonzero.");
             }
 
-            // The corners take their share off the area: a chamfer a by b two triangles of half a times b, a fillet of
-            // radius r four quarters of the square on r less the circle's quarter.
+            // The corners take their share off the area only when the chamfer or fillet actually fits both sides;
+            // otherwise BuildRectangle draws plain corners and the rectangle keeps the plain area = given * other.
             double first = c.Remembered(RectangleFirstChamferKey, 0.0);
             double second = c.Remembered(RectangleSecondChamferKey, 0.0);
             double fillet = c.Remembered(RectangleFilletKey, 0.0);
             double cut = fillet != 0.0 ? (4.0 - Math.PI) * fillet * fillet : 2.0 * first * second;
-            double other = (area + cut) / given;
+            double span = fillet != 0.0 ? 2.0 * fillet : first + second;
+            double withCorners = (area + cut) / given;
+            bool fits =
+                (fillet != 0.0 || first != 0.0 || second != 0.0)
+                && withCorners > 0.0
+                && span <= Math.Min(given, withCorners) + c.Session.Tolerance.EqualPoint;
+            double other = fits ? withCorners : area / given;
 
             if (!(other > 0.0) || double.IsInfinity(other))
             {

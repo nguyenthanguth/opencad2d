@@ -31,8 +31,8 @@ namespace OpenCAD2D.Wpf
         private const double BandPixels = 4000000.0;
 
         /// <summary>
-        /// Gets the dots to the inch a sheet is drawn at: 300, or fewer, whole, where the sheet at 300 would take more than
-        /// <see cref="MaxPixels"/>. The turn of the sheet changes nothing.
+        /// Gets the dots to the inch a sheet is drawn at: 300, or fewer, whole where at least 1, or a positive fraction where a
+        /// sheet's area exceeds <see cref="MaxPixels"/> square inches. The turn of the sheet changes nothing.
         /// </summary>
         /// <param name="widthMm">The width of the sheet in millimetres.</param>
         /// <param name="heightMm">The height of the sheet in millimetres.</param>
@@ -46,7 +46,14 @@ namespace OpenCAD2D.Wpf
                 return MaxDotsPerInch;
             }
 
-            return Math.Min(MaxDotsPerInch, Math.Floor(Math.Sqrt(MaxPixels / squareInches)));
+            double limit = Math.Sqrt(MaxPixels / squareInches);
+
+            if (limit >= 1.0)
+            {
+                return Math.Min(MaxDotsPerInch, Math.Floor(limit));
+            }
+
+            return limit;
         }
 
         /// <summary>
@@ -109,8 +116,8 @@ namespace OpenCAD2D.Wpf
 
             double dpi = DotsPerInch(page.SheetWidth, page.SheetHeight);
             double perMillimetre = dpi / 25.4;
-            int width = (int)Math.Ceiling(page.SheetWidth * perMillimetre);
-            int height = (int)Math.Ceiling(page.SheetHeight * perMillimetre);
+            int width = Math.Max(1, (int)Math.Ceiling(page.SheetWidth * perMillimetre));
+            int height = Math.Max(1, (int)Math.Ceiling(page.SheetHeight * perMillimetre));
             int bandRows = Math.Max(64, (int)(BandPixels / width));
             double unit = 96.0 / dpi;
             var visual = new DrawingVisual();
@@ -134,7 +141,7 @@ namespace OpenCAD2D.Wpf
                     + " by "
                     + height.ToString(CultureInfo.InvariantCulture)
                     + " pixels at "
-                    + dpi.ToString("0", CultureInfo.InvariantCulture)
+                    + dpi.ToString("0.###", CultureInfo.InvariantCulture)
                     + " dots to the inch."
             );
             return visual;

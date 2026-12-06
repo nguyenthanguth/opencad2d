@@ -179,10 +179,10 @@ namespace OpenCAD2D.UnitTest
             Run(session, "-PARAMETERS", "New", "up1", "d1*2+3");
             Run(session, "-PARAMETERS", "?");
             Assert.Contains(session.History, h =>
-                h == "Parameter: d1          Expression: 10                    Value: 10.0000"
+                h == "Parameter: d1           Expression: 10                    Value: 10.0000"
             );
             Assert.Contains(session.History, h =>
-                h == "Parameter: up1         Expression: d1*2+3                Value: 23.0000"
+                h == "Parameter: up1          Expression: d1*2+3                Value: 23.0000"
             );
 
             Run(session, "-PARAMETERS", "Edit", "d1");

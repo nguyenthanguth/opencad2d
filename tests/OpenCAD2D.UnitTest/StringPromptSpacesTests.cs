@@ -357,12 +357,12 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(5.0, inserted.Position.X, 6);
             Assert.Equal(5.0, inserted.Position.Y, 6);
 
-            // Keyword "?" typed alone at -INSERT, -BLOCK and -BEDIT still works.
+            // Keyword "?" typed alone at -INSERT and -BLOCK asks for patterns, lists blocks, and ends the command.
             session.FeedLine("-INSERT ?");
             Assert.Contains("Enter block(s) to list", session.Prompt.Text, StringComparison.Ordinal);
             session.FeedLine("*");
             Assert.Contains(session.History, h => h.Contains("\"My Block\""));
-            session.Escape();
+            Assert.False(session.IsRunning);
 
             session.FeedLine("-BLOCK ?");
             Assert.Contains("Enter block(s) to list", session.Prompt.Text, StringComparison.Ordinal);
@@ -590,7 +590,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Enter block(s) to list", session.Prompt.Text, StringComparison.Ordinal);
             session.FeedLine("*");
             Assert.Contains(session.History, h => h.Contains("\"My Block\""));
-            session.Escape();
+            Assert.False(session.IsRunning);
 
             session.FeedLine("-BLOCK ? *");
             Assert.True(session.IsRunning);
@@ -617,6 +617,47 @@ namespace OpenCAD2D.UnitTest
             session.FeedLine("0");
             Assert.False(session.IsRunning);
             Assert.Single(All<DxfBlockReference>(document.ModelSpace));
+        }
+
+        [Fact]
+        public void BlockListQuestionMark_EndsCommandForInsertBlockAndMInsert()
+        {
+            // Measured in AutoCAD 2021 (qcmds.console.txt, minsertq.console.txt, r3_q.out, r3_typed2.out):
+            // -INSERT ?, -INSERT ? *, -BLOCK ?, MINSERT ?, and MINSERT ? * all prompt "Enter block(s) to list <*>:",
+            // print the matching table, and end the command back at Command:.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.FeedLine("LINE 0,0 5,0");
+            session.FeedLine(string.Empty);
+            session.FeedLine("-BLOCK MyBlock");
+            session.FeedLine("0,0");
+            session.FeedLine("L");
+            session.FeedLine(string.Empty);
+
+            foreach (
+                string[] invocation in new[]
+                {
+                    new[] { "-INSERT ?", "*" },
+                    new[] { "-INSERT ?", string.Empty },
+                    new[] { "-INSERT ? *", "*" },
+                    new[] { "-BLOCK ?", "*" },
+                    new[] { "-BLOCK ?", string.Empty },
+                    new[] { "MINSERT ?", "*" },
+                    new[] { "MINSERT ?", string.Empty },
+                    new[] { "MINSERT ? *", "*" },
+                }
+            )
+            {
+                int mark = session.History.Count;
+                session.FeedLine(invocation[0]);
+                Assert.True(session.IsRunning, invocation[0] + " should prompt for list pattern.");
+                Assert.Equal("Enter block(s) to list <*>:", session.PromptText);
+                session.FeedLine(invocation[1]);
+                Assert.False(session.IsRunning, invocation[0] + " should end after listing blocks.");
+                var output = session.History.Skip(mark).ToList();
+                Assert.Contains("Defined blocks.", output);
+                Assert.Contains("  \"MyBlock\"", output);
+            }
         }
     }
 }

@@ -206,28 +206,37 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row17_EntmakeWithNoArgsOrNil_CancelsPendingBlockDefinition()
+        public void Row17_EntmakeWithNoArgsOrNil_KeepsPendingBlockDefinition()
         {
             CadCommandSession session = Session(Blank());
 
-            // AutoCAD 2021: (entmake) and (entmake nil) cancel a pending BLOCK so subsequent LINE goes to model space.
+            // AutoCAD 2021 (probe_r2.out): (entmake) and (entmake nil) return nil and keep a pending BLOCK so
+            // subsequent LINE goes into the block, (entlast) stays nil, and ENDBLK finishes it.
             string noArg = Eval(
                 session,
                 "(setq r1 (not (null (entmake '((0 . \"BLOCK\") (2 . \"BLK17A\") (70 . 0) (10 0 0 0)))))) "
                     + "(setq r2 (entmake)) "
                     + "(setq r3 (not (null (entmake '((0 . \"LINE\") (10 0 0 0) (11 1 0 0)))))) "
-                    + "(list r1 r2 r3 (null (tblsearch \"BLOCK\" \"BLK17A\")) (cdr (assoc 0 (entget (entlast)))))"
+                    + "(setq r4 (null (entlast))) "
+                    + "(setq r5 (null (tblsearch \"BLOCK\" \"BLK17A\"))) "
+                    + "(setq r6 (entmake '((0 . \"ENDBLK\")))) "
+                    + "(setq r7 (cdr (assoc 0 (entget (entnext (tblobjname \"BLOCK\" \"BLK17A\")))))) "
+                    + "(list r1 r2 r3 r4 r5 r6 r7 (null (entlast)))"
             );
             string nilArg = Eval(
                 session,
                 "(setq r1 (not (null (entmake '((0 . \"BLOCK\") (2 . \"BLK17B\") (70 . 0) (10 0 0 0)))))) "
                     + "(setq r2 (entmake nil)) "
                     + "(setq r3 (not (null (entmake '((0 . \"LINE\") (10 0 0 0) (11 2 0 0)))))) "
-                    + "(list r1 r2 r3 (null (tblsearch \"BLOCK\" \"BLK17B\")))"
+                    + "(setq r4 (null (entlast))) "
+                    + "(setq r5 (null (tblsearch \"BLOCK\" \"BLK17B\"))) "
+                    + "(setq r6 (entmake '((0 . \"ENDBLK\")))) "
+                    + "(setq r7 (cdr (assoc 0 (entget (entnext (tblobjname \"BLOCK\" \"BLK17B\")))))) "
+                    + "(list r1 r2 r3 r4 r5 r6 r7 (null (entlast)))"
             );
 
-            Assert.Equal("(T nil T T \"LINE\")", noArg);
-            Assert.Equal("(T nil T T)", nilArg);
+            Assert.Equal("(T nil T T T \"BLK17A\" \"LINE\" T)", noArg);
+            Assert.Equal("(T nil T T T \"BLK17B\" \"LINE\" T)", nilArg);
         }
 
         [Fact]

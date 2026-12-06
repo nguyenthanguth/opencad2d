@@ -1347,6 +1347,19 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private void ActOnContent(string kind, string name)
         {
+            string command =
+                kind == "Layer" ? "CLAYER"
+                : kind == "Block" ? "-INSERT"
+                : kind == "Text Style" ? "TEXTSTYLE"
+                : kind == "Dim Style" ? "DIMSTYLE"
+                : kind == "Hatch" ? "HATCH"
+                : null;
+
+            if (_current == null || command == null || RefusedWhileOpening(command))
+            {
+                return;
+            }
+
             switch (kind)
             {
                 case "Layer":
@@ -1379,12 +1392,12 @@ namespace OpenCAD2D.Wpf
             FeedPromptAnswer(answer);
         }
 
-        /// <summary>Feeds one programmatic answer (such as a layout or view name from a UI control) without splitting at spaces.</summary>
+        /// <summary>Feeds one programmatic answer (such as a block, layout or view name from a UI control) literally without splitting at spaces.</summary>
         internal void FeedPromptAnswer(string answer)
         {
             if (_current != null && _current.Session.IsRunning)
             {
-                _current.Session.Feed(answer);
+                _current.Session.FeedLiteralAnswer(answer);
                 SyncHistory();
                 RunAfterCommand();
             }

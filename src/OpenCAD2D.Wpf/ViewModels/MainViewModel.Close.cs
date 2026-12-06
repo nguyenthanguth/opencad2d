@@ -380,6 +380,8 @@ namespace OpenCAD2D.Wpf
             return Save() && !file.Document.IsModified;
         }
 
+        private void OnFontMissing(object sender, CadFontMissingEventArgs e) => Say(e.Message);
+
         /// <summary>The document of a file let go of: its plugins, the extensions told, its handlers taken off and its references released.</summary>
         private void LetGoOfDocument(KnownFile file)
         {
@@ -399,10 +401,20 @@ namespace OpenCAD2D.Wpf
             file.Session.PromptChanged -= OnPromptChanged;
             file.Session.UiRequested -= OnUiRequested;
             file.Session.ViewChanged -= OnSessionViewChanged;
+            document.FontMissing -= OnFontMissing;
             document.Changed -= OnDocumentChanged;
+            document.ConstraintBars.Changed -= OnConstraintBarsChanged;
             document.ActiveViewportChanged -= OnActiveViewportChanged;
             document.LayerFilterChanged -= OnLayerFilterChanged;
             document.RefEditChanged -= OnRefEditChanged;
+            document.TiledViewports.ReadView = null;
+
+            if (file.TilesChangedHandler != null)
+            {
+                document.TiledViewports.Changed -= file.TilesChangedHandler;
+                file.TilesChangedHandler = null;
+            }
+
             ForgetHatchOrigin(document);
             StopWatchingReferences(document);
             document.Xrefs.Dispose();
@@ -446,6 +458,7 @@ namespace OpenCAD2D.Wpf
             if (!wasCurrent)
             {
                 RebuildRows();
+                RaiseOpenDocumentsChanged();
                 return;
             }
 
@@ -458,6 +471,7 @@ namespace OpenCAD2D.Wpf
             if (next != null)
             {
                 Show(next);
+                RaiseOpenDocumentsChanged();
                 return;
             }
 
@@ -493,6 +507,7 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(IsPickAddOn));
             SyncBlockEditor();
             Revision++;
+            RaiseOpenDocumentsChanged();
         }
 
         /// <summary>CLOSE: the window closes the document once the command has ended; with no window listening, it says so.</summary>

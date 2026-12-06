@@ -573,53 +573,93 @@ namespace OpenCAD2D
             return indices;
         }
 
-        /// <summary>Writes group 71 of a layout's <c>AcDbLayout</c> subclass (its TabOrder), matching <see cref="DxfLayout.TabOrder"/>.</summary>
-        private static void SetTabOrder(DxfLayout layout, int order)
+        /// <summary>
+        /// Updates existing DXF groups in <paramref name="layout"/>'s <c>AcDbLayout</c> subclass and inserts any
+        /// missing groups right after the last group whose code appears in <paramref name="insertAfterCodes"/>.
+        /// </summary>
+        internal static void SetLayoutSubclassGroups(
+            DxfLayout layout,
+            IReadOnlyList<KeyValuePair<int, string>> updates,
+            params int[] insertAfterCodes
+        )
         {
-            DxfItem item = layout.Item;
+            DxfItem item = layout?.Item;
 
-            if (item == null || item.File == null)
+            if (item?.File == null || updates == null || updates.Count == 0)
             {
                 return;
             }
 
             DxfFile file = item.File;
             IReadOnlyList<DxfTypedValue> groups = file.GroupsOf(item);
-            string text = order.ToString(CultureInfo.InvariantCulture);
-            int insertAfter = -1;
-
             List<int> indices = SubclassGroups(groups, "AcDbLayout", out int markerIndex);
+
+            if (markerIndex < 0)
+            {
+                return;
+            }
+
+            var missing = new List<KeyValuePair<int, string>>();
+
+            foreach (KeyValuePair<int, string> pair in updates)
+            {
+                bool found = false;
+
+                foreach (int i in indices)
+                {
+                    if (groups[i].TypeCode == pair.Key)
+                    {
+                        file.SetValueAt(item, i, pair.Value);
+                        found = true;
+                        break;
+                    }
+                }
+
+                if (!found)
+                {
+                    missing.Add(pair);
+                }
+            }
+
+            if (missing.Count == 0)
+            {
+                return;
+            }
+
+            groups = file.GroupsOf(item);
+            indices = SubclassGroups(groups, "AcDbLayout", out markerIndex);
+            int insertAfter = markerIndex;
 
             foreach (int i in indices)
             {
-                if (groups[i].TypeCode == 71)
-                {
-                    file.SetValueAt(item, i, text);
-                    return;
-                }
-
-                if (groups[i].TypeCode == 1 || groups[i].TypeCode == 70)
+                if (Array.IndexOf(insertAfterCodes, groups[i].TypeCode) >= 0)
                 {
                     insertAfter = i;
                 }
             }
 
-            if (markerIndex >= 0)
+            int start = markerIndex + 1;
+            List<DxfTypedValue> tail = file.TailOf(item, start);
+            int insertAt = insertAfter >= start ? Math.Min(insertAfter - start + 1, tail.Count) : 0;
+            var updated = new List<KeyValuePair<int, string>>(tail.Count + missing.Count);
+
+            for (int i = 0; i < tail.Count; i++)
             {
-                int start = markerIndex + 1;
-                List<DxfTypedValue> tail = file.TailOf(item, start);
-                int insertAt = insertAfter >= start ? Math.Min(insertAfter - start + 1, tail.Count) : 0;
-                var updated = new List<KeyValuePair<int, string>>(tail.Count + 1);
-
-                for (int i = 0; i < tail.Count; i++)
-                {
-                    updated.Add(new KeyValuePair<int, string>(tail[i].TypeCode, tail[i].Value));
-                }
-
-                updated.Insert(insertAt, new KeyValuePair<int, string>(71, text));
-                file.ReplaceTail(item, start, updated);
+                updated.Add(new KeyValuePair<int, string>(tail[i].TypeCode, tail[i].Value));
             }
+
+            updated.InsertRange(insertAt, missing);
+            file.ReplaceTail(item, start, updated);
         }
+
+        /// <summary>Writes group 71 of a layout's <c>AcDbLayout</c> subclass (its TabOrder), matching <see cref="DxfLayout.TabOrder"/>.</summary>
+        private static void SetTabOrder(DxfLayout layout, int order) =>
+            SetLayoutSubclassGroups(
+                layout,
+                new[] { new KeyValuePair<int, string>(71, order.ToString(CultureInfo.InvariantCulture)) },
+                1,
+                70
+            );
 
         /// <summary>
         /// Changes the page setup of a layout, as the Page Setup dialog does: only what is given is changed. One undo step.

@@ -16,6 +16,258 @@ namespace OpenCAD2D.Wpf
     {
         private static readonly Encoding Latin = Encoding.GetEncoding(28591);
 
+        /// <summary>One entry of a classic PDF cross-reference table.</summary>
+        internal sealed class XrefEntry
+        {
+            public int Number;
+            public int Line;
+            public int Offset;
+            public bool InUse;
+        }
+
+        /// <summary>
+        /// Locates the <c>stream</c> keyword that immediately follows the top-level dictionary of a PDF object body; returns
+        /// <c>-1</c> when the object is not a stream (ignoring the word <c>stream</c> inside string literals, names or comments).
+        /// </summary>
+        internal static int FindStreamKeyword(string body)
+        {
+            if (string.IsNullOrEmpty(body))
+            {
+                return -1;
+            }
+
+            int i = body.IndexOf("<<", StringComparison.Ordinal);
+
+            if (i < 0)
+            {
+                return -1;
+            }
+
+            int depth = 0;
+
+            while (i < body.Length)
+            {
+                char ch = body[i];
+
+                if (ch == '(')
+                {
+                    int parens = 1;
+                    i++;
+
+                    while (i < body.Length && parens > 0)
+                    {
+                        if (body[i] == '\\')
+                        {
+                            i += 2;
+                            continue;
+                        }
+
+                        if (body[i] == '(')
+                        {
+                            parens++;
+                        }
+                        else if (body[i] == ')')
+                        {
+                            parens--;
+                        }
+
+                        i++;
+                    }
+
+                    continue;
+                }
+
+                if (ch == '%')
+                {
+                    while (i < body.Length && body[i] != '\n' && body[i] != '\r')
+                    {
+                        i++;
+                    }
+
+                    continue;
+                }
+
+                if (ch == '<' && i + 1 < body.Length && body[i + 1] == '<')
+                {
+                    depth++;
+                    i += 2;
+                    continue;
+                }
+
+                if (ch == '>' && i + 1 < body.Length && body[i + 1] == '>')
+                {
+                    depth--;
+                    i += 2;
+
+                    if (depth == 0)
+                    {
+                        break;
+                    }
+
+                    continue;
+                }
+
+                if (ch == '<')
+                {
+                    i++;
+
+                    while (i < body.Length && body[i] != '>')
+                    {
+                        i++;
+                    }
+
+                    if (i < body.Length)
+                    {
+                        i++;
+                    }
+
+                    continue;
+                }
+
+                i++;
+            }
+
+            if (depth != 0)
+            {
+                return -1;
+            }
+
+            while (
+                i < body.Length
+                && (
+                    body[i] == ' '
+                    || body[i] == '\t'
+                    || body[i] == '\r'
+                    || body[i] == '\n'
+                    || body[i] == '\f'
+                    || body[i] == '\0'
+                )
+            )
+            {
+                i++;
+            }
+
+            if (i + 6 >= body.Length || string.CompareOrdinal(body, i, "stream", 0, 6) != 0)
+            {
+                return -1;
+            }
+
+            int after = i + 6;
+
+            if (body[after] == '\n' || (body[after] == '\r' && after + 1 < body.Length && body[after + 1] == '\n'))
+            {
+                return i;
+            }
+
+            return -1;
+        }
+
+        /// <summary>
+        /// Reads a classic PDF cross-reference table starting at <paramref name="xref"/> and ending at <c>trailer</c> before
+        /// <paramref name="limit"/>, validating bounds and entry formats without throwing.
+        /// </summary>
+        internal static bool TryReadXref(
+            string text,
+            int xref,
+            int limit,
+            List<XrefEntry> entries,
+            bool singleSection = false
+        )
+        {
+            if (
+                string.IsNullOrEmpty(text)
+                || xref <= 0
+                || limit > text.Length
+                || xref >= limit
+                || xref + 4 > limit
+                || string.CompareOrdinal(text, xref, "xref", 0, 4) != 0
+            )
+            {
+                return false;
+            }
+
+            int headerEnd = text.IndexOf('\n', xref);
+
+            if (headerEnd < 0 || headerEnd >= limit)
+            {
+                return false;
+            }
+
+            int at = headerEnd + 1;
+            int sections = 0;
+
+            while (at < limit && (at + 7 > limit || string.CompareOrdinal(text, at, "trailer", 0, 7) != 0))
+            {
+                if (singleSection && sections > 0)
+                {
+                    return false;
+                }
+
+                int lineEnd = text.IndexOf('\n', at);
+
+                if (lineEnd < 0 || lineEnd >= limit)
+                {
+                    return false;
+                }
+
+                string[] head = text.Substring(at, lineEnd - at).Trim().Split(' ');
+
+                if (
+                    head.Length != 2
+                    || !int.TryParse(head[0], NumberStyles.None, CultureInfo.InvariantCulture, out int first)
+                    || !int.TryParse(head[1], NumberStyles.None, CultureInfo.InvariantCulture, out int count)
+                    || count < 0
+                    || first > int.MaxValue - count
+                )
+                {
+                    return false;
+                }
+
+                at = lineEnd + 1;
+
+                if (count > (limit - at) / 20)
+                {
+                    return false;
+                }
+
+                for (int i = 0; i < count; i++, at += 20)
+                {
+                    if (
+                        !int.TryParse(
+                            text.Substring(at, 10),
+                            NumberStyles.None,
+                            CultureInfo.InvariantCulture,
+                            out int offset
+                        )
+                    )
+                    {
+                        return false;
+                    }
+
+                    char flag = text[at + 17];
+
+                    if (flag != 'n' && flag != 'f')
+                    {
+                        return false;
+                    }
+
+                    entries.Add(
+                        new XrefEntry
+                        {
+                            Number = first + i,
+                            Line = at,
+                            Offset = offset,
+                            InUse = flag == 'n',
+                        }
+                    );
+                }
+
+                sections++;
+            }
+
+            return sections > 0 && at + 7 <= limit && string.CompareOrdinal(text, at, "trailer", 0, 7) == 0;
+        }
+
         /// <summary>One bookmark with the number of the object it is written as and the nodes around it.</summary>
         private sealed class Node
         {
@@ -49,36 +301,30 @@ namespace OpenCAD2D.Wpf
         /// <exception cref="ArgumentException">Thrown when a bookmark goes to a page the PDF has not.</exception>
         internal static byte[] Add(byte[] pdf, IReadOnlyList<CadPdfBookmark> bookmarks, int pageCount)
         {
+            if (pdf == null)
+            {
+                throw new ArgumentNullException(nameof(pdf));
+            }
+
+            if (bookmarks == null || bookmarks.Count == 0)
+            {
+                return pdf;
+            }
+
             string text = Latin.GetString(pdf);
-            int startxref = text.LastIndexOf("startxref", StringComparison.Ordinal);
-            int trailer = text.LastIndexOf("trailer", StringComparison.Ordinal);
+            ReadStructure(
+                text,
+                out string trailerText,
+                out int previousXref,
+                out int size,
+                out string catalog,
+                out List<int> pageObjects
+            );
 
-            if (startxref < 0 || trailer < 0 || trailer > startxref)
-            {
-                throw new InvalidOperationException("The PDF has no cross-reference table to add an outline to.");
-            }
-
-            string trailerText = text.Substring(trailer + "trailer".Length, startxref - trailer - "trailer".Length);
-            Match root = Regex.Match(trailerText, @"/Root (\d+) 0 R");
-            Match size = Regex.Match(trailerText, @"/Size (\d+)");
-            Match previous = Regex.Match(text.Substring(startxref), @"startxref\s+(\d+)");
-
-            if (!root.Success || !size.Success || !previous.Success)
-            {
-                throw new InvalidOperationException("The PDF has no catalog to add an outline to.");
-            }
-
-            Dictionary<int, int> offsets = Offsets(text, Number(previous));
-            string catalog = Body(text, offsets, Number(root));
-            Match pages = Regex.Match(catalog, @"/Pages (\d+) 0 R");
-
-            if (!pages.Success || !catalog.TrimEnd().EndsWith(">>", StringComparison.Ordinal))
+            if (size <= 0 || !catalog.TrimEnd().EndsWith(">>", StringComparison.Ordinal))
             {
                 throw new InvalidOperationException("The PDF's catalog has no page tree.");
             }
-
-            var pageObjects = new List<int>();
-            PageObjects(text, offsets, Number(pages), pageObjects);
 
             if (pageObjects.Count != pageCount)
             {
@@ -88,12 +334,17 @@ namespace OpenCAD2D.Wpf
             }
 
             // The new catalog is object first, the outline's root first + 1 and each bookmark the next numbers, parents first.
-            int first = Number(size);
+            int first = size;
             int next = first + 2;
             var tops = new List<Node>();
 
             foreach (CadPdfBookmark bookmark in bookmarks)
             {
+                if (bookmark == null)
+                {
+                    throw new ArgumentException("A bookmark is null.", nameof(bookmarks));
+                }
+
                 tops.Add(Build(bookmark, null, ref next));
             }
 
@@ -157,7 +408,7 @@ namespace OpenCAD2D.Wpf
                 .Append(' ')
                 .Append(rest.Trim())
                 .Append(" /Prev ")
-                .Append(Number(previous).ToString(CultureInfo.InvariantCulture))
+                .Append(previousXref.ToString(CultureInfo.InvariantCulture))
                 .Append(" >>\nstartxref\n")
                 .Append(xref.ToString(CultureInfo.InvariantCulture))
                 .Append("\n%%EOF\n");
@@ -169,7 +420,15 @@ namespace OpenCAD2D.Wpf
             return result;
         }
 
-        private static int Number(Match match) => int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
+        private static int Number(Match match)
+        {
+            if (!int.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int value))
+            {
+                throw new InvalidOperationException("The PDF carries an out-of-range object number.");
+            }
+
+            return value;
+        }
 
         private static string Reference(int number) => number.ToString(CultureInfo.InvariantCulture) + " 0 R";
 
@@ -182,9 +441,17 @@ namespace OpenCAD2D.Wpf
                 Number = next++,
             };
 
-            foreach (CadPdfBookmark child in bookmark.Children)
+            if (bookmark.Children != null)
             {
-                node.Kids.Add(Build(child, node, ref next));
+                foreach (CadPdfBookmark child in bookmark.Children)
+                {
+                    if (child == null)
+                    {
+                        throw new ArgumentException("A child bookmark is null.", nameof(bookmark));
+                    }
+
+                    node.Kids.Add(Build(child, node, ref next));
+                }
             }
 
             return node;
@@ -263,42 +530,22 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>The offsets of the objects of the table at a place: each entry is 20 bytes, an offset of 10 digits, a generation of 5, n or f.</summary>
-        private static Dictionary<int, int> Offsets(string text, int xref)
+        private static Dictionary<int, int> Offsets(string text, int xref, int limit)
         {
-            if (xref <= 0 || xref >= text.Length || string.CompareOrdinal(text, xref, "xref", 0, 4) != 0)
+            var raw = new List<XrefEntry>();
+
+            if (!TryReadXref(text, xref, limit, raw))
             {
-                throw new InvalidOperationException("The PDF's cross-reference table is not where startxref says.");
+                throw new InvalidOperationException("The PDF's cross-reference table is not a classic table.");
             }
 
             var offsets = new Dictionary<int, int>();
-            int at = text.IndexOf('\n', xref) + 1;
 
-            while (at > 0 && string.CompareOrdinal(text, at, "trailer", 0, 7) != 0)
+            foreach (XrefEntry entry in raw)
             {
-                int lineEnd = text.IndexOf('\n', at);
-                string[] head = text.Substring(at, lineEnd - at).Trim().Split(' ');
-
-                if (
-                    head.Length != 2
-                    || !int.TryParse(head[0], NumberStyles.None, CultureInfo.InvariantCulture, out int number)
-                    || !int.TryParse(head[1], NumberStyles.None, CultureInfo.InvariantCulture, out int count)
-                )
+                if (entry.InUse)
                 {
-                    throw new InvalidOperationException("The PDF's cross-reference table is not a classic table.");
-                }
-
-                at = lineEnd + 1;
-
-                for (int i = 0; i < count; i++, at += 20, number++)
-                {
-                    if (text[at + 17] == 'n')
-                    {
-                        offsets[number] = int.Parse(
-                            text.Substring(at, 10),
-                            NumberStyles.None,
-                            CultureInfo.InvariantCulture
-                        );
-                    }
+                    offsets[entry.Number] = entry.Offset;
                 }
             }
 
@@ -308,20 +555,38 @@ namespace OpenCAD2D.Wpf
         /// <summary>What an object holds between <c>obj</c> and <c>endobj</c>.</summary>
         private static string Body(string text, Dictionary<int, int> offsets, int number)
         {
-            if (!offsets.TryGetValue(number, out int offset))
+            if (!offsets.TryGetValue(number, out int offset) || offset < 0 || offset >= text.Length)
             {
                 throw new InvalidOperationException("The PDF has no object " + number + ".");
             }
 
-            int start = text.IndexOf("obj", offset, StringComparison.Ordinal) + 3;
+            int objAt = text.IndexOf("obj", offset, StringComparison.Ordinal);
+
+            if (objAt < 0)
+            {
+                throw new InvalidOperationException("The PDF object " + number + " is malformed.");
+            }
+
+            int start = objAt + 3;
             int end = text.IndexOf("endobj", start, StringComparison.Ordinal);
+
+            if (end < start)
+            {
+                throw new InvalidOperationException("The PDF object " + number + " is malformed.");
+            }
+
             return text.Substring(start, end - start).Trim();
         }
 
-        /// <summary>The numbers of the page objects of a PDF in the order of its pages, by its page tree.</summary>
-        /// <param name="text">The PDF as Latin-1 text, with a classic cross-reference table and a page tree, as SkiaSharp writes one.</param>
-        /// <exception cref="InvalidOperationException">Thrown when the PDF is not laid out as expected.</exception>
-        internal static List<int> PageNumbers(string text)
+        /// <summary>Reads the trailer, cross-reference table, catalog and ordered page object numbers once for both outline and exact-page passes.</summary>
+        private static void ReadStructure(
+            string text,
+            out string trailerText,
+            out int previousXref,
+            out int size,
+            out string catalog,
+            out List<int> pageObjects
+        )
         {
             int startxref = text.LastIndexOf("startxref", StringComparison.Ordinal);
             int trailer = text.LastIndexOf("trailer", StringComparison.Ordinal);
@@ -331,7 +596,9 @@ namespace OpenCAD2D.Wpf
                 throw new InvalidOperationException("The PDF has no cross-reference table.");
             }
 
-            Match root = Regex.Match(text.Substring(trailer, startxref - trailer), @"/Root (\d+) 0 R");
+            trailerText = text.Substring(trailer + "trailer".Length, startxref - trailer - "trailer".Length);
+            Match root = Regex.Match(trailerText, @"/Root (\d+) 0 R");
+            Match sizeMatch = Regex.Match(trailerText, @"/Size (\d+)");
             Match previous = Regex.Match(text.Substring(startxref), @"startxref\s+(\d+)");
 
             if (!root.Success || !previous.Success)
@@ -339,34 +606,63 @@ namespace OpenCAD2D.Wpf
                 throw new InvalidOperationException("The PDF has no catalog.");
             }
 
-            Dictionary<int, int> offsets = Offsets(text, Number(previous));
-            Match pages = Regex.Match(Body(text, offsets, Number(root)), @"/Pages (\d+) 0 R");
+            previousXref = Number(previous);
+            size = sizeMatch.Success ? Number(sizeMatch) : 0;
+            Dictionary<int, int> offsets = Offsets(text, previousXref, startxref);
+            catalog = Body(text, offsets, Number(root));
+            Match pages = Regex.Match(catalog, @"/Pages (\d+) 0 R");
 
             if (!pages.Success)
             {
                 throw new InvalidOperationException("The PDF's catalog has no page tree.");
             }
 
-            var numbers = new List<int>();
-            PageObjects(text, offsets, Number(pages), numbers);
+            pageObjects = new List<int>();
+            PageObjects(text, offsets, Number(pages), pageObjects, new HashSet<int>());
+        }
+
+        /// <summary>The numbers of the page objects of a PDF in the order of its pages, by its page tree.</summary>
+        /// <param name="text">The PDF as Latin-1 text, with a classic cross-reference table and a page tree, as SkiaSharp writes one.</param>
+        /// <exception cref="InvalidOperationException">Thrown when the PDF is not laid out as expected.</exception>
+        internal static List<int> PageNumbers(string text)
+        {
+            ReadStructure(text, out _, out _, out _, out _, out List<int> numbers);
             return numbers;
         }
 
         /// <summary>The page objects under a node of the page tree, in the order of the pages.</summary>
-        private static void PageObjects(string text, Dictionary<int, int> offsets, int node, List<int> pages)
+        private static void PageObjects(
+            string text,
+            Dictionary<int, int> offsets,
+            int node,
+            List<int> pages,
+            HashSet<int> visiting
+        )
         {
-            string body = Body(text, offsets, node);
-            Match kids = Regex.Match(body, @"/Kids\s*\[([^\]]*)\]");
-
-            if (!Regex.IsMatch(body, @"/Type\s*/Pages\b") || !kids.Success)
+            if (!visiting.Add(node))
             {
-                pages.Add(node);
-                return;
+                throw new InvalidOperationException("The PDF's page tree has a cycle.");
             }
 
-            foreach (Match kid in Regex.Matches(kids.Groups[1].Value, @"(\d+) 0 R"))
+            try
             {
-                PageObjects(text, offsets, Number(kid), pages);
+                string body = Body(text, offsets, node);
+                Match kids = Regex.Match(body, @"/Kids\s*\[([^\]]*)\]");
+
+                if (!Regex.IsMatch(body, @"/Type\s*/Pages\b") || !kids.Success)
+                {
+                    pages.Add(node);
+                    return;
+                }
+
+                foreach (Match kid in Regex.Matches(kids.Groups[1].Value, @"(\d+) 0 R"))
+                {
+                    PageObjects(text, offsets, Number(kid), pages, visiting);
+                }
+            }
+            finally
+            {
+                visiting.Remove(node);
             }
         }
     }

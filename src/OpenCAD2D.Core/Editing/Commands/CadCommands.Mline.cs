@@ -123,9 +123,7 @@ namespace OpenCAD2D
                     if (c.Input.Kind == CadInputKind.Number)
                     {
                         double value = c.Input.Number;
-                        SetMlineSetting(c, "$CMLSCALE", MlineScaleText(c.Database.Cmlscale), MlineScaleText(value), d =>
-                            d.Cmlscale = value
-                        );
+                        SetHeader(c, "$CMLSCALE", c.Database.Cmlscale, value, d => d.Cmlscale = value);
                     }
 
                     continue;
@@ -473,14 +471,15 @@ namespace OpenCAD2D
         /// <summary>CMLSTYLE set by SETVAR: a style of the drawing, letters of either case the same; one it has not is refused.</summary>
         private static string CurrentMlineStyleSet(CadCommandContext c, string typed)
         {
-            DxfMlineStyle found = FindMlineStyle(c.Database, typed.Trim());
+            string trimmed = typed.Trim();
+            DxfMlineStyle found = FindOrApartMlineStyle(c.Database, trimmed);
 
             if (found == null)
             {
                 return "Cannot find multiline style \"" + typed + "\".";
             }
 
-            SetMlineStyle(c, found);
+            SetMlineStyleByName(c, trimmed);
             return null;
         }
 

@@ -125,6 +125,7 @@ namespace OpenCAD2D.Wpf
                 _tip = _ruler?.TipOf(_hover, _hoverIndex, NaturalHeight);
                 InvalidateVisual();
             };
+            Unloaded += (s, e) => _tipTimer.Stop();
         }
 
         /// <summary>Gets the ruler's logic, for a test to press and drag it as the mouse does; null without a model.</summary>
@@ -169,6 +170,7 @@ namespace OpenCAD2D.Wpf
                 _model = value;
                 _layout = null;
                 _ruler = value == null ? null : new MTextRuler(value);
+                _tipTimer.Stop();
                 _tip = null;
 
                 if (_model != null)
@@ -965,17 +967,16 @@ namespace OpenCAD2D.Wpf
             {
                 CadMTextTabStop stop = format.TabStops[i];
 
-                if (ruler.Dragging == MTextRulerPart.Tab && ruler.IsOff)
-                {
-                    break;
-                }
-
                 bool everywhere = Enumerable
                     .Range(first, last - first + 1)
                     .All(p => _model.Editor.FormatOf(p).TabStops.Any(s => s.Equals(stop)));
                 Brush brush =
                     (_hover == MTextRulerPart.Tab && _hoverIndex == i)
-                    || (ruler.Dragging == MTextRulerPart.Tab && Math.Abs(stop.Position - ruler.DragValue) < 1E-9)
+                    || (
+                        ruler.Dragging == MTextRulerPart.Tab
+                        && !ruler.IsOff
+                        && Math.Abs(stop.Position - ruler.DragValue) < 1E-9
+                    )
                         ? Active
                     : everywhere ? Dark
                     : Faint;

@@ -451,7 +451,7 @@ namespace OpenCAD2D
 
             if (records.Exists(r => r.Kind == CadEditRecordKind.TableChanged))
             {
-                AddNewSpaces();
+                AddNewSpaces(records);
             }
 
             if (_groupDepth > 0)
@@ -1586,6 +1586,11 @@ namespace OpenCAD2D
             {
                 _states.Add(Keep());
                 _savedPosition = 0;
+
+                foreach (CadSpace space in _spaces)
+                {
+                    RememberSheetView(space);
+                }
             }
         }
 
@@ -2504,20 +2509,30 @@ namespace OpenCAD2D
                                 !s.IsModel
                                 && string.Equals(s.Layout?.Handle, layout.Handle, StringComparison.OrdinalIgnoreCase)
                             );
+                    RememberedLayoutFlags? remembered = sameLayout == null ? RememberedSheetView(layout) : null;
                     kept = new CadSpace(
                         this,
                         layout.LayoutName,
                         false,
                         layout.BlockTableRecord,
                         layout,
-                        sameLayout?.HadSavedSheetView
+                        sameLayout?.HadSavedSheetView ?? remembered?.HadSavedSheetView,
+                        sameLayout?.HadConfiguredPageSetup ?? remembered?.HadConfiguredPageSetup,
+                        sameLayout?.InitializedDefaultPageSetup ?? false
                     );
+
+                    if (sameLayout != null)
+                    {
+                        kept.ShownView = sameLayout.ShownView;
+                        ViewHistory.MoveSpace(sameLayout, kept);
+                    }
                 }
                 else
                 {
                     kept.Rebind(layout.BlockTableRecord, layout);
                 }
 
+                RememberSheetView(kept);
                 spaces.Add(kept);
             }
 
@@ -2535,7 +2550,7 @@ namespace OpenCAD2D
 
             if (!_spaces.Contains(CurrentSpace) && !(CurrentSpace != null && CurrentSpace.IsBlockEditor))
             {
-                CurrentSpace = ModelSpace;
+                AssignCurrentSpace(ModelSpace, true, clearViewHistory: _blockEditor == null);
             }
 
             foreach (CadSpace space in drop)
@@ -2571,7 +2586,7 @@ namespace OpenCAD2D
         /// erased (-LAYOUT Delete) out, the next tab shown where it was the one shown, else the one before it, the new layout that
         /// replaces a deleted only sheet among them.
         /// </summary>
-        private void AddNewSpaces()
+        private void AddNewSpaces(List<CadEditRecord> records)
         {
             int shownWas = -1;
             string shownName = null;
@@ -2582,6 +2597,7 @@ namespace OpenCAD2D
 
                 if (!gone.IsModel && gone.Layout != null && gone.Layout.IsErased)
                 {
+                    RememberSheetView(gone);
                     _spaces.RemoveAt(i);
                     _displays.Remove(gone);
                     _indexes.Remove(gone);
@@ -2610,14 +2626,22 @@ namespace OpenCAD2D
                 {
                     // A layout that took the block *Paper_Space from the one deleted (-LAYOUT Delete) has its old block gone.
                     DxfBlockTableRecord block = space.Block.IsErased ? space.Layout.BlockTableRecord : space.Block;
-                    _spaces[i] = new CadSpace(
+                    var replaced = new CadSpace(
                         this,
                         space.Layout.LayoutName,
                         false,
                         block,
                         space.Layout,
-                        space.HadSavedSheetView
-                    );
+                        space.HadSavedSheetView,
+                        space.HadConfiguredPageSetup,
+                        space.InitializedDefaultPageSetup
+                    )
+                    {
+                        ShownView = space.ShownView,
+                    };
+                    ViewHistory.MoveSpace(space, replaced);
+                    _spaces[i] = replaced;
+                    RememberSheetView(replaced);
                     _displays.Remove(space);
                     _indexes.Remove(space);
                     _stale.Remove(space);
@@ -2637,7 +2661,34 @@ namespace OpenCAD2D
                     )
                 )
                 {
-                    _spaces.Add(new CadSpace(this, layout.LayoutName, false, layout.BlockTableRecord, layout));
+                    // Layouts freshly created in this session (-LAYOUT N, CadLayouts.Add, or the replacement layout
+                    // after deleting the last sheet) carry DxfLayout.Initialize's placeholder viewport 1 rather than a
+                    // saved view from disk, so their first visit must route through FitLayoutInitialView.
+                    bool isNewUnvisited =
+                        records != null
+                        && records.Exists(r =>
+                            r.Kind == CadEditRecordKind.TableChanged
+                            && (
+                                (
+                                    string.Equals(r.Property, "New layout", StringComparison.Ordinal)
+                                    && string.Equals(r.NewValue, layout.LayoutName, StringComparison.OrdinalIgnoreCase)
+                                ) || string.Equals(r.Property, "Delete layout", StringComparison.Ordinal)
+                            )
+                        );
+                    var created = isNewUnvisited
+                        ? new CadSpace(
+                            this,
+                            layout.LayoutName,
+                            false,
+                            layout.BlockTableRecord,
+                            layout,
+                            false,
+                            false,
+                            false
+                        )
+                        : new CadSpace(this, layout.LayoutName, false, layout.BlockTableRecord, layout);
+                    _spaces.Add(created);
+                    RememberSheetView(created);
                 }
             }
 

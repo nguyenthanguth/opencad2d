@@ -244,6 +244,22 @@ namespace OpenCAD2D
                 {
                     angle = CadGrips.Sweep(arc.StartAngle, arc.EndAngle);
                 }
+                else if (picked is DxfCircle circle)
+                {
+                    GeoPoint2 center = Flat(circle.Center);
+                    GeoPoint2 first =
+                        (c.Input.Point - center).Length > c.Session.Tolerance.EqualPoint
+                            ? c.Input.Point
+                            : new GeoPoint2(center.X + circle.Radius, center.Y);
+                    yield return CadPrompt.ForPoint("Specify second angle endpoint", center);
+
+                    if (!c.Input.IsPoint)
+                    {
+                        yield break;
+                    }
+
+                    angle = Between(first - center, c.Input.Point - center);
+                }
                 else if (picked is DxfLine line)
                 {
                     yield return CadPrompt.ForEntity("Select second line");
@@ -362,7 +378,7 @@ namespace OpenCAD2D
 
                 if (c.Input.IsPoint && (c.Input.Point - from).Length > 0.0)
                 {
-                    GeoVector2 way = c.Input.Point - from;
+                    GeoVector2 way = c.Session.Ucs.ToUcs(c.Input.Point) - c.Session.Ucs.ToUcs(from);
                     double angle = Math.Atan2(way.Y, way.X);
                     request.BaseAngle = angle < 0.0 ? angle + 2.0 * Math.PI : angle;
                 }
@@ -437,7 +453,7 @@ namespace OpenCAD2D
                             "(1, 2, 4, 8, 16, 32, 64, 128, or 256)",
                             1,
                             256,
-                            1 << Math.Min(8, database.Luprec),
+                            1 << Math.Max(0, Math.Min(8, database.Luprec)),
                             answer
                         )
                     )

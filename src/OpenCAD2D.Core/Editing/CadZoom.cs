@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -19,6 +20,275 @@ namespace OpenCAD2D
 
         /// <summary>Default pixel height of a headless console view, matching AutoCAD 2021's console SCREENSIZE.</summary>
         internal const double ConsoleHeight = 534.0;
+
+        /// <summary>
+        /// Margin multiplier AutoCAD 2021 applies to a layout's full sheet size on first view when the layout is
+        /// initialized in the session (unconfigured <c>PlotPaperSize = 0×0</c> at load, or configured in the session
+        /// before its first visit; measured in <c>accoreconsole.exe</c>: 8.5 × 1.058 = 8.993 on Letter landscape,
+        /// 11.0 × 1.058 = 11.638 on Letter portrait, 210 × 1.058 = 222.18 on ISO A4 landscape, 297.011 × 1.058 =
+        /// 314.237 on ISO A3 landscape, 419.989 × 1.058 = 444.348 on ISO A3 portrait, and width-limited wide sheets
+        /// scaled by the same 1.058 factor).
+        /// </summary>
+        internal const double LayoutSheetFitFactor = 1.058;
+
+        /// <summary>Whether <paramref name="layout"/> carries a finite, positive <see cref="DxfPlotSettings.PlotPaperSize"/>.</summary>
+        internal static bool HasConfiguredPaperSize(DxfLayout layout)
+        {
+            if (layout == null)
+            {
+                return false;
+            }
+
+            GeoPoint2 size = layout.PlotPaperSize;
+            return size.X > 0.0 && size.Y > 0.0 && Guard.IsFinite(size.X) && Guard.IsFinite(size.Y);
+        }
+
+        /// <summary>Console layout viewport aspect ratio matching AutoCAD 2021 (<c>(942 - 1) / (534 - 1) = 941 / 533</c>).</summary>
+        internal static double ConsoleAspect => (ConsoleWidth - 1.0) / (ConsoleHeight - 1.0);
+
+        /// <summary>
+        /// Pixel-span aspect ratio matching AutoCAD 2021's layout viewport fitting: on the 942 × 534 console view,
+        /// AutoCAD uses <c>(Width - 1) / (Height - 1) = 941 / 533</c> (verified by <c>ly_a3_pdf_lim12</c> centre X
+        /// <c>7.94465</c>, <c>ly_plim_a3</c> centre X <c>257.174</c>, <c>r2_plim_wide</c> height <c>566.418704</c>, and
+        /// <c>mspdf_env_wide_land</c> height <c>140.82408</c>).
+        /// </summary>
+        internal static double LayoutViewAspect(CadView view) =>
+            view.Width > 1.0 && view.Height > 1.0 ? (view.Width - 1.0) / (view.Height - 1.0) : view.Width / view.Height;
+
+        /// <summary>
+        /// Whether <paramref name="space"/> needs first-visit default page setup, paper-limits sync and paper-space
+        /// viewport 1 initialization.
+        /// </summary>
+        internal static bool NeedsDefaultLayoutPageSetup(CadSpace space) =>
+            space != null
+            && !space.IsModel
+            && !space.HadSavedSheetView
+            && !space.HadConfiguredPageSetup
+            && !space.InitializedDefaultPageSetup
+            && space.Layout != null;
+
+        /// <summary>
+        /// Fits a paper-space sheet viewport (<see cref="DxfViewport.Number"/> 1) to <paramref name="sheet"/> on
+        /// <paramref name="aspect"/> with <see cref="LayoutSheetFitFactor"/> (1.058), matching AutoCAD 2021's
+        /// initialized viewport 1 (<c>r3_imp_save</c>, <c>r3_met_save</c>).
+        /// </summary>
+        internal static void FitSheetViewport(DxfViewport viewport, DisplayBox sheet, double aspect)
+        {
+            if (viewport == null || sheet.IsEmpty || !(sheet.Width > 0.0) || !(sheet.Height > 0.0))
+            {
+                return;
+            }
+
+            double fitHeight = Math.Max(sheet.Height, sheet.Width / aspect) * LayoutSheetFitFactor;
+            double centerX = (sheet.MinX + sheet.MaxX) / 2.0;
+            double centerY = (sheet.MinY + sheet.MaxY) / 2.0;
+            viewport.CenterPoint = new GeoPoint3(centerX, centerY, 0.0);
+            viewport.Width = fitHeight * aspect;
+            viewport.Height = fitHeight;
+            viewport.ViewCenter = new GeoPoint2(centerX, centerY);
+            viewport.ViewHeight = fitHeight;
+        }
+
+        /// <summary>
+        /// Pre-visit state of a layout initialized on its first visit (<see cref="EnsureDefaultLayoutPageSetup"/>), so
+        /// undoing the first <c>TILEMODE 0</c>/<c>CTAB</c>/<c>LAYOUT Set</c> restores the layout in-place without
+        /// reloading the drawing (matching AutoCAD 2021 <c>r3_imp_undo</c>, <c>r3_met_undo</c>).
+        /// </summary>
+        internal sealed class LayoutInitSnapshot
+        {
+            internal int TailStart;
+            internal List<KeyValuePair<int, string>> LayoutTailBefore;
+            internal bool WasPrimary;
+            internal GeoPoint2 PlimMinBefore;
+            internal GeoPoint2 PlimMaxBefore;
+            internal bool HadExistingViewport1;
+            internal GeoPoint3 Vp1CenterBefore;
+            internal double Vp1WidthBefore;
+            internal double Vp1HeightBefore;
+            internal GeoPoint2 Vp1ViewCenterBefore;
+            internal double Vp1ViewHeightBefore;
+            internal string CreatedViewport1Handle;
+        }
+
+        /// <summary>Captures a layout's pre-visit plot settings, paper limits and viewport 1 before <see cref="EnsureDefaultLayoutPageSetup"/> runs.</summary>
+        internal static LayoutInitSnapshot CaptureLayoutInitSnapshot(CadSpace space)
+        {
+            DxfLayout layout = space?.Layout;
+            DxfItem item = layout?.Item;
+            DxfFile file = item?.File;
+            DxfDatabase database = file?.Database ?? space?.Block?.Item?.File?.Database;
+
+            if (layout == null || file == null)
+            {
+                return null;
+            }
+
+            IReadOnlyList<DxfTypedValue> groups = file.GroupsOf(item);
+            CadLayouts.SubclassGroups(groups, "AcDbPlotSettings", out int tailStart);
+            List<KeyValuePair<int, string>> tailBefore = null;
+
+            if (tailStart >= 0)
+            {
+                List<DxfTypedValue> tail = file.TailOf(item, tailStart);
+                tailBefore = new List<KeyValuePair<int, string>>(tail.Count);
+
+                for (int i = 0; i < tail.Count; i++)
+                {
+                    tailBefore.Add(new KeyValuePair<int, string>(tail[i].TypeCode, tail[i].Value));
+                }
+            }
+
+            bool wasPrimary = CadLimits.IsPrimaryPaperSpace(layout);
+            GeoPoint2 plimMin =
+                database != null && database.GetHeader("$PLIMMIN") != null ? database.Plimmin : new GeoPoint2(0.0, 0.0);
+            GeoPoint2 plimMax =
+                database != null && database.GetHeader("$PLIMMAX") != null
+                    ? database.Plimmax
+                    : new GeoPoint2(12.0, 9.0);
+            DxfViewport existing = layout.GetViewports().FirstOrDefault(v => v.Number == 1 && !v.IsErased);
+
+            return new LayoutInitSnapshot
+            {
+                TailStart = tailStart,
+                LayoutTailBefore = tailBefore,
+                WasPrimary = wasPrimary,
+                PlimMinBefore = plimMin,
+                PlimMaxBefore = plimMax,
+                HadExistingViewport1 = existing != null,
+                Vp1CenterBefore = existing?.CenterPoint ?? default,
+                Vp1WidthBefore = existing?.Width ?? 0.0,
+                Vp1HeightBefore = existing?.Height ?? 0.0,
+                Vp1ViewCenterBefore = existing?.ViewCenter ?? default,
+                Vp1ViewHeightBefore = existing?.ViewHeight ?? 0.0,
+            };
+        }
+
+        /// <summary>Reverts a layout's first-visit initialization in-place on undo using <paramref name="snapshot"/>.</summary>
+        internal static void RevertLayoutInit(CadSpace space, LayoutInitSnapshot snapshot)
+        {
+            DxfLayout layout = space?.Layout;
+            DxfItem item = layout?.Item;
+            DxfFile file = item?.File;
+            DxfDatabase database = file?.Database ?? space?.Block?.Item?.File?.Database;
+
+            if (layout == null || snapshot == null)
+            {
+                return;
+            }
+
+            if (!snapshot.HadExistingViewport1)
+            {
+                DxfViewport created = layout
+                    .GetViewports()
+                    .FirstOrDefault(v =>
+                        !v.IsErased
+                        && v.Number == 1
+                        && (
+                            snapshot.CreatedViewport1Handle == null
+                            || string.Equals(
+                                v.Handle,
+                                snapshot.CreatedViewport1Handle,
+                                StringComparison.OrdinalIgnoreCase
+                            )
+                        )
+                    )
+                    ?? layout.GetViewports().FirstOrDefault(v => !v.IsErased && v.Number == 1);
+                if (created?.Item != null && file != null)
+                {
+                    file.Erase(created.Item);
+                }
+            }
+            else
+            {
+                DxfViewport existing = layout.GetViewports().FirstOrDefault(v => !v.IsErased && v.Number == 1);
+
+                if (existing != null)
+                {
+                    existing.CenterPoint = snapshot.Vp1CenterBefore;
+                    existing.Width = snapshot.Vp1WidthBefore;
+                    existing.Height = snapshot.Vp1HeightBefore;
+                    existing.ViewCenter = snapshot.Vp1ViewCenterBefore;
+                    existing.ViewHeight = snapshot.Vp1ViewHeightBefore;
+                }
+            }
+
+            if (file != null && snapshot.TailStart >= 0 && snapshot.LayoutTailBefore != null)
+            {
+                file.ReplaceTail(item, snapshot.TailStart, snapshot.LayoutTailBefore);
+            }
+
+            if (snapshot.WasPrimary && database != null)
+            {
+                CadLimits.SetPrimaryPaperLimits(database, snapshot.PlimMinBefore, snapshot.PlimMaxBefore);
+            }
+
+            space.ForgetPaper();
+            space.InitializedDefaultPageSetup = false;
+        }
+
+        /// <summary>
+        /// Initializes an unconfigured layout's default page setup, paper limits and paper-space viewport 1 on its
+        /// first visit, matching AutoCAD 2021 (<c>acad.dwt</c>, <c>acadiso.dwt</c>, <c>mspdf_*</c>,
+        /// <c>onenote_letter</c>, <c>r3_imp_save</c>, <c>r3_met_save</c>): when a layout had no saved viewport 1 and no
+        /// <see cref="DxfPlotSettings.PlotPaperSize"/> at load, assigns Letter landscape (11 × 8.5 in, 0.25 in margins)
+        /// when imperial or ISO A4 landscape (297 × 210 mm, 20 / 7.5 mm margins) when <c>$MEASUREMENT = 1</c> if still
+        /// unconfigured, resets paper limits (<c>LIMMIN</c>/<c>LIMMAX</c>) to the sheet's
+        /// <see cref="CadSpace.PaperBounds"/>, creates/fits paper-space viewport 1 so save and reopen preserve the
+        /// initial view, and invalidates cached paper bounds so the drawn sheet, renderer, plotting and initial view
+        /// all agree.
+        /// </summary>
+        internal static void EnsureDefaultLayoutPageSetup(CadSpace space, LayoutInitSnapshot snapshot = null)
+        {
+            if (!NeedsDefaultLayoutPageSetup(space))
+            {
+                return;
+            }
+
+            DxfLayout layout = space.Layout;
+            DxfDatabase database = layout.Item?.File?.Database ?? space.Block?.Item?.File?.Database;
+
+            if (!HasConfiguredPaperSize(layout))
+            {
+                if (CadHeaderDefaults.IsMetricMeasurement(database))
+                {
+                    layout.CanonicalMediaName = "ISO_A4_(210.00_x_297.00_MM)";
+                    layout.PlotPaperUnits = DxfPlotPaperUnit.Millimeters;
+                    layout.PlotRotation = DxfPlotRotation.Degrees090;
+                    layout.PlotPaperMargins = new DxfExtents2d(new GeoPoint2(7.5, 20.0), new GeoPoint2(7.5, 20.0));
+                    layout.PlotOrigin = new GeoPoint2(0.0, 0.0);
+                }
+                else
+                {
+                    layout.CanonicalMediaName = "Letter_(215.90_x_279.40_MM)";
+                    layout.PlotPaperUnits = DxfPlotPaperUnit.Inches;
+                    layout.PlotRotation = DxfPlotRotation.Degrees090;
+                    layout.PlotPaperMargins = new DxfExtents2d(new GeoPoint2(6.35, 6.35), new GeoPoint2(6.35, 6.35));
+                    layout.PlotOrigin = new GeoPoint2(0.0, 0.0);
+                }
+            }
+
+            space.ForgetPaper();
+            DisplayBox sheet = space.PaperBounds;
+
+            if (!sheet.IsEmpty && sheet.Width > 0.0 && sheet.Height > 0.0)
+            {
+                var min = new GeoPoint2(sheet.MinX, sheet.MinY);
+                var max = new GeoPoint2(sheet.MaxX, sheet.MaxY);
+                CadLimits.SetLayoutLimits(layout, min, max);
+                CadLimits.SyncPrimaryPaperLimits(database, layout);
+
+                int before = layout.GetViewports().Count;
+                DxfViewport sheetViewport = layout.Initialize();
+                FitSheetViewport(sheetViewport, sheet, ConsoleAspect);
+
+                if (layout.GetViewports().Count > before && snapshot != null)
+                {
+                    snapshot.CreatedViewport1Handle = sheetViewport.Handle;
+                }
+            }
+
+            space.InitializedDefaultPageSetup = true;
+        }
 
         /// <summary>Whether a saved tiled viewport carries a finite centre and positive height that a view can start from.</summary>
         internal static bool HasValidTile(CadTiledViewport tile) =>
@@ -88,9 +358,16 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Fits a paper-space layout's initial view in one place for both headless sessions and the window: restores the
-        /// paper-space viewport 1 that was already present when the layout was opened or created, else fits
-        /// <see cref="CadSpace.PaperBounds"/> (falling back to 10 units high about the origin when empty).
+        /// Fits a paper-space layout's initial view in one place for both headless sessions and the window, matching
+        /// AutoCAD 2021:
+        /// (1) restores the paper-space viewport 1 already present when the layout was opened or created;
+        /// (2) for a layout that already carried a configured page setup at load and no saved viewport 1, fits its paper
+        /// limits (<see cref="CadLimits.PaperBox"/>) with the lower-left corner pinned to <c>LIMMIN</c> on
+        /// <see cref="LayoutViewAspect"/>;
+        /// (3) for a layout unconfigured at load (initializing its default page setup via
+        /// <see cref="EnsureDefaultLayoutPageSetup"/>) or configured in the session before its first visit, fits its
+        /// full paper sheet (<see cref="CadSpace.PaperBounds"/>) centred with <see cref="LayoutSheetFitFactor"/> (1.058)
+        /// on <see cref="LayoutViewAspect"/>.
         /// </summary>
         internal static void FitLayoutInitialView(CadSpace space, CadView view)
         {
@@ -103,11 +380,24 @@ namespace OpenCAD2D
                 return;
             }
 
-            DisplayBox paper = space.PaperBounds;
+            double aspect = LayoutViewAspect(view);
 
-            if (!paper.IsEmpty)
+            if (space.HadConfiguredPageSetup)
             {
-                view.ZoomTo(paper);
+                DisplayBox limits = CadLimits.PaperBox(null, space);
+                double viewHeight = Math.Max(limits.Height, limits.Width / aspect);
+                double viewWidth = viewHeight * aspect;
+                view.ZoomToHeight(limits.MinX + viewWidth / 2.0, limits.MinY + viewHeight / 2.0, viewHeight);
+                return;
+            }
+
+            EnsureDefaultLayoutPageSetup(space);
+            DisplayBox sheet = space.PaperBounds;
+
+            if (!sheet.IsEmpty && sheet.Width > 0.0 && sheet.Height > 0.0)
+            {
+                double fitHeight = Math.Max(sheet.Height, sheet.Width / aspect) * LayoutSheetFitFactor;
+                view.ZoomToHeight((sheet.MinX + sheet.MaxX) / 2.0, (sheet.MinY + sheet.MaxY) / 2.0, fitHeight);
             }
             else
             {

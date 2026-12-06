@@ -273,7 +273,7 @@ namespace OpenCAD2D
                 return "Enter a file name.";
             }
 
-            file = Path.HasExtension(file) ? file : file + ".mln";
+            file = MlineStyleFileFor(c, Path.HasExtension(file) ? file : file + ".mln");
 
             try
             {
@@ -295,7 +295,7 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>A file of multiline styles named or chosen: as given where it is there, else found in the support folders.</summary>
+        /// <summary>A file of multiline styles named or chosen: as given where it is there, else resolved through <see cref="MlineStyleFileFor"/>.</summary>
         private static string MlineStyleFilePath(CadCommandContext c, string path)
         {
             string file = (path ?? string.Empty).Trim().Trim('"');
@@ -306,7 +306,14 @@ namespace OpenCAD2D
             }
 
             file = Path.HasExtension(file) ? file : file + ".mln";
-            return File.Exists(file) ? file : CadSupportFiles.Find(c.Document, file);
+
+            if (File.Exists(file))
+            {
+                return file;
+            }
+
+            string resolved = MlineStyleFileFor(c, file);
+            return File.Exists(resolved) ? resolved : null;
         }
 
         /// <summary>The first line of why an edit was refused; null where it was made.</summary>

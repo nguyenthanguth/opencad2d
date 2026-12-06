@@ -1,9 +1,4 @@
-using System;
-using System.ComponentModel;
-using System.Diagnostics;
-using System.IO;
 using System.Windows;
-using GeometryHelper;
 
 namespace OpenCAD2D.Wpf
 {
@@ -47,20 +42,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>EXPORTPDF's Open in viewer when done: the PDF opened by the program Windows gives its type; a failure is logged.</summary>
-        private static void OpenInViewer(string file)
-        {
-            try
-            {
-                Process.Start(new ProcessStartInfo(file) { UseShellExecute = true });
-            }
-            catch (Exception exception)
-                when (exception is Win32Exception
-                    || exception is InvalidOperationException
-                    || exception is FileNotFoundException
-                )
-            {
-                GeometryHelperLog.Warn("CadWorkspace: " + file + " was not opened in a viewer.", exception);
-            }
-        }
+        private static void OpenInViewer(string file) =>
+            OpenWithSystem(file, "CadWorkspace: " + file + " was not opened in a viewer.");
     }
 }

@@ -98,35 +98,8 @@ namespace OpenCAD2D.Wpf
         /// <param name="owner">The window the dialog belongs to.</param>
         /// <param name="folder">The folder to start in; empty for the dialog's own.</param>
         /// <returns>The folder chosen; null when the user cancelled.</returns>
-        private static string AskFolder(Window owner, string folder)
-        {
-            bool start = !string.IsNullOrEmpty(folder) && System.IO.Directory.Exists(folder);
-#if NET8_0_OR_GREATER
-            var dialog = new OpenFolderDialog { Title = "Load a tool's folder" };
-
-            if (start)
-            {
-                dialog.InitialDirectory = folder;
-            }
-
-            return dialog.ShowDialog(owner) == true ? dialog.FolderName : null;
-#else
-            var dialog = new SaveFileDialog
-            {
-                Title = "Load a tool's folder",
-                FileName = "Load this folder",
-                Filter = "Folders|*.folder",
-                OverwritePrompt = false,
-            };
-
-            if (start)
-            {
-                dialog.InitialDirectory = folder;
-            }
-
-            return dialog.ShowDialog(owner) == true ? System.IO.Path.GetDirectoryName(dialog.FileName) : null;
-#endif
-        }
+        private static string AskFolder(Window owner, string folder) =>
+            CadFolderDialog.Pick(owner, "Load a tool's folder", folder, "Load this folder");
 
         private static System.Collections.Generic.IReadOnlyList<string> AskFiles(
             Window owner,

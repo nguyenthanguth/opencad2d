@@ -58,7 +58,9 @@ and `CommitChanges()` sends the lot:
   the reason: a layer that exists, an object that is gone, a command running in the drawing, or an
   [owner](owners.md) that does not take the change (a dimension of a model drawing, say) with its own words;
 - the handles come back in the order of the `Insert` calls. Until then `Insert` returns a ticket (`~1`, `~2`...) that stands
-  for the object in `Delete`, `GetObject` and `Select` once the commit is done; `HandleOfTicket(ticket)` gives its handle
+  for the object in `Delete`, `GetObject` and `Select` once the commit is done (a ticket whose commit made no single object,
+  such as an MTEXT inserted into an R12 drawing, returns `null` from `HandleOfTicket` and is refused by `Delete`, `GetObject`,
+  `Select` and the other handle calls); `HandleOfTicket(ticket)` gives its handle
   after a commit or an [edit call](#edits-in-one-call) with no request of its own.
 
 A layer the drawing lacks is made when an object on it is inserted, white and continuous; `AddLayer` makes it the way the
@@ -210,8 +212,8 @@ read the same text on a file, in the app and from outside it.
 `drawing.GetDatabase()` gives a copy of the whole drawing as the app has it now, with the changes not saved: the header, the tables,
 the blocks, the layouts with their viewports and every object, as a `DxfDatabase` read from the DXF text the app writes of its own
 database (the request `database`). The file of the drawing is not written and the app's undo is not touched. A program that draws or
-checks the drawing in its own process opens the copy with `CadDocument.From(database)` and works on it as on a file: the MCP server
-renders an attached app's drawing so. The copy is a snapshot; a change made in the app afterwards is not in it. A drawing of 10 000
+checks the drawing in its own process opens the copy with `CadDocument.From(database)` and works on it as on a file (the MCP server
+uses `renderPng` in the app on current versions, and falls back to `GetDatabase()` only against older apps). The copy is a snapshot; a change made in the app afterwards is not in it. A drawing of 10 000
 entities (1 070 KB of text) is asked in about 20 ms and read into a document in about 5 to 25 ms.
 
 ### Pictures, plots and copies the app makes
@@ -239,22 +241,23 @@ and a picture of the same drawing read from its file are the same pixels. A draw
 app draws on its window's thread, so its window does not answer for as long as the picture takes: a drawing of 10 699 entities that place blocks of 961 305
 entities takes 9.9 s the first time, while the app builds the display of the layout, and 0.3 s after. A path is a full path with the extension of the kind (`.pdf`, `.svg`, `.dxf` or `.dwg`, `.json`) that is not the open drawing's
 own file, and a file that is there is refused unless `overwrite` is true.
-A picture is never over 64 MiB, and an `export` with no `path` is refused over 64 MiB of UTF-8 text, in words that name `path`: `ExportToFile` is the way for a text that large. `ExportToFile` against an app that does not announce `exportPath` throws before it sends anything. A request that writes a file refuses the drawing's own file (matched by Windows file identity at any path length when it exists on disk — covering paths over 260 characters, 8.3 short names, directory junctions, links, administrative shares and `\\?\` / `\\?\UNC\` / `\\.\` / `\\.\UNC\` paths — and by case-insensitive path when neither file exists), the file of another drawing open in the app, a target whose identity cannot be verified against an open drawing (for example a self-referencing junction, an access-denied file, or an unreadable open drawing that could alias the target, refused as `"Cannot tell whether ... is an open drawing's file"`), a file that is there unless `overwrite` is true, a full path that is not one, invalid extended or device paths (such as `\\?\` with forward slashes, `.` or `..`, empty segments, names ending in a space or dot, non-drive/UNC roots or an unreachable `\\?\UNC\` share), and I/O or access errors while creating folders or writing the file (such as a PDF locked by a viewer) in words; a request with a layout, sheet, scale or paper the app refuses leaves no file and no folder.
+A picture is never over 64 MiB, an `export` with no `path` is refused over 64 MiB of UTF-8 text in words that name `path` (`ExportToFile` is the way for a text that large), and `objectsShallow`, `block` and `find` share the same 64 MiB reply cap. `ExportToFile` against an app that does not announce `exportPath` throws before it sends anything. A request that writes a file refuses the drawing's own file (matched by Windows file identity at any path length when it exists on disk — covering paths over 260 characters, 8.3 short names, directory junctions, links, administrative shares and `\\?\` / `\\?\UNC\` / `\\.\` / `\\.\UNC\` paths — and by case-insensitive path when neither file exists), the file of another drawing open in the app, a target whose identity cannot be verified against an open drawing (for example a self-referencing junction, an access-denied file, or an unreadable open drawing that could alias the target, refused as `"Cannot tell whether ... is an open drawing's file"`), a file that is there unless `overwrite` is true, a full path that is not one, invalid extended or device paths (such as `\\?\` with forward slashes, `.` or `..`, empty segments, names ending in a space or dot, non-drive/UNC roots or an unreachable `\\?\UNC\` share), and I/O or access errors while creating folders or writing the file (such as a PDF locked by a viewer) in words; a request with a layout, sheet, scale or paper the app refuses leaves no file and no folder.
 
 The host brings the drawing code, as it brings the picture of its canvas: a host that implements `ICadRemoteOutput` (the app's own
 window does) draws and plots; a host that leaves it out (a plugin's, a test's) refuses the picture, SVG and plot requests with "This
 OpenCAD2D cannot draw from outside". The copy, the audit, the timing of a regen and the export are the engine's and need no host. A
-program that gets either refusal reads the whole drawing with `GetDatabase()` below and draws it in its own process, as it did before
+program that gets either refusal reads the whole drawing with `GetDatabase()` above and draws it in its own process, as it did before
 these requests were added.
 
 `drawing.GetMultileaderStyles()` and `drawing.GetTableStyles()` list the styles of the Multileader Style Manager and the Table Style
-dialog without that copy (the request `annotationStyles`, with `kind` set to `multileader` or `table`). A multileader style comes with
+dialog without that copy (the request `annotationStyles`, with `kind` set to `multileader`, `table`, or omitted to return both). A multileader style comes with
 its name, text style, text height, arrowhead and its size, the landing's length and gap, the overall scale, whether it is annotative
-and whether it is the current one; a table style with its name, text style, heights of the title, header and data rows, margins and
-whether it is the current one. Lengths are in millimetres as drawn, and the styles are sorted by name without regard to case, then
-ordinally. A `kind` that is neither is refused in words. A multileader or table read with `GetObject` carries the name of its style
-(`MLeaderStyle`, `TableStyleName`), which the small drawing it travels in holds as a style of that name with the default settings:
-read the settings from the lists above.
+and whether it is the current one; a table style (`CadRemoteTableStyle`) with its name, description, margins, title/header visibility,
+whether it is the current one, and the `Title`, `Header` and `Data` cell styles (`CadRemoteTableCellStyle`, each carrying its own text
+style and text height). Lengths are in millimetres as drawn, and the styles are sorted by name without regard to case, then
+ordinally. A `kind` that is neither `multileader` nor `table` (when supplied) is refused in words. A multileader or table read with `GetObject` carries a copy of
+its style (`MLeaderStyle`, `TableStyleName`) with its actual settings in the small drawing it travels in (`CadMLeaderStyleSettings.Of`
+and `CadTableStyleSettings.Of`).
 
 `drawing.GetLayouts()`, `drawing.GetLinetypes()` and `drawing.GetBlocks()` likewise answer without copying the drawing (the requests
 `layoutDetails`, `linetypeDetails` and `blockSummaries`). `GetLayouts()` lists the spaces in tab order (`Model` first, then by tab order
@@ -363,7 +366,8 @@ they did and run the same rules on it, adding to a failure for the size of the a
 
 `drawing.Measure(entity)` asks the app what an object would take once added, without adding it, as a `CadRemoteMeasurement`: `Box`
 (four numbers, none where nothing is drawn) and `Frames` (five numbers a word: its first corner, width, height and angle). The
-object travels as a small drawing, as an insert does, and is drawn by the app's own code in the app's own styles and fonts; a
+object travels as a small drawing, as an insert does (including block references made in code or read from the app), and is drawn
+by the app's own code in the app's own styles and fonts without keeping a stale style cache; a
 dimension names the style it is drawn in, and a style the app has not is a `CadRemoteException`. `drawing.MeasureLeader(style, arrowX,
 arrowY, landingX, landingY, words, scale)` is the same for the multileader of words MLEADER would make. `drawing.GetFreeSpace(layout,
 minX, minY, maxX, maxY, kinds, margin, minWidth, minHeight, tolerance)` gives the empty rectangles of a frame, the largest first, as
@@ -504,7 +508,7 @@ IReadOnlyList<DxfCurve> through = drawing.Offset(line, new GeoPoint2(50, 30), tr
   request. `Copy` with a list of displacements makes the copies of the first displacement, in the order of the objects given, then
   those of the second, and so on: three lines and two displacements give six copies, in one commit and one undo step, with one
   `transform` operation of `how: "copy"` for each displacement. It writes nothing on the command line and does not touch what the
-  user has selected, which a typed COPY would take (see `ignoreSelection` below). No displacements make no copy and send nothing.
+  user has selected, which a typed COPY would take (see `ignoreSelection` above). No displacements make no copy and send nothing.
 - **The same meaning as in the app.** The numbers and the refusals are those of [`CadEditor`](plugins.md#the-editor-edits): an
   object erased since it was read, inside a block, on a locked layer (`The object 2F is on the locked layer Steel.`) or
   whose owner allows only moving (`This line belongs to the model and can only be moved.`) is refused with these words in
@@ -591,7 +595,7 @@ DxfEntity plate = drawing.PickObject("Select the plate");
   had selected before the call are taken at once, as the app's commands take them (and the selection is cleared when the
   pick ends). The objects come back in the order of their handles, as copies that `HandleOf` and `Modify` work on.
 - `PickObject` ends on one click; if exactly one object was selected before, it is taken at once.
-- **Esc** ends the pick and the call throws `CadRemoteException` with `IsCancelled` true. So does Enter at `PickPoint`.
+- **Esc** ends the pick and the call throws `CadRemoteException` with `IsCancelled` true. So does Enter at `PickPoint` or `PickObject`.
   Every other failure has `IsCancelled` false.
 - An optional time (`PickPoint(prompt, null, TimeSpan.FromSeconds(30))`): when it is up the call throws
   `The user did not pick in time`, and the pick is ended in the app with Esc. The default is no limit.
@@ -606,10 +610,10 @@ the UI thread of its own. **Another program that asks the app meanwhile is not m
 also listed with no drawings when its window is busy with a long command (a regeneration, a big hatch) and does not answer within
 2 seconds: `GetRunning()` waits that long for each app, not for as long as the command takes.
 
-While a DCL dialog is up (a routine waits in `start_dialog`), a new request from another program is refused at once, as one is while
+While a modal dialog is up (a DCL dialog in `start_dialog` or any other modal app dialog), a new request from another program is refused at once, as one is while
 a pick waits: `OpenCAD2D is busy: a dialog is open in the app. Close it and try again.` The dialog is modal to the whole app, and
 the work could open a window over it. A command already running when the dialog comes up keeps the time limit it was given and
-answers that it is not done; a save, unlike a dialog, is waited for. A request that was waiting for another when the dialog came up is
+answers that it is not done; a save or publish, unlike a dialog, is waited for. A request that was waiting for another when the dialog came up is
 refused too. The feeds and steps of a tool that is already running are not refused: they cannot type into the dialog's own drawing.
 
 ## The setting
@@ -655,9 +659,11 @@ belongs to the command:
   program is served meanwhile, and a second question of the same run is refused until the first is answered.
 - `CommitChanges` and the reads of the drawing work as outside a run; the commits are applied in the command's one undo step, and a
   commit into a drawing other than the one the command was typed in is refused.
-- `Write(line)` writes on the command line. `End()` keeps the step. `Fail(line)` writes the line and takes the step back.
+- `Write(line)` writes on the command line. `End()` keeps the step. `Fail(line)` writes the line and takes the step back. Both
+  leave the run even if the run was already cancelled by Esc, so later calls on the connection are not stuck on the ended run.
 - `RunCommand("LINE", "0,0", new GeoPoint2(50, 0), "")` runs a command inside the run, as AutoLISP's `command` does: the answers go
-  to its prompts in turn (text is typed, `""` is Enter, a `GeoPoint2` is a point picked, a list of handles answers "Select
+  to its prompts in turn (text is typed, `""` is Enter, a finite number is typed — `NaN` and `Infinity` are refused with
+  `ArgumentException` — a `GeoPoint2` is a point picked, a list of handles answers "Select
   objects:"), its changes join the run's one undo step, and nothing is written about the run resuming. `CadRemoteRun.Pause`
   (one backslash) leaves a prompt to the user and the call waits for them, holding no lock; Esc then ends the run. A name that is no
   command, a command of a tool, an answer the command refuses and a command still asking after the last answer are refused
@@ -674,11 +680,12 @@ belongs to the command:
   gave in the settings window, else the default. A value the setting refuses is refused in its own words,
   `The setting Text height lies from 0.1 to 1000.`, and an unknown name with `The tool Circles declares no setting textHeight.`
   The two are answered at once, with no wait for the app's window, which may be busy or waiting for this very tool, and are
-  refused on the app's own channel: `toolSetting works on the channel of the tools only.`
+  refused on the app's own channel: `toolSetting works on the channel of the tools only.` (and `setToolSetting works on the channel of the tools only.` for `SetToolSetting`).
 
 The app's host makes the channel with `CadRemoteServer.ForTools`, gives each tool process `IssueToken()` and takes it back with
 `RevokeToken`, and registers `CreateRunCommand(name, usesSelection, token, started)` as the tool's command; `started` receives the
-`CadRemoteToolRun` (its `Id` and `DocumentId` are what the tool is told), and `Ended` tells how it ended (`Completed`, `Failed`,
+`CadRemoteToolRun` (its `Id` and `DocumentId` are what the tool is told), its `Ended` event fires when the run finishes and
+`Outcome` holds how it ended (`Completed`, `Failed`,
 `Cancelled`); `Cancel()` ends it as Esc does when the process is gone.
 
 ## Security
@@ -686,7 +693,7 @@ The app's host makes the channel with `CadRemoteServer.ForTools`, gives each too
 The pipe is `OpenCAD2D.<process id>`, open to the Windows user who runs the app and to nobody else, and to this computer
 only: other users on the machine and other machines cannot connect. Any program that user runs can drive the app, as any
 program can drive the user's Tekla; turn the setting off where that is not wanted. The app announces itself in
-`%LocalAppData%\OpenCAD2D\Remote\<process id>.json` (process id, the time the process started, window title, time last activated) and deletes the file
+`%LocalAppData%\OpenCAD2D\Remote\<process id>.json` (protocol version, pipe name, process id, the time the process started, window title, time last activated) and deletes the file
 when it stops; the title is written again each time the window's title changes (the drawing the command line gave opens a moment
 after the app starts, so `OpenCAD2D  plan.dxf` is there at once, not only after the next click on the window), and the time last
 activated only when the user activates the window; a file left by a process that died is ignored and removed by the next client that finds it, and so is one whose process id another
@@ -745,8 +752,8 @@ every older operation works as it always did. A new app answers an old client's 
 keeps the list for the app it is attached to, so that a tool can use a newer request where the app has it and the earlier ones where
 it has not; where the earlier request cannot do what a large drawing asks, the tool says that the app is older than the server and
 that updating OpenCAD2D lets the tool work on that drawing. The words themselves are named here as each ability is documented;
-the first app to announce one is the one that has the operation. The words so far are `objectsShallow` and `block`, which
-[Objects and blocks without their blocks](#objects-and-blocks-without-their-blocks) describes, and `find`, which [Finding entities in the app](#finding-entities-in-the-app) describes, and, for
+the first app to announce one is the one that has the operation. The words so far (18 in all) are `objectsShallow` and `block`, which
+[Objects and blocks without their blocks](#objects-and-blocks-without-their-blocks) describes, `find`, which [Finding entities in the app](#finding-entities-in-the-app) describes, `hatchFromHandles`, which creates a hatch directly in the app from entity handles, and, for
 [pictures, plots and copies](#pictures-plots-and-copies-the-app-makes), `renderPng`, `plotPdf`, `publishPdf`, `exportSvg`,
 `saveCopy`, `audit`, `timings`, `exportPath` and `plotStyle`, `ignoreSelection`, the flag of a `command` request described under
 [Edits for the MCP server](#edits-for-the-mcp-server), and, for [undo, redo and groups without typing](#undo-redo-and-groups-without-typing),
@@ -812,7 +819,7 @@ using (var app = new CadApplication())                         // the app the us
 }
 ```
 
-The same program is in the repository as `tests/OpenCAD2D.Remote.Sample`, and the remote tests run its code against a
+A runnable version of this sample is in the repository as `tests/OpenCAD2D.Remote.Sample` (its MText reads `"OpenCAD2D\\Pdriven from another program"` and it omits the final `ZOOM E `), and the remote tests run its code against a
 headless app with the pick answered by the test. To try it by hand, open OpenCAD2D with a drawing, run
 `dotnet run --project tests/OpenCAD2D.Remote.Sample`, and click a point in the drawing when the command line asks
 `Pick the centre of the circle:`.
@@ -868,20 +875,18 @@ user who runs the app (the pipe admits nobody else), and [the setting](#the-sett
 ```python
 from opencad2d.cad import connect
 
-with connect() as app:                                  # the only OpenCAD2D running; the block's end disconnects
+with connect() as app:                                  # the app activated last; the block's end disconnects
     drawing = app.new()                                 # a new drawing, shown
     drawing.layers.add("Steel", color=1)
     drawing.add_line((0, 0), (100, 0), layer="Steel")
     drawing.commit()                                    # one undo step
     plan = app.documents["Drawing1.dxf"]                # a drawing of the list of open drawings, active or not
-    app.run_command(plan, "U
-")                        # typed on that drawing's command line: "
-" is Enter
+    app.run_command(plan, "U\n")                        # typed on that drawing's command line: "\n" is Enter
 ```
 
-`connect(pid=None, drawing=None)` takes the only app, the one with process id `pid`, or the one that has the file `drawing` open.
+`connect(pid=None, drawing=None)` connects to the app activated last (even when several are running), the one with process id `pid`, or the one that has the file `drawing` open.
 `app.documents` lists the drawings in the app's order and takes a name or a path; `app.open(path)` and `app.new()` show a drawing;
-`drawing.pick_point`, `pick_object` and `pick_objects` ask the user, as the `PickPoint`, `PickObject` and `PickObjects` below do (with `pick_point` and `pick_object` returning `None` when the user cancels or presses Enter with nothing picked).
+`drawing.pick_point`, `pick_object` and `pick_objects` ask the user, as the `PickPoint`, `PickObject` and `PickObjects` above do (with `pick_point` and `pick_object` returning `None` when the user cancels or presses Enter with nothing picked).
 `drawing.close()` refuses a drawing with changes not saved (`CadRemoteException`), and `close(discard=True)` closes it without
 saving; the app never shows a dialog for a remote close. Anything still queued when the block ends is dropped.
 

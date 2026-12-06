@@ -14,6 +14,22 @@ namespace OpenCAD2D.Mcp
         private static ChangedResult Changed(string handle) =>
             new ChangedResult { Changed = 1, Handles = new[] { handle.Trim() } };
 
+        private static readonly HashSet<string> EditTextJustifications = new HashSet<string>(
+            new[]
+            {
+                "TopLeft",
+                "TopCenter",
+                "TopRight",
+                "MiddleLeft",
+                "MiddleCenter",
+                "MiddleRight",
+                "BottomLeft",
+                "BottomCenter",
+                "BottomRight",
+            },
+            StringComparer.OrdinalIgnoreCase
+        );
+
         [McpServerTool(Name = "edit_text", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false)]
         [Description(
             "Changes a text or an MTEXT: its words, letter height, rotation in degrees, text style and justification (TopLeft to BottomRight, as MiddleCenter). A property left out stays as it is. Refused on a locked layer. One undo step."
@@ -30,18 +46,46 @@ namespace OpenCAD2D.Mcp
                 string justify = null
         ) => _session.Run("edit_text", true, drawing =>
             {
-                Editing(drawing)
-                    .Make(
-                        "edit_text",
-                        new CadMakeArgs()
-                            .Set("handle", handle)
-                            .Set("contents", contents)
-                            .Set("height", height.HasValue ? (object)height.Value : null)
-                            .Set("rotation", rotation.HasValue ? (object)rotation.Value : null)
-                            .Set("style", string.IsNullOrWhiteSpace(style) ? null : style.Trim())
-                            .Set("justify", string.IsNullOrWhiteSpace(justify) ? null : justify.Trim())
+                string trimmed = handle?.Trim();
+
+                if (string.IsNullOrEmpty(trimmed))
+                {
+                    throw new ArgumentException("A handle is not empty.");
+                }
+
+                string cleanJustify = string.IsNullOrWhiteSpace(justify) ? null : justify.Trim();
+
+                if (cleanJustify != null && !EditTextJustifications.Contains(cleanJustify.Replace("_", string.Empty)))
+                {
+                    throw new ArgumentException(
+                        "The justification is one of TopLeft, TopCenter, TopRight, MiddleLeft, MiddleCenter, MiddleRight, BottomLeft, BottomCenter, BottomRight."
                     );
-                return Changed(handle);
+                }
+
+                IDrawingEditing editing = Editing(drawing);
+                DxfEntity target = editing.Objects(new[] { trimmed }).FirstOrDefault()?.Entity;
+
+                if (
+                    target != null
+                    && drawing
+                        .Layers()
+                        .Any(l => string.Equals(l.Name, target.Layer, StringComparison.OrdinalIgnoreCase) && l.IsLocked)
+                )
+                {
+                    throw new ArgumentException("The object " + trimmed + " is on a locked layer.");
+                }
+
+                editing.Make(
+                    "edit_text",
+                    new CadMakeArgs()
+                        .Set("handle", trimmed)
+                        .Set("contents", contents)
+                        .Set("height", height.HasValue ? (object)height.Value : null)
+                        .Set("rotation", rotation.HasValue ? (object)rotation.Value : null)
+                        .Set("style", string.IsNullOrWhiteSpace(style) ? null : style.Trim())
+                        .Set("justify", cleanJustify)
+                );
+                return Changed(trimmed);
             });
 
         [McpServerTool(
@@ -90,12 +134,27 @@ namespace OpenCAD2D.Mcp
                     throw new ArgumentException("Give text, style or overrides to set.");
                 }
 
-                Editing(drawing)
-                    .Make(
-                        "set_rows",
-                        new CadMakeArgs().Set("handles", new[] { handle?.Trim() }).Set("rows", rows.ToArray())
-                    );
-                return Changed(handle);
+                string trimmed = handle?.Trim();
+
+                if (string.IsNullOrEmpty(trimmed))
+                {
+                    throw new ArgumentException("A handle is not empty.");
+                }
+
+                IDrawingEditing editing = Editing(drawing);
+                DxfEntity entity = editing.Objects(new[] { trimmed }).FirstOrDefault()?.Entity
+                    ?? throw new ArgumentException("The drawing has no object " + trimmed + ".");
+
+                if (!(entity is DxfDimension))
+                {
+                    throw new ArgumentException("The object " + trimmed + " is not a dimension.");
+                }
+
+                editing.Make(
+                    "set_rows",
+                    new CadMakeArgs().Set("handles", new[] { trimmed }).Set("rows", rows.ToArray())
+                );
+                return Changed(trimmed);
             });
 
         private static readonly string[] MatchKinds = { "layer", "color", "linetype", "linetype_scale", "lineweight" };
@@ -118,6 +177,12 @@ namespace OpenCAD2D.Mcp
             {
                 List<string> list = Handles(targets);
                 string from = source?.Trim();
+
+                if (string.IsNullOrEmpty(from))
+                {
+                    throw new ArgumentException("Give the handle of the source object.");
+                }
+
                 List<string> kinds =
                     which == null || which.Length == 0
                         ? MatchKinds.ToList()
@@ -145,7 +210,7 @@ namespace OpenCAD2D.Mcp
                             rows.Add(new[] { "Layer", entity.Layer });
                             break;
                         case "color":
-                            rows.Add(new[] { "Color", ColorRow(entity.ColorIndex) });
+                            rows.Add(new[] { "Color", CadPropertyEditor.ColorName(entity.Color) });
                             break;
                         case "linetype":
                             rows.Add(new[] { "Linetype", LinetypeRow(entity.Linetype) });

@@ -46,9 +46,10 @@ namespace OpenCAD2D.Lisp
                     return handle;
                 }
 
-                // If UNDO restored the original handle live in the drawing, do not follow a stale rename to a vanished copy.
+                // If UNDO restored the original handle live in the drawing, drop the stale rename so a later erase cannot jump to a reused handle.
                 if (document != null && document.FindEntity(handle) != null)
                 {
+                    _renamed.Remove(handle);
                     return handle;
                 }
 
@@ -70,12 +71,16 @@ namespace OpenCAD2D.Lisp
 
                     if (document != null && document.FindEntity(handle) != null)
                     {
+                        _renamed.Remove(handle);
                         return handle;
                     }
                 }
 
                 return handle;
             }
+
+            /// <summary>Gets whether any <c>entdel</c> restore has renamed an entity handle.</summary>
+            internal bool HasRenames => _renamed.Count > 0;
 
             /// <summary>Notes that the object that had a handle has another now.</summary>
             internal void Rename(string was, string now) => _renamed[was] = now;
@@ -93,16 +98,9 @@ namespace OpenCAD2D.Lisp
 
             lisp.Define("ENTGET", 1, 2, a => EntGet(lisp, session, state, a));
             lisp.Define("ENTMOD", 1, 1, a => lisp.OnOwner(() => EntMod(lisp, session, state, a[0])));
-            lisp.Define("ENTMAKE", 0, 1, a => lisp.OnOwner(() =>
-                {
-                    if (a.Length == 0 || a[0] == null)
-                    {
-                        PendingOf(session.Document).Block = null;
-                        return null;
-                    }
-
-                    return EntMake(lisp, session, a[0]);
-                }));
+            lisp.Define("ENTMAKE", 0, 1, a =>
+                lisp.OnOwner(() => a.Length == 0 || a[0] == null ? null : EntMake(lisp, session, a[0]))
+            );
             lisp.Define("ENTMAKEX", 0, 1, a =>
                 lisp.OnOwner(() => a.Length == 0 ? null : EntMakeX(lisp, session, a[0]))
             );
@@ -249,7 +247,13 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
-            /// <summary>An entry in <see cref="ByHandle"/>: parsed hex handle, index in <see cref="Items"/> (tie-break), and record.</summary>
+            internal int FirstLoadedIndex { get; set; } = -1;
+
+            internal int LastLoadedIndex { get; set; } = -1;
+
+            internal int FirstAddedIndex { get; set; } = -1;
+
+            /// <summary>An entry in <see cref="AddedByHandle"/>: parsed hex handle, index in <see cref="Items"/> (tie-break), and record.</summary>
             internal readonly struct HandleEntry
             {
                 internal HandleEntry(ulong handle, int index, DxfItem item)
@@ -266,43 +270,52 @@ namespace OpenCAD2D.Lisp
                 internal DxfItem Item { get; }
             }
 
+            private static readonly List<HandleEntry> EmptyAdded = new List<HandleEntry>(0);
+
             /// <summary>
-            /// The live records ordered by ascending <c>(Handle, ItemsIndex)</c>, computed once per index version for O(log n)
-            /// cross-space <c>entnext</c> lookup that strictly advances even when a DXF file's entities are not handle-sorted.
+            /// The live session-added records (<see cref="DxfItem.First"/> &lt; 0) ordered by ascending
+            /// <c>(Handle, ItemsIndex)</c>, computed once per index version for O(log n) cross-space <c>entnext</c>
+            /// lookup that strictly advances even when handles are out of order.
             /// </summary>
-            internal List<HandleEntry> ByHandle
+            internal List<HandleEntry> AddedByHandle
             {
                 get
                 {
-                    if (_byHandle == null)
+                    if (_addedByHandle == null)
                     {
-                        _byHandle = new List<HandleEntry>(Items.Count);
+                        if (FirstAddedIndex < 0)
+                        {
+                            _addedByHandle = EmptyAdded;
+                            return _addedByHandle;
+                        }
+
+                        _addedByHandle = new List<HandleEntry>(Items.Count - FirstAddedIndex);
                         bool sorted = true;
                         ulong previous = 0;
 
-                        for (int i = 0; i < Items.Count; i++)
+                        for (int i = FirstAddedIndex; i < Items.Count; i++)
                         {
                             DxfItem item = Items[i];
 
-                            if (item.IsRemoved || string.IsNullOrEmpty(item.Handle))
+                            if (item.First >= 0 || !IsLive(item))
                             {
                                 continue;
                             }
 
                             ulong handle = HandleNumber(item.Handle);
 
-                            if (_byHandle.Count > 0 && handle < previous)
+                            if (_addedByHandle.Count > 0 && handle < previous)
                             {
                                 sorted = false;
                             }
 
                             previous = handle;
-                            _byHandle.Add(new HandleEntry(handle, i, item));
+                            _addedByHandle.Add(new HandleEntry(handle, i, item));
                         }
 
                         if (!sorted)
                         {
-                            _byHandle.Sort(
+                            _addedByHandle.Sort(
                                 (a, b) =>
                                 {
                                     int byHandle = a.Handle.CompareTo(b.Handle);
@@ -312,12 +325,12 @@ namespace OpenCAD2D.Lisp
                         }
                     }
 
-                    return _byHandle;
+                    return _addedByHandle;
                 }
             }
 
             private List<DxfItem> _live;
-            private List<HandleEntry> _byHandle;
+            private List<HandleEntry> _addedByHandle;
         }
 
         private static readonly ConditionalWeakTable<DxfBlockTableRecord, BlockIndex> Indexes =
@@ -347,14 +360,31 @@ namespace OpenCAD2D.Lisp
             IReadOnlyList<DxfItem> items = block.WalkedItems(out DxfSpace space, out int version, out bool hasColumns);
 
             var map = new Dictionary<string, KeyValuePair<int, int>>(items.Count, StringComparer.OrdinalIgnoreCase);
+            int firstLoaded = -1;
+            int lastLoaded = -1;
+            int firstAdded = -1;
 
             for (int i = 0; i < items.Count; i++)
             {
                 DxfItem item = items[i];
 
-                if (item.IsRemoved || string.IsNullOrEmpty(item.Handle))
+                if (!IsLive(item))
                 {
                     continue;
+                }
+
+                if (item.First >= 0)
+                {
+                    if (firstLoaded < 0)
+                    {
+                        firstLoaded = i;
+                    }
+
+                    lastLoaded = i;
+                }
+                else if (firstAdded < 0)
+                {
+                    firstAdded = i;
                 }
 
                 map[item.Handle] = new KeyValuePair<int, int>(i, 0);
@@ -380,6 +410,9 @@ namespace OpenCAD2D.Lisp
                 Count = hasColumns ? -1 : items.Count,
                 HasColumns = hasColumns,
                 Map = map,
+                FirstLoadedIndex = firstLoaded,
+                LastLoadedIndex = lastLoaded,
+                FirstAddedIndex = firstAdded,
             };
             Indexes.Remove(block);
             Indexes.Add(block, made);
@@ -439,7 +472,7 @@ namespace OpenCAD2D.Lisp
             List<string> applications
         )
         {
-            string handle = state.Resolve(name.Handle);
+            string handle = state.Resolve(name.Handle, session.Document);
             DxfItem item = FindItem(session.Document, handle);
 
             if (item == null)
@@ -483,9 +516,9 @@ namespace OpenCAD2D.Lisp
                     // The obliquing is in radians in AutoCAD's list (0.261799 for 15 degrees), the file has it in degrees.
                     int slant = pairs.FindIndex(p => p.Key == 50);
 
-                    if (slant >= 0 && pairs[slant].Value is double degrees)
+                    if (slant >= 0)
                     {
-                        pairs[slant] = LispEntityData.Pair(50, degrees * Math.PI / 180.0);
+                        pairs[slant] = StyleSlantToRadians(pairs[slant]);
                     }
                 }
                 else if (item.Type == "DICTIONARY" && !pairs.Exists(p => p.Key == 280))
@@ -523,6 +556,8 @@ namespace OpenCAD2D.Lisp
 
         #region entlast, entnext, handent, entupd
 
+        private static bool IsLive(DxfItem item) => !item.IsRemoved && !string.IsNullOrEmpty(item.Handle);
+
         private static ulong HandleNumber(string handle) =>
             ulong.TryParse(handle, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong value) ? value : 0;
 
@@ -532,11 +567,9 @@ namespace OpenCAD2D.Lisp
 
             for (int i = 0; i < items.Count; i++)
             {
-                DxfItem item = items[i];
-
-                if (!item.IsRemoved && !string.IsNullOrEmpty(item.Handle))
+                if (IsLive(items[i]))
                 {
-                    return item;
+                    return items[i];
                 }
             }
 
@@ -549,11 +582,9 @@ namespace OpenCAD2D.Lisp
 
             for (int i = items.Count - 1; i >= 0; i--)
             {
-                DxfItem item = items[i];
-
-                if (!item.IsRemoved && !string.IsNullOrEmpty(item.Handle))
+                if (IsLive(items[i]))
                 {
-                    return item;
+                    return items[i];
                 }
             }
 
@@ -564,9 +595,30 @@ namespace OpenCAD2D.Lisp
         {
             for (int i = position + 1; i < items.Count; i++)
             {
+                if (IsLive(items[i]))
+                {
+                    return items[i];
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>First live file-loaded item (<see cref="DxfItem.First"/> &gt;= 0) in list order, or null.</summary>
+        private static DxfItem FirstLoaded(BlockIndex index)
+        {
+            if (index == null || index.FirstLoadedIndex < 0)
+            {
+                return null;
+            }
+
+            IReadOnlyList<DxfItem> items = index.Items;
+
+            for (int i = index.FirstLoadedIndex; i <= index.LastLoadedIndex; i++)
+            {
                 DxfItem item = items[i];
 
-                if (!item.IsRemoved && !string.IsNullOrEmpty(item.Handle))
+                if (item.First >= 0 && IsLive(item))
                 {
                     return item;
                 }
@@ -575,21 +627,68 @@ namespace OpenCAD2D.Lisp
             return null;
         }
 
-        /// <summary>First live item in <paramref name="index"/> ordered by <c>(Handle, ItemsIndex)</c>, or null.</summary>
-        private static DxfItem FirstLiveByHandle(BlockIndex index)
+        /// <summary>Last live file-loaded item (<see cref="DxfItem.First"/> &gt;= 0) in list order, or null.</summary>
+        private static DxfItem LastLoaded(BlockIndex index)
         {
-            if (index.Items.Count == 0)
+            if (index == null || index.LastLoadedIndex < 0)
             {
                 return null;
             }
 
-            List<BlockIndex.HandleEntry> sorted = index.ByHandle;
+            IReadOnlyList<DxfItem> items = index.Items;
+
+            for (int i = index.LastLoadedIndex; i >= index.FirstLoadedIndex; i--)
+            {
+                DxfItem item = items[i];
+
+                if (item.First >= 0 && IsLive(item))
+                {
+                    return item;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>Next live file-loaded item (<see cref="DxfItem.First"/> &gt;= 0) after <paramref name="position"/> in list order, or null.</summary>
+        private static DxfItem NextLoadedAfter(BlockIndex index, int position)
+        {
+            if (index == null || index.LastLoadedIndex < 0)
+            {
+                return null;
+            }
+
+            IReadOnlyList<DxfItem> items = index.Items;
+            int start = Math.Max(position + 1, index.FirstLoadedIndex);
+
+            for (int i = start; i <= index.LastLoadedIndex; i++)
+            {
+                DxfItem item = items[i];
+
+                if (item.First >= 0 && IsLive(item))
+                {
+                    return item;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>First live session-added item (<see cref="DxfItem.First"/> &lt; 0) ordered by <c>(Handle, ItemsIndex)</c>, or null.</summary>
+        private static DxfItem FirstAddedByHandle(BlockIndex index)
+        {
+            if (index == null || index.FirstAddedIndex < 0)
+            {
+                return null;
+            }
+
+            List<BlockIndex.HandleEntry> sorted = index.AddedByHandle;
 
             for (int i = 0; i < sorted.Count; i++)
             {
                 DxfItem candidate = sorted[i].Item;
 
-                if (!candidate.IsRemoved && !string.IsNullOrEmpty(candidate.Handle))
+                if (IsLive(candidate))
                 {
                     return candidate;
                 }
@@ -598,21 +697,21 @@ namespace OpenCAD2D.Lisp
             return null;
         }
 
-        /// <summary>Last live item in <paramref name="index"/> ordered by <c>(Handle, ItemsIndex)</c>, or null.</summary>
-        private static DxfItem LastLiveByHandle(BlockIndex index)
+        /// <summary>Last live session-added item (<see cref="DxfItem.First"/> &lt; 0) ordered by <c>(Handle, ItemsIndex)</c>, or null.</summary>
+        private static DxfItem LastAddedByHandle(BlockIndex index)
         {
-            if (index.Items.Count == 0)
+            if (index == null || index.FirstAddedIndex < 0)
             {
                 return null;
             }
 
-            List<BlockIndex.HandleEntry> sorted = index.ByHandle;
+            List<BlockIndex.HandleEntry> sorted = index.AddedByHandle;
 
             for (int i = sorted.Count - 1; i >= 0; i--)
             {
                 DxfItem candidate = sorted[i].Item;
 
-                if (!candidate.IsRemoved && !string.IsNullOrEmpty(candidate.Handle))
+                if (IsLive(candidate))
                 {
                     return candidate;
                 }
@@ -621,18 +720,56 @@ namespace OpenCAD2D.Lisp
             return null;
         }
 
-        /// <summary>
-        /// First live item in <paramref name="index"/> strictly after <c>(threshold, itemIndex)</c> in <c>(Handle, ItemsIndex)</c>
-        /// order, in O(log n). Guarantees strict forward progress even when a space's DXF records are not in handle order.
-        /// </summary>
-        private static DxfItem NextLiveAfterByHandle(BlockIndex index, ulong threshold, int itemIndex)
+        /// <summary>First live session-added item across Model and active paper space in ascending <c>(Handle, Space, Index)</c> order, or null.</summary>
+        private static DxfItem FirstAddedAcrossSpaces(BlockIndex modelIndex, BlockIndex paperIndex)
         {
-            if (index.Items.Count == 0)
+            DxfItem modelFirst = FirstAddedByHandle(modelIndex);
+            DxfItem paperFirst = FirstAddedByHandle(paperIndex);
+
+            if (paperFirst == null)
+            {
+                return modelFirst;
+            }
+
+            if (modelFirst == null)
+            {
+                return paperFirst;
+            }
+
+            return HandleNumber(modelFirst.Handle) <= HandleNumber(paperFirst.Handle) ? modelFirst : paperFirst;
+        }
+
+        /// <summary>Last live session-added item across Model and active paper space in ascending <c>(Handle, Space, Index)</c> order, or null.</summary>
+        private static DxfItem LastAddedAcrossSpaces(BlockIndex modelIndex, BlockIndex paperIndex)
+        {
+            DxfItem modelLast = LastAddedByHandle(modelIndex);
+            DxfItem paperLast = LastAddedByHandle(paperIndex);
+
+            if (paperLast == null)
+            {
+                return modelLast;
+            }
+
+            if (modelLast == null)
+            {
+                return paperLast;
+            }
+
+            return HandleNumber(paperLast.Handle) >= HandleNumber(modelLast.Handle) ? paperLast : modelLast;
+        }
+
+        /// <summary>
+        /// First live session-added item in <paramref name="index"/> strictly after <c>(threshold, itemIndex)</c> in
+        /// <c>(Handle, ItemsIndex)</c> order, in O(log n). Guarantees strict forward progress even when handles are out of order.
+        /// </summary>
+        private static DxfItem NextAddedAfterByHandle(BlockIndex index, ulong threshold, int itemIndex)
+        {
+            if (index == null || index.FirstAddedIndex < 0)
             {
                 return null;
             }
 
-            List<BlockIndex.HandleEntry> sorted = index.ByHandle;
+            List<BlockIndex.HandleEntry> sorted = index.AddedByHandle;
             int low = 0;
             int high = sorted.Count;
 
@@ -655,7 +792,7 @@ namespace OpenCAD2D.Lisp
             {
                 DxfItem candidate = sorted[i].Item;
 
-                if (!candidate.IsRemoved && !string.IsNullOrEmpty(candidate.Handle))
+                if (IsLive(candidate))
                 {
                     return candidate;
                 }
@@ -665,17 +802,17 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
-        /// First live item in <paramref name="index"/> whose hex handle is above (or at/above when <paramref name="allowEqual"/>)
-        /// <paramref name="threshold"/>, in O(log n).
+        /// First live session-added item in <paramref name="index"/> whose hex handle is above (or at/above when
+        /// <paramref name="allowEqual"/>) <paramref name="threshold"/>, in O(log n).
         /// </summary>
-        private static DxfItem FirstLiveWithHandleFrom(BlockIndex index, ulong threshold, bool allowEqual)
+        private static DxfItem FirstAddedWithHandleFrom(BlockIndex index, ulong threshold, bool allowEqual)
         {
-            if (index.Items.Count == 0)
+            if (index == null || index.FirstAddedIndex < 0)
             {
                 return null;
             }
 
-            List<BlockIndex.HandleEntry> sorted = index.ByHandle;
+            List<BlockIndex.HandleEntry> sorted = index.AddedByHandle;
             int low = 0;
             int high = sorted.Count;
 
@@ -698,7 +835,7 @@ namespace OpenCAD2D.Lisp
             {
                 DxfItem candidate = sorted[i].Item;
 
-                if (!candidate.IsRemoved && !string.IsNullOrEmpty(candidate.Handle))
+                if (IsLive(candidate))
                 {
                     return candidate;
                 }
@@ -707,7 +844,11 @@ namespace OpenCAD2D.Lisp
             return null;
         }
 
-        /// <summary>The name of the last live entity made in Model space or the active paper space (highest handle, O(1)); nil for none.</summary>
+        /// <summary>
+        /// The name of the last live entity in the <c>entnext</c> walk across Model space and the active paper space
+        /// (session-added entities in ascending handle order after file-loaded entities in active paper then model list
+        /// order, matching AutoCAD 2021); nil for none.
+        /// </summary>
         private static object EntLast(CadCommandSession session)
         {
             CadDocument document = session.Document;
@@ -722,33 +863,10 @@ namespace OpenCAD2D.Lisp
             CadSpace paperSpace = document.ActivePaperSpace();
             BlockIndex paperIndex = paperSpace != null ? IndexOf(paperSpace.Block) : null;
 
-            if (paperIndex == null || paperIndex.Items.Count == 0)
-            {
-                DxfItem modelOnly = LastLive(document.ModelSpace.Block);
-                return modelOnly == null ? null : new LispEntityName(modelOnly.Handle);
-            }
-
-            if (modelIndex.Items.Count == 0)
-            {
-                DxfItem paperOnly = LastLive(paperSpace.Block);
-                return paperOnly == null ? null : new LispEntityName(paperOnly.Handle);
-            }
-
-            DxfItem modelLast = LastLiveByHandle(modelIndex);
-            DxfItem paperLast = LastLiveByHandle(paperIndex);
-
-            if (paperLast == null)
-            {
-                return modelLast == null ? null : new LispEntityName(modelLast.Handle);
-            }
-
-            if (modelLast == null)
-            {
-                return new LispEntityName(paperLast.Handle);
-            }
-
-            DxfItem chosen = HandleNumber(paperLast.Handle) >= HandleNumber(modelLast.Handle) ? paperLast : modelLast;
-            return new LispEntityName(chosen.Handle);
+            DxfItem chosen = LastAddedAcrossSpaces(modelIndex, paperIndex)
+                ?? LastLoaded(modelIndex)
+                ?? LastLoaded(paperIndex);
+            return chosen == null ? null : new LispEntityName(chosen.Handle);
         }
 
         private static object EntNext(LispInterpreter lisp, CadCommandSession session, DrawingState state, object[] a)
@@ -758,11 +876,12 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
-        /// The entity after the one named across Model space and the active paper space in ascending <c>(Handle, Space, Index)</c>
-        /// order (AutoCAD 2021, probe-r2b R71-3spaces-Model), never walking non-current layouts; the records that follow a polyline
-        /// or a block reference with attributes (its vertices, its attributes, its end) come first. With no name the first entity of
-        /// the walk. Nil after the last. O(1) within a single non-empty space and O(log n) when merging across Model and the active
-        /// paper space, guaranteed to terminate even when DXF handles are out of order.
+        /// The entity after the one named across Model space and the active paper space in AutoCAD 2021's measured walk
+        /// order — file-loaded entities in each space's own list order (active paper space then Model space), followed by
+        /// session-added entities in ascending <c>(Handle, Space, Index)</c> order, independent of whether the other space
+        /// is empty and never walking non-current layouts; the records that follow a polyline or a block reference with
+        /// attributes (its vertices, its attributes, its end) come first. With no name the first entity of the walk. Nil
+        /// after the last. Guaranteed to visit every live entity once and terminate even when DXF handles are out of order.
         /// </summary>
         private static object EntNext(CadCommandSession session, DrawingState state, LispEntityName after)
         {
@@ -780,34 +899,10 @@ namespace OpenCAD2D.Lisp
                 CadSpace paperSpace = document.ActivePaperSpace();
                 BlockIndex paperIndex = paperSpace != null ? IndexOf(paperSpace.Block) : null;
 
-                if (paperIndex == null || paperIndex.Items.Count == 0)
-                {
-                    DxfItem modelOnly = FirstLive(document.ModelSpace.Block);
-                    return modelOnly == null ? null : new LispEntityName(modelOnly.Handle);
-                }
-
-                if (modelIndex.Items.Count == 0)
-                {
-                    DxfItem paperOnly = FirstLive(paperSpace.Block);
-                    return paperOnly == null ? null : new LispEntityName(paperOnly.Handle);
-                }
-
-                DxfItem modelFirst = FirstLiveByHandle(modelIndex);
-                DxfItem paperFirst = FirstLiveByHandle(paperIndex);
-
-                if (paperFirst == null)
-                {
-                    return modelFirst == null ? null : new LispEntityName(modelFirst.Handle);
-                }
-
-                if (modelFirst == null)
-                {
-                    return new LispEntityName(paperFirst.Handle);
-                }
-
-                DxfItem chosen =
-                    HandleNumber(modelFirst.Handle) <= HandleNumber(paperFirst.Handle) ? modelFirst : paperFirst;
-                return new LispEntityName(chosen.Handle);
+                DxfItem first = FirstLoaded(paperIndex)
+                    ?? FirstLoaded(modelIndex)
+                    ?? FirstAddedAcrossSpaces(modelIndex, paperIndex);
+                return first == null ? null : new LispEntityName(first.Handle);
             }
 
             string handle = state.Resolve(after.Handle, document);
@@ -877,32 +972,40 @@ namespace OpenCAD2D.Lisp
                 CadSpace paperSpace = document.ActivePaperSpace();
                 bool isModel = ReferenceEquals(ownerSpace, document.ModelSpace);
 
-                if (paperSpace != null && (isModel || ReferenceEquals(ownerSpace, paperSpace)))
+                if (isModel || ReferenceEquals(ownerSpace, paperSpace))
                 {
-                    CadSpace otherSpace = isModel ? paperSpace : document.ModelSpace;
-                    BlockIndex otherIndex = IndexOf(otherSpace.Block);
+                    BlockIndex modelIndex = isModel ? index : IndexOf(document.ModelSpace.Block);
+                    BlockIndex paperIndex = isModel ? (paperSpace != null ? IndexOf(paperSpace.Block) : null) : index;
 
-                    if (otherIndex.Items.Count > 0)
+                    if (main.First >= 0)
                     {
-                        ulong currentHandle = HandleNumber(main.Handle);
-                        DxfItem nextOwn = NextLiveAfterByHandle(index, currentHandle, at.Key);
-                        DxfItem nextOther = FirstLiveWithHandleFrom(otherIndex, currentHandle, allowEqual: isModel);
-
-                        if (nextOther == null)
-                        {
-                            return nextOwn == null ? null : new LispEntityName(nextOwn.Handle);
-                        }
-
-                        if (nextOwn == null)
-                        {
-                            return new LispEntityName(nextOther.Handle);
-                        }
-
-                        ulong ownHandle = HandleNumber(nextOwn.Handle);
-                        ulong otherHandle = HandleNumber(nextOther.Handle);
-                        bool pickOwn = isModel ? ownHandle <= otherHandle : ownHandle < otherHandle;
-                        return new LispEntityName((pickOwn ? nextOwn : nextOther).Handle);
+                        DxfItem nextLoaded = isModel
+                            ? NextLoadedAfter(modelIndex, at.Key) ?? FirstAddedAcrossSpaces(modelIndex, paperIndex)
+                            : NextLoadedAfter(paperIndex, at.Key)
+                                ?? FirstLoaded(modelIndex)
+                                ?? FirstAddedAcrossSpaces(modelIndex, paperIndex);
+                        return nextLoaded == null ? null : new LispEntityName(nextLoaded.Handle);
                     }
+
+                    ulong currentHandle = HandleNumber(main.Handle);
+                    DxfItem nextOwn = NextAddedAfterByHandle(index, currentHandle, at.Key);
+                    BlockIndex otherIndex = isModel ? paperIndex : modelIndex;
+                    DxfItem nextOther = FirstAddedWithHandleFrom(otherIndex, currentHandle, allowEqual: isModel);
+
+                    if (nextOther == null)
+                    {
+                        return nextOwn == null ? null : new LispEntityName(nextOwn.Handle);
+                    }
+
+                    if (nextOwn == null)
+                    {
+                        return new LispEntityName(nextOther.Handle);
+                    }
+
+                    ulong ownHandle = HandleNumber(nextOwn.Handle);
+                    ulong otherHandle = HandleNumber(nextOther.Handle);
+                    bool pickOwn = isModel ? ownHandle <= otherHandle : ownHandle < otherHandle;
+                    return new LispEntityName((pickOwn ? nextOwn : nextOther).Handle);
                 }
             }
 
@@ -977,7 +1080,7 @@ namespace OpenCAD2D.Lisp
         internal static object EntDel(CadCommandSession session, DrawingState state, LispEntityName name)
         {
             CadDocument document = session.Document;
-            string handle = state.Resolve(name.Handle);
+            string handle = state.Resolve(name.Handle, document);
             DxfEntity entity = document.FindEntity(handle);
 
             if (entity == null && IsObject(document, handle))
@@ -1179,7 +1282,7 @@ namespace OpenCAD2D.Lisp
             }
 
             CadDocument document = session.Document;
-            string handle = state.Resolve(name.Handle);
+            string handle = state.Resolve(name.Handle, document);
             DxfItem item = FindItem(document, handle);
             DxfItem owner =
                 item?.Parent != null && (item.Type == "ATTRIB" || item.Type == "VERTEX") ? item.Parent : null;
@@ -1189,8 +1292,8 @@ namespace OpenCAD2D.Lisp
                 return ModifyRecord(lisp, session, item, given, list);
             }
 
-            bool inBlock =
-                item != null && owner == null && !IsObject(document, handle) && document.FindEntity(handle) == null;
+            string rootHandle = owner?.Handle ?? handle;
+            bool inBlock = item != null && !IsObject(document, rootHandle) && document.FindEntity(rootHandle) == null;
             DxfEntity entity = item == null ? null : DxfEntity.Of(item) as DxfEntity;
 
             if (
@@ -1217,15 +1320,7 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            int typePair = given.FindIndex(p => p.Key == 0);
-
-            if (
-                typePair >= 0
-                && !(
-                    given[typePair].Value is string type
-                    && string.Equals(type, item.Type, StringComparison.OrdinalIgnoreCase)
-                )
-            )
+            if (!MatchesItemType(given, item.Type))
             {
                 return null;
             }
@@ -1233,6 +1328,17 @@ namespace OpenCAD2D.Lisp
             List<KeyValuePair<int, object>> record = LispEntityData.Read(item.Groups, item.Type);
             List<KeyValuePair<int, object>> changes = EntityChangesOf(given);
             CompletePoints(item.Type, changes);
+
+            // AutoCAD 2021 (probe-r2b, probe-r3): a partial HATCH list carrying body groups or AcDbHatch
+            // without the core hatch structure (pattern name 2, solid flag 70, loop count 91) is refused (nil).
+            if (
+                item.Type == "HATCH"
+                && (HasMarker(given, "AcDbHatch") || changes.Exists(p => !LispEntityData.IsHeadCode(p.Key)))
+                && (!Has(changes, 2) || !Has(changes, 70) || !Has(changes, 91))
+            )
+            {
+                return null;
+            }
 
             if (!Fits(document, item.Type, changes))
             {
@@ -1358,11 +1464,41 @@ namespace OpenCAD2D.Lisp
             {
                 if (cons.Car is LispCons pair && pair.Car is int code && code == -1 && pair.Cdr is LispEntityName ename)
                 {
-                    return FindItem(document, state.Resolve(ename.Handle));
+                    return FindItem(document, state.Resolve(ename.Handle, document));
                 }
             }
 
             return null;
+        }
+
+        /// <summary>Whether any group 0 in <paramref name="given"/> matches <paramref name="itemType"/> (or none is given).</summary>
+        private static bool MatchesItemType(List<KeyValuePair<int, object>> given, string itemType)
+        {
+            int typePair = given.FindIndex(p => p.Key == 0);
+            return typePair < 0
+                || (
+                    given[typePair].Value is string type
+                    && string.Equals(type, itemType, StringComparison.OrdinalIgnoreCase)
+                );
+        }
+
+        /// <summary>Whether the last group 66 (attributes-follow flag) in <paramref name="groups"/> is a non-zero integer.</summary>
+        private static bool HasAttributesFlag(List<KeyValuePair<int, object>> groups) =>
+            LastOf(groups, 66) is int attributes && attributes != 0;
+
+        /// <summary>Collapses duplicate occurrences of <paramref name="code"/> in <paramref name="groups"/> to the last one.</summary>
+        private static void KeepLastGroup(List<KeyValuePair<int, object>> groups, int code)
+        {
+            int last = groups.FindLastIndex(p => p.Key == code);
+
+            if (last < 0)
+            {
+                return;
+            }
+
+            KeyValuePair<int, object> kept = groups[last];
+            groups.RemoveAll(p => p.Key == code);
+            groups.Add(kept);
         }
 
         /// <summary>Rejects negative DXF group codes other than -1 (entity name) and -3 (extended data) with <c>bad DXF group</c>.</summary>
@@ -1373,7 +1509,7 @@ namespace OpenCAD2D.Lisp
                 if (pair.Key < 0 && pair.Key != -1 && pair.Key != -3)
                 {
                     throw new LispException(
-                        "bad DXF group: " + LispInterpreter.Print(new LispCons(pair.Key, pair.Value), true)
+                        "bad DXF group: " + LispInterpreter.Print(LispEntityData.ToItem(pair), true)
                     );
                 }
             }
@@ -1389,7 +1525,7 @@ namespace OpenCAD2D.Lisp
             {
                 if (pair.Key == 102)
                 {
-                    depth += pair.Value is string text && text.StartsWith("{", StringComparison.Ordinal) ? 1 : -1;
+                    depth += LispEntityData.IsOpening(pair) ? 1 : -1;
                     continue;
                 }
 
@@ -1419,7 +1555,7 @@ namespace OpenCAD2D.Lisp
 
             for (int i = 0; i < changes.Count; i++)
             {
-                if (changes[i].Key == 370 && changes[i].Value is int weight && Array.IndexOf(Lineweights, weight) < 0)
+                if (changes[i].Key == 370 && changes[i].Value is int weight && !IsEntityLineWeight(weight))
                 {
                     changes[i] = new KeyValuePair<int, object>(370, -3);
                 }
@@ -1428,37 +1564,9 @@ namespace OpenCAD2D.Lisp
             return changes;
         }
 
-        /// <summary>The lineweights an entity can have, in hundredths of a millimetre, and ByLayer, ByBlock and the default (-1, -2, -3).</summary>
-        private static readonly int[] Lineweights =
-        {
-            -3,
-            -2,
-            -1,
-            0,
-            5,
-            9,
-            13,
-            15,
-            18,
-            20,
-            25,
-            30,
-            35,
-            40,
-            50,
-            53,
-            60,
-            70,
-            80,
-            90,
-            100,
-            106,
-            120,
-            140,
-            158,
-            200,
-            211,
-        };
+        /// <summary>Whether a DXF group 370 value is a valid lineweight for an entity (the standard hundredths of a millimetre, plus ByLayer -1, ByBlock -2 and Default -3).</summary>
+        private static bool IsEntityLineWeight(int weight) =>
+            weight != (int)DxfLineWeight.ByDIPs && Enum.IsDefined(typeof(DxfLineWeight), weight);
 
         /// <summary>
         /// Whether a name can be the name of a layer: reuses <see cref="CadLayerEditor.IsLayerName"/> (rejects commas, control
@@ -1778,13 +1886,18 @@ namespace OpenCAD2D.Lisp
             DefaultRadius(lisp, type, groups);
             DefaultInsertScales(lisp, type, groups);
 
-            // A text left on its baseline has no second point: AutoCAD keeps group 11 of its list at 0,0,0 whatever the list gave.
-            if (
-                type == "TEXT"
-                && !groups.Exists(p => (p.Key == 72 || p.Key == 73) && p.Value is int justified && justified != 0)
-            )
+            // A text takes the last justification groups (72, 73), and one left on its baseline has no second point: AutoCAD keeps group 11 at 0,0,0.
+            if (type == "TEXT")
             {
-                groups.RemoveAll(p => p.Key == 11);
+                KeepLastGroup(groups, 72);
+                KeepLastGroup(groups, 73);
+
+                if (
+                    !(LastOf(groups, 72) is int hJust && hJust != 0) && !(LastOf(groups, 73) is int vJust && vJust != 0)
+                )
+                {
+                    groups.RemoveAll(p => p.Key == 11);
+                }
             }
 
             foreach (int required in RequiredOf(type))
@@ -1803,7 +1916,7 @@ namespace OpenCAD2D.Lisp
             }
 
             CadDocument document = session.Document;
-            int layerAt = groups.FindIndex(p => p.Key == 8);
+            int layerAt = groups.FindLastIndex(p => p.Key == 8);
             string layer = layerAt >= 0 ? (string)groups[layerAt].Value : document.Database.Clayer;
 
             if (!Fits(document, type, groups))
@@ -2061,15 +2174,41 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         private static void TakeLinetypeAndColour(DxfDatabase database, List<KeyValuePair<int, object>> groups)
         {
-            bool linetypeGiven = groups.Exists(p => p.Key == 6);
-            bool colourGiven = groups.Exists(p => p.Key == 62);
-            groups.RemoveAll(p =>
-                (
-                    p.Key == 6
-                    && p.Value is string name
-                    && string.Equals(name, "ByLayer", StringComparison.OrdinalIgnoreCase)
-                ) || (p.Key == 62 && p.Value is int color && color == 256)
-            );
+            int lastLinetype = groups.FindLastIndex(p => p.Key == 6);
+            int lastColour = groups.FindLastIndex(p => p.Key == 62);
+            bool linetypeGiven = lastLinetype >= 0;
+            bool colourGiven = lastColour >= 0;
+            KeyValuePair<int, object>? chosenLinetype = linetypeGiven
+                ? groups[lastLinetype]
+                : (KeyValuePair<int, object>?)null;
+            KeyValuePair<int, object>? chosenColour = colourGiven
+                ? groups[lastColour]
+                : (KeyValuePair<int, object>?)null;
+
+            if (linetypeGiven)
+            {
+                groups.RemoveAll(p => p.Key == 6);
+
+                if (
+                    !(
+                        chosenLinetype.Value.Value is string name
+                        && string.Equals(name, "ByLayer", StringComparison.OrdinalIgnoreCase)
+                    )
+                )
+                {
+                    groups.Insert(0, chosenLinetype.Value);
+                }
+            }
+
+            if (colourGiven)
+            {
+                groups.RemoveAll(p => p.Key == 62);
+
+                if (!(chosenColour.Value.Value is int color && color == 256))
+                {
+                    groups.Insert(0, chosenColour.Value);
+                }
+            }
 
             string celtype = database.Celtype;
 
@@ -2128,37 +2267,21 @@ namespace OpenCAD2D.Lisp
             List<KeyValuePair<int, object>> placed =
                 type == "ATTDEF" ? AttributeMarked(type, body) : LispEntityData.Marked(type, body);
             var text = new StringBuilder();
-
-            void Group(int code, string value) =>
-                text.Append(code.ToString(System.Globalization.CultureInfo.InvariantCulture))
-                    .Append('\n')
-                    .Append(value.Replace("\r", string.Empty).Replace('\n', ' '))
-                    .Append('\n');
-
-            Group(0, "SECTION");
-            Group(2, "HEADER");
-            Group(9, "$ACADVER");
-            Group(1, "AC1027");
-            Group(0, "ENDSEC");
-            Group(0, "SECTION");
-            Group(2, "ENTITIES");
-            Group(0, type);
-            Group(100, "AcDbEntity");
-            Group(8, layer);
+            WriteGroup(text, 0, type);
+            WriteGroup(text, 100, "AcDbEntity");
+            WriteGroup(text, 8, layer);
 
             foreach (KeyValuePair<int, string> group in LispEntityData.ToGroups(type, look))
             {
-                Group(group.Key, group.Value);
+                WriteGroup(text, group.Key, group.Value);
             }
 
             foreach (KeyValuePair<int, string> group in LispEntityData.ToGroups(type, placed))
             {
-                Group(group.Key, group.Value);
+                WriteGroup(text, group.Key, group.Value);
             }
 
-            Group(0, "ENDSEC");
-            Group(0, "EOF");
-            return text.ToString();
+            return Wrap(text.ToString());
         }
 
         /// <summary>
@@ -2174,51 +2297,23 @@ namespace OpenCAD2D.Lisp
         )
         {
             DxfDatabase database = session.Document.Database;
-            string blockName = groups.Find(p => p.Key == 2).Value as string;
+            string blockName = groups.FindLast(p => p.Key == 2).Value as string;
 
             if (blockName == null || !database.BlockTable.Has(blockName))
             {
                 return null;
             }
 
-            double[] at = groups.Find(p => p.Key == 10).Value as double[];
+            double[] at = groups.FindLast(p => p.Key == 10).Value as double[];
 
-            if (
-                at == null
-                || (attributes == null && groups.Exists(p => p.Key == 66 && p.Value is int count && count != 0))
-            )
+            if (at == null || (attributes == null && HasAttributesFlag(groups)))
             {
                 return null;
             }
 
-            // A whole number given for a scale or the turn is the real it is, as for every other real group.
-            double Real(int code, double otherwise)
-            {
-                object found = groups.Find(p => p.Key == code).Value;
-                return found is double d ? d
-                    : found is int i ? i
-                    : otherwise;
-            }
+            double Scale(int code) => RealOf(groups, code, 1.0);
 
-            double Scale(int code) => Real(code, 1.0);
-
-            double rotation = Real(50, 0.0);
-
-            // The linetype (6) and colour (62) groups, which TakeLinetypeAndColour settled: a linetype the drawing has or ByBlock, a
-            // colour 1 to 255 or ByBlock (0).
-            string linetype = groups.Find(p => p.Key == 6).Value as string;
-
-            if (
-                linetype != null
-                && !string.Equals(linetype, "ByBlock", StringComparison.OrdinalIgnoreCase)
-                && !database.LinetypeTable.Has(linetype)
-            )
-            {
-                linetype = null;
-            }
-
-            int? colour =
-                groups.Find(p => p.Key == 62).Value is int index && index >= 0 && index <= 255 ? index : (int?)null;
+            double rotation = RealOf(groups, 50, 0.0);
             return (s, block, space) =>
             {
                 EnsureLayer(s.Document, layer);
@@ -2232,15 +2327,7 @@ namespace OpenCAD2D.Lisp
                     Layer = layer,
                 };
 
-                if (linetype != null)
-                {
-                    insert.Linetype = linetype;
-                }
-
-                if (colour.HasValue)
-                {
-                    insert.Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)colour.Value);
-                }
+                ApplyEntityLinetypeAndColor(database, insert, groups);
 
                 if (groups.FindLast(p => p.Key == 210).Value is double[] normal && normal.Length >= 3)
                 {
@@ -2281,6 +2368,31 @@ namespace OpenCAD2D.Lisp
             };
         }
 
+        /// <summary>Applies the last linetype (group 6) and ACI colour (group 62) from <paramref name="groups"/> to a newly built entity.</summary>
+        private static void ApplyEntityLinetypeAndColor(
+            DxfDatabase database,
+            DxfEntity entity,
+            List<KeyValuePair<int, object>> groups
+        )
+        {
+            if (
+                groups.FindLast(p => p.Key == 6).Value is string linetype
+                && !string.Equals(linetype, "ByLayer", StringComparison.OrdinalIgnoreCase)
+                && (
+                    string.Equals(linetype, "ByBlock", StringComparison.OrdinalIgnoreCase)
+                    || database.LinetypeTable.Has(linetype)
+                )
+            )
+            {
+                entity.Linetype = linetype;
+            }
+
+            if (groups.FindLast(p => p.Key == 62).Value is int colour && colour >= 0 && colour <= 255)
+            {
+                entity.Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)colour);
+            }
+        }
+
         /// <summary>Applies common entity display groups (48 ltscale, 60 visibility, 370 lineweight, 420 true colour, 440 transparency) to a newly built entity.</summary>
         private static void ApplyCommonEntityLook(DxfEntity entity, List<KeyValuePair<int, object>> groups)
         {
@@ -2300,7 +2412,7 @@ namespace OpenCAD2D.Lisp
                 entity.Visible = invisible == 0;
             }
 
-            if (groups.FindLast(p => p.Key == 370).Value is int weight && Enum.IsDefined(typeof(DxfLineWeight), weight))
+            if (groups.FindLast(p => p.Key == 370).Value is int weight && IsEntityLineWeight(weight))
             {
                 entity.LineWeight = (DxfLineWeight)weight;
             }

@@ -86,19 +86,7 @@ namespace OpenCAD2D.Wpf
                 };
                 return dialog.ShowDialog(this) == true ? dialog.FileNames : Enumerable.Empty<string>();
             };
-            model.AskFolder = () =>
-            {
-                // A folder is chosen as the open file dialog chooses it: its name typed, no file needed.
-                var dialog = new OpenFileDialog
-                {
-                    Title = "Add Folder",
-                    ValidateNames = false,
-                    CheckFileExists = false,
-                    CheckPathExists = true,
-                    FileName = "Select this folder",
-                };
-                return dialog.ShowDialog(this) == true ? Path.GetDirectoryName(dialog.FileName) : null;
-            };
+            model.AskFolder = () => CadFolderDialog.Pick(this, "Add Folder");
             model.AskOutput = present =>
             {
                 var dialog = new SaveFileDialog

@@ -15,13 +15,50 @@ namespace OpenCAD2D.Mcp
     {
         private sealed class Held
         {
+            public int Order;
             public string Id;
             public object Key;
             public object Snapshot;
         }
 
         private readonly List<Held> _held = new List<Held>();
+        private List<Held> _stagedRelease;
         private int _last;
+
+        /// <summary>Begins staging <see cref="Release"/> calls for a running plan so a dry run or rollback loses no snapshot.</summary>
+        public void BeginPlan() => _stagedRelease = new List<Held>();
+
+        /// <summary>Frees every snapshot released during the plan.</summary>
+        public void CommitPlan()
+        {
+            List<Held> staged = _stagedRelease;
+            _stagedRelease = null;
+
+            if (staged == null)
+            {
+                return;
+            }
+
+            foreach (Held held in staged)
+            {
+                Free(held.Snapshot);
+            }
+        }
+
+        /// <summary>Restores any snapshot whose release was staged during a rolled-back or dry-run plan.</summary>
+        public void RollbackPlan()
+        {
+            List<Held> staged = _stagedRelease;
+            _stagedRelease = null;
+
+            if (staged == null || staged.Count == 0)
+            {
+                return;
+            }
+
+            _held.AddRange(staged);
+            _held.Sort((a, b) => a.Order.CompareTo(b.Order));
+        }
 
         /// <summary>Gets the ids held, in the order they were given.</summary>
         public IReadOnlyList<string> Ids => _held.Select(h => h.Id).ToList();
@@ -31,10 +68,12 @@ namespace OpenCAD2D.Mcp
         /// <param name="snapshot">The snapshot the backend gave.</param>
         public string Add(object key, object snapshot)
         {
-            string id = "s" + (++_last).ToString(CultureInfo.InvariantCulture);
+            int order = ++_last;
+            string id = "s" + order.ToString(CultureInfo.InvariantCulture);
             _held.Add(
                 new Held
                 {
+                    Order = order,
                     Id = id,
                     Key = key,
                     Snapshot = snapshot,
@@ -83,19 +122,59 @@ namespace OpenCAD2D.Mcp
             }
 
             _held.Remove(held);
-            Free(held.Snapshot);
+
+            if (_stagedRelease != null)
+            {
+                _stagedRelease.Add(held);
+            }
+            else
+            {
+                Free(held.Snapshot);
+            }
+
             return true;
         }
 
         /// <summary>Lets go of every snapshot, as the file's drawing is replaced or the server ends.</summary>
         public void ReleaseAll()
         {
+            if (_stagedRelease != null)
+            {
+                foreach (Held staged in _stagedRelease)
+                {
+                    Free(staged.Snapshot);
+                }
+
+                _stagedRelease = null;
+            }
+
             foreach (Held held in _held.ToList())
             {
                 Free(held.Snapshot);
             }
 
             _held.Clear();
+        }
+
+        /// <summary>Drops snapshots whose drawing is no longer among <paramref name="liveKeys"/>.</summary>
+        public void DropExcept(IEnumerable<object> liveKeys)
+        {
+            if (_held.Count == 0)
+            {
+                return;
+            }
+
+            var live = new HashSet<object>(liveKeys);
+
+            for (int i = _held.Count - 1; i >= 0; i--)
+            {
+                if (!live.Contains(_held[i].Key))
+                {
+                    Held stale = _held[i];
+                    _held.RemoveAt(i);
+                    Free(stale.Snapshot);
+                }
+            }
         }
 
         private static void Free(object snapshot)

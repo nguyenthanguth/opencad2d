@@ -286,11 +286,7 @@ namespace OpenCAD2D
 
                 if (i < source.Length && source[i] == ';')
                 {
-                    while (i < source.Length && source[i] != '\n')
-                    {
-                        i++;
-                    }
-
+                    i = LispReader.SkipComment(source, i);
                     continue;
                 }
 
@@ -316,11 +312,7 @@ namespace OpenCAD2D
                             break;
                         }
 
-                        while (i < source.Length && source[i] != '\n')
-                        {
-                            i++;
-                        }
-
+                        i = LispReader.SkipComment(source, i);
                         continue;
                     }
 
@@ -350,8 +342,8 @@ namespace OpenCAD2D
                 }
 
                 string form = source.Substring(start, Math.Min(i, source.Length) - start);
-                int lineEnd = form.IndexOf('\n');
-                form = (lineEnd < 0 ? form : form.Substring(0, lineEnd)).TrimEnd('\r');
+                int lineEnd = form.IndexOfAny(new[] { '\r', '\n' });
+                form = lineEnd < 0 ? form : form.Substring(0, lineEnd);
 
                 if (form.Length > 0)
                 {

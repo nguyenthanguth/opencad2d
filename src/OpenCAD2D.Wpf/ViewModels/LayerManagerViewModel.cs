@@ -748,14 +748,14 @@ namespace OpenCAD2D.Wpf
                     return a.IsLocked.CompareTo(b.IsLocked);
                 case "COLOUR":
                 case "COLOR":
-                    return string.Compare(a.ColorName, b.ColorName, StringComparison.OrdinalIgnoreCase);
+                    return a.ColorSortKey.CompareTo(b.ColorSortKey);
                 case "LINETYPE":
                     return string.Compare(a.Linetype, b.Linetype, StringComparison.OrdinalIgnoreCase);
                 case "WEIGHT":
                 case "LINEWEIGHT":
                     return string.Compare(a.Weight, b.Weight, StringComparison.OrdinalIgnoreCase);
                 case "TRANSPARENCY":
-                    return string.Compare(a.Transparency, b.Transparency, StringComparison.OrdinalIgnoreCase);
+                    return a.TransparencyPercent.CompareTo(b.TransparencyPercent);
                 case "PLOT STYLE":
                     return string.Compare(a.PlotStyle, b.PlotStyle, StringComparison.OrdinalIgnoreCase);
                 case "PLOT":
@@ -918,6 +918,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the colour of the layer: one of the index, or a true colour.</summary>
         public DxfColor Color { get; }
+
+        /// <summary>Numeric sort key for the Color column: ACI 1..255 first, then true colours by RGB.</summary>
+        internal int ColorSortKey => Color.IsByColor ? 256 + (Rgb & 0xFFFFFF) : _colorIndex;
 
         /// <summary>Gets the command that shows Select Color for the layer, the colour cell clicked, as in AutoCAD's Layer manager.</summary>
         public ICommand ChooseColorCommand { get; }

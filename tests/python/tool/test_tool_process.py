@@ -117,6 +117,39 @@ def boom():
     tool.receive("ended")
 
 
+def test_a_command_that_calls_sys_exit_zero_keeps_its_changes_while_nonzero_rolls_back(
+    start_tool: Started, tool_folder: Make, run_command: Run, drawing: Any
+) -> None:
+    source = '''
+import sys
+from opencad2d.cad import active_drawing, command
+
+@command("EXITOK")
+def exit_ok():
+    drawing = active_drawing()
+    drawing.add_line((0, 0), (100, 0))
+    drawing.commit()
+    sys.exit(0)
+
+@command("EXITBAD")
+def exit_bad():
+    drawing = active_drawing()
+    drawing.add_line((0, 10), (100, 10))
+    drawing.commit()
+    sys.exit(1)
+'''
+    tool, _, token = start_tool(tool_folder("ExitTool", source))
+    tool.receive("ready")
+
+    run_command(tool, "EXITOK", token)
+    tool.receive("ended")
+    assert _lines(drawing) == 1
+
+    run_command(tool, "EXITBAD", token)
+    tool.receive("ended")
+    assert _lines(drawing) == 1
+
+
 def test_a_command_the_tool_does_not_define_fails_its_run_with_a_line_that_says_so(
     start_tool: Started, tool_folder: Make, run_command: Run, drawing: Any
 ) -> None:

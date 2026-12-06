@@ -183,6 +183,12 @@ namespace OpenCAD2D.Wpf
         private int _cachedSelectedVersion = -1;
         private IReadOnlyList<string> _cachedFirstHandles;
 
+        /// <summary>Makes the tiled-viewport view.</summary>
+        public CadTilesView()
+        {
+            Unloaded += (s, e) => _settle?.Stop();
+        }
+
         /// <summary>Gets the place of a tile in an area, in device-independent pixels, with a gap between tiles.</summary>
         /// <param name="box">The tile as shares of the area, from (0, 0) at the lower left.</param>
         /// <param name="width">The width of the area.</param>
@@ -458,8 +464,16 @@ namespace OpenCAD2D.Wpf
             }
 
             Rect current = CurrentPlace;
-            current.Inflate(-1.0, -1.0);
-            dc.DrawRectangle(null, Accent, current);
+
+            if (!current.IsEmpty)
+            {
+                current.Inflate(-1.0, -1.0);
+
+                if (!current.IsEmpty)
+                {
+                    dc.DrawRectangle(null, Accent, current);
+                }
+            }
         }
 
         /// <summary>The grips of what is highlighted (the selection), as the canvas finds them for it: the first 100 entities in the order of their handles.</summary>

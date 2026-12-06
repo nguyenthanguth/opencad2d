@@ -246,7 +246,7 @@ namespace OpenCAD2D
                 instanceOf,
                 handles.ToArray(),
                 categories,
-                new[] { m.A, m.C, m.E, m.B, m.D, m.F, 0.0, 0.0, 1.0 },
+                CadRender.MatrixOf(m),
                 boxes,
                 areas,
                 frameInstances.ToArray(),

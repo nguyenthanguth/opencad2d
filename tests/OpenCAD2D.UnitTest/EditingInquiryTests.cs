@@ -90,7 +90,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Area = 314.1593, Circumference = 62.8319", session.History.Last());
 
             Run(session, "AREA", "O", new[] { "A5" });
-            Assert.Equal("Area = 0.0000, Length = 150.0000", session.History.Last());
+            Assert.Equal("Area = 2500.0000, Length = 150.0000", session.History.Last());
 
             Run(session, "AREA", "O", new[] { "A1" });
             Assert.Equal("Selected object does not have an area.", session.History.Last());

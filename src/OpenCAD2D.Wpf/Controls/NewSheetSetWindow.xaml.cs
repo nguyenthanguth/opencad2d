@@ -57,32 +57,7 @@ namespace OpenCAD2D.Wpf
         public static void Show(Window owner, NewSheetSetViewModel model) =>
             new NewSheetSetWindow(model) { Owner = owner }.ShowDialog();
 
-        private string AskFolder(string title, string present)
-        {
-            // A folder is chosen as the open file dialog chooses it: its name typed, no file needed.
-            var dialog = new OpenFileDialog
-            {
-                Title = title,
-                ValidateNames = false,
-                CheckFileExists = false,
-                CheckPathExists = true,
-                FileName = "Select this folder",
-                InitialDirectory = ExistingFolder(present),
-            };
-            return dialog.ShowDialog(this) == true ? Path.GetDirectoryName(dialog.FileName) : null;
-        }
-
-        private static string ExistingFolder(string folder)
-        {
-            try
-            {
-                return !string.IsNullOrWhiteSpace(folder) && Directory.Exists(folder) ? folder : null;
-            }
-            catch (ArgumentException)
-            {
-                return null;
-            }
-        }
+        private string AskFolder(string title, string present) => CadFolderDialog.Pick(this, title, present);
 
         private void OnHeaderDown(object sender, MouseButtonEventArgs e)
         {

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using GeometryHelper.Dxf;
-using GeometryHelper.Geometry;
 
 namespace OpenCAD2D.Remote
 {
@@ -194,18 +193,6 @@ namespace OpenCAD2D.Remote
         /// (<see cref="CadRemoteExtents.IsEmpty"/>).
         /// </summary>
         /// <exception cref="CadRemoteException">Thrown when the drawing is closed.</exception>
-        public CadRemoteExtents Extents
-        {
-            get
-            {
-                JsonObject answer = Ask(RemoteOps.Extents);
-                JsonObject least = answer.GetObject("min");
-                JsonObject greatest = answer.GetObject("max");
-                return new CadRemoteExtents(
-                    new GeoPoint3(least.GetDouble("x"), least.GetDouble("y"), least.GetDouble("z")),
-                    new GeoPoint3(greatest.GetDouble("x"), greatest.GetDouble("y"), greatest.GetDouble("z"))
-                );
-            }
-        }
+        public CadRemoteExtents Extents => ExtentsOf(Ask(RemoteOps.Extents));
     }
 }

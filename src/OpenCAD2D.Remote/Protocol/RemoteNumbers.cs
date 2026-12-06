@@ -87,10 +87,20 @@ namespace OpenCAD2D.Remote
         {
             if (IsFramework && TryReadExact(text, out value))
             {
+                return !double.IsNaN(value) && !double.IsInfinity(value);
+            }
+
+            if (
+                double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value)
+                && !double.IsNaN(value)
+                && !double.IsInfinity(value)
+            )
+            {
                 return true;
             }
 
-            return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+            value = 0.0;
+            return false;
         }
 
         /// <summary>

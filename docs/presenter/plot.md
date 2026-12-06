@@ -4,8 +4,8 @@ How a space of the presenter is plotted, as AutoCAD 2021 plots it: the page setu
 of a drawing, the sheet the plot is laid on, the plot style tables, the PDF the presenter writes, printing on a printer of
 Windows, and the commands PLOT (Ctrl+P), -PLOT, PREVIEW and PAGESETUP. The page setup and the sheet are worked out by
 [`CadPlotSettings`](xref:OpenCAD2D.CadPlotSettings) and
-[`CadPlotPage`](xref:OpenCAD2D.CadPlotPage) with no window; the PDF is written by the controls'
-`CadPdfWriter`, through SkiaSharp. Every example below was run on a plan of model space: a frame from (120, 60) to
+[`CadPlotPage`](xref:OpenCAD2D.CadPlotPage) with no window; the PDF is written by `CadPdfWriter` in
+`OpenCAD2D.Rendering.dll` (type-forwarded from `OpenCAD2D.Wpf`), through SkiaSharp. Every example below was run on a plan of model space: a frame from (120, 60) to
 (7 620, 5 360), 7 500 by 5 300, with ROOM 1 inside it in Arial.
 
 ## The page setup
@@ -320,7 +320,8 @@ The page goes to the printer as pixels, not vectors: SkiaSharp's XPS writer stop
 the plot is drawn at up to 300 dots to the inch in bands of at most 4 million pixels and set into a WPF visual that WPF
 prints, with a print ticket of the paper, the turn and the copies that the driver validates. A sheet of A3 is 4 961 by 3 508
 pixels; a sheet that would take more than 40 million (A0 would take 139 million) is drawn at the resolution that keeps it
-under, 160 dots to the inch for A0. A printer is reached through
+under, 160 dots to the inch for A0 (and a positive fractional resolution below 1 dot per inch for custom sheets whose area
+exceeds 40 million square inches). A printer is reached through
 `IPlotPrinter`, so that a host or a test gives a queue of its own:
 `WindowsPlotPrinter.Installed()` lists the real ones, and `MainViewModel.WindowsPrinters` is where the window gives them.
 
@@ -354,8 +355,8 @@ layout's own setup, `*Model*` (`*Layout1 (A2 plan)*` in a layout whose page setu
 and under it the drawing's page setups by name. "Selected page setup details" is a group of its own: Device name, Plotter
 (`OpenCAD2D PDF · vector, built in`), Plot size with its orientation (`594.00 x 420.00 mm (Landscape)`, `1920 x 1080 pixels
 (Landscape)`), Where (`File`, or the port or share of a printer; `—` for a printer this computer lacks) and Description. A box
-"Display when creating a new layout" at the foot keeps the system variable SHOWPAGESETUPFORNEWLAYOUTS (0, or 1 once ticked); the
-presenter makes no layouts of its own, so it only keeps the choice. Close is orange-red and Help opens this page.
+"Display when creating a new layout" at the foot keeps the system variable SHOWPAGESETUPFORNEWLAYOUTS (0, or 1 once ticked;
+kept for the session without opening Page Setup Manager automatically when a layout is added). Close is orange-red and Help opens this page.
 
 Set Current sets the layout to the page setup chosen (it is greyed on the layout's own row and on the current one). New… asks a
 name and what to start with, in a list box: `<None>` and `<Default output device>` (the defaults of a sheet in the space),
@@ -444,7 +445,7 @@ at 150 per cent is an image of 2 400 by 1 350), on its background colour, with t
 the cursor, the grips, the UCS icon or the highlight of a selection. Objects selected are written alone in the same view,
 without the grid. A PNG is 8-bit red, green and blue; a JPEG is written at a quality of 90; a bitmap is 24 bits a pixel,
 as BMPOUT's. The same view gives the same bytes. Nothing is printed when the file is written, and the drawing is not
-changed, so there is no undo step. With no window, `CadRasterWriter` of the window's library
+changed, so there is no undo step. With no window, `CadRasterWriter` in `OpenCAD2D.Rendering.dll` (type-forwarded from `OpenCAD2D.Wpf`)
 writes the [`CadImageJob`](xref:OpenCAD2D.CadImageJob) the command hands over, at the session's view, or
 at 1 920 by 1 080 showing the extents where there is none. A view of 1 920 by 1 080 of a drawing of 100 000 entities is
 written as a PNG of 1.2 MB in 0.25 s (.NET Framework 4.8; 0.20 s on .NET 10).
@@ -621,7 +622,9 @@ EXPORTPDF (`EPDF`) shows the window's Save As PDF dialog, as AutoCAD 2021's: the
   lineweights. A scale not above nought is refused with `Enter a scale above nought.`; Override and its settings are kept
   for the next EXPORTPDF until the app closes. All layouts on ISO A1 portrait is a PDF whose pages are each 594 by 841 mm.
 - **Options…** shows Export to PDF Options. Include hyperlinks, on to start with, makes the first hyperlink of each object
-  plotted a link of the page over the box of the object, a file's address as a file URI. An object of model space seen
+  plotted a link of the page over the visible box of the object (clipped to both the plot area, such as a Window plot, and
+  any `XCLIP` block boundary, with no link for block geometry clipped completely away), a fully qualified file path written
+  as a file URI while other addresses (including drive-relative paths or addresses with punctuation) are kept as they are. An object of model space seen
   through a layout's viewport has a link in each viewport that shows it, over the box of what the viewport draws of it on
   the paper (a view twisted 30 degrees gives a line from (1 800, 1 200) to (2 200, 1 800) a box 2.3 wide, not the 32.3 wide
   box of its turned box) cut to the frame of the viewport (to the box of the outline where the viewport is clipped, and
@@ -643,8 +646,9 @@ name <file>:`. AutoCAD 2021's console asks nothing of EXPORTPDF, which is a dial
 with its first question answered Pdf.
 
 EXPORTDWF (`EDWF`) and EXPORTDWFX (`EDWFX`) are in the registry for the aliases of acad.pgp. The presenter has no DWF
-writer, so each says `DWF files have no writer in the presenter: nothing was exported. EXPORTPDF writes a PDF.` and writes
-nothing.
+writer, so `EXPORTDWF` says `DWF files have no writer in the presenter: nothing was exported. EXPORTPDF writes a PDF.` and
+`EXPORTDWFX` says `DWFx files have no writer in the presenter: nothing was exported. EXPORTPDF writes a PDF.`, and neither writes
+anything.
 
 ## PUBLISH and -PUBLISH
 
@@ -762,8 +766,9 @@ font (`Segoe UI`), the height (`0.2000`) and `Place plot stamp on single line? [
 units [Inches/Millimeters/Pixels] <Inches>:`; the offset and the height are in those units, a pixel being 1/96 inch.
 
 While the stamp is on, PLOT, -PLOT, EXPORTPDF and -EXPORT give the PDF they write a copy of it
-([`CadPlotSettings.PlotStamp`](xref:OpenCAD2D.CadPlotSettings)), and OpenCAD2D PDF draws it as text, so
-that a reader finds it. The fields come in AutoCAD's order: the drawing (with its folder), the layout, the date and time
+([`CadPlotSettings.PlotStamp`](xref:OpenCAD2D.CadPlotSettings)), and OpenCAD2D PDF draws it as text using font fallback for
+characters outside the stamp's chosen font (such as Chinese, Japanese or Korean drawing paths under `Segoe UI`), so
+that a reader finds and displays it. The fields come in AutoCAD's order: the drawing (with its folder), the layout, the date and time
 (`2026-06-09 14:05:09`), the login name, the plotter, the sheet, the scale (`1:20`), then the two user fields that are not
 empty; each is a line, or all in one line set apart by two spaces with Single line. With AutoCAD's start-up values a plot of
 Plan.dxf on A3 is stamped with three lines of letters 0.2 inch (5.08 mm) high, their lower left corner 2.54 mm in from both

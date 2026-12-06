@@ -111,9 +111,18 @@ namespace OpenCAD2D.Remote
 
             for (int i = 0; i < violations.Count; i++)
             {
+                double[] box = violations[i].Box;
+
+                if (box != null && box.Length != 4)
+                {
+                    throw new CadRemoteException(
+                        "The app sent a violation box with " + box.Length + " numbers instead of four."
+                    );
+                }
+
                 for (int j = 0; j < 4; j++)
                 {
-                    Boxes[4 * i + j] = violations[i].Box == null ? double.NaN : violations[i].Box[j];
+                    Boxes[4 * i + j] = box == null ? double.NaN : box[j];
                 }
             }
         }
