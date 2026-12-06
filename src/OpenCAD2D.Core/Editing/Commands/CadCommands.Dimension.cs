@@ -2050,7 +2050,7 @@ namespace OpenCAD2D
         ) => FormatDimensionWords(dimension, measured, typed, prefix, style);
 
         /// <summary>
-        /// Formats a dimension's displayed text via GeometryHelper's <see cref="DxfDimension.FormatMeasurement"/>,
+        /// Formats a dimension's displayed text via GeometryHelper's <see cref="DxfDimension.FormatMeasurement(double, string)"/>,
         /// optionally using a detached copy with <paramref name="style"/> applied (for creation before the dimension is
         /// in a drawing), suppressing text on a single space (<c>" "</c>) and replacing only the first <c>&lt;&gt;</c>.
         /// </summary>
