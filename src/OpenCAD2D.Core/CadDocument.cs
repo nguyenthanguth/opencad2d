@@ -442,7 +442,7 @@ namespace OpenCAD2D
             }
 
             ModelSpace = model;
-            CurrentSpace = model;
+            CurrentSpace = database.TileMode ? model : DefaultPaperSpace() ?? model;
 
             // The clocks of TIME run from the moment the drawing is opened, so that a save writes the time edited in all.
             _times = new CadDocumentTimes(this);
@@ -706,6 +706,11 @@ namespace OpenCAD2D
                 _lastPaperSpace = value;
             }
 
+            if (value != null && !value.IsBlockEditor && Database != null && Database.TileMode != value.IsModel)
+            {
+                Database.TileMode = value.IsModel;
+            }
+
             if (
                 _replayingSettings
                 || !clearViewHistory
@@ -754,6 +759,46 @@ namespace OpenCAD2D
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// Gets the layout <c>TILEMODE 0</c> switches to and <c>LAYOUT</c> offers from Model space: the layout currently shown,
+        /// else the last layout shown in this session, else the layout holding <c>*Paper_Space</c> (falling back to the first
+        /// layout tab), matching AutoCAD 2021.
+        /// </summary>
+        internal CadSpace DefaultPaperSpace()
+        {
+            if (_currentSpace != null && !_currentSpace.IsModel && !_currentSpace.IsBlockEditor)
+            {
+                return _currentSpace;
+            }
+
+            if (_lastPaperSpace != null && _spaces.Contains(_lastPaperSpace))
+            {
+                return _lastPaperSpace;
+            }
+
+            CadSpace first = null;
+
+            foreach (CadSpace space in _spaces)
+            {
+                if (space.IsModel || space.IsBlockEditor)
+                {
+                    continue;
+                }
+
+                if (ReferenceEquals(space.Block, Database.PaperSpace))
+                {
+                    return space;
+                }
+
+                if (first == null)
+                {
+                    first = space;
+                }
+            }
+
+            return first;
         }
 
         /// <summary>Gets the selection.</summary>

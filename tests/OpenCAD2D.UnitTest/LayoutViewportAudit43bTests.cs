@@ -192,5 +192,59 @@ namespace OpenCAD2D.UnitTest
             Assert.False(cvport.SetFromLisp(session, 1));
             Assert.False(cvport.SetFromLisp(session, 99));
         }
+
+        [Fact]
+        public void TilemodeZeroAndLayoutDefault_ReturnToLastPaperSpace_AndPersistTileModeOnSaveAndOpen()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            Run(session, "LAYOUT", "N", "Layout2");
+
+            // Before visiting Layout2, LAYOUT Set from Model offers Layout1.
+            Run(session, "LAYOUT", "S");
+            Assert.Equal("Enter layout to make current <Layout1>:", session.PromptText);
+            Run(session, Esc);
+
+            // Switch to Layout2 -> TILEMODE 1 -> LAYOUT Delete offers <Layout2> -> TILEMODE 0 returns to Layout2.
+            Run(session, "CTAB", "Layout2");
+            Assert.Equal("Layout2", document.CurrentSpace.Name);
+            Assert.False(document.Database.TileMode);
+
+            Run(session, "TILEMODE", "1");
+            Assert.True(document.CurrentSpace.IsModel);
+            Assert.True(document.Database.TileMode);
+
+            Run(session, "LAYOUT", "D");
+            Assert.Equal("Enter name of layout to delete <Layout2>:", session.PromptText);
+            Run(session, Esc);
+
+            Run(session, "TILEMODE", "0");
+            Assert.Equal("Layout2", document.CurrentSpace.Name);
+            Assert.False(document.Database.TileMode);
+
+            // Saving while on a layout writes $TILEMODE = 0, and reopening opens in paper space.
+            string tempDir = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(),
+                "oc2d-lay43b-" + Guid.NewGuid().ToString("N")
+            );
+            System.IO.Directory.CreateDirectory(tempDir);
+
+            try
+            {
+                string path = System.IO.Path.Combine(tempDir, "tilemode0.dxf");
+                document.SaveAs(path);
+                CadDocument reopened = CadDocument.Open(path);
+                Assert.False(reopened.Database.TileMode);
+                Assert.False(reopened.CurrentSpace.IsModel);
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(tempDir))
+                {
+                    System.IO.Directory.Delete(tempDir, true);
+                }
+            }
+        }
     }
 }

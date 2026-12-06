@@ -28,11 +28,11 @@ namespace OpenCAD2D
             .ToArray();
 
         /// <summary>
-        /// The layout LAYOUT offers for Set, Rename, Copy, Delete and SAveas: the one shown, the first tab where Model is
-        /// shown, as AutoCAD offers <c>&lt;Layout1&gt;</c> in a drawing that shows Model.
+        /// The layout LAYOUT offers for Set, Rename, Copy, Delete and SAveas: the one shown, or the last active paper layout
+        /// where Model is shown (falling back to the default layout tab), matching AutoCAD 2021.
         /// </summary>
         private static string OfferedLayout(CadCommandContext c) =>
-            c.Document.CurrentSpace.IsModel ? LayoutSpaces(c).FirstOrDefault()?.Name : c.Document.CurrentSpace.Name;
+            c.Document.CurrentSpace.IsModel ? c.Document.DefaultPaperSpace()?.Name : c.Document.CurrentSpace.Name;
 
         /// <summary>
         /// LAYOUT Template: "Enter file name:", then "Enter layout name(s) or [?]:". A name with no extension takes .dwt, a file

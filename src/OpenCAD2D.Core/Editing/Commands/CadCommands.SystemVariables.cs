@@ -1103,10 +1103,10 @@ namespace OpenCAD2D
             return result.Succeeded ? null : string.Empty;
         }
 
-        /// <summary>TILEMODE: 1 shows model space, 0 the first layout, as a tab clicked; the selection, which belongs to a space, cleared.</summary>
+        /// <summary>TILEMODE: 1 shows model space, 0 the last active layout (or default paper space), as AutoCAD 2021 does; the selection, which belongs to a space, cleared.</summary>
         private static void SetTileMode(CadCommandContext c, int value)
         {
-            CadSpace space = c.Document.Spaces.FirstOrDefault(s => s.IsModel == (value == 1));
+            CadSpace space = value == 1 ? c.Document.ModelSpace : c.Document.DefaultPaperSpace();
 
             if (space != null)
             {

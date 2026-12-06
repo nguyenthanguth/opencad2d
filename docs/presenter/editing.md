@@ -4861,7 +4861,7 @@ undoes them; so is one that only says "Already in model space.", "Already in pap
 viewports.", an empty step (the console undid six commands, those three included, one U each). On the Model tab both say
 "** Command not allowed in Model Tab **" and make no step. CTAB, the layout shown, is read as `Enter new value for CTAB <"Model">:`
 and set by a name in letters of either case, spelled as the layout spells it: one undo step named CTAB, where TILEMODE's is named
-TILEMODE and LAYOUT Set's LAYOUT; a name that is no layout's, a pattern (`Lay*`), `.` and `?` too, is refused as AutoCAD refuses it,
+TILEMODE and LAYOUT Set's LAYOUT (`TILEMODE 0` and the default layout offered by `LAYOUT` from the Model tab return to the last active paper layout rather than always `Layout1`, switching tabs keeps `$TILEMODE` in sync, and reopening a drawing saved with `$TILEMODE = 0` opens on its paper-space layout); a name that is no layout's, a pattern (`Lay*`), `.` and `?` too, is refused as AutoCAD refuses it,
 `Cannot set CTAB to that value.` Find and Replace's Zoom to objects shows the layout of the objects as a tab clicked does, one undo
 step. -VIEW Restore in the same space records a view undo step as ZOOM does (one U gives back the view before it, and its layers together where the view has a layer snapshot); -VIEW Restore of a paper view from the Model tab shows the layout as part of the command's one undo step: one U takes back to the
 Model tab, as AutoCAD 2021's console does. A view saved in a layout remembers it (the group 330 of its XRECORD
