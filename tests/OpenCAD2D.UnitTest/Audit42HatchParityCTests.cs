@@ -588,5 +588,61 @@ namespace OpenCAD2D.UnitTest
         }
 
         #endregion
+
+        #region Row 23: EXPLODE messages on hatches
+
+        [Fact]
+        public void Row23_ExplodeOnSolidAndGradientHatches_WritesCannotExplodeHatch()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = StartSession(document);
+            Run(session, "RECTANG", "0,0", "30,20");
+            Run(session, "-HATCH", "P", "S", "15,10", Enter);
+            DxfHatch solid = document.ModelSpace.Block.OfType<DxfHatch>().Single();
+
+            int mark = session.History.Count;
+            Run(session, "EXPLODE", new[] { solid.Handle }, Enter);
+            List<string> solidOut = session.History.Skip(mark).ToList();
+            Assert.Contains("Cannot explode HATCH", solidOut);
+            Assert.DoesNotContain(solidOut, l => l.Contains("not able to be exploded"));
+            Assert.Single(document.ModelSpace.Block.OfType<DxfHatch>());
+
+            Run(session, "RECTANG", "40,0", "70,20");
+            Run(session, "-HATCH", "P", "G", "GR_LINEAR", "0", "Y", "55,10", Enter);
+            DxfHatch gradient = document.ModelSpace.Block.OfType<DxfHatch>().Last();
+
+            mark = session.History.Count;
+            Run(session, "EXPLODE", new[] { gradient.Handle }, Enter);
+            List<string> gradOut = session.History.Skip(mark).ToList();
+            Assert.Contains("Cannot explode HATCH", gradOut);
+            Assert.DoesNotContain(gradOut, l => l.Contains("not able to be exploded"));
+            Assert.Equal(2, document.ModelSpace.Block.OfType<DxfHatch>().Count());
+        }
+
+        [Fact]
+        public void Row23_ExplodeOnAssociativeVsNonAssociativePatternHatch_ReportsAssociativityRemovedOnlyWhenAssociative()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = StartSession(document);
+            Run(session, "RECTANG", "0,0", "30,20");
+            Run(session, "RECTANG", "40,0", "70,20");
+            Run(session, "-HATCH", "P", "ANSI31", "1", "0", "15,10", Enter);
+            DxfHatch assocHatch = document.ModelSpace.Block.OfType<DxfHatch>().Single();
+            Run(session, "-HATCH", "P", "ANSI31", "1", "0", "55,10", Enter);
+            DxfHatch nonAssocHatch = document.ModelSpace.Block.OfType<DxfHatch>().Last();
+            Run(session, "-HATCHEDIT", new[] { nonAssocHatch.Handle }, "DI");
+
+            int mark = session.History.Count;
+            Run(session, "EXPLODE", new[] { assocHatch.Handle }, Enter);
+            Assert.Contains("Hatch boundary associativity removed.", session.History.Skip(mark));
+            Assert.NotEmpty(document.ModelSpace.Block.OfType<DxfLine>());
+
+            mark = session.History.Count;
+            Run(session, "EXPLODE", new[] { nonAssocHatch.Handle }, Enter);
+            Assert.DoesNotContain("Hatch boundary associativity removed.", session.History.Skip(mark));
+            Assert.Empty(document.ModelSpace.Block.OfType<DxfHatch>());
+        }
+
+        #endregion
     }
 }

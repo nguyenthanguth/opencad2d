@@ -3925,7 +3925,7 @@ a negative distance lays the array the other way. It makes one MINSERT entity (`
 each cell, saved and read in DXF and DWG. A block with attributes is placed too: its values are asked once, after the distances
 (`Enter attribute values`), and belong to the whole array, as AutoCAD 2021's MINSERT asks them. The corners of a unit cell, like the
 opposite corner INSERT takes for its scale, are measured along the UCS axes. EXPLODE refuses a MINSERT as AutoCAD 2021's does:
-`1 was minserted.`
+`1 was minserted.`, refuses solid or gradient hatches with `Cannot explode HATCH`, and writes `Hatch boundary associativity removed.` when exploding an associative hatch.
 
 **DIMINSPECT** picks the dimensions (`Select dimensions:`; those selected before are taken) and shows the Inspection Dimension dialog (the
 window's `DimInspectWindow`; with none listening it says to use -DIMINSPECT): Shape (Round, Angular, None), Label and Inspection rate, OK

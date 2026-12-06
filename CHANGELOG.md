@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `EXPLODE` now writes `Cannot explode HATCH` for solid, gradient and other non-explodable hatches (instead of `1 was not able to be exploded.`) and writes `Hatch boundary associativity removed.` when exploding an associative hatch, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
 - **FIXED.** `GRADIENT` now prompts `Pick internal point or [Select objects/remove Boundaries]:` (both interactively and from AutoLISP), matching AutoCAD 2021 (`docs/presenter/editing.md`).
 
 - **FIXED.** Calling `HATCH` from AutoLISP `(command "_.HATCH" ...)` now runs AutoCAD 2021's classic prompt sequence (`Enter a pattern name or [?/Solid/User defined/Gradient] <...>:`, scale/angle or user/gradient prompts, then `Select objects to define hatch boundary or <direct hatch>,` with direct-hatch polyline drawing on empty Enter, creating a non-associative hatch) instead of redirecting to `-HATCH` (`docs/presenter/editing.md`).
