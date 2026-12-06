@@ -378,6 +378,42 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal(200.0, ViewSize(model), 6);
                 Assert.Equal(100.0, model.View.CenterX, 6);
                 Assert.Equal(50.0, model.View.CenterY, 6);
+
+                // U of -LAYOUT Rename also keeps the layout's paper view and paper ZOOM Previous list in the window.
+                Run(model, "ZOOM", "C", "10,10", "40");
+                Run(model, "-LAYOUT", "R", "XX", "YY");
+                Run(model, "U");
+                Assert.Equal("XX", model.Space.Name);
+                Assert.Equal(40.0, ViewSize(model), 6);
+                Run(model, "ZOOM", "P");
+                Assert.Equal(200.0, ViewSize(model), 6);
+                Assert.Equal(100.0, model.View.CenterX, 6);
+                Assert.Equal(50.0, model.View.CenterY, 6);
+            }
+        }
+
+        [Fact]
+        public void WindowFirstVisit_CreatesViewportTwo_AndRespectsLayoutCreateViewport()
+        {
+            using (var folder = new TestFolder())
+            {
+                string path = folder.Write("blank-vp2.dxf", new DxfDatabase("AC1027"));
+                var model = new MainViewModel();
+                model.SetCanvasSize(CadZoom.ConsoleWidth, CadZoom.ConsoleHeight);
+                Assert.True(model.Open(path));
+
+                model.SelectSpace(model.Document.Spaces.Single(s => s.Name == "Layout1"));
+                DxfViewport vp2 = model.Space.Layout.GetViewports().SingleOrDefault(v => v.Number == 2);
+                Assert.NotNull(vp2);
+                Assert.Equal(5.25, vp2.CenterPoint.X, 6);
+                Assert.Equal(4.0, vp2.CenterPoint.Y, 6);
+                Assert.Equal(8.4, vp2.Width, 6);
+                Assert.Equal(6.4, vp2.Height, 6);
+
+                Run(model, "LAYOUTCREATEVIEWPORT", "0");
+                Run(model, "-LAYOUT", "N", "L2");
+                model.SelectSpace(model.Document.Spaces.Single(s => s.Name == "L2"));
+                Assert.DoesNotContain(model.Space.Layout.GetViewports(), v => !v.IsErased && v.Number > 1);
             }
         }
     }

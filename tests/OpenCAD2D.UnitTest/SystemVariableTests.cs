@@ -390,6 +390,7 @@ namespace OpenCAD2D.UnitTest
                     "INSBASE",
                     "INSUNITS",
                     "LASTPOINT",
+                    "LAYOUTCREATEVIEWPORT",
                     "LEGACYCODESEARCH",
                     "LIMCHECK",
                     "LIMMAX",

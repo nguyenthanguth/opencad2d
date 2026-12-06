@@ -71,6 +71,9 @@ namespace OpenCAD2D
             InitializedDefaultPageSetup = initializedDefaultPageSetup;
         }
 
+        /// <summary>Gets the document that owns this space.</summary>
+        internal CadDocument Document => _document;
+
         /// <summary>
         /// Gets whether this layout already carried a valid paper-space viewport 1 when the space was opened or created, so
         /// a viewport 1 synthesized later in the session (for example by MVIEW or UCSICON) does not change the layout's
@@ -141,34 +144,113 @@ namespace OpenCAD2D
         /// </summary>
         internal static DisplayBox SheetBox(DxfLayout layout)
         {
-            if (layout == null)
+            if (
+                !TryPaperMetrics(
+                    layout,
+                    out bool inches,
+                    out double width,
+                    out double height,
+                    out double marginLeft,
+                    out double marginBottom,
+                    out _,
+                    out _,
+                    out double originX,
+                    out double originY
+                )
+            )
             {
                 return DisplayBox.Empty;
+            }
+
+            double left = marginLeft + originX;
+            double bottom = marginBottom + originY;
+            return PaperBox(-left, -bottom, width - left, height - bottom, inches);
+        }
+
+        /// <summary>
+        /// Printable-area bounds inside <paramref name="layout"/>'s sheet in paper-space coordinates (margins removed,
+        /// shifted by <see cref="DxfPlotSettings.PlotOrigin"/>), or <see cref="DisplayBox.Empty"/> when unconfigured or
+        /// the margins consume the whole sheet.
+        /// </summary>
+        internal static DisplayBox PrintableBox(DxfLayout layout)
+        {
+            if (
+                !TryPaperMetrics(
+                    layout,
+                    out bool inches,
+                    out double width,
+                    out double height,
+                    out double marginLeft,
+                    out double marginBottom,
+                    out double marginRight,
+                    out double marginTop,
+                    out double originX,
+                    out double originY
+                )
+            )
+            {
+                return DisplayBox.Empty;
+            }
+
+            double printableWidth = width - marginLeft - marginRight;
+            double printableHeight = height - marginBottom - marginTop;
+
+            if (!(printableWidth > 0.0) || !(printableHeight > 0.0))
+            {
+                return DisplayBox.Empty;
+            }
+
+            return PaperBox(-originX, -originY, printableWidth - originX, printableHeight - originY, inches);
+        }
+
+        private static bool TryPaperMetrics(
+            DxfLayout layout,
+            out bool inches,
+            out double width,
+            out double height,
+            out double marginLeft,
+            out double marginBottom,
+            out double marginRight,
+            out double marginTop,
+            out double originX,
+            out double originY
+        )
+        {
+            inches = false;
+            width = height = marginLeft = marginBottom = marginRight = marginTop = originX = originY = 0.0;
+
+            if (layout == null)
+            {
+                return false;
             }
 
             GeoPoint2 size = layout.PlotPaperSize;
 
             if (!(size.X > 0.0) || !(size.Y > 0.0))
             {
-                return DisplayBox.Empty;
+                return false;
             }
 
             // The plot settings are in millimetres; a layout of inches is drawn in inches.
-            bool inches = layout.PlotPaperUnits == DxfPlotPaperUnit.Inches;
+            inches = layout.PlotPaperUnits == DxfPlotPaperUnit.Inches;
             double divisor = inches ? 25.4 : 1.0;
             DxfExtents2d margins = layout.PlotPaperMargins;
             GeoPoint2 origin = layout.PlotOrigin;
             bool turned =
                 layout.PlotRotation == DxfPlotRotation.Degrees090 || layout.PlotRotation == DxfPlotRotation.Degrees270;
-            double width = (turned ? size.Y : size.X) / divisor;
-            double height = (turned ? size.X : size.Y) / divisor;
-            double left = ((turned ? margins.MinPoint.Y : margins.MinPoint.X) + origin.X) / divisor;
-            double bottom = ((turned ? margins.MinPoint.X : margins.MinPoint.Y) + origin.Y) / divisor;
-            double minX = -left;
-            double minY = -bottom;
-            double maxX = width - left;
-            double maxY = height - bottom;
+            width = (turned ? size.Y : size.X) / divisor;
+            height = (turned ? size.X : size.Y) / divisor;
+            marginLeft = (turned ? margins.MinPoint.Y : margins.MinPoint.X) / divisor;
+            marginBottom = (turned ? margins.MinPoint.X : margins.MinPoint.Y) / divisor;
+            marginRight = (turned ? margins.MaxPoint.Y : margins.MaxPoint.X) / divisor;
+            marginTop = (turned ? margins.MaxPoint.X : margins.MaxPoint.Y) / divisor;
+            originX = origin.X / divisor;
+            originY = origin.Y / divisor;
+            return true;
+        }
 
+        private static DisplayBox PaperBox(double minX, double minY, double maxX, double maxY, bool inches)
+        {
             if (inches)
             {
                 minX = Math.Round(minX, 12);
@@ -760,6 +842,14 @@ namespace OpenCAD2D
         /// frames until <see cref="Regen"/>.
         /// </summary>
         public int OleFrame { get; set; } = 2;
+
+        /// <summary>
+        /// Gets or sets AutoCAD's LAYOUTCREATEVIEWPORT: whether visiting an unconfigured or newly created layout for the
+        /// first time creates an initial floating viewport (viewport 2) centred in the printable area at 80 per cent of
+        /// its width and height, fitted to model space's extents (or limits when empty). AutoCAD keeps it in the
+        /// registry; here it defaults to true and lasts as long as the document is open.
+        /// </summary>
+        public bool LayoutCreateViewport { get; set; } = true;
 
         /// <summary>
         /// Gets or sets AutoCAD's REVCLOUDGRIPS: whether a revision cloud shows the few grips of the shape it goes round, the
