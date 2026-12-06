@@ -2390,10 +2390,10 @@ DATAEXTRACTION (alias EATTEXT, the Extract Data button of the Insert tab's Linki
 wizard of eight pages: Begin (a new extraction, a .dxe as a template, or one to edit; Next asks where the .dxe is saved),
 Define Data Source (drawing files and folders, the current drawing, or the objects selected, which closes the wizard for the
 picking and shows it again at the page; extract from blocks, xrefs, model space only), Select Objects (the object types and
-block names with their counts, Display all, blocks only, non-blocks only, blocks with attributes only, in-use only),
-Select Properties (by category: Attribute, Dynamic Block, Drawing, General, Geometry, Misc), Refine Data (the columns in their
+block names with their counts, merged case-insensitively and ignoring erased attribute definitions, Display all, blocks only, non-blocks only, blocks with attributes only, in-use only),
+Select Properties (by category: Attribute, Dynamic Block — with angular dynamic properties converted to degrees — Drawing, General, Geometry, Misc), Refine Data (the columns in their
 order, renamed, combine identical rows with a Count, the Count and Name columns, a sort, a filter of AutoCAD's eleven
-conditions, a preview), Choose Output (a table in the drawing, a file of `.xlsx`, `.csv` or `.txt`) and Table Style (the style
+conditions applied to individual objects before combining identical rows and to `Count` after combining, a preview), Choose Output (a table in the drawing, a file of `.xlsx`, `.csv` or `.txt`) and Table Style (the style
 and the title). Finish saves the settings, writes the file and asks `Specify insertion point:` for the table. The table is
 made of a title row (merged), the header row and the data rows; its header and data cells are one range linked to a data link
 named `Data Extraction - file.dxe`, adapter `Autodesk.AutoCAD.DataExtraction.DxDataLinkAdapter`, options 5, update options
@@ -2478,7 +2478,7 @@ is 7), and every formula and field of the table is worked out again after each e
 loop are found first), in the same undo step, and when the drawing is opened or saved by FIELDEVAL; a cell of words in a formula, or a
 division by nought, shows `#####`, and so does a formula that reads its own cell, directly or through other formulas (AutoCAD 2021
 does not go round again, so it is the same at every update). Sum, Average and Count take ranges and cells (`Sum(A1:A3, C1)`); an empty cell counts nought
-in a sum and is left out of an average and a count; a range typed past the table is cut to it. Rows and columns put in or taken out of the table
+in a sum and is left out of an average and a count, and `Count` always gives a whole number even over decimal cells; a range typed past the table is cut to it. Rows and columns put in or taken out of the table
 move the references of its formulas as AutoCAD 2021 moves them: with a row put in above row 4, `=Sum(A3:A5)` becomes `=Sum(A3:A6)`, with row 4
 taken out `=Sum(A3:A4)`, a `$` anchor going along, and a reference to a cell taken out becoming `#ERR` (`#####`). A number may be written
 in scientific form, `3e9`, `1.5E-3*2`, `2E+2` (with digits after the `e`), in a formula of a cell and in a field's `\AcExpr`: it is a real
@@ -2689,7 +2689,7 @@ ACAD_LAYERSTATES, written group for group as AutoCAD 2021 writes it (mask 2047 f
 by handle), restored in the properties its mask holds (on an R2000 drawing without true colours or transparency, a state entry's true colour leaves the layer's existing colour untouched, matching viewport-override restore), and exported to a .las file AutoCAD 2021 writes to the byte; each
 run is one undo step. With "Apply properties as viewport overrides" ticked while a viewport of a layout is worked
 through, or is the one selected on the paper, Restore leaves the layers alone and writes the state into that viewport:
-a colour, linetype, lineweight or transparency of the state that is not the layer's own becomes its override there (one
+a colour, linetype, lineweight, transparency or (in named-plot-style drawings) plot style of the state that is not the layer's own becomes its override there (one
 that is the layer's own takes the override off), a layer the state has off or frozen is frozen in the viewport and one
 it has on and thawed is thawed there, and with "Turn off layers not found in layer state" the layers the state does not
 name are frozen there too. Locking, plotting, the freeze in new viewports and the current layer have no form of one
@@ -2939,9 +2939,9 @@ black, its hue kept, so that a page of black on white shows white on black. Insi
 is refused, and underlays on locked layers are skipped (`1 was on a locked layer.`). PDFCLIP asks `Select PDF to clip:`, `Enter PDF clipping option [ON/OFF/Delete/New boundary] <New>:`, then `Specify clipping boundary or select invert
 option: [Select polyline/Polygonal/Rectangular/Invert clip] <Rectangular>:` with `Outside mode - Objects outside boundary will be hidden.` or `Inside mode ...` and `Delete
 old boundary? [Yes/No] <Yes>:`, as IMAGECLIP; an underlay on a locked layer is refused (`The object is on a locked layer.`) and asked again, the boundary is kept in the page's inches (a rectangle along the page by two corners, the others as polygons), the
-frame follows it, a polygon that crosses itself is refused (`Self-intersecting clip boundaries are not acceptable.`), and a zero-area boundary or a 2-vertex closed polyline is refused (`Invalid clipping boundary.`, asking again for a polyline on an invalid pick; at `Select polyline:`, a miss pick prints `Nothing Selected.` and asks again, a non-polyline prints `Selected object is not a polyline.` and asks again, and Enter ends the command). PDFLAYERS asks `Select PDF underlay:` (refusing one on a locked layer with `The object is on a locked layer.` and asking again) and
+frame follows it, a polygon that crosses itself is refused (`Self-intersecting clip boundaries are not acceptable.`), and a zero-area boundary, a 2-vertex closed polyline or an underlay with a degenerate (non-invertible) transform is refused (`Invalid clipping boundary.`, asking again for a polyline on an invalid pick; at `Select polyline:`, a miss pick prints `Nothing Selected.` and asks again, a non-polyline prints `Selected object is not a polyline.` and asks again, and Enter ends the command). PDFLAYERS asks `Select PDF underlay:` (refusing one on a locked layer with `The object is on a locked layer.` and asking again) and
 shows the PDF Layers dialog, the layers of the PDF (the optional content groups, in the PDF's own order) each On or Off, with All on and All off; with no window the
-layers are listed and asked by name. A layer switched off leaves its lines out of the drawing. PDFFRAME (0 none, 1 shown and plotted, 2 shown and not plotted; 1 for a new document) draws the
+layers are listed and asked by name (`Enter layer name to switch or [All ON/All OFf] <done>:`, keeping spaces so `All off` and layer names such as `Layer 1` work as typed). A layer switched off leaves its lines out of the drawing. PDFFRAME (0 none, 1 shown and plotted, 2 shown and not plotted; 1 for a new document) draws the
 frame, the boundary or the page's rectangle, in the layer's colour; an underlay not found, unloaded or off is drawn as its frame alone, with the file's name in the corner of one
 not found. FRAME sets PDFFRAME, IMAGEFRAME and XCLIPFRAME together and reads 3 where they differ (a new drawing, whose XCLIPFRAME is 2, reads 3, as AutoCAD's does; accoreconsole: `FRAME 0` makes the three 0 and U gives them back). PDFFRAME, PDFOSNAP and FRAME are each one undo step, which U takes back. PDFOSNAP (1 for a new document) lets the object snaps find the lines of a PDF, End, Mid
 and Int of its strokes; its filled shapes and its letters give none, and with PDFOSNAP 0 only the frame (while PDFFRAME is 1
@@ -4210,8 +4210,8 @@ and time (Date, CreateDate, SaveDate), the properties of the drawing (Author, Ti
 LastSavedBy, Filename, Filesize, Login; empty summary properties show `----`), the owning layout's page setup (PageSetupName, PaperSize, PlotOrientation, PlotDeviceName, PlotStyleTable,
 PlotScale), a system variable (`\AcVar CTAB`, with numeric formats such as `\AcVar DIMSCALE \f "%lu2%pr2"`), a property of an object (`\AcObjProp` or AutoCAD's `\AcObjProp.16.2` `Object(%<\_ObjId 122>%).Area`, the object by its
 handle in decimal: the Area, Center, Radius, Length, Angle, Layer, Color and ObjectName of a line, circle, arc, ellipse, polyline,
-text, MTEXT, block reference, hatch or region), a formula (`\AcExpr 2*3+1`, 7, including nested fields such as `%<\AcExpr (%<\AcObjProp ...>% * 2)>%`) and a DIESEL expression (`\AcDiesel
-$(if,$(>,2,1),yes,no)`, yes, including quoted strings, `$(nth,...)`, 12-hour `AM/PM`/`A/P`/`MSEC` in `$(edtime,...)` and drawing `AUNITS`/`AUPREC`/`DIMZIN` in `$(angtos,...)`). The format after `\f` is AutoCAD's: `%lu2%pr2` an area of 314.159265 as 314.16, `%lu1%pr3` 3.142E+02,
+text, MTEXT, block reference, hatch or region), a formula (`\AcExpr 2*3+1`, 7, including nested fields such as `%<\AcExpr (%<\AcObjProp ...>% * 2)>%`, preserved when reopened in the Field dialog and depth-bounded) and a DIESEL expression (`\AcDiesel
+$(if,$(>,2,1),yes,no)`, yes, including quoted strings, `$(nth,...)`, `$(edtime,0,...)` for the current time and 12-hour `AM/PM`/`A/P`/`MSEC` in `$(edtime,...)`, and drawing `AUNITS`/`AUPREC`/`DIMZIN` in `$(angtos,...)`). The format after `\f` is AutoCAD's: `%lu2%pr2` an area of 314.159265 as 314.16, `%lu1%pr3` 3.142E+02,
 `%lu4%pr0` of 50 inches 4'-2", `%lu5%pr2` 314 1/4, `%ps[A=,mm2]` A=314.16mm2, `%ct8[0.0001]` the value times 0.0001, `%th44`
 600,000.00 of 600000 with `%ds44` the comma a point, `%zs1`/`%zs2`/`%zs4`/`%zs8` zero suppression (feet, inches, leading, trailing), `%pt1`/`%pt2`/`%pt4` point coordinate filters, `%bl0`–`%bl4` boolean formats, `%au1%pr2` 53.13 degrees as 53d8', `%au4%pr2` N 36d52' E, `%tc1`
 upper case (`%tc2` lower, `%tc3` first capital, `%tc4` each word), `%fn6` the name of the file and its extension (`%fn2` the name, `%fn4` the
@@ -4226,8 +4226,8 @@ in its place. A TEXT edited in place shows its fields as their codes, and Ctrl+F
 that a TEXTEDIT or the editor ends with make the fields, evaluate them and write the FIELD objects (the ACAD_FIELD dictionary of the
 extension dictionary, and the drawing's ACAD_FIELDLIST), so that AutoCAD 2021 opens the file with live fields; its console read and
 saved the fields of a DXF and a DWG of R2004, R2007 and R2018 as the same groups. UPDATEFIELD asks "Select objects:" and evaluates the
-fields of the TEXTs, MTEXTs, block attributes and tables selected again, `2 field(s) found. 2 field(s) updated.`, one undo step: an area changes after the
-circle does only then, or where FIELDEVAL says (each child field checked against its own evaluation bits). FIELDEVAL (31 at the start, kept in the drawing as a variable of its dictionary) is the
+fields of the TEXTs, MTEXTs, block attributes and tables selected again (reporting every table field cell found and skipping tables without fields so no empty undo step is recorded), `2 field(s) found. 2 field(s) updated.`, one undo step: an area changes after the
+circle does only then, or where FIELDEVAL says (each parent and child field checked against its own evaluation bits). FIELDEVAL (31 at the start, kept in the drawing as a variable of its dictionary) is the
 bits that update fields on their own: 1 when the drawing is opened, 2 when it is saved, 4 when it is plotted, 8 for eTransmit, 16 on
 REGEN; a field made in the dialog is evaluated in every one of them, the date too. The fields and formulas of the cells of tables
 are evaluated with the others, whether or not the drawing's list of fields names them (a drawing written before they were listed,
@@ -4626,7 +4626,7 @@ Any prompt for a point, and "Select objects:" and a prompt for one object, takes
 |---|---|---|
 | FROM | `Base point:`, then `<Offset>:` | the offset point: `@dx,dy` and `@distance<angle` are measured from the base point |
 | M2P, MTP | `First point of mid:`, `Second point of mid:` | the point midway |
-| TT | `Specify temporary OTRACK point:` | no point: the prompt is asked again, and while OTRACK is on tracking lines run from the point |
+| TT | `Specify temporary OTRACK point:` | no point: the prompt is asked again, and while OTRACK is on tracking lines run from the point (even when running OSNAP is off) |
 | TK, TRACK, TRACKING | `First tracking point:`, then `Next point  (Press ENTER to end tracking):` until Enter | the point tracked: each next point taken square from the one before, along the axis it lies farther along, upright where it lies as far along both |
 | .X .Y .Z .XY .XZ .YZ | `of`, then `(need YZ):` and so on | the coordinates named from the first point, the rest from the second |
 
@@ -4727,7 +4727,7 @@ and its place; `document.GripDrag(handle, index, point)` drags one, as one undo 
 | polylines | each vertex (a square), the middle of each segment (a bar along the segment) | a vertex moves; the middle of a straight segment moves it, of an arc segment bends it; the cursor resting on either opens a menu (see below) |
 | TEXT, INSERT | the insertion point (and, for a block reference clipped with `XCLIP`, its clip boundary's invert arrow and corners) | moves it (a clip corner reshapes the boundary; clicking the invert arrow toggles inside/outside) |
 | MTEXT | the location and the corners of its box (top left, top right, bottom left, bottom right; the location first where it is at none of them); the location alone for an MTEXT of no width; for columns, the location and the column width, gutter, corner and height grips (see below) | the location moves it; a corner takes its two sides of the box to the point, which sets the defined width and height, the location staying at the point of the new box the attachment names |
-| VIEWPORT | four corners, the middle (the middle alone when clipped by a non-rectangular entity) | a corner resizes the frame, the opposite corner, the scale and the centre of the view kept; the middle moves the viewport (and its clip boundary) |
+| VIEWPORT | four corners, the middle (the middle alone when clipped by a non-rectangular entity) | a corner resizes the frame, the opposite corner, the scale and the centre of the view kept; the middle moves the viewport (and its clip boundary, refused when the boundary lies on a locked layer) |
 | linear and aligned DIMENSION | the two extension line origins, the two ends of the dimension line, the words | an origin measures anew, the dimension line kept where it is; an end of the line moves the line through the point; the words move as DIMTEDIT moves them |
 | radius, diameter and jogged DIMENSION | the chord point (a diameter's two), the words (and for `DIMJOGGED`, the override centre and jog point) | a chord point goes round the circle towards the point; override centre and jog point reshape the jogged radius |
 | angular DIMENSION | the vertex and the two line points (an angle between two lines: the ends of both lines), the arc, the words | a point measures anew; the arc runs through the point |
@@ -4745,7 +4745,7 @@ and its place; `document.GripDrag(handle, index, point)` drags one, as one undo 
 | RAY | the start, then one grip along it, 60 pixels from it | the start moves it; the other turns it about the start |
 | 2D SOLID | each corner (three for a triangle) | a corner moves, its height kept; a triangle's third corner takes the fourth with it |
 | LEADER | each vertex | a vertex moves, the others and the annotation staying |
-| MULTILEADER | for each leader the own vertices of its lines (the arrowhead first), the landing (where its lines end), the far end of the landing where one is drawn; then the words' location or the block's position | a vertex or the landing moves, the library carrying the lines' ends, the words and the other landings as AutoCAD 2021 does (`DxfMLeader.SetVertex`); the far end of a landing and the words move the content and the landings by the way dragged, the leader lines' own vertices staying |
+| MULTILEADER | for each leader the own vertices of its lines (the arrowhead first), the landing (where its lines end), the far end of the landing where a straight dogleg with horizontal landing is drawn; then the words' location or the block's position | a vertex or the landing moves, the library carrying the lines' ends, the words and the other landings as AutoCAD 2021 does (`DxfMLeader.SetVertex`); the far end of a landing and the words move the content and the landings by the way dragged, the leader lines' own vertices staying |
 | WIPEOUT | each corner of its polygon | a corner moves, the polygon written anew in the frame; a rectangular boundary becomes a polygon of four corners |
 | anything else | none | |
 
@@ -5656,7 +5656,7 @@ selection changes or the dialog closes). **Translate** makes the layers translat
 copied from the standards file where the drawing has none, Continuous where the file has none either), gives the one the
 drawing has the settings of the mapping, puts every object of each layer translated, in model space, the layouts and the
 blocks and the attributes of the references, on the layer it is mapped to, and deletes the layers translated from but layer 0,
-Defpoints and any layer another mapping goes to; the current layer translated away is replaced by the layer it went to. A
+Defpoints and any layer another mapping goes to; the current layer translated away is replaced by the layer it went to (or by layer 0 when that layer is frozen, thawing layer 0 first if needed and logging `Layer 0 thawed.`). A
 drawing with 40 lines on OLD-WALL and 12 on OLD-DOOR, mapped to WALL (colour 3) and DOOR of a standards file, has the 52 lines
 on WALL and DOOR, WALL green, and neither old layer (with any layout viewport freeze on deleted layers thawed together), in one undo step named LAYTRANS. The log, `plan.log` beside `plan.dxf`,
 says `Layer OLD-WALL translated to layer WALL: 40 objects.`, `Layer WALL created.` and `Layer OLD-WALL deleted.`. A drawing of

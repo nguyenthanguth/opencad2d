@@ -257,9 +257,9 @@ namespace OpenCAD2D.Remote
 
             foreach (object list in answer.GetArray("edited"))
             {
-                foreach (object item in (JsonArray)list)
+                foreach (object item in RequireArray(list, "edited handles"))
                 {
-                    made.Add((string)item);
+                    made.Add(RequireString(item, "edited handle"));
                 }
             }
 
@@ -334,9 +334,9 @@ namespace OpenCAD2D.Remote
 
             foreach (object list in answer.GetArray("edited"))
             {
-                foreach (object handle in (JsonArray)list)
+                foreach (object handle in RequireArray(list, "edited handles"))
                 {
-                    made.Add((string)handle);
+                    made.Add(RequireString(handle, "edited handle"));
                 }
             }
 
@@ -425,7 +425,14 @@ namespace OpenCAD2D.Remote
 
             foreach (DxfEntity made in Objects(answer.GetObject("objects") ?? new JsonObject()))
             {
-                results.Add((T)made);
+                if (!(made is T typed))
+                {
+                    throw new CadRemoteException(
+                        "The app returned a " + made.GetType().Name + " where a " + typeof(T).Name + " was expected."
+                    );
+                }
+
+                results.Add(typed);
             }
 
             return results;

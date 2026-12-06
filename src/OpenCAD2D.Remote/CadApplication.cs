@@ -37,6 +37,7 @@ namespace OpenCAD2D.Remote
         private readonly RemoteConnection _connection;
         private readonly object _documentsGate = new object();
         private readonly Dictionary<int, CadRemoteDocument> _documents = new Dictionary<int, CadRemoteDocument>();
+        private bool _disposed;
 
         /// <summary>Connects to the app the user activated last.</summary>
         /// <exception cref="CadRemoteException">Thrown when no OpenCAD2D is running or it does not take the connection.</exception>
@@ -84,6 +85,11 @@ namespace OpenCAD2D.Remote
             if (string.IsNullOrEmpty(pipe))
             {
                 throw new ArgumentException("The pipe needs a name.", nameof(pipe));
+            }
+
+            if (!RemoteInstance.IsValidPipeName(pipe))
+            {
+                throw new ArgumentException("The pipe name is not valid.", nameof(pipe));
             }
 
             if (string.IsNullOrEmpty(token))
@@ -226,9 +232,13 @@ namespace OpenCAD2D.Remote
                                 .GetArray("documents")
                         )
                         {
-                            var entry = (JsonObject)item;
+                            if (!(item is JsonObject entry))
+                            {
+                                throw new CadRemoteException("The app sent an incomplete document list.");
+                            }
+
                             string path = entry.GetString("path");
-                            names.Add(string.IsNullOrEmpty(path) ? entry.GetString("name") : path);
+                            names.Add(string.IsNullOrEmpty(path) ? entry.GetString("name") ?? string.Empty : path);
                         }
                     }
                     catch (CadRemoteException ex)
@@ -440,6 +450,11 @@ namespace OpenCAD2D.Remote
 
             lock (_documentsGate)
             {
+                if (_disposed)
+                {
+                    return documents;
+                }
+
                 foreach (object item in entries)
                 {
                     if (!(item is JsonObject entry))
@@ -476,7 +491,14 @@ namespace OpenCAD2D.Remote
 
         private CadRemoteDocument KnownLocked(JsonObject entry, long requestId)
         {
-            int id = (int)entry.GetLong("id");
+            int id = entry.GetInt("id");
+
+            if (_disposed)
+            {
+                var detached = new CadRemoteDocument(this, id);
+                detached.Update(entry);
+                return detached;
+            }
 
             if (!_documents.TryGetValue(id, out CadRemoteDocument document))
             {
@@ -514,6 +536,18 @@ namespace OpenCAD2D.Remote
             }
         }
 
+        /// <summary>Clears cached style/linetype lists on every known document (e.g. after a run command).</summary>
+        internal void ClearDocumentCaches()
+        {
+            lock (_documentsGate)
+            {
+                foreach (CadRemoteDocument document in _documents.Values)
+                {
+                    document.ClearAppHas();
+                }
+            }
+        }
+
         /// <summary>Removes a closed drawing from the cache.</summary>
         internal void Forget(int id)
         {
@@ -534,6 +568,7 @@ namespace OpenCAD2D.Remote
 
             lock (_documentsGate)
             {
+                _disposed = true;
                 _documents.Clear();
             }
         }

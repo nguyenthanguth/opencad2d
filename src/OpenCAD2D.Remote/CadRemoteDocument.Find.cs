@@ -68,19 +68,26 @@ namespace OpenCAD2D.Remote
                     box = new[] { boxes[4 * i], boxes[4 * i + 1], boxes[4 * i + 2], boxes[4 * i + 3] };
                 }
 
-                rows.Add(new CadRemoteFindRow(handle, i < indexes.Count ? (int)AsLong(indexes[i]) : 0, entity, box));
+                rows.Add(
+                    new CadRemoteFindRow(
+                        handle,
+                        i < indexes.Count ? JsonObject.ClampInt(JsonObject.ToLong(indexes[i])) : 0,
+                        entity,
+                        box
+                    )
+                );
             }
 
             var groups = new List<CadRemoteFindGroup>();
 
             foreach (object item in answer.GetArray("groups"))
             {
-                var group = (JsonObject)item;
+                JsonObject group = RequireObject(item, "find group");
                 groups.Add(
                     new CadRemoteFindGroup(
                         group.GetString("key") ?? string.Empty,
-                        (int)group.GetLong("count"),
-                        (int)group.GetLong("skipped"),
+                        group.GetInt("count"),
+                        group.GetInt("skipped"),
                         group.GetDouble("sum"),
                         group.GetDouble("min"),
                         group.GetDouble("max")
@@ -90,18 +97,13 @@ namespace OpenCAD2D.Remote
 
             JsonArray extents = answer.GetArray("extents");
             return new CadRemoteFindResult(
-                (int)answer.GetLong("total"),
+                answer.GetInt("total"),
                 answer.GetString("layout"),
                 groups,
                 rows,
                 extents.Count == 4 ? NumbersOf(extents) : null
             );
         }
-
-        private static long AsLong(object value) =>
-            value is long whole ? whole
-            : value is double real ? (long)real
-            : 0;
 
         /// <summary>Reads the objects of the page of a find, once for each handle, by the handle of the app's drawing.</summary>
         private Dictionary<string, DxfEntity> ObjectsOfFind(JsonObject answer, JsonArray handles)

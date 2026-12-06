@@ -246,7 +246,8 @@ namespace OpenCAD2D.UnitTest
         [InlineData("$(edtime,NaN,YYYY)", " $(EDTIME,??) ")]
         [InlineData("$(edtime,2459000.5,YYYY-MO-DD)", "2020-05-30")]
         [InlineData("$(/,1,0)", " $(/,??) ")]
-        [InlineData("$(substr,hello,1e20)", "")]
+        [InlineData("$(substr,hello,1e20)", "hello")]
+        [InlineData("$(substr,hello,3000000000)", "")]
         [InlineData("$(rtos,3.14159,1e20,2)", "3.14E+00")]
         public void ADieselCallWithAnArgumentOutOfRange_GivesAutoCADsErrorTextOrNothing_NeverAnException(
             string expression,

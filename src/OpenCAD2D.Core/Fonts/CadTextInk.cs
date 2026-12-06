@@ -204,7 +204,10 @@ namespace OpenCAD2D
             if (_face.Shx != null)
             {
                 ShxFont from = null;
-                ShxGlyph glyph = c == 0xA0 ? null : ShxText.Pick(_face, text, ref i, out from);
+                ShxGlyph glyph =
+                    c == 0xA0 && !ShxText.HasOwnGlyph(_face.Shx, 0xA0)
+                        ? null
+                        : ShxText.Pick(_face, text, ref i, out from);
 
                 if (glyph == null || from == null)
                 {
@@ -256,7 +259,7 @@ namespace OpenCAD2D
 
         private Letter OfStrokes(string text, ref int i, int c)
         {
-            if (c == 0xA0)
+            if (c == 0xA0 && !ShxText.HasOwnGlyph(_face.Shx, 0xA0))
             {
                 i++;
                 return new Letter(HardSpace, 0.0, 0.0, 0.0, 0.0, false);
@@ -329,7 +332,9 @@ namespace OpenCAD2D
                 }
 
                 double advance =
-                    _measure != null ? _measure(_face.Name, _bold, _italic, text.Substring(from, i - from)) : 0.6;
+                    _measure != null
+                        ? _measure(_face.Name, _bold, _italic, c == '\t' ? " " : text.Substring(from, i - from))
+                        : 0.6;
                 return new Letter(advance, 0.0, blank ? 0.0 : advance, 0.0, blank ? 0.0 : 1.0, !blank);
             }
 

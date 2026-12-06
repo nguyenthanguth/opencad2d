@@ -27,6 +27,7 @@ namespace OpenCAD2D.Remote
         public void Reset(CadRemoteSnapshot snapshot)
         {
             Own(snapshot);
+            ClearAppHas();
             Ask(RemoteOps.Reset, request => request.Set("snapshot", snapshot.Id));
         }
 

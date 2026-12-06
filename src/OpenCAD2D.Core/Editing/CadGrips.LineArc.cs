@@ -155,22 +155,29 @@ namespace OpenCAD2D
                 var way = new GeoVector2(moving.X - kept.X, moving.Y - kept.Y);
                 double length = way.Length;
 
-                if (length <= least)
+                if (!(length > least) || !Guard.IsFinite(length))
                 {
                     return false;
                 }
 
                 double along = ((point.X - kept.X) * way.X + (point.Y - kept.Y) * way.Y) / length;
 
-                if (along <= least)
+                if (!(along > least) || !Guard.IsFinite(along))
                 {
                     return false;
                 }
 
                 double k = along / length;
                 var to = new GeoPoint2(kept.X + way.X * k, kept.Y + way.Y * k);
-                line.StartPoint = gripIndex == 0 ? new GeoPoint3(to.X, to.Y, kept.Z + (moving.Z - kept.Z) * k) : kept;
-                line.EndPoint = gripIndex == 0 ? kept : new GeoPoint3(to.X, to.Y, kept.Z + (moving.Z - kept.Z) * k);
+                double z = kept.Z + (moving.Z - kept.Z) * k;
+
+                if (!Guard.IsFinite(k) || !Guard.IsFinite(to.X) || !Guard.IsFinite(to.Y) || !Guard.IsFinite(z))
+                {
+                    return false;
+                }
+
+                line.StartPoint = gripIndex == 0 ? new GeoPoint3(to.X, to.Y, z) : kept;
+                line.EndPoint = gripIndex == 0 ? kept : new GeoPoint3(to.X, to.Y, z);
                 return true;
             }
 
@@ -220,7 +227,7 @@ namespace OpenCAD2D
 
             double radius = (point - new GeoPoint2(arc.Center.X, arc.Center.Y)).Length;
 
-            if (radius <= Tolerance.Default.EqualPoint)
+            if (!(radius > Tolerance.Default.EqualPoint) || !Guard.IsFinite(radius))
             {
                 return false;
             }

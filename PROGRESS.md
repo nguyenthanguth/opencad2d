@@ -384,6 +384,11 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     (Medium41, fixed; Pdf 139/139 after), wpf 4766/4768 (AutoCadReferencePicturesTests flake and a ToolHostTests NRE
     at CadToolHost.cs:307, both 32/32 alone), plugins 165, remote 448, pystubs 77, mcp 757, python 1821 (both),
     csharpier green. MERGED to main.
+  - fix3/int22 (from main 2f55d540): a19txt, a19fld, a18rest, a18snap, a18ses, a22srv, a22cli, a20pdf, a20plt; lead
+    fixes: remote.md conflicts kept both sides; a20pdf timing tests into the speed collection, a20plt limits test writes
+    $PLIMMIN/$PLIMMAX (df98a3e3). F3INT22: build, unit 20095/20097 (those two, fixed; 29/29 after), wpf 4766/4769
+    (AutoCadReferencePicturesTests flake + 2 ToolHostTests NRE, the race fixed by fixtoolhost; 32/32 alone), plugins
+    165+130, remote 481, pystubs 77, mcp 758, python 1821 (both), csharpier green. MERGED to main.
   - (running) Read-only audits 2026-12-06 (from main 4638eba5), each turned into fix packages after: audit9 draw/modify
     commands in Editing/Commands (other1), audit10 Rendering + Mcp (G3; G1 quota), audit11 Wpf + Remote client (G3; G2, G4 quota), audit12 Core top-level files, Plugins/Pythons/Lisps/Spatial/Standards/
     ToolPalettes/Owners/DrawingTemplates/Hatches and src/python (other1); audit13 docs/ guides and CHANGELOG against
@@ -413,6 +418,11 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     a20rex (G3), a20pdf, a20ss (other1). audit21
     (Display/Styles/Linetypes/Ucs/Dcl) DONE (73 rows): a21dsp, a21dcl (G3), a21sty (other1); audit22 DONE (44 rows, Remote/Settings/Security/Share): a22srv
     (G3), a22cli, a22set (other1).
+    audit23 DONE (70 rows, Wpf second pass): a23main, a23vm (G3), a23ui (other1). audit24 DONE (72 rows, Rendering + MCP
+    second pass): a24pdf, a24plan (G3), a24tool (other1); canvas rows held for after R1 (a24can). audit25 DONE (122 rows,
+    draw/modify commands second pass): a25af, a25go (G3), a25pz queued. audit26 DONE (85 rows, Core top level, Python,
+    Plugins): a26core, a26py (G3), a26plug (other1). fixtoolhost (G3): CadToolHost._tools race behind the recurring
+    ToolHostTests NRE in Dispose (F3INT21, F3INT22). FOLLOW-UP: dynamic BSAVEAS ~4x base on 50 000 entities (a18doc, accepted); needs a GeometryHelper block-copy API without a drawing scan.
   - PARKED (misc60 review): the row-15 Remote stop test waits a fixed 200 ms before asserting.
   - PARKED (misc50 review): open curves whose depth split fails are shown whole; the midpoint check closed curves use
     could serve them too (DisplayGeometryAuditTests.Row05 pins the old behaviour).

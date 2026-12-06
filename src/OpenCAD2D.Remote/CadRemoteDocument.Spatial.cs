@@ -65,7 +65,7 @@ namespace OpenCAD2D.Remote
                 return new CadRemoteBounds(handles, boxes, rows.Count);
             }
 
-            return new CadRemoteBounds(rows.Handles, rows.Boxes, (int)answer.GetLong("total"));
+            return new CadRemoteBounds(rows.Handles, rows.Boxes, answer.GetInt("total"));
         }
 
         /// <summary>
@@ -109,6 +109,7 @@ namespace OpenCAD2D.Remote
             double tolerance
         )
         {
+            Finite(nameof(tolerance), tolerance);
             JsonObject answer = Ask(RemoteOps.Overlaps, request =>
             {
                 request.Set("layout", layout).Set("tolerance", tolerance);
@@ -143,12 +144,7 @@ namespace OpenCAD2D.Remote
         /// </summary>
         /// <returns>The drawing's database.</returns>
         /// <exception cref="CadRemoteException">Thrown when the drawing is closed.</exception>
-        public DxfDatabase GetDatabase()
-        {
-            string text = Ask(RemoteOps.Database).GetString("text")
-                ?? throw new CadRemoteException("The app sent an answer without 'text'.");
-            return DxfDatabase.Parse(text);
-        }
+        public DxfDatabase GetDatabase() => ParseFragment(Ask(RemoteOps.Database), "text");
 
         private static CadRemoteBounds BoundsOf(JsonObject answer) =>
             new CadRemoteBounds(StringsOf(answer.GetArray("handles")), NumbersOf(answer.GetArray("boxes")));
@@ -163,6 +159,7 @@ namespace OpenCAD2D.Remote
                 .Select(item =>
                     item is double real ? real
                     : item is long whole ? whole
+                    : item is int small ? small
                     : 0.0
                 )
                 .ToArray();

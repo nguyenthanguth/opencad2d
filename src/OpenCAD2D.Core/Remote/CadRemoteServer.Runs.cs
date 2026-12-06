@@ -613,8 +613,20 @@ namespace OpenCAD2D
         {
             run.Finish(outcome);
 
-            // Another command running inside the run (a transparent ZOOM at a question) is ended with it, as Esc ends them.
-            if (!run.Session.Resume(run.Command))
+            // Another command running inside the run (a transparent ZOOM at a question) or a partial AutoLISP line is ended
+            // so the run's command can resume and leave its body with its intended outcome.
+            for (int guard = 0; guard < 16 && !run.IsEnded; guard++)
+            {
+                if (run.Session.Resume(run.Command) || !run.Session.IsRunning)
+                {
+                    break;
+                }
+
+                run.Session.Escape();
+            }
+
+            // Drop any partial AutoLISP line left open at the run's prompt; does nothing when none is open.
+            if (!run.Session.IsRunning)
             {
                 run.Session.Escape();
             }
@@ -741,21 +753,9 @@ namespace OpenCAD2D
                 case CadInputKind.Text:
                     return new JsonObject().Set("kind", "text").Set("text", input.Text);
                 case CadInputKind.Selection:
-                    var entities = new List<DxfEntity>();
-
-                    foreach (
-                        string handle in input.Handles.OrderBy(HandleNumber).ThenBy(h => h, StringComparer.Ordinal)
-                    )
-                    {
-                        DxfEntity entity = run.Document.FindEntity(handle);
-
-                        if (entity != null && !entity.IsErased)
-                        {
-                            entities.Add(entity);
-                        }
-                    }
-
-                    return Pack(run.Document, entities).Set("kind", "selection").Set("document", Info(run.Document));
+                    return PackByHandles(run.Document, input.Handles)
+                        .Set("kind", "selection")
+                        .Set("document", Info(run.Document));
                 default:
                     return new JsonObject().Set("kind", "none");
             }

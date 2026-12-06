@@ -10,6 +10,11 @@ namespace OpenCAD2D.Remote
     {
         internal CadRemoteFreeSpace(double[] boxes)
         {
+            if (boxes == null || boxes.Length % 4 != 0)
+            {
+                throw new CadRemoteException("The app sent a malformed free-space boxes answer.");
+            }
+
             Boxes = boxes;
         }
 

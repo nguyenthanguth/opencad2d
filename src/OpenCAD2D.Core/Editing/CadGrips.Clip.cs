@@ -102,7 +102,6 @@ namespace OpenCAD2D
             }
 
             var world = new List<GeoPoint2>(shape.Vertices.Count);
-            double area = 0.0;
 
             for (int i = 0; i < shape.Vertices.Count; i++)
             {
@@ -110,10 +109,7 @@ namespace OpenCAD2D
                 world.Add(new GeoPoint2(point.X, point.Y));
             }
 
-            for (int i = 0, j = world.Count - 1; i < world.Count; j = i++)
-            {
-                area += world[j].X * world[i].Y - world[i].X * world[j].Y;
-            }
+            double area = SignedDoubleArea(world);
 
             GeoVector2 side = world[1] - world[0];
             double length = side.Length;
@@ -196,12 +192,7 @@ namespace OpenCAD2D
             else
             {
                 boundary = new List<GeoPoint2>(shape.Vertices) { [vertex] = moved };
-                double area = 0.0;
-
-                for (int i = 0, j = boundary.Count - 1; i < boundary.Count; j = i++)
-                {
-                    area += boundary[j].X * boundary[i].Y - boundary[i].X * boundary[j].Y;
-                }
+                double area = SignedDoubleArea(boundary);
 
                 if (Math.Abs(area / 2.0) <= least)
                 {
@@ -216,6 +207,29 @@ namespace OpenCAD2D
                 filter.SetPoints(shape.IsInverted ? Keyhole(written, filter, boundary) : boundary);
                 return true;
             });
+        }
+
+        /// <summary>Twice the signed area of a polygon, shifted by its first vertex so large coordinates do not cancel.</summary>
+        private static double SignedDoubleArea(IReadOnlyList<GeoPoint2> points)
+        {
+            if (points.Count < 3)
+            {
+                return 0.0;
+            }
+
+            GeoPoint2 origin = points[0];
+            double area = 0.0;
+
+            for (int i = 1; i + 1 < points.Count; i++)
+            {
+                double ax = points[i].X - origin.X;
+                double ay = points[i].Y - origin.Y;
+                double bx = points[i + 1].X - origin.X;
+                double by = points[i + 1].Y - origin.Y;
+                area += ax * by - bx * ay;
+            }
+
+            return area;
         }
 
         /// <summary>

@@ -61,7 +61,8 @@ and `CommitChanges()` sends the lot:
   for the object in `Delete`, `GetObject` and `Select` once the commit is done (a ticket whose commit made no single object,
   such as an MTEXT inserted into an R12 drawing, returns `null` from `HandleOfTicket` and is refused by `Delete`, `GetObject`,
   `Select` and the other handle calls); `HandleOfTicket(ticket)` gives its handle
-  after a commit or an [edit call](#edits-in-one-call) with no request of its own.
+  after a commit or an [edit call](#edits-in-one-call) with no request of its own (the client keeps the last 65 536 committed
+  tickets; an older one fails as expired so long-running scripts should keep the handles returned by `CommitChanges`).
 
 A layer the drawing lacks is made when an object on it is inserted, white and continuous; `AddLayer` makes it the way the
 program wants. A dimension made in code is drawn by the app with the drawing's current dimension style, unless it names one.
@@ -241,7 +242,7 @@ and a picture of the same drawing read from its file are the same pixels. A draw
 app draws on its window's thread, so its window does not answer for as long as the picture takes: a drawing of 10 699 entities that place blocks of 961 305
 entities takes 9.9 s the first time, while the app builds the display of the layout, and 0.3 s after. A path is a full path with the extension of the kind (`.pdf`, `.svg`, `.dxf` or `.dwg`, `.json`) that is not the open drawing's
 own file, and a file that is there is refused unless `overwrite` is true.
-A picture is never over 64 MiB, an `export` with no `path` is refused over 64 MiB of UTF-8 text in words that name `path` (`ExportToFile` is the way for a text that large), and `objectsShallow`, `block` and `find` share the same 64 MiB reply cap. `ExportToFile` against an app that does not announce `exportPath` throws before it sends anything. A request that writes a file refuses the drawing's own file (matched by Windows file identity at any path length when it exists on disk — covering paths over 260 characters, 8.3 short names, directory junctions, links, administrative shares and `\\?\` / `\\?\UNC\` / `\\.\` / `\\.\UNC\` paths — and by case-insensitive path when neither file exists), the file of another drawing open in the app, a target whose identity cannot be verified against an open drawing (for example a self-referencing junction, an access-denied file, or an unreadable open drawing that could alias the target, refused as `"Cannot tell whether ... is an open drawing's file"`), a file that is there unless `overwrite` is true, a full path that is not one, invalid extended or device paths (such as `\\?\` with forward slashes, `.` or `..`, empty segments, names ending in a space or dot, non-drive/UNC roots or an unreachable `\\?\UNC\` share), and I/O or access errors while creating folders or writing the file (such as a PDF locked by a viewer) in words; a request with a layout, sheet, scale or paper the app refuses leaves no file and no folder.
+A picture is never over 64 MiB, and an `export` with no `path` is refused over 64 MiB of UTF-8 text, in words that name `path`: `ExportToFile` is the way for a text that large. `objectsShallow`, `block` and `find` share the same 64 MiB reply cap. `ExportToFile` against an app that does not announce `exportPath` throws before it sends anything. A request that writes a file refuses the drawing's own file (matched by Windows file identity at any path length when it exists on disk — covering paths over 260 characters, 8.3 short names, directory junctions, links, administrative shares and `\\?\` / `\\?\UNC\` / `\\.\` / `\\.\UNC\` paths — and by case-insensitive path when neither file exists), the file of another drawing open in the app, a target whose identity cannot be verified against an open drawing (for example a self-referencing junction, an access-denied file, or an unreadable open drawing that could alias the target, refused as `"Cannot tell whether ... is an open drawing's file"`), a file that is there unless `overwrite` is true, a full path that is not one (including shareless UNC paths such as `\\server\out.json` and `\\.\UNC\` paths whose `..` segments climb out of their share), invalid extended or device paths (such as `\\?\` with forward slashes, `.` or `..`, empty segments, names ending in a space or dot, non-drive/UNC roots or an unreachable `\\?\UNC\` share), and I/O or access errors while creating folders, writing the file or reading its size (such as a PDF locked by a viewer) in words; a request whose layout, sheet, scale, paper or file write fails leaves no file and no newly created empty folder. `SaveAs` applies the same path validation and cross-drawing file-identity check (while still allowing saving over the drawing's own file), and saves `.dwt` drawing templates with default template options (empty description and the drawing's `MEASUREMENT`) without opening a dialog.
 
 The host brings the drawing code, as it brings the picture of its canvas: a host that implements `ICadRemoteOutput` (the app's own
 window does) draws and plots; a host that leaves it out (a plugin's, a test's) refuses the picture, SVG and plot requests with "This
@@ -366,7 +367,7 @@ they did and run the same rules on it, adding to a failure for the size of the a
 
 `drawing.Measure(entity)` asks the app what an object would take once added, without adding it, as a `CadRemoteMeasurement`: `Box`
 (four numbers, none where nothing is drawn) and `Frames` (five numbers a word: its first corner, width, height and angle). The
-object travels as a small drawing, as an insert does (including block references made in code or read from the app), and is drawn
+object travels as a small drawing, as an insert does (including block references made in code, referenced by name or read shallowly from the app — pulling the drawing's block definition when needed and refusing a missing block), and is drawn
 by the app's own code in the app's own styles and fonts without keeping a stale style cache; a
 dimension names the style it is drawn in, and a style the app has not is a `CadRemoteException`. `drawing.MeasureLeader(style, arrowX,
 arrowY, landingX, landingY, words, scale)` is the same for the multileader of words MLEADER would make. `drawing.GetFreeSpace(layout,
@@ -410,8 +411,10 @@ drawing.CommitChanges();     // one undo step: the layer made, the line on it, S
 ```
 
 The app refuses, with nothing applied: a name AutoCAD does not take for a layer (`A<B`) or a layer of that name already (either
-case), a linetype the drawing does not list, a layer to modify that is not there, a layer of an external reference
-(`Base|Steel`) and the freezing of the current layer.
+case), a linetype the drawing does not list, a colour index outside 1 to 255, an invalid 24-bit true colour (or any true colour
+on a drawing older than AutoCAD 2004), an invalid lineweight (including `ByLayer` or `ByBlock`, except when modifying a layer
+without changing its existing non-standard lineweight), a layer to modify that is not
+there, a layer of an external reference (`Base|Steel`) and the freezing of the current layer.
 
 `drawing.CurrentLayer` reads and sets the layer new objects are drawn on, as the layer box does; setting a frozen layer is
 refused. `drawing.Layouts` lists the tabs in the order they are shown (`Model`, `Layout1`...) and `drawing.CurrentLayout` reads
@@ -690,11 +693,11 @@ The app's host makes the channel with `CadRemoteServer.ForTools`, gives each too
 
 ## Security
 
-The pipe is `OpenCAD2D.<process id>`, open to the Windows user who runs the app and to nobody else, and to this computer
-only: other users on the machine and other machines cannot connect. Any program that user runs can drive the app, as any
+The pipe is `OpenCAD2D.<process id>`, owned by and open to the Windows user who runs the app and to nobody else, and to this computer
+only: other users on the machine and other machines cannot connect, and on Windows the client checks the pipe's owner SID against the current user's SID (or `BUILTIN\Administrators` for older apps run as administrator) before sending the handshake or any tool token so another local user cannot spoof a pipe to intercept it. Any program that user runs can drive the app, as any
 program can drive the user's Tekla; turn the setting off where that is not wanted. The app announces itself in
 `%LocalAppData%\OpenCAD2D\Remote\<process id>.json` (protocol version, pipe name, process id, the time the process started, window title, time last activated) and deletes the file
-when it stops; the title is written again each time the window's title changes (the drawing the command line gave opens a moment
+when it stops; discovery files with invalid pipe names or out-of-range process ids are ignored; the title is written again each time the window's title changes (the drawing the command line gave opens a moment
 after the app starts, so `OpenCAD2D  plan.dxf` is there at once, not only after the next click on the window), and the time last
 activated only when the user activates the window; a file left by a process that died is ignored and removed by the next client that finds it, and so is one whose process id another
 program has taken since (that program did not start when the file says its process did). A file whose process Windows does not let the

@@ -56,85 +56,120 @@ namespace OpenCAD2D
             var face = new CadFontFace(text.FontName, null, null, null);
             DxfTrueTypeFont file = CadTextInk.Of(face, text.IsBold, text.IsItalic).TrueType;
 
-            if (file == null || !(file.Above > 0.0) || !(text.Height > 0.0))
+            if (
+                file == null
+                || !(file.Above > 0.0)
+                || !(text.Height > 0.0)
+                || double.IsInfinity(text.Height)
+                || double.IsNaN(text.X)
+                || double.IsInfinity(text.X)
+                || double.IsNaN(text.Y)
+                || double.IsInfinity(text.Y)
+                || double.IsNaN(text.Rotation)
+                || double.IsInfinity(text.Rotation)
+            )
             {
                 return null;
             }
 
             double scale = text.Height / file.Above;
-            double across = scale * (text.WidthFactor > 0.0 ? text.WidthFactor : 1.0);
-            double slant = Math.Tan(text.Oblique);
-            var letters = new List<KeyValuePair<double, IReadOnlyList<double[]>>>();
-            double pen = 0.0;
-            string words = text.Text ?? string.Empty;
+            double wf = text.WidthFactor > 0.0 && !double.IsInfinity(text.WidthFactor) ? text.WidthFactor : 1.0;
+            double across = scale * wf;
+            double slant = double.IsNaN(text.Oblique) || double.IsInfinity(text.Oblique) ? 0.0 : Math.Tan(text.Oblique);
 
-            for (int i = 0; i < words.Length; i++)
+            if (double.IsNaN(slant) || double.IsInfinity(slant))
             {
-                int number = CadTextInk.CodePointAt(words, i, out int units);
-                i += units - 1;
-
-                if (number < 32)
-                {
-                    continue;
-                }
-
-                DxfTrueTypeFont from = file;
-                DxfFont.Glyph glyph = file.GlyphOf(number);
-
-                // A letter the font lacks is taken from the font that has it, its capitals as high as the font's own.
-                if (glyph == null && number >= 0x80 && !(number <= 0xFFFF && char.IsWhiteSpace((char)number)))
-                {
-                    from = Fallback(number, text.IsBold, text.IsItalic) ?? file;
-                    glyph = from.GlyphOf(number);
-                }
-
-                double unit = ReferenceEquals(from, file) ? 1.0 : file.Above / from.Above;
-                IReadOnlyList<double[]> outline = from.OutlineOf(number);
-
-                if (outline != null && outline.Count > 0)
-                {
-                    letters.Add(new KeyValuePair<double, IReadOnlyList<double[]>>(pen, Scaled(outline, unit)));
-                }
-
-                pen += glyph != null ? glyph.Advance * unit : file.Above / 2.0;
+                slant = 0.0;
             }
 
-            double start =
-                text.Horizontal == 1 ? -pen * across / 2.0
-                : text.Horizontal == 2 ? -pen * across
-                : 0.0;
+            string words = text.Text ?? string.Empty;
+            string[] lines = words.Split('\n');
+            double step = 1.25 * text.Height;
+            double top = text.Height;
+            double bottom = -(lines.Length - 1) * step;
             double below = double.IsNaN(file.Below) ? 0.0 : file.Below;
-            double up =
-                text.Vertical == 1 ? text.Height * below / file.Above
-                : text.Vertical == 2 ? -text.Height / 2.0
-                : text.Vertical == 3 ? -text.Height
-                : 0.0;
+            double descent = text.Height * below / file.Above;
+            double shift =
+                text.Vertical == 0 ? 0.0
+                : text.Vertical == 1 ? -(bottom - descent)
+                : text.Vertical == 2 ? -(top + bottom) / 2.0
+                : -top;
             double cos = Math.Cos(text.Rotation);
             double sin = Math.Sin(text.Rotation);
             var contours = new List<double[]>();
+            var letters = new List<KeyValuePair<double, IReadOnlyList<double[]>>>();
 
-            foreach (KeyValuePair<double, IReadOnlyList<double[]>> letter in letters)
+            for (int l = 0; l < lines.Length; l++)
             {
-                foreach (double[] contour in letter.Value)
+                string line = lines[l];
+                letters.Clear();
+                double pen = 0.0;
+
+                for (int i = 0; i < line.Length; i++)
                 {
-                    var made = new double[contour.Length];
+                    int number = CadTextInk.CodePointAt(line, i, out int units);
+                    i += units - 1;
 
-                    for (int p = 0; p < contour.Length; p += 2)
+                    if (number == '\t')
                     {
-                        double high = contour[p + 1] * scale;
-                        double along = start + ((letter.Key + contour[p]) * across) + (high * slant);
-
-                        if (text.IsBackward)
-                        {
-                            along = -along;
-                        }
-
-                        double rise = high + up;
-                        made[p] = text.X + (along * cos) - (rise * sin);
-                        made[p + 1] = text.Y + (along * sin) + (rise * cos);
+                        number = ' ';
                     }
 
-                    contours.Add(made);
+                    if (number < 32)
+                    {
+                        continue;
+                    }
+
+                    DxfTrueTypeFont from = file;
+                    DxfFont.Glyph glyph = file.GlyphOf(number);
+
+                    // A letter the font lacks is taken from the font that has it, its capitals as high as the font's own.
+                    if (glyph == null && number >= 0x80 && !(number <= 0xFFFF && char.IsWhiteSpace((char)number)))
+                    {
+                        from = Fallback(number, text.IsBold, text.IsItalic) ?? file;
+                        glyph = from.GlyphOf(number);
+                    }
+
+                    double unit = ReferenceEquals(from, file) ? 1.0 : file.Above / from.Above;
+                    IReadOnlyList<double[]> outline = from.OutlineOf(number);
+
+                    if (outline != null && outline.Count > 0)
+                    {
+                        letters.Add(new KeyValuePair<double, IReadOnlyList<double[]>>(pen, Scaled(outline, unit)));
+                    }
+
+                    pen += glyph != null ? glyph.Advance * unit : file.Above / 2.0;
+                }
+
+                double start =
+                    text.Horizontal == 1 ? -pen * across / 2.0
+                    : text.Horizontal == 2 ? -pen * across
+                    : 0.0;
+                double baseline = shift - (l * step);
+
+                foreach (KeyValuePair<double, IReadOnlyList<double[]>> letter in letters)
+                {
+                    foreach (double[] contour in letter.Value)
+                    {
+                        var made = new double[contour.Length];
+
+                        for (int p = 0; p < contour.Length; p += 2)
+                        {
+                            double high = contour[p + 1] * scale;
+                            double along = start + ((letter.Key + contour[p]) * across) + (high * slant);
+
+                            if (text.IsBackward)
+                            {
+                                along = -along;
+                            }
+
+                            double rise = high + baseline;
+                            made[p] = text.X + (along * cos) - (rise * sin);
+                            made[p + 1] = text.Y + (along * sin) + (rise * cos);
+                        }
+
+                        contours.Add(made);
+                    }
                 }
             }
 

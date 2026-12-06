@@ -20,7 +20,7 @@ namespace OpenCAD2D.Remote
 
                 foreach (object item in Ask(RemoteOps.Layers).GetArray("layers"))
                 {
-                    layers.Add(CadRemoteLayer.FromJson((JsonObject)item));
+                    layers.Add(CadRemoteLayer.FromJson(RequireObject(item, "layer")));
                 }
 
                 return layers;
@@ -34,8 +34,15 @@ namespace OpenCAD2D.Remote
         /// </summary>
         /// <param name="layer">The layer.</param>
         /// <exception cref="ArgumentNullException">Thrown when the layer is null.</exception>
-        public void AddLayer(CadRemoteLayer layer) =>
-            _queue.Add(new Pending { Kind = "addLayer", Layer = CopyOf(layer) });
+        public void AddLayer(CadRemoteLayer layer)
+        {
+            CadRemoteLayer copy = CopyOf(layer);
+
+            lock (_stateGate)
+            {
+                _queue.Add(new Pending { Kind = "addLayer", Layer = copy });
+            }
+        }
 
         /// <summary>
         /// Queues the look of a layer to be written over the look the layer of that name has, when <see cref="CommitChanges"/>
@@ -45,8 +52,15 @@ namespace OpenCAD2D.Remote
         /// </summary>
         /// <param name="layer">The layer.</param>
         /// <exception cref="ArgumentNullException">Thrown when the layer is null.</exception>
-        public void ModifyLayer(CadRemoteLayer layer) =>
-            _queue.Add(new Pending { Kind = "modifyLayer", Layer = CopyOf(layer) });
+        public void ModifyLayer(CadRemoteLayer layer)
+        {
+            CadRemoteLayer copy = CopyOf(layer);
+
+            lock (_stateGate)
+            {
+                _queue.Add(new Pending { Kind = "modifyLayer", Layer = copy });
+            }
+        }
 
         private static CadRemoteLayer CopyOf(CadRemoteLayer layer)
         {
@@ -85,12 +99,19 @@ namespace OpenCAD2D.Remote
             get
             {
                 JsonObject answer = Ask(RemoteOps.TextStyles);
-                DxfDatabase fragment = DxfDatabase.Parse(answer.GetString("fragment"));
+                DxfDatabase fragment = ParseFragment(answer);
                 var styles = new List<DxfTextStyleTableRecord>();
 
                 foreach (object name in answer.GetArray("names"))
                 {
-                    styles.Add(fragment.TextStyleTable[(string)name]);
+                    string key = RequireString(name, "text style name");
+
+                    if (!fragment.TextStyleTable.Has(key))
+                    {
+                        throw new CadRemoteException("The app's fragment does not contain text style '" + key + "'.");
+                    }
+
+                    styles.Add(fragment.TextStyleTable[key]);
                 }
 
                 return styles;
@@ -108,12 +129,21 @@ namespace OpenCAD2D.Remote
             get
             {
                 JsonObject answer = Ask(RemoteOps.DimStyles);
-                DxfDatabase fragment = DxfDatabase.Parse(answer.GetString("fragment"));
+                DxfDatabase fragment = ParseFragment(answer);
                 var styles = new List<DxfDimStyleTableRecord>();
 
                 foreach (object name in answer.GetArray("names"))
                 {
-                    styles.Add(fragment.DimStyleTable[(string)name]);
+                    string key = RequireString(name, "dimension style name");
+
+                    if (!fragment.DimStyleTable.Has(key))
+                    {
+                        throw new CadRemoteException(
+                            "The app's fragment does not contain dimension style '" + key + "'."
+                        );
+                    }
+
+                    styles.Add(fragment.DimStyleTable[key]);
                 }
 
                 return styles;
@@ -134,12 +164,19 @@ namespace OpenCAD2D.Remote
             get
             {
                 JsonObject answer = Ask(RemoteOps.Blocks);
-                DxfDatabase fragment = DxfDatabase.Parse(answer.GetString("fragment"));
+                DxfDatabase fragment = ParseFragment(answer);
                 var blocks = new List<DxfBlockTableRecord>();
 
                 foreach (object name in answer.GetArray("names"))
                 {
-                    blocks.Add(fragment.BlockTable[(string)name]);
+                    string key = RequireString(name, "block name");
+
+                    if (!fragment.BlockTable.Has(key))
+                    {
+                        throw new CadRemoteException("The app's fragment does not contain block '" + key + "'.");
+                    }
+
+                    blocks.Add(fragment.BlockTable[key]);
                 }
 
                 return blocks;

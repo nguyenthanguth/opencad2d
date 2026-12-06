@@ -342,11 +342,21 @@ namespace OpenCAD2D
         /// <param name="control">Whether Ctrl is held, which lets a column grip of the whole table change the table's width.</param>
         public void Update(GeoPoint2 cursor, bool control)
         {
+            if (!cursor.IsValid)
+            {
+                return;
+            }
+
             _cursor = cursor;
             _control = control;
             GeoVector2 way = cursor - _origin;
             double x = way.DotProduct(_across);
             double y = way.DotProduct(_down);
+
+            if (!Guard.IsFinite(x) || !Guard.IsFinite(y))
+            {
+                return;
+            }
 
             switch (Kind)
             {
@@ -481,21 +491,59 @@ namespace OpenCAD2D
 
             if (_stretchesWidth && width > 0.0)
             {
-                double factor = Factor(x / width, _widths, _least);
+                double ratio = x / width;
+                double factor = Guard.IsFinite(ratio) ? Factor(ratio, _widths, _least) : double.NaN;
 
-                for (int c = 0; c < _widths.Length; c++)
+                if (Guard.IsFinite(factor))
                 {
-                    _newWidths[c] = _widths[c] * factor;
+                    bool ok = true;
+
+                    for (int c = 0; c < _widths.Length; c++)
+                    {
+                        double scaled = _widths[c] * factor;
+
+                        if (!Guard.IsFinite(scaled))
+                        {
+                            ok = false;
+                            break;
+                        }
+
+                        _newWidths[c] = scaled;
+                    }
+
+                    if (!ok)
+                    {
+                        _newWidths = (double[])_widths.Clone();
+                    }
                 }
             }
 
             if (_stretchesHeight && height > 0.0)
             {
-                double factor = Factor(y / height, _heights, RowLeast);
+                double ratio = y / height;
+                double factor = Guard.IsFinite(ratio) ? Factor(ratio, _heights, RowLeast) : double.NaN;
 
-                for (int r = 0; r < _heights.Length; r++)
+                if (Guard.IsFinite(factor))
                 {
-                    _newHeights[r] = _heights[r] * factor;
+                    bool ok = true;
+
+                    for (int r = 0; r < _heights.Length; r++)
+                    {
+                        double scaled = _heights[r] * factor;
+
+                        if (!Guard.IsFinite(scaled))
+                        {
+                            ok = false;
+                            break;
+                        }
+
+                        _newHeights[r] = scaled;
+                    }
+
+                    if (!ok)
+                    {
+                        _newHeights = (double[])_heights.Clone();
+                    }
                 }
             }
 

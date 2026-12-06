@@ -273,7 +273,7 @@ namespace OpenCAD2D
                 {
                     blockHandles.Add(handle);
                 }
-                else if (entity is DxfTable)
+                else if (entity is DxfTable table && CadFields.HoldsField(table))
                 {
                     tableHandles.Add(handle);
                 }
@@ -351,19 +351,21 @@ namespace OpenCAD2D
                             continue;
                         }
 
-                        int count = CadTableEditor.UpdateFields(
+                        int cells = CadFields.FieldCellCount(table);
+                        int changed = CadTableEditor.UpdateFields(
                             s.Document,
                             table,
                             CadFieldContexts.Demand,
                             context.Variable
                         );
 
-                        if (count > 0)
+                        if (changed > 0)
                         {
                             CadTableEditor.Redraw(table, s.Document);
-                            found += count;
-                            updated += count;
                         }
+
+                        found += cells;
+                        updated += cells;
                     }
                 });
 

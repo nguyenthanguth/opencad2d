@@ -13,7 +13,7 @@ namespace OpenCAD2D
     internal static class PdfFilters
     {
         /// <summary>The most a stream may inflate to: 400 million bytes, which a page of a picture a metre wide does not reach.</summary>
-        private const int MostBytes = 400 * 1024 * 1024;
+        internal const int MostBytes = 400 * 1024 * 1024;
 
         /// <summary>Whether a filter is one of the picture filters, whose output is a picture file or a bitmap the filter makes.</summary>
         public static bool IsImageFilter(string name) =>

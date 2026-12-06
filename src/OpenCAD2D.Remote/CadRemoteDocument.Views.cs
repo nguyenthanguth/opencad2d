@@ -23,10 +23,14 @@ namespace OpenCAD2D.Remote
         /// <param name="first">One corner.</param>
         /// <param name="second">The opposite corner.</param>
         /// <exception cref="CadRemoteException">Thrown when the drawing is closed or is not the drawing shown, or the window has no width or no height.</exception>
-        public void ZoomWindow(GeoPoint2 first, GeoPoint2 second) =>
+        public void ZoomWindow(GeoPoint2 first, GeoPoint2 second)
+        {
+            Finite(nameof(first), first.X, first.Y);
+            Finite(nameof(second), second.X, second.Y);
             Ask(RemoteOps.Zoom, request =>
                 request.Set("how", "window").Set("first", Json(first)).Set("second", Json(second))
             );
+        }
 
         /// <summary>
         /// Zooms to objects, as ZOOM Object does: the box of the ones drawn in the space shown, fitted with a margin of 5 %;
@@ -56,16 +60,23 @@ namespace OpenCAD2D.Remote
         /// <param name="center">The centre.</param>
         /// <param name="height">The height the view shows, above nought.</param>
         /// <exception cref="CadRemoteException">Thrown when the drawing is closed or is not the drawing shown, the height is not above nought, or a viewport is worked through.</exception>
-        public void ZoomCenter(GeoPoint2 center, double height) =>
+        public void ZoomCenter(GeoPoint2 center, double height)
+        {
+            Finite(nameof(center), center.X, center.Y);
+            Finite(nameof(height), height);
             Ask(RemoteOps.Zoom, request =>
                 request.Set("how", "center").Set("center", Json(center)).Set("height", height)
             );
+        }
 
         /// <summary>Scales the view as it is about its centre, as ZOOM nX does: 2 shows half the width.</summary>
         /// <param name="factor">The factor, above nought.</param>
         /// <exception cref="CadRemoteException">Thrown when the drawing is closed or is not the drawing shown, or the factor is not above nought.</exception>
-        public void ZoomScaled(double factor) =>
+        public void ZoomScaled(double factor)
+        {
+            Finite(nameof(factor), factor);
             Ask(RemoteOps.Zoom, request => request.Set("how", "scaled").Set("factor", factor));
+        }
 
         /// <summary>Goes back to the view before the last zoom or pan, as ZOOM Previous does.</summary>
         /// <returns>False where the app has none saved.</returns>
@@ -75,8 +86,11 @@ namespace OpenCAD2D.Remote
         /// <summary>Pans the view so that the drawing moves by the displacement, as -PAN does.</summary>
         /// <param name="displacement">The displacement, in drawing units.</param>
         /// <exception cref="CadRemoteException">Thrown when the drawing is closed or is not the drawing shown.</exception>
-        public void Pan(GeoVector2 displacement) =>
+        public void Pan(GeoVector2 displacement)
+        {
+            Finite(nameof(displacement), displacement.X, displacement.Y);
             Ask(RemoteOps.Pan, request => request.Set("dx", displacement.X).Set("dy", displacement.Y));
+        }
 
         /// <summary>Regenerates the drawing, as REGEN does.</summary>
         /// <exception cref="CadRemoteException">Thrown when the drawing is closed.</exception>
@@ -93,12 +107,16 @@ namespace OpenCAD2D.Remote
         /// <param name="first">One corner.</param>
         /// <param name="second">The opposite corner.</param>
         /// <exception cref="CadRemoteException">Thrown when the drawing is closed or is not the drawing shown, or the box has no width or no height.</exception>
-        public void SetCurrentView(GeoPoint2 first, GeoPoint2 second) =>
+        public void SetCurrentView(GeoPoint2 first, GeoPoint2 second)
+        {
+            Finite(nameof(first), first.X, first.Y);
+            Finite(nameof(second), second.X, second.Y);
             Ask(RemoteOps.View, request =>
                 request
                     .Set("min", Json(new GeoPoint2(Math.Min(first.X, second.X), Math.Min(first.Y, second.Y))))
                     .Set("max", Json(new GeoPoint2(Math.Max(first.X, second.X), Math.Max(first.Y, second.Y))))
             );
+        }
 
         /// <summary>
         /// Gets whether the app shows the drawing in a window: false where the drawing's session has no view of the canvas, as
@@ -195,12 +213,18 @@ namespace OpenCAD2D.Remote
                 {
                     sent = (long)whole;
                 }
-                else if (value is double || value is string)
+                else if (value is double real)
+                {
+                    Finite(nameof(value), real);
+                    sent = real;
+                }
+                else if (value is string)
                 {
                     sent = value;
                 }
                 else if (value is double[] point)
                 {
+                    Finite(nameof(value), point);
                     var numbers = new JsonArray();
 
                     foreach (double coordinate in point)
@@ -282,12 +306,16 @@ namespace OpenCAD2D.Remote
         public IReadOnlyList<DxfEntity> SelectCrossingWindow(GeoPoint2 first, GeoPoint2 second) =>
             Area("crossing", first, second);
 
-        private IReadOnlyList<DxfEntity> Area(string how, GeoPoint2 first, GeoPoint2 second) =>
-            Objects(
+        private IReadOnlyList<DxfEntity> Area(string how, GeoPoint2 first, GeoPoint2 second)
+        {
+            Finite(nameof(first), first.X, first.Y);
+            Finite(nameof(second), second.X, second.Y);
+            return Objects(
                 Ask(RemoteOps.SelectArea, request =>
                     request.Set("how", how).Set("first", Json(first)).Set("second", Json(second))
                 )
             );
+        }
 
         private static JsonObject Json(GeoPoint2 point) => new JsonObject().Set("x", point.X).Set("y", point.Y);
 

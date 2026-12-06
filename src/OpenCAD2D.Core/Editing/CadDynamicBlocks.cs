@@ -107,9 +107,7 @@ namespace OpenCAD2D
             {
                 if (
                     !(document.FindEntity(handle) is DxfBlockReference insert)
-                    || !(Find(insert, name) is DxfDynamicBlockReferenceProperty property)
-                    || !property.Show
-                    || !property.VisibleInCurrentVisibilityState
+                    || !(FindVisible(insert, name) is DxfDynamicBlockReferenceProperty property)
                     || values.ContainsKey(handle)
                 )
                 {
@@ -148,7 +146,7 @@ namespace OpenCAD2D
             {
                 foreach (CadEditRecord record in planned)
                 {
-                    Set((DxfBlockReference)s.Document.FindEntity(record.Handle), name, values[record.Handle]);
+                    Set((DxfBlockReference)s.Document.FindEntity(record.Handle), name, values[record.Handle], true);
                 }
             });
         }
@@ -479,13 +477,20 @@ namespace OpenCAD2D
                 if (custom.Position.IsEqualTo(custom.BasePoint, Tolerance.Default))
                 {
                     var by = new GeoVector3(to.X - custom.Position.X, to.Y - custom.Position.Y, 0.0);
+
+                    if (!Guard.IsFinite(by.X) || !Guard.IsFinite(by.Y))
+                    {
+                        refused = "The grip point is not finite.";
+                        return null;
+                    }
+
                     return i => MoveBase(i, custom.PropertyNames[0], by);
                 }
 
                 double distance =
                     (to.X - custom.BasePoint.X) * custom.Direction.X + (to.Y - custom.BasePoint.Y) * custom.Direction.Y;
 
-                if (!(distance > Tolerance.Default.EqualPoint))
+                if (!(distance > Tolerance.Default.EqualPoint) || !Guard.IsFinite(distance))
                 {
                     refused = "The distance must be above nought.";
                     return null;
@@ -529,7 +534,8 @@ namespace OpenCAD2D
                         y = Math.Abs(local.Y - origin.Y) * scale;
 
                     if (
-                        (setsX && !(x > Tolerance.Default.EqualPoint)) || (setsY && !(y > Tolerance.Default.EqualPoint))
+                        (setsX && (!(x > Tolerance.Default.EqualPoint) || !Guard.IsFinite(x)))
+                        || (setsY && (!(y > Tolerance.Default.EqualPoint) || !Guard.IsFinite(y)))
                     )
                     {
                         refused = "The distances must be above nought.";
@@ -539,6 +545,12 @@ namespace OpenCAD2D
                     GeoVector3 moves = insert.BlockTransform.Transform(
                         new GeoVector3(setsX ? 0.0 : local.X - at.X, setsY ? 0.0 : local.Y - at.Y, 0.0)
                     );
+
+                    if (!Guard.IsFinite(moves.X) || !Guard.IsFinite(moves.Y) || !Guard.IsFinite(moves.Z))
+                    {
+                        refused = "The grip point is not finite.";
+                        return null;
+                    }
 
                     // The end grip takes both distances from the end point dragged, as AutoCAD's does: one GRIPLOC of the grip in
                     // the INSERT's history where the block keeps one (plugin GhDb4a).
@@ -566,6 +578,13 @@ namespace OpenCAD2D
                     if (custom.Position.IsEqualTo(custom.BasePoint, Tolerance.Default))
                     {
                         var by = new GeoVector3(to.X - custom.Position.X, to.Y - custom.Position.Y, 0.0);
+
+                        if (!Guard.IsFinite(by.X) || !Guard.IsFinite(by.Y))
+                        {
+                            refused = "The grip point is not finite.";
+                            return null;
+                        }
+
                         return i => MoveBase(i, custom.PropertyNames[0], by);
                     }
 
@@ -573,7 +592,7 @@ namespace OpenCAD2D
                         dy = local.Y - origin.Y;
                     double distance = Math.Sqrt(dx * dx + dy * dy) * scale;
 
-                    if (!(distance > Tolerance.Default.EqualPoint))
+                    if (!(distance > Tolerance.Default.EqualPoint) || !Guard.IsFinite(distance))
                     {
                         refused = "The distance must be above nought.";
                         return null;
@@ -587,7 +606,9 @@ namespace OpenCAD2D
                 {
                     // A rotation: the angle of the point about the base point, from the base angle; the history keeps one GRIPLOC of
                     // the end grip where the block keeps one.
-                    if (!(local.DistanceTo(origin) > Tolerance.Default.EqualPoint))
+                    double dist = local.DistanceTo(origin);
+
+                    if (!(dist > Tolerance.Default.EqualPoint) || !Guard.IsFinite(dist))
                     {
                         refused = "The point must be off the base point of the rotation.";
                         return null;
@@ -741,6 +762,20 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>The visible property of a name of an INSERT, the first shown in the current visibility state; null for none.</summary>
+        private static DxfDynamicBlockReferenceProperty FindVisible(DxfBlockReference insert, string name)
+        {
+            foreach (DxfDynamicBlockReferenceProperty property in PropertiesOf(insert))
+            {
+                if (property.PropertyName == name && property.Show && property.VisibleInCurrentVisibilityState)
+                {
+                    return property;
+                }
+            }
+
+            return null;
+        }
+
         /// <summary>The property of a name of an INSERT, the first of it; null for none.</summary>
         private static DxfDynamicBlockReferenceProperty Find(DxfBlockReference insert, string name)
         {
@@ -756,9 +791,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>Sets a property of a name of an INSERT, read anew, as the library works the block out.</summary>
-        private static void Set(DxfBlockReference insert, string name, object value)
+        private static void Set(DxfBlockReference insert, string name, object value, bool visibleOnly = false)
         {
-            DxfDynamicBlockReferenceProperty property = Find(insert, name)
+            DxfDynamicBlockReferenceProperty property = (visibleOnly ? FindVisible(insert, name) : Find(insert, name))
                 ?? throw new InvalidOperationException(
                     "The block reference " + insert.Handle + " has no property " + name + "."
                 );
@@ -858,10 +893,17 @@ namespace OpenCAD2D
                         return "The value of " + property.PropertyName + " must be a number.";
                     }
 
-                    value =
+                    double scaled =
                         property.UnitsType == DxfDynamicBlockReferencePropertyUnitsType.Angular
-                            ? number * Math.PI / 180.0
+                            ? number * (Math.PI / 180.0)
                             : number;
+
+                    if (!Guard.IsFinite(scaled))
+                    {
+                        return "The value of " + property.PropertyName + " must be a number.";
+                    }
+
+                    value = scaled;
                     return null;
                 case short _:
                     for (int i = 0; i < property.StateNames.Count; i++)

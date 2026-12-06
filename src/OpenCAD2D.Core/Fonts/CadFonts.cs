@@ -150,7 +150,9 @@ namespace OpenCAD2D
             && Substitutions.All(p =>
                 other.Substitutions.TryGetValue(p.Key, out string v)
                 && string.Equals(v, p.Value, StringComparison.OrdinalIgnoreCase)
-            );
+            )
+            && string.Equals(_roots.ProgramFolder, other._roots.ProgramFolder, StringComparison.OrdinalIgnoreCase)
+            && Equals(_familyExists, other._familyExists);
 
         /// <summary>
         /// Gets these fonts with one more font drawn in another, as a font missing is given its own replacement: the same
@@ -630,14 +632,17 @@ namespace OpenCAD2D
                 isFamily || substituted,
                 !substituted && !isFamily,
                 styleBold,
-                styleItalic
+                styleItalic,
+                !isFamily || substituted
             );
 
             if (face == null)
             {
                 string alternate = Half(0);
                 CadFontFace replaced =
-                    alternate.Length == 0 ? null : Find(alternate, drawingFolder, true, false, styleBold, styleItalic);
+                    alternate.Length == 0
+                        ? null
+                        : Find(alternate, drawingFolder, true, false, styleBold, styleItalic, true);
                 string extension = ExtensionOf(named);
 
                 // A TrueType font not found is drawn in a TrueType font, the drawing font, as AutoCAD draws it through the font
@@ -655,13 +660,7 @@ namespace OpenCAD2D
                 string what = named + (substituted ? " (as " + wanted + ")" : string.Empty);
                 string line =
                     "Font " + what + " not found: using " + (drawnIn.Length == 0 ? "the drawing font" : drawnIn) + ".";
-                missing = new CadMissingFont(
-                    named,
-                    false,
-                    drawnIn,
-                    line,
-                    !isFamily && (extension.Length == 0 || extension == ".shx")
-                );
+                missing = new CadMissingFont(named, false, drawnIn, line, !isFamily && !IsTrueTypeFile(extension));
                 face = replaced ?? new CadFontFace(named, null, null, null, styleBold, styleItalic);
             }
 
@@ -739,7 +738,12 @@ namespace OpenCAD2D
                 return to;
             }
 
-            return tryShx && ExtensionOf(name).Length == 0 && Substitutions.TryGetValue(name + ".shx", out to)
+            string extension = ExtensionOf(name);
+            return
+                tryShx
+                && extension != ".shx"
+                && !IsTrueTypeFile(extension)
+                && Substitutions.TryGetValue(name + ".shx", out to)
                 ? to
                 : name;
         }
@@ -749,7 +753,15 @@ namespace OpenCAD2D
         /// a name of no extension an SHX file first, then a typeface, but a style's own file name, which AutoCAD reads as SHX
         /// alone; <see cref="BuiltInName"/> the presenter's own font. Null where none is found.
         /// </summary>
-        private CadFontFace Find(string name, string drawingFolder, bool family, bool shxOnly, bool bold, bool italic)
+        private CadFontFace Find(
+            string name,
+            string drawingFolder,
+            bool family,
+            bool shxOnly,
+            bool bold,
+            bool italic,
+            bool shxFirst = true
+        )
         {
             if (IsBuiltIn(name))
             {
@@ -767,19 +779,21 @@ namespace OpenCAD2D
                     : null;
             }
 
-            if (family && extension != ".shx" && _familyExists != null && _familyExists(name))
+            if (!shxFirst && family && extension != ".shx" && _familyExists != null && _familyExists(name))
             {
                 return new CadFontFace(name, null, null, null, bold, italic);
             }
 
-            if (extension.Length == 0 || extension == ".shx")
-            {
-                ShxFont font = Load(Locate(name, drawingFolder));
+            ShxFont font = Load(Locate(name, drawingFolder));
 
-                if (font != null && font.Kind != ShxFontKind.BigFont)
-                {
-                    return new CadFontFace(extension.Length == 0 ? name + ".shx" : name, font, null, null);
-                }
+            if (font != null && font.Kind != ShxFontKind.BigFont)
+            {
+                return new CadFontFace(extension == ".shx" ? name : name + ".shx", font, null, null);
+            }
+
+            if (!shxOnly && family && extension != ".shx" && _familyExists != null && _familyExists(name))
+            {
+                return new CadFontFace(name, null, null, null, bold, italic);
             }
 
             // A typeface Windows has not, but a font file in the folders does: drawn from that file.
@@ -850,14 +864,24 @@ namespace OpenCAD2D
 
             try
             {
-                if (Path.IsPathRooted(name) && File.Exists(name))
+                string extension = ExtensionOf(name);
+                bool known = extension == ".shx" || IsTrueTypeFile(extension);
+
+                if (Path.IsPathRooted(name))
                 {
-                    return Path.GetFullPath(name);
+                    if (File.Exists(name))
+                    {
+                        return Path.GetFullPath(name);
+                    }
+
+                    if (!known && File.Exists(name + ".shx"))
+                    {
+                        return Path.GetFullPath(name + ".shx");
+                    }
                 }
 
                 string file = Path.GetFileName(name);
-                file = Path.GetExtension(file).Length == 0 ? file + ".shx" : file;
-                string extension = ExtensionOf(file);
+                file = known ? file : file + ".shx";
                 bool trueType = IsTrueTypeFile(extension);
                 string system = trueType ? Environment.GetFolderPath(Environment.SpecialFolder.Fonts) : null;
 

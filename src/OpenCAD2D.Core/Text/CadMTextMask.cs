@@ -101,7 +101,7 @@ namespace OpenCAD2D
             text.UseBackgroundColor = UseDrawingBackground;
             text.BackgroundScaleFactor = OffsetFactor;
 
-            if (!UseDrawingBackground && FillColor != null)
+            if (!UseDrawingBackground)
             {
                 text.BackgroundFillColor = FillColor;
             }

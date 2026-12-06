@@ -31,14 +31,17 @@ namespace OpenCAD2D.Remote
         /// <param name="tolerance">How near two ends must be to touch, in millimetres; above nought.</param>
         /// <returns>The JSON text.</returns>
         /// <exception cref="CadRemoteException">Thrown when the drawing is closed, has no layout of that name, or the tolerance is not above nought.</exception>
-        public string ExportGraph(string layout, double tolerance) =>
-            Ask(RemoteOps.Export, request =>
+        public string ExportGraph(string layout, double tolerance)
+        {
+            Finite(nameof(tolerance), tolerance);
+            return Ask(RemoteOps.Export, request =>
                 {
                     request.Set("what", "graph");
                     request.Set("layout", layout);
                     request.Set("tolerance", tolerance);
                 })
                 .GetString("text");
+        }
 
         /// <summary>
         /// Gets the graph of the drawing as <see cref="ExportGraph(string, double)"/> does, cut at a number of edges: the first
@@ -50,8 +53,10 @@ namespace OpenCAD2D.Remote
         /// <param name="maxEdges">The most edges to keep; above nought.</param>
         /// <returns>The JSON text.</returns>
         /// <exception cref="CadRemoteException">Thrown when the drawing is closed, has no layout of that name, or the tolerance or the cap is not above nought.</exception>
-        public string ExportGraph(string layout, double tolerance, int maxEdges) =>
-            Ask(RemoteOps.Export, request =>
+        public string ExportGraph(string layout, double tolerance, int maxEdges)
+        {
+            Finite(nameof(tolerance), tolerance);
+            return Ask(RemoteOps.Export, request =>
                 {
                     request.Set("what", "graph");
                     request.Set("layout", layout);
@@ -59,5 +64,6 @@ namespace OpenCAD2D.Remote
                     request.Set("maxEdges", (long)maxEdges);
                 })
                 .GetString("text");
+        }
     }
 }

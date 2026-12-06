@@ -13,6 +13,8 @@ namespace OpenCAD2D
     {
         private const int CurvePieces = 5;
         private const int DeepestComposite = 8;
+        private const int MostCompositeVisits = 256;
+        private const int MostContours = 4096;
 
         private readonly byte[] _bytes;
         private readonly int _glyf;
@@ -191,7 +193,9 @@ namespace OpenCAD2D
             }
 
             var contours = new List<double[]>();
-            Add(glyph, contours, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0);
+            var active = new HashSet<int>();
+            int visits = 0;
+            Add(glyph, contours, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0, active, ref visits);
             _outlines[glyph] = contours;
             return contours;
         }
@@ -385,215 +389,238 @@ namespace OpenCAD2D
             double d,
             double e,
             double f,
-            int depth
+            int depth,
+            HashSet<int> active,
+            ref int visits
         )
         {
-            if (depth > DeepestComposite || !Record(glyph, out int at, out int end))
+            if (
+                depth > DeepestComposite
+                || visits >= MostCompositeVisits
+                || contours.Count >= MostContours
+                || !active.Add(glyph)
+            )
             {
                 return;
             }
 
-            int count = (short)U16(_bytes, at);
-            int p = at + 10;
+            visits++;
 
-            if (count < 0)
+            try
             {
-                bool more = true;
-
-                while (more && p + 4 <= end)
+                if (!Record(glyph, out int at, out int end))
                 {
-                    int flags = U16(_bytes, p);
-                    int index = U16(_bytes, p + 2);
-                    p += 4;
-                    double dx;
-                    double dy;
+                    return;
+                }
 
-                    if ((flags & 1) != 0)
+                int count = (short)U16(_bytes, at);
+                int p = at + 10;
+
+                if (count < 0)
+                {
+                    bool more = true;
+
+                    while (more && p + 4 <= end && visits < MostCompositeVisits && contours.Count < MostContours)
                     {
-                        if (p + 4 > end)
+                        int flags = U16(_bytes, p);
+                        int index = U16(_bytes, p + 2);
+                        p += 4;
+                        double dx;
+                        double dy;
+
+                        if ((flags & 1) != 0)
+                        {
+                            if (p + 4 > end)
+                            {
+                                return;
+                            }
+
+                            dx = (flags & 2) != 0 ? (short)U16(_bytes, p) : 0.0;
+                            dy = (flags & 2) != 0 ? (short)U16(_bytes, p + 2) : 0.0;
+                            p += 4;
+                        }
+                        else
+                        {
+                            if (p + 2 > end)
+                            {
+                                return;
+                            }
+
+                            dx = (flags & 2) != 0 ? (sbyte)_bytes[p] : 0.0;
+                            dy = (flags & 2) != 0 ? (sbyte)_bytes[p + 1] : 0.0;
+                            p += 2;
+                        }
+
+                        double ma = 1.0;
+                        double mb = 0.0;
+                        double mc = 0.0;
+                        double md = 1.0;
+
+                        if ((flags & 8) != 0 && p + 2 <= end)
+                        {
+                            ma = md = F2Dot14(p);
+                            p += 2;
+                        }
+                        else if ((flags & 0x40) != 0 && p + 4 <= end)
+                        {
+                            ma = F2Dot14(p);
+                            md = F2Dot14(p + 2);
+                            p += 4;
+                        }
+                        else if ((flags & 0x80) != 0 && p + 8 <= end)
+                        {
+                            ma = F2Dot14(p);
+                            mb = F2Dot14(p + 2);
+                            mc = F2Dot14(p + 4);
+                            md = F2Dot14(p + 6);
+                            p += 8;
+                        }
+
+                        // The component's matrix, then the one this glyph is placed by.
+                        Add(
+                            index,
+                            contours,
+                            a * ma + c * mb,
+                            b * ma + d * mb,
+                            a * mc + c * md,
+                            b * mc + d * md,
+                            a * dx + c * dy + e,
+                            b * dx + d * dy + f,
+                            depth + 1,
+                            active,
+                            ref visits
+                        );
+                        more = (flags & 0x20) != 0;
+                    }
+
+                    return;
+                }
+
+                if (count == 0 || p + 2 * count + 2 > end)
+                {
+                    return;
+                }
+
+                var endPoints = new int[count];
+
+                for (int i = 0; i < count; i++)
+                {
+                    endPoints[i] = U16(_bytes, p + 2 * i);
+                }
+
+                int points = endPoints[count - 1] + 1;
+                p += 2 * count;
+                int instructions = U16(_bytes, p);
+                p += 2 + instructions;
+
+                if (points <= 0 || points > 20000 || p > end)
+                {
+                    return;
+                }
+
+                var flagsOf = new byte[points];
+
+                for (int i = 0; i < points; )
+                {
+                    if (p >= end)
+                    {
+                        return;
+                    }
+
+                    byte flag = _bytes[p++];
+                    flagsOf[i++] = flag;
+
+                    if ((flag & 8) != 0)
+                    {
+                        if (p >= end)
                         {
                             return;
                         }
 
-                        dx = (flags & 2) != 0 ? (short)U16(_bytes, p) : 0.0;
-                        dy = (flags & 2) != 0 ? (short)U16(_bytes, p + 2) : 0.0;
-                        p += 4;
+                        int repeat = _bytes[p++];
+
+                        while (repeat-- > 0 && i < points)
+                        {
+                            flagsOf[i++] = flag;
+                        }
                     }
-                    else
+                }
+
+                var xs = new double[points];
+                var ys = new double[points];
+                int value = 0;
+
+                for (int i = 0; i < points; i++)
+                {
+                    if ((flagsOf[i] & 2) != 0)
+                    {
+                        if (p >= end)
+                        {
+                            return;
+                        }
+
+                        int delta = _bytes[p++];
+                        value += (flagsOf[i] & 16) != 0 ? delta : -delta;
+                    }
+                    else if ((flagsOf[i] & 16) == 0)
                     {
                         if (p + 2 > end)
                         {
                             return;
                         }
 
-                        dx = (flags & 2) != 0 ? (sbyte)_bytes[p] : 0.0;
-                        dy = (flags & 2) != 0 ? (sbyte)_bytes[p + 1] : 0.0;
+                        value += (short)U16(_bytes, p);
                         p += 2;
                     }
 
-                    double ma = 1.0;
-                    double mb = 0.0;
-                    double mc = 0.0;
-                    double md = 1.0;
+                    xs[i] = value;
+                }
 
-                    if ((flags & 8) != 0 && p + 2 <= end)
+                value = 0;
+
+                for (int i = 0; i < points; i++)
+                {
+                    if ((flagsOf[i] & 4) != 0)
                     {
-                        ma = md = F2Dot14(p);
+                        if (p >= end)
+                        {
+                            return;
+                        }
+
+                        int delta = _bytes[p++];
+                        value += (flagsOf[i] & 32) != 0 ? delta : -delta;
+                    }
+                    else if ((flagsOf[i] & 32) == 0)
+                    {
+                        if (p + 2 > end)
+                        {
+                            return;
+                        }
+
+                        value += (short)U16(_bytes, p);
                         p += 2;
                     }
-                    else if ((flags & 0x40) != 0 && p + 4 <= end)
-                    {
-                        ma = F2Dot14(p);
-                        md = F2Dot14(p + 2);
-                        p += 4;
-                    }
-                    else if ((flags & 0x80) != 0 && p + 8 <= end)
-                    {
-                        ma = F2Dot14(p);
-                        mb = F2Dot14(p + 2);
-                        mc = F2Dot14(p + 4);
-                        md = F2Dot14(p + 6);
-                        p += 8;
-                    }
 
-                    // The component's matrix, then the one this glyph is placed by.
-                    Add(
-                        index,
-                        contours,
-                        a * ma + c * mb,
-                        b * ma + d * mb,
-                        a * mc + c * md,
-                        b * mc + d * md,
-                        a * dx + c * dy + e,
-                        b * dx + d * dy + f,
-                        depth + 1
-                    );
-                    more = (flags & 0x20) != 0;
+                    ys[i] = value;
                 }
 
-                return;
-            }
+                int begin = 0;
 
-            if (count == 0 || p + 2 * count + 2 > end)
-            {
-                return;
-            }
-
-            var endPoints = new int[count];
-
-            for (int i = 0; i < count; i++)
-            {
-                endPoints[i] = U16(_bytes, p + 2 * i);
-            }
-
-            int points = endPoints[count - 1] + 1;
-            p += 2 * count;
-            int instructions = U16(_bytes, p);
-            p += 2 + instructions;
-
-            if (points <= 0 || points > 20000 || p > end)
-            {
-                return;
-            }
-
-            var flagsOf = new byte[points];
-
-            for (int i = 0; i < points; )
-            {
-                if (p >= end)
+                for (int k = 0; k < count && contours.Count < MostContours; k++)
                 {
-                    return;
-                }
+                    int last = endPoints[k];
 
-                byte flag = _bytes[p++];
-                flagsOf[i++] = flag;
-
-                if ((flag & 8) != 0)
-                {
-                    if (p >= end)
+                    if (last >= begin && last < points)
                     {
-                        return;
+                        Contour(xs, ys, flagsOf, begin, last, contours, a, b, c, d, e, f);
                     }
 
-                    int repeat = _bytes[p++];
-
-                    while (repeat-- > 0 && i < points)
-                    {
-                        flagsOf[i++] = flag;
-                    }
+                    begin = last + 1;
                 }
             }
-
-            var xs = new double[points];
-            var ys = new double[points];
-            int value = 0;
-
-            for (int i = 0; i < points; i++)
+            finally
             {
-                if ((flagsOf[i] & 2) != 0)
-                {
-                    if (p >= end)
-                    {
-                        return;
-                    }
-
-                    int delta = _bytes[p++];
-                    value += (flagsOf[i] & 16) != 0 ? delta : -delta;
-                }
-                else if ((flagsOf[i] & 16) == 0)
-                {
-                    if (p + 2 > end)
-                    {
-                        return;
-                    }
-
-                    value += (short)U16(_bytes, p);
-                    p += 2;
-                }
-
-                xs[i] = value;
-            }
-
-            value = 0;
-
-            for (int i = 0; i < points; i++)
-            {
-                if ((flagsOf[i] & 4) != 0)
-                {
-                    if (p >= end)
-                    {
-                        return;
-                    }
-
-                    int delta = _bytes[p++];
-                    value += (flagsOf[i] & 32) != 0 ? delta : -delta;
-                }
-                else if ((flagsOf[i] & 32) == 0)
-                {
-                    if (p + 2 > end)
-                    {
-                        return;
-                    }
-
-                    value += (short)U16(_bytes, p);
-                    p += 2;
-                }
-
-                ys[i] = value;
-            }
-
-            int begin = 0;
-
-            for (int k = 0; k < count; k++)
-            {
-                int last = endPoints[k];
-
-                if (last >= begin && last < points)
-                {
-                    Contour(xs, ys, flagsOf, begin, last, contours, a, b, c, d, e, f);
-                }
-
-                begin = last + 1;
+                active.Remove(glyph);
             }
         }
 

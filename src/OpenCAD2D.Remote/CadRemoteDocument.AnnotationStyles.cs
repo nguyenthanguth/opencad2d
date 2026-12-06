@@ -21,7 +21,7 @@ namespace OpenCAD2D.Remote
                     .GetArray("multileaderStyles")
             )
             {
-                styles.Add(CadRemoteMultileaderStyle.FromJson((JsonObject)item));
+                styles.Add(CadRemoteMultileaderStyle.FromJson(RequireObject(item, "multileader style")));
             }
 
             return styles;
@@ -41,7 +41,7 @@ namespace OpenCAD2D.Remote
                 object item in Ask(RemoteOps.AnnotationStyles, r => r.Set("kind", "table")).GetArray("tableStyles")
             )
             {
-                styles.Add(CadRemoteTableStyle.FromJson((JsonObject)item));
+                styles.Add(CadRemoteTableStyle.FromJson(RequireObject(item, "table style")));
             }
 
             return styles;

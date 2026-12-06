@@ -80,9 +80,22 @@ namespace OpenCAD2D
                     ? c.Input.Text.Trim().Trim('"')
                     : offered;
 
-            if (!Path.IsPathRooted(file))
+            try
             {
-                file = Path.Combine(Path.GetDirectoryName(offered) ?? string.Empty, file);
+                if (!Path.IsPathRooted(file))
+                {
+                    file = Path.Combine(Path.GetDirectoryName(offered) ?? string.Empty, file);
+                }
+            }
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is PathTooLongException
+                )
+            {
+                c.Write(file);
+                c.Write("Could not locate sheet list file.");
+                yield break;
             }
 
             if (!File.Exists(file))

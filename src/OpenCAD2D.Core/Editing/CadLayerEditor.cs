@@ -532,10 +532,7 @@ namespace OpenCAD2D
             }
 
             string wanted = (plotStyle ?? string.Empty).Trim();
-            DxfDBDictionary names = document.Database.PlotStyleNameDictionary;
-            string set = names
-                ?.Select(e => e.Key)
-                .FirstOrDefault(k => string.Equals(k, wanted, StringComparison.OrdinalIgnoreCase));
+            string set = FindPlotStyle(document.Database, wanted);
 
             if (set == null)
             {
@@ -553,6 +550,19 @@ namespace OpenCAD2D
             return document.ApplyEdit("LAYER", new[] { record }, s =>
                 s.Database.LayerTable[layerName].PlotStyleName = set
             );
+        }
+
+        /// <summary>The canonical name of a named plot style in the drawing's plot-style dictionary, ignoring case; null where none matches.</summary>
+        internal static string FindPlotStyle(DxfDatabase database, string wanted)
+        {
+            if (string.IsNullOrEmpty(wanted) || database?.PlotStyleNameDictionary == null)
+            {
+                return null;
+            }
+
+            return database
+                .PlotStyleNameDictionary.Select(e => e.Key)
+                .FirstOrDefault(k => string.Equals(k, wanted, StringComparison.OrdinalIgnoreCase));
         }
 
         /// <summary>Sets whether a layer is plotted, as -LAYER Plot does; one of an external reference marked 8, as AutoCAD 2021 marks it.</summary>

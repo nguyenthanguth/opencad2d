@@ -751,7 +751,7 @@ namespace OpenCAD2D
 
             if (value != old)
             {
-                variable.Store(
+                return variable.Store(
                     c,
                     record,
                     old.ToString(CultureInfo.InvariantCulture),
@@ -791,7 +791,7 @@ namespace OpenCAD2D
 
             if (value != old)
             {
-                variable.Store(
+                return variable.Store(
                     c,
                     record,
                     CadCommands.Values(old),
@@ -818,15 +818,12 @@ namespace OpenCAD2D
                 return false;
             }
 
-            double turn = 2.0 * Math.PI;
-            double value = radians % turn;
-            value = value < 0.0 ? value + turn : value;
-            value = value >= turn ? 0.0 : value;
+            double value = CadUnits.NormalizeAngle(radians);
             double old = get(c.Session);
 
             if (value != old)
             {
-                variable.Store(
+                return variable.Store(
                     c,
                     record,
                     CadCommands.Values(old),
@@ -858,7 +855,14 @@ namespace OpenCAD2D
 
             if (value != old)
             {
-                variable.Store(c, record, old ? "1" : "0", value ? "1" : "0", () => set(c, value), () => set(c, old));
+                return variable.Store(
+                    c,
+                    record,
+                    old ? "1" : "0",
+                    value ? "1" : "0",
+                    () => set(c, value),
+                    () => set(c, old)
+                );
             }
 
             return true;
@@ -893,7 +897,7 @@ namespace OpenCAD2D
             // A point within the tolerance of the one kept is the same point, and changes nothing.
             if ((value - new GeoPoint2(old.X, old.Y)).Length > c.Session.Tolerance.EqualPoint)
             {
-                variable.Store(
+                return variable.Store(
                     c,
                     record,
                     CadCommands.Values(old.X, old.Y),
@@ -962,10 +966,10 @@ namespace OpenCAD2D
             {
                 while (true)
                 {
-                    string was = GetValue(c.Session);
+                    string was = GetEditText(c.Session, GetValue(c.Session));
                     bool more = asking.MoveNext();
 
-                    if (!string.Equals(GetValue(c.Session), was, StringComparison.Ordinal))
+                    if (!string.Equals(GetEditText(c.Session, GetValue(c.Session)), was, StringComparison.Ordinal))
                     {
                         c.Session.RaiseSysVarWillChange(Name);
                         c.Session.RaiseSysVarChanged(Name, true);
@@ -1044,13 +1048,8 @@ namespace OpenCAD2D
                             : "S";
                     }
 
-                    string ns = turned < 180.0 ? "N" : "S";
-                    string ew = turned < 90.0 || turned > 270.0 ? "E" : "W";
-                    double bearing = ns == "N" ? Math.Abs(90.0 - turned) : Math.Abs(270.0 - turned);
-                    double turn = 2.0 * Math.PI;
-                    double target = radians % turn;
-                    target = target < 0.0 ? target + turn : target;
-                    target = target >= turn ? 0.0 : target;
+                    CadUnits.SurveyorBearing(turned, out string ns, out string ew, out double bearing);
+                    double target = CadUnits.NormalizeAngle(radians);
                     return ns
                         + " "
                         + EditSexagesimal(
@@ -1388,10 +1387,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            double turn = 2.0 * Math.PI;
-            double value = c.Input.Number % turn;
-            value = value < 0.0 ? value + turn : value;
-            value = value >= turn ? 0.0 : value;
+            double value = CadUnits.NormalizeAngle(c.Input.Number);
 
             if (value != old)
             {
@@ -1436,7 +1432,8 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            string refused = variable.TakeWithUndo(c, c.Input.Text.Trim().Trim('"'), null, take);
+            string typed = variable._spaces ? c.Input.Text : c.Input.Text.Trim().Trim('"');
+            string refused = variable.TakeWithUndo(c, typed, null, take);
 
             // An edit refused has said why already; the reason given is written where there is one.
             if (!string.IsNullOrEmpty(refused))
@@ -1459,8 +1456,10 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            string typed = c.Input.Text.Trim();
-            string refused = variable.TakeWithUndo(c, typed == "." ? string.Empty : typed.Trim('"'), none, take);
+            string raw = c.Input.Text;
+            string trimmed = raw.Trim();
+            string value = trimmed == "." ? string.Empty : (variable._spaces ? raw : trimmed.Trim('"'));
+            string refused = variable.TakeWithUndo(c, value, none, take);
 
             if (!string.IsNullOrEmpty(refused))
             {
@@ -1619,10 +1618,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>Sets a value: in the drawing as one step of undo, recorded as a setting changed; of the session or app as a lightweight replay step unless <see cref="WithoutUndo"/>.</summary>
-        private void Store(CadCommandContext c, string record, string old, string value, Action set, Action revert) =>
+        private bool Store(CadCommandContext c, string record, string old, string value, Action set, Action revert) =>
             Store(c, record, old, value, _ => set(), revert);
 
-        private void Store(
+        private bool Store(
             CadCommandContext c,
             string record,
             string old,
@@ -1633,8 +1632,7 @@ namespace OpenCAD2D
         {
             if (!IsInDrawing)
             {
-                StoreMemory(c, record, old, value, () => set(null), revert);
-                return;
+                return StoreMemory(c, record, old, value, () => set(null), revert);
             }
 
             var main = new CadEditRecord(_recordKind, null, record ?? "$" + Name, old, value);
@@ -1642,16 +1640,16 @@ namespace OpenCAD2D
                 c.Session,
                 int.Parse(value, NumberStyles.Integer, CultureInfo.InvariantCulture)
             );
-            c.Apply(
+            return c.Apply(
                 also == null ? new[] { main }
                     : _alsoAlone ? new[] { also }
                     : new[] { main, also },
                 set
-            );
+            ).Succeeded;
         }
 
         /// <summary>Records an in-memory system variable change as a lightweight replay step (no drawing snapshot), marking the drawing modified when <see cref="Storage"/> is <see cref="CadVariableStorage.Drawing"/>, or applies it directly when <see cref="_noUndo"/> is set.</summary>
-        private void StoreMemory(
+        private bool StoreMemory(
             CadCommandContext c,
             string record,
             string old,
@@ -1663,7 +1661,7 @@ namespace OpenCAD2D
             if (_noUndo)
             {
                 applyNew();
-                return;
+                return true;
             }
 
             if (c.Session.IsRunning)
@@ -1672,21 +1670,23 @@ namespace OpenCAD2D
             }
 
             bool applied = false;
-            c.Document.RecordSetting(
-                c.Command.Name,
-                record ?? Name,
-                () => applied ? value : old,
-                () =>
-                {
-                    applied = true;
-                    applyNew();
-                },
-                (_, forward) => (forward ? applyNew : applyOld)(),
-                false,
-                true,
-                true,
-                Storage == CadVariableStorage.Drawing
-            );
+            return c
+                .Document.RecordSetting(
+                    c.Command.Name,
+                    record ?? Name,
+                    () => applied ? value : old,
+                    () =>
+                    {
+                        applied = true;
+                        applyNew();
+                    },
+                    (_, forward) => (forward ? applyNew : applyOld)(),
+                    false,
+                    true,
+                    true,
+                    Storage == CadVariableStorage.Drawing
+                )
+                .Succeeded;
         }
 
         private string TakeWithUndo(

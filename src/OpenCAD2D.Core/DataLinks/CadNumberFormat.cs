@@ -122,7 +122,7 @@ namespace OpenCAD2D
                 value = -value;
             }
 
-            if (section.IndexOf('@') >= 0 && !IsDate(section))
+            if (HasUnquoted(section, '@') && !IsDate(section))
             {
                 return Literal(section, General(value));
             }
@@ -221,11 +221,49 @@ namespace OpenCAD2D
             return parts;
         }
 
+        /// <summary>Whether an unescaped, unquoted, unbracketed occurrence of <paramref name="target"/> appears in a format section.</summary>
+        private static bool HasUnquoted(string text, char target)
+        {
+            bool quoted = false;
+
+            for (int i = 0; i < text.Length; i++)
+            {
+                char ch = text[i];
+
+                if (ch == '"')
+                {
+                    quoted = !quoted;
+                }
+                else if (quoted)
+                {
+                    continue;
+                }
+                else if (ch == '\\' || ch == '_' || ch == '*')
+                {
+                    i++;
+                }
+                else if (ch == '[')
+                {
+                    int close = text.IndexOf(']', i + 1);
+                    i = close < 0 ? text.Length - 1 : close;
+                }
+                else if (ch == target)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         /// <summary>A text section with its @ replaced by the text, its quotes and backslashes resolved.</summary>
-        private static string Literal(string section, string text)
+        private static string Literal(string section, string text) => Literal(section, text, false, out _);
+
+        private static string Literal(string section, string text, bool replaceGeneral, out bool usedGeneral)
         {
             var result = new StringBuilder();
             bool quoted = false;
+            usedGeneral = false;
 
             for (int i = 0; i < section.Length; i++)
             {
@@ -266,6 +304,16 @@ namespace OpenCAD2D
                     }
 
                     i = close < 0 ? section.Length - 1 : close;
+                }
+                else if (
+                    replaceGeneral
+                    && i + 7 <= section.Length
+                    && string.Compare(section, i, "General", 0, 7, StringComparison.OrdinalIgnoreCase) == 0
+                )
+                {
+                    result.Append(text);
+                    usedGeneral = true;
+                    i += 6;
                 }
                 else if (ch != '*' && ch != ']')
                 {
@@ -331,16 +379,22 @@ namespace OpenCAD2D
 
             if (first < 0)
             {
-                return Literal(section, General(value));
+                string generalText = Literal(section, General(value), true, out bool usedGeneral);
+                return
+                    negative
+                    && usedGeneral
+                    && !generalText.StartsWith("(", StringComparison.Ordinal)
+                    && !generalText.StartsWith("-", StringComparison.Ordinal)
+                    ? "-" + generalText
+                    : generalText;
             }
 
             string head = section.Substring(0, first);
             string body = section.Substring(first, last - first + 1);
             string tail = section.Substring(last + 1);
-            bool percent = head.IndexOf('%') >= 0 || tail.IndexOf('%') >= 0;
-            bool scientific =
-                tail.StartsWith("E+", StringComparison.OrdinalIgnoreCase)
-                || tail.StartsWith("E-", StringComparison.OrdinalIgnoreCase);
+            bool percent = HasUnquoted(head, '%') || HasUnquoted(tail, '%');
+            bool plusExponent = tail.StartsWith("E+", StringComparison.OrdinalIgnoreCase);
+            bool scientific = plusExponent || tail.StartsWith("E-", StringComparison.OrdinalIgnoreCase);
             int exponentDigits = 0;
 
             if (scientific)
@@ -413,8 +467,12 @@ namespace OpenCAD2D
             if (scientific)
             {
                 int power = value == 0.0 ? 0 : (int)Math.Floor(Math.Log10(value));
-                double mantissa = value / Math.Pow(10.0, power);
-                mantissa = Math.Round(mantissa, decimals, MidpointRounding.AwayFromZero);
+                double mantissa =
+                    value == 0.0 ? 0.0
+                    : power < -300 ? (value * 1e100) / Math.Pow(10.0, power + 100)
+                    : power > 300 ? (value / 1e100) / Math.Pow(10.0, power - 100)
+                    : value / Math.Pow(10.0, power);
+                mantissa = Math.Round(mantissa, Math.Min(decimals, 15), MidpointRounding.AwayFromZero);
 
                 if (mantissa >= 10.0)
                 {
@@ -422,21 +480,20 @@ namespace OpenCAD2D
                     power++;
                 }
 
-                digits = mantissa.ToString(
-                    "F" + decimals.ToString(CultureInfo.InvariantCulture),
-                    CultureInfo.InvariantCulture
-                );
+                digits = FixedDigits(mantissa, decimals);
                 exponent =
                     "E"
-                    + (power < 0 ? "-" : "+")
+                    + (power < 0 ? "-" : (plusExponent ? "+" : string.Empty))
                     + Math.Abs(power)
                         .ToString(new string('0', Math.Max(1, exponentDigits)), CultureInfo.InvariantCulture);
                 tail = tail.Substring(2 + exponentDigits);
             }
             else
             {
-                digits = Math.Round(value, Math.Min(decimals, 15), MidpointRounding.AwayFromZero)
-                    .ToString("F" + decimals.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+                digits = FixedDigits(
+                    Math.Round(value, Math.Min(decimals, 15), MidpointRounding.AwayFromZero),
+                    decimals
+                );
             }
 
             int dot = digits.IndexOf('.');
@@ -482,6 +539,17 @@ namespace OpenCAD2D
                 : text;
         }
 
+        /// <summary>Formats a non-negative number with a fixed decimal count, safely supporting more than 99 decimals.</summary>
+        private static string FixedDigits(double number, int decimals)
+        {
+            int formatDecimals = Math.Min(decimals, 99);
+            string formatted = number.ToString(
+                "F" + formatDecimals.ToString(CultureInfo.InvariantCulture),
+                CultureInfo.InvariantCulture
+            );
+            return decimals > formatDecimals ? formatted + new string('0', decimals - formatDecimals) : formatted;
+        }
+
         /// <summary>The days since 30 December 1899 (or 1 January 1904) as a date and time in a date format code.</summary>
         private static string DateText(double serial, string section, bool date1904)
         {
@@ -496,9 +564,9 @@ namespace OpenCAD2D
                 : serial >= 1.0 && serial < 60.0 ? new DateTime(1899, 12, 31)
                 : new DateTime(1899, 12, 30);
 
-            double maxDays = (DateTime.MaxValue - origin).TotalDays;
+            long maxMs = (DateTime.MaxValue.Ticks - origin.Ticks) / TimeSpan.TicksPerMillisecond;
 
-            if (serial > maxDays)
+            if (serial > (maxMs / 86400000.0) + 1.0)
             {
                 return "#####";
             }
@@ -506,13 +574,19 @@ namespace OpenCAD2D
             // The whole milliseconds of the day, rounded: .9999999 of a day is the next midnight and not 23:59:60.
             double roundedMs = Math.Round(serial * 86400000.0);
 
-            if (roundedMs < 0.0 || roundedMs > (DateTime.MaxValue - origin).TotalMilliseconds)
+            if (roundedMs < 0.0 || roundedMs > maxMs)
             {
                 return "#####";
             }
 
             long totalMs = (long)roundedMs;
-            DateTime moment = origin.AddMilliseconds(totalMs);
+
+            if (totalMs < 0 || totalMs > maxMs)
+            {
+                return "#####";
+            }
+
+            DateTime moment = origin.AddTicks(totalMs * TimeSpan.TicksPerMillisecond);
             var result = new StringBuilder();
             bool pm =
                 section.IndexOf("AM/PM", StringComparison.OrdinalIgnoreCase) >= 0
@@ -669,40 +743,85 @@ namespace OpenCAD2D
             return result.ToString();
         }
 
-        /// <summary>Whether the nearest letter before a place of the code is an h, so that an m there is minutes.</summary>
+        /// <summary>Whether the nearest format letter before a place of the code (skipping literals and non-elapsed brackets) is an h, so that an m there is minutes.</summary>
         private static bool AfterHour(string section, int at)
         {
-            for (int i = at - 1; i >= 0; i--)
+            bool quoted = false;
+            bool lastWasHour = false;
+
+            for (int i = 0; i < at; i++)
             {
-                char low = char.ToLowerInvariant(section[i]);
+                char ch = section[i];
 
-                if (low == 'h' || section[i] == ']' && i > 0 && char.ToLowerInvariant(section[i - 1]) == 'h')
+                if (ch == '"')
                 {
-                    return true;
+                    quoted = !quoted;
                 }
-
-                if (char.IsLetter(section[i]))
+                else if (quoted)
                 {
-                    return false;
+                    continue;
+                }
+                else if (ch == '\\' || ch == '_' || ch == '*')
+                {
+                    i++;
+                }
+                else if (ch == '[')
+                {
+                    int close = section.IndexOf(']', i + 1);
+                    string inside = close < 0 ? string.Empty : section.Substring(i + 1, close - i - 1);
+
+                    if (IsElapsed(inside, out char kind))
+                    {
+                        lastWasHour = kind == 'h';
+                    }
+
+                    i = close < 0 ? at : close;
+                }
+                else if (char.IsLetter(ch))
+                {
+                    lastWasHour = char.ToLowerInvariant(ch) == 'h';
                 }
             }
 
-            return false;
+            return lastWasHour;
         }
 
-        /// <summary>Whether the nearest letter after a place of the code is an s, so that an m there is minutes.</summary>
+        /// <summary>Whether the nearest format letter after a place of the code (skipping literals and non-elapsed brackets) is an s, so that an m there is minutes.</summary>
         private static bool BeforeSecond(string section, int at)
         {
+            bool quoted = false;
+
             for (int i = at; i < section.Length; i++)
             {
-                if (char.ToLowerInvariant(section[i]) == 's')
-                {
-                    return true;
-                }
+                char ch = section[i];
 
-                if (char.IsLetter(section[i]))
+                if (ch == '"')
                 {
-                    return false;
+                    quoted = !quoted;
+                }
+                else if (quoted)
+                {
+                    continue;
+                }
+                else if (ch == '\\' || ch == '_' || ch == '*')
+                {
+                    i++;
+                }
+                else if (ch == '[')
+                {
+                    int close = section.IndexOf(']', i + 1);
+                    string inside = close < 0 ? string.Empty : section.Substring(i + 1, close - i - 1);
+
+                    if (IsElapsed(inside, out char kind))
+                    {
+                        return kind == 's';
+                    }
+
+                    i = close < 0 ? section.Length - 1 : close;
+                }
+                else if (char.IsLetter(ch))
+                {
+                    return char.ToLowerInvariant(ch) == 's';
                 }
             }
 

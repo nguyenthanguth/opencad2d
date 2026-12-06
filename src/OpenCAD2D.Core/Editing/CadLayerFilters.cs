@@ -421,7 +421,10 @@ namespace OpenCAD2D
 
             if (
                 !Same(found.Name, wanted)
-                && (siblings.Any(f => Same(f.Name, wanted)) || Dynamic.Any(d => Same(d.Key, wanted)))
+                && (
+                    siblings.Any(f => Same(f.Name, wanted))
+                    || (found.Parent == null && Dynamic.Any(d => Same(d.Key, wanted)))
+                )
             )
             {
                 return CadEditResult.Refuse("A layer filter named \"" + wanted + "\" already exists.");
@@ -472,7 +475,10 @@ namespace OpenCAD2D
                         owner.Remove(key);
                     }
 
-                    DropLegacy(database, now.Name);
+                    if (now.Parent == null)
+                    {
+                        DropLegacy(database, now.Name);
+                    }
                 }
             );
         }
@@ -755,7 +761,10 @@ namespace OpenCAD2D
                         if (now != null && now.IsLegacy)
                         {
                             owner = Promote(database, now);
-                            DropLegacy(database, now.Name);
+                            if (now.Parent == null)
+                            {
+                                DropLegacy(database, now.Name);
+                            }
                         }
                         else
                         {
@@ -812,7 +821,10 @@ namespace OpenCAD2D
                     CadLayerFilter now = Find(Read(database), path);
                     DxfXrecord record = now.IsLegacy ? Promote(database, now) : Record(database, now.Path);
                     change(database, now, record);
-                    DropLegacy(database, now.Name);
+                    if (now.Parent == null)
+                    {
+                        DropLegacy(database, now.Name);
+                    }
                 }
             );
         }
@@ -1035,7 +1047,7 @@ namespace OpenCAD2D
                 {
                     Expression = data.Where(g => g.TypeCode == 301).Select(g => g.Value).FirstOrDefault()
                         ?? string.Empty,
-                    IsCurrent = data.Any(g => g.TypeCode == 290 && g.Value.Trim() != "0"),
+                    IsCurrent = data.Any(g => g.TypeCode == 290 && (g.Value ?? string.Empty).Trim() != "0"),
                 };
 
                 foreach (DxfTypedValue group in data.Where(g => g.TypeCode == 330))

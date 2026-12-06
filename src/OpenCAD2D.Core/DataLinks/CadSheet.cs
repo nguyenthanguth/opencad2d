@@ -328,7 +328,7 @@ namespace OpenCAD2D
         public static bool TryParse(string text, out CadSheetRange range)
         {
             range = null;
-            string[] ends = (text ?? string.Empty).Trim().Replace("$", string.Empty).Split(':');
+            string[] ends = (text ?? string.Empty).Trim().Split(':');
 
             if (ends.Length < 1 || ends.Length > 2 || ends[0].Length == 0)
             {
@@ -410,13 +410,23 @@ namespace OpenCAD2D
 
             int i = 0;
 
-            while (i < end.Length && i < 3 && ((end[i] >= 'A' && end[i] <= 'Z') || (end[i] >= 'a' && end[i] <= 'z')))
+            if (i < end.Length && end[i] == '$')
             {
-                column = column * 26 + (char.ToUpperInvariant(end[i]) - 'A' + 1);
                 i++;
             }
 
-            if (i == 0 || column > MostColumns)
+            int letters = 0;
+
+            while (
+                i < end.Length && letters < 3 && ((end[i] >= 'A' && end[i] <= 'Z') || (end[i] >= 'a' && end[i] <= 'z'))
+            )
+            {
+                column = column * 26 + (char.ToUpperInvariant(end[i]) - 'A' + 1);
+                i++;
+                letters++;
+            }
+
+            if (letters == 0 || column > MostColumns)
             {
                 return false;
             }
@@ -426,6 +436,16 @@ namespace OpenCAD2D
             if (i == end.Length)
             {
                 return true;
+            }
+
+            if (end[i] == '$')
+            {
+                i++;
+
+                if (i == end.Length)
+                {
+                    return false;
+                }
             }
 
             if (

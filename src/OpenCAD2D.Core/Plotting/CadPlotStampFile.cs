@@ -145,11 +145,13 @@ namespace OpenCAD2D
 
             foreach (string field in UserFields)
             {
-                w.Append("   str=\"").Append(field).Append('\n');
+                w.Append("   str=\"").Append(CadPlotStyleSheet.OneLine(field)).Append('\n');
             }
 
-            w.Append("   combo1{\n    selection=\"").Append(UserField1).Append("\n   }\n");
-            w.Append("   combo2{\n    selection=\"").Append(UserField2).Append("\n   }\n  }\n }\n preview{\n");
+            w.Append("   combo1{\n    selection=\"").Append(CadPlotStyleSheet.OneLine(UserField1)).Append("\n   }\n");
+            w.Append("   combo2{\n    selection=\"")
+                .Append(CadPlotStyleSheet.OneLine(UserField2))
+                .Append("\n   }\n  }\n }\n preview{\n");
             Line(w, 2, "location", ((int)Location).ToString(CultureInfo.InvariantCulture));
             Line(w, 2, "orientation", Vertical ? "0" : "1");
             Line(w, 2, "upsidedown", UpsideDown);
@@ -169,7 +171,7 @@ namespace OpenCAD2D
             Line(w, 2, "units", ((int)Units).ToString(CultureInfo.InvariantCulture));
             w.Append(" }\n logfile{\n");
             Line(w, 2, "create_logfile", WriteLog);
-            w.Append("  logfile_name=\"").Append(LogFile).Append("\n }\n}\n");
+            w.Append("  logfile_name=\"").Append(CadPlotStyleSheet.OneLine(LogFile)).Append("\n }\n}\n");
             return w.ToString();
         }
 
@@ -221,7 +223,7 @@ namespace OpenCAD2D
 
                 if (value.StartsWith("\"", StringComparison.Ordinal))
                 {
-                    value = value.Substring(1).TrimEnd('"');
+                    value = value.Substring(1);
                 }
 
                 if (!values.TryGetValue(key, out List<string> list))

@@ -34,7 +34,7 @@ namespace OpenCAD2D
             }
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
             {
-                throw new Refusal(ex.Message.Split('\n')[0]);
+                throw new Refusal(FirstLine(ex));
             }
         }
 
@@ -68,18 +68,7 @@ namespace OpenCAD2D
             CadCommandSession session = _host.SessionOf(document);
             int before = session.History.Count;
             bool taken = session.FeedSelection(NamesMember(request, "handles") ?? new List<string>());
-            var output = new JsonArray();
-
-            for (int i = before; i < session.History.Count; i++)
-            {
-                output.Add(session.History[i]);
-            }
-
-            if (session.IsRunning && session.PromptText.Length > 0)
-            {
-                output.Add(session.PromptText);
-            }
-
+            JsonArray output = OutputSince(session, before, session.IsRunning);
             return new JsonObject().Set("taken", taken).Set("completed", !session.IsRunning).Set("output", output);
         }
     }
