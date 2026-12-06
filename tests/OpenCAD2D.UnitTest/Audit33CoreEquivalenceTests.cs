@@ -18,34 +18,11 @@ namespace OpenCAD2D.UnitTest
     {
         private static void AssertDisplayEqual(DisplayList2 expected, DisplayList2 actual)
         {
-            Assert.Equal(expected.Count, actual.Count);
-            Assert.Equal(expected.Bounds.IsEmpty, actual.Bounds.IsEmpty);
-
-            if (!expected.Bounds.IsEmpty)
-            {
-                Assert.Equal(expected.Bounds.MinX, actual.Bounds.MinX, 9);
-                Assert.Equal(expected.Bounds.MinY, actual.Bounds.MinY, 9);
-                Assert.Equal(expected.Bounds.MaxX, actual.Bounds.MaxX, 9);
-                Assert.Equal(expected.Bounds.MaxY, actual.Bounds.MaxY, 9);
-            }
+            Assert.Equal(DisplayPatchTests.Describe(expected), DisplayPatchTests.Describe(actual));
 
             for (int i = 0; i < expected.Count; i++)
             {
-                DisplayItem2 e = expected.Items[i];
-                DisplayItem2 a = actual.Items[i];
-                Assert.Equal(e.GetType(), a.GetType());
-                Assert.Equal(e.Handle, a.Handle);
-                Assert.Equal(e.Layer, a.Layer);
-                Assert.Equal(e.Style.Rgb, a.Style.Rgb);
-                Assert.Equal(e.Style.LineWeight, a.Style.LineWeight);
-                Assert.Equal(e.Style.ColorIndex, a.Style.ColorIndex);
-                Assert.Equal(e.Style.Dashes, a.Style.Dashes);
-                Assert.Equal(e.Bounds.MinX, a.Bounds.MinX, 9);
-                Assert.Equal(e.Bounds.MinY, a.Bounds.MinY, 9);
-                Assert.Equal(e.Bounds.MaxX, a.Bounds.MaxX, 9);
-                Assert.Equal(e.Bounds.MaxY, a.Bounds.MaxY, 9);
-
-                if (e is DisplayViewport2 ev && a is DisplayViewport2 av)
+                if (expected.Items[i] is DisplayViewport2 ev && actual.Items[i] is DisplayViewport2 av)
                 {
                     AssertDisplayEqual(ev.Model, av.Model);
                 }
@@ -166,6 +143,99 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Row05_StaleScaledModels_EvictsErasedViewportsAndBoundsHandles()
+        {
+            var db = new DxfDatabase("AC1027");
+            var grid = new DxfLayerTableRecord
+            {
+                Name = "GRID",
+                Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 8),
+            };
+            db.LayerTable.Add(grid);
+
+            var lineHandles = new List<string>();
+
+            for (int i = 0; i < 60; i++)
+            {
+                var line = new DxfLine(new GeoPoint3(i * 5, 0, 0), new GeoPoint3(i * 5 + 3, 10, 0))
+                {
+                    Layer = (i % 4 == 0) ? "GRID" : "0",
+                };
+                db.ModelSpace.AppendEntity(line);
+                lineHandles.Add(line.Handle);
+            }
+
+            CadDocument doc = CadDocument.From(db, "vp-stale-bound.dxf");
+            CadSpace layout = doc.Spaces.First(s => !s.IsModel);
+            var vps = new List<DxfViewport>();
+
+            for (int k = 0; k < 3; k++)
+            {
+                var vp = new DxfViewport
+                {
+                    CenterPoint = new GeoPoint3(50 + k * 80, 100, 0),
+                    Width = 70,
+                    Height = 70,
+                    ViewCenter = new GeoPoint2(50, 5),
+                    ViewHeight = 50,
+                    ViewDirection = new GeoVector3(0, 0, 1),
+                    On = true,
+                };
+                layout.Block.AppendEntity(vp);
+                grid.GetViewportOverrides(vp).Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)(1 + k));
+                vps.Add(vp);
+            }
+
+            doc.Regen();
+            doc.GetDisplay(layout);
+
+            // Erase one override viewport, then run 20 single-line model MOVEs while rebuilding the layout each time.
+            string erasedVp = vps[2].Handle;
+            doc.ApplyEdit("ERASE", new[] { new CadEditRecord(CadEditRecordKind.Erased, erasedVp) }, s =>
+                s.Document.FindEntity(erasedVp).Erase()
+            );
+            doc.GetDisplay(layout);
+
+            for (int e = 0; e < 20; e++)
+            {
+                string h = lineHandles[e];
+                doc.ApplyEdit("MOVE", new[] { new CadEditRecord(CadEditRecordKind.Transformed, h) }, s =>
+                    s.Document.FindEntity(h).TransformBy(GeoTransform3.Translation(new GeoVector3(1, 0, 0)))
+                );
+                doc.GetDisplay(layout);
+            }
+
+            // Erased viewport has been evicted and both live viewports were claimed on the last layout build.
+            Assert.Equal((0, 0), doc.StaleScaledModelStats());
+
+            // One more model MOVE populates stale entries only for the 2 live viewports, each with 1 handle.
+            string nextHandle = lineHandles[25];
+            doc.ApplyEdit("MOVE", new[] { new CadEditRecord(CadEditRecordKind.Transformed, nextHandle) }, s =>
+                s.Document.FindEntity(nextHandle).TransformBy(GeoTransform3.Translation(new GeoVector3(1, 0, 0)))
+            );
+            doc.GetDisplay(doc.ModelSpace);
+            Assert.Equal((2, 1), doc.StaleScaledModelStats());
+
+            // Verify patched layout still matches fresh Regen bit-for-bit.
+            DisplayList2 patched = doc.GetDisplay(layout);
+            doc.Regen();
+            DisplayList2 regen = doc.GetDisplay(layout);
+            AssertDisplayEqual(regen, patched);
+
+            // Model edits while layout is not visited age out unused stale entries after MaxStaleModelAge.
+            for (int e = 0; e < 15; e++)
+            {
+                string h = lineHandles[30 + e];
+                doc.ApplyEdit("MOVE", new[] { new CadEditRecord(CadEditRecordKind.Transformed, h) }, s =>
+                    s.Document.FindEntity(h).TransformBy(GeoTransform3.Translation(new GeoVector3(1, 0, 0)))
+                );
+                doc.GetDisplay(doc.ModelSpace);
+            }
+
+            Assert.Equal((0, 0), doc.StaleScaledModelStats());
+        }
+
+        [Fact]
         public void Row06_LayerOverflowAbove63_ToggleAndRecolorMatchFullRegenBitForBit()
         {
             var db = new DxfDatabase("AC1027");
@@ -253,11 +323,86 @@ namespace OpenCAD2D.UnitTest
             CadDocument doc = CadDocument.From(db, "dash-pool.dxf");
             DisplayList2 list = doc.GetDisplay(doc.ModelSpace);
             Assert.Equal(100, list.Count);
-            Assert.Same(list.Items[0].Style, list.Items[2].Style);
-            Assert.Same(list.Items[1].Style, list.Items[3].Style);
-            Assert.NotSame(list.Items[0].Style, list.Items[1].Style);
+            Assert.Same(list.Items[0].Style.Dashes, list.Items[2].Style.Dashes);
+            Assert.Same(list.Items[1].Style.Dashes, list.Items[3].Style.Dashes);
+            Assert.Same(list.Items[2].Style, list.Items[4].Style);
+            Assert.Same(list.Items[3].Style, list.Items[5].Style);
+            Assert.NotSame(list.Items[2].Style, list.Items[3].Style);
             Assert.Equal(new[] { 10.0, 5.0 }, list.Items[0].Style.Dashes);
             Assert.Equal(new[] { 20.0, 10.0 }, list.Items[1].Style.Dashes);
+        }
+
+        [Fact]
+        public void Row45_AnnotativeMTextAndTolerance_DoNotLeakKeptLayouts()
+        {
+            var db = new DxfDatabase("AC1027");
+            var scales = db.ObjectContextManager.GetContextCollection("ACDB_ANNOTATIONSCALES");
+            if (!scales.HasContext("1:1"))
+            {
+                scales.AddContext(
+                    new DxfAnnotationScale
+                    {
+                        Name = "1:1",
+                        PaperUnits = 1.0,
+                        DrawingUnits = 1.0,
+                    }
+                );
+            }
+
+            var s50 = new DxfAnnotationScale
+            {
+                Name = "1:50",
+                PaperUnits = 1.0,
+                DrawingUnits = 50.0,
+            };
+            scales.AddContext(s50);
+            db.Cannoscale = "1:50";
+
+            var handles = new List<string>();
+
+            for (int i = 0; i < 20; i++)
+            {
+                var mt = new DxfMText
+                {
+                    Location = new GeoPoint3(i * 40.0, 0, 0),
+                    TextHeight = 2.5,
+                    Width = 30.0,
+                    Contents = "Annotative line one\\Psecond #" + i,
+                };
+                db.ModelSpace.AppendEntity(mt);
+                mt.Annotative = DxfAnnotativeStates.True;
+                mt.AddContext(s50);
+                handles.Add(mt.Handle);
+            }
+
+            for (int i = 0; i < 10; i++)
+            {
+                var tol = new DxfTolerance
+                {
+                    Location = new GeoPoint3(i * 40.0, 80.0, 0),
+                    Text = "{\\Fgdt;j}%%v0.05%%vA",
+                };
+                db.ModelSpace.AppendEntity(tol);
+                handles.Add(tol.Handle);
+            }
+
+            CadDocument doc = CadDocument.From(db, "anno-leak.dxf");
+            DisplayList2 first = doc.GetDisplay(doc.ModelSpace);
+            Assert.True(first.Count > 0);
+            Assert.Equal(20, doc.KeptLayoutCount);
+
+            // Repeated edits without Regen must keep only the 20 original MTEXT keys (no clone keys, no tolerance keys).
+            for (int r = 0; r < 5; r++)
+            {
+                doc.ApplyEdit(
+                    "TOUCH",
+                    handles.Select(h => new CadEditRecord(CadEditRecordKind.Transformed, h)).ToArray(),
+                    _ => { }
+                );
+                DisplayList2 rebuilt = doc.GetDisplay(doc.ModelSpace);
+                Assert.Equal(first.Count, rebuilt.Count);
+                Assert.Equal(20, doc.KeptLayoutCount);
+            }
         }
 
         [Fact]

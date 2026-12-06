@@ -2807,7 +2807,8 @@ namespace OpenCAD2D
         /// Drops or marks stale the display lists of the spaces edits touched. Where every record names an entity of a space or
         /// a layer's look alone (<see cref="CadEditRecord.IsLayerLook"/>), a space's list is kept with those handles and the
         /// layers drawn differently since <paramref name="older"/>, and the next <see cref="GetDisplay"/> draws only their
-        /// entities again; a layout goes whole where model space changed, as its viewports draw model space's list; any other
+        /// entities again; when model space changes by entity edits alone, layouts keep their display lists and mark their
+        /// floating viewports stale so only the viewports are patched (layer-look edits still drop layouts whole); any other
         /// edit drops the lists of the spaces it touched, as before.
         /// </summary>
         private void Invalidate(IReadOnlyList<CadEditRecord> records, DisplayBuilder older)

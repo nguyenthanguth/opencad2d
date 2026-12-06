@@ -348,17 +348,8 @@ namespace OpenCAD2D.Remote
         internal void MoveHandles(IReadOnlyList<string> handles, GeoVector2 displacement)
         {
             Finite(nameof(displacement), displacement.X, displacement.Y);
-
-            if (handles.Count == 0)
-            {
-                return;
-            }
-
-            JsonArray named = ResolveHandles(handles);
-            Send(
-                new List<JsonObject> { Transform("move", named).Set("dx", displacement.X).Set("dy", displacement.Y) },
-                new List<string>(),
-                true
+            TransformHandles(handles, named =>
+                Transform("move", named).Set("dx", displacement.X).Set("dy", displacement.Y)
             );
         }
 
@@ -367,20 +358,8 @@ namespace OpenCAD2D.Remote
         {
             Finite(nameof(basePoint), basePoint.X, basePoint.Y);
             Finite(nameof(angle), angle);
-
-            if (handles.Count == 0)
-            {
-                return;
-            }
-
-            JsonArray named = ResolveHandles(handles);
-            Send(
-                new List<JsonObject>
-                {
-                    Transform("rotate", named).Set("x", basePoint.X).Set("y", basePoint.Y).Set("angle", angle),
-                },
-                new List<string>(),
-                true
+            TransformHandles(handles, named =>
+                Transform("rotate", named).Set("x", basePoint.X).Set("y", basePoint.Y).Set("angle", angle)
             );
         }
 
@@ -389,21 +368,20 @@ namespace OpenCAD2D.Remote
         {
             Finite(nameof(basePoint), basePoint.X, basePoint.Y);
             Positive(nameof(factor), factor, "A scale factor is a finite number above nought.");
+            TransformHandles(handles, named =>
+                Transform("scale", named).Set("x", basePoint.X).Set("y", basePoint.Y).Set("factor", factor)
+            );
+        }
 
+        private void TransformHandles(IReadOnlyList<string> handles, Func<JsonArray, JsonObject> make)
+        {
             if (handles.Count == 0)
             {
                 return;
             }
 
             JsonArray named = ResolveHandles(handles);
-            Send(
-                new List<JsonObject>
-                {
-                    Transform("scale", named).Set("x", basePoint.X).Set("y", basePoint.Y).Set("factor", factor),
-                },
-                new List<string>(),
-                true
-            );
+            Send(new List<JsonObject> { make(named) }, new List<string>(), true);
         }
 
         private JsonArray ResolveHandles(IReadOnlyList<string> handles)

@@ -110,16 +110,12 @@ namespace OpenCAD2D
         /// The blocks the loaded external references of a document bring (<c>grid|TAG</c>), each with its objects, in a small
         /// drawing of their own, in the order of their names: what <see cref="CadXrefManager.GetDependentBlocks"/> gives.
         /// </summary>
-        internal static IReadOnlyList<DxfBlockTableRecord> DependentBlocks(CadDocument document)
-        {
-            DxfDatabase fragment = new DxfDatabase(RemoteFragment.Version);
-            List<CarriedBlock> blocks = CadXrefBlocks
-                .Of(document)
-                .Dependents.Select(d => new CarriedBlock(d.Block, d.Name, d.Source, true, true))
-                .ToList();
-            CarryBlocks(fragment, blocks);
-            return blocks.Where(b => fragment.BlockTable.Has(b.Name)).Select(b => fragment.BlockTable[b.Name]).ToList();
-        }
+        internal static IReadOnlyList<DxfBlockTableRecord> DependentBlocks(CadDocument document) =>
+            CarryDependentBlocks(
+                CadXrefBlocks
+                    .Of(document)
+                    .Dependents.Select(d => new CarriedBlock(d.Block, d.Name, d.Source, true, true))
+            );
 
         /// <summary>
         /// One block a loaded external reference brings (<c>grid|TAG</c>), carried alone into a small drawing without cloning
@@ -150,20 +146,24 @@ namespace OpenCAD2D
                     }
                 }
 
-                var fragment = new DxfDatabase(RemoteFragment.Version);
-                var carried = new CarriedBlock(
-                    dependent.Block,
-                    dependent.Name,
-                    dependent.Source,
-                    true,
-                    true,
-                    attributesOnly
+                IReadOnlyList<DxfBlockTableRecord> carried = CarryDependentBlocks(
+                    new[]
+                    {
+                        new CarriedBlock(dependent.Block, dependent.Name, dependent.Source, true, true, attributesOnly),
+                    }
                 );
-                CarryBlocks(fragment, new List<CarriedBlock> { carried });
-                return fragment.BlockTable.Has(dependent.Name) ? fragment.BlockTable[dependent.Name] : null;
+                return carried.Count > 0 ? carried[0] : null;
             }
 
             return null;
+        }
+
+        private static IReadOnlyList<DxfBlockTableRecord> CarryDependentBlocks(IEnumerable<CarriedBlock> carried)
+        {
+            var fragment = new DxfDatabase(RemoteFragment.Version);
+            List<CarriedBlock> blocks = carried.ToList();
+            CarryBlocks(fragment, blocks);
+            return blocks.Where(b => fragment.BlockTable.Has(b.Name)).Select(b => fragment.BlockTable[b.Name]).ToList();
         }
 
         private static JsonObject Records(DxfDatabase fragment, List<string> names)

@@ -700,7 +700,8 @@ namespace OpenCAD2D
                 {
                     DxfEntity entity = document.FindEntity(handle);
 
-                    if (entity != null && !entity.IsErased)
+                    // Non-shallow Pack omits viewports (cannot clone into fragment.ModelSpace); match that set exactly.
+                    if (entity != null && !entity.IsErased && !(entity is DxfViewport))
                     {
                         list.Add(entity.Handle);
                     }

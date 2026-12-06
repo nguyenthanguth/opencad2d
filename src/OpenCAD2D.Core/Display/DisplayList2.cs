@@ -535,9 +535,6 @@ namespace OpenCAD2D
             return bit;
         }
 
-        /// <summary>The bit a layer takes in the masks of the runs: one each for the first 63 layers met, the last shared by the rest.</summary>
-        internal ulong LayerBit(string layer) => 1UL << Math.Min(LayerIndex(layer), 63);
-
         /// <summary>The mask of the bits of some layers; nought where no run read any of them.</summary>
         internal ulong LayerMask(IEnumerable<string> layers)
         {
@@ -1207,9 +1204,6 @@ namespace OpenCAD2D
 
         /// <summary>The handle of a run.</summary>
         internal string RunHandle(int run) => _runs[run].Handle;
-
-        /// <summary>The layers a run read, as <see cref="DisplayRun.Layers"/>.</summary>
-        internal ulong RunLayers(int run) => _runs[run].Layers;
 
         /// <summary>Whether run <paramref name="run"/> read any layer in <paramref name="mask"/>, resolving overflow layers (&gt;= 63) exactly when <paramref name="overflowChanged"/> is provided.</summary>
         internal bool RunReadsLayer(int run, ulong mask, bool[] overflowChanged)

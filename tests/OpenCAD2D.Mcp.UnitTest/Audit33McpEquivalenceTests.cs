@@ -123,5 +123,118 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Equal(2, (int)depRes["total"]);
             Assert.Single(depRes["attributeDefinitions"].AsArray());
         }
+
+        [Fact]
+        public async Task Round2_Must1_FileModePreviousSelection_ExcludesErasedObjects()
+        {
+            string folder = TestFolder.Make("a33-r2-must1");
+            var db = new DxfDatabase("AC1027");
+            var handles = new string[5];
+
+            for (int i = 0; i < 5; i++)
+            {
+                var line = new DxfLine(new GeoPoint3(i * 10, 0, 0), new GeoPoint3(i * 10 + 5, 0, 0));
+                db.ModelSpace.AppendEntity(line);
+                handles[i] = line.Handle;
+            }
+
+            string path = Path.Combine(folder, "sel.dxf");
+            CadDocument.From(db).SaveAs(path);
+
+            await using McpHarness harness = await McpHarness.StartAsync(new McpOptions { File = path });
+            ((LocalBackend)harness.Session.Backend).Document.Selection.Set(handles);
+
+            await harness.CallAsync("erase", ("handles", new[] { handles[1] }));
+            JsonNode prev = await harness.CallAsync("select", ("mode", "previous"));
+
+            string[] expected = handles
+                .Where(h => !string.Equals(h, handles[1], StringComparison.OrdinalIgnoreCase))
+                .OrderBy(h => h, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(h => h, StringComparer.Ordinal)
+                .ToArray();
+            string[] actual = prev["handles"].AsArray().Select(n => (string)n).ToArray();
+
+            Assert.Equal(4, (int)prev["total"]);
+            Assert.Equal(expected, actual);
+        }
+
+        [Fact]
+        public async Task Round2_Must2_AttachedPreviousOmitsViewport_AndOldAppRefusesViewportTransform()
+        {
+            string folder = TestFolder.Make("a33-r2-must2");
+            var db = new DxfDatabase("AC1027");
+            var line = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(20, 0, 0));
+            db.ModelSpace.AppendEntity(line);
+
+            CadDocument doc = CadDocument.From(db, "doc.dxf");
+            CadSpace layout = doc.Spaces.First(s => !s.IsModel);
+            var vp = new DxfViewport
+            {
+                CenterPoint = new GeoPoint3(50, 50, 0),
+                Width = 40,
+                Height = 30,
+                ViewCenter = new GeoPoint2(10, 0),
+                ViewHeight = 30,
+                ViewDirection = new GeoVector3(0, 0, 1),
+                On = true,
+            };
+            layout.Block.AppendEntity(vp);
+            string path = Path.Combine(folder, "doc.dxf");
+            doc.SaveAs(path);
+
+            using TestApp app = TestApp.Start();
+            await app.OpenAsync(path);
+
+            // Attached to new app: select(mode="previous") omits viewport (matching non-shallow PackByHandles)
+            using (AppProxy newProxy = AppProxy.Start(app, stripFeatures: false))
+            await using (
+                McpHarness attached = await McpHarness.StartAsync(
+                    new McpOptions { Attach = true, RemoteFolder = newProxy.Folder }
+                )
+            )
+            {
+                ((RemoteBackend)attached.Session.Backend).Document.Select(new[] { vp.Handle, line.Handle });
+                JsonNode prev = await attached.CallAsync("select", ("mode", "previous"));
+                string[] got = prev["handles"].AsArray().Select(n => (string)n).ToArray();
+                Assert.Equal(new[] { line.Handle }, got);
+                Assert.Equal(1, (int)prev["total"]);
+            }
+
+            // Attached to older app (stripFeatures: true): move/rotate/scale of viewport refused as base
+            using (AppProxy oldProxy = AppProxy.Start(app, stripFeatures: true))
+            await using (
+                McpHarness attachedOld = await McpHarness.StartAsync(
+                    new McpOptions { Attach = true, RemoteFolder = oldProxy.Folder }
+                )
+            )
+            {
+                string expectedMsg = "The drawing doc.dxf has no object " + vp.Handle + ".";
+
+                Exception moveEx = await Assert.ThrowsAnyAsync<Exception>(() =>
+                    attachedOld.CallAsync("move", ("handles", new[] { vp.Handle }), ("delta", new[] { 5.0, 0.0 }))
+                );
+                Assert.Contains(expectedMsg, moveEx.Message);
+
+                Exception rotEx = await Assert.ThrowsAnyAsync<Exception>(() =>
+                    attachedOld.CallAsync(
+                        "rotate",
+                        ("handles", new[] { vp.Handle }),
+                        ("base_point", new[] { 0.0, 0.0 }),
+                        ("angle", 45.0)
+                    )
+                );
+                Assert.Contains(expectedMsg, rotEx.Message);
+
+                Exception scaleEx = await Assert.ThrowsAnyAsync<Exception>(() =>
+                    attachedOld.CallAsync(
+                        "scale",
+                        ("handles", new[] { vp.Handle }),
+                        ("base_point", new[] { 0.0, 0.0 }),
+                        ("factor", 2.0)
+                    )
+                );
+                Assert.Contains(expectedMsg, scaleEx.Message);
+            }
+        }
     }
 }

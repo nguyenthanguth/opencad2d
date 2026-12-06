@@ -115,13 +115,12 @@ namespace OpenCAD2D.Mcp
 
         public IReadOnlyList<DxfDimStyleTableRecord> DimensionStyles() => Document.Database.DimStyleTable.ToList();
 
+        private static bool IsListedBlock(DxfBlockTableRecord block) =>
+            !block.IsLayout && !block.IsAnonymous && !block.Name.StartsWith("*", StringComparison.Ordinal);
+
         public IReadOnlyList<DxfBlockTableRecord> Blocks()
         {
-            List<DxfBlockTableRecord> list = Document
-                .Database.BlockTable.Where(b =>
-                    !b.IsLayout && !b.IsAnonymous && !b.Name.StartsWith("*", StringComparison.Ordinal)
-                )
-                .ToList();
+            List<DxfBlockTableRecord> list = Document.Database.BlockTable.Where(IsListedBlock).ToList();
 
             foreach (DxfBlockTableRecord dependent in CadRemoteServer.DependentBlocks(Document))
             {
@@ -139,9 +138,7 @@ namespace OpenCAD2D.Mcp
             if (Document.Database.BlockTable.Has(name))
             {
                 DxfBlockTableRecord local = Document.Database.BlockTable[name];
-                return local.IsLayout || local.IsAnonymous || local.Name.StartsWith("*", StringComparison.Ordinal)
-                    ? null
-                    : BlockSlice.Of(local, skip, take);
+                return IsListedBlock(local) ? BlockSlice.Of(local, skip, take) : null;
             }
 
             DxfBlockTableRecord dependent = CadRemoteServer.DependentBlock(Document, name, take == 0, out int total);

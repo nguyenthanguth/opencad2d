@@ -423,19 +423,68 @@ namespace OpenCAD2D.Mcp
             return read;
         }
 
-        // From the handles alone: nothing is read first or packed back, so large transforms stay one small commit.
-        public void Move(IReadOnlyList<string> handles, double dx, double dy) =>
-            Document.MoveHandles(handles, new GeoVector2(dx, dy));
+        private List<DxfEntity> FoundOnOldApp(IReadOnlyList<string> handles)
+        {
+            var found = new List<DxfEntity>(handles.Count);
+
+            foreach (string handle in handles)
+            {
+                DxfEntity entity = OldApp(() => Document.GetObject(handle));
+                found.Add(
+                    entity ?? throw new ArgumentException("The drawing " + Name + " has no object " + handle + ".")
+                );
+            }
+
+            return found;
+        }
+
+        // From the handles alone on a current app: nothing is read first or packed back, so large transforms stay one small commit.
+        // Older apps without objectsShallow keep the client-side GetObject lookup so objects the older app omits (viewports) are still refused.
+        public void Move(IReadOnlyList<string> handles, double dx, double dy)
+        {
+            var delta = new GeoVector2(dx, dy);
+
+            if (Shallow)
+            {
+                Document.MoveHandles(handles, delta);
+            }
+            else
+            {
+                Document.Move(FoundOnOldApp(handles), delta);
+            }
+        }
 
         // From the handles alone: nothing is read first, so a viewport, which the app does not hand out, is copied too.
         public IReadOnlyList<string> Copy(IReadOnlyList<string> handles, IReadOnlyList<GeoVector2> displacements) =>
             Document.CopyHandles(handles, displacements);
 
-        public void Rotate(IReadOnlyList<string> handles, double x, double y, double radians) =>
-            Document.RotateHandles(handles, new GeoPoint2(x, y), radians);
+        public void Rotate(IReadOnlyList<string> handles, double x, double y, double radians)
+        {
+            var origin = new GeoPoint2(x, y);
 
-        public void Scale(IReadOnlyList<string> handles, double x, double y, double factor) =>
-            Document.ScaleHandles(handles, new GeoPoint2(x, y), factor);
+            if (Shallow)
+            {
+                Document.RotateHandles(handles, origin, radians);
+            }
+            else
+            {
+                Document.Rotate(FoundOnOldApp(handles), origin, radians);
+            }
+        }
+
+        public void Scale(IReadOnlyList<string> handles, double x, double y, double factor)
+        {
+            var origin = new GeoPoint2(x, y);
+
+            if (Shallow)
+            {
+                Document.ScaleHandles(handles, origin, factor);
+            }
+            else
+            {
+                Document.Scale(FoundOnOldApp(handles), origin, factor);
+            }
+        }
 
         public void Erase(IReadOnlyList<string> handles)
         {
