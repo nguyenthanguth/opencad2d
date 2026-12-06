@@ -710,6 +710,24 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(4, textLoop.Curves.Count);
             Assert.Same(text, Assert.Single(hTPick.GetAssociatedObjectsAt(1)));
 
+            // Pin exact padded textbox corners against AutoLISP (textbox) measure + 0.25*height padding.
+            Assert.True(
+                OpenCAD2D.Lisp.LispActiveX.TryMeasureTextLocalBox(
+                    docT,
+                    text,
+                    out GeoAabb3 textMeasure,
+                    out _,
+                    out _,
+                    out double textH
+                )
+            );
+            GeoLine3[] textEdges = textLoop.Curves.Cast<GeoLine3>().ToArray();
+            double padT = 0.25 * textH;
+            Assert.Equal(textMeasure.Min.X - padT, textEdges.Min(e => e.StartPoint.X), 4);
+            Assert.Equal(textMeasure.Max.X + padT, textEdges.Max(e => e.StartPoint.X), 4);
+            Assert.Equal(textMeasure.Min.Y - padT, textEdges.Min(e => e.StartPoint.Y), 4);
+            Assert.Equal(textMeasure.Max.Y + padT, textEdges.Max(e => e.StartPoint.Y), 4);
+
             // Select objects with square + TEXT
             Run(sT, "-HATCH", "S", new[] { sqT.Handle, text.Handle }, Enter, Enter);
             DxfHatch hTSelect = All<DxfHatch>(docT.ModelSpace).Last();
@@ -822,6 +840,201 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(2, hBS.NumberOfLoops);
             Assert.Equal(40000.0 - 800.0, hBS.Area, 4);
             Assert.Same(insert2, Assert.Single(hBS.GetAssociatedObjectsAt(1)));
+        }
+
+        [Fact]
+        public void BoundaryFinder_SpeedGuards_ChainOpenPieces1600Lines_AndViewportGather2000InsertsAnd2000Texts()
+        {
+            // 1) 1,600 open lines in a zigzag (unclosed chain) -> O(n) pruning completes well under 500 ms.
+            var dbZig = new DxfDatabase("AC1027");
+            var handles = new List<string>(1600);
+
+            for (int i = 0; i < 1600; i++)
+            {
+                var line = new DxfLine(new GeoPoint3(i, i % 2, 0), new GeoPoint3(i + 1, (i + 1) % 2, 0));
+                dbZig.ModelSpace.AppendEntity(line);
+                handles.Add(line.Handle);
+            }
+
+            CadDocument docZig = CadDocument.From(dbZig, "speed-zigzag.dxf");
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            IReadOnlyList<CadBoundaryLoop> zigLoops = CadBoundaryFinder.FromObjects(
+                docZig,
+                handles,
+                Tolerance.Default,
+                out int zigPassed
+            );
+            sw.Stop();
+            Assert.Empty(zigLoops);
+            Assert.Equal(1600, zigPassed);
+            Assert.True(sw.ElapsedMilliseconds < 500, "1600-line zigzag took " + sw.ElapsedMilliseconds + " ms");
+
+            // 2) 1,600 lines forming a closed polygon -> O(n) chaining finds 1 closed loop well under 500 ms.
+            var dbPoly = new DxfDatabase("AC1027");
+            var polyHandles = new List<string>(1600);
+
+            for (int i = 0; i < 1600; i++)
+            {
+                double a0 = 2.0 * Math.PI * i / 1600.0;
+                double a1 = 2.0 * Math.PI * ((i + 1) % 1600) / 1600.0;
+                var line = new DxfLine(
+                    new GeoPoint3(100.0 * Math.Cos(a0), 100.0 * Math.Sin(a0), 0),
+                    new GeoPoint3(100.0 * Math.Cos(a1), 100.0 * Math.Sin(a1), 0)
+                );
+                dbPoly.ModelSpace.AppendEntity(line);
+                polyHandles.Add(line.Handle);
+            }
+
+            CadDocument docPoly = CadDocument.From(dbPoly, "speed-poly.dxf");
+            sw.Restart();
+            IReadOnlyList<CadBoundaryLoop> polyLoops = CadBoundaryFinder.FromObjects(
+                docPoly,
+                polyHandles,
+                Tolerance.Default,
+                out int polyPassed
+            );
+            sw.Stop();
+            Assert.Single(polyLoops);
+            Assert.Equal(0, polyPassed);
+            Assert.True(sw.ElapsedMilliseconds < 500, "1600-line polygon took " + sw.ElapsedMilliseconds + " ms");
+
+            // 3) Zoomed viewport gather benchmark: 242 grid lines, 3,000 circles, 2,000 INSERTs, 2,000 TEXTs,
+            //    within covering one 100x100 cell -> culls off-screen blocks/texts before Explode/TextBoxLoop.
+            var dbBench = new DxfDatabase("AC1027");
+            var blk = new DxfBlockTableRecord { Name = "BENCHBLK" };
+            dbBench.BlockTable.Add(blk);
+            var blkRect = new DxfPolyline { Closed = true };
+            blkRect.AddVertexAt(0, new GeoPoint2(0, 0), 0, 0, 0);
+            blkRect.AddVertexAt(1, new GeoPoint2(5, 0), 0, 0, 0);
+            blkRect.AddVertexAt(2, new GeoPoint2(5, 5), 0, 0, 0);
+            blkRect.AddVertexAt(3, new GeoPoint2(0, 5), 0, 0, 0);
+            blk.AppendEntity(blkRect);
+
+            for (int i = 0; i <= 120; i++)
+            {
+                dbBench.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(i * 100, 0, 0), new GeoPoint3(i * 100, 12000, 0)));
+                dbBench.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, i * 100, 0), new GeoPoint3(12000, i * 100, 0)));
+            }
+
+            for (int i = 0; i < 3000; i++)
+            {
+                double cx = 500 + (i % 60) * 180;
+                double cy = 500 + (i / 60) * 180;
+                dbBench.ModelSpace.AppendEntity(new DxfCircle(new GeoPoint3(cx, cy, 0), GeoVector3.ZAxis, 10.0));
+            }
+
+            for (int i = 0; i < 2000; i++)
+            {
+                double ix = 500 + (i % 50) * 200;
+                double iy = 500 + (i / 50) * 200;
+                dbBench.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(ix, iy, 0), blk));
+            }
+
+            for (int i = 0; i < 2000; i++)
+            {
+                double tx = 500 + (i % 50) * 200;
+                double ty = 550 + (i / 50) * 200;
+                dbBench.ModelSpace.AppendEntity(
+                    new DxfDBText
+                    {
+                        TextString = "T" + i,
+                        Height = 4.0,
+                        Position = new GeoPoint3(tx, ty, 0),
+                    }
+                );
+            }
+
+            CadDocument docBench = CadDocument.From(dbBench, "speed-gather.dxf");
+            var within = new DisplayBox(-10, -10, 110, 110);
+            sw.Restart();
+            IReadOnlyList<CadBoundaryLoop> cell = CadBoundaryFinder.Find(
+                docBench,
+                docBench.ModelSpace,
+                new GeoPoint2(50, 50),
+                Tolerance.Default,
+                within
+            );
+            sw.Stop();
+            Assert.NotNull(cell);
+            Assert.Single(cell);
+            Assert.Equal(10000.0, cell[0].Area, 2);
+            Assert.True(sw.ElapsedMilliseconds < 500, "Viewport gather with 2000 INSERTs + 2000 TEXTs took " + sw.ElapsedMilliseconds + " ms");
+        }
+
+        [Fact]
+        public void BoundaryFinder_MoveTextAndInsert_ShiftsLoopsByDelta_AndMInsertBlockProducesAllCells()
+        {
+            // 1) Moving TEXT and INSERT inside a 200x200 square by (20, 30) shifts their derived boundary loops by (20, 30)
+            //    (matching AutoCAD 2021 probe3 F8-TEXT-AFTER-MOVE and F8-BLK-AFTER-MOVE).
+            var db = new DxfDatabase("AC1027");
+            ClosedRect(db, 0, 0, 200, 200);
+            var text = new DxfDBText
+            {
+                TextString = "HELLO",
+                Height = 10.0,
+                Position = new GeoPoint3(35, 45, 0),
+            };
+            db.ModelSpace.AppendEntity(text);
+            var blk = new DxfBlockTableRecord { Name = "MOVEBLK" };
+            db.BlockTable.Add(blk);
+            var br = new DxfPolyline { Closed = true };
+            br.AddVertexAt(0, new GeoPoint2(0, 0), 0, 0, 0);
+            br.AddVertexAt(1, new GeoPoint2(20, 0), 0, 0, 0);
+            br.AddVertexAt(2, new GeoPoint2(20, 20), 0, 0, 0);
+            br.AddVertexAt(3, new GeoPoint2(0, 20), 0, 0, 0);
+            blk.AppendEntity(br);
+            var ins = new DxfBlockReference(new GeoPoint3(120, 40, 0), blk);
+            db.ModelSpace.AppendEntity(ins);
+            CadDocument doc = CadDocument.From(db, "r4-move.dxf");
+            CadCommandSession session = Fresh(doc);
+
+            CadBoundaryLoop textBefore = CadBoundaryFinder.TextBoxLoop(doc, text, text.Handle, Tolerance.Default);
+            IReadOnlyList<CadBoundaryLoop> insBefore = CadBoundaryFinder.FromObjects(
+                doc,
+                new[] { ins.Handle },
+                Tolerance.Default,
+                out _
+            );
+            Assert.NotNull(textBefore);
+            Assert.Single(insBefore);
+
+            Run(session, "MOVE", new[] { text.Handle, ins.Handle }, Enter, P(0, 0), P(20, 30));
+
+            CadBoundaryLoop textAfter = CadBoundaryFinder.TextBoxLoop(doc, text, text.Handle, Tolerance.Default);
+            IReadOnlyList<CadBoundaryLoop> insAfter = CadBoundaryFinder.FromObjects(
+                doc,
+                new[] { ins.Handle },
+                Tolerance.Default,
+                out _
+            );
+            Assert.NotNull(textAfter);
+            Assert.Single(insAfter);
+            Assert.Equal(textBefore.Outline[0].X + 20.0, textAfter.Outline[0].X, 4);
+            Assert.Equal(textBefore.Outline[0].Y + 30.0, textAfter.Outline[0].Y, 4);
+            Assert.Equal(insBefore[0].Outline[0].X + 20.0, insAfter[0].Outline[0].X, 4);
+            Assert.Equal(insBefore[0].Outline[0].Y + 30.0, insAfter[0].Outline[0].Y, 4);
+
+            // 2) DxfMInsertBlock (2x2 array of 10x10 squares) inside 200x200 square via CadFlatten.ExpandInsertPieces:
+            //    all 4 cells become islands (total island area = 400, hatch area = 39600).
+            var dbM = new DxfDatabase("AC1027");
+            var mblk = new DxfBlockTableRecord { Name = "MBLK" };
+            dbM.BlockTable.Add(mblk);
+            var mr = new DxfPolyline { Closed = true };
+            mr.AddVertexAt(0, new GeoPoint2(0, 0), 0, 0, 0);
+            mr.AddVertexAt(1, new GeoPoint2(10, 0), 0, 0, 0);
+            mr.AddVertexAt(2, new GeoPoint2(10, 10), 0, 0, 0);
+            mr.AddVertexAt(3, new GeoPoint2(0, 10), 0, 0, 0);
+            mblk.AppendEntity(mr);
+            ClosedRect(dbM, 0, 0, 200, 200);
+            var minsert = new DxfMInsertBlock(new GeoPoint3(30, 30, 0), mblk, 2, 2, 30.0, 30.0);
+            dbM.ModelSpace.AppendEntity(minsert);
+            CadDocument docM = CadDocument.From(dbM, "r4-minsert.dxf");
+            CadCommandSession sM = Fresh(docM);
+            Run(sM, "-HATCH", P(10, 10), Enter);
+            DxfHatch hM = Assert.Single(All<DxfHatch>(docM.ModelSpace));
+            Assert.Equal(5, hM.NumberOfLoops);
+            Assert.Equal(40000.0 - 400.0, hM.Area, 4);
+            Assert.Same(minsert, Assert.Single(hM.GetAssociatedObjectsAt(1)));
         }
 
         #endregion

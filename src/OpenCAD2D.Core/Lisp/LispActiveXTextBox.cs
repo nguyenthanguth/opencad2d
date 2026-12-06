@@ -101,21 +101,7 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            GeoAabb3 box;
-
-            try
-            {
-                using (Measuring())
-                {
-                    box = copy.GeometricExtents;
-                }
-            }
-            catch (InvalidOperationException)
-            {
-                return null;
-            }
-
-            if (box.IsEmpty || (box.Max - box.Min).Length <= Tolerance.Default.EqualPoint)
+            if (!TryMeasureBox(Document, copy, out GeoAabb3 box))
             {
                 return null;
             }
@@ -131,6 +117,229 @@ namespace OpenCAD2D.Lisp
                     ),
                 }
             );
+        }
+
+        /// <summary>
+        /// Measures the tight glyph/ink extents of a prepared (unrotated) TEXT or MTEXT copy inside
+        /// <see cref="MeasuringScope"/>, shared by AutoLISP <c>(textbox)</c> and HATCH text-island detection.
+        /// </summary>
+        internal static bool TryMeasureBox(CadDocument document, DxfEntity copy, out GeoAabb3 box)
+        {
+            box = default;
+
+            try
+            {
+                using (new MeasuringScope(document))
+                {
+                    box = copy.GeometricExtents;
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
+
+            return !box.IsEmpty && (box.Max - box.Min).Length > Tolerance.Default.EqualPoint;
+        }
+
+        /// <summary>
+        /// Measures the unrotated bounding box of a <see cref="DxfDBText"/> or <see cref="DxfMText"/> (including copies
+        /// exploded out of blocks) in the entity's local frame around <paramref name="pivot"/>, reusing the exact font
+        /// measurement of <c>(textbox)</c>.
+        /// </summary>
+        internal static bool TryMeasureTextLocalBox(
+            CadDocument document,
+            DxfEntity entity,
+            out GeoAabb3 box,
+            out GeoPoint2 pivot,
+            out double angle,
+            out double height
+        )
+        {
+            box = default;
+            pivot = default;
+            angle = 0.0;
+            height = 0.0;
+
+            DxfEntity copy;
+
+            try
+            {
+                if (entity is DxfDBText text)
+                {
+                    if (string.IsNullOrWhiteSpace(text.TextString) || !(text.Height > 0.0))
+                    {
+                        return false;
+                    }
+
+                    height = text.Height;
+
+                    if (
+                        text.HorizontalMode == DxfTextHorizontalMode.TextAlign
+                        || text.HorizontalMode == DxfTextHorizontalMode.TextFit
+                    )
+                    {
+                        pivot = new GeoPoint2(text.Position.X, text.Position.Y);
+                        angle = Math.Atan2(
+                            text.AlignmentPoint.Y - text.Position.Y,
+                            text.AlignmentPoint.X - text.Position.X
+                        );
+                    }
+                    else
+                    {
+                        bool useAlign =
+                            text.HorizontalMode != DxfTextHorizontalMode.TextLeft
+                            || text.VerticalMode != DxfTextVerticalMode.TextBase;
+                        GeoPoint3 anchor = useAlign ? text.AlignmentPoint : text.Position;
+                        pivot = new GeoPoint2(anchor.X, anchor.Y);
+                        angle = text.Rotation;
+                    }
+
+                    copy = DxfEntity.Of(document.Database.File.CopyOf(text.Item));
+
+                    if (Math.Abs(angle) > 1E-12)
+                    {
+                        copy.TransformBy(
+                            GeoTransform3.RotationAxis(
+                                new GeoPoint3(pivot.X, pivot.Y, 0.0),
+                                GeoVector3.ZAxis,
+                                -angle
+                            )
+                        );
+                    }
+                }
+                else if (entity is DxfMText mtext)
+                {
+                    if (string.IsNullOrWhiteSpace(mtext.Contents) || !(mtext.TextHeight > 0.0))
+                    {
+                        return false;
+                    }
+
+                    height = mtext.TextHeight;
+                    pivot = new GeoPoint2(mtext.Location.X, mtext.Location.Y);
+                    angle = mtext.Rotation;
+                    copy = DxfEntity.Of(document.Database.File.CopyOf(mtext.Item));
+
+                    if (copy is DxfMText copyMText && Math.Abs(angle) > 1E-12)
+                    {
+                        copyMText.Rotation = 0.0;
+                    }
+                }
+                else
+                {
+                    return false;
+                }
+            }
+            catch (Exception exception)
+                when (exception is InvalidOperationException || exception is ArgumentException)
+            {
+                return false;
+            }
+
+            if (TryMeasureBox(document, copy, out box))
+            {
+                return true;
+            }
+
+            // When no external SHX font file is on disk, GeometricExtents collapses to a single point;
+            // fall back to the document's built-in font measurers (TextInk / TextInkHeight / TextWidth / LayoutOf).
+            if (entity is DxfDBText fallbackText)
+            {
+                double left;
+                double right;
+
+                if (
+                    fallbackText.HorizontalMode == DxfTextHorizontalMode.TextAlign
+                    || fallbackText.HorizontalMode == DxfTextHorizontalMode.TextFit
+                )
+                {
+                    double dx = fallbackText.AlignmentPoint.X - fallbackText.Position.X;
+                    double dy = fallbackText.AlignmentPoint.Y - fallbackText.Position.Y;
+                    left = 0.0;
+                    right = Math.Sqrt(dx * dx + dy * dy);
+                }
+                else if (!document.TextInk(fallbackText, out _, out left, out right) || right <= left)
+                {
+                    double width = document.TextWidth(fallbackText);
+
+                    if (!(width > 0.0))
+                    {
+                        return false;
+                    }
+
+                    if (
+                        fallbackText.HorizontalMode == DxfTextHorizontalMode.TextCenter
+                        || fallbackText.HorizontalMode == DxfTextHorizontalMode.TextMid
+                    )
+                    {
+                        left = -width / 2.0;
+                        right = width / 2.0;
+                    }
+                    else if (fallbackText.HorizontalMode == DxfTextHorizontalMode.TextRight)
+                    {
+                        left = -width;
+                        right = 0.0;
+                    }
+                    else
+                    {
+                        left = 0.0;
+                        right = width;
+                    }
+                }
+
+                if (!document.TextInkHeight(fallbackText, out double bottom, out double top) || top <= bottom)
+                {
+                    bottom = 0.0;
+                    top = height;
+                }
+
+                if (fallbackText.VerticalMode == DxfTextVerticalMode.TextTop)
+                {
+                    double shift = top;
+                    bottom -= shift;
+                    top -= shift;
+                }
+                else if (
+                    fallbackText.VerticalMode == DxfTextVerticalMode.TextVerticalMid
+                    || fallbackText.HorizontalMode == DxfTextHorizontalMode.TextMid
+                )
+                {
+                    double mid = (bottom + top) / 2.0;
+                    bottom -= mid;
+                    top -= mid;
+                }
+
+                box = new GeoAabb3(
+                    new GeoPoint3(pivot.X + left, pivot.Y + bottom, 0.0),
+                    new GeoPoint3(pivot.X + right, pivot.Y + top, 0.0)
+                );
+                return true;
+            }
+
+            if (entity is DxfMText fallbackMText)
+            {
+                CadMTextLayout layout = document.LayoutOf(fallbackMText);
+                double[] tb =
+                    layout?.Ink != null
+                    && layout.Ink.Length >= 4
+                    && layout.Ink[2] > layout.Ink[0]
+                    && layout.Ink[3] > layout.Ink[1]
+                        ? layout.Ink
+                        : layout?.TextBox;
+
+                if (tb == null || tb.Length < 4 || tb[2] <= tb[0] || tb[3] <= tb[1])
+                {
+                    return false;
+                }
+
+                box = new GeoAabb3(
+                    new GeoPoint3(pivot.X + tb[0], pivot.Y + tb[1], 0.0),
+                    new GeoPoint3(pivot.X + tb[2], pivot.Y + tb[3], 0.0)
+                );
+                return true;
+            }
+
+            return false;
         }
 
         private bool TryBuildSyntheticText(List<KeyValuePair<int, object>> groups, out DxfEntity copy, out GeoPoint3 at)

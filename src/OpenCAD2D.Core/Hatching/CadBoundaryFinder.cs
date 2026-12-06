@@ -194,8 +194,15 @@ namespace OpenCAD2D
 
             if (textEntities != null && textEntities.Count > 0)
             {
+                DisplayBox outerBox = OutlineBox(outer.Outline);
+
                 foreach ((DxfEntity textEntity, string source) in textEntities)
                 {
+                    if (!CoarseTextMayOverlapBox(textEntity, outerBox, tol))
+                    {
+                        continue;
+                    }
+
                     CadBoundaryLoop textBox = TextBoxLoop(document, textEntity, source, tolerance);
 
                     if (textBox == null)
@@ -1265,9 +1272,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Chains open curves whose endpoints meet within <paramref name="tol"/> into closed loops; leftover standalone
-        /// open polylines become <see cref="DxfHatchLoopTypes.NotClosed"/> loops (matching AutoCAD 2021 Select objects),
-        /// and remaining unclosed curves increment <paramref name="passed"/>.
+        /// Chains open curves whose endpoints meet within <paramref name="tol"/> into closed loops using a spatial
+        /// endpoint grid, a work-queue loose-end pruner and adjacency-list chain walks (O(n) average); leftover
+        /// standalone open polylines become <see cref="DxfHatchLoopTypes.NotClosed"/> loops (matching AutoCAD 2021
+        /// Select objects), and remaining unclosed curves increment <paramref name="passed"/>.
         /// </summary>
         private static void ChainOpenPieces(
             List<OpenPiece> pieces,
@@ -1277,62 +1285,142 @@ namespace OpenCAD2D
         )
         {
             int count = pieces.Count;
-            var active = new bool[count];
 
-            for (int i = 0; i < count; i++)
+            if (count == 0)
             {
-                active[i] = true;
+                return;
             }
 
-            // Iteratively exclude pieces whose start or end touches no other active piece within tol.
-            bool changed = true;
+            // Spatial endpoint clustering within tol (4*tol grid cells, matching Graph.Node).
+            double cellSize = 4.0 * Math.Max(tol, 1E-9);
+            double originX = pieces[0].Start.X;
+            double originY = pieces[0].Start.Y;
+            var nodes = new List<GeoPoint2>(count + 1);
+            var cells = new Dictionary<(long, long), List<int>>(count + 1);
 
-            while (changed)
+            int MergeEndpoint(GeoPoint2 pt)
             {
-                changed = false;
+                long cx = CellCoordStatic(pt.X - originX, cellSize);
+                long cy = CellCoordStatic(pt.Y - originY, cellSize);
+                int found = -1;
+                double best = double.MaxValue;
 
-                for (int i = 0; i < count; i++)
+                for (long gx = cx - 1; gx <= cx + 1; gx++)
                 {
-                    if (!active[i])
+                    for (long gy = cy - 1; gy <= cy + 1; gy++)
                     {
-                        continue;
-                    }
-
-                    bool startMeets = false;
-                    bool endMeets = false;
-                    GeoPoint2 si = pieces[i].Start;
-                    GeoPoint2 ei = pieces[i].End;
-
-                    for (int j = 0; j < count && (!startMeets || !endMeets); j++)
-                    {
-                        if (j == i || !active[j])
+                        if (!cells.TryGetValue((gx, gy), out List<int> bucket))
                         {
                             continue;
                         }
 
-                        GeoPoint2 sj = pieces[j].Start;
-                        GeoPoint2 ej = pieces[j].End;
-
-                        if (!startMeets && (si.DistanceTo(sj) <= tol || si.DistanceTo(ej) <= tol))
+                        for (int k = 0; k < bucket.Count; k++)
                         {
-                            startMeets = true;
-                        }
+                            int n = bucket[k];
+                            double d = nodes[n].DistanceTo(pt);
 
-                        if (!endMeets && (ei.DistanceTo(sj) <= tol || ei.DistanceTo(ej) <= tol))
-                        {
-                            endMeets = true;
+                            if (d <= tol && (d < best || (d == best && n < found)))
+                            {
+                                found = n;
+                                best = d;
+                            }
                         }
                     }
+                }
 
-                    if (!startMeets || !endMeets)
+                if (found >= 0)
+                {
+                    return found;
+                }
+
+                int id = nodes.Count;
+                nodes.Add(pt);
+
+                if (!cells.TryGetValue((cx, cy), out List<int> cell))
+                {
+                    cells.Add((cx, cy), cell = new List<int>(2));
+                }
+
+                cell.Add(id);
+                return id;
+            }
+
+            var startNode = new int[count];
+            var endNode = new int[count];
+            var active = new bool[count];
+
+            for (int i = 0; i < count; i++)
+            {
+                startNode[i] = MergeEndpoint(pieces[i].Start);
+                endNode[i] = MergeEndpoint(pieces[i].End);
+                active[i] = true;
+            }
+
+            int nodeCount = nodes.Count;
+            var degree = new int[nodeCount];
+            var adj = new List<int>[nodeCount];
+
+            for (int i = 0; i < count; i++)
+            {
+                int a = startNode[i];
+                int b = endNode[i];
+                degree[a]++;
+                degree[b]++;
+                (adj[a] ?? (adj[a] = new List<int>(2))).Add(i);
+
+                if (b != a)
+                {
+                    (adj[b] ?? (adj[b] = new List<int>(2))).Add(i);
+                }
+            }
+
+            // O(n) work-queue loose-end pruning (replaces O(n^3) iterative all-pairs pruning).
+            var loose = new Queue<int>();
+
+            for (int v = 0; v < nodeCount; v++)
+            {
+                if (degree[v] == 1)
+                {
+                    loose.Enqueue(v);
+                }
+            }
+
+            while (loose.Count > 0)
+            {
+                int v = loose.Dequeue();
+                List<int> incident = adj[v];
+
+                if (incident == null)
+                {
+                    continue;
+                }
+
+                for (int k = 0; k < incident.Count; k++)
+                {
+                    int p = incident[k];
+
+                    if (!active[p])
                     {
-                        active[i] = false;
-                        changed = true;
+                        continue;
+                    }
+
+                    active[p] = false;
+                    int a = startNode[p];
+                    int b = endNode[p];
+                    degree[a]--;
+                    degree[b]--;
+                    int other = a == v ? b : a;
+
+                    if (degree[other] == 1)
+                    {
+                        loose.Enqueue(other);
                     }
                 }
             }
 
             var consumed = new bool[count];
+            var inChainStamp = new int[count];
+            int stamp = 0;
 
             for (int first = 0; first < count; first++)
             {
@@ -1341,43 +1429,50 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                stamp++;
                 var chainIndices = new List<int> { first };
                 var chain = new List<OpenPiece> { pieces[first] };
-                var inChain = new bool[count];
-                inChain[first] = true;
+                inChainStamp[first] = stamp;
+                int targetNode = startNode[first];
+                int curNode = endNode[first];
                 bool closed = false;
 
                 while (true)
                 {
-                    GeoPoint2 tail = chain[chain.Count - 1].End;
-
-                    if (chain.Count > 1 && tail.DistanceTo(chain[0].Start) <= tol)
+                    if (chain.Count > 1 && curNode == targetNode)
                     {
                         closed = true;
                         break;
                     }
 
+                    List<int> incident = adj[curNode];
                     int next = -1;
                     bool reverse = false;
 
-                    for (int j = 0; j < count; j++)
+                    if (incident != null)
                     {
-                        if (!active[j] || consumed[j] || inChain[j])
+                        for (int k = 0; k < incident.Count; k++)
                         {
-                            continue;
-                        }
+                            int j = incident[k];
 
-                        if (pieces[j].Start.DistanceTo(tail) <= tol)
-                        {
-                            next = j;
-                            break;
-                        }
+                            if (!active[j] || consumed[j] || inChainStamp[j] == stamp)
+                            {
+                                continue;
+                            }
 
-                        if (pieces[j].End.DistanceTo(tail) <= tol)
-                        {
-                            next = j;
-                            reverse = true;
-                            break;
+                            if (startNode[j] == curNode)
+                            {
+                                next = j;
+                                reverse = false;
+                                break;
+                            }
+
+                            if (endNode[j] == curNode)
+                            {
+                                next = j;
+                                reverse = true;
+                                break;
+                            }
                         }
                     }
 
@@ -1386,9 +1481,10 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    inChain[next] = true;
+                    inChainStamp[next] = stamp;
                     chainIndices.Add(next);
                     chain.Add(reverse ? pieces[next].Reversed() : pieces[next]);
+                    curNode = reverse ? startNode[next] : endNode[next];
                 }
 
                 if (!closed)
@@ -1436,6 +1532,23 @@ namespace OpenCAD2D
 
                 passed++;
             }
+        }
+
+        private static long CellCoordStatic(double delta, double size)
+        {
+            double q = Math.Floor(delta / size);
+
+            if (double.IsNaN(q) || q <= -4E18)
+            {
+                return -4000000000000000000L;
+            }
+
+            if (q >= 4E18)
+            {
+                return 4000000000000000000L;
+            }
+
+            return (long)q;
         }
 
         private static CadBoundaryLoop LoopFromChain(List<OpenPiece> chain)
@@ -1700,138 +1813,35 @@ namespace OpenCAD2D
         /// <summary>
         /// Builds the padded 4-line textbox loop for a <see cref="DxfDBText"/> or <see cref="DxfMText"/> (padding 0.25 *
         /// text height on all four sides in the text's local coordinate system, matching AutoCAD 2021 p1-boundaries and
-        /// probe2). Reuses <see cref="CadDocument.TextInk"/> and <see cref="CadDocument.LayoutOf"/>.
+        /// probe2). Reuses <see cref="Lisp.LispActiveX.TryMeasureTextLocalBox"/> (the same font measurement as
+        /// AutoLISP <c>(textbox)</c>).
         /// </summary>
-        private static CadBoundaryLoop TextBoxLoop(
+        internal static CadBoundaryLoop TextBoxLoop(
             CadDocument document,
             DxfEntity entity,
             string sourceHandle,
             Tolerance tolerance
         )
         {
-            double ox;
-            double oy;
-            double angle;
-            double x0;
-            double y0;
-            double x1;
-            double y1;
-
-            if (entity is DxfDBText text)
-            {
-                if (string.IsNullOrWhiteSpace(text.TextString) || !(text.Height > 0.0))
-                {
-                    return null;
-                }
-
-                double pad = 0.25 * text.Height;
-                double factor = text.WidthFactor <= 0.0 ? 1.0 : text.WidthFactor;
-                angle = text.Rotation;
-                double left;
-                double right;
-
-                if (
-                    text.HorizontalMode == DxfTextHorizontalMode.TextAlign
-                    || text.HorizontalMode == DxfTextHorizontalMode.TextFit
+            if (
+                !Lisp.LispActiveX.TryMeasureTextLocalBox(
+                    document,
+                    entity,
+                    out GeoAabb3 localBox,
+                    out GeoPoint2 pivot,
+                    out double angle,
+                    out double height
                 )
-                {
-                    ox = text.Position.X;
-                    oy = text.Position.Y;
-                    double dx = text.AlignmentPoint.X - ox;
-                    double dy = text.AlignmentPoint.Y - oy;
-                    angle = Math.Atan2(dy, dx);
-                    left = 0.0;
-                    right = Math.Sqrt(dx * dx + dy * dy);
-                }
-                else
-                {
-                    bool useAlign =
-                        text.HorizontalMode != DxfTextHorizontalMode.TextLeft
-                        || text.VerticalMode != DxfTextVerticalMode.TextBase;
-                    GeoPoint3 anchor = useAlign ? text.AlignmentPoint : text.Position;
-                    ox = anchor.X;
-                    oy = anchor.Y;
-
-                    if (!document.TextInk(text, out double start, out left, out right) || right <= left)
-                    {
-                        double approx = text.TextString.Length * text.Height * 0.67 * factor;
-                        if (
-                            text.HorizontalMode == DxfTextHorizontalMode.TextCenter
-                            || text.HorizontalMode == DxfTextHorizontalMode.TextMid
-                        )
-                        {
-                            left = -approx / 2.0;
-                            right = approx / 2.0;
-                        }
-                        else if (text.HorizontalMode == DxfTextHorizontalMode.TextRight)
-                        {
-                            left = -approx;
-                            right = 0.0;
-                        }
-                        else
-                        {
-                            left = start;
-                            right = start + approx;
-                        }
-                    }
-                }
-
-                double bottom = 0.0;
-                double top = text.Height;
-
-                if (text.VerticalMode == DxfTextVerticalMode.TextTop)
-                {
-                    bottom = -text.Height;
-                    top = 0.0;
-                }
-                else if (
-                    text.VerticalMode == DxfTextVerticalMode.TextVerticalMid
-                    || text.HorizontalMode == DxfTextHorizontalMode.TextMid
-                )
-                {
-                    bottom = -0.5 * text.Height;
-                    top = 0.5 * text.Height;
-                }
-
-                x0 = left - pad;
-                x1 = right + pad;
-                y0 = bottom - pad;
-                y1 = top + pad;
-            }
-            else if (entity is DxfMText mtext)
-            {
-                if (string.IsNullOrWhiteSpace(mtext.Contents) || !(mtext.TextHeight > 0.0))
-                {
-                    return null;
-                }
-
-                CadMTextLayout layout = document.LayoutOf(mtext);
-                double[] box =
-                    layout?.Ink != null
-                    && layout.Ink.Length >= 4
-                    && layout.Ink[2] > layout.Ink[0]
-                    && layout.Ink[3] > layout.Ink[1]
-                        ? layout.Ink
-                        : layout?.TextBox;
-
-                if (box == null || box.Length < 4 || box[2] <= box[0] || box[3] <= box[1])
-                {
-                    return null;
-                }
-
-                double pad = 0.25 * mtext.TextHeight;
-                ox = mtext.Location.X;
-                oy = mtext.Location.Y;
-                angle = mtext.Rotation;
-                x0 = box[0] - pad;
-                y0 = box[1] - pad;
-                x1 = box[2] + pad;
-                y1 = box[3] + pad;
-            }
-            else
+            )
             {
                 return null;
             }
+
+            double pad = 0.25 * height;
+            double x0 = localBox.Min.X - pad - pivot.X;
+            double y0 = localBox.Min.Y - pad - pivot.Y;
+            double x1 = localBox.Max.X + pad - pivot.X;
+            double y1 = localBox.Max.Y + pad - pivot.Y;
 
             if (x1 - x0 <= tolerance.EqualPoint || y1 - y0 <= tolerance.EqualPoint)
             {
@@ -1840,7 +1850,8 @@ namespace OpenCAD2D
 
             double cos = Math.Cos(angle);
             double sin = Math.Sin(angle);
-            GeoPoint2 World(double lx, double ly) => new GeoPoint2(ox + lx * cos - ly * sin, oy + lx * sin + ly * cos);
+            GeoPoint2 World(double lx, double ly) =>
+                new GeoPoint2(pivot.X + lx * cos - ly * sin, pivot.Y + lx * sin + ly * cos);
 
             var c0 = World(x0, y0);
             var c1 = World(x1, y0);
@@ -1873,7 +1884,7 @@ namespace OpenCAD2D
             };
         }
 
-        /// <summary>Expands a <see cref="DxfBlockReference"/> recursively into placed world-space entities, skipping invisible/hidden/attribute-definition/hatch children.</summary>
+        /// <summary>Expands a <see cref="DxfBlockReference"/> (including <see cref="DxfMInsertBlock"/>) recursively into placed world-space entities using <see cref="CadFlatten.ExpandInsertPieces"/>, skipping invisible/hidden/attribute-definition/hatch children.</summary>
         private static void ExpandBlock(
             DxfBlockReference insert,
             HashSet<string> hidden,
@@ -1890,7 +1901,7 @@ namespace OpenCAD2D
 
             try
             {
-                exploded = insert.Explode();
+                exploded = CadFlatten.ExpandInsertPieces(insert);
             }
             catch (Exception e)
                 when (e is NotSupportedException || e is InvalidOperationException || e is ArgumentException)
@@ -1932,6 +1943,399 @@ namespace OpenCAD2D
             }
         }
 
+        private static DisplayBox OutlineBox(IReadOnlyList<GeoPoint2> outline)
+        {
+            double minX = double.PositiveInfinity;
+            double maxX = double.NegativeInfinity;
+            double minY = double.PositiveInfinity;
+            double maxY = double.NegativeInfinity;
+
+            for (int i = 0; i < outline.Count; i++)
+            {
+                GeoPoint2 p = outline[i];
+
+                if (p.X < minX)
+                {
+                    minX = p.X;
+                }
+
+                if (p.X > maxX)
+                {
+                    maxX = p.X;
+                }
+
+                if (p.Y < minY)
+                {
+                    minY = p.Y;
+                }
+
+                if (p.Y > maxY)
+                {
+                    maxY = p.Y;
+                }
+            }
+
+            return new DisplayBox(minX, minY, maxX, maxY);
+        }
+
+        private static bool CoarseTextBox(DxfEntity entity, out DisplayBox coarse)
+        {
+            if (entity is DxfDBText text)
+            {
+                double h = Math.Abs(text.Height);
+
+                if (string.IsNullOrWhiteSpace(text.TextString) || !(h > 0.0))
+                {
+                    coarse = DisplayBox.Empty;
+                    return false;
+                }
+
+                if (
+                    text.HorizontalMode == DxfTextHorizontalMode.TextAlign
+                    || text.HorizontalMode == DxfTextHorizontalMode.TextFit
+                )
+                {
+                    double pad = 2.5 * h;
+                    double minX = Math.Min(text.Position.X, text.AlignmentPoint.X) - pad;
+                    double maxX = Math.Max(text.Position.X, text.AlignmentPoint.X) + pad;
+                    double minY = Math.Min(text.Position.Y, text.AlignmentPoint.Y) - pad;
+                    double maxY = Math.Max(text.Position.Y, text.AlignmentPoint.Y) + pad;
+                    coarse = new DisplayBox(minX, minY, maxX, maxY);
+                    return true;
+                }
+
+                bool useAlign =
+                    text.HorizontalMode != DxfTextHorizontalMode.TextLeft
+                    || text.VerticalMode != DxfTextVerticalMode.TextBase;
+                GeoPoint3 anchor = useAlign ? text.AlignmentPoint : text.Position;
+                double wf = text.WidthFactor > 0.0 ? text.WidthFactor : 1.0;
+                double reach = Math.Max(2.0, (text.TextString.Length * wf * 2.0 + 4.0)) * h;
+                coarse = new DisplayBox(anchor.X - reach, anchor.Y - reach, anchor.X + reach, anchor.Y + reach);
+                return true;
+            }
+
+            if (entity is DxfMText mtext)
+            {
+                double h = Math.Abs(mtext.TextHeight);
+
+                if (string.IsNullOrWhiteSpace(mtext.Contents) || !(h > 0.0))
+                {
+                    coarse = DisplayBox.Empty;
+                    return false;
+                }
+
+                int len = mtext.Contents.Length;
+                double refW = mtext.Width > 0.0 ? mtext.Width : len * h * 2.0;
+                double refH = mtext.Height > 0.0 ? mtext.Height : (len + 2) * h * 2.5;
+                double reach = Math.Sqrt(refW * refW + refH * refH) + 4.0 * h;
+                coarse = new DisplayBox(
+                    mtext.Location.X - reach,
+                    mtext.Location.Y - reach,
+                    mtext.Location.X + reach,
+                    mtext.Location.Y + reach
+                );
+                return true;
+            }
+
+            coarse = DisplayBox.Empty;
+            return false;
+        }
+
+        private static bool CoarseTextMayOverlapBox(DxfEntity entity, DisplayBox box, double tol) =>
+            CoarseTextBox(entity, out DisplayBox coarse)
+            && !(
+                coarse.MaxX < box.MinX - tol
+                || coarse.MinX > box.MaxX + tol
+                || coarse.MaxY < box.MinY - tol
+                || coarse.MinY > box.MaxY + tol
+            );
+
+        private readonly struct BlockBoxEntry
+        {
+            public readonly sbyte State; // 0 = empty, 1 = bounded, 2 = unbounded
+            public readonly DisplayBox Box;
+
+            public BlockBoxEntry(sbyte state, DisplayBox box)
+            {
+                State = state;
+                Box = box;
+            }
+        }
+
+        private static bool InsertMayOverlapBox(
+            DxfBlockReference insert,
+            DisplayBox box,
+            double tol,
+            Dictionary<DxfBlockTableRecord, BlockBoxEntry> cache
+        )
+        {
+            if (insert is DxfMInsertBlock)
+            {
+                // MINSERT arrays are uncommon; compute conservative array bounds or fall through to ExpandBlock.
+                return true;
+            }
+
+            bool read = insert.TryReadForDisplay(out DxfBlockReference.DisplayRead placing);
+            DxfBlockTableRecord block = read ? placing.Block : insert.BlockTableRecord;
+
+            if (block == null)
+            {
+                return false;
+            }
+
+            BlockBoxEntry local = GetBlockLocalBox(block, 0, cache);
+
+            if (local.State == 0)
+            {
+                return false;
+            }
+
+            if (local.State == 2)
+            {
+                return true;
+            }
+
+            double a;
+            double b;
+            double c;
+            double d;
+            double tx;
+            double ty;
+
+            if (read)
+            {
+                a = placing.A;
+                b = placing.B;
+                c = placing.C;
+                d = placing.D;
+                tx = placing.Tx;
+                ty = placing.Ty;
+            }
+            else
+            {
+                GeoTransform3 m = insert.BlockTransform;
+                a = m[0, 0];
+                b = m[1, 0];
+                c = m[0, 1];
+                d = m[1, 1];
+                tx = m[0, 3];
+                ty = m[1, 3];
+            }
+
+            DisplayBox lb = local.Box;
+            double x0 = lb.MinX;
+            double x1 = lb.MaxX;
+            double y0 = lb.MinY;
+            double y1 = lb.MaxY;
+            double minX = tx + Math.Min(a * x0, a * x1) + Math.Min(c * y0, c * y1);
+            double maxX = tx + Math.Max(a * x0, a * x1) + Math.Max(c * y0, c * y1);
+            double minY = ty + Math.Min(b * x0, b * x1) + Math.Min(d * y0, d * y1);
+            double maxY = ty + Math.Max(b * x0, b * x1) + Math.Max(d * y0, d * y1);
+            return !(maxX < box.MinX - tol || minX > box.MaxX + tol || maxY < box.MinY - tol || minY > box.MaxY + tol);
+        }
+
+        private static BlockBoxEntry GetBlockLocalBox(
+            DxfBlockTableRecord block,
+            int depth,
+            Dictionary<DxfBlockTableRecord, BlockBoxEntry> cache
+        )
+        {
+            if (depth >= 8)
+            {
+                return new BlockBoxEntry(2, DisplayBox.Empty);
+            }
+
+            if (cache.TryGetValue(block, out BlockBoxEntry cached))
+            {
+                return cached;
+            }
+
+            // Guard against cyclic block references while computing.
+            cache[block] = new BlockBoxEntry(2, DisplayBox.Empty);
+            double minX = double.PositiveInfinity;
+            double maxX = double.NegativeInfinity;
+            double minY = double.PositiveInfinity;
+            double maxY = double.NegativeInfinity;
+            bool any = false;
+
+            void Include(double x0, double y0, double x1, double y1)
+            {
+                if (x0 < minX)
+                {
+                    minX = x0;
+                }
+
+                if (x1 > maxX)
+                {
+                    maxX = x1;
+                }
+
+                if (y0 < minY)
+                {
+                    minY = y0;
+                }
+
+                if (y1 > maxY)
+                {
+                    maxY = y1;
+                }
+
+                any = true;
+            }
+
+            foreach (DxfEntity child in block)
+            {
+                if (!child.Visible || child is DxfAttributeDefinition || child is DxfHatch)
+                {
+                    continue;
+                }
+
+                switch (child)
+                {
+                    case DxfLine line:
+                        Include(
+                            Math.Min(line.StartPoint.X, line.EndPoint.X),
+                            Math.Min(line.StartPoint.Y, line.EndPoint.Y),
+                            Math.Max(line.StartPoint.X, line.EndPoint.X),
+                            Math.Max(line.StartPoint.Y, line.EndPoint.Y)
+                        );
+                        break;
+                    case DxfCircle circle:
+                        Include(
+                            circle.Center.X - circle.Radius,
+                            circle.Center.Y - circle.Radius,
+                            circle.Center.X + circle.Radius,
+                            circle.Center.Y + circle.Radius
+                        );
+                        break;
+                    case DxfArc arc:
+                        Include(
+                            arc.Center.X - arc.Radius,
+                            arc.Center.Y - arc.Radius,
+                            arc.Center.X + arc.Radius,
+                            arc.Center.Y + arc.Radius
+                        );
+                        break;
+                    case DxfPolyline pl:
+                        int nv = pl.NumberOfVertices;
+                        for (int i = 0; i < nv; i++)
+                        {
+                            GeoPoint3 p = pl.GetPoint3dAt(i);
+                            double bulge = pl.GetBulgeAt(i);
+                            if (IsArcBulge(bulge) && (pl.Closed || i + 1 < nv))
+                            {
+                                GeoPoint3 next = pl.GetPoint3dAt((i + 1) % nv);
+                                double dx = next.X - p.X;
+                                double dy = next.Y - p.Y;
+                                double pad = Math.Max(1.0, Math.Abs(bulge)) * Math.Sqrt(dx * dx + dy * dy);
+                                Include(
+                                    Math.Min(p.X, next.X) - pad,
+                                    Math.Min(p.Y, next.Y) - pad,
+                                    Math.Max(p.X, next.X) + pad,
+                                    Math.Max(p.Y, next.Y) + pad
+                                );
+                            }
+                            else
+                            {
+                                Include(p.X, p.Y, p.X, p.Y);
+                            }
+                        }
+
+                        break;
+                    case DxfEllipse ell:
+                        double mx = ell.MajorAxis.X;
+                        double my = ell.MajorAxis.Y;
+                        double ratio = ell.RadiusRatio;
+                        double hx = Math.Sqrt(mx * mx + my * my * ratio * ratio);
+                        double hy = Math.Sqrt(my * my + mx * mx * ratio * ratio);
+                        Include(ell.Center.X - hx, ell.Center.Y - hy, ell.Center.X + hx, ell.Center.Y + hy);
+                        break;
+                    case DxfSpline sp:
+                        for (int i = 0; i < sp.NumControlPoints; i++)
+                        {
+                            GeoPoint3 cp = sp.GetControlPointAt(i);
+                            Include(cp.X, cp.Y, cp.X, cp.Y);
+                        }
+
+                        break;
+                    case DxfDBText _:
+                    case DxfMText _:
+                        if (CoarseTextBox(child, out DisplayBox tb))
+                        {
+                            Include(tb.MinX, tb.MinY, tb.MaxX, tb.MaxY);
+                        }
+
+                        break;
+                    case DxfBlockReference nested:
+                        if (nested is DxfMInsertBlock)
+                        {
+                            return new BlockBoxEntry(2, DisplayBox.Empty);
+                        }
+
+                        bool nRead = nested.TryReadForDisplay(out DxfBlockReference.DisplayRead nPlacing);
+                        DxfBlockTableRecord nBlock = nRead ? nPlacing.Block : nested.BlockTableRecord;
+
+                        if (nBlock == null)
+                        {
+                            break;
+                        }
+
+                        BlockBoxEntry nb = GetBlockLocalBox(nBlock, depth + 1, cache);
+
+                        if (nb.State == 2)
+                        {
+                            return nb;
+                        }
+
+                        if (nb.State == 1)
+                        {
+                            double na;
+                            double nbv;
+                            double nc;
+                            double nd;
+                            double ntx;
+                            double nty;
+
+                            if (nRead)
+                            {
+                                na = nPlacing.A;
+                                nbv = nPlacing.B;
+                                nc = nPlacing.C;
+                                nd = nPlacing.D;
+                                ntx = nPlacing.Tx;
+                                nty = nPlacing.Ty;
+                            }
+                            else
+                            {
+                                GeoTransform3 m = nested.BlockTransform;
+                                na = m[0, 0];
+                                nbv = m[1, 0];
+                                nc = m[0, 1];
+                                nd = m[1, 1];
+                                ntx = m[0, 3];
+                                nty = m[1, 3];
+                            }
+
+                            DisplayBox lb = nb.Box;
+                            Include(
+                                ntx + Math.Min(na * lb.MinX, na * lb.MaxX) + Math.Min(nc * lb.MinY, nc * lb.MaxY),
+                                nty + Math.Min(nbv * lb.MinX, nbv * lb.MaxX) + Math.Min(nd * lb.MinY, nd * lb.MaxY),
+                                ntx + Math.Max(na * lb.MinX, na * lb.MaxX) + Math.Max(nc * lb.MinY, nc * lb.MaxY),
+                                nty + Math.Max(nbv * lb.MinX, nbv * lb.MaxX) + Math.Max(nd * lb.MinY, nd * lb.MaxY)
+                            );
+                        }
+
+                        break;
+                    default:
+                        return new BlockBoxEntry(2, DisplayBox.Empty);
+                }
+            }
+
+            var entry = any ? new BlockBoxEntry(1, new DisplayBox(minX, minY, maxX, maxY)) : new BlockBoxEntry(0, DisplayBox.Empty);
+            cache[block] = entry;
+            return entry;
+        }
+
         /// <summary>The edges of the objects of a space that may close an area: those of visible layers, within the part looked at.</summary>
         private static List<Raw> Gather(
             CadDocument document,
@@ -1952,6 +2356,9 @@ namespace OpenCAD2D
             var raws = new List<Raw>();
             var curves = new List<CurveSource>();
             bool hasWithin = within.HasValue && within.Value.Width > 0.0 && within.Value.Height > 0.0;
+            Dictionary<DxfBlockTableRecord, BlockBoxEntry> blockBoxCache = hasWithin
+                ? new Dictionary<DxfBlockTableRecord, BlockBoxEntry>()
+                : null;
 
             foreach (DxfEntity entity in space.Block)
             {
@@ -1966,14 +2373,16 @@ namespace OpenCAD2D
 
                 if (entity is DxfDBText || entity is DxfMText)
                 {
-                    if (textEntities != null)
+                    if (textEntities != null && (!hasWithin || CoarseTextMayOverlapBox(entity, within.Value, tol)))
                     {
-                        if (!hasWithin || TextIntersectsBox(document, entity, within.Value, tol, tolerance))
-                        {
-                            textEntities.Add((entity, entity.Handle));
-                        }
+                        textEntities.Add((entity, entity.Handle));
                     }
 
+                    continue;
+                }
+
+                if (hasWithin && entity is DxfBlockReference cullInsert && !InsertMayOverlapBox(cullInsert, within.Value, tol, blockBoxCache))
+                {
                     continue;
                 }
 
@@ -2053,7 +2462,7 @@ namespace OpenCAD2D
                     {
                         for (int i = textsBefore; i < textEntities.Count && !shown; i++)
                         {
-                            shown = TextIntersectsBox(document, textEntities[i].Entity, box, tol, tolerance);
+                            shown = CoarseTextMayOverlapBox(textEntities[i].Entity, box, tol);
                         }
                     }
 
@@ -2076,28 +2485,6 @@ namespace OpenCAD2D
             }
 
             return raws;
-        }
-
-        private static bool TextIntersectsBox(
-            CadDocument document,
-            DxfEntity textEntity,
-            DisplayBox box,
-            double tol,
-            Tolerance tolerance
-        )
-        {
-            CadBoundaryLoop tb = TextBoxLoop(document, textEntity, string.Empty, tolerance);
-
-            if (tb == null || tb.Outline.Count == 0)
-            {
-                return false;
-            }
-
-            double minX = tb.Outline.Min(p => p.X);
-            double maxX = tb.Outline.Max(p => p.X);
-            double minY = tb.Outline.Min(p => p.Y);
-            double maxY = tb.Outline.Max(p => p.Y);
-            return !(maxX < box.MinX - tol || minX > box.MaxX + tol || maxY < box.MinY - tol || minY > box.MaxY + tol);
         }
 
         private static bool TryFlatEllipse(
