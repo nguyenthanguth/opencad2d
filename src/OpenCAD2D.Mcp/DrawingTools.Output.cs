@@ -273,7 +273,8 @@ namespace OpenCAD2D.Mcp
                     );
                 }
 
-                // Every sheet is checked before the file's folder is made: a publish that is refused leaves no file and no folder.
+                // Every sheet and the command-level plot_style are checked before the file's folder is made: a publish that is refused leaves no file and no folder.
+                string defaultPlotStyle = PlotStyleOf(drawing, plot_style);
                 var checkedSheets = new List<(string Space, DisplayBox? Window)>();
                 var styles = new List<string>();
 
@@ -295,7 +296,7 @@ namespace OpenCAD2D.Mcp
                         checkedSheets.Add(
                             CheckPlot(drawing, sheet.Layout, sheet.Box, sheet.Paper, sheet.Scale, sheet.Fit)
                         );
-                        styles.Add(PlotStyleOf(drawing, sheet.PlotStyle ?? plot_style));
+                        styles.Add(sheet.PlotStyle != null ? PlotStyleOf(drawing, sheet.PlotStyle) : defaultPlotStyle);
                     }
                     catch (ArgumentException exception)
                     {
@@ -324,7 +325,13 @@ namespace OpenCAD2D.Mcp
 
                 // Every sheet is planned before the file's folder is made (by the plot itself): a publish that is refused leaves none.
                 string full = McpKit.Target(path, ".pdf", overwrite, drawing.Path, false);
-                IReadOnlyList<CadRemotePlottedPage> pages = McpOutput.Publish(drawing, full, overwrite, requests);
+                IReadOnlyList<CadRemotePlottedPage> pages = McpOutput.Publish(
+                    drawing,
+                    full,
+                    overwrite,
+                    requests,
+                    defaultPlotStyle
+                );
                 return new PublishResult
                 {
                     Path = full,
@@ -674,6 +681,8 @@ namespace OpenCAD2D.Mcp
                 string layout = null
         ) => _session.Run("zoom_extents", false, drawing =>
             {
+                string space = Layout(drawing, layout);
+
                 if (McpKit.IsApp(drawing))
                 {
                     CadRemoteDocument app = ZoomApp(drawing, "zoom_extents");
@@ -681,7 +690,6 @@ namespace OpenCAD2D.Mcp
                     return AppView(app);
                 }
 
-                string space = Layout(drawing, layout);
                 McpViews.Set(McpKit.Snapshot(drawing), space, null);
                 return new ZoomResult { View = "render", Box = Rounded(McpKit.Union(drawing.Bounds(space))) };
             });
@@ -710,6 +718,8 @@ namespace OpenCAD2D.Mcp
                     throw new ArgumentException("The window has a width and a height above nought.");
                 }
 
+                string space = Layout(drawing, layout);
+
                 if (McpKit.IsApp(drawing))
                 {
                     CadRemoteDocument app = ZoomApp(drawing, "zoom_window");
@@ -717,7 +727,6 @@ namespace OpenCAD2D.Mcp
                     return AppView(app);
                 }
 
-                string space = Layout(drawing, layout);
                 var view = new[] { window.MinX, window.MinY, window.MaxX, window.MaxY };
                 McpViews.Set(McpKit.Snapshot(drawing), space, view);
                 return new ZoomResult { View = "render", Box = Rounded(view) };
@@ -740,6 +749,7 @@ namespace OpenCAD2D.Mcp
         ) => _session.Run("zoom_object", false, drawing =>
             {
                 List<string> list = Handles(handles);
+                string space = Layout(drawing, layout);
 
                 if (McpKit.IsApp(drawing))
                 {
@@ -748,7 +758,6 @@ namespace OpenCAD2D.Mcp
                     return AppView(app);
                 }
 
-                string space = Layout(drawing, layout);
                 var inSpace = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
                 for (int from = 0; from < list.Count; from += MostPageSize)

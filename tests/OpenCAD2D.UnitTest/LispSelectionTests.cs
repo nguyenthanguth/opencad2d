@@ -267,7 +267,7 @@ namespace OpenCAD2D.UnitTest
         [InlineData("(ssadd 5)", "; error: bad argument type: lentityp 5")]
         [InlineData("(ssadd (entnext) nil)", "; error: bad argument type: lselsetp nil")]
         [InlineData("(ssmemb nil nil)", "; error: bad argument type: lentityp nil")]
-        [InlineData("(ssname (ssget \"X\") \"a\")", "; error: bad argument type: fixnump: \"a\"")]
+        [InlineData("(ssname (ssget \"X\") \"a\")", "; error: bad argument type: numberp: \"a\"")] // AutoCAD 2021 (audit34)
         public void ASetFunctionGivenWhatIsNoSet_IsAnError(string form, string expected)
         {
             CadCommandSession session = Q5();

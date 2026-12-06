@@ -151,8 +151,17 @@ namespace OpenCAD2D.Lisp
     /// </summary>
     public sealed class LispSelectionSet
     {
+        private const int ChunkSize = 256;
         private static int s_nextNumber;
-        private readonly List<string> _handles;
+        private readonly List<List<string>> _chunks = new List<List<string>>();
+        private readonly Dictionary<string, List<string>> _chunkOf = new Dictionary<string, List<string>>(
+            StringComparer.OrdinalIgnoreCase
+        );
+        private readonly HandleListView _handlesView;
+        private int _count;
+        private int _cachedChunkIndex = -1;
+        private int _cachedChunkStart;
+        private bool _hasConstructorDuplicates;
 
         /// <summary>Makes a selection set.</summary>
         /// <param name="handles">The handles of the entities in it.</param>
@@ -163,12 +172,32 @@ namespace OpenCAD2D.Lisp
                 throw new ArgumentNullException(nameof(handles));
             }
 
-            _handles = new List<string>(handles);
+            _handlesView = new HandleListView(this);
+
+            foreach (string handle in handles)
+            {
+                List<string> chunk = AppendChunk();
+                chunk.Add(handle);
+                _count++;
+
+                if (handle != null)
+                {
+                    if (!_chunkOf.ContainsKey(handle))
+                    {
+                        _chunkOf.Add(handle, chunk);
+                    }
+                    else
+                    {
+                        _hasConstructorDuplicates = true;
+                    }
+                }
+            }
+
             Number = Interlocked.Increment(ref s_nextNumber);
         }
 
         /// <summary>The handles of the entities in the set, in the order they were added.</summary>
-        public IReadOnlyList<string> Handles => _handles;
+        public IReadOnlyList<string> Handles => _handlesView;
 
         /// <summary>How the entities of the set were selected, as <c>ssnamex</c> numbers it: 0 by a program, <c>X</c>, Last, Previous or Implied, 1 by a pick, 2 by a window, 3 by a crossing, 4 by a fence.</summary>
         internal int Method { get; set; }
@@ -187,12 +216,20 @@ namespace OpenCAD2D.Lisp
         /// <returns>True when the entity was added, false when the set held it.</returns>
         internal bool Add(string handle)
         {
-            if (Contains(handle))
+            if (handle != null && _chunkOf.ContainsKey(handle))
             {
                 return false;
             }
 
-            _handles.Add(handle);
+            List<string> chunk = AppendChunk();
+            chunk.Add(handle);
+            _count++;
+
+            if (handle != null)
+            {
+                _chunkOf.Add(handle, chunk);
+            }
+
             return true;
         }
 
@@ -201,22 +238,159 @@ namespace OpenCAD2D.Lisp
         /// <returns>True when the set held it.</returns>
         internal bool Remove(string handle)
         {
-            int at = _handles.FindIndex(h => string.Equals(h, handle, StringComparison.OrdinalIgnoreCase));
+            if (handle == null || !_chunkOf.TryGetValue(handle, out List<string> chunk))
+            {
+                return false;
+            }
+
+            int at = -1;
+
+            for (int i = 0; i < chunk.Count; i++)
+            {
+                if (string.Equals(chunk[i], handle, StringComparison.OrdinalIgnoreCase))
+                {
+                    at = i;
+                    break;
+                }
+            }
 
             if (at < 0)
             {
                 return false;
             }
 
-            _handles.RemoveAt(at);
+            chunk.RemoveAt(at);
+            _count--;
+            _cachedChunkIndex = -1;
+
+            if (chunk.Count == 0)
+            {
+                _chunks.Remove(chunk);
+            }
+
+            _chunkOf.Remove(handle);
+
+            if (_hasConstructorDuplicates)
+            {
+                ReindexDuplicate(handle);
+            }
+
             return true;
         }
 
         /// <summary>Whether the set holds an entity.</summary>
         /// <param name="handle">The handle of the entity.</param>
         /// <returns>True when it does.</returns>
-        internal bool Contains(string handle) =>
-            _handles.Exists(h => string.Equals(h, handle, StringComparison.OrdinalIgnoreCase));
+        internal bool Contains(string handle) => handle != null && _chunkOf.ContainsKey(handle);
+
+        private List<string> AppendChunk()
+        {
+            if (_chunks.Count > 0)
+            {
+                List<string> last = _chunks[_chunks.Count - 1];
+
+                if (last.Count < ChunkSize)
+                {
+                    return last;
+                }
+            }
+
+            var created = new List<string>(Math.Min(ChunkSize, _chunks.Count == 0 ? 16 : ChunkSize));
+            _chunks.Add(created);
+            return created;
+        }
+
+        private void ReindexDuplicate(string handle)
+        {
+            for (int c = 0; c < _chunks.Count; c++)
+            {
+                List<string> chunk = _chunks[c];
+
+                for (int i = 0; i < chunk.Count; i++)
+                {
+                    if (string.Equals(chunk[i], handle, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _chunkOf[handle] = chunk;
+                        return;
+                    }
+                }
+            }
+        }
+
+        // A read moves the chunk cache, so two threads reading one set at once could pair a chunk with the wrong start;
+        // every user of a selection set is the LISP code on the drawing's own thread, so reads never overlap.
+        private string GetAt(int index)
+        {
+            if (index < 0 || index >= _count)
+            {
+                throw new ArgumentOutOfRangeException(nameof(index));
+            }
+
+            if (_cachedChunkIndex >= 0 && _cachedChunkIndex < _chunks.Count)
+            {
+                List<string> cached = _chunks[_cachedChunkIndex];
+                int offset = index - _cachedChunkStart;
+
+                if (offset >= 0 && offset < cached.Count)
+                {
+                    return cached[offset];
+                }
+
+                int nextIndex = _cachedChunkIndex + 1;
+
+                if (offset == cached.Count && nextIndex < _chunks.Count)
+                {
+                    _cachedChunkStart += cached.Count;
+                    _cachedChunkIndex = nextIndex;
+                    return _chunks[nextIndex][0];
+                }
+            }
+
+            int start = 0;
+
+            for (int c = 0; c < _chunks.Count; c++)
+            {
+                List<string> chunk = _chunks[c];
+                int end = start + chunk.Count;
+
+                if (index < end)
+                {
+                    _cachedChunkIndex = c;
+                    _cachedChunkStart = start;
+                    return chunk[index - start];
+                }
+
+                start = end;
+            }
+
+            throw new ArgumentOutOfRangeException(nameof(index));
+        }
+
+        private sealed class HandleListView : IReadOnlyList<string>
+        {
+            private readonly LispSelectionSet _owner;
+
+            internal HandleListView(LispSelectionSet owner) => _owner = owner;
+
+            public int Count => _owner._count;
+
+            public string this[int index] => _owner.GetAt(index);
+
+            public IEnumerator<string> GetEnumerator()
+            {
+                for (int c = 0; c < _owner._chunks.Count; c++)
+                {
+                    List<string> chunk = _owner._chunks[c];
+
+                    for (int i = 0; i < chunk.Count; i++)
+                    {
+                        yield return chunk[i];
+                    }
+                }
+            }
+
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+        }
     }
 
     /// <summary>

@@ -472,7 +472,7 @@ namespace OpenCAD2D
                         token = offered;
                     }
 
-                    JsonObject answer = Answer(request, token);
+                    JsonObject answer = Answer(connection, request, token);
                     NoteOp(request.GetString("op"));
 
                     try
@@ -503,6 +503,8 @@ namespace OpenCAD2D
             }
             finally
             {
+                ReleaseConnectionDryRuns(connection);
+
                 lock (_gate)
                 {
                     _connections.RemoveAll(connection => connection.Pipe == pipe);
@@ -584,6 +586,9 @@ namespace OpenCAD2D
 
             /// <summary>Whether the thread is currently inside <see cref="Receive"/> waiting for the next client frame.</summary>
             public volatile bool InRead;
+
+            /// <summary>Drawings this connection entered dry run on and has not yet ended, cleaned up on disconnect.</summary>
+            public List<WeakReference<CadDocument>> DryRuns;
         }
     }
 }

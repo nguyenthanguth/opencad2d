@@ -233,6 +233,7 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
+            document?.ThrowIfDryRun();
             CadSpace space = Set(document, options, out CadView view, out CanvasOptions canvas);
 
             using (SKBitmap picture = CadRasterWriter.Draw(document, space, view, canvas, null))
@@ -293,6 +294,7 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
+            document?.ThrowIfDryRun();
             CadSpace space = Set(document, options, out CadView view, out CanvasOptions canvas);
             int width = (int)view.Width;
             int height = (int)view.Height;
@@ -339,6 +341,7 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
+            document?.ThrowIfDryRun();
             CadSpace space = Find(document, layout);
             Prepare(document);
             CadPlotSettings settings = CadPlotSettings.Read(document, space);

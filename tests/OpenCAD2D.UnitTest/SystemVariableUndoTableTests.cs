@@ -13,7 +13,7 @@ namespace OpenCAD2D.UnitTest
     /// <summary>
     /// Every core system variable outside the drawing's header tested against AutoCAD 2021's accoreconsole measurement
     /// (SETVAR / AutoLISP setvar followed by U and REDO): undone where AutoCAD undoes it, kept out of undo where AutoCAD
-    /// leaves it (CONSTRAINTSOLVEMODE, ERRNO, ANNOAUTOSCALE) or does not define it (USRTIMER).
+    /// leaves it (CONSTRAINTSOLVEMODE, ERRNO, ANNOAUTOSCALE).
     /// </summary>
     public sealed class SystemVariableUndoTableTests
     {
@@ -69,7 +69,8 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "SSMAUTOOPEN", "0", 0, true };
             yield return new object[] { "SSMPOLLTIME", "30", 30, true };
             yield return new object[] { "SSMSHEETSTATUS", "0", 0, true };
-            yield return new object[] { "USRTIMER", "0", 0, false };
+            yield return new object[] { "LISPINIT", "0", 0, true };
+            yield return new object[] { "PDFOSNAP", "0", 0, true };
             yield return new object[] { "SKPOLY", "1", 1, true };
             yield return new object[] { "SKTOLERANCE", "0.25", 0.25, true };
             yield return new object[] { "MIRRHATCH", "1", 1, true };

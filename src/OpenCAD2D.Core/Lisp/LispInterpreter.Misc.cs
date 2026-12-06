@@ -160,9 +160,9 @@ namespace OpenCAD2D.Lisp
             switch (x)
             {
                 case int i:
-                    return y is int j && i == j;
+                    return y is int j ? i == j : y is double e && i == e;
                 case double d:
-                    return y is double e && d == e;
+                    return y is double f ? d == f : y is int k && d == k;
                 case string s:
                     return y is string t && string.Equals(s, t, StringComparison.Ordinal);
                 case LispEntityName n:

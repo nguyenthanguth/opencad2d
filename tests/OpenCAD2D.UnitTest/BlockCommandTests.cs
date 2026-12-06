@@ -522,7 +522,8 @@ namespace OpenCAD2D.UnitTest
 
             CadCommandSession session = Start(document, "EXPLODE", new[] { handle }, Enter);
 
-            Assert.Equal("1 was not able to be exploded.", session.History.Last());
+            Assert.Contains("1 was not able to be exploded.", session.History);
+            Assert.Equal("None found.", session.History.Last());
             Assert.NotNull(document.FindEntity(handle));
         }
 

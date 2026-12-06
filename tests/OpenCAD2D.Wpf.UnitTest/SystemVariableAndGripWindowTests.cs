@@ -294,8 +294,8 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             model.Execute("PICKBOX");
             Assert.Equal("Enter new value for PICKBOX <5>:", model.Prompt);
-            model.Execute("0");
-            Assert.Equal("Requires an integer between 1 and 50.", model.History.Last());
+            model.Execute("-1");
+            Assert.Equal("Requires an integer between 0 and 50.", model.History.Last());
             model.Execute("8");
             model.Execute("APERTURE");
             model.Execute("12");
@@ -334,8 +334,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.Execute("LWDISPLAY");
             model.Execute("0");
             model.Execute("POLARANG");
-            model.Execute("400");
-            Assert.Equal("Value must be at most 360.", model.History.Last());
+            model.Execute("abc");
+            Assert.Equal("Requires valid numeric angle or two points.", model.History.Last());
             model.Execute("30");
 
             // Three values of the settings set; each of the four names typed counted as a command used, which the settings file

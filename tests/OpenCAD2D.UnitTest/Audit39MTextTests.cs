@@ -59,9 +59,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Specify height", session.PromptText);
             Run(session, "10");
 
-            // Style nonexistent loops instead of exiting back to opposite corner.
+            // Style nonexistent loops instead of exiting back to opposite corner (AutoCAD 2021 prints "Invalid style name" for -MTEXT).
             Run(session, "S", "NOSUCH");
-            Assert.Contains(session.History, line => line.Contains("Cannot find text style \"NOSUCH\"."));
+            Assert.Contains(session.History, line => line.Contains("Invalid style name"));
             Assert.Contains("Enter style name", session.PromptText);
             Run(session, "Standard");
 

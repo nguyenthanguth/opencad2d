@@ -251,7 +251,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(session.IsRunning);
             Assert.Equal("Enter Plot Style Name or [?] <Normal>:", session.PromptText);
             Assert.Contains("Plot Style Names:", session.History);
-            Run(session, Enter, Enter);
+            Run(session, Enter, Enter, Enter);
             Assert.False(session.IsRunning);
         }
     }

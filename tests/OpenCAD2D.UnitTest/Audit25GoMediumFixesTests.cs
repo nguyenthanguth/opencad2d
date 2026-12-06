@@ -21,10 +21,10 @@ namespace OpenCAD2D.UnitTest
             var empty = new DxfPolyline();
             document.ApplyEdit("Add empty", null, s => s.Append(document.ModelSpace, empty));
 
-            Run(session, "TRIM", "O", "S", Enter, new[] { empty.Handle }, Enter);
+            Run(session, "TRIM", "O", "S", new[] { empty.Handle }, Enter);
             Assert.DoesNotContain(session.History, h => h.StartsWith("*Error*", StringComparison.Ordinal));
 
-            Run(session, "EXTEND", "O", "S", Enter, new[] { empty.Handle }, Enter);
+            Run(session, "EXTEND", "O", "S", new[] { empty.Handle }, Enter);
             Assert.DoesNotContain(session.History, h => h.StartsWith("*Error*", StringComparison.Ordinal));
 
             Run(session, "BREAK", new[] { empty.Handle }, P(0, 0), Esc);

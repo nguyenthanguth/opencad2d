@@ -121,17 +121,15 @@ namespace OpenCAD2D
                 break;
             }
 
-            do
-            {
-                yield return CadPrompt
-                    .ForDistance(
-                        "Specify width factor",
-                        null,
-                        null,
-                        settings.WidthFactor.ToString("0.0000", CultureInfo.InvariantCulture)
-                    )
-                    .Refusing("Requires numeric value.");
-            } while (NotPositive(c));
+            yield return CadPrompt
+                .ForDistance(
+                    "Specify width factor",
+                    null,
+                    null,
+                    settings.WidthFactor.ToString("0.0000", CultureInfo.InvariantCulture)
+                )
+                .Refusing("Requires numeric value.")
+                .PositiveOnly();
 
             if (c.Input.Kind == CadInputKind.Number)
             {

@@ -655,11 +655,9 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> HatchAnnotative(CadCommandContext c, CadHatchSettings settings)
         {
-            yield return CadPrompt.ForKeyword(
-                "Create annotative hatch",
-                new[] { "Yes", "No" },
-                settings.Annotative ? "Y" : "N"
-            );
+            yield return CadPrompt
+                .ForKeyword("Create annotative hatch", new[] { "Yes", "No" }, settings.Annotative ? "Y" : "N")
+                .Refusing("Yes or No, please.");
 
             if (c.Input.Is("Yes"))
             {
@@ -784,8 +782,14 @@ namespace OpenCAD2D
         /// <summary>
         /// LAyer: "Specify layer or [. (for use current)] &lt;use current&gt;:", a layer of the drawing by its name in either case,
         /// or a dot for the current layer; a name the drawing has not is said so, "Cannot find layer "NOSUCH".", and asked again.
+        /// When <paramref name="persistToDocument"/> is true (-HATCH), updates HPLAYER inside the command's undo step; when false
+        /// (-HATCHEDIT), updates only <paramref name="settings"/> without touching HPLAYER.
         /// </summary>
-        private static IEnumerable<CadPrompt> HatchLayer(CadCommandContext c, CadHatchSettings settings)
+        private static IEnumerable<CadPrompt> HatchLayer(
+            CadCommandContext c,
+            CadHatchSettings settings,
+            bool persistToDocument = true
+        )
         {
             while (true)
             {
@@ -800,14 +804,15 @@ namespace OpenCAD2D
                 }
 
                 string name = c.Input.Text.Trim();
+                string next;
 
                 if (name == ".")
                 {
-                    settings.Layer = null;
+                    next = null;
                 }
                 else if (c.Database.LayerTable.Has(name))
                 {
-                    settings.Layer = c.Database.LayerTable[name].Name;
+                    next = c.Database.LayerTable[name].Name;
                 }
                 else
                 {
@@ -815,7 +820,37 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                c.Document.HatchSettings = settings.Clone();
+                settings.Layer = next;
+
+                if (persistToDocument)
+                {
+                    if (CanWriteDictionaryVariable(c.Database))
+                    {
+                        WriteDrawingLayerVariable(c, "HPLAYER", next ?? ".", v =>
+                            c.Document.HatchSettings.SetLayerMemory(v)
+                        );
+                    }
+                    else
+                    {
+                        string oldLayer = c.Document.HatchSettings.Layer;
+
+                        if (!string.Equals(oldLayer, next, StringComparison.Ordinal))
+                        {
+                            CadSystemVariable.StoreMemory(
+                                c,
+                                "HPLAYER",
+                                oldLayer ?? ".",
+                                next ?? ".",
+                                () => c.Document.HatchSettings.SetLayerMemory(next),
+                                () => c.Document.HatchSettings.SetLayerMemory(oldLayer),
+                                false
+                            );
+                        }
+                    }
+
+                    c.Document.HatchSettings = settings.Clone();
+                }
+
                 yield break;
             }
         }

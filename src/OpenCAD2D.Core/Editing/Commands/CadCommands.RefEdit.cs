@@ -43,14 +43,16 @@ namespace OpenCAD2D
                 )
             );
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "XFADECTL",
-                    false,
-                    0,
-                    90,
-                    s => s.Document.XFadeControl,
-                    (c, v) => c.Document.XFadeControl = v
-                )
+                CadSystemVariable
+                    .Whole(
+                        "XFADECTL",
+                        false,
+                        0,
+                        90,
+                        s => s.Document.XFadeControl,
+                        (c, v) => c.Document.XFadeControl = v
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
         }
 

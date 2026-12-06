@@ -41,7 +41,7 @@ width factor of drawing text. A file that holds them keeps them, and OK writes t
 | Category | Holds | Defaults |
 |---|---|---|
 | Appearance | the colours of the canvas, paper, visible lines, selection and grips; the crosshair, pickbox and grip size; the grid; line weights | canvas `#000000`, paper `#FFFFFF`, selection and grips `#3D9BFF`, crosshair 5 %, pickbox 5 pixels, grip size 5 (a square 15 pixels across; 1 to 255), grid off, line weights shown |
-| Canvas and cursor | the wheel zoom and its direction, the object snaps, the aperture, the polar increment, what F3 does, the lines of command history kept | 1.5 a notch (1.01 to 4, ZOOMWHEEL turns it round; a file saved with 1.2 keeps 1.2), every snap but Nearest, 10 pixels (2 to 50), 90 degrees (above 0 to 360, POLARANG), F3 toggles them, 400 lines (50 to 100 000) |
+| Canvas and cursor | the wheel zoom and its direction, the object snaps, the aperture, the polar increment, what F3 does, the lines of command history kept | 1.5 a notch (1.01 to 4, ZOOMWHEEL turns it round; a file saved with 1.2 keeps 1.2), every snap but Nearest, 10 pixels (1 to 50), 90 degrees (0 to 360, POLARANG), F3 toggles them, 400 lines (50 to 100 000) |
 | Units and rounding | decimals of coordinates and angles; the separators | 2 and 1 decimals; thousands parted by a space, decimals by a point |
 | Text and fonts | the UI font, chosen from the font families installed on Windows (each shown in its own face) or typed; what Esc in the MTEXT editor with changes does (Hidden messages); the replacement font of a font not found (FONTALT), whether the Missing Fonts dialog is shown on opening a drawing, the font mapping file (FONTMAP) and the fonts drawn in others | UI font Inter, Esc asks, `opencad2d`, the dialog on, no mapping file, no substitutions |
 | Folder preference | the font search folders and the support file search folders (linetypes, hatch patterns and AutoLISP files), each in order, with the default Fonts, Hatches, Linetypes, Lisps and DrawingTemplates folders next to the dll shown read-only under them (a Plugins folder is beside them too, but it holds no search path: see [Command plugins](plugins.md#where-a-plugin-lives)); the Python each Python tool and PYRUN make their environment from (a `python.exe` or its folder; see [Python commands and tools](python.md#finding-python)), with the default Pythons folder next to the dll as a read-only row (Open folder, "(default)" or "not found") and the Python Startup Suite listed under it, one tool to a line in the order they load, read-only (Load/Unload Applications changes it); the Python section is shown only where the app uses Python | none; Python found automatically |
@@ -553,9 +553,11 @@ WPF's software renderer, boxes in 10). The size is judged on the screen, so a te
 move it by a Reference too, and an array shows every copy while its options are offered. Where the objects are to leave
 their place, at MOVE's second point and at ROTATE's and SCALE's angle and factor without Copy, they are drawn faded where
 they stand, a fifth of their colour, rather than highlighted: a white line on black shows a grey of 51 while SCALE asks
-its factor, and its copy at the cursor white. COPY and MIRROR leave them as they are. SCALE's factor is the distance from
-the base point to the cursor, as in AutoCAD, so with the cursor 0.5 from the base point the copy is half the size and
-the box at the cursor shows 0.50 alone, not a distance and an angle.
+its factor, and its copy at the cursor white. On a layout, a faded viewport or object (including model objects faded
+through an active viewport) fades into the paper under it, or into the canvas background off the paper, while non-faded
+paper-space notes over a viewport stay drawn. COPY and MIRROR leave them as they are. SCALE's factor is the distance
+from the base point to the cursor, as in AutoCAD, so with the cursor 0.5 from the base point the copy is half the size
+and the box at the cursor shows 0.50 alone, not a distance and an angle.
 
 While a prompt waits for the point that finishes an object, the canvas draws the object that point would make, as
 AutoCAD 2021 drags it, in the colour of the current layer: RECTANG asking its other corner, the cursor 30 by 20 from the
@@ -770,7 +772,7 @@ shows it (DIMALTF is listed `0.0394` and held as `0.03937007874015748`, INSBASE 
 keeps the rest exact. Set with the box left as it was filled changes nothing and makes no undo step. Enter in the box, or Set, gives the text to the variable's own SETVAR prompt as if it were
 typed there, so the rules and the words are SETVAR's: OSMODE 40000 is refused with `Requires an integer between 0 and 32767.`,
 shown in red under the box with `OSMODE stays 4133.`, the text left selected and the row unchanged, and Esc puts the value back.
-The change is the one SETVAR makes: the reactors of AutoLISP hear it, and every variable AutoCAD 2021 undoes is one undo step named SETVAR (U takes it back and the row follows, and session or app variable steps leave the drawing unmodified as AutoCAD's `DBMOD = 0`; only ERRNO, ANNOAUTOSCALE, CONSTRAINTSOLVEMODE, POLARADDANG, USRTIMER and SMALLTEXTBARS are set with no step). Nothing is written to the command line,
+The change is the one SETVAR makes: the reactors of AutoLISP hear it, and every variable AutoCAD 2021 undoes is one undo step named SETVAR (U takes it back and the row follows, and session or app variable steps leave the drawing unmodified as AutoCAD's `DBMOD = 0`; only ERRNO, ANNOAUTOSCALE, CONSTRAINTSOLVEMODE, POLARADDANG and SMALLTEXTBARS are set with no step). Nothing is written to the command line,
 and SETVAR does not become the command Enter repeats; the commands of AutoLISP reactors are not told of it (as with `setvar`), though
 the variable reactors are, and what a reactor prints goes to the command line. The window takes the text of the box whole: a text
 with a space in it (a layer or style name) is one value here, where at the command line a Space ends the name; and a line of

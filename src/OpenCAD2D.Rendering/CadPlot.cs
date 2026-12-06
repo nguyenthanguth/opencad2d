@@ -117,6 +117,8 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(document));
             }
 
+            document.ThrowIfDryRun();
+
             if (scale != null && fit)
             {
                 throw new ArgumentException(

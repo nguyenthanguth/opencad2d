@@ -18,18 +18,42 @@ namespace OpenCAD2D.Lisp
     /// </summary>
     internal sealed class LispSelectionFilter
     {
-        private readonly List<KeyValuePair<int, object>> _items;
-        private readonly Tolerance _tolerance;
+        private readonly Node _root;
 
         private LispSelectionFilter(List<KeyValuePair<int, object>> items, Tolerance tolerance)
         {
-            _items = items;
-            _tolerance = tolerance;
             OnlyType = items.TrueForAll(i => i.Key == 0 || i.Key == -4);
+
+            bool needsExtendedData = false;
+            bool needsMTextMetrics = false;
+
+            for (int i = 0; i < items.Count; i++)
+            {
+                int code = items[i].Key;
+
+                if (code == -3)
+                {
+                    needsExtendedData = true;
+                }
+                else if (code == 42 || code == 43)
+                {
+                    needsMTextMetrics = true;
+                }
+            }
+
+            NeedsExtendedData = needsExtendedData;
+            NeedsMTextMetrics = needsMTextMetrics;
+            _root = BuildRoot(items, tolerance);
         }
 
         /// <summary>Whether the filter looks at the type of an object alone, so that its groups need not be read.</summary>
         internal bool OnlyType { get; }
+
+        /// <summary>Whether the filter contains any <c>-3</c> extended-data clause.</summary>
+        internal bool NeedsExtendedData { get; }
+
+        /// <summary>Whether the filter inspects MTEXT measured extent codes (42 or 43).</summary>
+        internal bool NeedsMTextMetrics { get; }
 
         /// <summary>
         /// Reads a filter list for <c>ssget</c>: throws AutoCAD's filter errors when the list is not a proper list of valid
@@ -223,33 +247,53 @@ namespace OpenCAD2D.Lisp
             return true;
         }
 
+        /// <summary>
+        /// Evaluates the filter using only the entity's DXF type (code 0) and layer (code 8, when known) under 3-valued logic:
+        /// returns <c>true</c> if guaranteed to match, <c>false</c> if guaranteed to fail, or <c>null</c> when full DXF groups
+        /// must be read.
+        /// </summary>
+        internal bool? PreAccepts(string type, string layer) => _root == null ? true : _root.PreEval(type, layer);
+
         /// <summary>Whether an object passes the filter.</summary>
         /// <param name="groups">The groups of the object, <c>(0 . type)</c> first, then AutoCAD's list.</param>
         /// <param name="applications">The applications that have extended data on the object.</param>
-        internal bool Accepts(IReadOnlyList<KeyValuePair<int, object>> groups, IReadOnlyCollection<string> applications)
-        {
-            int at = 0;
-            bool all = true;
-
-            while (at < _items.Count)
-            {
-                all &= One(ref at, groups, applications);
-            }
-
-            return all;
-        }
-
-        private bool One(
-            ref int at,
+        internal bool Accepts(
             IReadOnlyList<KeyValuePair<int, object>> groups,
             IReadOnlyCollection<string> applications
-        )
+        ) => _root == null || _root.Eval(groups, applications);
+
+        private static Node BuildRoot(IReadOnlyList<KeyValuePair<int, object>> items, Tolerance tolerance)
         {
-            KeyValuePair<int, object> item = _items[at++];
+            if (items.Count == 0)
+            {
+                return null;
+            }
+
+            int at = 0;
+            var children = new List<Node>();
+
+            while (at < items.Count)
+            {
+                Node node = BuildOne(items, ref at, tolerance);
+
+                if (node != null)
+                {
+                    children.Add(node);
+                }
+            }
+
+            return children.Count == 0 ? null
+                : children.Count == 1 ? children[0]
+                : new GroupNode(GroupKind.And, children.ToArray());
+        }
+
+        private static Node BuildOne(IReadOnlyList<KeyValuePair<int, object>> items, ref int at, Tolerance tolerance)
+        {
+            KeyValuePair<int, object> item = items[at++];
 
             if (item.Key != -4 || !(item.Value is string text))
             {
-                return Compare(item, "=", false, groups, applications);
+                return new LeafNode(item.Key, item.Value, "=", false, tolerance);
             }
 
             string op = text.Trim().ToUpperInvariant();
@@ -261,30 +305,42 @@ namespace OpenCAD2D.Lisp
                 case "<XOR":
                 case "<NOT":
                     string closer = op.Substring(1) + ">";
-                    bool value = op == "<AND" || op == "<NOT";
+                    var children = new List<Node>();
 
-                    while (at < _items.Count && !IsCloser(_items[at], closer))
+                    while (at < items.Count && !IsCloser(items[at], closer))
                     {
-                        bool next = One(ref at, groups, applications);
-                        value =
-                            op == "<OR" ? value || next
-                            : op == "<XOR" ? value ^ next
-                            : value && next;
+                        Node child = BuildOne(items, ref at, tolerance);
+
+                        if (child != null)
+                        {
+                            children.Add(child);
+                        }
                     }
 
-                    if (at < _items.Count)
+                    if (at < items.Count)
                     {
                         at++;
                     }
 
-                    return op == "<NOT" ? !value : value;
+                    GroupKind kind =
+                        op == "<OR" ? GroupKind.Or
+                        : op == "<XOR" ? GroupKind.Xor
+                        : op == "<NOT" ? GroupKind.Not
+                        : GroupKind.And;
+                    return new GroupNode(kind, children.ToArray());
                 case "AND>":
                 case "OR>":
                 case "XOR>":
                 case "NOT>":
-                    return true;
+                    return null;
                 default:
-                    return at < _items.Count && Compare(_items[at++], op, true, groups, applications);
+                    if (at >= items.Count)
+                    {
+                        return LeafNode.Never;
+                    }
+
+                    KeyValuePair<int, object> target = items[at++];
+                    return new LeafNode(target.Key, target.Value, op, true, tolerance);
             }
         }
 
@@ -293,56 +349,393 @@ namespace OpenCAD2D.Lisp
             && item.Value is string text
             && string.Equals(text.Trim(), closer, StringComparison.OrdinalIgnoreCase);
 
-        private bool Compare(
-            KeyValuePair<int, object> wanted,
-            string op,
-            bool relational,
-            IReadOnlyList<KeyValuePair<int, object>> groups,
-            IReadOnlyCollection<string> applications
-        )
+        private enum GroupKind
         {
-            int code = wanted.Key;
+            And,
+            Or,
+            Xor,
+            Not,
+        }
 
-            if (code == -3)
+        private abstract class Node
+        {
+            internal abstract bool? PreEval(string type, string layer);
+
+            internal abstract bool Eval(
+                IReadOnlyList<KeyValuePair<int, object>> groups,
+                IReadOnlyCollection<string> applications
+            );
+        }
+
+        private sealed class GroupNode : Node
+        {
+            private readonly GroupKind _kind;
+            private readonly Node[] _children;
+
+            internal GroupNode(GroupKind kind, Node[] children)
             {
-                return HasApplications(wanted.Value, applications);
+                _kind = kind;
+                _children = children;
             }
 
-            // A relation of group -4 is for numbers and points: before a string, even "=" or "*", no object passes (AutoCAD 2021,
-            // accoreconsole, review V6 probes p2 and p6: ((0 . "TEXT") (-4 . "/=") (1 . "xyz")) selects nothing, and so does
-            // ((-4 . "!=") (0 . "LINE"))).
-            if (relational && wanted.Value is string)
+            internal override bool? PreEval(string type, string layer)
             {
-                return false;
-            }
-
-            string type = groups.Count > 0 && groups[0].Key == 0 ? groups[0].Value as string : null;
-
-            bool any = false;
-            bool seen = false;
-
-            foreach (KeyValuePair<int, object> group in groups)
-            {
-                if (group.Key == code)
+                switch (_kind)
                 {
-                    seen = true;
-                    any |= Holds(group.Value, wanted.Value, op, relational, code, type);
+                    case GroupKind.And:
+                    {
+                        bool anyUnknown = false;
+
+                        for (int i = 0; i < _children.Length; i++)
+                        {
+                            bool? child = _children[i].PreEval(type, layer);
+
+                            if (child == false)
+                            {
+                                return false;
+                            }
+
+                            if (!child.HasValue)
+                            {
+                                anyUnknown = true;
+                            }
+                        }
+
+                        return anyUnknown ? (bool?)null : true;
+                    }
+                    case GroupKind.Or:
+                    {
+                        bool anyUnknown = false;
+
+                        for (int i = 0; i < _children.Length; i++)
+                        {
+                            bool? child = _children[i].PreEval(type, layer);
+
+                            if (child == true)
+                            {
+                                return true;
+                            }
+
+                            if (!child.HasValue)
+                            {
+                                anyUnknown = true;
+                            }
+                        }
+
+                        return anyUnknown ? (bool?)null : false;
+                    }
+                    case GroupKind.Not:
+                    {
+                        bool anyUnknown = false;
+
+                        for (int i = 0; i < _children.Length; i++)
+                        {
+                            bool? child = _children[i].PreEval(type, layer);
+
+                            if (child == false)
+                            {
+                                return true;
+                            }
+
+                            if (!child.HasValue)
+                            {
+                                anyUnknown = true;
+                            }
+                        }
+
+                        return anyUnknown ? (bool?)null : false;
+                    }
+                    default: // Xor
+                    {
+                        bool value = false;
+
+                        for (int i = 0; i < _children.Length; i++)
+                        {
+                            bool? child = _children[i].PreEval(type, layer);
+
+                            if (!child.HasValue)
+                            {
+                                return null;
+                            }
+
+                            value ^= child.Value;
+                        }
+
+                        return value;
+                    }
                 }
             }
 
-            if (!seen)
+            internal override bool Eval(
+                IReadOnlyList<KeyValuePair<int, object>> groups,
+                IReadOnlyCollection<string> applications
+            )
             {
-                object fallback = Default(code);
+                switch (_kind)
+                {
+                    case GroupKind.And:
+                        for (int i = 0; i < _children.Length; i++)
+                        {
+                            if (!_children[i].Eval(groups, applications))
+                            {
+                                return false;
+                            }
+                        }
 
-                if (fallback == null)
+                        return true;
+                    case GroupKind.Or:
+                        for (int i = 0; i < _children.Length; i++)
+                        {
+                            if (_children[i].Eval(groups, applications))
+                            {
+                                return true;
+                            }
+                        }
+
+                        return false;
+                    case GroupKind.Not:
+                        for (int i = 0; i < _children.Length; i++)
+                        {
+                            if (!_children[i].Eval(groups, applications))
+                            {
+                                return true;
+                            }
+                        }
+
+                        return false;
+                    default: // Xor
+                        bool value = false;
+
+                        for (int i = 0; i < _children.Length; i++)
+                        {
+                            value ^= _children[i].Eval(groups, applications);
+                        }
+
+                        return value;
+                }
+            }
+        }
+
+        private sealed class LeafNode : Node
+        {
+            internal static readonly LeafNode Never = new LeafNode(0, string.Empty, "=", true, Tolerance.Default);
+
+            private readonly int _code;
+            private readonly object _want;
+            private readonly string _op;
+            private readonly string[] _opParts;
+            private readonly bool _relational;
+            private readonly bool _alwaysFalse;
+            private readonly string _upperWant;
+            private readonly string[] _appPatterns;
+            private readonly Tolerance _tolerance;
+
+            internal LeafNode(int code, object want, string op, bool relational, Tolerance tolerance)
+            {
+                _code = code;
+                _want = want;
+                _op = op;
+                _relational = relational;
+                _tolerance = tolerance;
+                _alwaysFalse = code != -3 && relational && want is string;
+
+                if (want is string text)
+                {
+                    _upperWant = text.ToUpperInvariant();
+                }
+
+                if (want is double[])
+                {
+                    string[] parts = op.Split(',');
+
+                    for (int i = 0; i < parts.Length; i++)
+                    {
+                        parts[i] = parts[i].Trim();
+                    }
+
+                    _opParts = parts;
+                }
+
+                if (code == -3)
+                {
+                    _appPatterns = ExtractAppPatterns(want);
+                }
+            }
+
+            internal override bool? PreEval(string type, string layer)
+            {
+                if (_alwaysFalse)
                 {
                     return false;
                 }
 
-                any = Holds(fallback, wanted.Value, op, relational, code, type);
+                if (_code == 0)
+                {
+                    return type != null && Holds(type, type);
+                }
+
+                if (_code == 8)
+                {
+                    return layer == null ? (bool?)null : Holds(layer, type);
+                }
+
+                return null;
             }
 
-            return any;
+            internal override bool Eval(
+                IReadOnlyList<KeyValuePair<int, object>> groups,
+                IReadOnlyCollection<string> applications
+            )
+            {
+                if (_code == -3)
+                {
+                    return HasApplications(_appPatterns, applications);
+                }
+
+                // A relation of group -4 is for numbers and points: before a string, even "=" or "*", no object passes (AutoCAD 2021,
+                // accoreconsole, review V6 probes p2 and p6: ((0 . "TEXT") (-4 . "/=") (1 . "xyz")) selects nothing, and so does
+                // ((-4 . "!=") (0 . "LINE"))).
+                if (_alwaysFalse)
+                {
+                    return false;
+                }
+
+                string type = groups.Count > 0 && groups[0].Key == 0 ? groups[0].Value as string : null;
+                bool seen = false;
+
+                for (int i = 0; i < groups.Count; i++)
+                {
+                    KeyValuePair<int, object> group = groups[i];
+
+                    if (group.Key == _code)
+                    {
+                        seen = true;
+
+                        if (Holds(group.Value, type))
+                        {
+                            return true;
+                        }
+                    }
+                }
+
+                if (!seen)
+                {
+                    object fallback = Default(_code);
+                    return fallback != null && Holds(fallback, type);
+                }
+
+                return false;
+            }
+
+            private bool Holds(object have, string type)
+            {
+                if (_op == "*")
+                {
+                    return true;
+                }
+
+                switch (_want)
+                {
+                    case string pattern:
+                        if (!(have is string text))
+                        {
+                            return false;
+                        }
+
+                        if (_op == "=")
+                        {
+                            // A text's words (group 1) match as written as well as a pattern, the case kept: AutoCAD 2021's
+                            // (ssget "X" '((1 . "ROOM #1"))) takes the text ROOM #1 and the text ROOM 51.
+                            if (_code == 1 && string.Equals(text, pattern, StringComparison.Ordinal))
+                            {
+                                return true;
+                            }
+
+                            return IsName(_code, type)
+                                ? LispInterpreter.WildcardMatch(text.ToUpperInvariant(), _upperWant)
+                                : LispInterpreter.WildcardMatch(text, pattern);
+                        }
+
+                        int order = string.Compare(text, pattern, StringComparison.OrdinalIgnoreCase);
+                        return Order(order, _op);
+                    case int whole when have is int found:
+                        return _op == "&" ? (found & whole) != 0
+                            : _op == "&=" ? (found & whole) == whole
+                            : Order(found.CompareTo(whole), _op);
+                    case int _:
+                    case double _:
+                        if (!(have is int || have is double))
+                        {
+                            return false;
+                        }
+
+                        double haveNumber = Convert.ToDouble(have, System.Globalization.CultureInfo.InvariantCulture);
+                        double wantNumber = Convert.ToDouble(_want, System.Globalization.CultureInfo.InvariantCulture);
+                        return Number(haveNumber, wantNumber, _op, _tolerance);
+                    case double[] point:
+                        if (!(have is double[] at))
+                        {
+                            return false;
+                        }
+
+                        int dims = Math.Max(point.Length, at.Length);
+
+                        for (int i = 0; i < dims; i++)
+                        {
+                            // A -4 relation on a point applies per comma-separated coordinate, defaulting omitted trailing
+                            // coordinates to "*" so a single operator ("/=", "=", ">") compares X only (AutoCAD 2021).
+                            // A plain point filter (relational == false) requires every coordinate to match.
+                            string relation =
+                                !_relational ? "="
+                                : i < _opParts.Length ? _opParts[i]
+                                : "*";
+
+                            if (
+                                !Number(
+                                    i < at.Length ? at[i] : 0.0,
+                                    i < point.Length ? point[i] : 0.0,
+                                    relation,
+                                    _tolerance
+                                )
+                            )
+                            {
+                                return false;
+                            }
+                        }
+
+                        return true;
+                    case LispEntityName name:
+                        if (!(have is LispEntityName other))
+                        {
+                            return false;
+                        }
+
+                        bool same = string.Equals(other.Handle, name.Handle, StringComparison.OrdinalIgnoreCase);
+                        return _op == "=" ? same : (_op == "/=" || _op == "!=" || _op == "<>") && !same;
+                    default:
+                        return false;
+                }
+            }
+        }
+
+        private static string[] ExtractAppPatterns(object wanted)
+        {
+            var patterns = new List<string>();
+            object cell = wanted;
+
+            while (cell is LispCons item)
+            {
+                string name = item.Car is LispCons sub && sub.Car is string subName ? subName : item.Car as string;
+
+                if (name != null)
+                {
+                    patterns.Add(name.ToUpperInvariant());
+                }
+
+                cell = item.Cdr;
+            }
+
+            return patterns.ToArray();
         }
 
         private static object Default(int code)
@@ -366,35 +759,34 @@ namespace OpenCAD2D.Lisp
             }
         }
 
-        private static bool HasApplications(object wanted, IReadOnlyCollection<string> applications)
+        private static bool HasApplications(string[] patterns, IReadOnlyCollection<string> applications)
         {
-            object cell = wanted;
-            bool any = false;
-
-            while (cell is LispCons item)
+            if (patterns == null || patterns.Length == 0)
             {
-                string name = item.Car is LispCons sub && sub.Car is string subName ? subName : item.Car as string;
+                return false;
+            }
 
-                if (name != null)
+            for (int i = 0; i < patterns.Length; i++)
+            {
+                string pattern = patterns[i];
+                bool found = false;
+
+                foreach (string application in applications)
                 {
-                    any = true;
-                    bool found = false;
-
-                    foreach (string application in applications)
+                    if (LispInterpreter.WildcardMatch(application.ToUpperInvariant(), pattern))
                     {
-                        found |= LispInterpreter.WildcardMatch(application.ToUpperInvariant(), name.ToUpperInvariant());
-                    }
-
-                    if (!found)
-                    {
-                        return false;
+                        found = true;
+                        break;
                     }
                 }
 
-                cell = item.Cdr;
+                if (!found)
+                {
+                    return false;
+                }
             }
 
-            return any;
+            return true;
         }
 
         // The groups whose text is a name, matched with the case ignored. Group 3 is one for the style of a DIMENSION, but for an
@@ -408,91 +800,6 @@ namespace OpenCAD2D.Lisp
             || code == 7
             || code == 8
             || code == 410;
-
-        /// <summary>Whether a group's value stands in a relation to the value of the filter.</summary>
-        private bool Holds(object have, object want, string op, bool relational, int code, string type)
-        {
-            if (op == "*")
-            {
-                return true;
-            }
-
-            switch (want)
-            {
-                case string pattern:
-                    if (!(have is string text))
-                    {
-                        return false;
-                    }
-
-                    if (op == "=")
-                    {
-                        // A text's words (group 1) match as written as well as a pattern, the case kept: AutoCAD 2021's
-                        // (ssget "X" '((1 . "ROOM #1"))) takes the text ROOM #1 and the text ROOM 51.
-                        if (code == 1 && string.Equals(text, pattern, StringComparison.Ordinal))
-                        {
-                            return true;
-                        }
-
-                        return IsName(code, type)
-                            ? LispInterpreter.WildcardMatch(text.ToUpperInvariant(), pattern.ToUpperInvariant())
-                            : LispInterpreter.WildcardMatch(text, pattern);
-                    }
-
-                    int order = string.Compare(text, pattern, StringComparison.OrdinalIgnoreCase);
-                    return Order(order, op);
-                case int whole when have is int found:
-                    return op == "&" ? (found & whole) != 0
-                        : op == "&=" ? (found & whole) == whole
-                        : Order(found.CompareTo(whole), op);
-                case int _:
-                case double _:
-                    if (!(have is int || have is double))
-                    {
-                        return false;
-                    }
-
-                    double haveNumber = Convert.ToDouble(have, System.Globalization.CultureInfo.InvariantCulture);
-                    double wantNumber = Convert.ToDouble(want, System.Globalization.CultureInfo.InvariantCulture);
-                    return Number(haveNumber, wantNumber, op);
-                case double[] point:
-                    if (!(have is double[] at))
-                    {
-                        return false;
-                    }
-
-                    string[] each = op.Split(',');
-                    int dims = Math.Max(point.Length, at.Length);
-
-                    for (int i = 0; i < dims; i++)
-                    {
-                        // A -4 relation on a point applies per comma-separated coordinate, defaulting omitted trailing
-                        // coordinates to "*" so a single operator ("/=", "=", ">") compares X only (AutoCAD 2021).
-                        // A plain point filter (relational == false) requires every coordinate to match.
-                        string relation =
-                            !relational ? "="
-                            : i < each.Length ? each[i].Trim()
-                            : "*";
-
-                        if (!Number(i < at.Length ? at[i] : 0.0, i < point.Length ? point[i] : 0.0, relation))
-                        {
-                            return false;
-                        }
-                    }
-
-                    return true;
-                case LispEntityName name:
-                    if (!(have is LispEntityName other))
-                    {
-                        return false;
-                    }
-
-                    bool same = string.Equals(other.Handle, name.Handle, StringComparison.OrdinalIgnoreCase);
-                    return op == "=" ? same : (op == "/=" || op == "!=" || op == "<>") && !same;
-                default:
-                    return false;
-            }
-        }
 
         private static bool Order(int order, string op)
         {
@@ -518,9 +825,9 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>A number in a relation to another, equal within the point tolerance.</summary>
-        private bool Number(double have, double want, string op)
+        private static bool Number(double have, double want, string op, Tolerance tolerance)
         {
-            double least = _tolerance.EqualPoint;
+            double least = tolerance.EqualPoint;
 
             switch (op)
             {

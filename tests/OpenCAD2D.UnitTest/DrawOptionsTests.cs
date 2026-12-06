@@ -313,6 +313,9 @@ namespace OpenCAD2D.UnitTest
             Run(session, "Nothing");
             Assert.Contains("Cannot find text style \"Nothing\".", session.History);
             Assert.Equal("Enter style name or [?] <Standard>:", session.PromptText);
+            Run(session, "Standard");
+            Assert.Equal("Specify start point of text or [Justify/Style]:", session.PromptText);
+            Run(session, Esc);
         }
 
         [Fact]

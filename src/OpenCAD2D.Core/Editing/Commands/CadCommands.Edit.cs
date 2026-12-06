@@ -124,30 +124,51 @@ namespace OpenCAD2D
 
             GeoPoint2 from = c.Input.Point;
             var placed = new List<List<string>>();
-            yield return CadPrompt.ForPoint(
-                "Specify second point",
-                from,
-                new[] { "Array" },
-                "use first point as displacement"
-            );
-
-            if (c.Input.IsNone)
-            {
-                placed.Add(
-                    Transform(
-                        c,
-                        c.Selected,
-                        GeoTransform3.Translation(
-                            new GeoVector3(AsDisplacement(c, from).X, AsDisplacement(c, from).Y, 0.0)
-                        ),
-                        true
-                    )
-                );
-                yield break;
-            }
+            bool firstPrompt = true;
 
             while (true)
             {
+                if (firstPrompt)
+                {
+                    yield return CadPrompt.ForPoint(
+                        "Specify second point",
+                        from,
+                        new[] { "Array" },
+                        "use first point as displacement"
+                    );
+
+                    if (c.Input.IsNone)
+                    {
+                        placed.Add(
+                            Transform(
+                                c,
+                                c.Selected,
+                                GeoTransform3.Translation(
+                                    new GeoVector3(AsDisplacement(c, from).X, AsDisplacement(c, from).Y, 0.0)
+                                ),
+                                true
+                            )
+                        );
+                        yield break;
+                    }
+
+                    firstPrompt = false;
+                }
+                else
+                {
+                    yield return CadPrompt.ForPoint(
+                        "Specify second point",
+                        from,
+                        new[] { "Array", "Exit", "Undo" },
+                        "Exit"
+                    );
+
+                    if (c.Input.Is("Exit"))
+                    {
+                        yield break;
+                    }
+                }
+
                 if (c.Input.IsPoint)
                 {
                     GeoVector2 move = c.Input.Point - from;
@@ -185,21 +206,15 @@ namespace OpenCAD2D
                     {
                         EraseAll(c, placed[placed.Count - 1]);
                         placed.RemoveAt(placed.Count - 1);
+
+                        if (placed.Count == 0)
+                        {
+                            c.Write("Command has been completely undone.");
+                            firstPrompt = true;
+                        }
                     }
                 }
                 else
-                {
-                    yield break;
-                }
-
-                yield return CadPrompt.ForPoint(
-                    "Specify second point",
-                    from,
-                    new[] { "Array", "Exit", "Undo" },
-                    "Exit"
-                );
-
-                if (c.Input.Is("Exit"))
                 {
                     yield break;
                 }
@@ -615,11 +630,147 @@ namespace OpenCAD2D
             return pieces.Count == 0 ? null : pieces;
         }
 
+        /// <summary>
+        /// Explodes <paramref name="entity"/> using the same rules as the EXPLODE body (associative array, MTEXT, or
+        /// <see cref="DxfEntity.Explode"/>), returning null when the entity cannot be exploded.
+        /// </summary>
+        private static IReadOnlyList<DxfEntity> TryExplodePieces(
+            CadCommandContext c,
+            DxfEntity entity,
+            IDictionary<string, string> styles
+        )
+        {
+            try
+            {
+                // An MTEXT breaks into its TEXTs where the picture draws them; one in no drawing as the library breaks it.
+                // An associative array breaks into the source objects of each item, not into the INSERTs of its block.
+                IReadOnlyList<DxfEntity> pieces = ExplodedArray(c, entity)
+                    ?? (entity is DxfMText words ? CadMTextEdit.Explode(words, styles) : null)
+                    ?? entity.Explode();
+                return pieces != null && pieces.Count > 0 ? pieces : null;
+            }
+            catch (NotSupportedException)
+            {
+                return null;
+            }
+            catch (InvalidOperationException)
+            {
+                return null;
+            }
+        }
+
         private static IEnumerable<CadPrompt> Explode(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectObjects())
+            IReadOnlyList<string> chosen;
+            bool interactive = !c.HasPreSelection;
+            var cached = new Dictionary<string, KeyValuePair<IReadOnlyList<DxfEntity>, Dictionary<string, string>>>(
+                StringComparer.OrdinalIgnoreCase
+            );
+
+            if (!interactive)
             {
-                yield return prompt;
+                foreach (CadPrompt prompt in c.SelectObjects())
+                {
+                    yield return prompt;
+                }
+
+                chosen = c.Selected;
+            }
+            else
+            {
+                int rejected = 0;
+                yield return CadPrompt
+                    .ForSelection("Select objects")
+                    .FilteringFound(found =>
+                    {
+                        rejected = 0;
+                        Func<string, bool> held = c.Document.RefEditLockTest();
+                        var kept = new List<string>(found.Count);
+
+                        foreach (string handle in found)
+                        {
+                            DxfEntity entity = c.Document.FindEntity(handle);
+
+                            if (entity == null)
+                            {
+                                continue;
+                            }
+
+                            if (CadCommandContext.IsOnLockedLayer(c.Document, entity, handle, held))
+                            {
+                                kept.Add(handle);
+                                continue;
+                            }
+
+                            // Keep MINSERT, TOLERANCE and owner-restricted objects in the selection so the body writes
+                            // their dedicated messages after Enter.
+                            if (
+                                entity is DxfMInsertBlock
+                                || entity is DxfTolerance
+                                || c.Document.Owners.GetEditRule(entity) != CadEditRule.Free
+                            )
+                            {
+                                kept.Add(handle);
+                                continue;
+                            }
+
+                            if (
+                                entity is DxfBlockReference blockRef
+                                && blockRef.BlockTableRecord != null
+                                && !blockRef.BlockTableRecord.Explodable
+                            )
+                            {
+                                rejected++;
+                                continue;
+                            }
+
+                            if (cached.ContainsKey(handle))
+                            {
+                                kept.Add(handle);
+                                continue;
+                            }
+
+                            var localStyles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                            IReadOnlyList<DxfEntity> preview = TryExplodePieces(c, entity, localStyles);
+
+                            if (preview == null)
+                            {
+                                rejected++;
+                                continue;
+                            }
+
+                            cached[handle] = new KeyValuePair<IReadOnlyList<DxfEntity>, Dictionary<string, string>>(
+                                preview,
+                                localStyles
+                            );
+                            kept.Add(handle);
+                        }
+
+                        return kept;
+                    })
+                    .WhenFound(found =>
+                    {
+                        c.ReportLocked(found);
+
+                        if (rejected > 0)
+                        {
+                            c.Write(
+                                rejected.ToString(CultureInfo.InvariantCulture)
+                                    + (rejected == 1 ? " was" : " were")
+                                    + " not able to be exploded."
+                            );
+                        }
+                    });
+
+                IReadOnlyList<string> raw = c.Input.Handles ?? Array.Empty<string>();
+                chosen = c.Unlocked(raw);
+                c.ClearsSelection = true;
+
+                if (chosen.Count == 0)
+                {
+                    c.Write("None found.");
+                    yield break;
+                }
             }
 
             var parts = new List<KeyValuePair<string, IReadOnlyList<DxfEntity>>>();
@@ -627,7 +778,7 @@ namespace OpenCAD2D
             int refused = 0;
             int minserted = 0;
 
-            foreach (string handle in c.Selected)
+            foreach (string handle in chosen)
             {
                 DxfEntity entity = c.Document.FindEntity(handle);
 
@@ -635,8 +786,6 @@ namespace OpenCAD2D
                 {
                     continue;
                 }
-
-                IReadOnlyList<DxfEntity> pieces = null;
 
                 // A MINSERT is not exploded, as AutoCAD 2021's EXPLODE says: "1 was minserted."
                 if (entity is DxfMInsertBlock)
@@ -646,7 +795,7 @@ namespace OpenCAD2D
                 }
 
                 // An entity of an owner is not exploded: its owner would take the erase as its own and the pieces be lost.
-                if (entity != null && c.Document.Owners.GetEditRule(entity) != CadEditRule.Free)
+                if (c.Document.Owners.GetEditRule(entity) != CadEditRule.Free)
                 {
                     c.Write(
                         "This "
@@ -674,21 +823,25 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                try
+                IReadOnlyList<DxfEntity> pieces;
+
+                if (
+                    cached.TryGetValue(
+                        handle,
+                        out KeyValuePair<IReadOnlyList<DxfEntity>, Dictionary<string, string>> hit
+                    )
+                )
                 {
-                    // An MTEXT breaks into its TEXTs where the picture draws them; one in no drawing as the library breaks it.
-                    // An associative array breaks into the source objects of each item, not into the INSERTs of its block.
-                    pieces = ExplodedArray(c, entity)
-                        ?? (entity is DxfMText words ? CadMTextEdit.Explode(words, styles) : null)
-                        ?? entity.Explode();
+                    pieces = hit.Key;
+
+                    foreach (KeyValuePair<string, string> entry in hit.Value)
+                    {
+                        styles[entry.Key] = entry.Value;
+                    }
                 }
-                catch (NotSupportedException)
+                else
                 {
-                    pieces = null;
-                }
-                catch (InvalidOperationException)
-                {
-                    pieces = null;
+                    pieces = TryExplodePieces(c, entity, styles);
                 }
 
                 if (pieces == null || pieces.Count == 0)
@@ -943,7 +1096,9 @@ namespace OpenCAD2D
                 {
                     while (true)
                     {
-                        yield return CadPrompt.ForInteger("Enter transparency value (0-90)");
+                        yield return CadPrompt
+                            .ForInteger("Enter transparency value (0-90)")
+                            .Refusing("Requires an integer between 0 and 90.");
 
                         if (
                             c.Input.Kind != CadInputKind.Number
@@ -981,6 +1136,14 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt.ForString("Enter Plot Style Name or [?]", "Normal");
+
+                        if (c.Input.IsNone)
+                        {
+                            plotStyle = c.Database.PlotStyleNameDictionary?.Select(e => e.Key)
+                                .FirstOrDefault(k => string.Equals(k, "Normal", StringComparison.OrdinalIgnoreCase))
+                                ?? "Normal";
+                            break;
+                        }
 
                         if (c.Input.Kind != CadInputKind.Text)
                         {

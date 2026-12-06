@@ -128,7 +128,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "LINE", P(50, 50), P(50, 100), Enter);
 
             // Standard mode, <select all>, Edge = Extend MUST trim the mline at x = 50.
-            Run(session, "TRIM", "O", "S", Enter, "E", "E", P(80, 0), Enter);
+            Run(session, "TRIM", "O", "S", "E", "E", P(80, 0), Enter);
             DxfUnknownEntity mline = Assert.Single(document.ModelSpace.Block.OfType<DxfUnknownEntity>(), e =>
                 e.DxfName == "MLINE"
             );
@@ -153,7 +153,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "LINE", P(-30, -13), P(50, 27), Enter);
             Run(session, "LINE", P(60, 50), P(140, 50), Enter);
 
-            Run(session, "TRIM", "O", "S", Enter, P(10, 80), Enter);
+            Run(session, "TRIM", "O", "S", P(10, 80), Enter);
 
             DxfUnknownEntity mline = Assert.Single(document.ModelSpace.Block.OfType<DxfUnknownEntity>(), e =>
                 e.DxfName == "MLINE"

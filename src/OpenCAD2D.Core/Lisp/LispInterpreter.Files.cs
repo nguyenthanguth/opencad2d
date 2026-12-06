@@ -180,7 +180,14 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
-            LispFile file = mode.Length > 1 ? null : LispFile.Open(name, Resolve(name), letter, encoding);
+            string resolved = Resolve(name);
+
+            if (mode.Length == 1 && (letter == 'w' || letter == 'a'))
+            {
+                CheckWritePath(resolved);
+            }
+
+            LispFile file = mode.Length > 1 ? null : LispFile.Open(name, resolved, letter, encoding);
 
             if (file != null)
             {
@@ -467,16 +474,44 @@ namespace OpenCAD2D.Lisp
             return dot < 0 ? file : file.Substring(0, dot);
         }
 
+        private static bool IsPathSeparator(char c) => c == '\\' || c == '/';
+
         private static string FileNameDirectory(string name)
         {
             int separator = name.LastIndexOfAny(Separators);
 
-            if (separator >= 0)
+            if (separator < 0)
             {
-                return name.Substring(0, separator);
+                return name.Length > 2 && name[1] == ':' ? name.Substring(0, 2) : "";
             }
 
-            return name.Length >= 2 && name[1] == ':' ? name.Substring(0, 2) : "";
+            int start = separator;
+
+            while (start > 0 && IsPathSeparator(name[start - 1]))
+            {
+                start--;
+            }
+
+            if (separator == name.Length - 1)
+            {
+                return name.Substring(0, start);
+            }
+
+            if (
+                (start == 0 && separator != 1)
+                || (start == 2 && name[1] == ':')
+                || (
+                    name.Length >= 2
+                    && IsPathSeparator(name[0])
+                    && IsPathSeparator(name[1])
+                    && name.IndexOfAny(Separators, 2) == start
+                )
+            )
+            {
+                return name.Substring(0, start + 1);
+            }
+
+            return name.Substring(0, start);
         }
 
         private static object FileNameExtension(string name)
@@ -640,6 +675,7 @@ namespace OpenCAD2D.Lisp
         {
             string source = Resolve(from);
             string target = Resolve(to);
+            CheckWritePath(target);
 
             try
             {
@@ -691,6 +727,8 @@ namespace OpenCAD2D.Lisp
         {
             string source = Resolve(from);
             string target = Resolve(to);
+            CheckWritePath(source);
+            CheckWritePath(target);
 
             try
             {
@@ -809,6 +847,7 @@ namespace OpenCAD2D.Lisp
         private object DeleteFile(string name)
         {
             string path = Resolve(name);
+            CheckWritePath(path);
 
             try
             {
@@ -827,6 +866,16 @@ namespace OpenCAD2D.Lisp
             catch (Exception exception) when (IoFailure(exception)) { }
 
             return null;
+        }
+
+        private void CheckWritePath(string path)
+        {
+            string refused = RefuseWritePath?.Invoke(path);
+
+            if (refused != null)
+            {
+                throw new LispException(refused);
+            }
         }
 
         /// <summary><c>vl-mkdir</c>: T, also for a folder that is there; nil when the folder above it is missing.</summary>

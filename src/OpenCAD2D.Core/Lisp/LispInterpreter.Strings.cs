@@ -18,10 +18,8 @@ namespace OpenCAD2D.Lisp
             Define("ATOI", 1, 1, a => Atoi(Str(a[0])));
             Define("ATOF", 1, 1, a => Atof(Str(a[0])));
             Define("ITOA", 1, 1, a => Int(a[0]).ToString(CultureInfo.InvariantCulture));
-            Define("VL-SYMBOL-NAME", 1, 1, a => a[0] is LispSymbol s ? s.Name
-                : a[0] == null ? "NIL"
-                : throw TypeError("symbolp", a[0]));
-            Define("VL-PRINC-TO-STRING", 1, 1, a => Print(a[0], false));
+            Define("VL-SYMBOL-NAME", 1, 1, a => a[0] is LispSymbol s ? s.Name : throw TypeError("symbolp", a[0]));
+            Define("VL-PRINC-TO-STRING", 1, 1, a => NormalizePrincNewLines(Print(a[0], false)));
             Define("VL-PRIN1-TO-STRING", 1, 1, a => Print(a[0], true));
             Define("WCMATCH", 2, 2, a => Bool(WildcardMatch(Str(a[0]), Str(a[1]))));
             Define("SNVALID", 1, 2, SnValid);
@@ -183,7 +181,7 @@ namespace OpenCAD2D.Lisp
 
                     if (close < 0)
                     {
-                        matches = ch == c;
+                        return false;
                     }
                     else
                     {
@@ -252,7 +250,7 @@ namespace OpenCAD2D.Lisp
 
             int length = text.Length;
 
-            if (a.Length > 2)
+            if (a.Length > 2 && a[2] != null)
             {
                 length = Int(a[2]);
 
@@ -360,6 +358,11 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
+            if (i + 2 <= text.Length && text[i] == '0' && (text[i + 1] == 'x' || text[i + 1] == 'X'))
+            {
+                return ParseHexReal(text, i + 2, negative);
+            }
+
             int digits = 0;
 
             while (i < text.Length && text[i] >= '0' && text[i] <= '9')
@@ -407,6 +410,184 @@ namespace OpenCAD2D.Lisp
             }
 
             return LispReader.ParseReal(text.Substring(start, i - start));
+        }
+
+        private static double ParseHexReal(string text, int i, bool negative)
+        {
+            ulong mantissa = 0;
+            int significant = 0;
+            int extraIntDigits = 0;
+            int usedFracDigits = 0;
+            bool anyDigits = false;
+
+            while (i < text.Length && TryHexDigit(text[i], out int d))
+            {
+                anyDigits = true;
+
+                if (significant == 0 && d == 0) { }
+                else if (significant < 15)
+                {
+                    mantissa = (mantissa << 4) | (uint)d;
+                    significant++;
+                }
+                else
+                {
+                    extraIntDigits++;
+                }
+
+                i++;
+            }
+
+            if (i < text.Length && text[i] == '.')
+            {
+                i++;
+
+                while (i < text.Length && TryHexDigit(text[i], out int d))
+                {
+                    anyDigits = true;
+
+                    if (significant == 0 && d == 0)
+                    {
+                        usedFracDigits++;
+                    }
+                    else if (significant < 15)
+                    {
+                        mantissa = (mantissa << 4) | (uint)d;
+                        significant++;
+                        usedFracDigits++;
+                    }
+
+                    i++;
+                }
+            }
+
+            if (!anyDigits)
+            {
+                return 0.0;
+            }
+
+            if (mantissa == 0)
+            {
+                return 0.0;
+            }
+
+            long exponent = 0;
+
+            if (i < text.Length && (text[i] == 'p' || text[i] == 'P'))
+            {
+                int j = i + 1;
+                bool expNegative = false;
+
+                if (j < text.Length && (text[j] == '+' || text[j] == '-'))
+                {
+                    expNegative = text[j] == '-';
+                    j++;
+                }
+
+                int expStart = j;
+                long expValue = 0;
+
+                while (j < text.Length && text[j] >= '0' && text[j] <= '9')
+                {
+                    if (expValue < 1000000L)
+                    {
+                        expValue = expValue * 10 + (text[j] - '0');
+                    }
+
+                    j++;
+                }
+
+                if (j > expStart)
+                {
+                    exponent = expNegative ? -expValue : expValue;
+                }
+            }
+
+            long bitShift = exponent + (long)extraIntDigits * 4L - (long)usedFracDigits * 4L;
+            double result = mantissa;
+
+            while (bitShift > 512)
+            {
+                result *= Math.Pow(2.0, 512);
+                bitShift -= 512;
+
+                if (double.IsInfinity(result))
+                {
+                    return 0.0;
+                }
+            }
+
+            while (bitShift < -512)
+            {
+                result *= Math.Pow(2.0, -512);
+                bitShift += 512;
+
+                if (result == 0.0)
+                {
+                    break;
+                }
+            }
+
+            if (bitShift != 0 && result != 0.0)
+            {
+                result *= Math.Pow(2.0, bitShift);
+            }
+
+            if (double.IsInfinity(result))
+            {
+                return 0.0;
+            }
+
+            return negative ? -result : result;
+        }
+
+        private static bool TryHexDigit(char c, out int value)
+        {
+            if (c >= '0' && c <= '9')
+            {
+                value = c - '0';
+                return true;
+            }
+
+            if (c >= 'a' && c <= 'f')
+            {
+                value = c - 'a' + 10;
+                return true;
+            }
+
+            if (c >= 'A' && c <= 'F')
+            {
+                value = c - 'A' + 10;
+                return true;
+            }
+
+            value = 0;
+            return false;
+        }
+
+        /// <summary>Converts lone LF (<c>\n</c>) to CRLF (<c>\r\n</c>) without doubling existing CRLF, matching AutoCAD 2021's <c>vl-princ-to-string</c>.</summary>
+        private static string NormalizePrincNewLines(string text)
+        {
+            if (text.IndexOf('\n') < 0)
+            {
+                return text;
+            }
+
+            var builder = new StringBuilder(text.Length + 8);
+
+            for (int i = 0; i < text.Length; i++)
+            {
+                char c = text[i];
+
+                if (c == '\n' && (i == 0 || text[i - 1] != '\r'))
+                {
+                    builder.Append('\r');
+                }
+
+                builder.Append(c);
+            }
+
+            return builder.ToString();
         }
 
         #region Names and sorting
@@ -473,17 +654,24 @@ namespace OpenCAD2D.Lisp
                 throw TypeError("listp", a[0]);
             }
 
-            List<object> items = ItemsOf(a[0]);
             var entries = new List<KeyValuePair<string, int>>();
+            object cell = a[0];
+            int index = 0;
 
-            for (int i = 0; i < items.Count; i++)
+            while (cell is LispCons cons)
             {
-                if (!(items[i] is string text))
+                if (!(cons.Car is string text))
                 {
                     return null;
                 }
 
-                entries.Add(new KeyValuePair<string, int>(text, i));
+                entries.Add(new KeyValuePair<string, int>(text, index++));
+                cell = cons.Cdr;
+            }
+
+            if (cell != null)
+            {
+                return null;
             }
 
             entries.Sort(

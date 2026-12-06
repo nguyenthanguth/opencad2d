@@ -457,6 +457,45 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void AnArcLengthAndJoggedRadiusDimensionAreLookedAtByDefault()
+        {
+            CadDocument document = _drawings.Blank();
+            var arc1 = new DxfArc(new GeoPoint3(0, 0, 0), 20.0, 0.0, Math.PI / 2.0);
+            var arc2 = new DxfArc(new GeoPoint3(200, 0, 0), 20.0, 0.0, Math.PI / 2.0);
+            document.ApplyEdit("ADD", null, s =>
+            {
+                s.Append(document.ModelSpace, arc1);
+                s.Append(document.ModelSpace, arc2);
+            });
+
+            var session = new CadCommandSession(document);
+            session.FeedLine("DIMARC");
+            session.FeedLine("(handent \"" + arc1.Handle + "\")");
+            session.FeedLine("40,40");
+            session.FeedLine("DIMJOGGED");
+            session.FeedLine("(handent \"" + arc2.Handle + "\")");
+            session.FeedLine("205,5");
+            session.FeedLine("260,60");
+            session.FeedLine("235,35");
+
+            DxfArcDimension arcDim = document.Database.ModelSpace.OfType<DxfArcDimension>().Single();
+            DxfRadialDimensionLarge joggedDim = document.Database.ModelSpace.OfType<DxfRadialDimensionLarge>().Single();
+            session.Editor.Erase(new DxfEntity[] { arc1, arc2 });
+            GeoPoint3 tp1 = arcDim.TextPosition;
+            GeoPoint3 tp2 = joggedDim.TextPosition;
+            DxfLine overArc = Put(document, Line(tp1.X - 5.0, tp1.Y, tp1.X + 5.0, tp1.Y));
+            DxfLine overJogged = Put(document, Line(tp2.X - 5.0, tp2.Y, tp2.X + 5.0, tp2.Y));
+
+            CadOverlapTable table = CadSpatial.Overlaps(document, document.ModelSpace, null, Mm);
+
+            Assert.Equal(2, table.Count);
+            Assert.Contains(arcDim.Handle, table.Words);
+            Assert.Contains(joggedDim.Handle, table.Words);
+            Assert.Contains(overArc.Handle, table.Others);
+            Assert.Contains(overJogged.Handle, table.Others);
+        }
+
+        [Fact]
         public void ANullDocumentOrSpace_IsRefused()
         {
             CadDocument document = _drawings.Blank();

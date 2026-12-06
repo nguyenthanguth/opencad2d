@@ -286,12 +286,16 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Room(out CadCommandSession session, out _, out _, out _, out _);
             string text = document.Database.ToText();
 
+            // PDFOSNAP is app-stored (DBMOD = 0): changes nothing of the drawing's text.
             Run(session, "PDFOSNAP", "0");
             Assert.Equal(CadEditRecordKind.SettingChanged, Assert.Single(document.NextUndo.Records).Kind);
-            Run(session, "PDFFRAME", "0");
-            Assert.Equal(CadEditRecordKind.SettingChanged, Assert.Single(document.NextUndo.Records).Kind);
-
             Assert.Equal(text, document.Database.ToText());
+
+            // PDFFRAME is drawing-stored (AcDbVariableDictionary, DBMOD = 4): writes to the drawing and restores on Undo.
+            Run(session, "PDFFRAME", "0");
+            Assert.Equal(CadEditRecordKind.TableChanged, Assert.Single(document.NextUndo.Records).Kind);
+            Assert.NotEqual(text, document.Database.ToText());
+
             Assert.True(document.Undo());
             Assert.Equal(1, document.PdfFrame);
             Assert.False(document.PdfOsnap);

@@ -15,7 +15,15 @@ namespace OpenCAD2D
     /// </summary>
     public static partial class CadSpatial
     {
-        private static readonly string[] DefaultWords = { "TEXT", "MTEXT", "DIMENSION", "MULTILEADER" };
+        internal static readonly string[] DefaultWords =
+        {
+            "TEXT",
+            "MTEXT",
+            "DIMENSION",
+            "ARC_DIMENSION",
+            "LARGE_RADIAL_DIMENSION",
+            "MULTILEADER",
+        };
 
         /// <summary>
         /// Gets the box of every entity a space draws, in the order it draws them. The box of an entity is the box of its display

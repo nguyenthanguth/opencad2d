@@ -34,6 +34,7 @@ namespace OpenCAD2D
                         // On the owner thread, as every built-in that touches the session: the question a window shows
                         // must not wait for the owner while the owner waits for the evaluation.
                         MayLoad = path => (bool)_lisp.OnOwner(() => LoadSecurity.MayLoad(path)),
+                        RefuseWritePath = path => (string)_lisp.OnOwner(() => RefuseLispWritePath(path)),
                         LegacyCodeSearch = () => LoadSecurity.LegacyCodeSearch,
                         IsTrusted = path => LoadSecurity.SecureLoad == 0 || LoadSecurity.IsTrusted(path),
                     };
@@ -78,6 +79,33 @@ namespace OpenCAD2D
             {
                 return false;
             }
+        }
+
+        private string RefuseLispWritePath(string path)
+        {
+            if (!Document.IsDryRun || !Document.HasFile || string.IsNullOrWhiteSpace(path))
+            {
+                return null;
+            }
+
+            string full;
+
+            try
+            {
+                full = Path.GetFullPath(path);
+            }
+            catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
+            {
+                return null;
+            }
+
+            if (CadPaths.CompareFiles(Document.FileName, full) == CadFileComparison.Different)
+            {
+                return null;
+            }
+
+            Document.RefuseIfDryRun(out string refused);
+            return refused;
         }
 
         private LispEnvironment _lispEnvironment = new LispEnvironment();

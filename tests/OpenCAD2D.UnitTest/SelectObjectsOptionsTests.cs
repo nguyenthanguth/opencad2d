@@ -254,10 +254,9 @@ namespace OpenCAD2D.UnitTest
                 {
                     "Select objects: XYZ",
                     "*Invalid selection*",
-                    "Expects a point or",
-                    "Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Group/Add/Remove/Multiple/Previous/Undo/AUto/SIngle",
+                    "Expects a point or Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Group/Add/Remove/Multiple/Previous/Undo/AUto/SIngle",
                 },
-                session.History.Skip(session.History.Count - 4)
+                session.History.Skip(session.History.Count - 3)
             );
             Assert.Equal("Select objects:", session.PromptText);
         }
