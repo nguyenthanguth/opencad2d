@@ -948,7 +948,7 @@ namespace OpenCAD2D.Wpf
             }
             else
             {
-                Run("O", "Default", corner);
+                Run("O", "Default", corner, StoreAsDefaultOrigin ? "Y" : "N");
             }
         }
 

@@ -82,8 +82,8 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            // HATCHEDIT asks for its one hatch whatever was selected before it.
-            if (answers == null && IsCommandRunning)
+            // HATCHEDIT and -HATCHEDIT ask for one hatch when more than one was selected before them.
+            if (IsCommandRunning && _current.Session.Prompt?.Kind == CadPromptKind.Entity)
             {
                 _current.Session.FeedSelection(new[] { handles[0] });
             }

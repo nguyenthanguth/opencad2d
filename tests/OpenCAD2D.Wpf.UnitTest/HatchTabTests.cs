@@ -551,6 +551,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             tab.SetOriginCommand.Execute(null);
             Assert.Equal("Select point:", model.Prompt);
             model.Execute("10,5");
+            Assert.StartsWith("Store as default origin?", model.Prompt, StringComparison.Ordinal);
+            model.Execute("N");
             Assert.Equal(10.0, CadHatchOrigin.Of(OnlyHatch(model)).X, 6);
             Assert.Equal(5.0, CadHatchOrigin.Of(OnlyHatch(model)).Y, 6);
 
