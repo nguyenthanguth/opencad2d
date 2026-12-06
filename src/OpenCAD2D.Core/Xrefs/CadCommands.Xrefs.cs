@@ -1681,62 +1681,93 @@ namespace OpenCAD2D
                 else
                 {
                     var at = new GeoPoint2(placing.Point.X, placing.Point.Y);
-                    yield return CadPrompt.ForPoint(
-                        "Enter X scale factor, specify opposite corner,",
-                        null,
-                        new[] { "Corner", "XYZ" },
-                        "1",
-                        true
-                    );
                     double? x = null;
                     double? y = null;
                     double? z = null;
 
-                    if (c.Input.Is("Corner"))
+                    while (true)
                     {
-                        yield return CadPrompt.ForPoint("Specify opposite corner", at);
-                    }
-                    else if (c.Input.Is("XYZ"))
-                    {
-                        yield return CadPrompt
-                            .ForDistance("Specify X scale factor", null, null, Length(1.0))
-                            .RefusingNumbers(2);
-                        x = c.Input.Kind == CadInputKind.Number ? c.Input.Number : 1.0;
-                        yield return CadPrompt
-                            .ForDistance("Specify Y scale factor", null, null, "use X scale factor")
-                            .RefusingNumbers(2);
-                        y = c.Input.Kind == CadInputKind.Number ? c.Input.Number : x;
-                        yield return CadPrompt
-                            .ForDistance("Specify Z scale factor", null, null, "use X scale factor")
-                            .RefusingNumbers(2);
-                        z = c.Input.Kind == CadInputKind.Number ? c.Input.Number : x;
-                    }
+                        yield return CadPrompt.ForPoint(
+                            "Enter X scale factor, specify opposite corner,",
+                            null,
+                            new[] { "Corner", "XYZ" },
+                            "1",
+                            true
+                        );
 
-                    if (c.Input.IsPoint)
-                    {
-                        GeoVector2 corner = c.Session.Ucs.ToUcs(c.Input.Point - at);
-                        x = corner.X;
-                        y = corner.Y;
-                    }
-                    else if (x == null && c.Input.Kind == CadInputKind.Text)
-                    {
-                        if (
-                            !double.TryParse(
-                                c.Input.Text,
-                                NumberStyles.Float,
-                                CultureInfo.InvariantCulture,
-                                out double typed
-                            )
-                            || typed == 0.0
-                            || double.IsInfinity(typed)
-                            || double.IsNaN(typed)
-                        )
+                        if (c.Input.Is("Corner"))
                         {
-                            c.Write("Requires a nonzero number, a point or an option keyword.");
-                            yield break;
+                            yield return CadPrompt.ForPoint("Specify opposite corner", at);
+
+                            if (!c.Input.IsPoint)
+                            {
+                                yield break;
+                            }
+                        }
+                        else if (c.Input.Is("XYZ"))
+                        {
+                            yield return CadPrompt
+                                .ForDistance("Specify X scale factor", null, null, Length(1.0))
+                                .RefusingNumbers(2);
+                            x = c.Input.Kind == CadInputKind.Number ? c.Input.Number : 1.0;
+                            yield return CadPrompt
+                                .ForDistance("Specify Y scale factor", null, null, "use X scale factor")
+                                .RefusingNumbers(2);
+                            y = c.Input.Kind == CadInputKind.Number ? c.Input.Number : x;
+                            yield return CadPrompt
+                                .ForDistance("Specify Z scale factor", null, null, "use X scale factor")
+                                .RefusingNumbers(2);
+                            z = c.Input.Kind == CadInputKind.Number ? c.Input.Number : x;
+                            break;
                         }
 
-                        x = typed;
+                        if (c.Input.IsPoint)
+                        {
+                            GeoVector2 corner = c.Session.Ucs.ToUcs(c.Input.Point - at);
+
+                            if (
+                                corner.X == 0.0
+                                || corner.Y == 0.0
+                                || !Guard.IsFinite(corner.X)
+                                || !Guard.IsFinite(corner.Y)
+                            )
+                            {
+                                c.Write("Value must be nonzero.");
+                                continue;
+                            }
+
+                            x = corner.X;
+                            y = corner.Y;
+                            break;
+                        }
+
+                        if (c.Input.Kind == CadInputKind.Text)
+                        {
+                            if (
+                                !double.TryParse(
+                                    c.Input.Text,
+                                    NumberStyles.Float,
+                                    CultureInfo.InvariantCulture,
+                                    out double typed
+                                )
+                            )
+                            {
+                                c.Write("X2D corner point, or option keyword.");
+                                continue;
+                            }
+
+                            if (typed == 0.0 || !Guard.IsFinite(typed))
+                            {
+                                c.Write("Value must be nonzero.");
+                                continue;
+                            }
+
+                            x = typed;
+                            break;
+                        }
+
+                        x = 1.0;
+                        break;
                     }
 
                     x = x ?? 1.0;
@@ -1755,12 +1786,9 @@ namespace OpenCAD2D
                         x.Value == 0.0
                         || y.Value == 0.0
                         || zVal == 0.0
-                        || double.IsNaN(x.Value)
-                        || double.IsNaN(y.Value)
-                        || double.IsNaN(zVal)
-                        || double.IsInfinity(x.Value)
-                        || double.IsInfinity(y.Value)
-                        || double.IsInfinity(zVal)
+                        || !Guard.IsFinite(x.Value)
+                        || !Guard.IsFinite(y.Value)
+                        || !Guard.IsFinite(zVal)
                     )
                     {
                         c.Write("Value must be nonzero.");

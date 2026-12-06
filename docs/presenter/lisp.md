@@ -219,8 +219,10 @@ object snaps, transparent ZOOM and PAN, and the refusal messages work at it as a
 
 ## Loading
 
-`(load "name")` reads the file and evaluates its forms one at a time, and gives back the value of the last. A full path is
-that file; any other name is looked for in the support folders, in order, those of Global settings' Folder preference
+`(load "name")` reads the file and evaluates its forms one at a time, and gives back the value of the last. Any rooted path
+— a full path, a root-relative path (`\tools.lsp`, `/tools.lsp`), or a drive-relative path (`D:tools.lsp`) — is resolved
+directly against the current folder or drive rather than searching the support folders; any unrooted name is looked for in
+the support folders, in order, those of Global settings' Folder preference
 (the support file search path) and then [the Lisps folder](#the-lisps-folder) of the program, and `.lsp` is added where the
 name has no extension. A name with a relative folder in it (`Sub/x`, `./x.lsp`, `..\x`) is looked for the same way, in the
 same folders in the same order, so a subfolder of a support folder is reached by naming it; `./` does not mean the folder of
@@ -242,7 +244,9 @@ Where the file is found and the gate refuses it, a name with a relative folder a
 `; error: File load canceled: D:/Work/Sub/x.lsp`, the full path with forward slashes, as AutoCAD 2021 writes it; a name with
 no extension (`Sub/x`) is passed over for the next folder and ends as `LOAD failed`, as a bare name does.
 
-A file is read as UTF-8, or as the machine's ANSI code page where it is not UTF-8. Compiled files (`.fas` and `.vlx`) are
+A file with a UTF-16 LE or BE BOM is read as UTF-16; a file with a UTF-8 BOM is read as UTF-8 (replacing invalid bytes with
+`U+FFFD` and matching AutoCAD 2021's `;` comment line-break stride); otherwise valid UTF-8 is read as UTF-8 and any other
+bytes as the machine's ANSI code page. Compiled files (`.fas` and `.vlx`) are
 refused.
 
 ### APPLOAD
@@ -550,8 +554,8 @@ file can still be edited there.
 
 ```json
 "support": {
-  "searchFolders": [ "D:\Lisp" ],
-  "lispStartupSuite": [ "D:\Lisp\layers.lsp", "D:\Lisp\dims.lsp" ]
+  "searchFolders": [ "D:\\Lisp" ],
+  "lispStartupSuite": [ "D:\\Lisp\\layers.lsp", "D:\\Lisp\\dims.lsp" ]
 }
 ```
 
@@ -1016,7 +1020,9 @@ circle's centre included, leaves it tied and fits it back to the circle, as Auto
 makes the colour 6 and leaves one group `62`, which is also how `(entmod (append (entget e) '((62 . 6))))` changes the colour of an entity that
 has one; a code the entity has several of, the vertices of a polyline or the knots of a spline, is not collapsed, and a colour
 256 or a linetype ByLayer takes the entity's own group out. A partial list changes only the groups it has: `(entmod (list (cons -1 e) '(10 1.0 1.0 0.0)))` moves
-the start of a LINE and nothing else. A layer named in group `8` that does not exist is made, white and Continuous. A
+the start of a LINE and nothing else. On a `HATCH`, as in AutoCAD 2021, header groups (such as `8` and `62`) keep the last
+value while `AcDbHatch` body groups (`52`, `41`, `53`, `40`, and the rest) are first-wins (trailing appended duplicates are
+ignored), and a partial list carrying `AcDbHatch` or body groups without groups `2`, `70` and `91` returns `nil`. A layer named in group `8` that does not exist is made, white and Continuous. A
 changed DIMENSION gets its picture made again, and a TEXT whose `72`, `73` or `11` change gets its `10` computed again, in the
 fonts of the drawing, by the routine `vla-put-TextString` and `vla-put-Alignment` use too, so that a text changed through the
 object and one changed by `entmod` start the same distance back from their second point. **An ATTRIB** of a block reference is changed by `entmod` as AutoCAD 2021
@@ -1346,7 +1352,7 @@ number before one giving its colour and the colour of those after it, white wher
 highlighted red). The matrix is four rows of four numbers, each point moved by it (the last number of a
 row is the shift, divided by the homogeneous weight of row 4 when non-zero) before it is taken as a point of the UCS: `'((2 0 0 5) (0 2 0 5) (0 0 2 0) (0 0 0 1))` takes `(0 0)` to `(5 5)`.
 A point left with no end is `; error: grvecs missing endpoint`, a list that is none `bad argument type: consp nil`, a matrix of
-three rows, or `nil`, `bad argument type: matrix: nil`, and a colour that is no whole number `bad argument type: fixnump: 1.5` (a matrix containing `NaN` or `Infinity` returns `nil` and draws nothing)
+three rows, or `nil`, `bad argument type: matrix: nil`, and an item that is neither a whole number nor a point `bad argument type: 2D/3D point: 1.5` (in `grdraw`, a colour or highlight that is no whole number is `bad argument type: fixnump: 1.5`; a `grvecs` matrix containing `NaN` or `Infinity` returns `nil` and draws nothing)
 (AutoCAD 2021, probe g1; its console draws nothing and says `nil`, so the drawing of the canvas is the presenter's own, tested
 against its colours).
 
@@ -1359,7 +1365,7 @@ shows nothing typed while it lasts, and each answer runs the routine's loop once
 | The list | What gave it |
 |---|---|
 | `(2 code)` | a key: the character's code for a printable one (`(2 65)` for A), 13 for Enter, 32 for Space, 8 for Backspace, 9 for Tab, 6 for F3 (AutoCAD's Ctrl-F), with `allkeys` 0 or 2 alike |
-| `(3 (x y z))` | a click of the left button: the point under the cursor, in the current UCS, on the grid where SNAPMODE is on (`SNAPUNIT 10` gives `(40.0 30.0 0.0)` for a click at 41.7, 25.8), never on an object snap and never held by ortho; z is 0 |
+| `(3 (x y z))` | a click of the left button: the point under the cursor, in the current UCS, on the grid where SNAPMODE is on (`SNAPUNIT 10` gives `(40.0 30.0 0.0)` for a click at 41.7, 25.8), never on an object snap and never held by ortho; z is the current space's elevation (`ELEVATION` in model space, `PELEVATION` in paper space) |
 | `(5 (x y z))` | a move of the cursor, only with `track` not nil or the bit 1 of `allkeys`; the point as for a click |
 | `(25 x)` | a click of the right button with the default shortcut menu on (the bit 1 of SHORTCUTMENU, which 11 has): `x` is the cursor's column in device pixels; no menu opens and no Enter is made of it |
 | `(11 0)`, then `(12 (x y z))` | a click of the right button with SHORTCUTMENU 0: two answers for the one click, the second at the next call, with the point as for a left click |
@@ -1681,7 +1687,7 @@ are compared in any case, as Windows does. A value is a string or an integer: `(
 `bad argument value: unsupported registry value: "Ratio"`. Passing only the key, omitting the value, or passing `nil` as the
 value creates the key without writing a value and returns `T`; `""` as the name in a three-argument `write` (or omitting the
 name in `read`) uses the key's default value.
-`descendents` gives the names of the sub-keys, or with a second argument of any kind the names of the values, the values newest
+`descendents` gives the names of the sub-keys (also when the second argument is `nil`), or with a non-nil second argument the names of the values, the values newest
 first and the sub-keys in descending order of name. `delete` of a value is `T`; of a key that has sub-keys it is `nil` and removes
 nothing; of a key without them, or a key that is not there, it is `T`.
 
@@ -1689,7 +1695,7 @@ nothing; of a key without them, or a key that is not there, it is `T`.
 'cutoff)` reads it, `nil` for a name that was never set. The blackboard is one for the whole process, and no drawing's
 variable: `(boundp 'cutoff)` stays `nil` after the `vl-bb-set`. Values stored on the blackboard or propagated are detached
 from the source drawing so closed drawings are never kept in memory: symbols are interned again by name, lists are copied
-deeply, and safearrays, variants, selection sets, files and reactors are refused with `; error: Visual LISP: Illegal
+deeply, and safearrays, variants, selection sets, files, reactors and VLA objects (`VLA-OBJECT`) are refused with `; error: Visual LISP: Illegal
 inter-doc import/export object ...` (leaving any previous blackboard value unchanged), as in AutoCAD 2021. Known
 difference (D118): unlike AutoCAD 2021, which refuses functions and entity names on the blackboard (`Illegal inter-doc
 import/export object #<SUBR ...>`), the presenter stores them — a function written in AutoLISP is rebuilt from its

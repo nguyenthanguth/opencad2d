@@ -47,6 +47,7 @@
 -WBLOCK editing.html#the-commands
 -XBIND editing.html#the-commands
 -XREF editing.html#the-commands
+3DPOLY editing.html#the-commands
 ADCCLOSE editing.html#the-commands
 ADCENTER editing.html#the-commands
 ADDSELECTED editing.html#copys-options-selectsimilar-addselected-and-the-text-window
