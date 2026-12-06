@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -210,6 +212,16 @@ namespace OpenCAD2D.UnitTest
                 );
             }
 
+            int tooDeep20 = file.Add(
+                "<< /FunctionType 3 /Domain [0 1] /Functions ["
+                    + string.Join(" ", Enumerable.Repeat(current20 + " 0 R", 20))
+                    + "] /Bounds ["
+                    + bounds20
+                    + "] /Encode ["
+                    + encode20
+                    + "] >>"
+            );
+
             int cycleFn = file.Reserve();
             file.Set(
                 cycleFn,
@@ -222,11 +234,13 @@ namespace OpenCAD2D.UnitTest
             var watch = Stopwatch.StartNew();
             PdfFunction fn = PdfFunction.Parse(opened, new PdfRef(current, 0));
             PdfFunction fn20 = PdfFunction.Parse(opened, new PdfRef(current20, 0));
+            PdfFunction fnTooDeep = PdfFunction.Parse(opened, new PdfRef(tooDeep20, 0));
             PdfFunction cyclic = PdfFunction.Parse(opened, new PdfRef(cycleFn, 0));
             watch.Stop();
 
             Assert.NotNull(fn);
             Assert.NotNull(fn20);
+            Assert.Null(fnTooDeep);
             Assert.Null(cyclic);
             Assert.True(
                 watch.ElapsedMilliseconds < 250,
@@ -507,24 +521,56 @@ namespace OpenCAD2D.UnitTest
             Assert.False(All<DxfPdfUnderlay>(reopened.ModelSpace).Single().HasClipBoundary);
         }
 
-        // #31 MEDIUM: /Contents array repeating a stream past cumulative byte cap
+        // #31 MEDIUM: /Contents array repeating a stream past 400 MB cap, while a single stream > 64 MB still draws
         [Fact]
-        public void Medium31_RepeatedContentsStreamsPastCap_DropsContentInsteadOfAllocatingUnbounded()
+        public void Medium31_RepeatedContentsStreamsPastCap_DropsContentWhileLargeSingleStreamDraws()
         {
-            var file = new PdfTestFile();
-            // One 256 KB stream of spaces compressed via Flate (~300 bytes), repeated 300 times (> 75 MB).
-            byte[] chunk = Encoding.ASCII.GetBytes(new string(' ', 256 * 1024));
-            int stream = file.AddStream(string.Empty, chunk, flate: true);
-            string contentsArray = "[" + string.Join(" ", Enumerable.Repeat(stream + " 0 R", 300)) + "]";
-            int pages = file.Reserve();
-            int page = file.Add(
+            // (a) Single stream > 64 MB (70 MB of spaces + one stroke) draws just as on main (bounded by PdfFilters.MostBytes = 400 MB).
+            byte[] largeSingle = new byte[70 * 1024 * 1024 + 16];
+            for (int i = 0; i < 70 * 1024 * 1024; i++)
+            {
+                largeSingle[i] = (byte)' ';
+            }
+
+            byte[] draw = Encoding.ASCII.GetBytes("0 0 m 10 10 l S\n");
+            Buffer.BlockCopy(draw, 0, largeSingle, 70 * 1024 * 1024, draw.Length);
+            var singleFile = new PdfTestFile();
+            int singleStream = singleFile.AddStream(string.Empty, largeSingle, flate: true);
+            int singlePages = singleFile.Reserve();
+            int singlePage = singleFile.Add(
+                "<< /Type /Page /Parent "
+                    + singlePages
+                    + " 0 R /MediaBox [0 0 100 100] /Contents "
+                    + singleStream
+                    + " 0 R >>"
+            );
+            singleFile.Set(singlePages, "<< /Type /Pages /Count 1 /Kids [" + singlePage + " 0 R] >>");
+            int singleRoot = singleFile.Add("<< /Type /Catalog /Pages " + singlePages + " 0 R >>");
+
+            PdfScene singleScene = PdfDocument.Open(singleFile.Build(singleRoot)).Scene(1);
+            Assert.Single(singleScene.Items);
+            Assert.Empty(singleScene.Dropped);
+
+            // (b) Repeated /Contents array whose concatenated total passes 400 MB (1 MB x 450 = 450 MB) is refused fast.
+            var arrayFile = new PdfTestFile();
+            byte[] chunk = Encoding.ASCII.GetBytes(new string(' ', 1024 * 1024));
+            int stream = arrayFile.AddStream(string.Empty, chunk, flate: true);
+            string contentsArray = "[" + string.Join(" ", Enumerable.Repeat(stream + " 0 R", 450)) + "]";
+            int pages = arrayFile.Reserve();
+            int page = arrayFile.Add(
                 "<< /Type /Page /Parent " + pages + " 0 R /MediaBox [0 0 100 100] /Contents " + contentsArray + " >>"
             );
-            file.Set(pages, "<< /Type /Pages /Count 1 /Kids [" + page + " 0 R] >>");
-            int root = file.Add("<< /Type /Catalog /Pages " + pages + " 0 R >>");
+            arrayFile.Set(pages, "<< /Type /Pages /Count 1 /Kids [" + page + " 0 R] >>");
+            int root = arrayFile.Add("<< /Type /Catalog /Pages " + pages + " 0 R >>");
 
-            PdfScene scene = PdfDocument.Open(file.Build(root)).Scene(1);
+            var watch = Stopwatch.StartNew();
+            PdfScene scene = PdfDocument.Open(arrayFile.Build(root)).Scene(1);
+            watch.Stop();
             Assert.Contains("content that could not be read", scene.Dropped);
+            Assert.True(
+                watch.ElapsedMilliseconds < 1000,
+                "Repeated /Contents check took " + watch.ElapsedMilliseconds + " ms"
+            );
         }
 
         // #51 LOW: Overflowing MediaBox/UserUnit and /Type /Pages node without /Kids
@@ -567,6 +613,43 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("\uE000", font.TextOf(0xE000));
             Assert.Equal(string.Empty, font.TextOf(0xD800));
             Assert.Equal(string.Empty, font.TextOf(0xDFFF));
+        }
+
+        // #65 LOW: PdfImages.Png keeps Fastest zlib compression so PDF image bytes stay bit-for-bit identical to main
+        [Fact]
+        public void Low65_PdfImagePng_MatchesMainBytesBitForBitAndKeepsDefaultOptimalForPlotStyles()
+        {
+            var file = new PdfTestFile();
+            int mask = file.AddStream(
+                "/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8",
+                new byte[] { 255, 255, 255, 128 }
+            );
+            int image = file.AddStream(
+                "/Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 /SMask "
+                    + mask
+                    + " 0 R",
+                new byte[] { 255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255 }
+            );
+            file.Page("q 10 0 0 10 0 0 cm /Im0 Do Q", "/XObject << /Im0 " + image + " 0 R >>", out int root);
+            var picture = Assert.IsType<PdfPicture>(Assert.Single(PdfDocument.Open(file.Build(root)).Scene(1).Items));
+
+            string sha256;
+            using (var sha = SHA256.Create())
+            {
+                sha256 = BitConverter.ToString(sha.ComputeHash(picture.Bytes)).Replace("-", string.Empty);
+            }
+
+            // Hash pinned from main (0x78 0x01 header + CompressionLevel.Fastest + Adler-32).
+            Assert.Equal("EAC6DC7D445E6FC7FCE79B6AA29AF1AA77EF39CE25D040B7A38416D19537E8E9", sha256);
+
+            // Default CadPlotStyleSheet.Zlib keeps Optimal (0x78 0x9C) for plot-style callers.
+            byte[] sample = Encoding.ASCII.GetBytes("plot style sample text");
+            byte[] optimal = CadPlotStyleSheet.Zlib(sample);
+            byte[] fastest = CadPlotStyleSheet.Zlib(sample, CompressionLevel.Fastest);
+            Assert.Equal((byte)0x78, optimal[0]);
+            Assert.Equal((byte)0x9C, optimal[1]);
+            Assert.Equal((byte)0x78, fastest[0]);
+            Assert.Equal((byte)0x01, fastest[1]);
         }
     }
 }

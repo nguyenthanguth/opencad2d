@@ -14,7 +14,6 @@ namespace OpenCAD2D
     internal sealed class PdfInterpreter
     {
         private const int MostItems = 3_000_000;
-        private const int MostContentBytes = 64 * 1024 * 1024;
         private const int DeepestForm = 12;
         private const int MostFormCalls = 200_000;
         private const int DeepestSaved = 256;
@@ -103,11 +102,6 @@ namespace OpenCAD2D
                 if (contents is PdfStream single)
                 {
                     data = _file.Decode(single);
-
-                    if (data.Length > MostContentBytes)
-                    {
-                        throw new PdfException("The page's content stream exceeds the size limit.");
-                    }
                 }
                 else if (contents is List<object> list)
                 {
@@ -129,7 +123,7 @@ namespace OpenCAD2D
 
                             total += chunk.Length + 1L;
 
-                            if (total > MostContentBytes)
+                            if (total > PdfFilters.MostBytes)
                             {
                                 throw new PdfException("The page's content streams exceed the size limit.");
                             }

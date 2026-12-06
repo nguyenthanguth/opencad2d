@@ -51,7 +51,16 @@ namespace OpenCAD2D
         public static PdfFunction Parse(PdfFile file, object spec, int depth = 0)
         {
             int visited = 0;
-            return Parse(file, spec, depth, new Dictionary<object, PdfFunction>(), new HashSet<object>(), ref visited);
+            return Parse(
+                file,
+                spec,
+                depth,
+                new Dictionary<object, PdfFunction>(),
+                new Dictionary<object, int>(),
+                new HashSet<object>(),
+                ref visited,
+                out _
+            );
         }
 
         private static PdfFunction Parse(
@@ -59,25 +68,42 @@ namespace OpenCAD2D
             object spec,
             int depth,
             Dictionary<object, PdfFunction> cache,
+            Dictionary<object, int> depthFailed,
             HashSet<object> active,
-            ref int visited
+            ref int visited,
+            out bool limited
         )
         {
+            limited = false;
+
             if (depth > 8 || visited >= MostFunctionNodes)
             {
+                limited = true;
                 return null;
             }
 
             object resolved = file.Resolve(spec);
 
-            if (resolved == null || active.Contains(resolved))
+            if (resolved == null)
             {
+                return null;
+            }
+
+            if (active.Contains(resolved))
+            {
+                limited = true;
                 return null;
             }
 
             if (cache.TryGetValue(resolved, out PdfFunction cached))
             {
                 return cached;
+            }
+
+            if (depthFailed.TryGetValue(resolved, out int failedAt) && depth >= failedAt)
+            {
+                limited = true;
+                return null;
             }
 
             visited++;
@@ -105,7 +131,16 @@ namespace OpenCAD2D
                         function = Exponential.Make(file, dictionary);
                         break;
                     case 3:
-                        function = Stitching.Make(file, dictionary, depth, cache, active, ref visited);
+                        function = Stitching.Make(
+                            file,
+                            dictionary,
+                            depth,
+                            cache,
+                            depthFailed,
+                            active,
+                            ref visited,
+                            out limited
+                        );
                         break;
                     case 4:
                         function = resolved is PdfStream program ? Calculator.Make(file, program) : null;
@@ -126,7 +161,23 @@ namespace OpenCAD2D
                 active.Remove(resolved);
             }
 
-            cache[resolved] = function;
+            if (function != null)
+            {
+                cache[resolved] = function;
+                depthFailed.Remove(resolved);
+            }
+            else if (limited)
+            {
+                if (!depthFailed.TryGetValue(resolved, out int previous) || depth < previous)
+                {
+                    depthFailed[resolved] = depth;
+                }
+            }
+            else
+            {
+                cache[resolved] = null;
+            }
+
             return function;
         }
 
@@ -176,10 +227,13 @@ namespace OpenCAD2D
                 PdfDict dictionary,
                 int depth,
                 Dictionary<object, PdfFunction> cache,
+                Dictionary<object, int> depthFailed,
                 HashSet<object> active,
-                ref int visited
+                ref int visited,
+                out bool limited
             )
             {
+                limited = false;
                 List<object> list = file.Array(file.Get(dictionary, "Functions"));
 
                 if (list == null || list.Count == 0)
@@ -191,10 +245,20 @@ namespace OpenCAD2D
 
                 foreach (object item in list)
                 {
-                    PdfFunction f = Parse(file, item, depth + 1, cache, active, ref visited);
+                    PdfFunction f = Parse(
+                        file,
+                        item,
+                        depth + 1,
+                        cache,
+                        depthFailed,
+                        active,
+                        ref visited,
+                        out bool childLimited
+                    );
 
                     if (f == null)
                     {
+                        limited = childLimited;
                         return null;
                     }
 

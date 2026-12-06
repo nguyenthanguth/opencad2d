@@ -924,14 +924,14 @@ namespace OpenCAD2D
         }
 
         /// <summary>The text packed as a zlib stream: its head, the deflated text and the Adler-32 of the text, high byte first.</summary>
-        internal static byte[] Zlib(byte[] text)
+        internal static byte[] Zlib(byte[] text, CompressionLevel level = CompressionLevel.Optimal)
         {
             using (var packed = new MemoryStream())
             {
                 packed.WriteByte(0x78);
-                packed.WriteByte(0x9C);
+                packed.WriteByte(level == CompressionLevel.Fastest ? (byte)0x01 : (byte)0x9C);
 
-                using (var deflate = new DeflateStream(packed, CompressionLevel.Optimal, true))
+                using (var deflate = new DeflateStream(packed, level, true))
                 {
                     deflate.Write(text, 0, text.Length);
                 }

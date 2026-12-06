@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using GeometryHelper;
 
 namespace OpenCAD2D
@@ -293,7 +294,7 @@ namespace OpenCAD2D
                 Buffer.BlockCopy(rgba, y * width * 4, raw, y * (width * 4 + 1) + 1, width * 4);
             }
 
-            byte[] zlib = CadPlotStyleSheet.Zlib(raw);
+            byte[] zlib = CadPlotStyleSheet.Zlib(raw, CompressionLevel.Fastest);
 
             var png = new MemoryStream();
             png.Write(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, 0, 8);

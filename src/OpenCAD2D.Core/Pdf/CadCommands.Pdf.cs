@@ -955,7 +955,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// PDFLAYERS: "Select PDF underlay:", then the window's PDF Layers dialog, a list of the PDF's layers each on or off. With no
-        /// window the layers are listed and "Enter layer name to switch or [All on/All off]" asks which to switch, until Enter. One
+        /// window the layers are listed and "Enter layer name to switch or [All ON/All OFf]" asks which to switch, until Enter. One
         /// undo step.
         /// </summary>
         private static IEnumerable<CadPrompt> PdfLayers(CadCommandContext c)
