@@ -856,15 +856,19 @@ namespace OpenCAD2D.Lisp
                 Path.GetFileName(Document.FileName ?? "") is string n && n.Length > 0 ? n : "Drawing1.dwg"
             );
             Property("FullName", doc, o => Document.FileName ?? "");
-            Property("Path", doc, o => Path.GetDirectoryName(Document.FileName ?? "") ?? "");
+            Property("Path", doc, o =>
+                string.IsNullOrEmpty(Document.FileName) ? "" : Path.GetDirectoryName(Document.FileName) ?? ""
+            );
             Method("StartUndoMark", doc, 0, NoParameters, (o, a) =>
             {
+                Session.CloseLispStep();
                 Session.ReleaseLispHold();
                 Document.BeginUndoGroup();
                 return null;
             });
             Method("EndUndoMark", doc, 0, NoParameters, (o, a) =>
             {
+                Session.CloseLispStep();
                 Session.ReleaseLispHold();
                 Document.EndUndoGroup();
                 return null;

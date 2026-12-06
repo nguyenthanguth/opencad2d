@@ -269,9 +269,7 @@ namespace OpenCAD2D.Lisp
                             _workerTurn.Release();
                             break;
                         case Turn.Asking:
-                            string text = _output.ToString(_chunkStart, _output.Length - _chunkStart);
-                            _chunkStart = _output.Length;
-                            return new LispResult(null, text, false, null, waiting: true);
+                            return new LispResult(null, TakeOutput(), false, null, waiting: true);
                         default:
                             _worker.Join();
                             _worker = null;

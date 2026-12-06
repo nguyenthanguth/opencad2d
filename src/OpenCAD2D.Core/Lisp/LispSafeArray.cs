@@ -83,6 +83,32 @@ namespace OpenCAD2D.Lisp
             return array;
         }
 
+        /// <summary>Converts the array to a LISP list nested by dimension, transforming each leaf item with <paramref name="convertItem"/>.</summary>
+        /// <param name="convertItem">Converts a stored element to a LISP value.</param>
+        /// <returns>The nested LISP list.</returns>
+        internal object ToList(Func<object, object> convertItem)
+        {
+            int offset = 0;
+            return ToListDimension(0, ref offset, convertItem);
+        }
+
+        private object ToListDimension(int dimension, ref int offset, Func<object, object> convertItem)
+        {
+            LispPrinter.CheckStack();
+            int count = Math.Max(0, Upper[dimension] - Lower[dimension] + 1);
+            var items = new object[count];
+
+            for (int i = 0; i < count; i++)
+            {
+                items[i] =
+                    dimension == Rank - 1
+                        ? convertItem(Items[offset++])
+                        : ToListDimension(dimension + 1, ref offset, convertItem);
+            }
+
+            return LispInterpreter.ListOf(items);
+        }
+
         /// <summary>
         /// The value an element starts with (AutoCAD 2021, a3): 0.0 for doubles and singles, 0 for the integer kinds, "" for
         /// strings, false for booleans, an empty variant for variants, null for objects and anything else.

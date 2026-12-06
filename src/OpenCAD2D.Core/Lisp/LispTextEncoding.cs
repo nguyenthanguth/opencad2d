@@ -58,6 +58,41 @@ namespace OpenCAD2D.Lisp
             return IsUtf8(bytes) ? new UTF8Encoding(false, true) : Ansi;
         }
 
+        /// <summary>Decodes a file's bytes using <see cref="Detect"/>, replacing malformed UTF-8 sequences if fallback is triggered.</summary>
+        /// <param name="bytes">The whole file.</param>
+        /// <returns>The decoded text.</returns>
+        internal static string DecodeDetected(byte[] bytes)
+        {
+            Encoding detected = Detect(bytes, out int bom);
+
+            try
+            {
+                return detected.GetString(bytes, bom, bytes.Length - bom);
+            }
+            catch (DecoderFallbackException)
+            {
+                return new UTF8Encoding(false, false).GetString(bytes, bom, bytes.Length - bom);
+            }
+        }
+
+        /// <summary>
+        /// Decodes a file's bytes for <c>load</c> matching AutoCAD 2021: a UTF-8 BOM file replaces invalid bytes with
+        /// <c>U+FFFD</c> in code/strings while advancing across <c>;</c> line comments by the lead byte's UTF-8 sequence length
+        /// (swallowing the line break when an invalid lead byte sits right before CR/LF), while UTF-16 BOM, valid UTF-8 and ANSI
+        /// files decode via <see cref="DecodeDetected"/>.
+        /// </summary>
+        /// <param name="bytes">The whole file.</param>
+        /// <returns>The decoded text.</returns>
+        internal static string DecodeForLoad(byte[] bytes)
+        {
+            if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+            {
+                return DecodeUtf8ForLoad(bytes, 3);
+            }
+
+            return DecodeDetected(bytes);
+        }
+
         /// <summary>Tells whether the bytes are UTF-8 from end to end, plain ASCII included.</summary>
         /// <param name="bytes">The bytes.</param>
         /// <returns>True when every byte belongs to a well-formed UTF-8 sequence.</returns>
@@ -101,61 +136,216 @@ namespace OpenCAD2D.Lisp
                 {
                     text.Append((char)lead);
                     i++;
-                    continue;
                 }
-
-                int extra;
-                int low = 0x80;
-                int high = 0xBF;
-                int code;
-
-                if (lead >= 0xC2 && lead <= 0xDF)
+                else if (TryDecodeUtf8Sequence(bytes, i, out int code, out int length))
                 {
-                    extra = 1;
-                    code = lead & 0x1F;
-                }
-                else if (lead >= 0xE0 && lead <= 0xEF)
-                {
-                    extra = 2;
-                    code = lead & 0x0F;
-                    low = lead == 0xE0 ? 0xA0 : 0x80;
-                    high = lead == 0xED ? 0x9F : 0xBF;
-                }
-                else if (lead >= 0xF0 && lead <= 0xF4)
-                {
-                    extra = 3;
-                    code = lead & 0x07;
-                    low = lead == 0xF0 ? 0x90 : 0x80;
-                    high = lead == 0xF4 ? 0x8F : 0xBF;
+                    text.Append(char.ConvertFromUtf32(code));
+                    i += length;
                 }
                 else
                 {
                     text.Append('?');
                     i++;
-                    continue;
                 }
-
-                bool good = i + extra < bytes.Length;
-
-                for (int k = 1; good && k <= extra; k++)
-                {
-                    byte next = bytes[i + k];
-                    good = next >= (k == 1 ? low : 0x80) && next <= (k == 1 ? high : 0xBF);
-                    code = (code << 6) | (next & 0x3F);
-                }
-
-                if (!good)
-                {
-                    text.Append('?');
-                    i++;
-                    continue;
-                }
-
-                text.Append(char.ConvertFromUtf32(code));
-                i += extra + 1;
             }
 
             return text.ToString();
+        }
+
+        private static string DecodeUtf8ForLoad(byte[] bytes, int start)
+        {
+            var text = new StringBuilder(bytes.Length - start);
+            int i = start;
+            bool inString = false;
+            bool escaped = false;
+            bool inBlockComment = false;
+            bool inLineComment = false;
+
+            while (i < bytes.Length)
+            {
+                byte lead = bytes[i];
+
+                if (inLineComment)
+                {
+                    if (lead == '\r' || lead == '\n')
+                    {
+                        text.Append((char)lead);
+                        inLineComment = false;
+                        i++;
+                    }
+                    else if (lead < 0x80)
+                    {
+                        text.Append((char)lead);
+                        i++;
+                    }
+                    else if (TryDecodeUtf8Sequence(bytes, i, out int commentCode, out int commentLength))
+                    {
+                        text.Append(char.ConvertFromUtf32(commentCode));
+                        i += commentLength;
+                    }
+                    else
+                    {
+                        // AutoCAD 2021 advances across ';' comments by the lead byte's UTF-8 sequence stride without
+                        // validating continuation bytes, so an invalid lead byte before CR/LF swallows that line break.
+                        text.Append('\uFFFD');
+                        i += Math.Min(Utf8LeadStride(lead), bytes.Length - i);
+                    }
+
+                    continue;
+                }
+
+                if (inBlockComment)
+                {
+                    if (lead == '|' && i + 1 < bytes.Length && bytes[i + 1] == ';')
+                    {
+                        text.Append("|;");
+                        inBlockComment = false;
+                        i += 2;
+                        continue;
+                    }
+                }
+                else if (inString)
+                {
+                    if (escaped)
+                    {
+                        escaped = false;
+                    }
+                    else if (lead == '\\')
+                    {
+                        escaped = true;
+                        text.Append('\\');
+                        i++;
+                        continue;
+                    }
+                    else if (lead == '"')
+                    {
+                        inString = false;
+                        text.Append('"');
+                        i++;
+                        continue;
+                    }
+                }
+                else if (lead == '"')
+                {
+                    inString = true;
+                    text.Append('"');
+                    i++;
+                    continue;
+                }
+                else if (lead == ';')
+                {
+                    if (i + 1 < bytes.Length && bytes[i + 1] == '|')
+                    {
+                        inBlockComment = true;
+                        text.Append(";|");
+                        i += 2;
+                    }
+                    else
+                    {
+                        inLineComment = true;
+                        text.Append(';');
+                        i++;
+                    }
+
+                    continue;
+                }
+
+                if (lead < 0x80)
+                {
+                    text.Append((char)lead);
+                    i++;
+                }
+                else if (TryDecodeUtf8Sequence(bytes, i, out int code, out int length))
+                {
+                    text.Append(char.ConvertFromUtf32(code));
+                    i += length;
+                }
+                else
+                {
+                    text.Append('\uFFFD');
+                    i++;
+                }
+            }
+
+            return text.ToString();
+        }
+
+        private static int Utf8LeadStride(byte lead)
+        {
+            if (lead >= 0xC0 && lead <= 0xDF)
+            {
+                return 2;
+            }
+
+            if (lead >= 0xE0 && lead <= 0xEF)
+            {
+                return 3;
+            }
+
+            if (lead >= 0xF0 && lead <= 0xF7)
+            {
+                return 4;
+            }
+
+            return 1;
+        }
+
+        private static bool TryDecodeUtf8Sequence(byte[] bytes, int index, out int code, out int length)
+        {
+            byte lead = bytes[index];
+            int extra;
+            int low = 0x80;
+            int high = 0xBF;
+
+            if (lead >= 0xC2 && lead <= 0xDF)
+            {
+                extra = 1;
+                code = lead & 0x1F;
+            }
+            else if (lead >= 0xE0 && lead <= 0xEF)
+            {
+                extra = 2;
+                code = lead & 0x0F;
+                low = lead == 0xE0 ? 0xA0 : 0x80;
+                high = lead == 0xED ? 0x9F : 0xBF;
+            }
+            else if (lead >= 0xF0 && lead <= 0xF4)
+            {
+                extra = 3;
+                code = lead & 0x07;
+                low = lead == 0xF0 ? 0x90 : 0x80;
+                high = lead == 0xF4 ? 0x8F : 0xBF;
+            }
+            else
+            {
+                code = 0;
+                length = 0;
+                return false;
+            }
+
+            if (index + extra >= bytes.Length)
+            {
+                code = 0;
+                length = 0;
+                return false;
+            }
+
+            for (int k = 1; k <= extra; k++)
+            {
+                byte next = bytes[index + k];
+
+                if (next < (k == 1 ? low : 0x80) || next > (k == 1 ? high : 0xBF))
+                {
+                    code = 0;
+                    length = 0;
+                    return false;
+                }
+
+                code = (code << 6) | (next & 0x3F);
+            }
+
+            length = extra + 1;
+            return true;
         }
 
         /// <summary>Writes the characters a code page cannot hold as <c>\U+XXXX</c>.</summary>

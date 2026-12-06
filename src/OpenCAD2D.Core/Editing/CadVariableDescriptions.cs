@@ -22,7 +22,7 @@ namespace OpenCAD2D
                 "The name of the program's executable, as AutoCAD gives it, so that routines written for AutoCAD take their usual path.",
             ["PLATFORM"] = "The operating system the program runs on, as a text.",
             ["CMDACTIVE"] =
-                "What runs now, as a sum: 1 a command, 2 a transparent command inside it. 0 when the command line is idle.",
+                "What runs now, as a sum: 1 a command, 2 a transparent command inside it, 4 a script. 0 when the command line is idle.",
             ["CMDNAMES"] =
                 "The names of the commands that run now, the one inside another after a slash, as LINE'ZOOM. Empty when none runs.",
             ["LISPINIT"] =
@@ -155,7 +155,7 @@ namespace OpenCAD2D
             ["OSMODE"] =
                 "The running object snaps, as a sum of bits: 1 end, 2 mid, 4 centre, 8 node, 16 quadrant, 32 intersection, 64 insertion, 128 perpendicular, 256 tangent, 512 nearest. 16384 keeps them ticked but off.",
             ["OSNAPZ"] =
-                "Whether object snaps work at the elevation of the drawing (1) or at the height of the object (0). OpenCAD2D keeps the value but does not act on it.",
+                "Whether object snaps work at the elevation of the drawing (1) or at the height of the object (0).",
             ["QPMODE"] =
                 "Quick Properties: 1 shows the panel for any objects selected, 2 only for kinds with their own quick-property list; 0 and below keep it off.",
             ["QPLOCATION"] = "Where the Quick Properties panel goes: 0 by the cursor, 1 where it was left.",
@@ -247,10 +247,8 @@ namespace OpenCAD2D
             ["SKETCHINC"] = "The length of one piece of a SKETCH line, in drawing units.",
             ["SKPOLY"] = "What SKETCH makes: 0 lines, 1 a polyline, 2 a spline.",
             ["SKTOLERANCE"] = "How closely a SKETCH spline follows the lines drawn, in drawing units.",
-            ["SPLINETYPE"] =
-                "The kind of curve PEDIT Spline makes: 5 quadratic, 6 cubic. OpenCAD2D keeps the value but does not act on it.",
-            ["SPLINESEGS"] =
-                "The pieces each spline-fit polyline segment is cut into. OpenCAD2D keeps the value but does not act on it.",
+            ["SPLINETYPE"] = "The kind of curve PEDIT Spline makes: 5 quadratic, 6 cubic.",
+            ["SPLINESEGS"] = "The pieces each spline-fit polyline segment is cut into.",
             ["SPLFRAME"] =
                 "1 shows the control frame of a spline-fit polyline, 0 hides it. OpenCAD2D keeps the value but does not act on it.",
             ["SPLDEGREE"] = "The degree a new spline gets, 1 to 10: 3 is a cubic curve.",
