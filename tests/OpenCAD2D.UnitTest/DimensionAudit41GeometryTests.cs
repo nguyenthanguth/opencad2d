@@ -461,5 +461,283 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal(2, diaTad1.DimBlock.OfType<DxfSolid>().Count());
             }
         }
+
+        private static bool HasSegment(
+            IEnumerable<DxfLine> lines,
+            double x0,
+            double y0,
+            double x1,
+            double y1,
+            double tol = 1E-3
+        )
+        {
+            var a = new GeoPoint2(x0, y0);
+            var b = new GeoPoint2(x1, y1);
+            return lines.Any(l =>
+            {
+                var p0 = new GeoPoint2(l.StartPoint.X, l.StartPoint.Y);
+                var p1 = new GeoPoint2(l.EndPoint.X, l.EndPoint.Y);
+                return ((p0 - a).Length <= tol && (p1 - b).Length <= tol)
+                    || ((p0 - b).Length <= tol && (p1 - a).Length <= tol);
+            });
+        }
+
+        [Fact]
+        public void Row01_DimtszAndDimdle_AllDimensionBuildersMatchAutoCad2021()
+        {
+            // 1. Linear horizontal with DIMTSZ=0.25, DIMDLE=0.4, DIMBLK=_DOT (overridden by DIMTSZ), DIMCLRD=1, DIMLWD=50, DIMLTYPE=DASHED.
+            {
+                CadCommandSession s = AcadStandard(
+                    (db, st) =>
+                    {
+                        st.Dimtsz = 0.25;
+                        st.Dimdle = 0.4;
+                        st.Dimblk = CadArrowheads.Ensure(db, "Dot");
+                        st.Dimclrd = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 1);
+                        st.Dimlwd = DxfLineWeight.LineWeight050;
+                        st.Dimltype = AddLinetype(db, "DASHED");
+                    }
+                );
+                Run(s, "DLI", P(0, 0), P(10, 0), P(5, 5));
+                DxfDimension d = Assert.IsType<DxfRotatedDimension>(LastDim(s));
+                Assert.Empty(d.DimBlock.OfType<DxfSolid>());
+                Assert.Empty(d.DimBlock.OfType<DxfPolyline>());
+                List<DxfLine> lines = d.DimBlock.OfType<DxfLine>().ToList();
+                // Two 45° tick LINEs at (-0.25,4.75)-(0.25,5.25) and (9.75,4.75)-(10.25,5.25), in DIMCLRD/DIMLWD, NOT DASHED.
+                Assert.True(HasSegment(lines, -0.25, 4.75, 0.25, 5.25, 1E-6));
+                Assert.True(HasSegment(lines, 9.75, 4.75, 10.25, 5.25, 1E-6));
+                List<DxfLine> ticks = lines
+                    .Where(l =>
+                        Math.Abs(l.EndPoint.X - l.StartPoint.X) > 0.1 && Math.Abs(l.EndPoint.Y - l.StartPoint.Y) > 0.1
+                    )
+                    .ToList();
+                Assert.Equal(2, ticks.Count);
+                Assert.All(ticks, t =>
+                {
+                    Assert.Equal(1, t.Color.ColorIndex);
+                    Assert.Equal(DxfLineWeight.LineWeight050, t.LineWeight);
+                    Assert.NotEqual("DASHED", t.Linetype);
+                });
+                // Dimension line extended by DIMDLE=0.4 to -0.4 and 10.4.
+                List<DxfLine> dimLines = lines.Where(l => l.Linetype == "DASHED").ToList();
+                Assert.Equal(2, dimLines.Count);
+                Assert.Equal(-0.4, dimLines.Min(l => Math.Min(l.StartPoint.X, l.EndPoint.X)), 6);
+                Assert.Equal(10.4, dimLines.Max(l => Math.Max(l.StartPoint.X, l.EndPoint.X)), 6);
+            }
+
+            // 2. Linear tight span (0.3) with DIMTSZ=0.25, DIMDLE=0.4 (and DIMASZ=0.50 ignored): ticks stay inside, outside clear = 2*DIMTSZ = 0.50.
+            {
+                CadCommandSession s = AcadStandard(
+                    (_, st) =>
+                    {
+                        st.Dimtsz = 0.25;
+                        st.Dimdle = 0.4;
+                        st.Dimasz = 0.50;
+                    }
+                );
+                Run(s, "DLI", P(0, 0), P(0.3, 0), P(0.15, 5));
+                DxfDimension tight = Assert.IsType<DxfRotatedDimension>(LastDim(s));
+                List<DxfLine> lines = tight.DimBlock.OfType<DxfLine>().ToList();
+                Assert.True(HasSegment(lines, -0.25, 4.75, 0.25, 5.25, 1E-6));
+                Assert.True(HasSegment(lines, 0.05, 4.75, 0.55, 5.25, 1E-6));
+                Assert.True(HasSegment(lines, -0.4, 5.0, 0.3, 5.0, 1E-6));
+                Assert.True(HasSegment(lines, 0.3, 5.0, 0.8, 5.0, 1E-6));
+            }
+
+            // 3. Aligned 45° and Vertical with DIMTSZ=0.25, DIMDLE=0.4, and DIMSCALE=2.0.
+            {
+                CadCommandSession s = AcadStandard(
+                    (_, st) =>
+                    {
+                        st.Dimtsz = 0.25;
+                        st.Dimdle = 0.4;
+                    }
+                );
+                Run(s, "DAL", P(0, 0), P(10, 10), P(0, 10));
+                DxfDimension aligned = Assert.IsType<DxfAlignedDimension>(LastDim(s));
+                List<DxfLine> alLines = aligned.DimBlock.OfType<DxfLine>().ToList();
+                double halfDiag = 0.25 * Math.Sqrt(2.0);
+                Assert.True(HasSegment(alLines, -5.0, 5.0 - halfDiag, -5.0, 5.0 + halfDiag, 1E-5));
+                Assert.True(HasSegment(alLines, 5.0, 15.0 - halfDiag, 5.0, 15.0 + halfDiag, 1E-5));
+
+                CadCommandSession s2 = AcadStandard(
+                    (_, st) =>
+                    {
+                        st.Dimscale = 2.0;
+                        st.Dimtsz = 0.25;
+                        st.Dimdle = 0.4;
+                    }
+                );
+                Run(s2, "DLI", P(40, 0), P(50, 0), P(45, 5));
+                DxfDimension scaled = Assert.IsType<DxfRotatedDimension>(LastDim(s2));
+                List<DxfLine> scLines = scaled.DimBlock.OfType<DxfLine>().ToList();
+                Assert.True(HasSegment(scLines, 39.5, 4.5, 40.5, 5.5, 1E-6));
+                Assert.True(HasSegment(scLines, 49.5, 4.5, 50.5, 5.5, 1E-6));
+                Assert.Equal(
+                    39.2,
+                    scLines
+                        .Where(l => Math.Abs(l.StartPoint.Y - 5.0) < 1E-6 && Math.Abs(l.EndPoint.Y - 5.0) < 1E-6)
+                        .Min(l => Math.Min(l.StartPoint.X, l.EndPoint.X)),
+                    6
+                );
+                Assert.Equal(
+                    50.8,
+                    scLines
+                        .Where(l => Math.Abs(l.StartPoint.Y - 5.0) < 1E-6 && Math.Abs(l.EndPoint.Y - 5.0) < 1E-6)
+                        .Max(l => Math.Max(l.StartPoint.X, l.EndPoint.X)),
+                    6
+                );
+            }
+
+            // 4. Radius outside & Diameter outside/inside with DIMTSZ=0.25, DIMDLE=0.4.
+            {
+                CadCommandSession s = AcadStandard(
+                    (_, st) =>
+                    {
+                        st.Dimtsz = 0.25;
+                        st.Dimdle = 0.4;
+                    }
+                );
+                string c = AddCircle(s, 0, 40, 10);
+                Run(s, "DRA", new[] { c }, P(-16, 40));
+                DxfDimension radOut = Assert.IsType<DxfRadialDimension>(LastDim(s));
+                Assert.Empty(radOut.DimBlock.OfType<DxfSolid>());
+                List<DxfLine> rLines = radOut.DimBlock.OfType<DxfLine>().ToList();
+                Assert.True(HasSegment(rLines, -10.25, 39.75, -9.75, 40.25, 1E-6));
+                // Dim line touches rim exactly at -10.0 (no DIMDLE outside).
+                Assert.Contains(rLines, l =>
+                    Math.Abs(l.StartPoint.Y - 40.0) < 1E-6
+                    && Math.Abs(l.EndPoint.Y - 40.0) < 1E-6
+                    && Math.Abs(Math.Max(l.StartPoint.X, l.EndPoint.X) - (-10.0)) < 1E-6
+                );
+
+                // Diameter inside with DIMATFIT=0: ticks at both ends + DIMDLE=0.4 extends to -10.4 and +10.4.
+                Run(s, "SETVAR", "DIMATFIT", "0");
+                Run(s, "DDI", new[] { c }, P(0, 40));
+                DxfDimension diaIn = Assert.IsType<DxfDiametricDimension>(LastDim(s));
+                Assert.Empty(diaIn.DimBlock.OfType<DxfSolid>());
+                List<DxfLine> dLines = diaIn.DimBlock.OfType<DxfLine>().ToList();
+                Assert.True(HasSegment(dLines, -10.25, 39.75, -9.75, 40.25, 1E-6));
+                Assert.True(HasSegment(dLines, 9.75, 39.75, 10.25, 40.25, 1E-6));
+                List<DxfLine> diaHoriz = dLines
+                    .Where(l => Math.Abs(l.StartPoint.Y - 40.0) < 1E-6 && Math.Abs(l.EndPoint.Y - 40.0) < 1E-6)
+                    .ToList();
+                Assert.Equal(2, diaHoriz.Count);
+                Assert.Equal(-10.4, diaHoriz.Min(l => Math.Min(l.StartPoint.X, l.EndPoint.X)), 6);
+                Assert.Equal(10.4, diaHoriz.Max(l => Math.Max(l.StartPoint.X, l.EndPoint.X)), 6);
+            }
+
+            // 5. Angular & Arc length with DIMTSZ=0.25 (even with DIMBLK=_DOT): full untrimmed arc 0..pi/2 + SOLID arrows of length 2*DIMTSZ = 0.50.
+            {
+                CadCommandSession s = AcadStandard(
+                    (db, st) =>
+                    {
+                        st.Dimtsz = 0.25;
+                        st.Dimblk = CadArrowheads.Ensure(db, "Dot");
+                    }
+                );
+                string a90 = AddArc(s, 40, 40, 50, 40, 40, 50);
+                Run(s, "DAN", new[] { a90 }, P(54, 54));
+                DxfDimension ang = Assert.IsType<DxfPoint3AngularDimension>(LastDim(s));
+                List<DxfArc> angArcs = ang.DimBlock.OfType<DxfArc>().OrderBy(a => a.StartAngle).ToList();
+                Assert.Equal(2, angArcs.Count);
+                Assert.Equal(0.0, angArcs[0].StartAngle, 6);
+                Assert.Equal(Math.PI / 2.0, angArcs[1].EndAngle, 6);
+                List<DxfSolid> angArrows = ang.DimBlock.OfType<DxfSolid>().ToList();
+                Assert.Equal(2, angArrows.Count);
+                foreach (DxfSolid arrow in angArrows)
+                {
+                    GeoPoint3 tip = arrow.GetPointAt(0);
+                    GeoPoint3 b1 = arrow.GetPointAt(1);
+                    GeoPoint3 b2 = arrow.GetPointAt(2);
+                    var backMid = new GeoPoint2((b1.X + b2.X) / 2.0, (b1.Y + b2.Y) / 2.0);
+                    double len = (new GeoPoint2(tip.X, tip.Y) - backMid).Length;
+                    Assert.Equal(0.50, len, 5);
+                }
+
+                string a120 = AddArc(s, 80, 40, 90, 40, 75, 48.660254);
+                Run(s, "DIMARC", new[] { a120 }, "L", P(80, 55));
+                DxfDimension arcLead = Assert.IsType<DxfArcDimension>(LastDim(s));
+                List<DxfSolid> arcArrows = arcLead.DimBlock.OfType<DxfSolid>().ToList();
+                Assert.Equal(3, arcArrows.Count);
+                foreach (DxfSolid arrow in arcArrows)
+                {
+                    GeoPoint3 tip = arrow.GetPointAt(0);
+                    GeoPoint3 b1 = arrow.GetPointAt(1);
+                    GeoPoint3 b2 = arrow.GetPointAt(2);
+                    var backMid = new GeoPoint2((b1.X + b2.X) / 2.0, (b1.Y + b2.Y) / 2.0);
+                    Assert.Equal(0.50, (new GeoPoint2(tip.X, tip.Y) - backMid).Length, 5);
+                }
+            }
+
+            // 6. Jogged radius with DIMTSZ=0.25: draws tick LINEs (no SOLID).
+            {
+                CadCommandSession s = AcadStandard(
+                    (_, st) =>
+                    {
+                        st.Dimtsz = 0.25;
+                        st.Dimdle = 0.4;
+                    }
+                );
+                string a90 = AddArc(s, 40, 40, 50, 40, 40, 50);
+                Run(s, "DIMJOGGED", new[] { a90 }, P(42, 44), P(52, 52), P(46, 47));
+                DxfDimension jog = Assert.IsType<DxfRadialDimensionLarge>(LastDim(s));
+                Assert.Empty(jog.DimBlock.OfType<DxfSolid>());
+                // Tick line has length 2*sqrt(2)*0.25 = 0.70710678.
+                double tickLen = 2.0 * Math.Sqrt(2.0) * 0.25;
+                Assert.Contains(jog.DimBlock.OfType<DxfLine>(), l =>
+                    Math.Abs((l.EndPoint - l.StartPoint).Length - tickLen) < 1E-4
+                );
+            }
+
+            // 7. Ordinate jogged with DIMTSZ=0.25: no ticks drawn, jog leg = 2*(2*DIMTSZ) = 1.0 (from y=8 to y=9 to y=10).
+            {
+                CadCommandSession s = AcadStandard((_, st) => st.Dimtsz = 0.25);
+                Run(s, "DIMORDINATE", P(2, 0), P(5, 10));
+                DxfDimension ord = Assert.IsType<DxfOrdinateDimension>(LastDim(s));
+                List<DxfLine> lines = ord.DimBlock.OfType<DxfLine>().ToList();
+                Assert.Equal(3, lines.Count);
+                Assert.True(HasSegment(lines, 2.0, 0.0625, 2.0, 8.0, 1E-6));
+                Assert.True(HasSegment(lines, 2.0, 8.0, 5.0, 9.0, 1E-6));
+                Assert.True(HasSegment(lines, 5.0, 9.0, 5.0, 10.0, 1E-6));
+            }
+
+            // 8. DIMTSZ overrides DIMSAH/DIMBLK2=_NONE, and DIMSD1=1 with DIMTSZ=0.25 & DIMDLE=0.4 hides tick 1 and end 1's DIMDLE.
+            {
+                CadCommandSession s = AcadStandard(
+                    (db, st) =>
+                    {
+                        st.Dimtsz = 0.25;
+                        st.Dimsah = true;
+                        st.Dimblk1 = CadArrowheads.Ensure(db, "Dot");
+                        st.Dimblk2 = CadArrowheads.Ensure(db, "None");
+                    }
+                );
+                Run(s, "DLI", P(0, 0), P(10, 0), P(5, 5));
+                DxfDimension sah = Assert.IsType<DxfRotatedDimension>(LastDim(s));
+                List<DxfLine> sahLines = sah.DimBlock.OfType<DxfLine>().ToList();
+                Assert.True(HasSegment(sahLines, -0.25, 4.75, 0.25, 5.25, 1E-6));
+                Assert.True(HasSegment(sahLines, 9.75, 4.75, 10.25, 5.25, 1E-6));
+
+                CadCommandSession sd = AcadStandard(
+                    (_, st) =>
+                    {
+                        st.Dimtsz = 0.25;
+                        st.Dimdle = 0.4;
+                        st.Dimsd1 = true;
+                    }
+                );
+                Run(sd, "DLI", P(0, 0), P(10, 0), P(5, 5));
+                DxfDimension sdTick = Assert.IsType<DxfRotatedDimension>(LastDim(sd));
+                List<DxfLine> sdLines = sdTick.DimBlock.OfType<DxfLine>().ToList();
+                Assert.False(HasSegment(sdLines, -0.25, 4.75, 0.25, 5.25, 1E-6));
+                Assert.True(HasSegment(sdLines, 9.75, 4.75, 10.25, 5.25, 1E-6));
+                DxfLine dimLine = Assert.Single(sdLines, l =>
+                    Math.Abs(l.StartPoint.Y - 5.0) < 1E-6 && Math.Abs(l.EndPoint.Y - 5.0) < 1E-6
+                );
+                Assert.Equal(10.4, Math.Max(dimLine.StartPoint.X, dimLine.EndPoint.X), 6);
+                Assert.True(Math.Min(dimLine.StartPoint.X, dimLine.EndPoint.X) > 5.0);
+            }
+        }
     }
 }

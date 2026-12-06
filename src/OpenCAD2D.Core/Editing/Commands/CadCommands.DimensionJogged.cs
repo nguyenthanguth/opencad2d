@@ -505,8 +505,13 @@ namespace OpenCAD2D
                 out GeoPoint2 back,
                 out double side
             );
+            bool hasTicks = HasTicks(style);
+            double dle = hasTicks ? Math.Max(0.0, style.Dimdle) * scale : 0.0;
             string arrowName = ArrowOf(style, DxfDimArrowFlag.FirstArrow);
-            GeoPoint2 arrowBack = CadArrowheads.TakesNoRoom(arrowName) ? chord : chord - u * (side * arrow);
+            GeoPoint2 arrowBack =
+                hasTicks ? chord + u * (side * dle)
+                : CadArrowheads.TakesNoRoom(arrowName) ? chord
+                : chord - u * (side * arrow);
             var lines = new List<KeyValuePair<GeoPoint2, GeoPoint2>>();
 
             if ((front - back).Length > 1E-9)
@@ -523,9 +528,10 @@ namespace OpenCAD2D
                 lines.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(over, back));
             }
 
+            GeoPoint2 runStart = hasTicks && dle > 0.0 ? back - u * (side * dle) : back;
             var run = new List<KeyValuePair<GeoPoint2, GeoPoint2>>
             {
-                new KeyValuePair<GeoPoint2, GeoPoint2>(back, arrowBack),
+                new KeyValuePair<GeoPoint2, GeoPoint2>(runStart, arrowBack),
             };
             bool onLine = style.Dimtad == 0 || (level && (style.Dimtad == 1 || style.Dimtad == 4));
             GeoPoint2 wordsAt = at;
@@ -586,6 +592,11 @@ namespace OpenCAD2D
             }
 
             AddArrow(picture, style, DxfDimArrowFlag.FirstArrow, chord, u * side, arrow);
+
+            if (hasTicks)
+            {
+                AddArrow(picture, style, DxfDimArrowFlag.SecondArrow, back, -u * side, arrow);
+            }
             ((DxfMText)text).Location = P3(wordsAt);
             picture.Add(text);
             AddFrame(picture, style, wordsAt, ((DxfMText)text).Rotation, width, height, gap);

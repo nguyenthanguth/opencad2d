@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `DIMTSZ` (> 0) and `DIMDLE` now draw oblique tick lines (overriding `DIMBLK`/`DIMSAH`) and extend dimension lines on linear, aligned, radial, diameter and jogged dimensions, use closed-filled arrowheads of length `2 * DIMTSZ` on untrimmed angular and arc-length dimensions, and scale ordinate jog legs by `2 * DIMTSZ`, matching AutoCAD 2021.
+
 - **FIXED.** `DIMSD1` and `DIMSD2` now suppress the matching arrowhead as well as the dimension line half on linear, aligned, angular, arc-length and inside diameter dimensions, run the remaining half under text positioned off the line (`DIMTAD` 1–4), and leave outside radial and diameter dimensions unchanged, matching AutoCAD 2021.
 
 - **FIXED.** Dimension blocks now apply `DIMLTYPE`, `DIMLTEX1` and `DIMLTEX2` across linear, aligned, angular, arc-length, radial, diameter, jogged and ordinate dimensions (and keep those linetypes across `DIMBREAK`), matching AutoCAD 2021.

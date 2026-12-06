@@ -591,7 +591,7 @@ namespace OpenCAD2D
                         CadStylePart.TextLeader
                     )
                 );
-                AddArrow(picture, style, DxfDimArrowFlag.FirstArrow, leaderTo, -at, style.Dimasz * scale);
+                AddArrow(picture, style, DxfDimArrowFlag.FirstArrow, leaderTo, -at, arrow, allowTicks: false);
             }
 
             picture.Add(Definition(center));
