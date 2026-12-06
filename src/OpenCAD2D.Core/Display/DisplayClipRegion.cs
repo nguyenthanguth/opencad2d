@@ -184,6 +184,11 @@ namespace OpenCAD2D
             ref double t1
         )
         {
+            if (box.IsEmpty)
+            {
+                return false;
+            }
+
             return ClipAxis(-dx, ox - box.MinX, ref t0, ref t1)
                 && ClipAxis(dx, box.MaxX - ox, ref t0, ref t1)
                 && ClipAxis(-dy, oy - box.MinY, ref t0, ref t1)
@@ -201,7 +206,7 @@ namespace OpenCAD2D
 
             if (p < 0.0)
             {
-                if (t > t1)
+                if (!(t <= t1))
                 {
                     return false;
                 }
@@ -213,7 +218,7 @@ namespace OpenCAD2D
             }
             else
             {
-                if (t < t0)
+                if (!(t >= t0))
                 {
                     return false;
                 }

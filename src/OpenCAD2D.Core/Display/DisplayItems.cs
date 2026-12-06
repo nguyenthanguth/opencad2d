@@ -447,59 +447,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>Whether the segment from (ax, ay) to (bx, by) meets a box, including corners and collinear edges (Liang-Barsky).</summary>
-        internal static bool SegmentTouchesBox(double ax, double ay, double bx, double by, DisplayBox box)
-        {
-            if (box.IsEmpty)
-            {
-                return false;
-            }
-
-            double t0 = 0.0;
-            double t1 = 1.0;
-            double dx = bx - ax;
-            double dy = by - ay;
-            return ClipAxis(-dx, ax - box.MinX, ref t0, ref t1)
-                && ClipAxis(dx, box.MaxX - ax, ref t0, ref t1)
-                && ClipAxis(-dy, ay - box.MinY, ref t0, ref t1)
-                && ClipAxis(dy, box.MaxY - ay, ref t0, ref t1);
-        }
-
-        private static bool ClipAxis(double p, double q, ref double t0, ref double t1)
-        {
-            if (p == 0.0)
-            {
-                return q >= 0.0;
-            }
-
-            double t = q / p;
-
-            if (p < 0.0)
-            {
-                if (!(t <= t1))
-                {
-                    return false;
-                }
-
-                if (t > t0)
-                {
-                    t0 = t;
-                }
-            }
-            else
-            {
-                if (!(t >= t0))
-                {
-                    return false;
-                }
-
-                if (t < t1)
-                {
-                    t1 = t;
-                }
-            }
-
-            return true;
-        }
+        internal static bool SegmentTouchesBox(double ax, double ay, double bx, double by, DisplayBox box) =>
+            DisplayClipRegion.SegmentMeets(box, ax, ay, bx, by);
 
         /// <summary>Whether a point lies inside a closed ring of x, y pairs by the even-odd ray-casting rule.</summary>
         internal static bool PointInRing(double[] ring, double x, double y)
@@ -523,7 +472,7 @@ namespace OpenCAD2D
             return inside;
         }
 
-        /// <summary>Computes the circular arc of a bulged 2D segment from (x0, y0) to (x1, y1); false when the chord has zero length.</summary>
+        /// <summary>Computes the circular arc of a bulged 2D segment from (x0, y0) to (x1, y1); false when degenerate or non-finite.</summary>
         internal static bool TryBulgeArc(
             double x0,
             double y0,
@@ -537,11 +486,41 @@ namespace OpenCAD2D
             out double sweep
         )
         {
+            cx = x0;
+            cy = y0;
+            radius = 0.0;
+            start = 0.0;
+            sweep = 0.0;
+
+            if (!(Math.Abs(bulge) >= 1E-12) || double.IsInfinity(bulge))
+            {
+                return false;
+            }
+
             double dx = x1 - x0;
             double dy = y1 - y0;
             double chord = Math.Sqrt(dx * dx + dy * dy);
 
-            if (!(chord > 0.0))
+            if (!(chord > 0.0) || double.IsInfinity(chord))
+            {
+                return false;
+            }
+
+            sweep = 4.0 * Math.Atan(bulge);
+            double h =
+                Math.Abs(bulge) >= 1E8 ? (chord * 0.25) * (1.0 / bulge - bulge) : chord / 2.0 / Math.Tan(sweep / 2.0);
+            cx = (x0 + x1) / 2.0 - dy / chord * h;
+            cy = (y0 + y1) / 2.0 + dx / chord * h;
+            radius = Math.Sqrt((x0 - cx) * (x0 - cx) + (y0 - cy) * (y0 - cy));
+
+            if (
+                double.IsNaN(cx)
+                || double.IsInfinity(cx)
+                || double.IsNaN(cy)
+                || double.IsInfinity(cy)
+                || !(radius > 0.0)
+                || double.IsInfinity(radius)
+            )
             {
                 cx = x0;
                 cy = y0;
@@ -551,13 +530,8 @@ namespace OpenCAD2D
                 return false;
             }
 
-            sweep = 4.0 * Math.Atan(bulge);
-            double h = chord / 2.0 / Math.Tan(sweep / 2.0);
-            cx = (x0 + x1) / 2.0 - dy / chord * h;
-            cy = (y0 + y1) / 2.0 + dx / chord * h;
-            radius = Math.Sqrt((x0 - cx) * (x0 - cx) + (y0 - cy) * (y0 - cy));
             start = Math.Atan2(y0 - cy, x0 - cx);
-            return true;
+            return !double.IsNaN(start) && !double.IsInfinity(start);
         }
     }
 
@@ -792,9 +766,9 @@ namespace OpenCAD2D
             _xy = xy ?? throw new ArgumentNullException(nameof(xy));
             DisplayBox box = DisplayBox.Empty;
 
-            for (int i = 0; i + 1 < xy.Length; i += 2)
+            for (int i = 0; i + 3 < xy.Length; i += 4)
             {
-                box = box.Add(xy[i], xy[i + 1]);
+                box = box.Add(xy[i], xy[i + 1]).Add(xy[i + 2], xy[i + 3]);
             }
 
             _bounds = box;
@@ -1117,9 +1091,128 @@ namespace OpenCAD2D
                 return false;
             }
 
-            double[] xy = Flatten(Math.Max(Radius * 1E-3, 1E-9));
-            var chain = new DisplayPolyline2(xy, false, Style, Handle, Layer);
-            return chain.Touches(box);
+            return ArcTouchesBox(Cx, Cy, Radius, Start, Sweep, box);
+        }
+
+        /// <summary>Exact intersection test between a circular arc and an axis-aligned box without chord flattening.</summary>
+        internal static bool ArcTouchesBox(
+            double cx,
+            double cy,
+            double radius,
+            double start,
+            double sweep,
+            DisplayBox box
+        )
+        {
+            if (box.IsEmpty || double.IsNaN(cx) || double.IsNaN(cy) || !(radius >= 0.0) || double.IsNaN(sweep))
+            {
+                return false;
+            }
+
+            if (radius == 0.0)
+            {
+                return box.Contains(cx, cy);
+            }
+
+            bool isCircle = Math.Abs(sweep) >= 2.0 * Math.PI - 1E-12;
+
+            if (isCircle)
+            {
+                if (box.Contains(cx + radius, cy))
+                {
+                    return true;
+                }
+            }
+            else
+            {
+                if (
+                    box.Contains(cx + radius * Math.Cos(start), cy + radius * Math.Sin(start))
+                    || box.Contains(cx + radius * Math.Cos(start + sweep), cy + radius * Math.Sin(start + sweep))
+                )
+                {
+                    return true;
+                }
+            }
+
+            double from = sweep >= 0.0 ? start : start + sweep;
+            double length = Math.Abs(sweep);
+
+            return VerticalEdgeMeetsArc(box.MinX, box.MinY, box.MaxY, cx, cy, radius, isCircle, from, length)
+                || VerticalEdgeMeetsArc(box.MaxX, box.MinY, box.MaxY, cx, cy, radius, isCircle, from, length)
+                || HorizontalEdgeMeetsArc(box.MinY, box.MinX, box.MaxX, cx, cy, radius, isCircle, from, length)
+                || HorizontalEdgeMeetsArc(box.MaxY, box.MinX, box.MaxX, cx, cy, radius, isCircle, from, length);
+        }
+
+        private static bool VerticalEdgeMeetsArc(
+            double edgeX,
+            double minY,
+            double maxY,
+            double cx,
+            double cy,
+            double radius,
+            bool isCircle,
+            double from,
+            double length
+        )
+        {
+            double adx = Math.Abs(edgeX - cx);
+
+            if (adx > radius)
+            {
+                return false;
+            }
+
+            double u = adx / radius;
+            double dy = radius * Math.Sqrt(Math.Max(0.0, (1.0 - u) * (1.0 + u)));
+            double y1 = cy - dy;
+            double y2 = cy + dy;
+
+            if (y1 >= minY && y1 <= maxY && (isCircle || AngleInArc(Math.Atan2(y1 - cy, edgeX - cx), from, length)))
+            {
+                return true;
+            }
+
+            return y2 >= minY && y2 <= maxY && (isCircle || AngleInArc(Math.Atan2(y2 - cy, edgeX - cx), from, length));
+        }
+
+        private static bool HorizontalEdgeMeetsArc(
+            double edgeY,
+            double minX,
+            double maxX,
+            double cx,
+            double cy,
+            double radius,
+            bool isCircle,
+            double from,
+            double length
+        )
+        {
+            double ady = Math.Abs(edgeY - cy);
+
+            if (ady > radius)
+            {
+                return false;
+            }
+
+            double u = ady / radius;
+            double dx = radius * Math.Sqrt(Math.Max(0.0, (1.0 - u) * (1.0 + u)));
+            double x1 = cx - dx;
+            double x2 = cx + dx;
+
+            if (x1 >= minX && x1 <= maxX && (isCircle || AngleInArc(Math.Atan2(edgeY - cy, x1 - cx), from, length)))
+            {
+                return true;
+            }
+
+            return x2 >= minX && x2 <= maxX && (isCircle || AngleInArc(Math.Atan2(edgeY - cy, x2 - cx), from, length));
+        }
+
+        private static bool AngleInArc(double angle, double from, double length)
+        {
+            double twoPi = 2.0 * Math.PI;
+            double delta = angle - from;
+            delta -= Math.Floor(delta / twoPi) * twoPi;
+            return delta <= length;
         }
 
         /// <summary>Gets the points of the arc as a chain whose chords stay within a tolerance of it.</summary>
@@ -1128,9 +1221,23 @@ namespace OpenCAD2D
         public double[] Flatten(double tolerance)
         {
             double r = Math.Max(Radius, 1E-12);
-            double step = tolerance >= r ? Math.PI / 2.0 : 2.0 * Math.Acos(1.0 - tolerance / r);
-            step = Math.Max(step, 2.0 * Math.PI / 4096.0);
-            int n = Math.Max(2, (int)Math.Ceiling(Math.Abs(Sweep) / step) + 1);
+            double step;
+
+            if (!(tolerance > 0.0) || !(Radius > 0.0))
+            {
+                step = 2.0 * Math.PI / 4096.0;
+            }
+            else if (tolerance >= r)
+            {
+                step = Math.PI / 2.0;
+            }
+            else
+            {
+                step = Math.Max(2.0 * Math.Acos(1.0 - tolerance / r), 2.0 * Math.PI / 4096.0);
+            }
+
+            double count = Math.Ceiling(Math.Abs(Sweep) / step);
+            int n = double.IsNaN(count) || count >= 4096.0 ? 4097 : Math.Max(2, (int)count + 1);
             var xy = new double[2 * n];
 
             for (int i = 0; i < n; i++)
@@ -1431,7 +1538,7 @@ namespace OpenCAD2D
             Y = y;
             Height = height;
             Rotation = rotation;
-            double factor = widthFactor <= 0.0 ? 1.0 : widthFactor;
+            double factor = !(widthFactor > 0.0) || double.IsInfinity(widthFactor) ? 1.0 : widthFactor;
 
             if (BitConverter.DoubleToInt64Bits(factor) != OneBits)
             {
@@ -1771,6 +1878,55 @@ namespace OpenCAD2D
             double dx = Math.Max(Math.Max(x0 - lx, lx - x1), 0.0);
             double dy = Math.Max(Math.Max(y0 - ly, ly - y1), 0.0);
             return Math.Sqrt(dx * dx + dy * dy);
+        }
+
+        /// <inheritdoc/>
+        public override bool Touches(DisplayBox box)
+        {
+            if (box.IsEmpty || !box.Intersects(_bounds))
+            {
+                return false;
+            }
+
+            if (Parts != null)
+            {
+                foreach (DisplayItem2 part in Parts)
+                {
+                    if (part.Touches(box))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            GetFrame(out double x0, out double y0, out double x1, out double y1);
+            double cos = Math.Cos(Rotation);
+            double sin = Math.Sin(Rotation);
+            double c0x = X + x0 * cos - y0 * sin;
+            double c0y = Y + x0 * sin + y0 * cos;
+            double c1x = X + x1 * cos - y0 * sin;
+            double c1y = Y + x1 * sin + y0 * cos;
+            double c2x = X + x1 * cos - y1 * sin;
+            double c2y = Y + x1 * sin + y1 * cos;
+            double c3x = X + x0 * cos - y1 * sin;
+            double c3y = Y + x0 * sin + y1 * cos;
+
+            if (
+                SegmentTouchesBox(c0x, c0y, c1x, c1y, box)
+                || SegmentTouchesBox(c1x, c1y, c2x, c2y, box)
+                || SegmentTouchesBox(c2x, c2y, c3x, c3y, box)
+                || SegmentTouchesBox(c3x, c3y, c0x, c0y, box)
+            )
+            {
+                return true;
+            }
+
+            // Box lies wholly inside the rotated text frame iff one corner of the box does.
+            double lx = (box.MinX - X) * cos + (box.MinY - Y) * sin;
+            double ly = -(box.MinX - X) * sin + (box.MinY - Y) * cos;
+            return lx >= x0 && lx <= x1 && ly >= y0 && ly <= y1;
         }
 
         /// <summary>

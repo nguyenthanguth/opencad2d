@@ -154,7 +154,14 @@ namespace OpenCAD2D
                 // The frame of a wipeout, drawn in the entity's colour over its mask until WIPEOUTFRAME is 0.
                 if (mask && _wipeoutFrames)
                 {
-                    list.Add(new DisplayPolyline2(xy.ToArray(), true, style, handle, layer));
+                    var border = new DisplayPolyline2(xy.ToArray(), true, style, handle, layer);
+
+                    if (_wipeoutFramesNotPlotted)
+                    {
+                        border.IsNotPlotted = true;
+                    }
+
+                    list.Add(border);
                 }
 
                 return;
@@ -419,7 +426,7 @@ namespace OpenCAD2D
                     run.Add(m.Y(p0.X, p0.Y));
                 }
 
-                if (Math.Abs(bulge) < 1E-12)
+                if (!(Math.Abs(bulge) >= 1E-12) || double.IsInfinity(bulge))
                 {
                     run.Add(m.X(p1.X, p1.Y));
                     run.Add(m.Y(p1.X, p1.Y));
@@ -482,17 +489,8 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    int steps = Math.Max(2, (int)Math.Ceiling(Math.Abs(sweep) / ArcStep));
                     sampled = true;
-
-                    for (int k = 1; k <= steps; k++)
-                    {
-                        double angle = start + sweep * k / steps;
-                        double x = cx + radius * Math.Cos(angle);
-                        double y = cy + radius * Math.Sin(angle);
-                        run.Add(m.X(x, y));
-                        run.Add(m.Y(x, y));
-                    }
+                    SampleBulgeArc2d(cx, cy, radius, start, sweep, m, run, includeEnd: true);
                 }
             }
 
@@ -549,6 +547,7 @@ namespace OpenCAD2D
         private bool AddWide(
             DxfPolyline polyline,
             Affine2 m,
+            GeoTransform3 projection,
             DisplayList2 list,
             DisplayStyle style,
             string handle,
@@ -570,6 +569,7 @@ namespace OpenCAD2D
             {
                 GeoPoint3 p0 = polyline.GetPoint3dAt(i);
                 GeoPoint3 p1 = polyline.GetPoint3dAt((i + 1) % n);
+                double z = p0.Z;
                 double w0 = polyline.GetStartWidthAt(i) / 2.0;
                 double w1 = polyline.GetEndWidthAt(i) / 2.0;
                 double bulge = inverted ? -polyline.GetBulgeAt(i) : polyline.GetBulgeAt(i);
@@ -583,50 +583,47 @@ namespace OpenCAD2D
                 }
 
                 var ring = new List<double>();
+                double cx = 0.0,
+                    cy = 0.0,
+                    radius = 0.0,
+                    start = 0.0,
+                    sweep = 0.0;
+                bool isArc =
+                    Math.Abs(bulge) >= 1E-12
+                    && !double.IsInfinity(bulge)
+                    && DisplayItem2.TryBulgeArc(
+                        p0.X,
+                        p0.Y,
+                        p1.X,
+                        p1.Y,
+                        bulge,
+                        out cx,
+                        out cy,
+                        out radius,
+                        out start,
+                        out sweep
+                    );
 
-                if (Math.Abs(bulge) < 1E-12)
+                if (!isArc)
                 {
                     double nx = -dy / chord;
                     double ny = dx / chord;
 
                     if (w0 <= 0.0 && w1 <= 0.0)
                     {
-                        list.Add(
-                            new DisplayPolyline2(
-                                new[] { m.X(p0.X, p0.Y), m.Y(p0.X, p0.Y), m.X(p1.X, p1.Y), m.Y(p1.X, p1.Y) },
-                                false,
-                                style,
-                                handle,
-                                layer
-                            )
-                        );
+                        Ring(ring, m, projection, p0.X, p0.Y, z);
+                        Ring(ring, m, projection, p1.X, p1.Y, z);
+                        list.Add(new DisplayPolyline2(ring.ToArray(), false, style, handle, layer));
                         continue;
                     }
 
-                    Ring(ring, m, p0.X + nx * w0, p0.Y + ny * w0);
-                    Ring(ring, m, p1.X + nx * w1, p1.Y + ny * w1);
-                    Ring(ring, m, p1.X - nx * w1, p1.Y - ny * w1);
-                    Ring(ring, m, p0.X - nx * w0, p0.Y - ny * w0);
+                    Ring(ring, m, projection, p0.X + nx * w0, p0.Y + ny * w0, z);
+                    Ring(ring, m, projection, p1.X + nx * w1, p1.Y + ny * w1, z);
+                    Ring(ring, m, projection, p1.X - nx * w1, p1.Y - ny * w1, z);
+                    Ring(ring, m, projection, p0.X - nx * w0, p0.Y - ny * w0, z);
                 }
                 else
                 {
-                    if (
-                        !DisplayItem2.TryBulgeArc(
-                            p0.X,
-                            p0.Y,
-                            p1.X,
-                            p1.Y,
-                            bulge,
-                            out double cx,
-                            out double cy,
-                            out double radius,
-                            out double start,
-                            out double sweep
-                        )
-                    )
-                    {
-                        continue;
-                    }
                     int steps = Math.Max(2, (int)Math.Ceiling(Math.Abs(sweep) / ArcStep));
 
                     if (w0 <= 0.0 && w1 <= 0.0)
@@ -634,7 +631,7 @@ namespace OpenCAD2D
                         for (int k = 0; k <= steps; k++)
                         {
                             double angle = start + sweep * k / steps;
-                            Ring(ring, m, cx + radius * Math.Cos(angle), cy + radius * Math.Sin(angle));
+                            Ring(ring, m, projection, cx + radius * Math.Cos(angle), cy + radius * Math.Sin(angle), z);
                         }
 
                         list.Add(
@@ -643,19 +640,41 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    // The outer edge forward, then the inner back; an inner radius below nought lies across the centre.
-                    for (int k = 0; k <= steps; k++)
+                    if (w0 > radius || w1 > radius)
                     {
-                        double angle = start + sweep * k / steps;
-                        double r = radius + w0 + (w1 - w0) * k / steps;
-                        Ring(ring, m, cx + r * Math.Cos(angle), cy + r * Math.Sin(angle));
-                    }
+                        // Clamp half-width to the arc radius (AutoCAD 2021): keeps inner radius >= 0 and avoids a self-intersecting bowtie.
+                        for (int k = 0; k <= steps; k++)
+                        {
+                            double angle = start + sweep * k / steps;
+                            double halfW = Math.Min(Math.Max(w0 + (w1 - w0) * k / steps, 0.0), radius);
+                            double r = radius + halfW;
+                            Ring(ring, m, projection, cx + r * Math.Cos(angle), cy + r * Math.Sin(angle), z);
+                        }
 
-                    for (int k = steps; k >= 0; k--)
+                        for (int k = steps; k >= 0; k--)
+                        {
+                            double angle = start + sweep * k / steps;
+                            double halfW = Math.Min(Math.Max(w0 + (w1 - w0) * k / steps, 0.0), radius);
+                            double r = radius - halfW;
+                            Ring(ring, m, projection, cx + r * Math.Cos(angle), cy + r * Math.Sin(angle), z);
+                        }
+                    }
+                    else
                     {
-                        double angle = start + sweep * k / steps;
-                        double r = radius - w0 - (w1 - w0) * k / steps;
-                        Ring(ring, m, cx + r * Math.Cos(angle), cy + r * Math.Sin(angle));
+                        // The outer edge forward, then the inner back (exact base expression when half-width <= radius).
+                        for (int k = 0; k <= steps; k++)
+                        {
+                            double angle = start + sweep * k / steps;
+                            double r = radius + w0 + (w1 - w0) * k / steps;
+                            Ring(ring, m, projection, cx + r * Math.Cos(angle), cy + r * Math.Sin(angle), z);
+                        }
+
+                        for (int k = steps; k >= 0; k--)
+                        {
+                            double angle = start + sweep * k / steps;
+                            double r = radius - w0 - (w1 - w0) * k / steps;
+                            Ring(ring, m, projection, cx + r * Math.Cos(angle), cy + r * Math.Sin(angle), z);
+                        }
                     }
                 }
 
@@ -686,8 +705,16 @@ namespace OpenCAD2D
             }
         }
 
-        private static void Ring(List<double> ring, Affine2 m, double x, double y)
+        private static void Ring(List<double> ring, Affine2 m, GeoTransform3 projection, double x, double y, double z)
         {
+            if (projection != null)
+            {
+                GeoPoint3 projected = projection.Transform(new GeoPoint3(x, y, z));
+                ring.Add(projected.X);
+                ring.Add(projected.Y);
+                return;
+            }
+
             ring.Add(m.X(x, y));
             ring.Add(m.Y(x, y));
         }
@@ -701,13 +728,19 @@ namespace OpenCAD2D
         private void AddPoint(
             DxfDBPoint point,
             Affine2 m,
+            GeoTransform3 projection,
             DisplayList2 list,
             DisplayStyle style,
             string handle,
             string layer
         )
         {
-            GeoPoint3 at = point.Position;
+            GeoPoint3 at = projection != null ? projection.Transform(point.Position) : point.Position;
+
+            if (projection != null)
+            {
+                m = Affine2.Identity;
+            }
             int shape = _pdmode & 31;
             double half = PointSize(m) / 2.0;
             double turn = -point.EcsRotation;
@@ -966,6 +999,30 @@ namespace OpenCAD2D
             }
         }
 
+        private static void SampleBulgeArc2d(
+            double cx,
+            double cy,
+            double radius,
+            double start,
+            double sweep,
+            Affine2 m,
+            List<double> into,
+            bool includeEnd
+        )
+        {
+            int steps = Math.Max(2, (int)Math.Ceiling(Math.Abs(sweep) / ArcStep));
+            int last = includeEnd ? steps : steps - 1;
+
+            for (int k = 1; k <= last; k++)
+            {
+                double angle = start + sweep * k / steps;
+                double x = cx + radius * Math.Cos(angle);
+                double y = cy + radius * Math.Sin(angle);
+                into.Add(m.X(x, y));
+                into.Add(m.Y(x, y));
+            }
+        }
+
         private static void FlattenChain(
             IReadOnlyList<GeoPoint3> vertices,
             IReadOnlyList<double> bulges,
@@ -987,7 +1044,7 @@ namespace OpenCAD2D
                 xy.Add(m.X(p0.X, p0.Y));
                 xy.Add(m.Y(p0.X, p0.Y));
 
-                if (Math.Abs(bulge) >= 1E-12)
+                if (Math.Abs(bulge) >= 1E-12 && !double.IsInfinity(bulge))
                 {
                     if (!IsFlat(normal))
                     {
@@ -1015,16 +1072,7 @@ namespace OpenCAD2D
                             )
                         )
                         {
-                            int steps = Math.Max(2, (int)Math.Ceiling(Math.Abs(sweep) / ArcStep));
-
-                            for (int k = 1; k < steps; k++)
-                            {
-                                double angle = start + sweep * k / steps;
-                                double x = cx + radius * Math.Cos(angle);
-                                double y = cy + radius * Math.Sin(angle);
-                                xy.Add(m.X(x, y));
-                                xy.Add(m.Y(x, y));
-                            }
+                            SampleBulgeArc2d(cx, cy, radius, start, sweep, m, xy, includeEnd: false);
                         }
                     }
                 }
