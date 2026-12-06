@@ -854,7 +854,8 @@ namespace OpenCAD2D
                         ReferenceEquals(space, ModelSpace),
                         stale.List,
                         stale.Handles,
-                        stale.List.LayerMask(stale.Layers)
+                        stale.List.LayerMask(stale.Layers),
+                        stale.Layers
                     );
 
                     if (_indexByList.TryGetValue(stale.List, out PickIndex kept))

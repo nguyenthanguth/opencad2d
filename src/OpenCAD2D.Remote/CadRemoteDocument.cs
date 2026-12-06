@@ -59,6 +59,7 @@ namespace OpenCAD2D.Remote
             public string Ticket;
             public CadRemoteLayer Layer;
             public JsonObject Tables;
+            public bool RefuseLocked;
         }
 
         private sealed class DocumentInfo
@@ -358,6 +359,24 @@ namespace OpenCAD2D.Remote
             }
         }
 
+        /// <summary>Queues erasing an object by handle while asking the server to refuse if the object lies on a locked layer.</summary>
+        internal void DeleteUnlocked(string handle)
+        {
+            string resolved = Resolve(handle);
+
+            lock (_stateGate)
+            {
+                _queue.Add(
+                    new Pending
+                    {
+                        Kind = "delete",
+                        Handle = resolved,
+                        RefuseLocked = true,
+                    }
+                );
+            }
+        }
+
         /// <summary>Queues the erasing of an object read from this drawing.</summary>
         /// <param name="entity">The object, as <see cref="GetObject"/> returned it.</param>
         /// <exception cref="ArgumentNullException">Thrown when the entity is null.</exception>
@@ -562,8 +581,9 @@ namespace OpenCAD2D.Remote
         /// </summary>
         /// <param name="edits">The edit operations to send after the queued ones, in order; none for the queue alone.</param>
         /// <param name="handles">Gets the handles of the objects inserted.</param>
+        /// <param name="handlesOnly">Whether the server may omit packing the edited entities back when only their handles are needed.</param>
         /// <returns>What the app answered.</returns>
-        private JsonObject Send(IReadOnlyList<JsonObject> edits, List<string> handles)
+        private JsonObject Send(IReadOnlyList<JsonObject> edits, List<string> handles, bool handlesOnly = false)
         {
             List<Pending> sent;
             DxfDatabase batch;
@@ -612,6 +632,11 @@ namespace OpenCAD2D.Remote
                     operation.Set("tables", item.Tables);
                 }
 
+                if (item.RefuseLocked)
+                {
+                    operation.Set("refuseLocked", true);
+                }
+
                 operations.Add(operation);
             }
 
@@ -628,6 +653,11 @@ namespace OpenCAD2D.Remote
                 if (ShallowAnswers)
                 {
                     request.Set("shallow", true);
+                }
+
+                if (handlesOnly)
+                {
+                    request.Set("handlesOnly", true);
                 }
 
                 if (stubs.Length > 0)
@@ -726,6 +756,25 @@ namespace OpenCAD2D.Remote
         /// <returns>Copies of the objects, none when nothing is selected.</returns>
         /// <exception cref="CadRemoteException">Thrown when the drawing is closed.</exception>
         public IReadOnlyList<DxfEntity> GetSelectedObjects() => Objects(Ask(RemoteOps.Selected));
+
+        /// <summary>Reads the handles of the objects the user has selected without packing their entities or blocks.</summary>
+        internal IReadOnlyList<string> GetSelectedHandles()
+        {
+            if (AppAnnounces("selectedHandles"))
+            {
+                JsonObject answer = Ask(RemoteOps.Selected, request => request.Set("handlesOnly", true));
+                var result = new List<string>();
+
+                foreach (object item in answer.GetArray("handles"))
+                {
+                    result.Add(RequireString(item, "selected handle"));
+                }
+
+                return result;
+            }
+
+            return GetSelectedObjects().Select(HandleOf).Where(h => h != null).ToList();
+        }
 
         /// <summary>Selects objects in the drawing, as the user does, in place of what was selected.</summary>
         /// <param name="handles">The handles, or tickets of objects committed; none clears the selection.</param>

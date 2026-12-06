@@ -16,13 +16,20 @@ namespace OpenCAD2D
         /// The layout of an MTEXT's words in its own frame, in the fonts of the drawing: wrapped at its width, set down its
         /// lines and columns and put at its attachment point. What draws, grips and explodes an MTEXT reads it.
         /// </summary>
-        internal CadMTextLayout LayoutOf(DxfMText text)
+        internal CadMTextLayout LayoutOf(DxfMText text) => LayoutOf(text, text, true);
+
+        /// <summary>
+        /// The layout of an MTEXT's words, optionally keyed in the document's layout cache under <paramref name="cacheKey"/>
+        /// (so a scaled annotative clone shares the original entity's cache slot) or computed without caching (for throwaway
+        /// tolerance-cell MTEXTs).
+        /// </summary>
+        internal CadMTextLayout LayoutOf(DxfMText text, DxfMText cacheKey, bool cache)
         {
             string styleName = text.TextStyleName;
             double styleWidth = WidthFactorOf(styleName);
             CadFontFace styleFace = FaceOf(styleName);
             var inputs = new CadMTextLayout.Inputs(text, text.Contents, styleWidth, ObliqueOf(styleName));
-            KeptLayout kept = _document?.KeptLayoutOf(text);
+            KeptLayout kept = cache && cacheKey != null ? _document?.KeptLayoutOf(cacheKey) : null;
             KeptLayout.Entry entry = kept?.Last;
 
             if (
@@ -55,7 +62,7 @@ namespace OpenCAD2D
             font == null ? styleFace : FaceOfFont(font, shx);
 
         /// <summary>
-        /// The layout of the words of an MTEXT being edited, as <see cref="LayoutOf"/> lays out the MTEXT's own, with where
+        /// The layout of the words of an MTEXT being edited, as <see cref="LayoutOf(DxfMText)"/> lays out the MTEXT's own, with where
         /// each place of the editor stands (<see cref="CadMTextLayout.OfEditor"/>).
         /// </summary>
         internal CadMTextLayout EditorLayoutOf(DxfMText text, CadMTextContent content)

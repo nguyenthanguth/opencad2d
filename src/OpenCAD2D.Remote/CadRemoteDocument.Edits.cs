@@ -251,7 +251,8 @@ namespace OpenCAD2D.Remote
 
             JsonObject answer = Send(
                 new List<JsonObject> { OffsetOperation(handle, distance, point, eraseSource) },
-                new List<string>()
+                new List<string>(),
+                true
             );
             var made = new List<string>();
 
@@ -330,7 +331,7 @@ namespace OpenCAD2D.Remote
                 edits.Add(Transform("copy", named).Set("dx", displacement.X).Set("dy", displacement.Y));
             }
 
-            JsonObject answer = Send(edits, new List<string>());
+            JsonObject answer = Send(edits, new List<string>(), true);
 
             foreach (object list in answer.GetArray("edited"))
             {
@@ -341,6 +342,80 @@ namespace OpenCAD2D.Remote
             }
 
             return made;
+        }
+
+        /// <summary>Moves objects by handle without reading them first or packing the moved entities back.</summary>
+        internal void MoveHandles(IReadOnlyList<string> handles, GeoVector2 displacement)
+        {
+            Finite(nameof(displacement), displacement.X, displacement.Y);
+
+            if (handles.Count == 0)
+            {
+                return;
+            }
+
+            JsonArray named = ResolveHandles(handles);
+            Send(
+                new List<JsonObject> { Transform("move", named).Set("dx", displacement.X).Set("dy", displacement.Y) },
+                new List<string>(),
+                true
+            );
+        }
+
+        /// <summary>Rotates objects by handle without reading them first or packing the rotated entities back.</summary>
+        internal void RotateHandles(IReadOnlyList<string> handles, GeoPoint2 basePoint, double angle)
+        {
+            Finite(nameof(basePoint), basePoint.X, basePoint.Y);
+            Finite(nameof(angle), angle);
+
+            if (handles.Count == 0)
+            {
+                return;
+            }
+
+            JsonArray named = ResolveHandles(handles);
+            Send(
+                new List<JsonObject>
+                {
+                    Transform("rotate", named).Set("x", basePoint.X).Set("y", basePoint.Y).Set("angle", angle),
+                },
+                new List<string>(),
+                true
+            );
+        }
+
+        /// <summary>Scales objects by handle without reading them first or packing the scaled entities back.</summary>
+        internal void ScaleHandles(IReadOnlyList<string> handles, GeoPoint2 basePoint, double factor)
+        {
+            Finite(nameof(basePoint), basePoint.X, basePoint.Y);
+            Positive(nameof(factor), factor, "A scale factor is a finite number above nought.");
+
+            if (handles.Count == 0)
+            {
+                return;
+            }
+
+            JsonArray named = ResolveHandles(handles);
+            Send(
+                new List<JsonObject>
+                {
+                    Transform("scale", named).Set("x", basePoint.X).Set("y", basePoint.Y).Set("factor", factor),
+                },
+                new List<string>(),
+                true
+            );
+        }
+
+        private JsonArray ResolveHandles(IReadOnlyList<string> handles)
+        {
+            var named = new JsonArray();
+
+            for (int i = 0; i < handles.Count; i++)
+            {
+                named.Add(Resolve(handles[i]));
+            }
+
+            return named;
         }
 
         private static JsonObject Transform(string how, JsonArray handles) =>

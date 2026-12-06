@@ -121,6 +121,51 @@ namespace OpenCAD2D
             return blocks.Where(b => fragment.BlockTable.Has(b.Name)).Select(b => fragment.BlockTable[b.Name]).ToList();
         }
 
+        /// <summary>
+        /// One block a loaded external reference brings (<c>grid|TAG</c>), carried alone into a small drawing without cloning
+        /// the other dependent blocks; with <paramref name="attributesOnly"/> only its attribute definitions are carried while
+        /// <paramref name="total"/> still reports the count of its non-attribute entities.
+        /// </summary>
+        internal static DxfBlockTableRecord DependentBlock(
+            CadDocument document,
+            string name,
+            bool attributesOnly,
+            out int total
+        )
+        {
+            total = 0;
+
+            foreach (CadDependentBlock dependent in CadXrefBlocks.Of(document).Dependents)
+            {
+                if (!string.Equals(dependent.Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                foreach (DxfEntity entity in dependent.Block)
+                {
+                    if (!entity.IsErased && !(entity is DxfAttributeDefinition))
+                    {
+                        total++;
+                    }
+                }
+
+                var fragment = new DxfDatabase(RemoteFragment.Version);
+                var carried = new CarriedBlock(
+                    dependent.Block,
+                    dependent.Name,
+                    dependent.Source,
+                    true,
+                    true,
+                    attributesOnly
+                );
+                CarryBlocks(fragment, new List<CarriedBlock> { carried });
+                return fragment.BlockTable.Has(dependent.Name) ? fragment.BlockTable[dependent.Name] : null;
+            }
+
+            return null;
+        }
+
         private static JsonObject Records(DxfDatabase fragment, List<string> names)
         {
             var list = new JsonArray();

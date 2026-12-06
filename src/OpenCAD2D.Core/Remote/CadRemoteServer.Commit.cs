@@ -177,7 +177,24 @@ namespace OpenCAD2D
                         planned.Add(new CadEditRecord(CadEditRecordKind.Reshaped, handle, "Remote"));
                         break;
                     case "delete":
-                        Existing(document, handle);
+                        DxfEntity toDelete = Existing(document, handle);
+
+                        if (operation.GetBool("refuseLocked"))
+                        {
+                            string deleteLayer = modified.TryGetValue(toDelete.Handle, out DxfEntity modDelete)
+                                ? modDelete.Layer
+                                : toDelete.Layer;
+                            bool deleteLocked = layerLocks.TryGetValue(deleteLayer, out bool plannedDeleteLock)
+                                ? plannedDeleteLock
+                                : CadLayerEditor.IsLocked(document.Database, deleteLayer);
+
+                            if (deleteLocked)
+                            {
+                                throw new Refusal(
+                                    "The object " + toDelete.Handle + " is on the locked layer " + deleteLayer + "."
+                                );
+                            }
+                        }
 
                         if (!deleted.Add(handle))
                         {
@@ -241,7 +258,9 @@ namespace OpenCAD2D
             }
 
             JsonObject answer = Shown(document).Set("handles", inserted);
-            return edits.Count == 0 ? answer : Edited(document, answer, edits, request.GetBool("shallow"));
+            return edits.Count == 0
+                ? answer
+                : Edited(document, answer, edits, request.GetBool("shallow"), request.GetBool("handlesOnly"));
         }
 
         /// <summary>One edit operation of a commit: the plan, and the handles it works on.</summary>
@@ -269,6 +288,7 @@ namespace OpenCAD2D
         {
             string kind = operation.GetString("op");
             var handles = new List<string>();
+            var seenHandles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             List<object> named =
                 kind == "offset" ? new List<object> { operation.GetString("handle") } : operation.GetArray("handles");
@@ -315,7 +335,7 @@ namespace OpenCAD2D
                     Existing(document, entity.Handle);
                 }
 
-                if (!handles.Contains(entity.Handle, StringComparer.OrdinalIgnoreCase))
+                if (seenHandles.Add(entity.Handle))
                 {
                     handles.Add(entity.Handle);
                 }
@@ -396,10 +416,16 @@ namespace OpenCAD2D
         /// (<c>edited</c>), and the objects of all of them as <c>get</c> answers (<c>objects</c>), or as <c>objectsShallow</c> answers
         /// where the request says <c>shallow</c>, so that an INSERT does not bring its block back.
         /// </summary>
-        private static JsonObject Edited(CadDocument document, JsonObject answer, List<EditStep> edits, bool shallow)
+        private static JsonObject Edited(
+            CadDocument document,
+            JsonObject answer,
+            List<EditStep> edits,
+            bool shallow,
+            bool handlesOnly
+        )
         {
             var lists = new JsonArray();
-            var entities = new List<DxfEntity>();
+            List<DxfEntity> entities = handlesOnly ? null : new List<DxfEntity>();
 
             foreach (EditStep edit in edits)
             {
@@ -408,18 +434,23 @@ namespace OpenCAD2D
                 foreach (string handle in edit.Plan.Result)
                 {
                     list.Add(handle);
-                    DxfEntity entity = document.FindEntity(handle);
 
-                    if (entity != null)
+                    if (entities != null)
                     {
-                        entities.Add(entity);
+                        DxfEntity entity = document.FindEntity(handle);
+
+                        if (entity != null)
+                        {
+                            entities.Add(entity);
+                        }
                     }
                 }
 
                 lists.Add(list);
             }
 
-            return answer.Set("edited", lists).Set("objects", Pack(document, entities, shallow));
+            answer.Set("edited", lists);
+            return entities == null ? answer : answer.Set("objects", Pack(document, entities, shallow));
         }
 
         private static DxfEntity Sent(Dictionary<string, DxfEntity> byReference, JsonObject operation)

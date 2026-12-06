@@ -4,6 +4,16 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Panning or zooming a layout viewport over an annotative or VP-layer-overridden model space now reuses cached model display lists instead of rebuilding model space (20 000 entities: 7.6 ms -> 0.05 ms for scaled viewports; 8.0 ms -> 0.12 ms for VP-overridden viewports), and small model-space edits incrementally patch only layout viewports (4 overridden viewports over 20 000 entities: 55.3 ms -> 3.8 ms).
+
+- **FIXED.** Switching or recolouring layers past the 63rd layer now updates only runs on the changed layer instead of redrawing every overflow layer (60 000 entities across 150 layers, toggling layer #120: off 35.2 ms -> 3.8 ms, on 39.2 ms -> 4.0 ms).
+
+- **FIXED.** Display building now pools dashed `DisplayStyle` and scaled dash arrays (40 000 dashed lines: 40 000 -> 7 style objects, retained heap 13.0 MB -> 6.1 MB), deduplicates nested anonymous block reads in `O(1)` (2 000 nested blocks: 144.3 ms -> 59.7 ms), indexes hidden extents for `ZOOM Object` under `FILLMODE 0` (4 000 hatches / 8 000 objects: 157.8 ms -> 1.3 ms), uses allocation-free PDF style/clip keys (8 000 clipped PDF strokes: 24.5 ms -> 3.8 ms), and keys annotative MTEXT layout caches on the original entity without polluting the cache from tolerance frames (800 annotative MTEXTs: 42.9 ms -> 33.0 ms).
+
+- **FIXED.** Polygon/lasso selection over dense `DisplaySegments2` hatches now streams segments without per-segment array allocations and exits early once decided (20 000 hatch segments: crossing 44.1 ms -> 0.02 ms, window 41.9 ms -> 0.02 ms); `CadSpatial.Fits` filters kinds lazily on R-tree hits (500 checks over 20 000 entities: 129.5 ms -> 0.16 ms) and `CadSpatial.Select` orders results from a cached block-order map (200 small-window queries over 20 000 entities: 334.0 ms -> 0.26 ms).
+
+- **FIXED.** Remote and MCP editing and querying avoid redundant full-entity/bounds transfers and quadratic handle scans: `select(mode="previous")` fetches handles only (120 heavy INSERTs: 212.9 ms / 79 KB -> 1.7 ms / <1 KB), `move`/`rotate`/`scale`/`copy` omit packing discarded entities (2 000 lines move: 339.1 ms / 576 KB -> 73.2 ms / 11 KB), `erase` checks locked layers server-side (2 000 lines: 124.2 ms / 291 KB -> 52.1 ms / <1 KB), `stretch` queries crossing handles instead of all layout bounds (8 000 lines: 172 KB -> <1 KB), file-mode `get_block` looks up local blocks without cloning Xref dependent blocks (8 000 Xref lines: 154.6 ms -> 0.55 ms), and `save_copy` writes DXF directly inside undo groups without reparsing (20 000 lines: 28.8 ms -> 9.2 ms).
+
 - **FIXED.** MCP `edit_text` changing the justification of a single-line text now updates its alignment point so the words stay in place (matching AutoCAD 2021) instead of jumping to `(0, 0)`, and rejects locked layers and unknown justification names.
 - **FIXED.** MCP `add_dimension_style` now creates `"ISO-25"` cleanly on drawings that do not already have it in both file and attached modes.
 - **FIXED.** MCP `add_insert` now trims block names and refuses anonymous or special `*` blocks (such as `*Model_Space` and `*D1`).

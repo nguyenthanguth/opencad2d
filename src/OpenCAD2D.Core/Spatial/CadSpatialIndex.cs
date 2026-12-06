@@ -57,6 +57,84 @@ namespace OpenCAD2D
         );
 
         private volatile string[] _kinds;
+        private volatile BlockOrderCache _blockOrder;
+
+        internal readonly struct BlockOrderEntry
+        {
+            public BlockOrderEntry(int order, string handle)
+            {
+                Order = order;
+                Handle = handle;
+            }
+
+            public int Order { get; }
+
+            public string Handle { get; }
+        }
+
+        private sealed class BlockOrderCache
+        {
+            public BlockOrderCache(DxfBlockTableRecord block, int version, Dictionary<string, BlockOrderEntry> entries)
+            {
+                Block = block;
+                Version = version;
+                Entries = entries;
+            }
+
+            public DxfBlockTableRecord Block { get; }
+
+            public int Version { get; }
+
+            public Dictionary<string, BlockOrderEntry> Entries { get; }
+        }
+
+        /// <summary>
+        /// Gets a handle-to-order map for <paramref name="block"/> (skipping erased entities and paper-space viewport #1),
+        /// cached per immutable display list and validated against the block's current entity-space version.
+        /// </summary>
+        internal Dictionary<string, BlockOrderEntry> BlockOrderOf(DxfBlockTableRecord block)
+        {
+            int version = block.EntitySpace?.Version ?? -1;
+            BlockOrderCache current = _blockOrder;
+
+            if (current != null && ReferenceEquals(current.Block, block) && current.Version == version)
+            {
+                return current.Entries;
+            }
+
+            lock (_gate)
+            {
+                current = _blockOrder;
+
+                if (current != null && ReferenceEquals(current.Block, block) && current.Version == version)
+                {
+                    return current.Entries;
+                }
+
+                var entries = new Dictionary<string, BlockOrderEntry>(_handles.Count, StringComparer.OrdinalIgnoreCase);
+                int order = 0;
+
+                foreach (DxfEntity entity in block)
+                {
+                    if (
+                        !entity.IsErased
+                        && !string.IsNullOrEmpty(entity.Handle)
+                        && !(entity is DxfViewport viewport && viewport.Number == 1)
+                    )
+                    {
+                        if (!entries.ContainsKey(entity.Handle))
+                        {
+                            entries[entity.Handle] = new BlockOrderEntry(order, entity.Handle);
+                        }
+
+                        order++;
+                    }
+                }
+
+                _blockOrder = new BlockOrderCache(block, version, entries);
+                return entries;
+            }
+        }
 
         /// <summary>Gets the index of a list, made on the first call.</summary>
         public static CadSpatialIndex Of(DisplayList2 list) => Kept.GetValue(list, made => new CadSpatialIndex(made));

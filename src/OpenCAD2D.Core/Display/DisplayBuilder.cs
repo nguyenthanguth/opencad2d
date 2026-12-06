@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -64,6 +65,9 @@ namespace OpenCAD2D
             /// <summary>The layer as it is drawn, null where the drawing has none by that name.</summary>
             public LayerState State;
 
+            /// <summary>The sequential index of the layer in the list being built, where <see cref="HasBit"/>.</summary>
+            public int Index;
+
             /// <summary>The bit of the layer in the list being built, where <see cref="HasBit"/>.</summary>
             public ulong Bit;
 
@@ -77,6 +81,7 @@ namespace OpenCAD2D
         private readonly Dictionary<string, double[]> _dashes = new Dictionary<string, double[]>(
             StringComparer.OrdinalIgnoreCase
         );
+        private readonly Dictionary<DashScaleKey, double[]> _scaledDashes = new Dictionary<DashScaleKey, double[]>();
         private readonly Dictionary<string, TextFont> _fonts = new Dictionary<string, TextFont>(
             StringComparer.OrdinalIgnoreCase
         );
@@ -112,12 +117,19 @@ namespace OpenCAD2D
         /// <summary>The styles of no dashes made, one for each colour and weight; looked up only, never listed.</summary>
         private readonly Dictionary<PlainStyle, DisplayStyle> _plainStyles = new Dictionary<PlainStyle, DisplayStyle>();
 
+        /// <summary>The styles with dashes made, one for each colour, weight and scaled dash array; looked up only, never listed.</summary>
+        private readonly Dictionary<DashedStyleKey, DisplayStyle> _dashedStyles =
+            new Dictionary<DashedStyleKey, DisplayStyle>();
+
         /// <summary>The list the <see cref="Patch"/> running fills, and the bits of the layers the entity being drawn has read.</summary>
         private DisplayList2 _building;
         private ulong _runLayers;
+        private int _runOverflowSingle = -1;
+        private List<int> _runOverflowMany;
 
         /// <summary>The handles of the anonymous blocks and other entities the entity being drawn has read; null for none yet. The first <see cref="_runOwnReads"/> are the entity's own depth-0 pictures.</summary>
         private List<string> _runReads;
+        private Dictionary<string, int> _runReadsIndex;
         private int _runOwnReads;
 
         /// <summary>The handles of the objects of blocks no INSERT draws while a reference is edited in place, the ones the copies in the drawing stand for; null for none.</summary>
@@ -309,8 +321,16 @@ namespace OpenCAD2D
         /// <summary>Gives the builder the display list of model space its viewports draw, made before it or kept from another builder.</summary>
         internal void UseModel(DisplayList2 model)
         {
+            if (ReferenceEquals(_modelCache, model))
+            {
+                return;
+            }
+
             _modelCache = model;
             _scaledModels = null;
+            _staleScaledModels = null;
+            _staleModelHandles = null;
+            _staleModelLayers = null;
         }
 
         /// <summary>
@@ -444,6 +464,9 @@ namespace OpenCAD2D
         private bool _allVisible = true;
         private string _scaleOverride;
         private Dictionary<string, DisplayList2> _scaledModels;
+        private Dictionary<string, DisplayList2> _staleScaledModels;
+        private HashSet<string> _staleModelHandles;
+        private HashSet<string> _staleModelLayers;
 
         // The projection a space is drawn through when it is the model space a viewport with a 3D view shows (null: drawn as it
         // is, in plan), and the matrix of the root frame that goes with it: the image of the plan of the world, by which what the
@@ -661,7 +684,8 @@ namespace OpenCAD2D
             bool isModel,
             DisplayList2 older,
             ISet<string> handles,
-            ulong layers
+            ulong layers,
+            IReadOnlyCollection<string> changedLayers = null
         )
         {
             // A point of a relative size takes the view as it stands when its space is drawn, as AutoCAD's at a regeneration.
@@ -684,6 +708,11 @@ namespace OpenCAD2D
             {
                 older = null;
             }
+
+            bool[] overflowChanged =
+                older != null && changedLayers != null && (layers & DisplayList2.OverflowLayerBit) != 0
+                    ? older.OverflowLayerSet(changedLayers)
+                    : null;
 
             var list = new DisplayList2(older)
             {
@@ -741,15 +770,14 @@ namespace OpenCAD2D
 
                 if (content == null && hidden == null && shown == null)
                 {
-                    if (older != null && TryPatchInPlace(space, older, list, handles, layers, root))
+                    if (older != null && TryPatchInPlace(space, older, list, handles, layers, overflowChanged, root))
                     {
                         list.EndPatch(older);
                         list.AnnotativeSeen = _sawAnnotative || older.AnnotativeSeen;
 
                         if (isModel)
                         {
-                            _modelCache = list;
-                            _scaledModels = null;
+                            UpdateModelCache(list, true, handles, changedLayers);
                         }
 
                         return list;
@@ -823,7 +851,7 @@ namespace OpenCAD2D
                             metCount++;
 
                             if (
-                                (older.RunLayers(found) & layers) == 0
+                                !older.RunReadsLayer(found, layers, overflowChanged)
                                 && (filter == null || !filter.MayContain(handle) || !handles.Contains(handle))
                                 && (readsKey == null || !readsKey[found])
                             )
@@ -919,11 +947,57 @@ namespace OpenCAD2D
 
             if (isModel)
             {
-                _modelCache = list;
-                _scaledModels = null;
+                UpdateModelCache(list, older != null, handles, changedLayers);
             }
 
             return list;
+        }
+
+        private void UpdateModelCache(
+            DisplayList2 list,
+            bool patched,
+            ISet<string> handles,
+            IReadOnlyCollection<string> changedLayers
+        )
+        {
+            if (!patched)
+            {
+                _staleScaledModels = null;
+                _staleModelHandles = null;
+                _staleModelLayers = null;
+            }
+            else if ((_scaledModels != null && _scaledModels.Count > 0) || _staleScaledModels != null)
+            {
+                if (_scaledModels != null && _scaledModels.Count > 0)
+                {
+                    if (_staleScaledModels == null)
+                    {
+                        _staleScaledModels = _scaledModels;
+                    }
+                    else
+                    {
+                        foreach (KeyValuePair<string, DisplayList2> pair in _scaledModels)
+                        {
+                            _staleScaledModels[pair.Key] = pair.Value;
+                        }
+                    }
+                }
+
+                if (handles != null && handles.Count > 0)
+                {
+                    _staleModelHandles = _staleModelHandles ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    _staleModelHandles.UnionWith(handles);
+                }
+
+                if (changedLayers != null && changedLayers.Count > 0)
+                {
+                    _staleModelLayers = _staleModelLayers ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    _staleModelLayers.UnionWith(changedLayers);
+                }
+            }
+
+            _modelCache = list;
+            _scaledModels = null;
         }
 
         /// <summary>
@@ -1003,12 +1077,22 @@ namespace OpenCAD2D
             _runReads = _runReads ?? new List<string>();
             int at = -1;
 
-            for (int i = 0; i < _runReads.Count; i++)
+            if (_runReadsIndex != null)
             {
-                if (string.Equals(_runReads[i], handle, StringComparison.OrdinalIgnoreCase))
+                if (!_runReadsIndex.TryGetValue(handle, out at))
                 {
-                    at = i;
-                    break;
+                    at = -1;
+                }
+            }
+            else
+            {
+                for (int i = 0; i < _runReads.Count; i++)
+                {
+                    if (string.Equals(_runReads[i], handle, StringComparison.OrdinalIgnoreCase))
+                    {
+                        at = i;
+                        break;
+                    }
                 }
             }
 
@@ -1016,12 +1100,34 @@ namespace OpenCAD2D
             {
                 at = _runReads.Count;
                 _runReads.Add(handle);
+
+                if (_runReadsIndex != null)
+                {
+                    _runReadsIndex[handle] = at;
+                }
+                else if (_runReads.Count >= 8)
+                {
+                    _runReadsIndex = new Dictionary<string, int>(16, StringComparer.OrdinalIgnoreCase);
+
+                    for (int i = 0; i < _runReads.Count; i++)
+                    {
+                        _runReadsIndex[_runReads[i]] = i;
+                    }
+                }
             }
 
             if (own && at >= _runOwnReads)
             {
-                _runReads[at] = _runReads[_runOwnReads];
+                string swapped = _runReads[_runOwnReads];
+                _runReads[at] = swapped;
                 _runReads[_runOwnReads] = handle;
+
+                if (_runReadsIndex != null)
+                {
+                    _runReadsIndex[swapped] = at;
+                    _runReadsIndex[handle] = _runOwnReads;
+                }
+
                 _runOwnReads++;
             }
         }
@@ -1141,7 +1247,10 @@ namespace OpenCAD2D
         {
             int start = list.Count;
             _runLayers = 0;
+            _runOverflowSingle = -1;
+            _runOverflowMany?.Clear();
             _runReads = null;
+            _runReadsIndex = null;
             _runOwnReads = 0;
 
             try
@@ -1153,7 +1262,49 @@ namespace OpenCAD2D
                 // One entity that cannot be drawn never stops the others.
             }
 
-            list.AddRun(handle, start, _runLayers, _runReads?.ToArray(), _runOwnReads);
+            int[] overflowMany =
+                _runOverflowMany != null && _runOverflowMany.Count > 0 ? _runOverflowMany.ToArray() : null;
+            list.AddRun(
+                handle,
+                start,
+                _runLayers,
+                _runReads?.ToArray(),
+                _runOwnReads,
+                _runOverflowSingle,
+                overflowMany
+            );
+        }
+
+        private void NoteRunOverflowLayer(int index)
+        {
+            if (_runOverflowSingle < 0)
+            {
+                _runOverflowSingle = index;
+                return;
+            }
+
+            if (_runOverflowSingle == index)
+            {
+                return;
+            }
+
+            if (_runOverflowMany == null)
+            {
+                _runOverflowMany = new List<int>(4) { _runOverflowSingle, index };
+                return;
+            }
+
+            if (_runOverflowMany.Count == 0)
+            {
+                _runOverflowMany.Add(_runOverflowSingle);
+                _runOverflowMany.Add(index);
+                return;
+            }
+
+            if (!_runOverflowMany.Contains(index))
+            {
+                _runOverflowMany.Add(index);
+            }
         }
 
         /// <summary>The most entities an edit may name for a patch to find their places among the runs, each by a walk of the block's records.</summary>
@@ -1175,6 +1326,7 @@ namespace OpenCAD2D
             DisplayList2 list,
             ISet<string> handles,
             ulong layers,
+            bool[] overflowChanged,
             Frame root
         )
         {
@@ -1331,11 +1483,17 @@ namespace OpenCAD2D
             // is made again as an empty run, as Draw would make it, by the copy of the runs between the runs drawn again, and
             // is not among them (unless an edit names it).
             ulong hidden = 0;
+            bool[] overflowHidden = null;
 
             if (layers != 0)
             {
-                hidden = older.LayerMaskWhere(name => !IsLayerVisible(name), layers);
-                older.AddRunsReading(layers, dirty, hidden);
+                ulong lowLayers = overflowChanged != null ? (layers & ~DisplayList2.OverflowLayerBit) : layers;
+                hidden = lowLayers != 0 ? older.LayerMaskWhere(name => !IsLayerVisible(name), lowLayers) : 0;
+                overflowHidden =
+                    overflowChanged != null
+                        ? older.OverflowLayerSetWhere(name => !IsLayerVisible(name), overflowChanged)
+                        : null;
+                older.AddRunsReading(layers, dirty, hidden, overflowChanged, overflowHidden);
             }
 
             // The runs that read a layer come in order, and are most of them where a layer is switched.
@@ -1359,7 +1517,7 @@ namespace OpenCAD2D
                 }
 
                 before = run;
-                list.CopyRunsHiding(older, taken, run - taken, hidden);
+                list.CopyRunsHiding(older, taken, run - taken, hidden, overflowHidden);
 
                 // Drawn again, or gone: its points are those it keeps now, none for an entity erased.
                 list.DropInsertions(older, run);
@@ -1384,7 +1542,7 @@ namespace OpenCAD2D
                 taken = run + 1;
             }
 
-            list.CopyRunsHiding(older, taken, older.RunCount - taken, hidden);
+            list.CopyRunsHiding(older, taken, older.RunCount - taken, hidden, overflowHidden);
 
             // The entities added stand last, in the order they were added.
             for (int i = head; i < entities.Count; i++)
@@ -1988,10 +2146,84 @@ namespace OpenCAD2D
 
             if (dashes != null)
             {
-                return new DisplayStyle(rgb, weight, dashes) { ColorIndex = index };
+                return DashedStyleOf(rgb, weight, index, dashes);
             }
 
             return PlainStyleOf(rgb, weight, index);
+        }
+
+        private DisplayStyle DashedStyleOf(int rgb, double weight, int colorIndex, double[] dashes)
+        {
+            var key = new DashedStyleKey(rgb, weight, colorIndex, dashes);
+
+            if (_lastDashedStyle != null && _lastDashedKey.Equals(key))
+            {
+                return _lastDashedStyle;
+            }
+
+            if (!_dashedStyles.TryGetValue(key, out DisplayStyle style))
+            {
+                style = new DisplayStyle(rgb, weight, dashes) { ColorIndex = colorIndex };
+
+                if (_dashedStyles.Count < 16384)
+                {
+                    _dashedStyles[key] = style;
+                }
+            }
+
+            _lastDashedKey = key;
+            _lastDashedStyle = style;
+            return style;
+        }
+
+        private DashedStyleKey _lastDashedKey;
+        private DisplayStyle _lastDashedStyle;
+
+        private readonly struct DashScaleKey : IEquatable<DashScaleKey>
+        {
+            private readonly string _linetype;
+            private readonly long _scale;
+
+            public DashScaleKey(string linetype, double scale)
+            {
+                _linetype = linetype;
+                _scale = BitConverter.DoubleToInt64Bits(scale);
+            }
+
+            public bool Equals(DashScaleKey other) =>
+                _scale == other._scale && string.Equals(_linetype, other._linetype, StringComparison.OrdinalIgnoreCase);
+
+            public override bool Equals(object obj) => obj is DashScaleKey other && Equals(other);
+
+            public override int GetHashCode() =>
+                (StringComparer.OrdinalIgnoreCase.GetHashCode(_linetype) * 397) ^ _scale.GetHashCode();
+        }
+
+        private readonly struct DashedStyleKey : IEquatable<DashedStyleKey>
+        {
+            private readonly int _rgb;
+            private readonly long _weight;
+            private readonly int _index;
+            private readonly double[] _dashes;
+
+            public DashedStyleKey(int rgb, double weight, int colorIndex, double[] dashes)
+            {
+                _rgb = rgb;
+                _index = colorIndex;
+                _weight = BitConverter.DoubleToInt64Bits(weight);
+                _dashes = dashes;
+            }
+
+            public bool Equals(DashedStyleKey other) =>
+                _rgb == other._rgb
+                && _index == other._index
+                && _weight == other._weight
+                && ReferenceEquals(_dashes, other._dashes);
+
+            public override bool Equals(object obj) => obj is DashedStyleKey other && Equals(other);
+
+            public override int GetHashCode() =>
+                (((((_rgb * 397) ^ _index) * 397) ^ _weight.GetHashCode()) * 397) ^ RuntimeHelpers.GetHashCode(_dashes);
         }
 
         /// <summary>
@@ -2048,11 +2280,32 @@ namespace OpenCAD2D
         private static bool IsContinuous(string linetype) =>
             string.IsNullOrEmpty(linetype) || string.Equals(linetype, "Continuous", StringComparison.OrdinalIgnoreCase);
 
+        private string _lastDashLinetype;
+        private long _lastDashScaleBits;
+        private double[] _lastDashResult;
+
         private double[] DashesOf(string linetype, double scale)
         {
             if (IsContinuous(linetype))
             {
                 return null;
+            }
+
+            long scaleBits = BitConverter.DoubleToInt64Bits(scale);
+
+            if (ReferenceEquals(linetype, _lastDashLinetype) && scaleBits == _lastDashScaleBits)
+            {
+                return _lastDashResult;
+            }
+
+            var scaleKey = new DashScaleKey(linetype, scale);
+
+            if (_scaledDashes.TryGetValue(scaleKey, out double[] cached))
+            {
+                _lastDashLinetype = linetype;
+                _lastDashScaleBits = scaleBits;
+                _lastDashResult = cached;
+                return cached;
             }
 
             if (!_dashes.TryGetValue(linetype, out double[] pattern))
@@ -2159,6 +2412,14 @@ namespace OpenCAD2D
                 result[i] = dash;
             }
 
+            if (_scaledDashes.Count < 16384)
+            {
+                _scaledDashes[scaleKey] = result;
+            }
+
+            _lastDashLinetype = linetype;
+            _lastDashScaleBits = scaleBits;
+            _lastDashResult = result;
             return result;
         }
 
@@ -2338,11 +2599,18 @@ namespace OpenCAD2D
             {
                 if (!slot.HasBit)
                 {
-                    slot.Bit = _building.LayerBit(layerName);
+                    int idx = _building.LayerIndex(layerName);
+                    slot.Index = idx;
+                    slot.Bit = 1UL << Math.Min(idx, 63);
                     slot.HasBit = true;
                 }
 
                 _runLayers |= slot.Bit;
+
+                if (slot.Index >= 63)
+                {
+                    NoteRunOverflowLayer(slot.Index);
+                }
             }
             else if (_host != null)
             {
@@ -2357,7 +2625,13 @@ namespace OpenCAD2D
 
                 if (root._building != null)
                 {
-                    root._runLayers |= root._building.LayerBit(layerName);
+                    int idx = root._building.LayerIndex(layerName);
+                    root._runLayers |= 1UL << Math.Min(idx, 63);
+
+                    if (idx >= 63)
+                    {
+                        root.NoteRunOverflowLayer(idx);
+                    }
                 }
             }
 
@@ -2528,7 +2802,7 @@ namespace OpenCAD2D
                         }
                     }
 
-                    DrawMText(words, frame, list, style, handle, layerName);
+                    DrawMText(words, frame, list, style, handle, layerName, mtext);
                     MarkField(mtext, before, list);
 
                     if (
@@ -2612,7 +2886,7 @@ namespace OpenCAD2D
                 {
                     // A feature control frame is drawn by its lines, symbols and words, laid out in the drawing's fonts; the snaps
                     // End and Mid take the rectangles of its rows alone, and Insertion its point, as AutoCAD 2021 gives them.
-                    CadToleranceFrame laid = CadToleranceFrame.Of(tolerance, LayoutOf);
+                    CadToleranceFrame laid = CadToleranceFrame.Of(tolerance, t => LayoutOf(t, null, false));
 
                     for (int i = 0; i < laid.Parts.Count; i++)
                     {
@@ -3802,21 +4076,84 @@ namespace OpenCAD2D
                 return _modelCache;
             }
 
-            if (looks == null)
+            string key = looks == null ? scaleName : ModelOverrideKey(scaleName, null, looks);
+            _scaledModels = _scaledModels ?? new Dictionary<string, DisplayList2>(StringComparer.Ordinal);
+
+            if (_scaledModels.TryGetValue(key, out DisplayList2 cached))
             {
-                // Model space at another annotation scale, drawn once for each scale the viewports have.
-                _scaledModels = _scaledModels ?? new Dictionary<string, DisplayList2>(StringComparer.Ordinal);
+                return cached;
+            }
 
-                if (!_scaledModels.TryGetValue(scaleName, out DisplayList2 scaled))
+            DisplayBuilder inner = new DisplayBuilder(_database, _document)
+            {
+                _scaleOverride = scaleName,
+                Cancellation = Cancellation,
+            };
+
+            if (looks != null)
+            {
+                foreach (DxfLayerViewportProperties look in looks)
                 {
-                    scaled = new DisplayBuilder(_database, _document)
-                    {
-                        _scaleOverride = scaleName,
-                        Cancellation = Cancellation,
-                    }.Build(_database.ModelSpace, false);
-                    _scaledModels[scaleName] = scaled;
+                    inner._layers[look.Layer.Name] = new LayerState(look.Layer, look, _defaultWeight);
                 }
+            }
 
+            DisplayList2 drawn;
+
+            if (_staleScaledModels != null && _staleScaledModels.TryGetValue(key, out DisplayList2 previous))
+            {
+                _staleScaledModels.Remove(key);
+                drawn = inner.Patch(
+                    _database.ModelSpace,
+                    false,
+                    previous,
+                    _staleModelHandles,
+                    _staleModelLayers != null ? previous.LayerMask(_staleModelLayers) : 0,
+                    _staleModelLayers
+                );
+            }
+            else if (looks != null)
+            {
+                DisplayList2 baseList = scaleName == null ? _modelCache : ScaledPlanModel(scaleName);
+
+                if (baseList != null)
+                {
+                    var overrideLayers = new string[looks.Count];
+
+                    for (int i = 0; i < looks.Count; i++)
+                    {
+                        overrideLayers[i] = looks[i].Layer.Name;
+                    }
+
+                    drawn = inner.Patch(
+                        _database.ModelSpace,
+                        false,
+                        baseList,
+                        null,
+                        baseList.LayerMask(overrideLayers),
+                        overrideLayers
+                    );
+                }
+                else
+                {
+                    drawn = inner.Build(_database.ModelSpace, false);
+                }
+            }
+            else
+            {
+                drawn = inner.Build(_database.ModelSpace, false);
+            }
+
+            _scaledModels[key] = drawn;
+            return drawn;
+        }
+
+        private DisplayList2 ScaledPlanModel(string scaleName)
+        {
+            _scaledModels = _scaledModels ?? new Dictionary<string, DisplayList2>(StringComparer.Ordinal);
+
+            if (_scaledModels.TryGetValue(scaleName, out DisplayList2 scaled))
+            {
                 return scaled;
             }
 
@@ -3826,12 +4163,68 @@ namespace OpenCAD2D
                 Cancellation = Cancellation,
             };
 
-            foreach (DxfLayerViewportProperties look in looks)
+            if (_staleScaledModels != null && _staleScaledModels.TryGetValue(scaleName, out DisplayList2 previous))
             {
-                inner._layers[look.Layer.Name] = new LayerState(look.Layer, look, _defaultWeight);
+                _staleScaledModels.Remove(scaleName);
+                scaled = inner.Patch(
+                    _database.ModelSpace,
+                    false,
+                    previous,
+                    _staleModelHandles,
+                    _staleModelLayers != null ? previous.LayerMask(_staleModelLayers) : 0,
+                    _staleModelLayers
+                );
+            }
+            else
+            {
+                scaled = inner.Build(_database.ModelSpace, false);
             }
 
-            return inner.Build(_database.ModelSpace, false);
+            _scaledModels[scaleName] = scaled;
+            return scaled;
+        }
+
+        private static string ModelOverrideKey(
+            string scaleName,
+            string viewPrefix,
+            List<DxfLayerViewportProperties> looks
+        )
+        {
+            looks.Sort(
+                (a, b) =>
+                {
+                    int cmp = StringComparer.OrdinalIgnoreCase.Compare(a.Layer.Name, b.Layer.Name);
+                    return cmp != 0 ? cmp : StringComparer.Ordinal.Compare(a.Layer.Name, b.Layer.Name);
+                }
+            );
+
+            var sb = new StringBuilder();
+            sb.Append(viewPrefix ?? "ov");
+            sb.Append('|');
+            sb.Append(scaleName ?? string.Empty);
+
+            for (int i = 0; i < looks.Count; i++)
+            {
+                DxfLayerViewportProperties look = looks[i];
+                sb.Append('|');
+                sb.Append(look.Layer.Name);
+                sb.Append(':');
+                sb.Append(look.IsColorOverridden ? '1' : '0');
+                sb.Append(',');
+                sb.Append(SafeRgb(look.Color).ToString("X6", CultureInfo.InvariantCulture));
+                sb.Append(',');
+                sb.Append(IndexOfColor(look.Color));
+                sb.Append(',');
+                sb.Append(look.IsLineWeightOverridden ? '1' : '0');
+                sb.Append(',');
+                sb.Append((int)look.LineWeight);
+                sb.Append(',');
+                sb.Append(look.IsLinetypeOverridden ? '1' : '0');
+                sb.Append(',');
+                sb.Append(look.Linetype ?? "Continuous");
+            }
+
+            return sb.ToString();
         }
 
         /// <summary>
@@ -3846,6 +4239,28 @@ namespace OpenCAD2D
             string scaleName
         )
         {
+            // Kept in the table of the scaled models, which a change of model space updates, under a key no scale's name has.
+            GeoVector3 direction = viewport.ViewDirection;
+            GeoPoint3 target = viewport.ViewTarget;
+            string viewKey = string.Join(
+                "|",
+                "view",
+                scaleName ?? string.Empty,
+                direction.X.ToString("R", CultureInfo.InvariantCulture),
+                direction.Y.ToString("R", CultureInfo.InvariantCulture),
+                direction.Z.ToString("R", CultureInfo.InvariantCulture),
+                target.X.ToString("R", CultureInfo.InvariantCulture),
+                target.Y.ToString("R", CultureInfo.InvariantCulture),
+                target.Z.ToString("R", CultureInfo.InvariantCulture)
+            );
+            string key = looks == null ? viewKey : ModelOverrideKey(scaleName, viewKey, looks);
+            _scaledModels = _scaledModels ?? new Dictionary<string, DisplayList2>(StringComparer.Ordinal);
+
+            if (_scaledModels.TryGetValue(key, out DisplayList2 drawn))
+            {
+                return drawn;
+            }
+
             // The plan of the world as the projection shows it: where (x, y, 0) goes, and the way x and y run from there.
             GeoPoint3 origin = projection.Transform(new GeoPoint3(0.0, 0.0, 0.0));
             GeoPoint3 along = projection.Transform(new GeoPoint3(1.0, 0.0, 0.0));
@@ -3871,32 +4286,26 @@ namespace OpenCAD2D
                 {
                     inner._layers[look.Layer.Name] = new LayerState(look.Layer, look, _defaultWeight);
                 }
-
-                return inner.Build(_database.ModelSpace, false);
             }
 
-            // Kept in the table of the scaled models, which a change of model space empties, under a key no scale's name has.
-            GeoVector3 direction = viewport.ViewDirection;
-            GeoPoint3 target = viewport.ViewTarget;
-            string key = string.Join(
-                "|",
-                "view",
-                scaleName ?? string.Empty,
-                direction.X.ToString("R", CultureInfo.InvariantCulture),
-                direction.Y.ToString("R", CultureInfo.InvariantCulture),
-                direction.Z.ToString("R", CultureInfo.InvariantCulture),
-                target.X.ToString("R", CultureInfo.InvariantCulture),
-                target.Y.ToString("R", CultureInfo.InvariantCulture),
-                target.Z.ToString("R", CultureInfo.InvariantCulture)
-            );
-            _scaledModels = _scaledModels ?? new Dictionary<string, DisplayList2>(StringComparer.Ordinal);
-
-            if (!_scaledModels.TryGetValue(key, out DisplayList2 drawn))
+            if (_staleScaledModels != null && _staleScaledModels.TryGetValue(key, out DisplayList2 previous))
+            {
+                _staleScaledModels.Remove(key);
+                drawn = inner.Patch(
+                    _database.ModelSpace,
+                    false,
+                    previous,
+                    _staleModelHandles,
+                    _staleModelLayers != null ? previous.LayerMask(_staleModelLayers) : 0,
+                    _staleModelLayers
+                );
+            }
+            else
             {
                 drawn = inner.Build(_database.ModelSpace, false);
-                _scaledModels[key] = drawn;
             }
 
+            _scaledModels[key] = drawn;
             return drawn;
         }
 
@@ -4869,7 +5278,8 @@ namespace OpenCAD2D
             DisplayList2 list,
             DisplayStyle style,
             string handle,
-            string layerName
+            string layerName,
+            DxfMText cacheKey = null
         )
         {
             string value = CleanText(text.Text);
@@ -4926,7 +5336,7 @@ namespace OpenCAD2D
                 IsBold = face.Bold,
                 IsItalic = face.Italic,
             };
-            CadMTextLayout layout = LayoutOf(text);
+            CadMTextLayout layout = LayoutOf(text, cacheKey ?? text, true);
             whole.SetMeasure(layout.ActualWidth * m.Scale, 0.0);
             whole.SetParts(MTextParts(text, layout, frame, style, handle, layerName));
             whole.IsQuick = _quick;

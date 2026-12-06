@@ -474,7 +474,8 @@ namespace OpenCAD2D.Mcp
                 throw new ArgumentException("Give at least one handle.");
             }
 
-            var list = new List<string>();
+            var list = new List<string>(handles.Length);
+            var seen = new HashSet<string>(handles.Length, StringComparer.OrdinalIgnoreCase);
 
             foreach (string handle in handles)
             {
@@ -485,7 +486,7 @@ namespace OpenCAD2D.Mcp
                     throw new ArgumentException("A handle is not empty.");
                 }
 
-                if (!list.Contains(trimmed, StringComparer.OrdinalIgnoreCase))
+                if (seen.Add(trimmed))
                 {
                     list.Add(trimmed);
                 }

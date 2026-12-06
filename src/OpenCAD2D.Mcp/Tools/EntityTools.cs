@@ -458,16 +458,41 @@ namespace OpenCAD2D.Mcp
                     }
                     else if (how == "previous")
                     {
-                        // What is selected can be in any layout, in the order of its handles: the entities are read and queried here.
-                        found = CadEntityQuery.Run(
-                            request,
-                            space,
-                            Q(drawing).FindAll(handles).Select(e => new CadQueryItem(e.Handle, e.Entity)).ToList(),
-                            () => LayerColors(drawing),
-                            () => null,
-                            ignored => null,
-                            null
-                        );
+                        bool hasFilters =
+                            (kinds != null && kinds.Length > 0)
+                            || (layers != null && layers.Length > 0)
+                            || (colors != null && colors.Length > 0)
+                            || (linetypes != null && linetypes.Length > 0);
+
+                        if (!hasFilters)
+                        {
+                            CadEntityQuery.Check(request);
+                            var rows = handles
+                                .Skip((page - 1) * page_size)
+                                .Take(page_size)
+                                .Select(h => new CadRemoteFindRow(h, 0, null, null))
+                                .ToList();
+                            found = new CadRemoteFindResult(
+                                handles.Count,
+                                space,
+                                new CadRemoteFindGroup[0],
+                                rows,
+                                null
+                            );
+                        }
+                        else
+                        {
+                            // What is selected can be in any layout, in the order of its handles: the entities are read and queried here.
+                            found = CadEntityQuery.Run(
+                                request,
+                                space,
+                                Q(drawing).FindAll(handles).Select(e => new CadQueryItem(e.Handle, e.Entity)).ToList(),
+                                () => LayerColors(drawing),
+                                () => null,
+                                ignored => null,
+                                null
+                            );
+                        }
                     }
                     else
                     {

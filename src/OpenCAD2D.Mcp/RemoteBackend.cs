@@ -423,40 +423,34 @@ namespace OpenCAD2D.Mcp
             return read;
         }
 
-        private List<DxfEntity> Found(IReadOnlyList<string> handles)
-        {
-            var found = new List<DxfEntity>();
-            Dictionary<string, DxfEntity> read = Shallow ? ReadShallow(handles) : null;
-
-            foreach (string handle in handles)
-            {
-                DxfEntity entity =
-                    read == null ? OldApp(() => Document.GetObject(handle))
-                    : read.TryGetValue(Document.HandleOfTicket(handle), out DxfEntity shallow) ? shallow
-                    : null;
-                found.Add(
-                    entity ?? throw new ArgumentException("The drawing " + Name + " has no object " + handle + ".")
-                );
-            }
-
-            return found;
-        }
-
+        // From the handles alone: nothing is read first or packed back, so large transforms stay one small commit.
         public void Move(IReadOnlyList<string> handles, double dx, double dy) =>
-            Document.Move(Found(handles), new GeoVector2(dx, dy));
+            Document.MoveHandles(handles, new GeoVector2(dx, dy));
 
         // From the handles alone: nothing is read first, so a viewport, which the app does not hand out, is copied too.
         public IReadOnlyList<string> Copy(IReadOnlyList<string> handles, IReadOnlyList<GeoVector2> displacements) =>
             Document.CopyHandles(handles, displacements);
 
         public void Rotate(IReadOnlyList<string> handles, double x, double y, double radians) =>
-            Document.Rotate(Found(handles), new GeoPoint2(x, y), radians);
+            Document.RotateHandles(handles, new GeoPoint2(x, y), radians);
 
         public void Scale(IReadOnlyList<string> handles, double x, double y, double factor) =>
-            Document.Scale(Found(handles), new GeoPoint2(x, y), factor);
+            Document.ScaleHandles(handles, new GeoPoint2(x, y), factor);
 
         public void Erase(IReadOnlyList<string> handles)
         {
+            if (Document.AppAnnounces("refuseLockedDelete"))
+            {
+                CommitQueued(() =>
+                {
+                    foreach (string handle in handles)
+                    {
+                        Document.DeleteUnlocked(handle);
+                    }
+                });
+                return;
+            }
+
             var locked = new HashSet<string>(
                 Document.Layers.Where(l => l.IsLocked).Select(l => l.Name),
                 StringComparer.OrdinalIgnoreCase

@@ -2861,7 +2861,7 @@ namespace OpenCAD2D
             {
                 _indexes.Remove(space);
 
-                if (whole || (!space.IsModel && (layers || modelChanged)))
+                if (whole || (!space.IsModel && layers))
                 {
                     _displays.Remove(space);
                     _stale.Remove(space);
@@ -2876,9 +2876,27 @@ namespace OpenCAD2D
 
                 if (_stale.TryGetValue(space, out StaleDisplay stale))
                 {
-                    stale.Handles.UnionWith(
-                        handles.TryGetValue(space, out List<string> named) ? named : new List<string>()
-                    );
+                    if (handles.TryGetValue(space, out List<string> named))
+                    {
+                        stale.Handles.UnionWith(named);
+                    }
+
+                    if (!space.IsModel && modelChanged)
+                    {
+                        foreach (DxfEntity entity in space.Block)
+                        {
+                            if (
+                                !entity.IsErased
+                                && entity is DxfViewport vp
+                                && vp.Number != 1
+                                && !string.IsNullOrEmpty(vp.Handle)
+                            )
+                            {
+                                stale.Handles.Add(vp.Handle);
+                            }
+                        }
+                    }
+
                     stale.Layers.UnionWith(changedLayers);
                 }
             }

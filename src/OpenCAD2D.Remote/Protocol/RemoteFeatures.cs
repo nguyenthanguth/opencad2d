@@ -32,6 +32,8 @@ namespace OpenCAD2D.Remote
             "redo",
             "undoGroup",
             "offsetThrough",
+            "selectedHandles",
+            "refuseLockedDelete",
         };
     }
 }

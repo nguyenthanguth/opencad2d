@@ -45,10 +45,11 @@ namespace OpenCAD2D.Mcp
             (drawing as RemoteBackend)?.RefuseWhileRunning();
             string space = drawing.CurrentLayout;
             List<string> before = HandlesOf(editing, space);
+            var was = new HashSet<string>(before, StringComparer.OrdinalIgnoreCase);
 
             foreach (string handle in given)
             {
-                if (!before.Contains(handle, StringComparer.OrdinalIgnoreCase))
+                if (!was.Contains(handle))
                 {
                     throw new ArgumentException(
                         "The layout "
@@ -72,7 +73,6 @@ namespace OpenCAD2D.Mcp
             }
 
             List<string> after = HandlesOf(editing, space);
-            var was = new HashSet<string>(before, StringComparer.OrdinalIgnoreCase);
             var is_ = new HashSet<string>(after, StringComparer.OrdinalIgnoreCase);
             Dictionary<string, string> shapesAfter = Shapes(drawing, given.Where(h => is_.Contains(h)).ToList());
             var changed = new List<string>();
@@ -652,10 +652,11 @@ namespace OpenCAD2D.Mcp
             (drawing as RemoteBackend)?.RefuseWhileRunning();
             string space = drawing.CurrentLayout;
             List<string> before = HandlesOf(editing, space);
+            var was = new HashSet<string>(before, StringComparer.OrdinalIgnoreCase);
 
             foreach (string handle in given)
             {
-                if (!before.Contains(handle, StringComparer.OrdinalIgnoreCase))
+                if (!was.Contains(handle))
                 {
                     throw new ArgumentException(
                         "The layout "
@@ -670,7 +671,6 @@ namespace OpenCAD2D.Mcp
             Dictionary<string, string> shapesBefore = Shapes(drawing, given);
             string output = editing.Make(what, args).FirstOrDefault() ?? string.Empty;
             List<string> after = HandlesOf(editing, space);
-            var was = new HashSet<string>(before, StringComparer.OrdinalIgnoreCase);
             var is_ = new HashSet<string>(after, StringComparer.OrdinalIgnoreCase);
             Dictionary<string, string> shapesAfter = Shapes(drawing, given.Where(h => is_.Contains(h)).ToList());
             var changed = new List<string>();
@@ -806,17 +806,15 @@ namespace OpenCAD2D.Mcp
                     ?? throw new ArgumentException("window is [x1, y1, x2, y2], four numbers.");
                 GeoPoint3 d = Point("displacement", displacement);
 
-                // The objects the window takes are the ones to watch for a change of their box.
-                BoxRows near = drawing.Bounds(drawing.CurrentLayout);
-                var watch = new List<string>();
-
-                for (int i = 0; i < near.Handles.Length; i++)
+                // The objects the crossing window touches are the ones to watch for a change of their geometry.
+                DisplayBox inflated = box.Inflate(Tol.EqualPoint);
+                var corners = new[]
                 {
-                    if (box.Inflate(Tol.EqualPoint).Intersects(Row(near.Boxes, i)))
-                    {
-                        watch.Add(near.Handles[i]);
-                    }
-                }
+                    new GeoPoint2(inflated.MinX, inflated.MinY),
+                    new GeoPoint2(inflated.MaxX, inflated.MaxY),
+                };
+                IReadOnlyList<string> watch = Q(drawing)
+                    .HandlesIn(drawing.CurrentLayout, CadAreaSelection.Crossing, corners, Tol.EqualPoint);
 
                 return Script(drawing, watch, true, () =>
                     new CommandScript()
