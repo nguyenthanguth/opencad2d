@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Registered the `MAXACTVP` (2–64, saved in `$MAXACTVP`), `LAYOUTREGENCTL` (0–2) and `CVPORT` (1 on paper space, 2+ for the active tiled or floating viewport, switching viewports on valid IDs and refusing invalid ones with `Cannot set CVPORT to that value.`) system variables on the command line, in `SETVAR`/`SYSVDLG` and in AutoLISP `getvar`/`setvar`, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
 - **FIXED.** `VPLAYER` `All` and `eXcept current` now apply across viewports of every layout in the drawing rather than only the active layout, and `VPLAYER` `Select` and `?` called while inside `MSPACE` now switch temporarily to paper space (`Switching to Paper space.` / `Switching to Model space.`) so viewport borders can be picked, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 
 - **FIXED.** `VPLAYER` `Newfrz` (and the Layer manager's "New Layer VP Frozen in All Viewports") now sets the layer's New VP Freeze default flag (`ViewportVisibilityDefault`, DXF group 70 bit 2) so viewports created afterwards also freeze the new layer and `VPLAYER Reset` keeps it frozen, matching AutoCAD 2021 (`docs/presenter/editing.md`).

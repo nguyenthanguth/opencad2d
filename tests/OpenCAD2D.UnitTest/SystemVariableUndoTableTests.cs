@@ -112,6 +112,7 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "UCSVP", "0", 0, true };
             yield return new object[] { "UCSFOLLOW", "1", 1, true };
             yield return new object[] { "CTAB", "Layout1", "Layout1", true };
+            yield return new object[] { "LAYOUTREGENCTL", "0", 0, true };
         }
 
         [Theory]
@@ -237,12 +238,30 @@ namespace OpenCAD2D.UnitTest
             );
 
             // Non-header variables that already use AlsoRecording on drawing-flagged definitions (PDFFRAME, PDFOSNAP, FRAME, UCSICON)
-            // are tested separately; every writable IsInDrawing == false variable must be in CoreVariables.
+            // are tested separately; CVPORT needs two viewports and is tested right below. Every other writable IsInDrawing == false variable must be in CoreVariables.
+            covered.Add("CVPORT");
             string[] missing = session
                 .Registry.Variables.Where(v => !v.IsReadOnly && !v.IsInDrawing && !covered.Contains(v.Name))
                 .Select(v => v.Name)
                 .ToArray();
             Assert.Empty(missing);
+        }
+
+        [Fact]
+        public void Cvport_SetvarThenUndo_MatchesAutoCad2021()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "-VPORTS", "2", "V");
+            int before = document.TiledViewports.Current.Id;
+            int other = document.TiledViewports.Tiles.First(t => t.Id != before).Id;
+
+            Run(session, "SETVAR", "CVPORT", other.ToString());
+            Assert.Equal(other, document.TiledViewports.Current.Id);
+            Assert.True(document.Undo());
+            Assert.Equal(before, document.TiledViewports.Current.Id);
+            Assert.True(document.Redo());
+            Assert.Equal(other, document.TiledViewports.Current.Id);
         }
 
         [Fact]

@@ -608,6 +608,13 @@ namespace OpenCAD2D
                     .Text("CTAB", false, s => s.Document.CurrentSpace.Name, CurrentLayoutTab)
                     .WithoutUndo(selfRecorded: true)
             );
+            registry.AddVariable(HeaderWhole("MAXACTVP", 2, 64, d => d.Maxactvp, (d, v) => d.Maxactvp = v));
+            registry.AddVariable(KeptWhole("LAYOUTREGENCTL", 0, 2, "layoutregenctl", 2));
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole("CVPORT", false, short.MinValue, short.MaxValue, ReadCvport, SetCvport, check: CheckCvport)
+                    .KeptIn(CadVariableStorage.Drawing)
+            );
             registry.AddVariable(
                 CadSystemVariable
                     .Text("CANNOSCALE", true, s => s.Document.Database.Cannoscale, CurrentAnnotationScale)
@@ -1125,6 +1132,63 @@ namespace OpenCAD2D
 
             CadEditResult result = c.Document.ShowSpace(space, "CTAB");
             return result.Succeeded ? null : result.Message;
+        }
+
+        /// <summary>CVPORT: 1 on a layout's paper, the active viewport's number (2+) in MSPACE, or the current tiled viewport's id in Model space.</summary>
+        private static int ReadCvport(CadCommandSession session)
+        {
+            CadDocument document = session.Document;
+
+            if (document.CurrentSpace.IsModel)
+            {
+                return document.TiledViewports.Current.Id;
+            }
+
+            return document.ActiveViewport != null ? document.ActiveViewport.Number : 1;
+        }
+
+        /// <summary>Checks whether CVPORT can be set to <paramref name="value"/> in the current space, matching AutoCAD 2021.</summary>
+        private static string CheckCvport(CadCommandContext c, int value)
+        {
+            CadDocument document = c.Document;
+
+            if (document.CurrentSpace.IsModel)
+            {
+                return document.TiledViewports.Tiles.Any(t => t.Id == value)
+                    ? null
+                    : "Cannot set CVPORT to that value.";
+            }
+
+            if (document.ActiveViewport != null)
+            {
+                return value >= 2 && document.EnterableViewports.Any(v => v.Number == value)
+                    ? null
+                    : "Cannot set CVPORT to that value.";
+            }
+
+            return value == 1 ? null : "Cannot set CVPORT to that value.";
+        }
+
+        /// <summary>Switches the active tiled viewport in Model space or the active floating viewport in MSPACE.</summary>
+        private static void SetCvport(CadCommandContext c, int value)
+        {
+            CadDocument document = c.Document;
+
+            if (document.CurrentSpace.IsModel)
+            {
+                document.TiledViewports.MakeCurrent(value);
+                return;
+            }
+
+            if (document.ActiveViewport != null)
+            {
+                DxfViewport target = document.EnterableViewports.FirstOrDefault(v => v.Number == value);
+
+                if (target != null)
+                {
+                    document.EnterViewport(target.Handle);
+                }
+            }
         }
 
         private static DxfRasterVariables ImageVariables(DxfDatabase database) =>

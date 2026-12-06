@@ -112,5 +112,85 @@ namespace OpenCAD2D.UnitTest
                 session.History.Skip(mark)
             );
         }
+
+        [Fact]
+        public void SystemVariables_MaxactvpLayoutregenctlAndCvport_MatchAutoCAD2021()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            // MAXACTVP: integer 2..64, default 64, stored in $MAXACTVP.
+            CadSystemVariable maxactvp = session.Registry.FindVariable("MAXACTVP");
+            Assert.NotNull(maxactvp);
+            Assert.Equal("64", maxactvp.GetValue(session));
+            Run(session, "MAXACTVP", "1");
+            Assert.Equal("Requires an integer between 2 and 64.", session.History.Last());
+            Run(session, "65");
+            Assert.Equal("Requires an integer between 2 and 64.", session.History.Last());
+            Run(session, "16");
+            Assert.False(session.IsRunning);
+            Assert.Equal(16, document.Database.Maxactvp);
+            Assert.Equal("16", maxactvp.GetValue(session));
+            Assert.True(document.Undo());
+            Assert.Equal(64, document.Database.Maxactvp);
+
+            // LAYOUTREGENCTL: integer 0..2, session-kept.
+            CadSystemVariable lrc = session.Registry.FindVariable("LAYOUTREGENCTL");
+            Assert.NotNull(lrc);
+            Run(session, "LAYOUTREGENCTL", "3");
+            Assert.Equal("Requires an integer between 0 and 2.", session.History.Last());
+            Run(session, "0");
+            Assert.False(session.IsRunning);
+            Assert.Equal("0", lrc.GetValue(session));
+            Run(session, "LAYOUTREGENCTL", "2");
+            Assert.Equal("2", lrc.GetValue(session));
+
+            // CVPORT: Model space tiled viewports.
+            CadSystemVariable cvport = session.Registry.FindVariable("CVPORT");
+            Assert.NotNull(cvport);
+            Assert.Equal("2", cvport.GetValue(session));
+            Run(session, "CVPORT", "99");
+            Assert.False(session.IsRunning);
+            Assert.Equal("Cannot set CVPORT to that value.", session.History.Last());
+
+            Run(session, "-VPORTS", "2", "V");
+            int firstTile = document.TiledViewports.Current.Id;
+            int otherTile = document.TiledViewports.Tiles.First(t => t.Id != firstTile).Id;
+            Run(session, "CVPORT", otherTile.ToString());
+            Assert.Equal(otherTile, document.TiledViewports.Current.Id);
+            Assert.Equal(otherTile.ToString(), cvport.GetValue(session));
+
+            // CVPORT: Paper space (1) and MSPACE (active viewport number).
+            document.CurrentSpace = document.Spaces[1];
+            Run(session, "MV", P(10, 10), P(100, 90));
+            Run(session, "MV", P(110, 10), P(200, 90));
+            var vps = All<DxfViewport>(document.CurrentSpace).Where(v => v.Number != 1).ToList();
+            DxfViewport vp1 = vps[0];
+            DxfViewport vp2 = vps[1];
+
+            Assert.Equal("1", cvport.GetValue(session));
+            Run(session, "CVPORT", vp1.Number.ToString());
+            Assert.Equal("Cannot set CVPORT to that value.", session.History.Last());
+            Assert.Null(document.ActiveViewport);
+
+            Assert.True(document.EnterViewport(vp1.Handle));
+            Assert.Equal(vp1.Number.ToString(), cvport.GetValue(session));
+            Run(session, "CVPORT", "1");
+            Assert.Equal("Cannot set CVPORT to that value.", session.History.Last());
+            Assert.Equal(vp1.Handle, document.ActiveViewport?.Handle);
+
+            Run(session, "CVPORT", vp2.Number.ToString());
+            Assert.Equal(vp2.Handle, document.ActiveViewport?.Handle);
+            Assert.Equal(vp2.Number.ToString(), cvport.GetValue(session));
+
+            // AutoLISP getvar/setvar work for all three.
+            Assert.Equal(64, maxactvp.ValueForLisp(session));
+            Assert.Equal(2, lrc.ValueForLisp(session));
+            Assert.Equal(vp2.Number, cvport.ValueForLisp(session));
+            Assert.True(cvport.SetFromLisp(session, vp1.Number));
+            Assert.Equal(vp1.Handle, document.ActiveViewport?.Handle);
+            Assert.False(cvport.SetFromLisp(session, 1));
+            Assert.False(cvport.SetFromLisp(session, 99));
+        }
     }
 }
