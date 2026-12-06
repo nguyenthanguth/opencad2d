@@ -10,21 +10,17 @@ using GeometryHelper.Geometry;
 namespace OpenCAD2D
 {
     /// <summary>
-    /// The origin a hatch's pattern is laid from, as HATCHSETORIGIN sets it. A hatch keeps no origin of its own: it is in the base
-    /// points of its pattern lines, each one the base point its pattern gives, scaled and turned, moved by the origin. The origin
-    /// is worked back from them where the pattern is one of the presenter's own, or is in a file of its own name on the support
-    /// path (ZIGLINE in ZIGLINE.pat), and taken as the origin of the plane where it is not. A solid fill and a gradient have no
-    /// lines, and lines made by the user follow the hatch's spacing alone
-    /// (<see cref="DxfHatch.SetPatternDefinitions"/> refuses them): neither takes an origin.
+    /// The origin a hatch's pattern is laid from, as HATCHSETORIGIN sets it. A hatch keeps its origin in the base points of its
+    /// pattern lines (each one the base point its pattern gives, scaled and turned, moved by the origin) and in its <c>ACAD</c>
+    /// extended data (<c>1010/1020/1030</c>). The origin is worked back from the pattern lines where the pattern is user-defined,
+    /// one of the presenter's own, or in a file of its own name on the support path (ZIGLINE in ZIGLINE.pat), and taken as the
+    /// origin of the plane where it is not.
     /// </summary>
     internal static class CadHatchOrigin
     {
         /// <summary>Whether a hatch has pattern lines of its own to lay from an origin.</summary>
         internal static bool HasLines(DxfHatch hatch) =>
-            !hatch.IsSolidFill
-            && !hatch.IsGradient
-            && hatch.PatternType != DxfHatchPatternType.UserDefined
-            && hatch.NumberOfPatternDefinitions > 0;
+            !hatch.IsSolidFill && !hatch.IsGradient && hatch.NumberOfPatternDefinitions > 0;
 
         /// <summary>
         /// Gets the origin a hatch's pattern is laid from: the base point of its first line less the one the presenter's pattern
@@ -57,7 +53,19 @@ namespace OpenCAD2D
         {
             origin = new GeoPoint2(0.0, 0.0);
 
-            if (!HasLines(hatch) || pattern == null)
+            if (!HasLines(hatch))
+            {
+                return false;
+            }
+
+            if (hatch.PatternType == DxfHatchPatternType.UserDefined)
+            {
+                DxfPatternDefinition userLine = hatch.GetPatternDefinitionAt(0);
+                origin = new GeoPoint2(userLine.BaseX, userLine.BaseY);
+                return true;
+            }
+
+            if (pattern == null)
             {
                 return false;
             }
@@ -248,12 +256,14 @@ namespace OpenCAD2D
         /// <summary>Shifts every pattern line's base point by <paramref name="dx"/> and <paramref name="dy"/>.</summary>
         internal static void ShiftLines(DxfHatch hatch, double dx, double dy)
         {
-            if (
-                (dx == 0.0 && dy == 0.0)
-                || hatch.PatternType == DxfHatchPatternType.UserDefined
-                || hatch.NumberOfPatternDefinitions == 0
-            )
+            if ((dx == 0.0 && dy == 0.0) || hatch.NumberOfPatternDefinitions == 0)
             {
+                return;
+            }
+
+            if (hatch.PatternType == DxfHatchPatternType.UserDefined)
+            {
+                ShiftUserDefinedLines(hatch, dx, dy);
                 return;
             }
 
@@ -275,6 +285,65 @@ namespace OpenCAD2D
             }
 
             hatch.SetPatternDefinitions(lines);
+        }
+
+        /// <summary>
+        /// Shifts groups 43 and 44 of every pattern line in a user-defined hatch directly in the DXF record, since
+        /// <see cref="DxfHatch.SetPatternDefinitions"/> refuses <see cref="DxfHatchPatternType.UserDefined"/>.
+        /// </summary>
+        private static void ShiftUserDefinedLines(DxfHatch hatch, double dx, double dy)
+        {
+            DxfFile file = hatch.Item.File;
+            IReadOnlyList<DxfTypedValue> groups = file.GroupsOf(hatch.Item);
+            bool inHatch = false;
+            bool inPattern = false;
+
+            for (int i = 0; i < groups.Count; i++)
+            {
+                int code = groups[i].TypeCode;
+
+                if (!inHatch)
+                {
+                    if (code == 100 && string.Equals(groups[i].Value?.Trim(), "AcDbHatch", StringComparison.Ordinal))
+                    {
+                        inHatch = true;
+                    }
+
+                    continue;
+                }
+
+                if (!inPattern)
+                {
+                    if (code == 78)
+                    {
+                        inPattern = true;
+                    }
+
+                    continue;
+                }
+
+                if (code == 43 || code == 44)
+                {
+                    double delta = code == 43 ? dx : dy;
+
+                    if (delta != 0.0)
+                    {
+                        double current = double.TryParse(
+                            groups[i].Value?.Trim(),
+                            NumberStyles.Float,
+                            CultureInfo.InvariantCulture,
+                            out double parsed
+                        )
+                            ? parsed
+                            : 0.0;
+                        file.SetValueAt(hatch.Item, i, (current + delta).ToString("R", CultureInfo.InvariantCulture));
+                    }
+                }
+                else if (code != 53 && code != 45 && code != 46 && code != 79 && code != 49)
+                {
+                    break;
+                }
+            }
         }
     }
 }

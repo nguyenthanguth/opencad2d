@@ -161,5 +161,64 @@ namespace OpenCAD2D.UnitTest
             Assert.NotNull(acad);
             Assert.Contains(acad, v => v.TypeCode == 1010);
         }
+
+        [Fact]
+        public void Row7_UserDefinedHatch_AppliesOriginOnCreate_HatchSetOrigin_AndHatchEdit()
+        {
+            CadDocument doc = SquareDoc();
+            doc.HatchSettings.OriginX = 10.0;
+            doc.HatchSettings.OriginY = 5.0;
+            CadCommandSession session = Session(doc);
+            session.Tolerance = Tolerance.Default;
+
+            Run(session, "-HATCH", "P", "U", "30", "5", "Y", P(50, 50), Enter);
+
+            DxfHatch hatch = Assert.Single(doc.ModelSpace.Block.OfType<DxfHatch>());
+            Assert.Equal(DxfHatchPatternType.UserDefined, hatch.PatternType);
+            Assert.Equal(2, hatch.NumberOfPatternDefinitions);
+            Assert.Equal(10.0, hatch.GetPatternDefinitionAt(0).BaseX, 9);
+            Assert.Equal(5.0, hatch.GetPatternDefinitionAt(0).BaseY, 9);
+            Assert.Equal(10.0, hatch.GetPatternDefinitionAt(1).BaseX, 9);
+            Assert.Equal(5.0, hatch.GetPatternDefinitionAt(1).BaseY, 9);
+
+            // -HATCHEDIT Properties preserves the user-defined hatch's origin (measured in AutoCAD 2021).
+            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, Enter, "P", "U", "45", "8", "Y");
+            Assert.Equal(8.0, hatch.PatternSpace, 9);
+            Assert.Equal(10.0, hatch.GetPatternDefinitionAt(0).BaseX, 9);
+            Assert.Equal(5.0, hatch.GetPatternDefinitionAt(0).BaseY, 9);
+            Assert.Equal(10.0, hatch.GetPatternDefinitionAt(1).BaseX, 9);
+            Assert.Equal(5.0, hatch.GetPatternDefinitionAt(1).BaseY, 9);
+
+            // HATCHSETORIGIN moves both families of a double user-defined hatch and updates ACAD XData.
+            Run(session, "HATCHSETORIGIN", new[] { hatch.Handle }, Enter, P(3, 4));
+            Assert.Equal(3.0, hatch.GetPatternDefinitionAt(0).BaseX, 9);
+            Assert.Equal(4.0, hatch.GetPatternDefinitionAt(0).BaseY, 9);
+            Assert.Equal(3.0, hatch.GetPatternDefinitionAt(1).BaseX, 9);
+            Assert.Equal(4.0, hatch.GetPatternDefinitionAt(1).BaseY, 9);
+            IReadOnlyList<DxfTypedValue> acad = hatch.GetXDataForApplication("ACAD");
+            Assert.NotNull(acad);
+            Assert.Equal(
+                3.0,
+                double.Parse(
+                    acad.First(v => v.TypeCode == 1010).Value,
+                    System.Globalization.CultureInfo.InvariantCulture
+                ),
+                9
+            );
+            Assert.Equal(
+                4.0,
+                double.Parse(
+                    acad.First(v => v.TypeCode == 1020).Value,
+                    System.Globalization.CultureInfo.InvariantCulture
+                ),
+                9
+            );
+
+            // Undoing HATCHSETORIGIN restores (10, 5).
+            doc.Undo();
+            DxfHatch undone = Assert.Single(doc.ModelSpace.Block.OfType<DxfHatch>());
+            Assert.Equal(10.0, undone.GetPatternDefinitionAt(0).BaseX, 9);
+            Assert.Equal(5.0, undone.GetPatternDefinitionAt(0).BaseY, 9);
+        }
     }
 }

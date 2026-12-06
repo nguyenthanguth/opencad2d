@@ -455,6 +455,7 @@ namespace OpenCAD2D
                     hatch.PatternAngle = Angle * Math.PI / 180.0;
                     hatch.PatternSpace = Spacing;
                     hatch.PatternDouble = Double;
+                    CadHatchOrigin.ShiftLines(hatch, OriginX, OriginY);
                     return null;
             }
 

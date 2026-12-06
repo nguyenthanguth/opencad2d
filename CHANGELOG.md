@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** User-defined hatches (`_U`) now apply and preserve the hatch origin (`HPORIGIN`, `-HATCH` `Origin`, `HATCHSETORIGIN`, `-HATCHEDIT` `Origin`, grip menu `Origin Point`, and Properties) on every line family (groups `43`/`44` and `ACAD` `1010` XData), matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
 - **FIXED.** `SOLID` hatches now keep `HPBACKGROUNDCOLOR` in `HATCHBACKGROUNDCOLOR` extended data, and creating a hatch or running `HATCHSETORIGIN` now writes the hatch origin into `ACAD` extended data (`1010`), matching AutoCAD 2021 (`docs/presenter/editing.md`).
 
 - **FIXED.** Uncentred `GRADIENT` hatches (`Center the gradient` = `No`) now write shift `1.0` (group `461`) instead of `0.25`, and default gradient colours now start as ACI `5` (blue) and ACI `2` (yellow) with `<5 (blue)>` / `<2 (yellow)>` prompts, matching AutoCAD 2021 (`docs/presenter/editing.md`).
