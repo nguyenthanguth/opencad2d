@@ -467,6 +467,108 @@ namespace OpenCAD2D.Wpf.UnitTest
             session.Start("PLOTTRANSPARENCYOVERRIDE");
             Assert.Equal("Enter new value for PLOTTRANSPARENCYOVERRIDE <0>:", session.PromptText);
             session.Escape();
+
+            // 6. Transparency inside blocks (entity own alpha in ByLayer INSERT, ByBlock in transparent INSERT,
+            //    opaque ByLayer inside 50% INSERT) and xref layer transparency override (CadXrefLayers.Transparency).
+            string xrefPath = Path.Combine(_folder, "xref_tr.dxf");
+            var xDb = new DxfDatabase("AC1027");
+            var xLayer = new DxfLayerTableRecord { Name = "XLayer", Color = DxfColor.FromRgb(0, 0, 255) };
+            xDb.LayerTable.Add(xLayer);
+            var xHatch = new DxfHatch { Layer = "XLayer" };
+            xDb.ModelSpace.AppendEntity(xHatch);
+            xHatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "SOLID");
+            AddRectLoop(xHatch, 0, 0, 30, 30);
+            xDb.Save(xrefPath);
+
+            var blkDb = new DxfDatabase("AC1027");
+            var redBg = new DxfHatch { Color = DxfColor.FromRgb(255, 0, 0) };
+            blkDb.ModelSpace.AppendEntity(redBg);
+            redBg.SetHatchPattern(DxfHatchPatternType.PreDefined, "SOLID");
+            AddRectLoop(redBg, 0, 0, 160, 40);
+
+            // Case B: entity 50% inside a block, INSERT is ByLayer -> must blend (~128, 0, 127).
+            var blkOwn = new DxfBlockTableRecord { Name = "BLK_OWN50" };
+            blkDb.BlockTable.Add(blkOwn);
+            var hOwn = new DxfHatch { Color = DxfColor.FromRgb(0, 0, 255), Transparency = new DxfTransparency(127) };
+            blkOwn.AppendEntity(hOwn);
+            hOwn.SetHatchPattern(DxfHatchPatternType.PreDefined, "SOLID");
+            AddRectLoop(hOwn, 0, 0, 30, 30);
+            blkDb.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(5, 5, 0), blkOwn));
+
+            // Case C: entity ByBlock inside a block, INSERT is 50% -> must blend (~128, 0, 127).
+            var blkByBlock = new DxfBlockTableRecord { Name = "BLK_BYBLK" };
+            blkDb.BlockTable.Add(blkByBlock);
+            var hByBlock = new DxfHatch { Color = DxfColor.FromRgb(0, 0, 255), Transparency = DxfTransparency.ByBlock };
+            blkByBlock.AppendEntity(hByBlock);
+            hByBlock.SetHatchPattern(DxfHatchPatternType.PreDefined, "SOLID");
+            AddRectLoop(hByBlock, 0, 0, 30, 30);
+            blkDb.ModelSpace.AppendEntity(
+                new DxfBlockReference(new GeoPoint3(45, 5, 0), blkByBlock) { Transparency = new DxfTransparency(127) }
+            );
+
+            // Case D: opaque ByLayer entity inside a 50% INSERT -> must stay solid blue (0, 0, 255).
+            var blkByLayer = new DxfBlockTableRecord { Name = "BLK_BYLYR" };
+            blkDb.BlockTable.Add(blkByLayer);
+            var hByLayer = new DxfHatch { Color = DxfColor.FromRgb(0, 0, 255), Transparency = DxfTransparency.ByLayer };
+            blkByLayer.AppendEntity(hByLayer);
+            hByLayer.SetHatchPattern(DxfHatchPatternType.PreDefined, "SOLID");
+            AddRectLoop(hByLayer, 0, 0, 30, 30);
+            blkDb.ModelSpace.AppendEntity(
+                new DxfBlockReference(new GeoPoint3(85, 5, 0), blkByLayer) { Transparency = new DxfTransparency(127) }
+            );
+
+            // Case E: xref entity on XLayer (solid in xref), host overrides xref_tr|XLayer to 50% transparency.
+            string hostPath = Path.Combine(_folder, "host_tr.dxf");
+            blkDb.Save(hostPath);
+
+            CadDocument hostDoc = CadDocument.Open(hostPath);
+            var hostSession = new CadCommandSession(hostDoc);
+            hostSession.Start("-XREF");
+            hostSession.Feed("A");
+            hostSession.Feed(xrefPath);
+            hostSession.Feed("125,5");
+            hostSession.Feed("");
+            hostSession.Feed("");
+            hostSession.Feed("");
+            CadEditResult setXrefTr = CadLayerEditor.SetTransparency(hostDoc, "xref_tr|XLayer", 50);
+            Assert.True(setXrefTr.Succeeded, setXrefTr.Message);
+
+            var blkPlot = new CadPlotSettings
+            {
+                Area = CadPlotArea.Window,
+                Window = new DisplayBox(0, 0, 160, 40),
+                Centered = false,
+                FitToPaper = true,
+                PlotTransparency = true,
+            };
+            blkPlot.UseDevice(CadPlotSettings.PngDevice);
+            blkPlot.Paper = CadPaper.Pixels(320, 80);
+            blkPlot.StyleTable = CadPlotStyleTable.None;
+
+            string blkPng = Path.Combine(_folder, "transp-blocks.png");
+            CadRasterWriter.WritePlot(blkPng, hostDoc, hostDoc.ModelSpace, blkPlot, DisplayBox.Empty);
+
+            SKColor pxB = PixelAt(blkPng, 20.0 / 160.0, 20.0 / 40.0);
+            SKColor pxC = PixelAt(blkPng, 60.0 / 160.0, 20.0 / 40.0);
+            SKColor pxD = PixelAt(blkPng, 100.0 / 160.0, 20.0 / 40.0);
+            SKColor pxE = PixelAt(blkPng, 140.0 / 160.0, 20.0 / 40.0);
+
+            Assert.True(
+                Math.Abs(pxB.Red - 128) <= 4 && pxB.Green <= 4 && Math.Abs(pxB.Blue - 127) <= 4,
+                "Case B (50% entity inside ByLayer INSERT) must blend (~128,0,127), got " + pxB
+            );
+            Assert.True(
+                Math.Abs(pxC.Red - 128) <= 4 && pxC.Green <= 4 && Math.Abs(pxC.Blue - 127) <= 4,
+                "Case C (ByBlock entity inside 50% INSERT) must blend (~128,0,127), got " + pxC
+            );
+            Assert.True(
+                pxD.Red <= 4 && pxD.Green <= 4 && pxD.Blue >= 250,
+                "Case D (opaque ByLayer entity inside 50% INSERT) must plot solid blue, got " + pxD
+            );
+            Assert.True(
+                Math.Abs(pxE.Red - 128) <= 4 && pxE.Green <= 4 && Math.Abs(pxE.Blue - 127) <= 4,
+                "Case E (xref layer transparency override 50%) must blend (~128,0,127), got " + pxE
+            );
         }
 
         [Fact]
@@ -780,13 +882,13 @@ namespace OpenCAD2D.Wpf.UnitTest
                 "Y-mirrored HEMISPHERICAL should peak at top, got TC=" + hemiTC + " BC=" + hemiBC
             );
 
-            // Also verify the batched screen atlas path (<= 64 px per hatch) produces the same mirrored orientations.
+            // Also verify the batched screen atlas path (<= 32 px per hatch) produces the same mirrored orientations.
             CadRenderImage smallImg = CadRender.Draw(
                 doc,
                 new CadRenderOptions
                 {
-                    Width = 90,
-                    Height = 50,
+                    Width = 63,
+                    Height = 35,
                     Box = new DisplayBox(0, 0, 90, 50),
                 }
             );
@@ -831,6 +933,34 @@ namespace OpenCAD2D.Wpf.UnitTest
                     SKColor hBR = bmp.GetPixel(114, bmp.Height - 1 - 6);
                     Assert.True(hTL.Blue > 200 && hTL.Red < 60, "Hovered gradient TL must remain blue, got " + hTL);
                     Assert.True(hBR.Red > 200 && hBR.Blue < 60, "Hovered gradient BR must remain yellow, got " + hBR);
+                }
+
+                // Faded draw (e.g. viewport / MSPACE fade) blends the gradient toward the background even at small scale.
+                var smallView = new CadView(90, 50);
+                smallView.ZoomTo(new DisplayBox(0, 0, 90, 50), 0.0);
+                using (var smallSurface = SKSurface.Create(new SKImageInfo(90, 50)))
+                {
+                    renderer.Render(
+                        smallSurface.Canvas,
+                        doc,
+                        doc.ModelSpace,
+                        smallView,
+                        new CanvasOptions { Background = 0x000000, Fade = 0.5 }
+                    );
+                    using (SKImage snap = smallSurface.Snapshot())
+                    using (SKBitmap bmp = SKBitmap.FromImage(snap))
+                    {
+                        SKColor fTL = bmp.GetPixel(2, bmp.Height - 1 - 18);
+                        SKColor fBR = bmp.GetPixel(38, bmp.Height - 1 - 2);
+                        Assert.True(
+                            fTL.Blue >= 90 && fTL.Blue <= 150 && fTL.Red < 40,
+                            "Faded gradient TL should be ~50% blue over black, got " + fTL
+                        );
+                        Assert.True(
+                            fBR.Red >= 90 && fBR.Red <= 150 && fBR.Blue < 40,
+                            "Faded gradient BR should be ~50% yellow over black, got " + fBR
+                        );
+                    }
                 }
             }
 

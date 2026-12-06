@@ -921,6 +921,27 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Builds a display list of a space with per-entity, ByBlock, layer, xref and viewport transparency resolved for plotting
+        /// with plot transparency enabled, leaving the screen display cache untouched and free of per-entity transparency lookups.
+        /// </summary>
+        internal DisplayList2 GetPlotDisplay(CadSpace space)
+        {
+            if (space == null)
+            {
+                throw new ArgumentNullException(nameof(space));
+            }
+
+            var builder = new DisplayBuilder(Database, this, resolveAlpha: true);
+
+            if (!space.IsModel)
+            {
+                builder.UseModel(builder.Build(ModelSpace.Block, true));
+            }
+
+            return builder.Build(space.Block, ReferenceEquals(space, ModelSpace));
+        }
+
+        /// <summary>
         /// Gets the index that picks in a space, made on the first call and kept. After small edits whose display list was
         /// patched in place, the index updates in place instead of rebuilding the whole grid; larger edits and regenerations
         /// rebuild it. Its picks put the entity drawn on top first among those at about the same distance while the drawing's

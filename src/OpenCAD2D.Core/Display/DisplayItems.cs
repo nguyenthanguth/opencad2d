@@ -45,6 +45,9 @@ namespace OpenCAD2D
         /// </summary>
         internal int ColorIndex { get; set; }
 
+        /// <summary>Gets or sets the resolved opacity of the style for plotting with transparency on (0 transparent to 255 solid); 255 on screen builds.</summary>
+        internal byte Alpha { get; set; } = 255;
+
         /// <summary>Gets or sets how the colour is turned where the item belongs to an underlay (fade, contrast, monochrome, colours adjusted for the background); null for every other item.</summary>
         internal DisplayUnderlayLook Underlay { get; set; }
 
@@ -1522,9 +1525,6 @@ namespace OpenCAD2D
 
         /// <summary>Gets or sets whether the enclosing block reference mirrored the gradient plane (negative determinant).</summary>
         internal bool IsReflected { get; set; }
-
-        /// <summary>Renderer-owned immutable cached shader and local geometry; null until first drawn.</summary>
-        internal object RenderCache;
 
         /// <summary>Maps an AutoCAD gradient name (with or without a <c>GR_</c> prefix) to its <see cref="DisplayGradientKind"/>; unknown names fall back to <see cref="DisplayGradientKind.Linear"/>.</summary>
         /// <param name="name">The gradient name from <c>DxfHatch.GradientName</c>.</param>

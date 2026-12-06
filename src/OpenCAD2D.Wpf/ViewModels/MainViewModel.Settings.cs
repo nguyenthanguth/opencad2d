@@ -467,6 +467,7 @@ namespace OpenCAD2D.Wpf
             parsed = text;
             return true;
         }
+
         /// <summary>Gets the Settings ribbon tab, always shown, last.</summary>
         public CadWorkspaceExtension SettingsTab
         {
