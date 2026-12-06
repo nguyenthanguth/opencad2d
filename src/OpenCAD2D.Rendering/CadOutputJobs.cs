@@ -270,41 +270,51 @@ namespace OpenCAD2D
             for (int i = 0; i < sheets.Count; i++)
             {
                 CadRemotePlotRequest sheet = sheets[i];
+                string prefix = "Sheet " + (i + 1).ToString(CultureInfo.InvariantCulture) + ": ";
 
                 if (sheet == null)
                 {
-                    throw new ArgumentException(
-                        "Sheet " + (i + 1).ToString(CultureInfo.InvariantCulture) + ": the sheet is null.",
-                        nameof(sheets)
-                    );
+                    throw new ArgumentException(prefix + "the sheet is null.", nameof(sheets));
                 }
 
                 string layout = string.IsNullOrEmpty(sheet.Layout) ? "Model" : sheet.Layout;
 
                 // A layout the app deleted since the sheet was checked is refused as the check refuses it.
                 CadSpace space = CadRender.FindOrNull(document, layout)
-                    ?? throw new ArgumentException(
-                        "Sheet "
-                            + (i + 1).ToString(CultureInfo.InvariantCulture)
-                            + ": the drawing has no layout named "
-                            + layout
-                            + "."
-                    );
-                DisplayBox? window = WindowOf(sheet.Box);
+                    ?? throw new ArgumentException(prefix + "the drawing has no layout named " + layout + ".");
+                DisplayBox? window;
+
+                try
+                {
+                    window = WindowOf(sheet.Box);
+                }
+                catch (ArgumentException exception)
+                {
+                    throw new ArgumentException(prefix + exception.Message, exception);
+                }
+
                 list.AddSheet(document, space, "Sheet " + (i + 1).ToString(CultureInfo.InvariantCulture), settings =>
                 {
                     // The plotter first, as plot_pdf sets it: a page setup that names a raster device is put back on the PDF one before the sheet and scale are applied.
                     settings.UseDevice(CadPlotSettings.PdfDevice);
-                    CadPlot.Adjust(
-                        document,
-                        space,
-                        settings,
-                        sheet.Paper,
-                        sheet.Scale,
-                        sheet.Fit,
-                        window,
-                        sheet.PlotStyle
-                    );
+
+                    try
+                    {
+                        CadPlot.Adjust(
+                            document,
+                            space,
+                            settings,
+                            sheet.Paper,
+                            sheet.Scale,
+                            sheet.Fit,
+                            window,
+                            sheet.PlotStyle
+                        );
+                    }
+                    catch (ArgumentException exception)
+                    {
+                        throw new ArgumentException(prefix + exception.Message, exception);
+                    }
                 });
             }
 

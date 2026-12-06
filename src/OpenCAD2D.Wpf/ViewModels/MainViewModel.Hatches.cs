@@ -18,6 +18,7 @@ namespace OpenCAD2D.Wpf
 
         // The hatches an option of the Hatch Editor tab runs -HATCHEDIT on, selected again once it ends: the command clears them.
         private List<string> _hatchKept;
+        private KnownFile _hatchKeptFile;
         private bool _hatchRestoring;
 
         /// <summary>Gets the contextual Hatch Creation tab, shown while HATCH or GRADIENT runs.</summary>
@@ -62,13 +63,24 @@ namespace OpenCAD2D.Wpf
         /// <param name="answers">What to answer the options, as typed; null for the Hatch dialog.</param>
         internal void RunHatchEdit(IReadOnlyList<string> handles, string[] answers)
         {
-            if (_current == null)
+            string command = answers == null ? "HATCHEDIT" : "-HATCHEDIT";
+
+            if (_current == null || handles == null || handles.Count == 0 || RefusedWhileOpening(command))
             {
                 return;
             }
 
             _hatchKept = handles.ToList();
-            StartCommand(answers == null ? "HATCHEDIT" : "-HATCHEDIT");
+            _hatchKeptFile = _current;
+            StartCommand(command);
+
+            // If StartCommand did not start a command (and did not finish synchronously), drop the pending handles.
+            if (!IsCommandRunning && _hatchKept != null)
+            {
+                _hatchKept = null;
+                _hatchKeptFile = null;
+                return;
+            }
 
             // HATCHEDIT asks for its one hatch whatever was selected before it.
             if (answers == null && IsCommandRunning)
@@ -106,22 +118,30 @@ namespace OpenCAD2D.Wpf
             // hatches are selected again as it ends.
             if (_hatchKept != null)
             {
-                if (session.IsRunning || _hatchRestoring)
+                if (_hatchKeptFile != _current)
+                {
+                    _hatchKept = null;
+                    _hatchKeptFile = null;
+                }
+                else if (session.IsRunning || _hatchRestoring)
                 {
                     return;
                 }
-
-                List<string> kept = _hatchKept.Where(h => document.FindEntity(h) is DxfHatch).ToList();
-                _hatchKept = null;
-                _hatchRestoring = true;
-
-                try
+                else
                 {
-                    document.Selection.Set(kept);
-                }
-                finally
-                {
-                    _hatchRestoring = false;
+                    List<string> kept = _hatchKept.Where(h => document.FindEntity(h) is DxfHatch).ToList();
+                    _hatchKept = null;
+                    _hatchKeptFile = null;
+                    _hatchRestoring = true;
+
+                    try
+                    {
+                        document.Selection.Set(kept);
+                    }
+                    finally
+                    {
+                        _hatchRestoring = false;
+                    }
                 }
             }
 
@@ -148,6 +168,7 @@ namespace OpenCAD2D.Wpf
             List<string> hatches = document
                 .Selection.Handles.Where(h => document.FindEntity(h) is DxfHatch && IsEditableAsItsKind(h))
                 .OrderBy(h => h, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(h => h, StringComparer.Ordinal)
                 .ToList();
 
             if (hatches.Count == 0)

@@ -26,8 +26,9 @@ namespace OpenCAD2D
             private readonly DxfSpatialFilter _filter;
             private readonly Affine2 _placing;
             private readonly DisplayClip2 _outline;
-            private readonly Dictionary<long, DisplayClip2> _rings = new Dictionary<long, DisplayClip2>();
-            private long _key;
+            private readonly Dictionary<double, DisplayClip2> _rings = new Dictionary<double, DisplayClip2>();
+            private double _key;
+            private bool _hasKey;
             private DisplayClipRegion _before;
             private bool _pushed;
 
@@ -61,9 +62,19 @@ namespace OpenCAD2D
             public void Enter(DxfEntity entity, DisplayList2 list)
             {
                 double height = HeightOf(entity);
-                long key = (long)Math.Round(height * 1E6);
 
-                if (_pushed && key == _key)
+                if (double.IsNaN(height) || double.IsInfinity(height))
+                {
+                    Leave(list);
+                    _before = list.PushClip(_outline);
+                    _pushed = true;
+                    _hasKey = false;
+                    return;
+                }
+
+                double key = Math.Abs(height) < 9E12 ? Math.Round(height * 1E6) : height;
+
+                if (_pushed && _hasKey && key.Equals(_key))
                 {
                     return;
                 }
@@ -79,6 +90,7 @@ namespace OpenCAD2D
 
                 _before = list.PushClip(ring);
                 _pushed = true;
+                _hasKey = true;
                 _key = key;
             }
 
@@ -176,12 +188,13 @@ namespace OpenCAD2D
             {
                 double from = curve.StartParam;
                 double to = curve.EndParam;
+                double paramEps = to > from ? Math.Min(1E-9, (to - from) * 1E-6) : 1E-9;
                 cuts.Sort();
                 var bounds = new List<double> { from };
 
                 foreach (double cut in cuts)
                 {
-                    if (cut > bounds[bounds.Count - 1] + 1E-9 && cut < to - 1E-9)
+                    if (cut > bounds[bounds.Count - 1] + paramEps && cut < to - paramEps)
                     {
                         bounds.Add(cut);
                     }

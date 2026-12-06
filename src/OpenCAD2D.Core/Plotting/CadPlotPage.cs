@@ -305,7 +305,14 @@ namespace OpenCAD2D
             switch (settings.Area)
             {
                 case CadPlotArea.Display:
-                    if (!display.IsEmpty)
+                    // A view with a NaN corner is broken, not empty: it plots nothing rather than the extents.
+                    if (
+                        !display.IsEmpty
+                        || double.IsNaN(display.MinX)
+                        || double.IsNaN(display.MinY)
+                        || double.IsNaN(display.MaxX)
+                        || double.IsNaN(display.MaxY)
+                    )
                     {
                         return display;
                     }

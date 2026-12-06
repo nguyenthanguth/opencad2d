@@ -21,7 +21,7 @@ from collections.abc import Callable, Iterable, Sequence
 from typing import Any, cast
 
 from ._drawing import Documents, Drawing, Entity, point3
-from ._remote import _RemoteBackend, tool_channel  # pyright: ignore[reportPrivateUsage]
+from ._remote import _RemoteBackend, _cached_drawing, tool_channel  # pyright: ignore[reportPrivateUsage]
 
 _net: Any = importlib.import_module("System")
 _geo: Any = importlib.import_module("GeometryHelper.Geometry")
@@ -52,9 +52,8 @@ class _ToolBackend(_RemoteBackend):
         return (entity.handle, entity.net, None)
 
     def pick_objects(self, message: str) -> list[tuple[str, Any, Any]]:
-        from . import get_selection  # pyright: ignore[reportAttributeAccessIssue]
-
-        chosen: list[Any] = get_selection()
+        answer = ask("pick_objects", "Selection", message, None, None, None)
+        chosen = [entity_of(str(handle)) for handle in answer.Handles]
         return [(e.handle, e.net, None) for e in chosen]
 
 
@@ -125,12 +124,9 @@ class Runtime:
 
     def drawing_of(self, document: Any) -> Drawing:
         """The ``Drawing`` of a ``CadRemoteDocument``: one for each, for the whole run."""
-        key = int(document.Id)
-        drawing = self._drawings.get(key)
-        if drawing is None:
-            drawing = Drawing(_ToolBackend(self.app, document), self._remember)
-            self._drawings[key] = drawing
-        return drawing
+        return _cached_drawing(
+            self._drawings, document, lambda: Drawing(_ToolBackend(self.app, document), self._remember)
+        )
 
     def _remember(self, drawing: Drawing) -> None:
         if not any(drawing is queued for queued in self._queued):
@@ -221,6 +217,8 @@ def write(text: str) -> None:
 
 def cmd(answers: Any) -> None:
     """Runs a command inside the run, with the answers ``cmd`` turned into what the channel takes."""
+    if not answers:
+        raise ValueError("cmd needs a command name.")
     run = _run("cmd")
     _call(run.RunCommand, answers[0], _net.Array[_net.Object](list(answers[1:])))
 

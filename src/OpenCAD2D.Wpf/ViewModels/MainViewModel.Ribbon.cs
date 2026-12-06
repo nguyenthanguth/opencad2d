@@ -45,6 +45,12 @@ namespace OpenCAD2D.Wpf
                 {
                     externalReferences.RaiseCanExecuteChanged();
                 }
+                else if (e.PropertyName == nameof(MainViewModel.Document))
+                {
+                    IsGalleryOpen = false;
+                    IsHomeGalleryOpen = false;
+                    ClearGallery();
+                }
                 else if (e.PropertyName == nameof(MainViewModel.SelectedTab))
                 {
                     IsGalleryOpen = false;
@@ -111,6 +117,15 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the line above the tiles: "Current drawing · plan-level2.dxf".</summary>
         public string GalleryTitle => "Current drawing · " + (Model.Document?.Title ?? string.Empty);
+
+        /// <summary>Drops the cached gallery tiles so a closed or switched drawing's database is not retained.</summary>
+        private void ClearGallery()
+        {
+            _gallery = Array.Empty<BlockTileViewModel>();
+            Raise(nameof(Gallery));
+            Raise(nameof(HasGallery));
+            Raise(nameof(GalleryTitle));
+        }
 
         /// <summary>The tiles read again from the drawing shown, their pictures drawn when first shown.</summary>
         private void Refill()
@@ -697,10 +712,20 @@ namespace OpenCAD2D.Wpf
         /// <summary>The + of the layout tabs: LAYOUT New, Enter taking the name offered.</summary>
         private void NewLayout()
         {
-            if (_current != null)
+            if (_current == null)
             {
-                StartCommand("LAYOUT");
+                return;
+            }
+
+            StartCommand("LAYOUT");
+
+            if (IsCommandRunning)
+            {
                 Execute("N");
+            }
+
+            if (IsCommandRunning)
+            {
                 Enter();
             }
         }

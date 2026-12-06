@@ -17,12 +17,12 @@ namespace OpenCAD2D.Remote
     /// <para>
     /// Reads are live: <see cref="GetObject"/>, <see cref="GetObjects"/> and <see cref="GetSelectedObjects"/> ask the app now,
     /// and give the library's own entities (<c>DxfLine</c>, <c>DxfMText</c>, <c>DxfBlockReference</c>...) made from the DXF text
-    /// of the objects. They are copies: changing one changes nothing in the app until <see cref="Modify"/> and
+    /// of the objects. They are copies: changing one changes nothing in the app until <see cref="Modify(DxfEntity)"/> and
     /// <see cref="CommitChanges"/>. The <c>Handle</c> of such a copy is its handle in the copy's own small drawing; the handle
     /// in the app's drawing is <see cref="HandleOf"/>.
     /// </para>
     /// <para>
-    /// Writes are queued: <see cref="Insert"/>, <see cref="Modify"/>, <see cref="Delete(string)"/>, <see cref="AddLayer"/> and
+    /// Writes are queued: <see cref="Insert"/>, <see cref="Modify(DxfEntity)"/>, <see cref="Delete(string)"/>, <see cref="AddLayer"/> and
     /// <see cref="ModifyLayer"/> keep what they were given as it is at the call, and <see cref="CommitChanges"/> sends them
     /// all and the app applies them as one undo step with the canvas drawn again: the layers first, then the objects in the
     /// order they were queued, so that an object can be put on a layer made in the same step. If the app refuses any of them
@@ -310,6 +310,34 @@ namespace OpenCAD2D.Remote
                     {
                         Kind = "modify",
                         Handle = handle,
+                        Reference = copy.Handle,
+                    }
+                );
+            }
+        }
+
+        /// <summary>
+        /// Queues an object to be written over the object of <paramref name="handle"/> when <see cref="CommitChanges"/> is
+        /// called, which keeps that handle. Takes an object made in code or read from the app, as <see cref="Insert"/> does;
+        /// a dimension is drawn again by the app.
+        /// </summary>
+        /// <param name="handle">Its handle in the drawing, or the ticket <see cref="Insert"/> gave once committed.</param>
+        /// <param name="entity">The replacement state.</param>
+        /// <exception cref="ArgumentNullException">Thrown when <paramref name="handle"/> or <paramref name="entity"/> is null.</exception>
+        /// <exception cref="ArgumentException">Thrown when <paramref name="entity"/> is in a drawing of the caller's own, or names a text style or linetype neither the drawing nor <see cref="AddRecords"/> has.</exception>
+        /// <exception cref="CadRemoteException">Thrown when <paramref name="handle"/> is the ticket of an object not committed yet.</exception>
+        public void Modify(string handle, DxfEntity entity)
+        {
+            string resolved = Resolve(handle);
+
+            lock (_stateGate)
+            {
+                DxfEntity copy = CopyLocked(entity);
+                _queue.Add(
+                    new Pending
+                    {
+                        Kind = "modify",
+                        Handle = resolved,
                         Reference = copy.Handle,
                     }
                 );

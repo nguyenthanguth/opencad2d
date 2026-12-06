@@ -563,24 +563,31 @@ namespace OpenCAD2D.Wpf
         private static string FindDrawing(CadDocument document, string typed)
         {
             var folders = new List<string>();
+            string[] names;
 
-            if (Path.IsPathRooted(typed))
+            try
             {
-                folders.Add(string.Empty);
-            }
-            else
-            {
-                if (document.HasFile && !string.IsNullOrEmpty(document.FileName))
+                if (Path.IsPathRooted(typed))
                 {
-                    folders.Add(Path.GetDirectoryName(Path.GetFullPath(document.FileName)));
+                    folders.Add(string.Empty);
+                }
+                else
+                {
+                    if (document.HasFile && !string.IsNullOrEmpty(document.FileName))
+                    {
+                        folders.Add(Path.GetDirectoryName(Path.GetFullPath(document.FileName)));
+                    }
+
+                    folders.Add(Directory.GetCurrentDirectory());
                 }
 
-                folders.Add(Directory.GetCurrentDirectory());
+                names = Path.HasExtension(typed) ? new[] { typed } : new[] { typed, typed + ".dwg", typed + ".dxf" };
             }
-
-            string[] names = Path.HasExtension(typed)
-                ? new[] { typed }
-                : new[] { typed, typed + ".dwg", typed + ".dxf" };
+            catch (Exception ex)
+                when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+            {
+                return null;
+            }
 
             foreach (string folder in folders)
             {

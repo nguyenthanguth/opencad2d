@@ -22,6 +22,7 @@ namespace OpenCAD2D.Wpf
         private bool _isQuickCalcShown;
         private IReadOnlyList<PropertyRowViewModel> _quickRows = Array.Empty<PropertyRowViewModel>();
         private Action<CadCalcValue> _calcWaiting;
+        private KnownFile _calcWaitingFile;
         private QuickCalcViewModel _quickCalc;
 
         /// <summary>Gets or sets how the workspace shows Viewports: true when OK was pressed, the dialog then applied.</summary>
@@ -287,8 +288,9 @@ namespace OpenCAD2D.Wpf
 
                     break;
                 case "CAL":
-                    Action<CadCalcValue> waiting = _calcWaiting;
-                    _calcWaiting = null;
+                    Action<CadCalcValue> waiting =
+                        document != null && document == _calcWaitingFile?.Document ? _calcWaiting : null;
+                    ClearCalcWaiting();
 
                     if (waiting != null && e.Payload is CadCalcValue value)
                     {
@@ -319,13 +321,19 @@ namespace OpenCAD2D.Wpf
             return true;
         }
 
+        private void ClearCalcWaiting()
+        {
+            _calcWaiting = null;
+            _calcWaitingFile = null;
+        }
+
         /// <summary>
         /// QuickCalc's point buttons: CAL run with the expression of <c>cur</c> points, its value given back when the points
         /// are picked; refused while a command runs, in the calculator's words.
         /// </summary>
         private void PickForCalc(string expression, Action<CadCalcValue> done)
         {
-            if (_current == null)
+            if (_current == null || RefusedWhileOpening("CAL"))
             {
                 return;
             }
@@ -337,8 +345,21 @@ namespace OpenCAD2D.Wpf
             }
 
             _calcWaiting = done;
+            _calcWaitingFile = _current;
             Execute("CAL");
+
+            if (_current != _calcWaitingFile || !Session.IsRunning || Session.Current?.Name != "CAL")
+            {
+                ClearCalcWaiting();
+                return;
+            }
+
             Execute(expression);
+
+            if (_current != _calcWaitingFile || !Session.IsRunning || Session.Current?.Name != "CAL")
+            {
+                ClearCalcWaiting();
+            }
         }
 
         /// <summary>Lets the tiles of a file's drawing read the view the canvas shows, and follows their changes; once.</summary>

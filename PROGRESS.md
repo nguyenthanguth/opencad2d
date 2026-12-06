@@ -395,6 +395,16 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     and a real grip Add Vertex constant-width fault, fixed 17b197d1; ShareAuditFixes watchdog race widened
     26c254b4; 419/419 after), wpf 4771/4774 (AutoCadReferencePicturesTests flake, 9/9 alone), plugins 165+130,
     remote 481, pystubs 77, mcp 777, python 1821 (both), csharpier green. MERGED to main.
+  - fix3/int24 (from main 0888a06e): a12py, a23main, a24pdf, a21dsp; lead fixes: Modify(handle, entity) on main's
+    CopyLocked under _stateGate (d042aaad), CHANGELOG NEW entry + JPEG wording (7290ce71), a NaN plot view plots
+    nothing after a21dsp's IsEmpty change and the stub count 19 720 (f418ed07). F3INT24: build, unit 20272/20277
+    (2 timing tests under lag and the Share stalled-body test, green alone; PlottingAudit4 fixed f418ed07, 235/235
+    after), wpf 4801/4805 (AutoCadReferencePictures flake, DragGhost speed under lag, 11/11 alone), plugins 165+130,
+    remote 482, pystubs 77/77 after the count fix, mcp 777, python 1848 (both), csharpier green. MERGED to main.
+    FOLLOW-UP: the Share stalled-body test once took 2 m 13 s with a 30 s watchdog: the ShareClient timeout may not
+    fire under load (debugger). Waiting: approved a23vm, a26plug; re-review a26py r2, a25af r2; rounds written not
+    launched a21sty r3, a24tool r2, a23ui r2, a26core r2, a25go r2, a25pz r2; R1 r4 small changes; audit27 (flaky
+    tests) and audit28 (docs vs code) DONE, to turn into packages.
   - (running) Read-only audits 2026-12-06 (from main 4638eba5), each turned into fix packages after: audit9 draw/modify
     commands in Editing/Commands (other1), audit10 Rendering + Mcp (G3; G1 quota), audit11 Wpf + Remote client (G3; G2, G4 quota), audit12 Core top-level files, Plugins/Pythons/Lisps/Spatial/Standards/
     ToolPalettes/Owners/DrawingTemplates/Hatches and src/python (other1); audit13 docs/ guides and CHANGELOG against

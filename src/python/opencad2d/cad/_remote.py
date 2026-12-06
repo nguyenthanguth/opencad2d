@@ -15,6 +15,7 @@ from __future__ import annotations
 import importlib
 import json
 import os
+from collections.abc import Callable
 from types import TracebackType
 from typing import Any
 
@@ -101,6 +102,24 @@ class _RemoteBackend:
     def select(self, handles: list[str]) -> None:
         self._document.Select(_net.Array[_net.String](handles))
 
+    def _live_items(self, items: list[Entity]) -> list[Any]:
+        """The ``DxfEntity`` copies registered with ``CadRemoteDocument`` for ``items``, fetching any orphan handles in one batch."""
+        orphan_handles = list(
+            dict.fromkeys(item.handle for item in items if item._orphan)  # pyright: ignore[reportPrivateUsage]
+        )
+        fetched: dict[str, Any] = {}
+        if orphan_handles:
+            found = self._document.GetObjectsByHandle(_net.Array[_net.String](orphan_handles))
+            for obj in found:
+                fetched[str(self._document.HandleOf(obj))] = obj
+            for handle in orphan_handles:
+                if handle not in fetched:
+                    raise RuntimeError(f"The drawing {self.name} has no object {handle}.")
+        return [
+            fetched[item.handle] if item._orphan else item.net  # pyright: ignore[reportPrivateUsage]
+            for item in items
+        ]
+
     def _enqueue(self, ops: list[Op]) -> list[str]:
         """Queues the ops in the document, which sends them with the next commit or edit; the tickets of the inserts."""
         document = self._document
@@ -110,7 +129,10 @@ class _RemoteBackend:
                 tickets.append(str(document.Insert(op.copy, op.layout)))
             elif op.kind == "modify":
                 assert op.entity is not None
-                document.Modify(op.entity.net)
+                if op.entity._orphan:  # pyright: ignore[reportPrivateUsage]
+                    document.Modify(op.entity.handle, op.entity.net)
+                else:
+                    document.Modify(op.entity.net)
             elif op.kind == "erase":
                 document.Delete(op.handle)
             elif op.kind == "records":
@@ -124,9 +146,9 @@ class _RemoteBackend:
         return tickets
 
     def commit(self, ops: list[Op]) -> list[str | None]:
-        added = len(self._enqueue(ops))
-        handles: list[str | None] = [str(handle) for handle in self._document.CommitChanges()]
-        return handles + [None] * (added - len(handles))
+        tickets = self._enqueue(ops)
+        self._document.CommitChanges()
+        return [self._made(ticket) for ticket in tickets]
 
     def edit(
         self, ops: list[Op], how: str, items: list[Entity], args: tuple[Any, ...]
@@ -135,7 +157,8 @@ class _RemoteBackend:
         The handles of the inserts are read from their tickets, which the commit's answer filled: no request is made for them."""
         document = self._document
         tickets = self._enqueue(ops)
-        given: Any = _net.Array[_dxf.DxfEntity]([item.net for item in items])
+        live_items = self._live_items(items)
+        given: Any = _net.Array[_dxf.DxfEntity](live_items)
         if how == "move":
             found = document.Move[_dxf.DxfEntity](given, args[0])
         elif how == "copy":
@@ -147,7 +170,7 @@ class _RemoteBackend:
         elif how == "mirror":
             found = document.Mirror[_dxf.DxfEntity](given, args[0], args[1], args[2])
         else:
-            found = document.Offset(items[0].net, args[0], args[1])
+            found = document.Offset(live_items[0], args[0], args[1])
         return [self._made(ticket) for ticket in tickets], self._pairs(found)
 
     def _made(self, ticket: str) -> str | None:
@@ -226,10 +249,20 @@ class _RemoteBackend:
         return list(self._document.Blocks)
 
     def pick_point(self, message: str, base: Any) -> Any:
-        return self._document.PickPoint(message, base)
+        try:
+            return self._document.PickPoint(message, base)
+        except _remote.CadRemoteException as error:
+            if bool(error.IsCancelled):
+                return None
+            raise
 
     def pick_object(self, message: str) -> tuple[str, Any, Any] | None:
-        entity = self._document.PickObject(message)
+        try:
+            entity = self._document.PickObject(message)
+        except _remote.CadRemoteException as error:
+            if bool(error.IsCancelled):
+                return None
+            raise
         return str(self._document.HandleOf(entity)), entity, None
 
     def pick_objects(self, message: str) -> list[tuple[str, Any, Any]]:
@@ -521,6 +554,16 @@ class _RemoteBackend:
         )
 
 
+def _cached_drawing(cache: dict[int, Drawing], document: Any, make: Callable[[], Drawing]) -> Drawing:
+    """The single ``Drawing`` kept in ``cache`` for a ``CadRemoteDocument`` by its ``Id``, created once by ``make``."""
+    key = int(document.Id)
+    drawing = cache.get(key)
+    if drawing is None:
+        drawing = make()
+        cache[key] = drawing
+    return drawing
+
+
 class App:
     """A running OpenCAD2D, to use as ``with connect() as app``: ``documents``, ``active_drawing``, ``open``,
     ``new`` and ``run_command``. Leaving the ``with`` ends the connection and drops what the drawings still have queued; a call
@@ -552,13 +595,11 @@ class App:
         self._app.Dispose()
 
     def _drawing(self, document: Any) -> Drawing:
-        key = int(document.Id)
-        drawing = self._drawings.get(key)
-        if drawing is None:
+        def make() -> Drawing:
             backend: Backend = _RemoteBackend(self._app, document)
-            drawing = Drawing(backend)
-            self._drawings[key] = drawing
-        return drawing
+            return Drawing(backend)
+
+        return _cached_drawing(self._drawings, document, make)
 
     def _listed(self) -> list[Drawing]:
         return [self._drawing(document) for document in self._app.Documents]

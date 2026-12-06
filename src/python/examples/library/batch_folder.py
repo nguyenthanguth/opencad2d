@@ -34,7 +34,8 @@ def main(argv: list[str]) -> int:
                 database = open_drawing(path)
             except Exception as error:  # a .NET exception arrives as a Python one; its first line says what is wrong
                 failed += 1
-                writer.writerow([path.name, "", "", "", str(error).splitlines()[0]])
+                first_line = (str(error).splitlines() or [type(error).__name__])[0]
+                writer.writerow([path.name, "", "", "", first_line])
             else:
                 layers = sum(1 for _ in database.LayerTable)
                 writer.writerow([path.name, database.Version, database.ModelSpace.Count, layers, ""])

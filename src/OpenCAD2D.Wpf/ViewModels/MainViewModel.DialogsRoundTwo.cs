@@ -111,7 +111,8 @@ namespace OpenCAD2D.Wpf
             }
 
             _current.Session.Remembered["lwunits"] = dialog.IsInches ? 0.0 : 1.0;
-            document.DefaultLineWeight = dialog.DefaultWeight / 100.0;
+            double defaultWeight = dialog.DefaultWeight / 100.0;
+            bool defaultChanged = !document.DefaultLineWeight.Equals(defaultWeight);
 
             if (
                 dialog.IsInches != _settings.LineweightsInInches
@@ -135,6 +136,12 @@ namespace OpenCAD2D.Wpf
                     }
                 }
 
+                Revision++;
+            }
+            else if (defaultChanged)
+            {
+                document.DefaultLineWeight = defaultWeight;
+                document.Regen();
                 Revision++;
             }
         }

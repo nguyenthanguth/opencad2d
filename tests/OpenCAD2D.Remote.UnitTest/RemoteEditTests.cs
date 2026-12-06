@@ -542,6 +542,85 @@ namespace OpenCAD2D.Remote.UnitTest
             }
         }
 
+        [Fact]
+        public void ModifyByHandle_ReplacesPolylineTextMTextAndDimensionInPlace_AndValidatesArguments()
+        {
+            var (harness, _, document, remote) = Start(Blank());
+            using (harness)
+            {
+                var styles = new DxfDatabase("AC1027");
+                styles.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = "NOTE", FileName = "romans.shx" });
+                remote.AddRecords(styles);
+
+                var poly = new DxfPolyline();
+                poly.AddVertexAt(0, new GeoPoint2(0, 0), 0, 0, 0);
+                poly.AddVertexAt(1, new GeoPoint2(10, 0), 0, 0, 0);
+
+                var text = new DxfDBText
+                {
+                    TextString = "hi",
+                    Position = new GeoPoint3(0, 20, 0),
+                    Height = 2.5,
+                };
+                var mtext = new DxfMText
+                {
+                    Contents = "hello",
+                    Location = new GeoPoint3(0, 40, 0),
+                    TextHeight = 2.5,
+                };
+                var dim = new DxfAlignedDimension(
+                    new GeoPoint3(0, 0, 0),
+                    new GeoPoint3(10, 0, 0),
+                    new GeoPoint3(5, 5, 0),
+                    string.Empty,
+                    null
+                );
+
+                string polyTicket = remote.Insert(poly);
+                string textTicket = remote.Insert(text);
+                string mtextTicket = remote.Insert(mtext);
+                string dimTicket = remote.Insert(dim);
+                IReadOnlyList<string> handles = remote.CommitChanges();
+
+                Assert.Equal(4, handles.Count);
+
+                poly.ColorIndex = 3;
+                poly.SetPointAt(1, new GeoPoint2(25, 0));
+                poly.AddVertexAt(2, new GeoPoint2(25, 10), 0, 0, 0);
+                text.TextStyleName = "NOTE";
+                text.TextString = "updated";
+                mtext.TextStyleName = "NOTE";
+                mtext.Contents = "updated";
+                dim.ColorIndex = 5;
+                dim.XLine2Point = new GeoPoint3(20, 0, 0);
+
+                remote.Modify(polyTicket, poly);
+                remote.Modify(textTicket, text);
+                remote.Modify(mtextTicket, mtext);
+                remote.Modify(dimTicket, dim);
+                remote.CommitChanges();
+
+                var savedPoly = (DxfPolyline)document.FindEntity(handles[0]);
+                var savedText = (DxfDBText)document.FindEntity(handles[1]);
+                var savedMText = (DxfMText)document.FindEntity(handles[2]);
+                var savedDim = (DxfAlignedDimension)document.FindEntity(handles[3]);
+
+                Assert.Equal(3, savedPoly.ColorIndex);
+                Assert.Equal(3, savedPoly.NumberOfVertices);
+                Assert.Equal(25.0, savedPoly.GetPoint2dAt(2).X, 9);
+                Assert.Equal(10.0, savedPoly.GetPoint2dAt(2).Y, 9);
+                Assert.Equal("NOTE", savedText.TextStyleName);
+                Assert.Equal("updated", savedText.TextString);
+                Assert.Equal("NOTE", savedMText.TextStyleName);
+                Assert.Equal("updated", savedMText.Contents);
+                Assert.Equal(5, savedDim.ColorIndex);
+                Assert.Equal(20.0, savedDim.Measurement, 9);
+
+                Assert.Throws<ArgumentNullException>(() => remote.Modify(null, Line(0, 0, 1, 1)));
+                Assert.Throws<ArgumentNullException>(() => remote.Modify(handles[0], null));
+            }
+        }
+
         private sealed class ReadOnlyOwner : ICadEntityOwner
         {
             public string Name => "Test.Owner";

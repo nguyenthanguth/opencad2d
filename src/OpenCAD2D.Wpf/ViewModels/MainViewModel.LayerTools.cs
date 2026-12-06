@@ -206,6 +206,11 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            if (RefusedWhileOpening("ADCENTER"))
+            {
+                return false;
+            }
+
             if (kind == null)
             {
                 InsertFromDesignCenter(path, null, at, false);
