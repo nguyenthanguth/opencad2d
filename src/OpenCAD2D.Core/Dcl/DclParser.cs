@@ -14,6 +14,7 @@ namespace OpenCAD2D.Dcl
     {
         private const int MaxNestingDepth = 128;
         private const int MaxInheritanceDepth = 128;
+        private const int MaxIncludeDepth = 128;
         private const int MaxResolvedTiles = 10000;
 
         private static readonly string[] Primitives =
@@ -43,6 +44,7 @@ namespace OpenCAD2D.Dcl
                 new[] { DclBase.Path },
                 new Dictionary<string, DclTile>(),
                 Array.Empty<DclTile>(),
+                null,
                 new int[1]
             )
         );
@@ -84,6 +86,7 @@ namespace OpenCAD2D.Dcl
                 new[] { path },
                 predefined,
                 Array.Empty<DclTile>(),
+                null,
                 new int[1]
             );
 
@@ -102,11 +105,13 @@ namespace OpenCAD2D.Dcl
             IReadOnlyList<string> chain,
             IReadOnlyDictionary<string, DclTile> predefined,
             IReadOnlyList<DclTile> priorIncluded,
+            Resolver parentScope,
             int[] tileCount
         )
         {
             var reader = new Reader(new DclLexer(text, path), path);
             var definitions = new List<RawTile>();
+            var seenInFile = new Dictionary<string, RawTile>(StringComparer.Ordinal);
             var included = new List<DclTile>();
 
             while (true)
@@ -129,6 +134,17 @@ namespace OpenCAD2D.Dcl
 
                     DclToken name = reader.Expect(DclTokenKind.String);
                     reader.ConsumeOptionalSemicolon();
+                    List<DclTile> includedSoFar = priorIncluded.Concat(included).ToList();
+                    Resolver scopeBeforeInclude =
+                        definitions.Count > 0
+                            ? new Resolver(
+                                new List<RawTile>(definitions),
+                                includedSoFar,
+                                parentScope,
+                                predefined,
+                                tileCount
+                            )
+                            : parentScope;
                     included.AddRange(
                         Include(
                             name.Text,
@@ -137,7 +153,8 @@ namespace OpenCAD2D.Dcl
                             include,
                             chain,
                             predefined,
-                            priorIncluded.Concat(included).ToList(),
+                            includedSoFar,
+                            scopeBeforeInclude,
                             tileCount
                         )
                     );
@@ -162,8 +179,15 @@ namespace OpenCAD2D.Dcl
                         );
                     }
 
-                    var raw = new RawTile(token.Text, parent.Text, token.Line);
+                    var raw = new RawTile(token.Text, parent.Text, path, token.Line);
                     reader.ReadBody(raw, 0);
+
+                    if (seenInFile.TryGetValue(raw.Name, out RawTile previous))
+                    {
+                        raw.Shadowed = previous;
+                    }
+
+                    seenInFile[raw.Name] = raw;
                     definitions.Add(raw);
                 }
                 else
@@ -172,9 +196,13 @@ namespace OpenCAD2D.Dcl
                 }
             }
 
-            return new Resolver(path, definitions, priorIncluded.Concat(included), predefined, tileCount).ResolveAll(
-                included
-            );
+            return new Resolver(
+                definitions,
+                priorIncluded.Concat(included),
+                parentScope,
+                predefined,
+                tileCount
+            ).ResolveAll(included);
         }
 
         private static IEnumerable<DclTile> Include(
@@ -185,6 +213,7 @@ namespace OpenCAD2D.Dcl
             IReadOnlyList<string> chain,
             IReadOnlyDictionary<string, DclTile> predefined,
             IReadOnlyList<DclTile> priorIncluded,
+            Resolver parentScope,
             int[] tileCount
         )
         {
@@ -195,6 +224,11 @@ namespace OpenCAD2D.Dcl
             )
             {
                 return Enumerable.Empty<DclTile>();
+            }
+
+            if (chain.Count > MaxIncludeDepth)
+            {
+                throw new DclException(path, line, "Include nesting is too deep.");
             }
 
             KeyValuePair<string, string>? found = include?.Invoke(name, path);
@@ -226,6 +260,7 @@ namespace OpenCAD2D.Dcl
                 chain.Concat(new[] { foundPath }).ToArray(),
                 predefined,
                 priorIncluded,
+                parentScope,
                 tileCount
             );
         }
@@ -233,15 +268,17 @@ namespace OpenCAD2D.Dcl
         /// <summary>A definition or an inner tile as written, before its parent is looked up.</summary>
         private sealed class RawTile
         {
-            internal RawTile(string name, string parent, int line)
+            internal RawTile(string name, string parent, string file, int line)
             {
                 Name = name;
                 Parent = parent;
+                File = file;
                 Line = line;
             }
 
             internal string Name { get; }
             internal string Parent { get; }
+            internal string File { get; }
             internal int Line { get; }
             internal RawTile Shadowed { get; set; }
             internal List<DclAttribute> Attributes { get; } = new List<DclAttribute>();
@@ -340,7 +377,7 @@ namespace OpenCAD2D.Dcl
                     if (token.Kind == DclTokenKind.Colon)
                     {
                         DclToken parent = Expect(DclTokenKind.Name);
-                        var inner = new RawTile(parent.Text, parent.Text, token.Line);
+                        var inner = new RawTile(parent.Text, parent.Text, _path, token.Line);
                         ReadBody(inner, depth + 1);
                         tile.Children.Add(inner);
                     }
@@ -376,7 +413,7 @@ namespace OpenCAD2D.Dcl
                         }
                         else if (next.Kind == DclTokenKind.Semicolon)
                         {
-                            tile.Children.Add(new RawTile(token.Text, token.Text, token.Line));
+                            tile.Children.Add(new RawTile(token.Text, token.Text, _path, token.Line));
                         }
                         else if (next.Kind == DclTokenKind.Colon || next.Kind == DclTokenKind.CloseBrace)
                         {
@@ -401,9 +438,9 @@ namespace OpenCAD2D.Dcl
         /// <summary>Follows each definition's chain of parents down to a primitive, once.</summary>
         private sealed class Resolver
         {
-            private readonly string _path;
             private readonly List<RawTile> _definitions;
             private readonly Dictionary<string, RawTile> _own = new Dictionary<string, RawTile>(StringComparer.Ordinal);
+            private readonly Resolver _parentScope;
             private readonly Dictionary<string, DclTile> _outer = new Dictionary<string, DclTile>(
                 StringComparer.Ordinal
             );
@@ -412,24 +449,19 @@ namespace OpenCAD2D.Dcl
             private readonly int[] _tileCount;
 
             internal Resolver(
-                string path,
                 List<RawTile> definitions,
                 IEnumerable<DclTile> included,
+                Resolver parentScope,
                 IReadOnlyDictionary<string, DclTile> predefined,
                 int[] tileCount
             )
             {
-                _path = path;
                 _definitions = definitions;
+                _parentScope = parentScope;
                 _tileCount = tileCount;
 
                 foreach (RawTile definition in definitions)
                 {
-                    if (_own.TryGetValue(definition.Name, out RawTile previous))
-                    {
-                        definition.Shadowed = previous;
-                    }
-
                     _own[definition.Name] = definition;
                 }
 
@@ -458,31 +490,56 @@ namespace OpenCAD2D.Dcl
                 return all;
             }
 
-            private void CountTile(int line)
+            private bool HasInScope(string name) =>
+                _own.ContainsKey(name) || (_parentScope != null && _parentScope.HasInScope(name));
+
+            private bool TryResolveInScope(string name, int depth, out DclTile resolved)
+            {
+                if (_own.TryGetValue(name, out RawTile raw))
+                {
+                    resolved = ResolveDefinition(raw, depth);
+                    return true;
+                }
+
+                if (_parentScope != null)
+                {
+                    return _parentScope.TryResolveInScope(name, depth, out resolved);
+                }
+
+                resolved = null;
+                return false;
+            }
+
+            private void CountTile(string file, int line)
             {
                 if (++_tileCount[0] > MaxResolvedTiles)
                 {
-                    throw new DclException(_path, line, "Dialog has too many tiles.");
+                    throw new DclException(file, line, "Dialog has too many tiles.");
                 }
             }
 
             private DclTile ResolveDefinition(RawTile raw, int depth)
             {
-                if (_done.TryGetValue(raw, out DclTile done))
-                {
-                    return done;
-                }
-
                 if (depth > MaxInheritanceDepth)
                 {
-                    throw new DclException(_path, raw.Line, "Tile inheritance is too deep.");
+                    throw new DclException(raw.File, raw.Line, "Tile inheritance is too deep.");
+                }
+
+                if (_done.TryGetValue(raw, out DclTile done))
+                {
+                    if (depth + done.InheritanceDepth > MaxInheritanceDepth)
+                    {
+                        throw new DclException(raw.File, raw.Line, "Tile inheritance is too deep.");
+                    }
+
+                    return done;
                 }
 
                 if (!_busy.Add(raw))
                 {
                     // The chain of parents (or a tile inside the definition) comes back to the definition itself.
                     throw new DclException(
-                        _path,
+                        raw.File,
                         raw.Line,
                         string.Format(CultureInfo.InvariantCulture, "Tile \"{0}\" loops.", raw.Name)
                     );
@@ -498,25 +555,28 @@ namespace OpenCAD2D.Dcl
             {
                 if (depth > MaxInheritanceDepth + MaxNestingDepth)
                 {
-                    throw new DclException(_path, raw.Line, "Dialog nesting is too deep.");
+                    throw new DclException(raw.File, raw.Line, "Dialog nesting is too deep.");
                 }
 
-                CountTile(raw.Line);
+                CountTile(raw.File, raw.Line);
 
                 string kind;
                 IEnumerable<DclAttribute> attributes;
                 IEnumerable<DclTile> children;
+                int parentInheritanceDepth = 0;
 
                 RawTile ownParent = null;
                 bool hasOwn = _own.TryGetValue(raw.Parent, out ownParent);
 
-                if (isDefinitionRoot && hasOwn && ReferenceEquals(ownParent, raw))
+                if (isDefinitionRoot && hasOwn && string.Equals(raw.Name, raw.Parent, StringComparison.Ordinal))
                 {
                     if (raw.Shadowed != null)
                     {
                         ownParent = raw.Shadowed;
                     }
-                    else if (_outer.ContainsKey(raw.Parent))
+                    else if (
+                        _outer.ContainsKey(raw.Parent) || (_parentScope != null && _parentScope.HasInScope(raw.Parent))
+                    )
                     {
                         hasOwn = false;
                     }
@@ -527,13 +587,25 @@ namespace OpenCAD2D.Dcl
                     DclTile parent = ResolveDefinition(ownParent, depth + 1);
                     kind = parent.Kind;
                     attributes = parent.Attributes.Values;
-                    children = parent.Children.Select(child => child.Copy(() => CountTile(raw.Line)));
+                    children = parent.Children.Select(child => child.Copy(() => CountTile(raw.File, raw.Line)));
+                    parentInheritanceDepth = parent.InheritanceDepth;
                 }
                 else if (_outer.TryGetValue(raw.Parent, out DclTile outerParent))
                 {
                     kind = outerParent.Kind;
                     attributes = outerParent.Attributes.Values;
-                    children = outerParent.Children.Select(child => child.Copy(() => CountTile(raw.Line)));
+                    children = outerParent.Children.Select(child => child.Copy(() => CountTile(raw.File, raw.Line)));
+                    parentInheritanceDepth = outerParent.InheritanceDepth;
+                }
+                else if (
+                    _parentScope != null
+                    && _parentScope.TryResolveInScope(raw.Parent, depth + 1, out DclTile priorParent)
+                )
+                {
+                    kind = priorParent.Kind;
+                    attributes = priorParent.Attributes.Values;
+                    children = priorParent.Children.Select(child => child.Copy(() => CountTile(raw.File, raw.Line)));
+                    parentInheritanceDepth = priorParent.InheritanceDepth;
                 }
                 else if (Array.IndexOf(Primitives, raw.Parent) >= 0)
                 {
@@ -544,22 +616,33 @@ namespace OpenCAD2D.Dcl
                 else
                 {
                     throw new DclException(
-                        _path,
+                        raw.File,
                         raw.Line,
                         string.Format(CultureInfo.InvariantCulture, "Tile \"{0}\" is not defined.", raw.Parent),
                         semantic: true
                     );
                 }
 
+                int inheritanceDepth = isDefinitionRoot ? parentInheritanceDepth + 1 : 0;
+
+                if (inheritanceDepth > MaxInheritanceDepth)
+                {
+                    throw new DclException(raw.File, raw.Line, "Tile inheritance is too deep.");
+                }
+
                 // The parent's attributes first and the tile's own over them; the parent's children first, then its own.
-                return new DclTile(
+                var tile = new DclTile(
                     kind,
                     raw.Name,
                     attributes.ToList().Concat(raw.Attributes),
                     children.ToList().Concat(raw.Children.Select(child => ResolveTile(child, depth + 1, false))),
-                    _path,
+                    raw.File,
                     raw.Line
-                );
+                )
+                {
+                    InheritanceDepth = inheritanceDepth,
+                };
+                return tile;
             }
         }
     }

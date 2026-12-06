@@ -32,6 +32,7 @@ namespace OpenCAD2D.Dcl
         private readonly Queue<string> _steps;
         private readonly List<string> _log = new List<string>();
         private readonly Dictionary<DclDialog, Queue<DclEvent>> _held = new Dictionary<DclDialog, Queue<DclEvent>>();
+        private readonly Dictionary<DclDialog, string> _deferredSteps = new Dictionary<DclDialog, string>();
         private readonly HashSet<DclDialog> _ended = new HashSet<DclDialog>();
 
         /// <summary>Makes a host that does the steps in order.</summary>
@@ -67,6 +68,17 @@ namespace OpenCAD2D.Dcl
                 return held.Dequeue();
             }
 
+            if (_deferredSteps.TryGetValue(dialog, out string deferred))
+            {
+                _deferredSteps.Remove(dialog);
+                DclEvent done = Do(dialog, deferred);
+
+                if (done != null)
+                {
+                    return done;
+                }
+            }
+
             while (_steps.Count > 0)
             {
                 string step = _steps.Dequeue();
@@ -95,6 +107,7 @@ namespace OpenCAD2D.Dcl
         public void Close(DclDialog dialog)
         {
             _held.Remove(dialog);
+            _deferredSteps.Remove(dialog);
             _ended.Remove(dialog);
             _log.Add("close " + dialog.Name + " " + dialog.Status.ToString(CultureInfo.InvariantCulture));
         }
@@ -166,8 +179,15 @@ namespace OpenCAD2D.Dcl
                 text = text.Substring(0, limit);
             }
 
-            // Moving the typing to another box leaves the one before it.
+            // Moving the typing to another box leaves the one before it before mutating the new box's value.
             DclEvent left = Leave(dialog, tile.Key);
+
+            if (left != null)
+            {
+                dialog.FocusKey = tile.Key;
+                _deferredSteps[dialog] = step;
+                return left;
+            }
 
             if (!string.Equals(tile.Value, text, StringComparison.Ordinal))
             {
@@ -176,7 +196,7 @@ namespace OpenCAD2D.Dcl
             }
 
             dialog.FocusKey = tile.Key;
-            return left;
+            return null;
         }
 
         private DclEvent Enter(DclDialog dialog, string step, List<string> words)
@@ -226,6 +246,7 @@ namespace OpenCAD2D.Dcl
                 value = tile.Value == "1" ? "0" : "1";
             }
 
+            dialog.FocusKey = tile.Key;
             return Report(dialog, tile.Key, DclEvent.Tile(tile.Key, value, 1, x, y));
         }
 
@@ -245,6 +266,7 @@ namespace OpenCAD2D.Dcl
                     value = index.ToString(CultureInfo.InvariantCulture);
                 }
 
+                dialog.FocusKey = tile.Key;
                 return Report(dialog, tile.Key, DclEvent.Tile(tile.Key, value, 4));
             }
 
@@ -258,6 +280,7 @@ namespace OpenCAD2D.Dcl
                     return Refuse(step);
                 }
 
+                dialog.FocusKey = tile.Key;
                 return Report(dialog, tile.Key, DclEvent.Tile(tile.Key, "1", 4, x, y));
             }
 
@@ -289,6 +312,7 @@ namespace OpenCAD2D.Dcl
             }
 
             string value = string.Join(" ", chosen.Select(index => index.ToString(CultureInfo.InvariantCulture)));
+            dialog.FocusKey = tile.Key;
             return Report(dialog, tile.Key, DclEvent.Tile(tile.Key, value, 1));
         }
 
@@ -304,6 +328,7 @@ namespace OpenCAD2D.Dcl
             int minimum = tile.GetInteger("min_value") ?? 0;
             int maximum = Math.Max(minimum, tile.GetInteger("max_value") ?? 10000);
             string value = Math.Max(minimum, Math.Min(maximum, position)).ToString(CultureInfo.InvariantCulture);
+            dialog.FocusKey = tile.Key;
             return Report(dialog, tile.Key, DclEvent.Tile(tile.Key, value, drag ? 3 : 1));
         }
 
@@ -360,9 +385,20 @@ namespace OpenCAD2D.Dcl
 
             if (DclLayout.Arrange(dialog.Root, Metrics).TryGetValue(tile, out DclRect rect))
             {
-                x = (int)Math.Floor(rect.Width / 2);
-                y = (int)Math.Floor(rect.Height / 2);
+                x = ClampCoord(rect.Width / 2);
+                y = ClampCoord(rect.Height / 2);
             }
+        }
+
+        private static int ClampCoord(double value)
+        {
+            if (double.IsNaN(value) || value <= 0)
+            {
+                return 0;
+            }
+
+            double floored = Math.Floor(value);
+            return floored >= int.MaxValue ? int.MaxValue : (int)floored;
         }
 
         private static bool Whole(string word, out int number) =>

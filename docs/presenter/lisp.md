@@ -2802,7 +2802,7 @@ lays its own over them: after `my_ok : ok_button { label = "Go"; }` the tile `my
 `Go`, still with the key `accept`. `default_dcl_settings` is predefined alongside the standard tiles so
 `dcl_settings : default_dcl_settings { audit_level = 3; }` loads cleanly, and disabling a cluster disables every tile
 inside it. `@include "other.dcl"` reads another file, looked for as the including file's folder
-first, then as `load_dialog` looks, exposing definitions from earlier includes to later ones; `.dcl` is added where the
+first, then as `load_dialog` looks, exposing definitions written before the `@include` and from earlier includes to later ones; `.dcl` is added where the
 name has no extension. `@include "base.dcl"` adds nothing,
 since the predefined tiles are always there, and `@include "acad.dcl"` reads AutoCAD's own `acad.dcl` where the
 support folders have one (the presenter ships none).
