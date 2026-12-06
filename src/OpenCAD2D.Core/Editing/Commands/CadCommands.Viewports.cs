@@ -189,12 +189,17 @@ namespace OpenCAD2D
             }
 
             string name = viewport.Handle;
+            bool clipped = viewport.NonRectClipEntity != null;
             bool first = true;
 
             while (true)
             {
                 yield return first
-                    ? CadPrompt.ForEntity("Select clipping object", new[] { "Polygonal" }, "Polygonal").Hiding("Delete")
+                    ? clipped
+                        ? CadPrompt.ForEntity("Select clipping object", new[] { "Polygonal", "Delete" }, "Polygonal")
+                        : CadPrompt
+                            .ForEntity("Select clipping object", new[] { "Polygonal" }, "Polygonal")
+                            .Hiding("Delete")
                     : CadPrompt.ForEntity("Select object to clip viewport");
 
                 if (first && c.Input.Is("Delete"))

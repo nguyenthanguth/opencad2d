@@ -37,5 +37,28 @@ namespace OpenCAD2D.UnitTest
             Assert.NotNull(document.ActiveViewport);
             Assert.Equal(first, document.ActiveViewport.Handle);
         }
+
+        [Fact]
+        public void Row13_Vpclip_OffersDeleteInPromptOnlyWhenViewportIsClipped()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            document.CurrentSpace = document.Spaces[1];
+            Run(session, "MVIEW", P(10, 10), P(210, 110));
+            string vp = All<DxfViewport>(document.CurrentSpace).Last(v => v.Number != 1).Handle;
+
+            // Unclipped viewport hides Delete from the prompt.
+            Run(session, "VPCLIP", new[] { vp });
+            Assert.Equal("Select clipping object or [Polygonal] <Polygonal>:", session.PromptText);
+            Run(session, Enter, P(30, 30), P(190, 30), P(110, 90), Enter);
+            Assert.True(Entity<DxfViewport>(document, vp).NonRectClipOn);
+
+            // Clipped viewport shows Delete in the prompt.
+            Run(session, "VPCLIP", new[] { vp });
+            Assert.Equal("Select clipping object or [Polygonal/Delete] <Polygonal>:", session.PromptText);
+            Run(session, "D");
+            Assert.False(session.IsRunning);
+            Assert.False(Entity<DxfViewport>(document, vp).NonRectClipOn);
+        }
     }
 }

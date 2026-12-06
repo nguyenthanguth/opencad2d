@@ -5061,7 +5061,7 @@ which the presenter does not.
 
 VPCLIP clips a viewport of the layout shown as AutoCAD 2021's does, word for word as its console prints them: `Select viewport
 to clip:` (a line or a circle picked says `Object selected was not a viewport.` and asks again), then `Select clipping
-object or [Polygonal] <Polygonal>:`. A closed polyline, circle, ellipse, closed spline or region picked becomes the border of the
+object or [Polygonal] <Polygonal>:` on an unclipped viewport or `Select clipping object or [Polygonal/Delete] <Polygonal>:` on a clipped one. A closed polyline, circle, ellipse, closed spline or region picked becomes the border of the
 viewport and the frame its box, the view kept in place (a viewport 200 by 100 about (110, 60) at 1:10, clipped to a circle
 of radius 30 about (110, 60), is 60 by 60 there with its view height 600; a region of a ring, a circle of radius 40 less one of 15, makes
 it 80 by 80 and shows nothing in the hole, and one of two faces shows two windows, as AutoCAD 2021 plotted them); an open polyline says `Clip object must be
