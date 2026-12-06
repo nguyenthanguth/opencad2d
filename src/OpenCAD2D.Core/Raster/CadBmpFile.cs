@@ -131,6 +131,8 @@ namespace OpenCAD2D
                 || ((compression == 3 || compression == 6) && bits != 16 && bits != 32)
                 || compression == 4
                 || compression == 5
+                || width > CadRasterReader.MostRowPixels
+                || height > CadRasterReader.MostRowPixels
                 || (double)width * height > CadRasterReader.MostRawPixels
             )
             {
@@ -159,10 +161,7 @@ namespace OpenCAD2D
                     masks[i] = (uint)Le32(d, from + 4 * i);
                 }
 
-                if (size == 40)
-                {
-                    palette += 4 * count;
-                }
+                palette = Math.Max(palette, from + 4 * count);
             }
             else if (bits == 16 || bits == 32)
             {
@@ -189,6 +188,23 @@ namespace OpenCAD2D
 
                 palette += count * entry;
             }
+            else if (used > 0 && size >= 40)
+            {
+                long extraTable = (long)used * entry;
+
+                if (extraTable > d.Length - palette)
+                {
+                    if (bitsOffset < 0)
+                    {
+                        raster = null;
+                        return false;
+                    }
+                }
+                else
+                {
+                    palette += (int)extraTable;
+                }
+            }
 
             if (bitsOffset < 0 || bitsOffset < palette || bitsOffset > d.Length)
             {
@@ -212,7 +228,7 @@ namespace OpenCAD2D
                 for (int y = 0; y < height; y++)
                 {
                     // The rows of a run-length bitmap are numbered from the bottom, whatever its height says.
-                    int source = topDown ? y : height - 1 - y;
+                    int source = height - 1 - y;
 
                     for (int x = 0; x < width; x++)
                     {

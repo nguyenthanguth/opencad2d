@@ -111,6 +111,8 @@ namespace OpenCAD2D
             }
 
             _position = snapshot.Position;
+            _undoLimit = Math.Min(_undoLimit, _position);
+            _undoGroup = 0;
             _realTimeStep = null;
             _realTimeViewStep = null;
             ForgetRedo();
@@ -208,10 +210,14 @@ namespace OpenCAD2D
             _undoMarks.Clear();
             _savedPosition = -1;
             _undoLimit = 0;
+            _undoGroup = 0;
             UndoListEnded = false;
             _realTimeStep = null;
             _realTimeViewStep = null;
+            ClearLayerHistory();
+            IsolationHidden.Clear();
             Reload(snapshot.Bytes, null);
+            SyncLayerFilter();
             _readReset?.Drop();
             _readReset = null;
             Changed?.Invoke(

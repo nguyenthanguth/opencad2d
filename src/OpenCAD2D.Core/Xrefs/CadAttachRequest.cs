@@ -220,6 +220,35 @@ namespace OpenCAD2D
                 return;
             }
 
+            // Drop any stale or failed cache entry unless an active loaded xref in this drawing already uses this file.
+            bool alreadyLoaded = false;
+
+            foreach (DxfBlockTableRecord block in Document.Database.BlockTable)
+            {
+                if (
+                    block.IsFromExternalReference
+                    && !block.IsLayout
+                    && !Document.Xrefs.IsUnloaded(block.Name)
+                    && string.Equals(
+                        Document.Xrefs.Locate(block.PathName),
+                        _fileName,
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+                {
+                    alreadyLoaded = true;
+                    break;
+                }
+            }
+
+            if (
+                !alreadyLoaded
+                || (Document.Xrefs.TryGetLoaded(_fileName, out CadXrefContent cached) && cached.Database == null)
+            )
+            {
+                Document.Xrefs.Forget(_fileName);
+            }
+
             CadXrefContent content = Document.Xrefs.Read(_fileName);
 
             if (content.Database == null)

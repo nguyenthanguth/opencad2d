@@ -389,6 +389,12 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     $PLIMMIN/$PLIMMAX (df98a3e3). F3INT22: build, unit 20095/20097 (those two, fixed; 29/29 after), wpf 4766/4769
     (AutoCadReferencePicturesTests flake + 2 ToolHostTests NRE, the race fixed by fixtoolhost; 32/32 alone), plugins
     165+130, remote 481, pystubs 77, mcp 758, python 1821 (both), csharpier green. MERGED to main.
+  - fix3/int23 (from main f3a2a952): ghlib (GeometryHelper 22058768 into Lib; ATTSYNC keeps file-read XData),
+    fixtoolhost, a19xh, a20ss, a21dcl, a24plan, a18doc, a20rex, a22set. F3INT23: build, unit 20231/20242 (9 from
+    the new Lib: DWG goldens re-pinned after AUDIT 0 errors on all 9 files, AppInfo one page; a wide-polyline test
+    and a real grip Add Vertex constant-width fault, fixed 17b197d1; ShareAuditFixes watchdog race widened
+    26c254b4; 419/419 after), wpf 4771/4774 (AutoCadReferencePicturesTests flake, 9/9 alone), plugins 165+130,
+    remote 481, pystubs 77, mcp 777, python 1821 (both), csharpier green. MERGED to main.
   - (running) Read-only audits 2026-12-06 (from main 4638eba5), each turned into fix packages after: audit9 draw/modify
     commands in Editing/Commands (other1), audit10 Rendering + Mcp (G3; G1 quota), audit11 Wpf + Remote client (G3; G2, G4 quota), audit12 Core top-level files, Plugins/Pythons/Lisps/Spatial/Standards/
     ToolPalettes/Owners/DrawingTemplates/Hatches and src/python (other1); audit13 docs/ guides and CHANGELOG against

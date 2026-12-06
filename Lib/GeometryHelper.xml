@@ -48159,7 +48159,7 @@
             the check sum of the size and the data as a raw short, the end sentinel.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgContainer.ReadObjectMap(System.Byte[],System.Int64,System.Int64,System.Int64)">
+        <member name="M:GeometryHelper.Dwg.DwgContainer.ReadObjectMap(System.Byte[],System.Int64,System.Int64,System.Int64,System.Boolean)">
             <summary>
             The object map of R13 to R2000: pages of at most 2032 bytes, each its size as a big-endian short (the size
             counts itself), then pairs of modular chars, the step from the last handle and the step from the last offset,
@@ -48180,6 +48180,9 @@
         </member>
         <member name="F:GeometryHelper.Dwg.DwgContainer.MaxPageSize">
             <summary>The largest page a section may name; AutoCAD's are 0x7400 bytes, and a few small sections use less.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dwg.DwgContainer.MaxPreviewPageSize">
+            <summary>The largest single-page preview or summary section accepted (AutoCAD stores a BMP preview in one page).</summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgContainer.SectionsOf(System.Byte[],System.Collections.Generic.Dictionary{System.String,System.Int32[]}@)">
             <summary>
@@ -48535,7 +48538,7 @@
             0xBB106BB1 and the reference to its pages.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgDataStoreWriter.Page(System.Collections.Generic.IList{System.Collections.Generic.KeyValuePair{System.UInt64,System.Byte[]}},System.Int32[],System.Collections.Generic.List{System.Int32[]})">
+        <member name="M:GeometryHelper.Dwg.DwgDataStoreWriter.Page(System.Collections.Generic.IList{System.Collections.Generic.KeyValuePair{System.UInt64,System.Byte[]}},System.Int32[],System.Int32)">
             <summary>A page of a record: the record's size, where the page starts in it, its place and count, its size and bytes.</summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgDataStoreWriter.SchemaIndex">
@@ -48757,7 +48760,7 @@
         <member name="F:GeometryHelper.Dwg.DwgDxfWriter.MostBytes">
             <summary>The most bytes an array holds, as the stream this was made of held.</summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgDxfWriter.#ctor(System.Int32)">
+        <member name="M:GeometryHelper.Dwg.DwgDxfWriter.#ctor(System.Int32,System.Boolean,System.Boolean)">
             <summary>A writer with room for <paramref name="capacity"/> bytes made at once, where the DXF will be about that long: its array is then not grown, and the arrays it grew through let go of, as it fills.</summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgDxfWriter.Take(System.Int32@)">
@@ -48794,7 +48797,7 @@
         <member name="M:GeometryHelper.Dwg.DwgDxfWriter.WritePoint(System.Int32,System.Double[])">
             <summary>A point: its coordinates under <paramref name="code"/>, the code plus 10 and, of three, plus 20.</summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgDxfWriter.WriteChunks(System.Int32,System.Int32,System.Byte[],System.Int32,System.Boolean,System.Boolean)">
+        <member name="M:GeometryHelper.Dwg.DwgDxfWriter.WriteChunks(System.Int32,System.Int32,System.Byte[],System.Int32,System.Boolean,System.Boolean,System.Boolean)">
             <summary>
             A long text in pieces of at most <paramref name="size"/> bytes: every piece but the last under
             <paramref name="pieceCode"/>, the last under <paramref name="lastCode"/>. No piece ends between a caret and the
@@ -49178,6 +49181,9 @@
             Runs are found by a table of the last place of each three bytes, looked back at most 0x4000 bytes, the first
             match taken; the same bytes always give the same output.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgLz77.Store(System.Byte[])">
+            <summary>Packs <paramref name="data"/> as one literal run and the closing opcode, with a length that does not depend on the byte values.</summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgLz77.FirstLiteral(System.IO.Stream,System.Byte[],System.Int32,System.Int32)">
             <summary>The run of literal bytes a page starts with: 1 to 3 as 0x12 to 0x14, 4 to 18 as 1 to 15, more as 0 and a long length.</summary>
@@ -49703,6 +49709,12 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.Count(System.Int64)">
             <summary>A count read from the file, refused where the object cannot hold that many values of even one bit each.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.Count(System.Int64,System.Int32)">
+            <summary>A count read from the file, refused where the object cannot hold that many values of <paramref name="minBitsPerItem"/> bits each.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.InitialCapacity(System.Int32)">
+            <summary>A bounded initial collection capacity so an inflated count never pre-allocates before values are read.</summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadEntityColour">
             <summary>
             The colour of an entity from R2004 (ENC): a bit short whose low bits are the colour index and whose high bits say
@@ -49996,6 +50008,9 @@
             writes of it; false where it cannot.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadModelerMaterials">
+            <summary>The per-face material overrides of an ACIS entity from R2007 on, read past (including their handles).</summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.AddSatLines(System.Collections.Generic.List{System.Byte})">
             <summary>
             The SAT text of an ACIS entity, a line a group 1; a line past 255 bytes in pieces of 255, each but the last under
@@ -50022,7 +50037,7 @@
             <summary>
             The value of a table cell from R2007, between <c>301 CELL_VALUE</c> and <c>304 ACVALUE_END</c>: its flags, its type
             and, unless flag 1 says it is empty, the value (a string as UTF-16 counted in bytes), its unit type, its format and
-            the text it shows.
+            the text it shows. Reuses <see cref="M:GeometryHelper.Dwg.DwgObjectReader.ReadFieldValue"/> and <see cref="M:GeometryHelper.Dwg.DwgObjectReader.AddFieldValue(GeometryHelper.Dwg.DwgCellValue,System.Collections.Generic.List{GeometryHelper.Dwg.DwgGroup})"/>.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadFlagged(System.Collections.Generic.List{GeometryHelper.Dwg.DwgGroup},System.Int32,System.Int32,System.Int32,System.Char)">
@@ -50785,6 +50800,13 @@
             has <c>DBColXD</c>, the index, the colour and the name. Null where the record has none.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.FindExtensionDictionaryEntry(GeometryHelper.Dwg.DwgRecord,System.String,System.Boolean)">
+            <summary>
+            Looks up <paramref name="entryName"/> in the extension dictionary of <paramref name="owner"/>, pairing each
+            group 3 with its following handle (hard owner 360 or soft owner 350). When <paramref name="requireSoleEntry"/> is
+            true, returns null if the dictionary holds any other entries.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.RoundTripColourOfLayer(GeometryHelper.Dwg.DwgRecord)">
             <summary>
             The colour of a layer in the record AutoCAD keeps it in for a release that has no true colour: the extension
@@ -51308,6 +51330,12 @@
             A value from DXF, from its flags (93) to <c>ACVALUE_END</c>; where <paramref name="old"/> is set (a TABLECONTENT
             written for R2004 or before) the type and the value alone, as the DXF of those versions holds a value.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.ReadCellValuePayload(GeometryHelper.Dwg.DwgObjectWriter.Cursor,GeometryHelper.Dwg.DwgCellValue)">
+            <summary>Reads the typed payload of a <see cref="T:GeometryHelper.Dwg.DwgCellValue"/> from <paramref name="g"/>: integer (0/1), double (2), date (8), 2D/3D point (16/32), object handle (64) or chunked string (default).</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.ReadChunkedText(GeometryHelper.Dwg.DwgObjectWriter.Cursor,System.Int32,System.Int32)">
+            <summary>Reads a text split into 250-character chunks under <paramref name="pieceCode"/> followed by its last part under <paramref name="lastCode"/>.</summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.PointOrDateOf(GeometryHelper.Dwg.DwgObjectWriter.Cursor,GeometryHelper.Dwg.DwgCellValue)">
             <summary>
@@ -52099,7 +52127,7 @@
             <summary>The SAB of the records and the head given: the tag of each value, the end of each record, the name of the end of the data.</summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgSat.PutText(System.Collections.Generic.List{System.Byte},System.String)">
-            <summary>A text: the tag 0x07 and a length of a byte, or 0x08 and a length of two bytes past 255.</summary>
+            <summary>A text: tag 0x07 (1-byte length), 0x08 (2-byte length), or 0x09 (4-byte length past 65535).</summary>
         </member>
         <member name="T:GeometryHelper.Dwg.DwgSummaryInfo">
             <summary>
@@ -52412,7 +52440,7 @@
             <summary>The tables in the order DXF writes them, each with the header's name for the handle of its control object.</summary>
         </member>
         <member name="F:GeometryHelper.Dwg.DwgTranscoder.Latin1">
-            <summary>The bytes of a text before R2007 read one to a letter, for the name of a file.</summary>
+            <summary>The bytes of a text before R2007 read one to a letter, for raw single-byte round-trips.</summary>
         </member>
         <member name="F:GeometryHelper.Dwg.DwgTranscoder._supportFolders">
             <summary>The folders the files of shapes are looked for in, in their order; null or empty for none.</summary>
@@ -52539,14 +52567,14 @@
             <paramref name="after"/> (none for the whole body), the first only where <paramref name="first"/> is set.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgTranscoder.AddCellStyleMaps">
+        <member name="M:GeometryHelper.Dwg.DwgTranscoder.NextFreeHandle(System.UInt64@)">
             <summary>
             A table style of cell styles of its own keeps them in DXF in a CELLSTYLEMAP under its extension dictionary
             (<c>ACAD_ROUNDTRIP_2008_TABLESTYLE_CELLSTYLEMAP</c>), which a DWG does not hold: the two are added, with the
             next handles of the drawing, after the objects read, where the style has no extension dictionary.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgTranscoder.TakePlaceOfMap(GeometryHelper.Dwg.DwgObject)">
+        <member name="M:GeometryHelper.Dwg.DwgTranscoder.TakePlaceOfMap(GeometryHelper.Dwg.DwgObject,System.Collections.Generic.List{GeometryHelper.Dwg.DwgObject})">
             <summary>
             Puts the CELLSTYLEMAP read of a table style in place of the one its extension dictionary names, of the same
             handle, owner and reactors, where that one is not read or not in the file (AutoCAD's DWG of a DXF names one it
@@ -52919,8 +52947,8 @@
             with, as AutoCAD turns the loop of a region it cuts out: the first edge turned over stays first.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.AcisBody.Centre(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve})">
-            <summary>A point of the plane near the middle of a loop: that of the bounding box of its ends and, for a whole ellipse, its centre.</summary>
+        <member name="M:GeometryHelper.Dxf.AcisBody.Centre(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve},GeometryHelper.Dxf.AcisVec)">
+            <summary>A point of the plane near the middle of a loop: the bounding box midpoint of its ends (or centre for a whole ellipse), projected onto the plane.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.AcisBody.Chain(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve},System.Double,System.String)">
             <summary>
@@ -52977,7 +53005,7 @@
             <summary>Everything the pieces of the answer are traced back to: the input curves, their chords and an index over the chords.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.AcisBoolean.Sources.Index(System.Double)">
-            <summary>Builds the index over the chords: a grid of cells a few chords wide; a chord crossing more than 64 cells goes to a list every query reads.</summary>
+            <summary>Builds a multi-scale grid index over the chords so both fine arcs and medium/long polygon edges resolve in O(1) cell lookups.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.AcisBoolean.Sources.Find(GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2,System.Double,System.Boolean@)">
             <summary>The chord an edge lies on: the one whose farther end is nearest it, within the tolerance; -1 where none.</summary>
@@ -58224,15 +58252,15 @@
             <summary>
             Gets the object of a handle, as AutoCAD's <c>GetObjectId(false, handle, 0)</c> gives its id: an entity of model space,
             paper space or a block (a VERTEX of a POLYLINE and an ATTRIB of an INSERT among them), an object of the OBJECTS section,
-            a record of the layer, linetype, text style, dimension style or block table, or one of those five tables; letters of
-            either case the same. <c>db.GetObject("2F")</c> of a drawing whose layer steel has the handle 2F gives that
-            <see cref="T:GeometryHelper.Dxf.DxfLayerTableRecord"/>.
+            a record of the layer, linetype, text style, dimension style, block, UCS, view or viewport table, or one of those
+            eight tables; letters of either case the same. <c>db.GetObject("2F")</c> of a drawing whose layer steel has the handle
+            2F gives that <see cref="T:GeometryHelper.Dxf.DxfLayerTableRecord"/>.
             </summary>
             <remarks>
-            The library has no class for the other records that carry a handle, and finds none of them: the tables of
-            applications (APPID), viewports (VPORT), views (VIEW) and coordinate systems (UCS) and their records, and the BLOCK
-            and ENDBLK that open and close a block. The objects are found by handle in one walk of the drawing, kept until the
-            drawing next changes, so that many questions between two changes cost one walk.
+            The library has no class for the other records that carry a handle, and finds none of them: the table of
+            applications (APPID) and its records, and the BLOCK and ENDBLK that open and close a block. The objects are found by
+            handle in one walk of the drawing, kept until the drawing next changes, so that many questions between two changes
+            cost one walk.
             </remarks>
             <param name="handle">The handle, as the file writes it, hexadecimal.</param>
             <returns>The object.</returns>
@@ -58261,9 +58289,9 @@
             <summary>
             Gets how many objects the drawing holds, as AutoCAD's <c>ApproxNumObjects</c>: those <see cref="M:GeometryHelper.Dxf.DxfDatabase.GetObject(System.String)"/> finds by
             handle, the entities of every space and block with their vertices and attributes, the objects of the OBJECTS section,
-            and the five tables it reads with their records; those erased left out. AutoCAD counts the records of the tables the
-            library has no class for as well (APPID, VPORT, VIEW, UCS) and the BLOCK and ENDBLK of each block, so its number is
-            somewhat higher. A drawing of R12 that writes no handles counts none. The drawing is walked once for each question, its
+            and the eight tables it reads with their records; those erased left out. AutoCAD counts the records of the table the
+            library has no class for as well (APPID) and the BLOCK and ENDBLK of each block, so its number is somewhat higher.
+            A drawing of R12 that writes no handles counts none. The drawing is walked once for each question, its
             entities and its records under the lock <see cref="M:GeometryHelper.Dxf.DxfDatabase.ItemByHandle(System.String)"/> takes, so that it may be asked while other threads
             copy from it or look objects up by handle.
             </summary>
@@ -59378,6 +59406,9 @@
             <param name="names">The names of the records, with their |.</param>
             <returns>How many records were bound.</returns>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.RenameDependentReferences(System.String,System.Collections.Generic.Dictionary{System.String,System.String},System.Collections.Generic.IEnumerable{System.String})">
+            <summary>Updates entity, object and header references after dependent records of a table were renamed or merged.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.Table(System.String)">
             <summary>The table of this drawing a table of names is.</summary>
         </member>
@@ -59921,6 +59952,9 @@
         <member name="M:GeometryHelper.Dxf.DxfDBDictionary.ToString">
             <summary>Gives the dictionary as a line for debugging: its type, its handle and how many entries it has.</summary>
             <returns>The line, such as <c>DICTIONARY 2F, 3 entries</c>.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBDictionary.UniqueName(System.String)">
+            <summary>Returns <paramref name="baseName"/> if not in this dictionary, else <c>baseName_1</c>, <c>baseName_2</c> and on until free.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBDictionary.Entries">
             <summary>The entries of the record, each its name as written, the handle it names and the code it names it by, in their order.</summary>
@@ -60881,7 +60915,7 @@
         <member name="M:GeometryHelper.Dxf.DxfDBObject.IsPlainData(GeometryHelper.Dxf.DxfDBObject)">
             <summary>Whether an entry of an extension dictionary is user data: an XRECORD, or a dictionary every entry of which is.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDBObject.CopyData(GeometryHelper.Dxf.DxfDBDictionary,System.String,GeometryHelper.Dxf.DxfDBObject,System.Collections.Generic.Dictionary{System.String,System.String},System.Collections.Generic.List{GeometryHelper.Dxf.DxfItem})">
+        <member name="M:GeometryHelper.Dxf.DxfDBObject.CopyData(GeometryHelper.Dxf.DxfDBDictionary,System.String,GeometryHelper.Dxf.DxfDBObject,System.Collections.Generic.Dictionary{System.String,System.String},System.Collections.Generic.List{GeometryHelper.Dxf.DxfItem},System.Collections.Generic.HashSet{System.String})">
             <summary>Copies an XRECORD or a dictionary of them into a dictionary under a name, the entries of a dictionary in their order; each copy is noted by handle in <paramref name="mapped"/> and in <paramref name="made"/>.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBObject.GetBinaryDataForKey(System.String)">
@@ -60929,7 +60963,7 @@
             <summary>The number of a group of extended data; nought where there is none or it is not a finite number.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBObject.Moved(System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue},System.Int32,System.Double,System.Double)">
-            <summary>A group of extended data given a number, where it differs to the bit from the one it has.</summary>
+            <summary>A group of extended data given a number, where it is finite and differs to the bit from the one it has.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBObject.InFile(System.String)">
             <summary>The file of the object, which it is in and not erased from, for what is to be done.</summary>
@@ -60970,6 +61004,15 @@
             1071, or name an application with no name.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the object is erased, or is model or paper space of a file
             that has no record of it, as one of R12 with no block of it.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBObject.WriteXData(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Boolean)">
+            <summary>
+            Writes extended data application by application, as <see cref="P:GeometryHelper.Dxf.DxfDBObject.XData"/> does. When <paramref name="validate"/> is
+            true (the public setter), checks DXF extended-data group codes, leading 1001, and for each application changed or
+            added by the caller checks its APPID name, balanced 1002 braces and the 32 767 xdsize-unit cap; when false (the
+            library's own rewrites and copies of file-read data), preserves pre-existing file data such as an unmatched 1002 '{'
+            that AutoCAD 2021 opens.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBObject.GetXDataForApplication(System.String)">
             <summary>
@@ -61057,7 +61100,19 @@
         <member name="M:GeometryHelper.Dxf.DxfDBObject.SameData(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue})">
             <summary>Whether two runs of extended data are the same, group for group, code and text.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDBObject.Applications(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.String)">
+        <member name="M:GeometryHelper.Dxf.DxfDBObject.IsValidXDataCode(System.Int32)">
+            <summary>Whether a DXF group code is a valid extended-data code as AutoCAD 2021 accepts it.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBObject.XDataSize(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue})">
+            <summary>
+            The size AutoCAD 2021 reports via <c>(xdsize)</c> for an object's extended data against its 32 767 xdsize-unit
+            DXF limit (UTF-16 strings count <c>2 * length + 3</c>; per-code costs measured in AutoCAD 2021 <c>accoreconsole</c>).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBObject.CheckApplication(System.String,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.String)">
+            <summary>Checks one application's APPID name and balanced 1002 '{'/'}' control strings.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBObject.Applications(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.String,System.Boolean)">
             <summary>The data of extended data, application by application, each with its 1001 first; checked where a parameter is named.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBObject.GetField">
@@ -61418,6 +61473,9 @@
             of dimension of it (<c>GH$0</c>, <c>GH$2</c> of GH) and the header's <c>$DIMSTYLE</c> follow.
             </para>
             </remarks>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimStyleTableRecord.NamesDimStyle(System.String,System.Int32)">
+            <summary>Whether a group of a record of a type names a dimension style by its name.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimStyleTableRecord.#ctor">
             <summary>
@@ -64086,8 +64144,9 @@
             0.05 down, in a gap of 0.2, is <c>SetTextAt(1, "GAS")</c>, <c>SetShapeStyleAt(1, standard)</c>,
             <c>SetShapeScaleAt(1, 0.1)</c> and <c>SetShapeOffsetAt(1, new GeoVector2(-0.1, -0.05))</c> on its second dash, written as
             AutoCAD writes it: <c>49 -0.2, 74 2, 75 0, 340</c> the handle of Standard<c>, 46 0.1, 50 0.0, 44 -0.1, 45 -0.05, 9 GAS</c>.
-            A dash given a shape or a text and no scale is drawn at the scale 1. A file of R12 has no complex linetypes, which came
-            with R13 (AC1012), and refuses them.
+            Style, scale, rotation, offset and orientation set on a simple dash are held by the record wrapper and take effect once
+            the dash is given a text or a shape. A dash given a shape or a text and no scale is drawn at the scale 1. A file of R12
+            has no complex linetypes, which came with R13 (AC1012), and refuses them.
             </para>
             </remarks>
         </member>
@@ -64305,7 +64364,7 @@
         <member name="M:GeometryHelper.Dxf.DxfLinetypeTableRecord.Dashes">
             <summary>The dashes of the linetype: of the record, its groups from each 49 to the next; of one made in code, its own.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfLinetypeTableRecord.Change(System.Int32,System.Action{GeometryHelper.Dxf.DxfLinetypeTableRecord.Dash.Values})">
+        <member name="M:GeometryHelper.Dxf.DxfLinetypeTableRecord.Change(System.Int32,System.Action{GeometryHelper.Dxf.DxfLinetypeTableRecord.Dash.Values},System.Boolean)">
             <summary>
             Changes a dash and writes it, as AutoCAD writes a dash: its 49, its 74 from R13 on, then where it is complex its 75,
             its 340 where it names a style, its 46, 50, 44 and 45, and its 9 where it has a text; each value the change leaves as
@@ -65587,7 +65646,7 @@
             <summary>A text group set; nothing written where it is as it was.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfPlotSettings.Write(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})">
-            <summary>Groups of the plot written that are not those of the sheet: the record once, the limits left as they are.</summary>
+            <summary>Groups of the plot written that are not those of the sheet: written within AcDbPlotSettings alone so AcDbLayout groups sharing codes 1, 70 or 76 are never overwritten.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfPlotSettings.StandardRatio(GeometryHelper.Dxf.DxfStdScaleType)">
             <summary>
@@ -67582,6 +67641,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTypedValue.Read(System.Int32,System.String)">
             <summary>A group as a file has it, its code and value taken as they are.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTypedValue.CheckSingleLine(System.String,System.String)">
+            <summary>Refuses a text containing a carriage return or line feed, which would break a DXF group pair.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfTypedValue.TypeCode">
             <summary>
@@ -69915,6 +69977,9 @@
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.Constraints">
             <summary>The constraints of the block's associative network, where it has constraint parameters and a network; else null.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Block.NodeIds">
+            <summary>The node ids present in the block's evaluation graph.</summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfDynamicBlockRepresentation.Param">
             <summary>
             A parameter the library works out: its node's id, its points in the block's coordinates, and its own value (the
@@ -70654,6 +70719,9 @@
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.Name(System.String,System.Int32)">
             <summary>Gives the graph's record the extended data of an application naming a node by its id (1071), as AutoCAD names its block properties table (AcadBPTGraphNodeId).</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.Unname(System.String)">
+            <summary>Takes an application's extended data off the graph's record.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.FreeName(System.String)">
             <summary>The first of a name, then of the name with 1, 2 and on after it, that no element of the graph has, as AutoCAD names its parameters and actions.</summary>
         </member>
@@ -71071,7 +71139,7 @@
             <summary>Puts a record in the place of the ACDSRECORD of a handle among pieces; whether there was one.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.AcisHandleOf(GeometryHelper.Dxf.DxfFile.Rec)">
-            <summary>The handle an ACDSRECORD names (group 320); 0 for any other record or one that names none.</summary>
+            <summary>The handle an ASM_Data ACDSRECORD names (group 320); 0 for any other record or one that names none.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.AcisRecord(System.String,System.Byte[])">
             <summary>The record of an entity's SAB, as AutoCAD writes it: the handle (320) and the bytes in lines of 127 (94 and 310).</summary>
@@ -71372,6 +71440,14 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.LookOf(GeometryHelper.Dxf.DxfItem,System.String@,System.Boolean@)">
             <inheritdoc cref="M:GeometryHelper.Dxf.DxfFile.LookOf(GeometryHelper.Dxf.DxfItem,System.String@)"/>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.BodyReusesLookCodes(System.String)">
+            <summary>
+            Whether an entity type's own subclass reuses common AcDbEntity look codes (6, 8, 62, 370, 420, 430, 48, 440, 390)
+            for its own parts, so reading, editing and auditing its common look must stop at the entity's subclass marker.
+            AutoCAD 2021 reads a late group 62 after <c>AcDbLine</c> as the line's colour, whereas an <c>ACAD_TABLE</c>
+            with no 62 in <c>AcDbEntity</c> and 62 inside <c>AcDbTable</c> reads as ByLayer.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.LookOf(GeometryHelper.Dxf.DxfItem,System.String@,System.Boolean@,System.Boolean,System.Boolean@)">
             <summary>
@@ -73014,6 +73090,9 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.InsertCopies.Block(System.String,System.String)">
             <summary>Notes a copy of a block, by its name there and the name of the copy.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.IsPadded">
+            <summary>Whether the file pads group codes and whole numbers as AutoCAD does.</summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfFile.Piece">
             <summary>
             Records written in the place of one of the file, in the order they stand in: an entity's once it is changed or
@@ -73230,12 +73309,13 @@
             vertices, as <see cref="F:GeometryHelper.Dxf.DxfFile.VertexLook"/> says.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFile.WithGroup(GeometryHelper.Dxf.DxfFile.Rec,System.Int32,System.String,System.Boolean,GeometryHelper.Dxf.DxfFile.Rec@)">
+        <member name="M:GeometryHelper.Dxf.DxfFile.WithGroup(GeometryHelper.Dxf.DxfFile.Rec,System.Int32,System.String,System.Boolean,GeometryHelper.Dxf.DxfFile.Rec@,System.Boolean)">
             <summary>
             A record with the first group of a code, before its extended data and outside the groups of an application
             (102), given a value: in place, its code line and line end kept and a whole number padded as the old one was; put
             where AutoCAD writes it, where asked to and there is none; or taken out, the value being null. False where nothing
-            changes.
+            changes. When <paramref name="common"/> is true, the search stops at the entity's own subclass marker
+            (<see cref="M:GeometryHelper.Dxf.DxfFile.BodyAt(GeometryHelper.Dxf.DxfFile.Rec,System.Collections.Generic.List{GeometryHelper.Dxf.DxfFile.Pair},System.Int32)"/>) so groups inside an entity's body (such as a table cell's colour 62) are not read or overwritten.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.PlaceOf(GeometryHelper.Dxf.DxfFile.Rec,System.Collections.Generic.List{GeometryHelper.Dxf.DxfFile.Pair},System.Int32,System.Int32)">
@@ -76707,6 +76787,9 @@
             duplicate, by the handle that record had, is set to its new handle.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfRecovery.OwnerTag(GeometryHelper.Dxf.DxfRecovery.Record)">
+            <summary>The tag of the owner (group 330) of a record before its first subclass marker and outside 102 braces; -1 where it has none.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfRecovery.CheckSeed">
             <summary>Sets <c>$HANDSEED</c> above every handle of the file, adding it to the header where it has none.</summary>
         </member>
@@ -77893,6 +77976,13 @@
             and is left.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.SafeDecoded(System.String)">
+            <summary>
+            Keeps decoded escape values valid for DXF R2007+ ASCII/UTF-8 text: line breaks become caret codes
+            (<c>^J</c>/<c>^M</c>, as AutoCAD 2021 writes them) and UTF-16 surrogates stay escaped as <c>\U+XXXX</c>
+            rather than emitting raw 4-byte UTF-8.
+            </summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfVersionConverter.MadeBlock.Key">
             <summary>The handle of the entity the block was made of, as a number.</summary>
         </member>
@@ -78221,7 +78311,7 @@
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.StoredSab(GeometryHelper.Dxf.DxfVersionConverter.Record)">
-            <summary>The bytes of the ACIS data a record of the data store holds: its size (94) and its hex lines (310); null where it has none or is cut short.</summary>
+            <summary>The bytes of the ACIS data a record of the data store holds: its size (94) and its hex lines (310) under <c>ASM_Data</c>; null where it has none or is invalid.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.Keep(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.String,System.Byte[]}})">
             <summary>
@@ -78294,6 +78384,12 @@
             xrecord (a style of R2010 going to R2007) is given the flags.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.AttachExtensionDictionary(GeometryHelper.Dxf.DxfVersionConverter.Record,System.String)">
+            <summary>
+            Inserts <c>{ACAD_XDICTIONARY</c> after the record's handle (5/105) and any leading 999 comments,
+            before reactors, owner (330) and subclass markers (100).
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.DropFlags(GeometryHelper.Dxf.DxfVersionConverter.Record)">
             <summary>Takes the flags of how a property is set (<c>RTVSPropertyOp0</c> on) out of the xrecord of a style that goes to R2010, which says it in the style itself.</summary>
         </member>
@@ -78305,6 +78401,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ParseTail(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group})">
             <summary>The 30 properties of R2013 after the first 28 in the groups of a style, each by its kind; null where they are not there.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.NextFreeHandle">
+            <summary>The lowest handle strictly above every handle currently kept in the drawing (at least 1).</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.NewHandle">
             <summary>The next handle of the drawing (<c>$HANDSEED</c>, which moves on); null where the header has none.</summary>
@@ -78334,7 +78433,7 @@
             than text or a block, or an override the new form is not known to flag (a border's).
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.CellDown(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.CellData},System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group})">
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.TryCellDown(System.Collections.Generic.IReadOnlyList{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Boolean,System.Boolean,System.Func{System.String,System.Boolean},System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})">
             <summary>
             Gives one cell of the new form its old form, written to <paramref name="made"/>: its head with 177 for 91, its text (1,
             empty where it has none; a block cell has none), then the groups it holds before its value and after it (the overrides,
@@ -78342,6 +78441,10 @@
             written as the text it shows (the 302 of its value: <c>12</c>, <c>2.500000</c>, <c>11/26/2026</c>, nothing), a field (344)
             as its handle where the words would stand. False where the cell is not made of these: a 92 of a link, a value that is
             none of those, or groups after the value of the last cell, which may be the table's own.
+            </summary>
+            <summary>
+            Converts one R2007+ cell group list into the pre-R2007 form using <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.CellDownCore(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Boolean,System.Func{System.String,System.Boolean},System.Func{System.Int32,System.Int32,GeometryHelper.Dxf.DxfVersionConverter.Group},System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.CellData},System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Func{System.String,System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group}})"/> so callers such as
+            <see cref="T:GeometryHelper.Dxf.DxfTable"/> appending into an R2000/R2004 drawing share the exact converter rules without duplicating them.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.CellUp(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group})">
@@ -78653,7 +78756,10 @@
             <summary>The groups of the 30 properties R2013 added to a style: those of its round trip record where it keeps one, else the usual ones.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ForgetDictionary(GeometryHelper.Dxf.DxfVersionConverter.Record)">
-            <summary>Takes the extension dictionary of a style, which holds the properties of R2013 on in R2010 and before, out of the record, and what it owns with it.</summary>
+            <summary>
+            Takes the round-trip entry (<c>ACAD_XREC_ROUNDTRIP</c>) out of a style's extension dictionary; removes the
+            extension dictionary itself only when it held nothing else, preserving any other application entries.
+            </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfVersions">
             <summary>
@@ -82237,7 +82343,7 @@
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBText.DropEmbedded">
-            <summary>Leaves out the embedded MTEXT (group 101 on) of an attribute, its text's part keeping the words of its group 1; nothing where it has none.</summary>
+            <summary>Leaves out the embedded MTEXT (group 101 on) of an attribute, its text's part keeping the words of its group 1 and resetting group 71 to 1; nothing where it has none.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDBText.SeveralLines">
             <summary>The 71 an ATTRIB or ATTDEF of several lines writes in its attribute's part from R2018: 2 for an ATTRIB, 4 for an ATTDEF, as ezdxf writes them.</summary>
@@ -91335,6 +91441,9 @@
             U+FFFF; the words it has written so change nothing.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfMText.TextChunks(System.String)">
+            <summary>Splits written MTEXT words into 250-character groups (3 then 1), avoiding splitting a caret pair or surrogate pair.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfMText.Written">
             <summary>The words of the MTEXT with their formatting as the file writes them (groups 3 and 1), escapes and all; empty where the record gives none.</summary>
         </member>
@@ -92030,7 +92139,7 @@
             <inheritdoc/>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfMText.ScaledHeights(System.String,System.Double)">
-            <summary>The words with every height <c>\H</c> given in drawing units scaled, as ezdxf scales them: to three figures; one against the height (<c>\H1.5x;</c>) kept.</summary>
+            <summary>The words with every height <c>\H</c> given in drawing units scaled, as ezdxf scales them: to three figures; one against the height (<c>\H1.5x;</c> or <c>\H1.5X;</c>) and escaped <c>\\H</c> kept.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfMText.General(System.Double)">
             <summary>A number to three figures as Python's <c>%.3g</c> writes it.</summary>
@@ -96535,8 +96644,8 @@
         <member name="M:GeometryHelper.Dxf.DxfSolid.Local(System.Int32)">
             <summary>A corner in the system of the normal, as the reader reads it.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfSolid.Fallback(System.Int32)">
-            <summary>What a corner reads as where the record gives none of its groups, for the setter's comparison.</summary>
+        <member name="M:GeometryHelper.Dxf.DxfSolid.CornerGroups(System.Int32,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3)">
+            <summary>The changed coordinate groups for a corner compared against its effective current value.</summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfSpline">
             <summary>
@@ -101434,6 +101543,9 @@
             R2007; the classes ACAD_TABLE listed. A copy keeps what it names.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.Head(GeometryHelper.Dxf.DxfDimGroups)">
+            <summary>The AcDbTable header range before the first cell (171), so setting 342/343 never lands inside a cell's group 2 text chunk.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.Appended(System.Boolean)">
             <summary>A table made in code, now in its drawing: its first row merged across as AutoCAD's title, and drawn in its block.</summary>
         </member>
@@ -106010,6 +106122,12 @@
             the bytes are in a page, null where <see cref="M:GeometryHelper.Dxf.DxfReader.TextDecoding.Of(System.Byte[],System.Int32,System.Collections.Generic.List{System.String})"/> finds it from them.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfReader.TextDecoding.EscapeSurrogatesUtf8(System.String,System.Byte[])">
+            <summary>
+            Returns <paramref name="utf8"/> untouched when <paramref name="text"/> has no UTF-16 surrogates, or re-encodes
+            it as UTF-8 with every surrogate escaped as <c>\U+XXXX</c> so AutoCAD 2021 opens the DXF without a read error.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfReader.TextDecoding.Encode(System.String)">
             <summary>
             The bytes a text is written as, for <see cref="T:GeometryHelper.Dxf.DxfFile"/>, so that this decoding reads it back: in UTF-8 where the
@@ -106939,6 +107057,9 @@
             to its major.
             </summary>
             <exception cref="T:System.ArgumentException">Thrown when a coordinate or a radius is not a finite number.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">
+            Thrown when a radius is not a finite number above nought, or the major axis has no length.
+            </exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfWriter.Add(GeometryHelper.Geometry.GeoRay2,System.String)">
             <summary>
@@ -107046,6 +107167,9 @@
             coordinates.
             </summary>
             <exception cref="T:System.ArgumentException">Thrown when a coordinate, a direction or a radius is not a finite number.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">
+            Thrown when a radius is not a finite number above nought, or the major axis or normal has no length.
+            </exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfWriter.Add(GeometryHelper.Geometry.GeoTriangle3,System.String)">
             <summary>
@@ -111193,8 +111317,12 @@
         </member>
         <member name="P:GeometryHelper.Geometry.GeoArc2.StartAngle">
             <summary>
-            Gets the angle the arc starts at, in radians, measured counter-clockwise from the X axis and
-            wrapped into the range from zero to a full turn.
+            Gets the angle the arc starts at, in radians, measured counter-clockwise from the X axis.
+            Arcs built from angles hold it wrapped in [0, 2π); arcs built from a bulge
+            (<see cref="M:GeometryHelper.Geometry.GeoArc2.FromBulge(GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2,System.Double)"/>), rotated with
+            <see cref="M:GeometryHelper.Geometry.GeoArc2.RotateBy(System.Double,GeometryHelper.Geometry.GeoPoint2)"/>, or carried by a transformation
+            (<see cref="M:GeometryHelper.Geometry.GeoArc2.TransformBy(GeometryHelper.Geometry.GeoTransform2)"/>) keep the raw angle so derived endpoints do not lose a
+            digit on flat arcs of large radius.
             </summary>
         </member>
         <member name="P:GeometryHelper.Geometry.GeoArc2.SweptAngle">
@@ -111300,7 +111428,7 @@
             radius is c (1 + b²) / 4|b|, worked out so that neither cancels: the chord of 200 000 with a bulge of
             1 - 1E-8 has its centre 0.001 off the chord.
             </remarks>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the bulge is zero or not a number.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the bulge is zero, not a finite number, or a large bulge (magnitude above 0.5) whose arc radius or centre overflows finite numbers.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the two points are the same, so there is no chord to bulge.</exception>
         </member>
         <member name="P:GeometryHelper.Geometry.GeoArc2.EndAngle">
@@ -111437,6 +111565,7 @@
             </summary>
             <param name="angleRad">The angle in radians, counter-clockwise.</param>
             <param name="center">The point to turn about.</param>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when <paramref name="angleRad"/> is not a finite number.</exception>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoArc2.TransformBy(GeometryHelper.Geometry.GeoTransform2)">
             <summary>
@@ -114401,7 +114530,8 @@
             corners is refused. Corners closer together than the point tolerance are merged by the polygon, so chords shorter than
             that are not kept, as for <see cref="M:GeometryHelper.Geometry.GeoPolylineArc2.Flatten(System.Double)"/>.
             </remarks>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the tolerance is negative or not a number, or needs more than 1 048 576 corners.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the circle has radius zero, or the tolerance is negative, not a number, or needs more than 1 048 576 corners.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the circle has a non-finite centre.</exception>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoCircle2.ToPolygonBySpacing(System.Double)">
             <summary>
@@ -114414,7 +114544,8 @@
             step: the vertices are spread evenly and no two are further apart than asked, which leaves no
             short edge at the end.
             </remarks>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the spacing is not a positive number.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the circle has radius zero or the spacing is not a positive number.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the circle has a non-finite centre.</exception>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoCircle2.ToPolygon(System.Int32)">
             <summary>
@@ -114422,7 +114553,8 @@
             </summary>
             <param name="segmentCount">How many edges the polygon should have; at least three.</param>
             <returns>A polygon inscribed in the circle.</returns>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when fewer than three edges are asked for.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when fewer than three edges are asked for or the circle has radius zero.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the circle has a non-finite centre.</exception>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoCircle2.ToPolyline">
             <summary>
@@ -114440,7 +114572,8 @@
             </summary>
             <param name="chordTolerance">The largest gap allowed between a piece and the circle, in drawing units. Zero picks the automatic share of the radius.</param>
             <returns>A chain with its first point repeated at the end.</returns>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the tolerance is negative or not a number, or needs more than 1 048 576 corners.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the circle has radius zero, or the tolerance is negative, not a number, or needs more than 1 048 576 corners.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the circle has a non-finite centre.</exception>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoCircle2.ToPolylineBySpacing(System.Double)">
             <summary>
@@ -114448,7 +114581,8 @@
             </summary>
             <param name="spacing">The largest distance allowed between two points, measured along the circumference.</param>
             <returns>A chain with its first point repeated at the end.</returns>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the spacing is not a positive number.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the circle has radius zero or the spacing is not a positive number.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the circle has a non-finite centre.</exception>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoCircle2.ToPolyline(System.Int32)">
             <summary>
@@ -114456,7 +114590,8 @@
             </summary>
             <param name="segmentCount">How many pieces the chain should have; at least three.</param>
             <returns>A chain with its first point repeated at the end.</returns>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when fewer than three pieces are asked for.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when fewer than three pieces are asked for or the circle has radius zero.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the circle has a non-finite centre.</exception>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoCircle2.IsEqualTo(GeometryHelper.Geometry.GeoCircle2)">
             <summary>
@@ -117086,7 +117221,7 @@
         <member name="M:GeometryHelper.Geometry.GeoEdge2.ReadsAsChord">
             <summary>
             Determines whether the edge, carrying a bulge of no more than one, bows so little that its chord is read for it, as
-            <see cref="M:GeometryHelper.Core.Arc2.IsFlat(System.Double,GeometryHelper.Geometry.GeoPoint2,System.Double)"/> reads its arc; an edge with no chord is an arc as before.
+            <see cref="M:GeometryHelper.Core.Arc2.IsFlat(System.Double,GeometryHelper.Geometry.GeoPoint2,System.Double)"/> reads its arc; a finite edge with no chord is read as its chord rather than throwing.
             </summary>
         </member>
         <member name="P:GeometryHelper.Geometry.GeoEdge2.Length">
@@ -134827,6 +134962,12 @@
             is worth a hundredth, and a polygon a tenth of a millimetre across came out with no area at all.
             </remarks>
         </member>
+        <member name="M:GeometryHelper.Geometry.GeoPolygon2.SignedAreaOf(GeometryHelper.Geometry.GeoPoint2[],System.Int32)">
+            <summary>
+            Gets the signed area of the first <paramref name="count"/> vertices of an array, measured from the first
+            vertex so that coordinates far from the origin lose no precision.
+            </summary>
+        </member>
         <member name="P:GeometryHelper.Geometry.GeoPolygon2.Area">
             <summary>
             Gets the area the polygon encloses, whichever way its vertices run.
@@ -135140,11 +135281,13 @@
             <summary>
             Translates a polygon by a vector.
             </summary>
+            <exception cref="T:System.ArgumentNullException">Thrown when the polygon is null.</exception>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoPolygon2.op_Subtraction(GeometryHelper.Geometry.GeoPolygon2,GeometryHelper.Geometry.GeoVector2)">
             <summary>
             Translates a polygon backwards by a vector.
             </summary>
+            <exception cref="T:System.ArgumentNullException">Thrown when the polygon is null.</exception>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoPolygon2.Equals(GeometryHelper.Geometry.GeoPolygon2)">
             <summary>
@@ -138703,6 +138846,23 @@
             <see cref="P:GeometryHelper.Geometry.GeoPolygonArc2.SignedArea"/> measures a loop, for a loop in space laid out in a scratch array, which has no loop of its own made to ask.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Geometry.GeoPolygonArc2.TryCircularSegment(GeometryHelper.Geometry.GeoEdge2,System.Double@,System.Double@,System.Double@,System.Double@,System.Double@)">
+            <summary>
+            Computes the signed area and geometric parameters of the circular segment an arc edge cuts off its chord,
+            avoiding small-angle cancellation on shallow arcs.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Geometry.GeoPolygonArc2.SweptMinusSin(System.Double)">
+            <summary>
+            Computes <c>swept - sin(swept)</c> without catastrophic cancellation when the sweep angle is small.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Geometry.GeoPolygonArc2.CentroidOffsetFromChord(System.Double,System.Double,System.Double)">
+            <summary>
+            Computes the signed distance from the chord midpoint to the circular segment's centroid in the direction the
+            arc bulges, avoiding cancellation against the arc centre on shallow arcs.
+            </summary>
+        </member>
         <member name="P:GeometryHelper.Geometry.GeoPolygonArc2.Area">
             <summary>
             Gets the area the loop encloses, whichever way round it runs.
@@ -138885,6 +139045,7 @@
             </remarks>
             <exception cref="T:System.ArgumentNullException">Thrown when the transformation is null.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the transformation would skew or stretch an arc into part of an ellipse it would land visibly off.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the transformation has an entry that is not a finite number.</exception>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoPolygonArc2.Clone">
             <summary>
@@ -139109,11 +139270,13 @@
             <summary>
             Translates a loop by a vector.
             </summary>
+            <exception cref="T:System.ArgumentNullException">Thrown when the loop is null.</exception>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoPolygonArc2.op_Subtraction(GeometryHelper.Geometry.GeoPolygonArc2,GeometryHelper.Geometry.GeoVector2)">
             <summary>
             Translates a loop against a vector.
             </summary>
+            <exception cref="T:System.ArgumentNullException">Thrown when the loop is null.</exception>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoPolygonArc2.Offset(System.Double)">
             <summary>
@@ -142489,12 +142652,17 @@
             <returns>A new GeoPolygon2 instance.</returns>
             <remarks>
             The polygon has the chain's vertices, however short a leg; a last vertex on the first, or off it by no more than
-            the rounding of its coordinates, 1E-12 of the largest of them and of one at the least, is the chain written
-            closed, and goes. At a millionth, the chain round the triangle (0, 0), (10, 0), (10, 10) with every corner cut by
-            0.0003 is the polygon of its six corners, where it was put back together within the global tolerance of a
-            thousandth and came back three. The chain round the square 10 across from (100, 100) ending 1E-12 off its
-            start is that square, and ending 0.0001 off, a polygon of five corners.
+            the rounding of the chain's coordinates, 1E-12 of the largest coordinate of any vertex and of one at the least, is
+            the chain written closed, and goes. At a millionth, the chain round the triangle (0, 0), (10, 0), (10, 10) with
+            every corner cut by 0.0003 is the polygon of its six corners, where it was put back together within the global
+            tolerance of a thousandth and came back three. The chain round the square 10 across from (100, 100) ending 1E-12
+            off its start is that square, and ending 0.0001 off, a polygon of five corners.
             </remarks>
+        </member>
+        <member name="M:GeometryHelper.Geometry.GeoPolyline2.MaxCoordinate(GeometryHelper.Geometry.GeoPoint2[])">
+            <summary>
+            Gets the largest coordinate magnitude across all vertices, at least one, for scaling rounding thresholds.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoPolyline2.IsPointOn(GeometryHelper.Geometry.GeoPoint2)">
             <summary>
@@ -142699,6 +142867,7 @@
             <summary>
             Translates a polyline by a vector.
             </summary>
+            <exception cref="T:System.ArgumentNullException">Thrown when the polyline is null.</exception>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoPolyline2.Offset(System.Double)">
             <summary>
@@ -142743,6 +142912,7 @@
             <summary>
             Translates a polyline backwards by a vector.
             </summary>
+            <exception cref="T:System.ArgumentNullException">Thrown when the polyline is null.</exception>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoPolyline2.Equals(GeometryHelper.Geometry.GeoPolyline2)">
             <summary>
@@ -146024,11 +146194,13 @@
             <summary>
             Translates a chain by a vector.
             </summary>
+            <exception cref="T:System.ArgumentNullException">Thrown when the chain is null.</exception>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoPolylineArc2.op_Subtraction(GeometryHelper.Geometry.GeoPolylineArc2,GeometryHelper.Geometry.GeoVector2)">
             <summary>
             Translates a chain against a vector.
             </summary>
+            <exception cref="T:System.ArgumentNullException">Thrown when the chain is null.</exception>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoPolylineArc2.Offset(System.Double)">
             <summary>
@@ -151600,7 +151772,7 @@
             Combines this rectangle with points given under a name, which a size that is not finite is refused by.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Geometry.GeoRectangle2.ExpandLocalBounds(GeometryHelper.Geometry.GeoPoint2,System.Double,System.Double,System.Double@,System.Double@,System.Double@,System.Double@)">
+        <member name="M:GeometryHelper.Geometry.GeoRectangle2.ExpandLocalBounds(GeometryHelper.Geometry.GeoPoint2,System.Double,System.Double,System.Double@,System.Double@,System.Double@,System.Double@,System.String)">
             <summary>
             Projects a point into this rectangle's local axes and widens the running bounds to reach it.
             </summary>
@@ -157482,7 +157654,7 @@
             50. The ends are the arc's own: the spline starts at <see cref="P:GeometryHelper.Geometry.GeoArc2.StartPoint"/> and ends at its end point,
             but that an arc of a whole turn, and so the circle, ends on its start exactly, its first control point repeated.
             </remarks>
-            <exception cref="T:System.ArgumentException">Thrown when the centre has a coordinate that is not a finite number.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the arc is not valid or has no sweep.</exception>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoSpline2.FromCircle(GeometryHelper.Geometry.GeoCircle2)">
             <summary>
@@ -157497,7 +157669,7 @@
             knots 0, 0, 0, 1/4, 1/4, 1/2, 1/2, 3/4, 3/4, 1, 1, 1. Every point of the curve is at 100 from the origin to
             rounding, and its length is 2 pi times 100 to a relative 1E-12.
             </remarks>
-            <exception cref="T:System.ArgumentException">Thrown when the centre has a coordinate that is not a finite number.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the circle does not have a finite centre and a positive radius.</exception>
         </member>
         <member name="P:GeometryHelper.Geometry.GeoSpline2.Degree">
             <summary>
@@ -157751,6 +157923,9 @@
             <exception cref="T:System.ArgumentException">
             Thrown when the vector is not finite: the control points would not be finite, which the constructor refuses.
             </exception>
+            <exception cref="T:System.InvalidOperationException">
+            Thrown when moving the spline overflows a control point beyond finite numbers or collapses every control point onto one point.
+            </exception>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoSpline2.TransformBy(GeometryHelper.Geometry.GeoTransform2)">
             <summary>
@@ -157766,7 +157941,7 @@
             transformation that squeezes the plane onto a point, which is refused.
             </remarks>
             <exception cref="T:System.ArgumentNullException">Thrown when the transformation is null.</exception>
-            <exception cref="T:System.InvalidOperationException">Thrown when the transformation carries every control point to one point.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the transformation carries every control point to one point or puts a control point beyond finite numbers.</exception>
             <exception cref="T:System.ArgumentException">Thrown when the transformation has an entry that is not a finite number.</exception>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoSpline2.op_Addition(GeometryHelper.Geometry.GeoSpline2,GeometryHelper.Geometry.GeoVector2)">
@@ -161354,7 +161529,7 @@
             </summary>
             <param name="matrix">The matrix, row-major, copied on construction.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the matrix is null.</exception>
-            <exception cref="T:System.ArgumentException">Thrown when the array is not 3x3.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the array is not 3x3 or its last row is not [0, 0, 1].</exception>
         </member>
         <member name="P:GeometryHelper.Geometry.GeoTransform2.Identity">
             <summary>
@@ -166326,11 +166501,6 @@
             <param name="through">Another point on the line; the direction runs from the first to this one.</param>
             <exception cref="T:System.ArgumentException">Thrown when the two points coincide, or either is not a finite point.</exception>
         </member>
-        <member name="M:GeometryHelper.Geometry.GeoXLine2.Toward(GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoPoint2)">
-            <summary>
-            The direction from one point to another, each refused by its own name where it is not a finite point.
-            </summary>
-        </member>
         <member name="M:GeometryHelper.Geometry.GeoXLine2.#ctor(GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoVector2,System.Boolean)">
             <summary>
             Initializes a line from a direction that is already normalized.
@@ -166543,6 +166713,8 @@
             <remarks>
             Looking along X, the point (5, 3) is to the left of the line through the origin and the point (5, -3) to the right.
             </remarks>
+            <exception cref="T:System.InvalidOperationException">Thrown when this line has no direction or a non-finite coordinate.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the point has a coordinate that is not a finite number.</exception>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoXLine2.IsParallelTo(GeometryHelper.Geometry.GeoXLine2)">
             <summary>
@@ -175101,6 +175273,12 @@
             <param name="chordTolerance">The largest gap allowed between a piece and the curve, in drawing units. Zero picks <see cref="F:GeometryHelper.Internal.Tessellation.AutomaticChordRatio"/> of the radius.</param>
             <returns>The number of pieces, at least one.</returns>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the radius is not a positive number, the swept angle is not a positive number, or the tolerance is negative or not a number.</exception>
+        </member>
+        <member name="M:GeometryHelper.Internal.Tessellation.RequireChordTolerance(System.Double)">
+            <summary>
+            Refuses a chord tolerance that is negative or not a number.
+            </summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the tolerance is negative or NaN.</exception>
         </member>
         <member name="M:GeometryHelper.Internal.Tessellation.SegmentsForArc(System.Double,System.Double,System.Double)">
             <summary>

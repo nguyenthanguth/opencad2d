@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -110,25 +111,69 @@ namespace OpenCAD2D
         /// <summary>The arc a polyline side of a bulge draws, from one corner to the next.</summary>
         public static CadPrimitive Bulged(double x0, double y0, double x1, double y1, double bulge)
         {
+            if (!Guard.IsFinite(bulge) || Math.Abs(bulge) <= 1E-12)
+            {
+                return Segment(x0, y0, x1, y1);
+            }
+
             double dx = x1 - x0;
             double dy = y1 - y0;
-            double chord = Math.Sqrt(dx * dx + dy * dy);
+            double chord = Hypot(dx, dy);
 
-            if (!(chord > 0.0))
+            if (!(chord > 0.0) || !Guard.IsFinite(chord))
             {
                 return Segment(x0, y0, x1, y1);
             }
 
             double angle = 4.0 * Math.Atan(bulge);
-            double away = chord / 2.0 / Math.Tan(angle / 2.0);
-            double cx = (x0 + x1) / 2.0 - dy / chord * away;
-            double cy = (y0 + y1) / 2.0 + dx / chord * away;
-            double r = Math.Sqrt((x0 - cx) * (x0 - cx) + (y0 - cy) * (y0 - cy));
+            double tanHalf = Math.Tan(angle / 2.0);
+
+            if (!Guard.IsFinite(tanHalf) || Math.Abs(tanHalf) <= 1E-15)
+            {
+                return Segment(x0, y0, x1, y1);
+            }
+
+            double away = chord / 2.0 / tanHalf;
+            double cx = x0 + dx / 2.0 - dy / chord * away;
+            double cy = y0 + dy / 2.0 + dx / chord * away;
+            double r = Hypot(x0 - cx, y0 - cy);
+
+            if (!Guard.IsFinite(cx) || !Guard.IsFinite(cy) || !Guard.IsFinite(r) || !(r > 0.0))
+            {
+                return Segment(x0, y0, x1, y1);
+            }
 
             // A side that runs clockwise is the counter-clockwise arc from its far end.
             return angle >= 0.0
                 ? Arc(cx, cy, r, Math.Atan2(y0 - cy, x0 - cx), angle)
                 : Arc(cx, cy, r, Math.Atan2(y1 - cy, x1 - cx), -angle);
+        }
+
+        private static double Hypot(double dx, double dy)
+        {
+            dx = Math.Abs(dx);
+            dy = Math.Abs(dy);
+            double hi = Math.Max(dx, dy);
+
+            if (!(hi > 0.0))
+            {
+                return 0.0;
+            }
+
+            if (!Guard.IsFinite(hi))
+            {
+                return double.PositiveInfinity;
+            }
+
+            double lo = Math.Min(dx, dy) / hi;
+            return hi * Math.Sqrt(1.0 + lo * lo);
+        }
+
+        internal static bool IsPlanarNormal(GeoVector3 normal)
+        {
+            double length = normal.Length;
+            double tol = Tolerance.Default.EqualVector * length;
+            return !(length > 0.0) || (Math.Abs(normal.X) <= tol && Math.Abs(normal.Y) <= tol);
         }
 
         /// <summary>Appends interior points along a bulged polyline side from one corner to the next.</summary>
@@ -142,7 +187,7 @@ namespace OpenCAD2D
             int chords
         )
         {
-            if (Math.Abs(bulge) <= 1E-12)
+            if (!Guard.IsFinite(bulge) || Math.Abs(bulge) <= 1E-12)
             {
                 return;
             }
@@ -182,10 +227,20 @@ namespace OpenCAD2D
                     found.Add(Segment(line.StartPoint.X, line.StartPoint.Y, line.EndPoint.X, line.EndPoint.Y));
                     return found;
                 case DxfCircle circle:
+                    if (!IsPlanarNormal(circle.Normal))
+                    {
+                        return null;
+                    }
+
                     found.Add(Arc(circle.Center.X, circle.Center.Y, circle.Radius, 0.0, Turn));
                     return found;
                 case DxfArc arc:
                 {
+                    if (!IsPlanarNormal(arc.Normal))
+                    {
+                        return null;
+                    }
+
                     // Seen from above, an arc of a normal turned down runs the other way, from pi minus its end angle.
                     double start = arc.Normal.Z < 0.0 ? Math.PI - arc.EndAngle : arc.StartAngle;
                     found.Add(Arc(arc.Center.X, arc.Center.Y, arc.Radius, start, arc.TotalAngle));
@@ -194,6 +249,7 @@ namespace OpenCAD2D
 
                 case DxfPolyline polyline:
                 {
+                    bool planar = IsPlanarNormal(polyline.Normal);
                     bool flip = polyline.Normal.Z < 0.0;
                     int count = polyline.NumberOfVertices;
                     int sides = polyline.Closed ? count : count - 1;
@@ -203,6 +259,12 @@ namespace OpenCAD2D
                         GeoPoint3 from = polyline.GetPoint3dAt(i);
                         GeoPoint3 to = polyline.GetPoint3dAt((i + 1) % count);
                         double bulge = flip ? -polyline.GetBulgeAt(i) : polyline.GetBulgeAt(i);
+
+                        if (!planar && Guard.IsFinite(bulge) && Math.Abs(bulge) > 1E-12)
+                        {
+                            return null;
+                        }
+
                         found.Add(Side(from.X, from.Y, to.X, to.Y, bulge));
                     }
 
@@ -216,6 +278,7 @@ namespace OpenCAD2D
                         return null;
                     }
 
+                    bool planar = IsPlanarNormal(poly2d.Normal);
                     bool flip = poly2d.Normal.Z < 0.0;
                     var vertices = new List<DxfVertex2d>();
 
@@ -234,6 +297,12 @@ namespace OpenCAD2D
                         GeoPoint3 from = poly2d.VertexPosition(vertices[i]);
                         GeoPoint3 to = poly2d.VertexPosition(vertices[(i + 1) % vertices.Count]);
                         double bulge = flip ? -vertices[i].Bulge : vertices[i].Bulge;
+
+                        if (!planar && Guard.IsFinite(bulge) && Math.Abs(bulge) > 1E-12)
+                        {
+                            return null;
+                        }
+
                         found.Add(Side(from.X, from.Y, to.X, to.Y, bulge));
                     }
 
@@ -273,14 +342,13 @@ namespace OpenCAD2D
         /// <summary>A polyline side: a straight one where its bulge is nought or its ends are one point, else the arc.</summary>
         private static CadPrimitive Side(double x0, double y0, double x1, double y1, double bulge)
         {
-            if (Math.Abs(bulge) <= 1E-12)
+            if (!Guard.IsFinite(bulge) || Math.Abs(bulge) <= 1E-12)
             {
                 return Segment(x0, y0, x1, y1);
             }
 
-            double dx = x1 - x0;
-            double dy = y1 - y0;
-            return !(Math.Sqrt(dx * dx + dy * dy) > 0.0) ? Segment(x0, y0, x1, y1) : Bulged(x0, y0, x1, y1, bulge);
+            double chord = Hypot(x1 - x0, y1 - y0);
+            return !(chord > 0.0) || !Guard.IsFinite(chord) ? Segment(x0, y0, x1, y1) : Bulged(x0, y0, x1, y1, bulge);
         }
 
         // ---- the distance between two of them ------------------------------------------------------------------

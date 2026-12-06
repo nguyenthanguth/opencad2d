@@ -601,7 +601,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Creates any missing parent folders of <paramref name="full"/> for <paramref name="work"/>, and deletes the empty folders it created if the job fails.</summary>
-        private static T WithOutputFolder<T>(string full, Func<T> work)
+        internal static T WithOutputFolder<T>(string full, Func<T> work, bool refuseCreateError = true)
         {
             var created = new List<string>();
             string folder = Path.GetDirectoryName(full);
@@ -622,10 +622,13 @@ namespace OpenCAD2D
                     Directory.CreateDirectory(folder);
                 }
                 catch (Exception ex)
-                    when (ex is IOException
-                        || ex is UnauthorizedAccessException
-                        || ex is ArgumentException
-                        || ex is NotSupportedException
+                    when (refuseCreateError
+                        && (
+                            ex is IOException
+                            || ex is UnauthorizedAccessException
+                            || ex is ArgumentException
+                            || ex is NotSupportedException
+                        )
                     )
                 {
                     throw new Refusal("The folder for " + full + " could not be created: " + FirstLine(ex));

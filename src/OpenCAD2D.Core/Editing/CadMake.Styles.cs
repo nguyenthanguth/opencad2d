@@ -237,7 +237,10 @@ namespace OpenCAD2D
             {
                 if (own)
                 {
-                    document.CancelGroup();
+                    if (document.IsInGroup)
+                    {
+                        document.CancelGroup();
+                    }
                 }
                 else
                 {

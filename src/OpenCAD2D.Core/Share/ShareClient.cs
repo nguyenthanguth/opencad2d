@@ -207,7 +207,7 @@ namespace OpenCAD2D.Share
                             }
 
                             hash.TransformFinalBlock(buffer, 0, 0);
-                            return Hex(hash.Hash);
+                            return CadSettingsFile.ToLowerHex(hash.Hash);
                         }
                     }
                 }
@@ -219,35 +219,10 @@ namespace OpenCAD2D.Share
         }
 
         /// <summary>The SHA-256 of some bytes, as 64 lower-case hex digits.</summary>
-        internal static string Sha256Of(byte[] bytes)
-        {
-            using (SHA256 hash = SHA256.Create())
-            {
-                return Hex(hash.ComputeHash(bytes));
-            }
-        }
+        internal static string Sha256Of(byte[] bytes) => CadSettingsFile.Sha256Hex(bytes);
 
         /// <summary>The SHA-256 of a file, as 64 lower-case hex digits.</summary>
-        internal static string Sha256OfFile(string path)
-        {
-            using (SHA256 hash = SHA256.Create())
-            using (FileStream stream = File.OpenRead(path))
-            {
-                return Hex(hash.ComputeHash(stream));
-            }
-        }
-
-        private static string Hex(byte[] hash)
-        {
-            var text = new StringBuilder(hash.Length * 2);
-
-            foreach (byte b in hash)
-            {
-                text.Append(b.ToString("x2", CultureInfo.InvariantCulture));
-            }
-
-            return text.ToString();
-        }
+        internal static string Sha256OfFile(string path) => CadSettingsFile.Sha256OfFile(path);
 
         // One GET read whole under a limit of bytes and of time; a 404 says notFound where that is given.
         private async Task<byte[]> ReadAsync(

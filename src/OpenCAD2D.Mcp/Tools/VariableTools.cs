@@ -62,27 +62,13 @@ namespace OpenCAD2D.Mcp
             StringComparer.OrdinalIgnoreCase
         );
 
-        private static bool IsSettableVariable(SystemVariables.Entry entry)
-        {
-            if (entry == null || !entry.Settable)
-            {
-                return false;
-            }
-
-            CadSystemVariable registered = RemoteBackend.Commands.Value.FindVariable(entry.Name);
-            return registered == null || !registered.IsReadOnly;
-        }
-
-        private static string SettableVariableNames() =>
-            string.Join(", ", SystemVariables.Documented.Where(IsSettableVariable).Select(e => e.Name));
-
         private static VariableValue Read(IDrawingBackend drawing, string name)
         {
             SystemVariables.Entry entry = SystemVariables.Find(name);
             var value = new VariableValue
             {
                 Name = (entry?.Name ?? name).ToUpperInvariant(),
-                Settable = IsSettableVariable(entry),
+                Settable = SystemVariables.IsSettable(entry),
                 Meaning = entry?.Meaning,
             };
 
@@ -143,17 +129,17 @@ namespace OpenCAD2D.Mcp
             {
                 SystemVariables.Entry entry = SystemVariables.Find(name);
 
-                if (!IsSettableVariable(entry))
+                if (!SystemVariables.IsSettable(entry))
                 {
                     throw new ArgumentException(
                         (string.IsNullOrWhiteSpace(name) ? "A variable" : name.Trim())
                             + " is not one set_variable sets. The variables it sets are "
-                            + SettableVariableNames()
+                            + SystemVariables.SettableNames()
                             + "."
                     );
                 }
 
-                Q(drawing).SetVariable(entry.Name, Converted(entry, value));
+                Editing(drawing).SetVariable(entry.Name, Converted(entry, value));
                 VariableValue after = Read(drawing, entry.Name);
 
                 if (after.Error != null)

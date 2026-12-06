@@ -345,8 +345,10 @@ namespace OpenCAD2D
 
             if (after >= SegmentsOf(polyline))
             {
-                // After the last vertex of an open polyline, or of a closed one of two: the end is extended.
-                polyline.AddVertexAt(n, own, 0.0, 0.0, 0.0);
+                // After the last vertex of an open polyline, or of a closed one of two: the end is extended, a polyline of
+                // one constant width giving the new vertex that width, as it would break the constant otherwise.
+                double constant = polyline.ConstantWidth;
+                polyline.AddVertexAt(n, own, 0.0, constant, constant);
                 return true;
             }
 

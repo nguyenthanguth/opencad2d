@@ -36,9 +36,10 @@ namespace OpenCAD2D.Wpf
         private readonly ICadRemoteDispatcher _dispatcher;
         private readonly CadRemoteServer _server;
         private readonly string _library;
+        private readonly object _toolsLock = new object();
         private readonly List<CadFolderTool> _tools = new List<CadFolderTool>();
         private Action<Action> _post;
-        private bool _disposed;
+        private volatile bool _disposed;
 
         /// <summary>Makes the host and opens the channel of the tools; call it on the thread of the drawings.</summary>
         /// <param name="host">The app's drawings and their commands.</param>
@@ -82,8 +83,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets how long a tool is given to end a run that was cancelled, or to unload, before its process is ended.</summary>
         public TimeSpan StopAfter { get; } = TimeSpan.FromSeconds(5);
 
-        /// <summary>Gets the tools added.</summary>
-        public IReadOnlyList<CadFolderTool> Tools => _tools;
+        /// <summary>Gets a snapshot of the tools currently on the host.</summary>
+        public IReadOnlyList<CadFolderTool> Tools => SnapshotTools();
 
         internal CadRemoteServer Server => _server;
 
@@ -208,7 +209,7 @@ namespace OpenCAD2D.Wpf
                 new[] { new CadPluginCommandEntry("PYRUN", null, null, false) },
                 null
             );
-            _tools.Add(tool);
+            AddTool(tool);
             return tool;
         }
 
@@ -241,9 +242,33 @@ namespace OpenCAD2D.Wpf
             }
 
             var tool = new CadFolderTool(this, Path.GetFullPath(folder), python, prepare, false, commands, pythons);
-            _tools.Add(tool);
+            AddTool(tool);
             return tool;
         }
+
+        private void AddTool(CadFolderTool tool)
+        {
+            lock (_toolsLock)
+            {
+                if (_disposed)
+                {
+                    throw new ObjectDisposedException(nameof(CadToolHost));
+                }
+
+                _tools.Add(tool);
+            }
+        }
+
+        private CadFolderTool[] SnapshotTools()
+        {
+            lock (_toolsLock)
+            {
+                return SnapshotToolsLocked();
+            }
+        }
+
+        private CadFolderTool[] SnapshotToolsLocked() =>
+            _tools.Count == 0 ? Array.Empty<CadFolderTool>() : _tools.ToArray();
 
         /// <summary>Adds the commands of every tool to the registry of a drawing, as plugins add theirs.</summary>
         /// <param name="registry">The registry.</param>
@@ -255,7 +280,7 @@ namespace OpenCAD2D.Wpf
                 throw new ArgumentNullException(nameof(registry));
             }
 
-            foreach (CadFolderTool tool in _tools)
+            foreach (CadFolderTool tool in SnapshotTools())
             {
                 foreach (CadCommand command in tool.Commands)
                 {
@@ -266,7 +291,10 @@ namespace OpenCAD2D.Wpf
 
         internal void Remove(CadFolderTool tool)
         {
-            _tools.Remove(tool);
+            lock (_toolsLock)
+            {
+                _tools.Remove(tool);
+            }
         }
 
         internal void Say(string line)
@@ -290,13 +318,20 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public void Dispose()
         {
-            if (_disposed)
+            CadFolderTool[] snapshot;
+
+            lock (_toolsLock)
             {
-                return;
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _disposed = true;
+                snapshot = SnapshotToolsLocked();
             }
 
-            _disposed = true;
-            List<CadToolProcess> leaving = _tools.Select(t => t.Leave()).Where(p => p != null).ToList();
+            List<CadToolProcess> leaving = snapshot.Select(t => t.Leave()).Where(p => p != null).ToList();
             var waited = Stopwatch.StartNew();
 
             foreach (CadToolProcess process in leaving)
@@ -304,7 +339,7 @@ namespace OpenCAD2D.Wpf
                 process.WaitForEnd(StopAfter - waited.Elapsed);
             }
 
-            foreach (CadFolderTool tool in _tools.ToList())
+            foreach (CadFolderTool tool in SnapshotTools())
             {
                 tool.Stop();
             }

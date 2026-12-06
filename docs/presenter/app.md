@@ -369,7 +369,9 @@ AutoCAD's `.dwt` is a DWG with that extension; a `.dwg` or a `.dxf` is as good a
   command line and starts nothing; Cancel starts nothing. The application menu's New › Drawing shows the same dialog; with
   no drawing open NEW needs none. With no dialog to show, NEW starts the drawing QNEW does.
 - With FILEDIA 0 NEW asks "Enter template file name or [. (for none)] <acadiso.dwt>:" (the default template of Global
-  settings where one is set): the file as typed, else in the template folder, `.dwt` given to a name with no extension,
+  settings where one is set): a bare name is looked for in the template folder and its subfolders first, then as typed (a
+  name with a folder is looked for as typed first), with `.dwt` appended where the name does not end in `.dwt`, `.dwg` or
+  `.dxf` (so dotted names such as `v1.2` find `v1.2.dwt`),
   Enter taking the default, `acadiso` and `acad` standing for the built-in metric and imperial templates where no file of
   the name is found, and a period asking "Enter measurement [English/Metric] <Metric>:" for a drawing of no template. A file
   not found is said, `"office.dwt": Can't find file.`

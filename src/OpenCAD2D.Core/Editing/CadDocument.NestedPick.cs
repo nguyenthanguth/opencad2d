@@ -49,7 +49,7 @@ namespace OpenCAD2D
                 }
 
                 DxfEntity best = null;
-                double least = double.MaxValue;
+                double least = double.PositiveInfinity;
 
                 foreach (DxfEntity candidate in Candidates(block, false))
                 {
@@ -90,7 +90,7 @@ namespace OpenCAD2D
 
                     double area = (box.Max.X - box.Min.X) * (box.Max.Y - box.Min.Y);
 
-                    if (area < least)
+                    if (best == null || area < least)
                     {
                         least = area;
                         best = candidate;

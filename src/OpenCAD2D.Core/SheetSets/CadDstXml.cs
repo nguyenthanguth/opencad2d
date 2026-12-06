@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -18,6 +19,9 @@ namespace OpenCAD2D.SheetSets
     {
         private const string Declaration = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
 
+        /// <summary>Maximum XML element nesting depth accepted in a sheet set data file.</summary>
+        private const int MaxDepth = 256;
+
         /// <summary>Reads the XML text of a sheet set data file, every character of every value kept.</summary>
         /// <param name="text">The text.</param>
         /// <returns>The document.</returns>
@@ -32,7 +36,8 @@ namespace OpenCAD2D.SheetSets
             };
             try
             {
-                using (XmlReader reader = XmlReader.Create(new StringReader(text), settings))
+                using (XmlReader inner = XmlReader.Create(new StringReader(text), settings))
+                using (var reader = new DepthLimitedReader(inner, MaxDepth))
                 {
                     XDocument document = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
                     document.Nodes().OfType<XText>().ToList().ForEach(t => t.Remove());
@@ -42,6 +47,79 @@ namespace OpenCAD2D.SheetSets
             catch (XmlException e)
             {
                 throw new FormatException("the file is not a sheet set data file (" + e.Message + ")", e);
+            }
+        }
+
+        private sealed class DepthLimitedReader : XmlReader
+        {
+            private readonly XmlReader _inner;
+            private readonly int _maxDepth;
+
+            internal DepthLimitedReader(XmlReader inner, int maxDepth)
+            {
+                _inner = inner;
+                _maxDepth = maxDepth;
+            }
+
+            public override XmlNodeType NodeType => _inner.NodeType;
+            public override string LocalName => _inner.LocalName;
+            public override string NamespaceURI => _inner.NamespaceURI;
+            public override string Prefix => _inner.Prefix;
+            public override string Value => _inner.Value;
+            public override int Depth => _inner.Depth;
+            public override string BaseURI => _inner.BaseURI;
+            public override bool IsEmptyElement => _inner.IsEmptyElement;
+            public override int AttributeCount => _inner.AttributeCount;
+            public override bool EOF => _inner.EOF;
+            public override ReadState ReadState => _inner.ReadState;
+            public override XmlNameTable NameTable => _inner.NameTable;
+
+            public override string GetAttribute(string name) => _inner.GetAttribute(name);
+
+            public override string GetAttribute(string name, string namespaceURI) =>
+                _inner.GetAttribute(name, namespaceURI);
+
+            public override string GetAttribute(int i) => _inner.GetAttribute(i);
+
+            public override bool MoveToAttribute(string name) => _inner.MoveToAttribute(name);
+
+            public override bool MoveToAttribute(string name, string ns) => _inner.MoveToAttribute(name, ns);
+
+            public override bool MoveToFirstAttribute() => _inner.MoveToFirstAttribute();
+
+            public override bool MoveToNextAttribute() => _inner.MoveToNextAttribute();
+
+            public override bool MoveToElement() => _inner.MoveToElement();
+
+            public override bool ReadAttributeValue() => _inner.ReadAttributeValue();
+
+            public override void ResolveEntity() => _inner.ResolveEntity();
+
+            public override string LookupNamespace(string prefix) => _inner.LookupNamespace(prefix);
+
+            public override bool Read()
+            {
+                if (!_inner.Read())
+                {
+                    return false;
+                }
+
+                if (_inner.Depth > _maxDepth)
+                {
+                    throw new FormatException("the file is not a sheet set data file (the XML is nested too deeply)");
+                }
+
+                return true;
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing)
+                {
+                    _inner.Dispose();
+                }
+
+                base.Dispose(disposing);
             }
         }
 
@@ -56,43 +134,81 @@ namespace OpenCAD2D.SheetSets
             return text.Append("\r\n").ToString();
         }
 
-        private static void WriteElement(StringBuilder text, XElement element)
+        private static void WriteElement(StringBuilder text, XElement root)
         {
-            text.Append('<').Append(element.Name.LocalName);
-            foreach (XAttribute attribute in element.Attributes())
-            {
-                text.Append(' ').Append(attribute.Name.LocalName).Append("=\"");
-                Escape(text, attribute.Value, true);
-                text.Append('"');
-            }
+            var stack = new Stack<KeyValuePair<XElement, XNode>>();
+            XElement current = root;
 
-            if (element.IsEmpty)
+            while (true)
             {
-                text.Append("/>");
-                return;
-            }
-
-            text.Append('>');
-            foreach (XNode node in element.Nodes())
-            {
-                switch (node)
+                text.Append('<').Append(current.Name.LocalName);
+                foreach (XAttribute attribute in current.Attributes())
                 {
-                    case XElement child:
-                        WriteElement(text, child);
+                    text.Append(' ').Append(attribute.Name.LocalName).Append("=\"");
+                    Escape(text, attribute.Value, true);
+                    text.Append('"');
+                }
+
+                if (current.IsEmpty)
+                {
+                    text.Append("/>");
+                }
+                else
+                {
+                    text.Append('>');
+                    stack.Push(new KeyValuePair<XElement, XNode>(current, current.FirstNode));
+                }
+
+                bool descended = false;
+                while (stack.Count > 0)
+                {
+                    KeyValuePair<XElement, XNode> frame = stack.Pop();
+                    XNode node = frame.Value;
+
+                    while (node != null)
+                    {
+                        XNode next = node.NextNode;
+                        if (node is XElement child)
+                        {
+                            stack.Push(new KeyValuePair<XElement, XNode>(frame.Key, next));
+                            current = child;
+                            descended = true;
+                            break;
+                        }
+
+                        switch (node)
+                        {
+                            case XText content:
+                                Escape(text, content.Value, false);
+                                break;
+                            case XComment comment:
+                                text.Append("<!--").Append(comment.Value).Append("-->");
+                                break;
+                            case XProcessingInstruction instruction:
+                                text.Append("<?")
+                                    .Append(instruction.Target)
+                                    .Append(' ')
+                                    .Append(instruction.Data)
+                                    .Append("?>");
+                                break;
+                        }
+
+                        node = next;
+                    }
+
+                    if (descended)
+                    {
                         break;
-                    case XText content:
-                        Escape(text, content.Value, false);
-                        break;
-                    case XComment comment:
-                        text.Append("<!--").Append(comment.Value).Append("-->");
-                        break;
-                    case XProcessingInstruction instruction:
-                        text.Append("<?").Append(instruction.Target).Append(' ').Append(instruction.Data).Append("?>");
-                        break;
+                    }
+
+                    text.Append("</").Append(frame.Key.Name.LocalName).Append('>');
+                }
+
+                if (!descended)
+                {
+                    return;
                 }
             }
-
-            text.Append("</").Append(element.Name.LocalName).Append('>');
         }
 
         private static void Escape(StringBuilder text, string value, bool attribute)

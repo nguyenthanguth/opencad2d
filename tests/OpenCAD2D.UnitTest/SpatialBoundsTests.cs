@@ -199,9 +199,10 @@ namespace OpenCAD2D.UnitTest
         public void AWidePolyline_TakesItsWidthIn_AndAHatchTheLinesItDraws()
         {
             CadDocument document = _drawings.Blank();
-            var wide = new DxfPolyline { ConstantWidth = 4.0 };
+            var wide = new DxfPolyline();
             wide.AddVertexAt(0, new GeoPoint2(0, 0), 0.0, 0.0, 0.0);
             wide.AddVertexAt(1, new GeoPoint2(100, 0), 0.0, 0.0, 0.0);
+            wide.ConstantWidth = 4.0;
             Put(document, wide);
             var hatch = new DxfHatch();
             hatch.SetHatchPattern(DxfHatchPatternType.UserDefined, "_USER");

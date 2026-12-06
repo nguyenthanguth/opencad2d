@@ -232,6 +232,24 @@ namespace OpenCAD2D.SheetSets
         /// <summary>Gets the named view of the drawing the sheet view shows; null for none.</summary>
         public CadDrawingReference NamedView => CadDstTree.ReadDrawing(CadDstTree.FindObject(Element, "NamedView"));
 
+        internal void SetNamedView(CadDrawingReference value)
+        {
+            File.RequireEditing(Element);
+            XElement element = CadDstTree.FindObject(Element, "NamedView");
+            if (element == null)
+            {
+                if (value == null)
+                {
+                    return;
+                }
+
+                element = File.NewObject(CadDstTree.ViewReferenceClass, "NamedView");
+                CadDstTree.InsertNamed(Element, element);
+            }
+
+            CadDstTree.WriteDrawing(element, value);
+        }
+
         /// <summary>
         /// Gets or sets the view category the view is listed under; null for none (or, read, one that is no longer in the set).
         /// Set from <see cref="CadSheetSet.ViewCategories"/> as it is loaded.
@@ -244,7 +262,7 @@ namespace OpenCAD2D.SheetSets
             {
                 XElement reference = CadDstTree.FindObject(Element, "Category");
                 string id = reference == null ? string.Empty : CadDstTree.GetString(reference, "ReferencedObject");
-                if (id.Length == 0)
+                if (id.Length == 0 || Element.Document == null)
                 {
                     return null;
                 }
