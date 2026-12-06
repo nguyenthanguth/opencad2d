@@ -464,7 +464,7 @@ namespace OpenCAD2D
             {
                 case DxfDBText text:
                     normal = text.Normal;
-                    point = text.Position;
+                    point = text.ReadForDisplay().At;
                     break;
                 case DxfMText mtext:
                     normal = mtext.Normal;
@@ -681,11 +681,13 @@ namespace OpenCAD2D
             else
             {
                 cuts.Sort();
+                double span = curve.EndParam - curve.StartParam;
+                double paramEps = span > 0.0 ? Math.Min(1E-9, span * 1E-6) : 1E-9;
                 var unique = new List<double>(cuts.Count);
 
                 foreach (double cut in cuts)
                 {
-                    if (unique.Count == 0 || cut - unique[unique.Count - 1] > 1E-9)
+                    if (unique.Count == 0 || cut - unique[unique.Count - 1] > paramEps)
                     {
                         unique.Add(cut);
                     }
@@ -695,12 +697,6 @@ namespace OpenCAD2D
 
                 if (pieces.Count < 2)
                 {
-                    if (!IsClosed(curve))
-                    {
-                        into.Add(curve);
-                        return;
-                    }
-
                     pieces = new[] { curve };
                 }
             }
@@ -1156,7 +1152,7 @@ namespace OpenCAD2D
             }
 
             phase *= frame.Matrix.Scale;
-            return phase > 0.0
+            return phase > 0.0 && !double.IsInfinity(phase)
                 ? new DisplayStyle(style.Rgb, style.LineWeight, style.Dashes, phase) { ColorIndex = style.ColorIndex }
                 : style;
         }

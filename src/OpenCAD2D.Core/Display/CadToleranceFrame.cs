@@ -117,9 +117,22 @@ namespace OpenCAD2D
             }
 
             frame.RowHeight = 2.0 * h;
+            double pointTolerance = Math.Min(Tolerance.Default.EqualPoint, h * 1E-4);
             string font = style.Dimtxsty?.Name ?? "Standard";
-            GeoVector3 x = DxfOcsTransform.Normalized(direction);
-            GeoVector3 z = DxfOcsTransform.Normalized(normal);
+            GeoVector3 z =
+                normal.IsValid && normal.Length > Tolerance.Default.EqualVector
+                    ? DxfOcsTransform.Normalized(normal)
+                    : GeoVector3.ZAxis;
+            GeoVector3 inPlane = direction.IsValid
+                ? direction - z.Multiply(direction.DotProduct(z))
+                : default(GeoVector3);
+
+            if (!inPlane.IsValid || inPlane.Length <= Tolerance.Default.EqualVector)
+            {
+                inPlane = new DxfOcsTransform.Axes(z).ToWorld(GeoVector3.XAxis);
+            }
+
+            GeoVector3 x = DxfOcsTransform.Normalized(inPlane);
             GeoVector3 y = DxfOcsTransform.Normalized(z.CrossProduct(x));
             GeoPoint3 World(double u, double v) => at.Add(x.Multiply(u)).Add(y.Multiply(v));
             var outlines = new List<DxfEntity>();
@@ -137,7 +150,7 @@ namespace OpenCAD2D
 
                 foreach (string cell in DxfFeatureFrameLayout.Cells(rows[r]))
                 {
-                    double width = Cell(cell, left, middle, h, font, World, x, z, layoutOf, marks);
+                    double width = Cell(cell, left, middle, h, pointTolerance, font, World, x, z, layoutOf, marks);
 
                     if (width > 0.0)
                     {
@@ -148,22 +161,31 @@ namespace OpenCAD2D
 
                 frame._widths.Add(left);
 
-                // The rectangle of the row, and the walls between its cells.
-                DxfPolyline outline = DxfLeader.PlanePolyline(
-                    new List<GeoPoint3> { World(0.0, top), World(left, top), World(left, bottom), World(0.0, bottom) },
-                    z,
-                    Tolerance.Default.EqualPoint
-                );
-
-                if (outline != null)
+                // The rectangle of the row, and the walls between its cells; blank rows keep their height without a 0-width outline.
+                if (left > 0.0)
                 {
-                    outline.Closed = true;
-                    outlines.Add(outline);
+                    DxfPolyline outline = DxfLeader.PlanePolyline(
+                        new List<GeoPoint3>
+                        {
+                            World(0.0, top),
+                            World(left, top),
+                            World(left, bottom),
+                            World(0.0, bottom),
+                        },
+                        z,
+                        pointTolerance
+                    );
+
+                    if (outline != null)
+                    {
+                        outline.Closed = true;
+                        outlines.Add(outline);
+                    }
                 }
 
                 for (int w = 0; w + 1 < walls.Count; w++)
                 {
-                    AddLine(lines, World(walls[w], top), World(walls[w], bottom));
+                    AddLine(lines, World(walls[w], top), World(walls[w], bottom), pointTolerance);
                 }
             }
 
@@ -181,9 +203,9 @@ namespace OpenCAD2D
             return frame;
         }
 
-        private static void AddLine(List<DxfEntity> lines, GeoPoint3 from, GeoPoint3 to)
+        private static void AddLine(List<DxfEntity> lines, GeoPoint3 from, GeoPoint3 to, double pointTolerance)
         {
-            if (from.DistanceTo(to) > Tolerance.Default.EqualPoint)
+            if (from.DistanceTo(to) > pointTolerance)
             {
                 lines.Add(new DxfLine(from, to));
             }
@@ -217,6 +239,7 @@ namespace OpenCAD2D
             double left,
             double middle,
             double h,
+            double pointTolerance,
             string font,
             Func<double, double, GeoPoint3> world,
             GeoVector3 x,
@@ -246,7 +269,7 @@ namespace OpenCAD2D
             {
                 if (mark.Value is char code)
                 {
-                    Glyph(code, shift + mark.Key, middle, h, font, world, x, z, marks);
+                    Glyph(code, shift + mark.Key, middle, h, pointTolerance, font, world, x, z, marks);
                 }
                 else
                 {
@@ -291,6 +314,7 @@ namespace OpenCAD2D
             double centre,
             double middle,
             double h,
+            double pointTolerance,
             string font,
             Func<double, double, GeoPoint3> world,
             GeoVector3 x,
@@ -305,7 +329,7 @@ namespace OpenCAD2D
             foreach (List<double[]> figure in CadGdtGlyphs.Figures(CadGdtGlyphs.StrokeOf(code)))
             {
                 List<GeoPoint3> points = figure.ConvertAll(Box);
-                DxfPolyline polyline = DxfLeader.PlanePolyline(points, z, Tolerance.Default.EqualPoint);
+                DxfPolyline polyline = DxfLeader.PlanePolyline(points, z, pointTolerance);
 
                 if (polyline != null)
                 {
@@ -321,7 +345,13 @@ namespace OpenCAD2D
                 {
                     if (figure.Count >= 3)
                     {
-                        marks.Add(new DxfSolid(Box(figure[0]), Box(figure[1]), Box(figure[2])));
+                        var solid = new DxfSolid { Normal = z };
+                        GeoPoint3 p2 = Box(figure[2]);
+                        solid.SetPointAt(0, Box(figure[0]));
+                        solid.SetPointAt(1, Box(figure[1]));
+                        solid.SetPointAt(2, p2);
+                        solid.SetPointAt(3, p2);
+                        marks.Add(solid);
                     }
                 }
             }
