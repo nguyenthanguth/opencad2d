@@ -90,7 +90,14 @@ namespace OpenCAD2D
                 }
             }
 
-            bool bitonal = TryDescribe(path, out CadRaster picture) && picture.IsBitonal;
+            bool described = TryDescribeCore(path, out CadRaster picture, out bool ioFailed);
+
+            if (ioFailed)
+            {
+                return false;
+            }
+
+            bool bitonal = described && picture.IsBitonal;
 
             lock (Bitonals)
             {
@@ -111,14 +118,25 @@ namespace OpenCAD2D
         }
 
         /// <summary>Reads the size, resolution and kind of a picture file from its head; false where it is none this reads.</summary>
-        internal static bool TryDescribe(string path, out CadRaster picture)
+        internal static bool TryDescribe(string path, out CadRaster picture) =>
+            TryDescribeCore(path, out picture, out _);
+
+        private static bool TryDescribeCore(string path, out CadRaster picture, out bool ioFailed)
         {
             picture = null;
+            ioFailed = false;
             byte[] head;
 
             try
             {
-                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (
+                    var stream = new FileStream(
+                        CadSettingsFile.LongIfNeeded(path),
+                        FileMode.Open,
+                        FileAccess.Read,
+                        FileShare.ReadWrite | FileShare.Delete
+                    )
+                )
                 {
                     // The head of a JPEG may lie behind large EXIF data: up to 1 MB is read.
                     head = new byte[(int)Math.Min(stream.Length, 1 << 20)];
@@ -151,6 +169,7 @@ namespace OpenCAD2D
                     || exception is NotSupportedException
                 )
             {
+                ioFailed = exception is IOException || exception is UnauthorizedAccessException;
                 return false;
             }
 

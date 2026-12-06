@@ -19,9 +19,47 @@ namespace OpenCAD2D
         Unknown,
     }
 
+    /// <summary>The three-way answer when probing whether a file path exists on disk.</summary>
+    internal enum CadFileProbe
+    {
+        /// <summary>The file exists on disk.</summary>
+        Exists,
+
+        /// <summary>The file or its parent folder is confirmed missing on a reachable volume or share.</summary>
+        Missing,
+
+        /// <summary>The file could not be verified (access denied, offline network share, unmounted drive, or transient I/O error).</summary>
+        Inaccessible,
+    }
+
     /// <summary>The questions the core asks of two full paths.</summary>
     internal static class CadPaths
     {
+        private static readonly string[] ReservedDeviceNames =
+        {
+            "CON",
+            "PRN",
+            "AUX",
+            "NUL",
+            "COM1",
+            "COM2",
+            "COM3",
+            "COM4",
+            "COM5",
+            "COM6",
+            "COM7",
+            "COM8",
+            "COM9",
+            "LPT1",
+            "LPT2",
+            "LPT3",
+            "LPT4",
+            "LPT5",
+            "LPT6",
+            "LPT7",
+            "LPT8",
+            "LPT9",
+        };
         private const uint FileShareAll = 7;
         private const uint OpenExisting = 3;
         private const uint FileAttributeDirectory = 0x10;
@@ -286,6 +324,42 @@ namespace OpenCAD2D
             CreateFile(path, 0, FileShareAll, IntPtr.Zero, OpenExisting, flags, IntPtr.Zero);
 
         /// <summary>
+        /// Whether an existing file can be opened with <c>DELETE</c> access (required by atomic <see cref="File.Replace(string, string, string)"/>),
+        /// e.g. when another reader holds the file with <see cref="FileShare.Delete"/>.
+        /// </summary>
+        internal static bool CanDelete(string path)
+        {
+            const uint deleteAccess = 0x00010000;
+
+            try
+            {
+                using (
+                    SafeFileHandle handle = CreateFile(
+                        ToExtendedPath(path),
+                        deleteAccess,
+                        FileShareAll,
+                        IntPtr.Zero,
+                        OpenExisting,
+                        0,
+                        IntPtr.Zero
+                    )
+                )
+                {
+                    return !handle.IsInvalid;
+                }
+            }
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is DllNotFoundException
+                    || exception is EntryPointNotFoundException
+                )
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
         /// Converts a full path to its Win32 <c>\\?\</c> or <c>\\?\UNC\</c> form so <c>CreateFileW</c> works past
         /// <c>MAX_PATH</c> (260 characters) even in hosts without a <c>longPathAware</c> manifest.
         /// </summary>
@@ -343,6 +417,261 @@ namespace OpenCAD2D
             }
 
             return AddExtendedPrefix(normalized);
+        }
+
+        /// <summary>
+        /// Whether a single path segment is a Windows reserved DOS device name (<c>CON</c>, <c>PRN</c>, <c>AUX</c>,
+        /// <c>NUL</c>, <c>COM1</c>–<c>COM9</c>, <c>LPT1</c>–<c>LPT9</c>), regardless of extension or trailing spaces.
+        /// </summary>
+        internal static bool IsReservedDeviceName(string segment)
+        {
+            if (string.IsNullOrEmpty(segment))
+            {
+                return false;
+            }
+
+            int dot = segment.IndexOf('.');
+            string stem = (dot < 0 ? segment : segment.Substring(0, dot)).TrimEnd(' ');
+
+            for (int i = 0; i < ReservedDeviceNames.Length; i++)
+            {
+                if (string.Equals(stem, ReservedDeviceNames[i], StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Whether any segment of <paramref name="path"/> names a Windows reserved DOS device (such as <c>CON.dwg</c>,
+        /// <c>C:\tmp\NUL.svg</c> or <c>\\.\NUL</c>).
+        /// </summary>
+        internal static bool HasReservedDeviceName(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return false;
+            }
+
+            string work = CadLoadSecurity.StripExtendedPrefix(path.Trim());
+
+            if (work.StartsWith(@"\\.\", StringComparison.Ordinal) || work.StartsWith("//./", StringComparison.Ordinal))
+            {
+                work = work.Substring(4);
+            }
+
+            string[] parts = work.Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries);
+            int start = 0;
+
+            if (
+                parts.Length > 0
+                && parts[0].Length == 2
+                && parts[0][1] == ':'
+                && CadLoadSecurity.IsAsciiLetter(parts[0][0])
+            )
+            {
+                start = 1;
+            }
+            else if (
+                (work.StartsWith(@"\\", StringComparison.Ordinal) || work.StartsWith("//", StringComparison.Ordinal))
+                && parts.Length >= 2
+            )
+            {
+                // Skip UNC server and share name.
+                start = 2;
+            }
+
+            for (int i = start; i < parts.Length; i++)
+            {
+                if (IsReservedDeviceName(parts[i]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Throws <see cref="ArgumentException"/> when <paramref name="path"/> contains a Windows reserved device name.</summary>
+        internal static void ThrowIfReservedDeviceName(string path)
+        {
+            if (HasReservedDeviceName(path))
+            {
+                throw new ArgumentException(
+                    "'" + path + "' uses a file name reserved by Windows and cannot be opened or saved.",
+                    nameof(path)
+                );
+            }
+        }
+
+        /// <summary>
+        /// Throws <see cref="ArgumentException"/> when <paramref name="path"/> contains a Windows reserved device name
+        /// and does not resolve to an existing ordinary disk file (Windows 11 permits ordinary files such as
+        /// <c>aux.dwg</c> or <c>CON.csv</c> on disk).
+        /// </summary>
+        internal static void ThrowIfReservedDeviceForOpen(string path)
+        {
+            if (HasReservedDeviceName(path) && !IsExistingDiskFile(path))
+            {
+                throw new ArgumentException(
+                    "'" + path + "' uses a file name reserved by Windows and cannot be opened.",
+                    nameof(path)
+                );
+            }
+        }
+
+        /// <summary>
+        /// Whether <paramref name="path"/> resolves to an existing ordinary disk file (neither a directory nor a Windows
+        /// character device such as <c>CON</c> or <c>NUL</c>), probed with zero access so device names never block.
+        /// </summary>
+        internal static bool IsExistingDiskFile(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return false;
+            }
+
+            try
+            {
+                string extended = ToExtendedPath(path);
+
+                using (SafeFileHandle handle = OpenExistingHandle(extended))
+                {
+                    if (handle.IsInvalid || GetFileType(handle) != FileTypeDisk)
+                    {
+                        return false;
+                    }
+
+                    if (!GetFileInformationByHandle(handle, out ByHandleInformation info))
+                    {
+                        return false;
+                    }
+
+                    return (info.FileAttributes & FileAttributeDirectory) == 0;
+                }
+            }
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is DllNotFoundException
+                    || exception is EntryPointNotFoundException
+                )
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Probes whether <paramref name="path"/> exists on disk, distinguishing a confirmed missing file on a reachable
+        /// volume/share (<see cref="CadFileProbe.Missing"/>) from an inaccessible file such as an offline UNC share,
+        /// unmounted drive, or denied permission (<see cref="CadFileProbe.Inaccessible"/>). Supports paths over 260 characters.
+        /// </summary>
+        internal static CadFileProbe ProbeFile(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return CadFileProbe.Missing;
+            }
+
+            if (HasReservedDeviceName(path))
+            {
+                return IsExistingDiskFile(path) ? CadFileProbe.Exists : CadFileProbe.Missing;
+            }
+
+            try
+            {
+                string extended = ToExtendedPath(path);
+
+                using (SafeFileHandle handle = OpenExistingHandle(extended))
+                {
+                    if (!handle.IsInvalid)
+                    {
+                        if (!GetFileInformationByHandle(handle, out ByHandleInformation info))
+                        {
+                            return CadFileProbe.Inaccessible;
+                        }
+
+                        return (info.FileAttributes & FileAttributeDirectory) != 0
+                            ? CadFileProbe.Missing
+                            : CadFileProbe.Exists;
+                    }
+
+                    int error = Marshal.GetLastWin32Error();
+
+                    if (error == ErrorFileNotFound)
+                    {
+                        return CadFileProbe.Missing;
+                    }
+
+                    if (
+                        error == ErrorPathNotFound
+                        || error == ErrorInvalidName
+                        || error == ErrorBadPathname
+                        || error == ErrorDirectory
+                    )
+                    {
+                        // On an unmounted drive or offline share, ErrorPathNotFound can occur because the root itself is away.
+                        string plain = CadLoadSecurity.StripExtendedPrefix(path.Trim());
+                        string root = GetRootSafe(plain);
+
+                        if (!string.IsNullOrEmpty(root) && !Directory.Exists(root))
+                        {
+                            return CadFileProbe.Inaccessible;
+                        }
+
+                        return CadFileProbe.Missing;
+                    }
+
+                    return CadFileProbe.Inaccessible;
+                }
+            }
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is DllNotFoundException
+                    || exception is EntryPointNotFoundException
+                )
+            {
+                return CadFileProbe.Inaccessible;
+            }
+        }
+
+        private static string GetRootSafe(string plain)
+        {
+            if (string.IsNullOrEmpty(plain))
+            {
+                return null;
+            }
+
+            if (
+                plain.Length >= 3
+                && CadLoadSecurity.IsAsciiLetter(plain[0])
+                && plain[1] == ':'
+                && CadLoadSecurity.IsSlash(plain[2])
+            )
+            {
+                return plain.Substring(0, 2) + "\\";
+            }
+
+            if (plain.Length >= 2 && CadLoadSecurity.IsSlash(plain[0]) && CadLoadSecurity.IsSlash(plain[1]))
+            {
+                int first = plain.IndexOfAny(new[] { '\\', '/' }, 2);
+
+                if (first > 2)
+                {
+                    int second = plain.IndexOfAny(new[] { '\\', '/' }, first + 1);
+                    string share = second > first ? plain.Substring(0, second) : plain;
+                    return share.Replace('/', '\\') + "\\";
+                }
+            }
+
+            return null;
         }
 
         private static bool IsNotFoundError(int error) =>
@@ -470,6 +799,11 @@ namespace OpenCAD2D
             uint flags,
             IntPtr template
         );
+
+        private const uint FileTypeDisk = 0x0001;
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern uint GetFileType(SafeFileHandle file);
 
         [DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool GetFileInformationByHandle(SafeFileHandle file, out ByHandleInformation information);

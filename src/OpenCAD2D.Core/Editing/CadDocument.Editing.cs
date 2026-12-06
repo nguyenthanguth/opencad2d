@@ -1292,6 +1292,48 @@ namespace OpenCAD2D
             }
         }
 
+        private static readonly string[] SaveHeaderVariables =
+        {
+            "$LASTSAVEDBY",
+            "$TDUPDATE",
+            "$TDUUPDATE",
+            "$TDINDWG",
+            "$TDUSRTIMER",
+            "$USRTIMER",
+        };
+
+        private static List<(string Name, DxfTypedValue[] Values)> CaptureSaveHeaders(DxfDatabase database)
+        {
+            var captured = new List<(string Name, DxfTypedValue[] Values)>(SaveHeaderVariables.Length);
+
+            foreach (string name in SaveHeaderVariables)
+            {
+                IReadOnlyList<DxfTypedValue> existing = database.GetHeader(name);
+
+                if (existing != null && existing.Count > 0)
+                {
+                    captured.Add((name, existing.ToArray()));
+                }
+            }
+
+            return captured;
+        }
+
+        private static void RestoreSaveHeaders(
+            DxfDatabase database,
+            List<(string Name, DxfTypedValue[] Values)> captured
+        )
+        {
+            foreach ((string name, DxfTypedValue[] values) in captured)
+            {
+                try
+                {
+                    database.SetHeader(name, values);
+                }
+                catch (InvalidOperationException) { }
+            }
+        }
+
         /// <summary>Saves the drawing to the file it was opened from or last saved as.</summary>
         /// <exception cref="InvalidOperationException">Thrown when the drawing has no file yet (it was opened from a stream or
         /// given in memory) or a group of edits is open; use <see cref="SaveAs(string)"/>.</exception>
@@ -1446,16 +1488,19 @@ namespace OpenCAD2D
                 throw new InvalidOperationException("A command is running: end it before saving.");
             }
 
-            string full = Path.GetFullPath(path);
+            string full = CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(path));
             Saving?.Invoke(this, full);
             _shownState = null;
             _ucs?.WriteTo(Database);
             _tiles?.WriteTo(Database);
+            CadDocumentTimes.SaveSnapshot timeSnapshot = Times.CaptureSnapshot();
+            var headerSnapshot = CaptureSaveHeaders(Database);
+            var fieldUndo = new List<Action>();
             StampSaved(Database);
             Times.StampSaved();
             var said = new List<string>();
             List<DxfEntity> hidden = ShowIsolated();
-            UpdateFields(CadFieldContexts.Save, fieldVariable);
+            UpdateFields(CadFieldContexts.Save, fieldVariable, fieldUndo);
 
             try
             {
@@ -1472,6 +1517,18 @@ namespace OpenCAD2D
                         keepBackup
                     );
                 }
+            }
+            catch
+            {
+                RestoreSaveHeaders(Database, headerSnapshot);
+                Times.RestoreSnapshot(timeSnapshot);
+
+                for (int i = fieldUndo.Count - 1; i >= 0; i--)
+                {
+                    fieldUndo[i]();
+                }
+
+                throw;
             }
             finally
             {

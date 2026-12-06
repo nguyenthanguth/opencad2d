@@ -1602,7 +1602,16 @@ namespace OpenCAD2D
                 {
                     GlobalSettings onDisk = Load(path);
 
-                    if (!onDisk.DidNotParse && onDisk._notRead == null)
+                    if (onDisk._notRead != null)
+                    {
+                        throw new IOException(
+                            "The settings file '"
+                                + path
+                                + "' could not be read before saving changes, so it was not overwritten."
+                        );
+                    }
+
+                    if (!onDisk.DidNotParse)
                     {
                         var baseline = RemoteJson.Parse(_savedJson) as JsonObject;
                         var current = RemoteJson.Parse(currentJson) as JsonObject;
@@ -1635,7 +1644,7 @@ namespace OpenCAD2D
             }
 
             LastSaveSkipped = false;
-            CadSettingsFile.EnsureDirectory(Path.GetDirectoryName(CadSettingsFile.FullPath(path)));
+            CadSettingsFile.EnsureDirectory(CadSettingsFile.DirectoryOf(CadSettingsFile.FullPath(path)));
             CadSettingsFile.WithLock(path, writeUnderLock);
             _notRead = null;
             GeometryHelperLog.Info("GlobalSettings: " + logVerb + " " + path + ".");

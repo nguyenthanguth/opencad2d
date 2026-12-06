@@ -592,8 +592,14 @@ namespace OpenCAD2D
         /// <param name="document">The drawing.</param>
         /// <param name="reason">One of <see cref="CadFieldContexts"/>.</param>
         /// <param name="variable">What a system variable holds as text, for the command line's session; null for none.</param>
+        /// <param name="undo">Optional list that receives callbacks to revert only the texts/fields actually changed by this call.</param>
         /// <returns>How many texts changed.</returns>
-        internal static int UpdateAll(CadDocument document, int reason, Func<string, string> variable = null)
+        internal static int UpdateAll(
+            CadDocument document,
+            int reason,
+            Func<string, string> variable = null,
+            IList<Action> undo = null
+        )
         {
             DxfDatabase database = document.Database;
 
@@ -615,7 +621,8 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                DxfFieldDraft draft = entity.GetField().ToDraft();
+                DxfField currentField = entity.GetField();
+                DxfFieldDraft draft = currentField.ToDraft();
 
                 if (!Holds(draft, reason))
                 {
@@ -624,9 +631,38 @@ namespace OpenCAD2D
 
                 try
                 {
-                    if (Update(entity, new CadFieldContext(document, reason) { Variable = variable }))
+                    string priorWords = undo != null ? Words(entity) : null;
+                    DxfFieldDraft priorDraft = null;
+
+                    if (undo != null)
+                    {
+                        priorDraft = currentField.ToDraft();
+                        PreserveStored(currentField, priorDraft);
+                    }
+
+                    bool textChanged = Update(entity, new CadFieldContext(document, reason) { Variable = variable });
+
+                    if (textChanged)
                     {
                         changed++;
+                    }
+
+                    // Update always rewrites the entity's FIELD record (e.g. stored value/timestamp on MTEXT, TEXT, ATTRIB, ATTDEF),
+                    // so record an undo entry whenever Update ran even when the shown words stayed the same.
+                    if (undo != null)
+                    {
+                        DxfEntity capturedEntity = entity;
+                        DxfFieldDraft capturedDraft = priorDraft;
+                        string capturedWords = priorWords;
+                        undo.Add(() =>
+                        {
+                            if (capturedDraft != null)
+                            {
+                                capturedEntity.SetField("TEXT", capturedDraft);
+                            }
+
+                            SetWords(capturedEntity, capturedWords);
+                        });
                     }
                 }
                 // One text that cannot be worked out (a bad format, a DIESEL call out of range) is skipped; the rest go on.
@@ -643,10 +679,27 @@ namespace OpenCAD2D
                 {
                     try
                     {
-                        if (CadTableEditor.UpdateFields(document, table, reason, variable) > 0)
+                        var tableUndo = undo != null ? new List<Action>() : null;
+
+                        if (CadTableEditor.UpdateFields(document, table, reason, variable, tableUndo) > 0)
                         {
                             CadTableEditor.Redraw(table, document);
                             changed++;
+
+                            if (undo != null && tableUndo.Count > 0)
+                            {
+                                DxfTable capturedTable = table;
+                                List<Action> capturedRestores = tableUndo;
+                                undo.Add(() =>
+                                {
+                                    for (int i = capturedRestores.Count - 1; i >= 0; i--)
+                                    {
+                                        capturedRestores[i]();
+                                    }
+
+                                    CadTableEditor.Redraw(capturedTable, document);
+                                });
+                            }
                         }
                     }
                     catch (Exception exception) when (!(exception is OutOfMemoryException))

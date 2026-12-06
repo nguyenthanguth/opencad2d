@@ -63,7 +63,9 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            if (!c.Session.Request("RECOVER", recovered, Path.GetFullPath(name)))
+            string full = CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(name));
+
+            if (!c.Session.Request("RECOVER", recovered, full))
             {
                 c.Write("The recovered drawing " + recovered.Title + " is shown by the window.");
             }

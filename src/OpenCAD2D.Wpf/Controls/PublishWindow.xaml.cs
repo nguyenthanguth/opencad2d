@@ -95,21 +95,20 @@ namespace OpenCAD2D.Wpf
             return dialog.ShowDialog(owner) == true ? dialog.FileNames : null;
         }
 
-        private static string AskSave(Window owner, string offered)
+        internal static Microsoft.Win32.SaveFileDialog BuildSaveListDialog(string offered)
         {
             var dialog = new Microsoft.Win32.SaveFileDialog
             {
                 Title = "Save List As",
                 Filter = "Drawing Set Descriptions (*.dsd)|*.dsd",
-                FileName = System.IO.Path.GetFileName(offered),
             };
-            string folder = System.IO.Path.GetDirectoryName(offered);
+            CadGetFileDialog.ApplyInitialPath(dialog, offered, setDirectory: true);
+            return dialog;
+        }
 
-            if (!string.IsNullOrEmpty(folder) && System.IO.Directory.Exists(folder))
-            {
-                dialog.InitialDirectory = folder;
-            }
-
+        private static string AskSave(Window owner, string offered)
+        {
+            Microsoft.Win32.SaveFileDialog dialog = BuildSaveListDialog(offered);
             return dialog.ShowDialog(owner) == true ? dialog.FileName : null;
         }
 

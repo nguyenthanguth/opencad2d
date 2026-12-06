@@ -999,16 +999,7 @@ namespace OpenCAD2D
 
         internal void Watch(string fullPath)
         {
-            string folder;
-
-            try
-            {
-                folder = Path.GetDirectoryName(fullPath);
-            }
-            catch (ArgumentException)
-            {
-                return;
-            }
+            string folder = CadSettingsFile.DirectoryOf(fullPath);
 
             if (string.IsNullOrEmpty(folder))
             {
@@ -1022,17 +1013,21 @@ namespace OpenCAD2D
                     return;
                 }
 
+                FileSystemWatcher watcher = null;
+
                 try
                 {
-                    var watcher = new FileSystemWatcher(folder)
+                    watcher = new FileSystemWatcher(CadSettingsFile.LongDirectoryIfNeeded(folder))
                     {
                         NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.FileName,
                     };
                     watcher.Changed += OnFileChanged;
                     watcher.Created += OnFileChanged;
                     watcher.Renamed += OnFileChanged;
+                    watcher.Error += OnWatcherError;
                     watcher.EnableRaisingEvents = true;
                     _watchers[folder] = watcher;
+                    watcher = null;
                 }
                 catch (Exception exception)
                     when (exception is ArgumentException
@@ -1041,8 +1036,52 @@ namespace OpenCAD2D
                         || exception is PlatformNotSupportedException
                     )
                 {
+                    watcher?.Dispose();
                     GeometryHelperLog.Warn("CadXrefManager: the folder " + folder + " cannot be watched.", exception);
                 }
+            }
+        }
+
+        private void OnWatcherError(object sender, ErrorEventArgs e)
+        {
+            var broken = sender as FileSystemWatcher;
+            GeometryHelperLog.Warn(
+                "CadXrefManager: file watcher failed; dropping it so it can be re-created.",
+                e?.GetException()
+            );
+
+            if (broken != null)
+            {
+                lock (_watchLock)
+                {
+                    string key = null;
+
+                    foreach (KeyValuePair<string, FileSystemWatcher> pair in _watchers)
+                    {
+                        if (ReferenceEquals(pair.Value, broken))
+                        {
+                            key = pair.Key;
+                            break;
+                        }
+                    }
+
+                    if (key != null)
+                    {
+                        _watchers.Remove(key);
+                    }
+                }
+
+                try
+                {
+                    broken.EnableRaisingEvents = false;
+                    broken.Dispose();
+                }
+                catch (Exception ex) when (ex is IOException || ex is ObjectDisposedException) { }
+            }
+
+            if (Volatile.Read(ref _watch) && !Volatile.Read(ref _disposed))
+            {
+                FilesChanged?.Invoke(this, EventArgs.Empty);
             }
         }
 
@@ -1084,21 +1123,25 @@ namespace OpenCAD2D
     /// <summary>A file an external reference was read from: its drawing, or null with why where it could not be read, and its time and size then.</summary>
     internal sealed class CadXrefContent
     {
+        private readonly bool _failedTransiently;
+
         internal CadXrefContent(string fullPath)
         {
             FullPath = fullPath;
 
             try
             {
-                var info = new FileInfo(fullPath);
+                var info = new FileInfo(CadSettingsFile.LongIfNeeded(fullPath));
                 WriteTime = info.LastWriteTimeUtc;
                 Length = info.Length;
                 Database = CadDrawingFile.Open(fullPath);
                 GeometryHelperLog.Info("CadXrefManager: read the external reference " + fullPath + ".");
             }
-            catch (Exception exception)
+            catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
                 // A file that cannot be read stands unresolved, as AutoCAD's "Unable to load".
+                // Transient I/O / sharing errors must be retried on the next Read even if mtime/size did not change.
+                _failedTransiently = exception is IOException || exception is UnauthorizedAccessException;
                 Error = exception.Message;
                 Database = null;
                 GeometryHelperLog.Warn(
@@ -1118,14 +1161,19 @@ namespace OpenCAD2D
 
         internal long Length { get; }
 
-        /// <summary>Whether the file's time or size differs from those it had when read.</summary>
+        /// <summary>Whether the file's time or size differs from those it had when read, or the previous read failed transiently.</summary>
         internal bool HasChanged
         {
             get
             {
+                if (_failedTransiently)
+                {
+                    return true;
+                }
+
                 try
                 {
-                    var info = new FileInfo(FullPath);
+                    var info = new FileInfo(CadSettingsFile.LongIfNeeded(FullPath));
                     return !info.Exists || info.LastWriteTimeUtc != WriteTime || info.Length != Length;
                 }
                 catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)

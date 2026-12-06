@@ -55,7 +55,7 @@ namespace OpenCAD2D
                     var encoding = new UTF8Encoding(false);
                     WithOutputFolder(file, () =>
                     {
-                        File.WriteAllText(file, text, encoding);
+                        CadSettingsFile.ReplacingText(file, text, encoding);
                         return 0;
                     });
                     return new JsonObject().Set("path", file).Set("bytes", (long)encoding.GetByteCount(text));

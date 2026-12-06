@@ -53,5 +53,8 @@ namespace OpenCAD2D
         /// file name &lt;plan-level2-Model.png&gt;:" and has the plot written to the file named, as -PLOT does.
         /// </summary>
         public bool AsksFile { get; set; }
+
+        /// <summary>Whether the host writer ran and reported a write failure (so the command does not report success or a missing writer).</summary>
+        internal bool Failed { get; set; }
     }
 }

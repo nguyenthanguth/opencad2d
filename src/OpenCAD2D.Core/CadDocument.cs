@@ -551,7 +551,13 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
-            return OpenCore(path, progress, cancellationToken, Path.GetFullPath(path), hasPath: true);
+            return OpenCore(
+                path,
+                progress,
+                cancellationToken,
+                CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(path)),
+                hasPath: true
+            );
         }
 
         /// <summary>
@@ -561,7 +567,9 @@ namespace OpenCAD2D
         internal static CadDocument OpenSnapshot(string filePath, string originalPath, string name)
         {
             bool hasPath = !string.IsNullOrEmpty(originalPath);
-            string displayPath = hasPath ? Path.GetFullPath(originalPath) : name;
+            string displayPath = hasPath
+                ? CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(originalPath))
+                : name;
             return OpenCore(filePath, null, System.Threading.CancellationToken.None, displayPath, hasPath);
         }
 

@@ -394,9 +394,8 @@ namespace OpenCAD2D.SheetSets
         public CadTransmittalResult Write(IReadOnlyList<CadTransmittalFile> files, string zipPath)
         {
             Check(files, zipPath);
-            string full = IoPath.GetFullPath(zipPath);
-            string folder = IoPath.GetDirectoryName(full);
-            Directory.CreateDirectory(folder);
+            string full = CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(zipPath));
+            string folder = CadSettingsFile.DirectoryOf(full);
             var byPath = ByPath(files);
             var included = files
                 .Where(f => f.IsIncluded)
@@ -406,6 +405,7 @@ namespace OpenCAD2D.SheetSets
             var changes = new List<string>();
             string work = IoPath.Combine(IoPath.GetTempPath(), "OpenCAD2D-transmittal-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(work);
+            var createdFolders = new List<string>();
 
             try
             {
@@ -422,35 +422,95 @@ namespace OpenCAD2D.SheetSets
                 string reportName = UniqueName(ReportName, included);
                 byte[] reportBytes = new UTF8Encoding(false).GetBytes(report);
 
+                if (!string.IsNullOrEmpty(folder))
+                {
+                    string missing = folder;
+
+                    while (
+                        !string.IsNullOrEmpty(missing)
+                        && !Directory.Exists(CadSettingsFile.LongDirectoryIfNeeded(missing))
+                    )
+                    {
+                        createdFolders.Add(missing);
+                        string parent = CadSettingsFile.DirectoryOf(missing);
+
+                        if (string.Equals(parent, missing, StringComparison.OrdinalIgnoreCase))
+                        {
+                            break;
+                        }
+
+                        missing = parent;
+                    }
+
+                    if (createdFolders.Count > 0)
+                    {
+                        CadSettingsFile.EnsureDirectory(folder);
+                    }
+                }
+
+                long zipLength = 0;
+
                 CadSettingsFile.Replacing(full, temp =>
                 {
                     using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
-                    using (var zip = new ZipArchive(stream, ZipArchiveMode.Create))
                     {
-                        foreach (KeyValuePair<CadTransmittalFile, string> item in prepared)
+                        using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
                         {
-                            ZipArchiveEntry entry = zip.CreateEntry(item.Key.Entry, CompressionLevel.Optimal);
-                            entry.LastWriteTime = EntryTime(IoFile.GetLastWriteTime(item.Key.Source));
-                            using (FileStream source = IoFile.OpenRead(item.Value))
-                            using (Stream target = entry.Open())
+                            foreach (KeyValuePair<CadTransmittalFile, string> item in prepared)
                             {
-                                source.CopyTo(target);
+                                ZipArchiveEntry entry = zip.CreateEntry(item.Key.Entry, CompressionLevel.Optimal);
+                                entry.LastWriteTime = EntryTime(
+                                    IoFile.GetLastWriteTime(CadSettingsFile.LongIfNeeded(item.Key.Source))
+                                );
+                                using (
+                                    var source = new FileStream(
+                                        CadSettingsFile.LongIfNeeded(item.Value),
+                                        FileMode.Open,
+                                        FileAccess.Read,
+                                        FileShare.ReadWrite | FileShare.Delete
+                                    )
+                                )
+                                using (Stream target = entry.Open())
+                                {
+                                    source.CopyTo(target);
+                                }
+                            }
+
+                            ZipArchiveEntry reportEntry = zip.CreateEntry(reportName, CompressionLevel.Optimal);
+                            reportEntry.LastWriteTime = EntryTime(now.ToLocalTime());
+                            using (Stream target = reportEntry.Open())
+                            {
+                                target.Write(reportBytes, 0, reportBytes.Length);
                             }
                         }
 
-                        ZipArchiveEntry reportEntry = zip.CreateEntry(reportName, CompressionLevel.Optimal);
-                        reportEntry.LastWriteTime = EntryTime(now.ToLocalTime());
-                        using (Stream target = reportEntry.Open())
-                        {
-                            target.Write(reportBytes, 0, reportBytes.Length);
-                        }
+                        stream.Flush(true);
+                        zipLength = stream.Length;
                     }
                 });
 
-                return new CadTransmittalResult(full, included.Count, new FileInfo(full).Length, changes, report);
+                createdFolders.Clear();
+                return new CadTransmittalResult(full, included.Count, zipLength, changes, report);
             }
             finally
             {
+                foreach (string created in createdFolders)
+                {
+                    try
+                    {
+                        string longFolder = CadSettingsFile.LongDirectoryIfNeeded(created);
+
+                        if (
+                            Directory.Exists(longFolder)
+                            && Directory.GetFiles(longFolder).Length == 0
+                            && Directory.GetDirectories(longFolder).Length == 0
+                        )
+                        {
+                            Directory.Delete(longFolder, false);
+                        }
+                    }
+                    catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
+                }
                 try
                 {
                     if (Directory.Exists(work))
