@@ -943,8 +943,8 @@ draw order is the one -HATCH's DRaw order set. HPDLGMODE (0 to 2, 2 at the start
 HATCHGENERATEBOUNDARY asks `Select hatch objects:` (the hatches selected before it are taken instead) and makes, as AutoCAD
 2021's console does (probed: a square hatched round a circle gave a polyline and a CIRCLE, on the current layer, with nothing
 said), a closed polyline on the current layer round each loop of each hatch, and a circle for a loop that is one whole circle
-(a circle cut in two or three arcs where other objects cross it is still a circle). The objects follow nothing, and the hatch is
-left as it is; one undo step. A loop with an ellipse or a spline edge, and a hatch not flat to the plan, are passed over with
+(a circle cut in two or three arcs where other objects cross it is still a circle), an `ELLIPSE` or `SPLINE` for a loop of a single ellipse or spline, and polylines with ellipses or splines for composite loops. The objects follow nothing, and the hatch is
+left as it is; one undo step. A hatch not flat to the plan is passed over with
 `1 loop of ellipses, splines or a tilted hatch cannot be made a boundary and was passed over.`
 
 HATCHSETBOUNDARY asks `Select hatch object:`, `Select objects to be used for the new boundary:` and `Erase selected linework?

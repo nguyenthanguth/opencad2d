@@ -141,5 +141,97 @@ namespace OpenCAD2D.UnitTest
         }
 
         #endregion
+
+        #region Row 10: HATCHGENERATEBOUNDARY and -HATCHEDIT recreate Boundary for ELLIPSE and SPLINE
+
+        private static DxfEllipse FullEllipse(DxfDatabase db, double cx, double cy, double rx, double ry)
+        {
+            var e = new DxfEllipse(
+                new GeoPoint3(cx, cy, 0),
+                new GeoVector3(0, 0, 1),
+                new GeoVector3(rx, 0, 0),
+                ry / rx,
+                0.0,
+                2.0 * Math.PI
+            );
+            db.ModelSpace.AppendEntity(e);
+            return e;
+        }
+
+        private static DxfSpline ClosedCubicSpline(DxfDatabase db)
+        {
+            var spline = new DxfSpline(
+                3,
+                false,
+                true,
+                false,
+                new[]
+                {
+                    new GeoPoint3(0, 0, 0),
+                    new GeoPoint3(50, -10, 0),
+                    new GeoPoint3(60, 50, 0),
+                    new GeoPoint3(0, 60, 0),
+                    new GeoPoint3(-10, 20, 0),
+                    new GeoPoint3(0, 0, 0),
+                },
+                new[] { 0.0, 0, 0, 0, 1, 2, 3, 3, 3, 3 },
+                null,
+                1E-10,
+                1E-10
+            );
+            db.ModelSpace.AppendEntity(spline);
+            return spline;
+        }
+
+        [Fact]
+        public void HatchGenerateBoundary_AndRecreateBoundary_CreateEllipseAndSplineEntitiesAndEllipseRegion()
+        {
+            // 1) Full ELLIPSE loop: HATCHGENERATEBOUNDARY makes a DxfEllipse, -HATCHEDIT B P Y makes & reassociates DxfEllipse,
+            //    and -HATCHEDIT B R N makes a REGION.
+            var dbE = new DxfDatabase("AC1027");
+            DxfEllipse origEllipse = FullEllipse(dbE, 50, 50, 50, 25);
+            CadDocument docE = CadDocument.From(dbE, "r10-ell.dxf");
+            CadCommandSession sE = Fresh(docE);
+            Run(sE, "-HATCH", "S", new[] { origEllipse.Handle }, Enter, Enter);
+            DxfHatch hE = Assert.Single(All<DxfHatch>(docE.ModelSpace));
+
+            Run(sE, "HATCHGENERATEBOUNDARY", new[] { hE.Handle }, Enter);
+            List<DxfEllipse> ellipses = All<DxfEllipse>(docE.ModelSpace);
+            Assert.Equal(2, ellipses.Count);
+            DxfEllipse genEllipse = Assert.Single(ellipses, e => !ReferenceEquals(e, origEllipse));
+            Assert.Equal(50.0, genEllipse.Center.X, 6);
+            Assert.Equal(50.0, genEllipse.Center.Y, 6);
+            Assert.Equal(50.0, genEllipse.MajorAxis.Length, 6);
+            Assert.Equal(0.5, genEllipse.RadiusRatio, 6);
+            Assert.True(genEllipse.Closed);
+
+            Run(sE, "-HATCHEDIT", new[] { hE.Handle }, Enter, "B", "P", "Y");
+            Assert.Equal(3, All<DxfEllipse>(docE.ModelSpace).Count);
+            DxfEllipse recreatedEllipse = All<DxfEllipse>(docE.ModelSpace).Last();
+            Assert.True(hE.Associative);
+            Assert.Same(recreatedEllipse, Assert.Single(hE.GetAssociatedObjectsAt(0)));
+
+            Run(sE, "-HATCHEDIT", new[] { hE.Handle }, Enter, "B", "R", "N");
+            Assert.Single(docE.ModelSpace.Block.OfType<DxfUnknownEntity>(), e => e.DxfName == "REGION");
+
+            // 2) Closed SPLINE loop: HATCHGENERATEBOUNDARY and -HATCHEDIT B P Y both create DxfSpline.
+            var dbS = new DxfDatabase("AC1027");
+            DxfSpline origSpline = ClosedCubicSpline(dbS);
+            CadDocument docS = CadDocument.From(dbS, "r10-spl.dxf");
+            CadCommandSession sS = Fresh(docS);
+            Run(sS, "-HATCH", "S", new[] { origSpline.Handle }, Enter, Enter);
+            DxfHatch hS = Assert.Single(All<DxfHatch>(docS.ModelSpace));
+
+            Run(sS, "HATCHGENERATEBOUNDARY", new[] { hS.Handle }, Enter);
+            Assert.Equal(2, All<DxfSpline>(docS.ModelSpace).Count);
+
+            Run(sS, "-HATCHEDIT", new[] { hS.Handle }, Enter, "B", "P", "Y");
+            Assert.Equal(3, All<DxfSpline>(docS.ModelSpace).Count);
+            DxfSpline recreatedSpline = All<DxfSpline>(docS.ModelSpace).Last();
+            Assert.True(hS.Associative);
+            Assert.Same(recreatedSpline, Assert.Single(hS.GetAssociatedObjectsAt(0)));
+        }
+
+        #endregion
     }
 }

@@ -67,18 +67,25 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                foreach (CadGrips.HatchBoundary shape in CadHatchBoundaries.Shapes(hatch))
+                for (int i = 0; i < hatch.NumberOfLoops; i++)
                 {
-                    if (shape == null)
+                    List<DxfEntity> entities = CadHatchBoundaries.BoundaryEntitiesOf(
+                        hatch,
+                        i,
+                        true,
+                        c.Session.Tolerance
+                    );
+
+                    if (entities == null || entities.Count == 0)
                     {
                         passed++;
                     }
                     else
                     {
-                        DxfEntity circle = CadHatchBoundaries.WholeCircle(shape, c.Session.Tolerance);
-                        made.Add(
-                            circle != null ? Current(c, circle) : Current(c, CadHatchBoundaries.PolylineOf(shape))
-                        );
+                        foreach (DxfEntity entity in entities)
+                        {
+                            made.Add(Current(c, entity));
+                        }
                     }
                 }
             }
@@ -714,20 +721,17 @@ namespace OpenCAD2D
 
                 foreach (DxfHatch hatch in hatches)
                 {
-                    foreach (CadGrips.HatchBoundary shape in CadHatchBoundaries.Shapes(hatch))
+                    for (int i = 0; i < hatch.NumberOfLoops; i++)
                     {
-                        if (shape == null)
+                        List<DxfCurve> loopCurves = CadHatchBoundaries.RegionCurvesOf(hatch, i);
+
+                        if (loopCurves == null || loopCurves.Count == 0)
                         {
                             passed++;
                         }
                         else
                         {
-                            curves.Add(
-                                new KeyValuePair<List<DxfCurve>, List<List<DxfCurve>>>(
-                                    new List<DxfCurve> { CadHatchBoundaries.PolylineOf(shape) },
-                                    null
-                                )
-                            );
+                            curves.Add(new KeyValuePair<List<DxfCurve>, List<List<DxfCurve>>>(loopCurves, null));
                         }
                     }
                 }
@@ -740,25 +744,31 @@ namespace OpenCAD2D
 
             HatchEditApply(c, hatches, (s, h) =>
             {
-                CadGrips.HatchBoundary[] shapes = CadHatchBoundaries.Shapes(h);
                 var objects = new List<IReadOnlyList<DxfEntity>>();
 
-                foreach (CadGrips.HatchBoundary shape in shapes)
+                for (int i = 0; i < h.NumberOfLoops; i++)
                 {
-                    if (shape == null)
+                    List<DxfEntity> entities = CadHatchBoundaries.BoundaryEntitiesOf(h, i, false, c.Session.Tolerance);
+
+                    if (entities == null || entities.Count == 0)
                     {
                         passed++;
                         objects.Add(new List<DxfEntity>());
                     }
                     else
                     {
-                        objects.Add(
-                            new List<DxfEntity> { s.Append(c.Space, Current(c, CadHatchBoundaries.PolylineOf(shape))) }
-                        );
+                        var appended = new List<DxfEntity>(entities.Count);
+
+                        foreach (DxfEntity entity in entities)
+                        {
+                            appended.Add(s.Append(c.Space, Current(c, entity)));
+                        }
+
+                        objects.Add(appended);
                     }
                 }
 
-                if (follow && shapes.Length > 0)
+                if (follow && h.NumberOfLoops > 0)
                 {
                     h.SetAssociatedObjects(objects);
                 }
