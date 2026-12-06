@@ -1884,10 +1884,6 @@ namespace OpenCAD2D
             yield break;
         }
 
-        /// <summary>
-        /// MVIEW: the viewport of a corner and its opposite, Fit, an Object or a Polygonal, made in the layout shown; worked
-        /// through a viewport (MSPACE) it asks on the paper, as <see cref="OnThePaper"/> says. Refused on the Model tab.
-        /// </summary>
         private static readonly string[] MViewOptions =
         {
             "ON",
@@ -1929,6 +1925,19 @@ namespace OpenCAD2D
             "Other",
         };
 
+        private static readonly (string Name, int TypeCode)[] MViewBuiltInVisualStyles =
+        {
+            ("Conceptual", 9),
+            ("Hidden", 6),
+            ("Realistic", 8),
+            ("Shaded", 16),
+            ("Shaded with edges", 17),
+            ("Shades of Gray", 18),
+            ("Sketchy", 19),
+            ("Wireframe", 5),
+            ("X-Ray", 20),
+        };
+
         /// <summary>A viewport to create on the current layout: its paper frame and optional explicit model view.</summary>
         private readonly struct MViewSpec
         {
@@ -1946,6 +1955,11 @@ namespace OpenCAD2D
             public double? ViewHeight { get; }
         }
 
+        /// <summary>
+        /// MVIEW: creates and configures layout viewports in the layout shown (two corners, Fit, Object, Polygonal, 2/3/4,
+        /// Restore, NEw, NAmed, ON/OFF, Lock, Shadeplot and LAyer); worked through a viewport (MSPACE) it asks on the paper,
+        /// as <see cref="OnThePaper"/> says. Refused on the Model tab.
+        /// </summary>
         private static IEnumerable<CadPrompt> MView(CadCommandContext c) => OnThePaper(c, MViewOnPaper(c));
 
         private static IEnumerable<CadPrompt> MViewOnPaper(CadCommandContext c)
@@ -2070,14 +2084,12 @@ namespace OpenCAD2D
                         yield return prompt;
                     }
 
-                    ApplyMViewProperty(
-                        c,
-                        handles,
-                        "On",
-                        vp => vp.On ? "Yes" : "No",
-                        turnOn ? "Yes" : "No",
-                        vp => vp.On = turnOn
-                    );
+                    if (handles.Count > 0)
+                    {
+                        c.OpenUndoStep();
+                        Said(c, CadPropertyEditor.Set(c.Document, handles, "On", turnOn ? "Yes" : "No"));
+                    }
+
                     yield break;
                 }
 
@@ -2105,14 +2117,12 @@ namespace OpenCAD2D
                         yield return prompt;
                     }
 
-                    ApplyMViewProperty(
-                        c,
-                        handles,
-                        "Display locked",
-                        vp => vp.Locked ? "Yes" : "No",
-                        lockOn ? "Yes" : "No",
-                        vp => vp.Locked = lockOn
-                    );
+                    if (handles.Count > 0)
+                    {
+                        c.OpenUndoStep();
+                        Said(c, CadPropertyEditor.Set(c.Document, handles, "Display locked", lockOn ? "Yes" : "No"));
+                    }
+
                     yield break;
                 }
 
@@ -2255,39 +2265,6 @@ namespace OpenCAD2D
             }
         }
 
-        private static void ApplyMViewProperty(
-            CadCommandContext c,
-            List<string> handles,
-            string property,
-            Func<DxfViewport, string> oldValue,
-            string newValue,
-            Action<DxfViewport> apply
-        )
-        {
-            if (handles.Count == 0)
-            {
-                return;
-            }
-
-            var records = new List<CadEditRecord>(handles.Count);
-
-            foreach (string handle in handles)
-            {
-                var viewport = (DxfViewport)c.Document.FindEntity(handle);
-                records.Add(
-                    new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, property, oldValue(viewport), newValue)
-                );
-            }
-
-            c.Apply(records, s =>
-            {
-                foreach (string handle in handles)
-                {
-                    apply((DxfViewport)s.Document.FindEntity(handle));
-                }
-            });
-        }
-
         private static IEnumerable<CadPrompt> MViewShadePlot(CadCommandContext c)
         {
             yield return CadPrompt
@@ -2300,8 +2277,7 @@ namespace OpenCAD2D
             }
 
             DxfShadePlotType shadePlot;
-            bool hiddenLines = false;
-            string visualStyleHandle = null;
+            string visualStyleName = null;
 
             if (c.Input.Is("Wireframe"))
             {
@@ -2310,7 +2286,6 @@ namespace OpenCAD2D
             else if (c.Input.Is("Hidden"))
             {
                 shadePlot = DxfShadePlotType.Hidden;
-                hiddenLines = true;
             }
             else if (c.Input.Is("Rendered"))
             {
@@ -2329,25 +2304,44 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Other"))
                 {
-                    yield return CadPrompt.ForString("Enter visual style name");
-                    wanted = Typed(c);
-
-                    if (wanted == null)
+                    while (true)
                     {
-                        yield break;
+                        yield return CadPrompt.ForKeywordOrText("Enter a visual style name or", new[] { "?" }, null);
+
+                        if (c.Input.Is("?"))
+                        {
+                            foreach (string name in ListVisualStyleNames(c.Database))
+                            {
+                                c.Write("  \"" + name + "\"");
+                            }
+
+                            continue;
+                        }
+
+                        if (c.Input.IsNone)
+                        {
+                            continue;
+                        }
+
+                        string typed = Typed(c);
+
+                        if (typed == null)
+                        {
+                            yield break;
+                        }
+
+                        if (CanResolveVisualStyle(c.Database, typed))
+                        {
+                            wanted = typed;
+                            break;
+                        }
+
+                        c.Write("The \"" + typed + "\" visual style does not exist");
                     }
                 }
 
-                DxfDBObject style = FindVisualStyle(c.Database, wanted);
-
-                if (style == null)
-                {
-                    c.Write("Cannot find visual style \"" + wanted + "\".");
-                    yield break;
-                }
-
                 shadePlot = DxfShadePlotType.VisualStyle;
-                visualStyleHandle = style.Handle;
+                visualStyleName = wanted;
             }
             else
             {
@@ -2361,30 +2355,146 @@ namespace OpenCAD2D
                 yield return prompt;
             }
 
-            string targetLabel = CadProperties.ShadePlotText(shadePlot);
-            ApplyMViewProperty(
-                c,
-                handles,
-                "Shade plot",
-                vp => CadProperties.ShadePlotText(vp.ShadePlot),
-                targetLabel,
-                vp =>
-                {
-                    if (visualStyleHandle != null)
-                    {
-                        vp.SetShadePlot(
-                            DxfShadePlotType.VisualStyle,
-                            FindVisualStyleByHandle(vp.Item.File.Database, visualStyleHandle)
-                        );
-                    }
-                    else
-                    {
-                        vp.ShadePlot = shadePlot;
-                    }
+            if (handles.Count == 0)
+            {
+                yield break;
+            }
 
-                    vp.HiddenLinesRemoved = hiddenLines;
+            if (visualStyleName == null)
+            {
+                c.OpenUndoStep();
+                Said(
+                    c,
+                    CadPropertyEditor.Set(c.Document, handles, "Shade plot", CadProperties.ShadePlotText(shadePlot))
+                );
+                yield break;
+            }
+
+            if (!c.Database.File.Supports(1021))
+            {
+                c.Write("Visual style shade plot requires DXF R2007 or later.");
+                yield break;
+            }
+
+            foreach (string handle in handles)
+            {
+                DxfEntity entity = c.Document.FindEntity(handle);
+
+                if (entity != null && CadLayerEditor.IsLocked(c.Database, entity.Layer))
+                {
+                    c.Write("The " + CadDocument.KindName(entity) + " " + entity.Handle + " is on a locked layer.");
+                    yield break;
                 }
-            );
+            }
+
+            string targetLabel = CadProperties.ShadePlotText(DxfShadePlotType.VisualStyle);
+            var records = new List<CadEditRecord>(handles.Count);
+
+            foreach (string handle in handles)
+            {
+                var viewport = (DxfViewport)c.Document.FindEntity(handle);
+                records.Add(
+                    new CadEditRecord(
+                        CadEditRecordKind.PropertyChanged,
+                        handle,
+                        "Shade plot",
+                        CadProperties.ShadePlotText(viewport.ShadePlot),
+                        targetLabel
+                    )
+                );
+            }
+
+            c.Apply(records, s =>
+            {
+                DxfDBObject style = EnsureVisualStyle(s.Database, visualStyleName);
+
+                foreach (string handle in handles)
+                {
+                    var viewport = (DxfViewport)s.Document.FindEntity(handle);
+                    viewport.SetShadePlot(DxfShadePlotType.VisualStyle, style);
+                    viewport.HiddenLinesRemoved = false;
+                }
+            });
+        }
+
+        private static bool CanResolveVisualStyle(DxfDatabase database, string name) =>
+            FindVisualStyle(database, name) != null || TryFindBuiltInVisualStyle(name, out _, out _);
+
+        private static bool TryFindBuiltInVisualStyle(string name, out string canonicalName, out int typeCode)
+        {
+            canonicalName = null;
+            typeCode = 0;
+
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return false;
+            }
+
+            string candidate = name.Trim();
+
+            if (string.Equals(candidate, "shades of Grey", StringComparison.OrdinalIgnoreCase))
+            {
+                candidate = "Shades of Gray";
+            }
+
+            foreach ((string styleName, int code) in MViewBuiltInVisualStyles)
+            {
+                if (string.Equals(styleName, candidate, StringComparison.OrdinalIgnoreCase))
+                {
+                    canonicalName = styleName;
+                    typeCode = code;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static IReadOnlyList<string> ListVisualStyleNames(DxfDatabase database)
+        {
+            var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach ((string styleName, _) in MViewBuiltInVisualStyles)
+            {
+                names.Add(styleName);
+            }
+
+            DxfDBDictionary dict = database?.VisualStyleDictionary;
+
+            if (dict != null)
+            {
+                foreach (DxfDBDictionaryEntry entry in dict)
+                {
+                    if (
+                        !string.IsNullOrWhiteSpace(entry.Key)
+                        && !string.Equals(entry.Key, "2dWireframe", StringComparison.OrdinalIgnoreCase)
+                        && !IsInternalVisualStyle(entry.Value)
+                    )
+                    {
+                        names.Add(entry.Key);
+                    }
+                }
+            }
+
+            return new List<string>(names);
+        }
+
+        private static bool IsInternalVisualStyle(DxfDBObject style)
+        {
+            if (style?.Item == null)
+            {
+                return false;
+            }
+
+            foreach (DxfTypedValue group in style.Item.Groups)
+            {
+                if (group.TypeCode == 291)
+                {
+                    return group.Value.Trim() == "1";
+                }
+            }
+
+            return false;
         }
 
         private static DxfDBObject FindVisualStyle(DxfDatabase database, string name)
@@ -2428,24 +2538,37 @@ namespace OpenCAD2D
             return null;
         }
 
-        private static DxfDBObject FindVisualStyleByHandle(DxfDatabase database, string handle)
+        private static DxfDBObject EnsureVisualStyle(DxfDatabase database, string name)
         {
-            DxfDBDictionary dict = database?.VisualStyleDictionary;
+            DxfDBObject existing = FindVisualStyle(database, name);
 
-            if (dict == null || handle == null)
+            if (existing != null)
             {
-                return null;
+                return existing;
             }
 
-            foreach (DxfDBDictionaryEntry entry in dict)
+            if (!TryFindBuiltInVisualStyle(name, out string canonicalName, out int typeCode))
             {
-                if (string.Equals(entry.Value?.Handle, handle, StringComparison.OrdinalIgnoreCase))
-                {
-                    return entry.Value;
-                }
+                throw new InvalidOperationException("The \"" + name + "\" visual style does not exist.");
             }
 
-            return null;
+            if (database.VisualStyleDictionary == null)
+            {
+                database.NamedObjectsDictionary.SetAt("ACAD_VISUALSTYLE", new DxfDBDictionary());
+            }
+
+            DxfDBDictionary dict = database.VisualStyleDictionary;
+            DxfFile file = dict.Item.File;
+            file.AddClass("VISUALSTYLE", "AcDbVisualStyle", 4095);
+            dict.Add(canonicalName, "VISUALSTYLE", b =>
+            {
+                b.Group(100, "AcDbVisualStyle");
+                b.Group(2, canonicalName);
+                b.Group(70, typeCode.ToString(CultureInfo.InvariantCulture));
+                b.Group(291, "0");
+            });
+            file.CountClass("VISUALSTYLE");
+            return dict.GetAt(canonicalName);
         }
 
         private static IEnumerable<CadPrompt> AskMViewArea(CadCommandContext c, Ref<DisplayBox> area)
@@ -2623,7 +2746,9 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForPoint("Specify first corner (or press ENTER to accept)");
+                yield return CadPrompt
+                    .ForPoint("Specify first corner (or press ENTER to accept)")
+                    .Refusing("Invalid window specification.");
 
                 if (c.Input.IsNone)
                 {
@@ -2662,7 +2787,8 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            DisplayBox frame = SizedFrameAt(c.Space.PrintableBounds, c.Input.Point, modelWidth, modelHeight);
+            DisplayBox sheet = c.Space.PaperBounds.IsEmpty ? c.Space.PrintableBounds : c.Space.PaperBounds;
+            DisplayBox frame = SizedFrameAt(c.Database, sheet, c.Input.Point, modelWidth, modelHeight);
             var viewCenter = new GeoPoint2((a.X + b.X) / 2.0, (a.Y + b.Y) / 2.0);
             CreateMViewViewports(c, new[] { new MViewSpec(frame, viewCenter, modelHeight) });
         }
@@ -2677,14 +2803,8 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("?"))
                 {
-                    foreach (DxfViewTableRecord record in c.Database.ViewTable)
-                    {
-                        if (!record.IsPaperspaceView)
-                        {
-                            c.Write("  " + record.Name);
-                        }
-                    }
-
+                    yield return CadPrompt.ForString("Enter view name(s) to list", "*");
+                    ListViews(c, Typed(c) ?? "*");
                     continue;
                 }
 
@@ -2715,7 +2835,8 @@ namespace OpenCAD2D
 
             double viewHeight = view.Height > 0.0 ? view.Height : 1.0;
             double viewWidth = view.Width > 0.0 ? view.Width : viewHeight;
-            DisplayBox frame = SizedFrameAt(c.Space.PrintableBounds, c.Input.Point, viewWidth, viewHeight);
+            DisplayBox sheet = c.Space.PaperBounds.IsEmpty ? c.Space.PrintableBounds : c.Space.PaperBounds;
+            DisplayBox frame = SizedFrameAt(c.Database, sheet, c.Input.Point, viewWidth, viewHeight);
             CreateMViewViewports(c, new[] { new MViewSpec(frame, view.CenterPoint, viewHeight) });
         }
 
@@ -2727,25 +2848,94 @@ namespace OpenCAD2D
                 area.MinY + normalized.MaxY * area.Height
             );
 
+        /// <summary>
+        /// AutoCAD 2021's MVIEW NEw / NAmed default frame: largest scale &lt;= 1:1 from the drawing's scale list
+        /// whose scaled view fits strictly within 0.45 * sheet width and 0.95 * sheet height, centred at the picked point.
+        /// </summary>
         private static DisplayBox SizedFrameAt(
-            DisplayBox printable,
+            DxfDatabase database,
+            DisplayBox sheet,
             GeoPoint2 center,
             double modelWidth,
             double modelHeight
         )
         {
-            double maxW = printable.Width > 0.0 ? printable.Width * 0.5 : modelWidth;
-            double maxH = printable.Height > 0.0 ? printable.Height * 0.5 : modelHeight;
-            double scale = Math.Min(1.0, Math.Min(maxW / modelWidth, maxH / modelHeight));
-
-            if (!(scale > 0.0))
-            {
-                scale = 1.0;
-            }
-
+            double scale = PickAutoViewScale(database, sheet, modelWidth, modelHeight);
             double w = modelWidth * scale;
             double h = modelHeight * scale;
             return new DisplayBox(center.X - w / 2.0, center.Y - h / 2.0, center.X + w / 2.0, center.Y + h / 2.0);
+        }
+
+        private static double PickAutoViewScale(
+            DxfDatabase database,
+            DisplayBox sheet,
+            double modelWidth,
+            double modelHeight
+        )
+        {
+            double maxW = sheet.Width * 0.45;
+            double maxH = sheet.Height * 0.95;
+
+            if (!(maxW > 0.0) || !(maxH > 0.0))
+            {
+                return 1.0;
+            }
+
+            var candidates = new List<double>();
+            List<DxfAnnotationScale> defined = Scales(database);
+
+            if (defined.Count > 0)
+            {
+                foreach (DxfAnnotationScale entry in defined)
+                {
+                    if (entry.PaperUnits > 0.0 && entry.DrawingUnits > 0.0)
+                    {
+                        candidates.Add(entry.PaperUnits / entry.DrawingUnits);
+                    }
+                }
+            }
+            else
+            {
+                foreach (CadScaleListRow entry in DefaultScales(database))
+                {
+                    if (entry.PaperUnits > 0.0 && entry.DrawingUnits > 0.0)
+                    {
+                        candidates.Add(entry.PaperUnits / entry.DrawingUnits);
+                    }
+                }
+            }
+
+            double best = 0.0;
+            double smallest = double.PositiveInfinity;
+
+            foreach (double scale in candidates)
+            {
+                if (scale > 0.0 && scale <= 1.0 + 1e-12)
+                {
+                    if (scale < smallest)
+                    {
+                        smallest = scale;
+                    }
+
+                    if (modelWidth * scale < maxW && modelHeight * scale < maxH && scale > best)
+                    {
+                        best = scale;
+                    }
+                }
+            }
+
+            if (best > 0.0)
+            {
+                return best;
+            }
+
+            if (!double.IsInfinity(smallest) && smallest > 0.0)
+            {
+                return smallest;
+            }
+
+            double fallback = Math.Min(1.0, Math.Min(maxW / modelWidth, maxH / modelHeight));
+            return fallback > 0.0 ? fallback : 1.0;
         }
 
         private static void CreateMViewViewports(

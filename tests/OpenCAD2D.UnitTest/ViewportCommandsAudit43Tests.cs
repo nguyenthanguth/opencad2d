@@ -105,9 +105,16 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(only, document.MaximizedViewportHandle);
             Assert.Equal(only, document.ActiveViewport?.Handle);
 
-            // Restore, add a second viewport (with one OFF and one ON): AutoCAD 2021 prompts to select a viewport.
+            // Restore, turn the sole viewport off: AutoCAD 2021 still prompts "Select a viewport to maximize:".
             Run(session, "VPMIN");
             Entity<DxfViewport>(document, only).On = false;
+            Run(session, "VPMAX");
+            Assert.True(session.IsRunning);
+            Assert.Equal("Select a viewport to maximize:", session.PromptText);
+            Run(session, Esc);
+            Assert.False(session.IsRunning);
+
+            // Add a second viewport (with one OFF and one ON): AutoCAD 2021 prompts to select a viewport.
             Run(session, "MVIEW", P(230, 10), P(330, 110));
             string second = All<DxfViewport>(document.CurrentSpace).Last(v => v.Number != 1).Handle;
 
@@ -223,6 +230,36 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(128.5, a3Vp.CenterPoint.Y, 6);
             Assert.Equal(405.0, a3Vp.Width, 6);
             Assert.Equal(257.0, a3Vp.Height, 6);
+
+            // Non-zero PlotOrigin (1, 0.5) in on zero-margin Letter: Landscape -> (4.5, 3.75) 11x8.5; Portrait -> (3.25, 5.0) 8.5x11 (r2-probe2, r2-probe3).
+            CadDocument origDoc = Blank();
+            CadSpace origLay = origDoc.Spaces[1];
+            origLay.Layout.CanonicalMediaName = "Letter_(215.90_x_279.40_MM)";
+            origLay.Layout.PlotPaperUnits = DxfPlotPaperUnit.Inches;
+            origLay.Layout.PlotRotation = DxfPlotRotation.Degrees090;
+            origLay.Layout.PlotPaperMargins = new DxfExtents2d(
+                new GeometryHelper.Geometry.GeoPoint2(0.0, 0.0),
+                new GeometryHelper.Geometry.GeoPoint2(0.0, 0.0)
+            );
+            origLay.Layout.PlotOrigin = new GeometryHelper.Geometry.GeoPoint2(25.4, 12.7);
+            origLay.ForgetPaper();
+            origDoc.CurrentSpace = origLay;
+            CadCommandSession origSession = Session(origDoc);
+            Run(origSession, "MVIEW", "F");
+            DxfViewport landOrigVp = All<DxfViewport>(origLay).Last(v => v.Number != 1);
+            Assert.Equal(4.5, landOrigVp.CenterPoint.X, 6);
+            Assert.Equal(3.75, landOrigVp.CenterPoint.Y, 6);
+            Assert.Equal(11.0, landOrigVp.Width, 6);
+            Assert.Equal(8.5, landOrigVp.Height, 6);
+
+            origLay.Layout.PlotRotation = DxfPlotRotation.Degrees000;
+            origLay.ForgetPaper();
+            Run(origSession, "MVIEW", "F");
+            DxfViewport portOrigVp = All<DxfViewport>(origLay).Last(v => v.Number != 1);
+            Assert.Equal(3.25, portOrigVp.CenterPoint.X, 6);
+            Assert.Equal(5.0, portOrigVp.CenterPoint.Y, 6);
+            Assert.Equal(8.5, portOrigVp.Width, 6);
+            Assert.Equal(11.0, portOrigVp.Height, 6);
         }
 
         private const string ExpectedMviewPrompt =
@@ -315,6 +352,7 @@ namespace OpenCAD2D.UnitTest
         public void Row1_Mview_MultiViewport234RestoreNewAndNamed_CreateExpectedViewports()
         {
             CadDocument document = Blank();
+            document.Database.Measurement = DxfMeasurementValue.English;
             CadSpace layout = document.Spaces[1];
             layout.Layout.CanonicalMediaName = "Letter_(215.90_x_279.40_MM)";
             layout.Layout.PlotPaperUnits = DxfPlotPaperUnit.Inches;
@@ -327,6 +365,7 @@ namespace OpenCAD2D.UnitTest
             layout.ForgetPaper();
 
             CadCommandSession session = Session(document);
+            Run(session, "-SCALELISTEDIT", "R", "Y", "E");
             Run(session, "LINE", P(0, 0), P(100, 80), Enter);
 
             // Save a 2-vertical tiled config in Model space and a named model view.
@@ -389,24 +428,158 @@ namespace OpenCAD2D.UnitTest
             });
             Assert.True(document.Undo());
 
-            // MVIEW NEw: model box (10,10)-(90,70), Enter to accept, placed at (5,4).
-            Run(session, "MVIEW", "NE", P(10, 10), P(90, 70), Enter, P(5, 4));
+            // MVIEW NEw: model box (10,10)-(90,70), invalid text re-prompts with "Invalid window specification.", Enter accepts, placed at (5,4).
+            // On Letter 11x8.5 (imperial scales), AutoCAD 2021 picks 1/24 (1/2" = 1'-0") -> 3.333333 x 2.5 (probe5, r2-probe1).
+            Run(session, "MVIEW", "NE", P(10, 10), P(90, 70), "BadText");
+            Assert.True(session.IsRunning);
+            Assert.Equal("Invalid window specification.", session.History.Last());
+            Assert.Equal("Specify first corner (or press ENTER to accept):", session.PromptText);
+            Run(session, Enter, P(5, 4));
             Assert.False(session.IsRunning);
             DxfViewport fromNew = Assert.Single(All<DxfViewport>(layout), v => v.Number != 1);
             Assert.Equal(5.0, fromNew.CenterPoint.X, 6);
             Assert.Equal(4.0, fromNew.CenterPoint.Y, 6);
+            Assert.Equal(80.0 / 24.0, fromNew.Width, 5);
+            Assert.Equal(2.5, fromNew.Height, 5);
             Assert.Equal(50.0, fromNew.ViewCenter.X, 6);
             Assert.Equal(40.0, fromNew.ViewCenter.Y, 6);
             Assert.Equal(60.0, fromNew.ViewHeight, 6);
-            Assert.Equal(80.0 / 60.0, fromNew.Width / fromNew.Height, 6);
             Assert.True(document.Undo());
 
-            // MVIEW NAmed: named model view MyView placed at (2,2).
-            Run(session, "MVIEW", "NA", "MyView", P(2, 2));
+            // Additional AutoCAD 2021 NEw measured sizes on Letter 11x8.5 (r2-probe1): 200x100 -> 1/48 (4.166667 x 2.083333), 20x100 -> 1/16 (1.25 x 6.25), 4x3 -> 1:1 (4 x 3).
+            Run(session, "MVIEW", "NE", P(0, 0), P(200, 100), Enter, P(5, 4));
+            DxfViewport wide = Assert.Single(All<DxfViewport>(layout), v => v.Number != 1);
+            Assert.Equal(200.0 / 48.0, wide.Width, 5);
+            Assert.Equal(100.0 / 48.0, wide.Height, 5);
+            Assert.True(document.Undo());
+
+            Run(session, "MVIEW", "NE", P(0, 0), P(20, 100), Enter, P(5, 4));
+            DxfViewport tall = Assert.Single(All<DxfViewport>(layout), v => v.Number != 1);
+            Assert.Equal(1.25, tall.Width, 5);
+            Assert.Equal(6.25, tall.Height, 5);
+            Assert.True(document.Undo());
+
+            Run(session, "MVIEW", "NE", P(0, 0), P(4, 3), Enter, P(5, 4));
+            DxfViewport small = Assert.Single(All<DxfViewport>(layout), v => v.Number != 1);
+            Assert.Equal(4.0, small.Width, 5);
+            Assert.Equal(3.0, small.Height, 5);
+            Assert.True(document.Undo());
+
+            // MVIEW NAmed: ? lists saved views like -VIEW ?, unknown name prints "Cannot find view \"NoSuchView\".", MyView placed at (2,2) picks exact AutoCAD scale.
+            DxfViewTableRecord myView = document.Database.ViewTable["MyView"];
+            myView.Width = 17.654784;
+            myView.Height = 10.0;
+            Run(session, "MVIEW", "NA", "?", "*", "NoSuchView");
+            Assert.True(session.IsRunning);
+            Assert.Contains("Saved views:", session.History);
+            Assert.Contains("View name                        Space", session.History);
+            Assert.Equal("Cannot find view \"NoSuchView\".", session.History.Last());
+            Run(session, "MyView", P(2, 2));
             Assert.False(session.IsRunning);
             DxfViewport fromNamed = Assert.Single(All<DxfViewport>(layout), v => v.Number != 1);
             Assert.Equal(2.0, fromNamed.CenterPoint.X, 6);
             Assert.Equal(2.0, fromNamed.CenterPoint.Y, 6);
+            Assert.Equal(17.654784 / 4.0, fromNamed.Width, 4);
+            Assert.Equal(2.5, fromNamed.Height, 5);
+            Assert.True(document.Undo());
+
+            // Second sheet: A3 Landscape 420x297 mm (r2-probe1 & r2-probe6):
+            // Imperial scales: 8000x6000 -> 1/48 (166.666667 x 125.0), 2000x6000 -> 1/24 (83.333333 x 250.0),
+            // and exact 0.45*420=189 / 0.95*297=282.15 thresholds: 188x10 -> 1:1, 189x10 -> 1/2, 10x282 -> 1:1, 10x283 -> 1/2.
+            CadDocument a3Doc = Blank();
+            a3Doc.Database.Measurement = DxfMeasurementValue.English;
+            CadSpace a3Layout = a3Doc.Spaces[1];
+            a3Layout.Layout.CanonicalMediaName = "ISO_A3_(297.00_x_420.00_MM)";
+            a3Layout.Layout.PlotPaperUnits = DxfPlotPaperUnit.Millimeters;
+            a3Layout.Layout.PlotRotation = DxfPlotRotation.Degrees090;
+            a3Layout.Layout.PlotPaperMargins = new DxfExtents2d(
+                new GeometryHelper.Geometry.GeoPoint2(0.0, 0.0),
+                new GeometryHelper.Geometry.GeoPoint2(0.0, 0.0)
+            );
+            a3Layout.Layout.PlotOrigin = new GeometryHelper.Geometry.GeoPoint2(0.0, 0.0);
+            a3Layout.ForgetPaper();
+            a3Doc.CurrentSpace = a3Layout;
+            CadCommandSession a3Session = Session(a3Doc);
+            Run(a3Session, "-SCALELISTEDIT", "R", "Y", "E");
+
+            Run(a3Session, "MVIEW", "NE", P(0, 0), P(8000, 6000), Enter, P(200, 150));
+            DxfViewport a3Wide = Assert.Single(All<DxfViewport>(a3Layout), v => v.Number != 1);
+            Assert.Equal(8000.0 / 48.0, a3Wide.Width, 5);
+            Assert.Equal(125.0, a3Wide.Height, 5);
+            Assert.True(a3Doc.Undo());
+
+            Run(a3Session, "MVIEW", "NE", P(0, 0), P(2000, 6000), Enter, P(200, 150));
+            DxfViewport a3Tall = Assert.Single(All<DxfViewport>(a3Layout), v => v.Number != 1);
+            Assert.Equal(2000.0 / 24.0, a3Tall.Width, 5);
+            Assert.Equal(250.0, a3Tall.Height, 5);
+            Assert.True(a3Doc.Undo());
+
+            Run(a3Session, "MVIEW", "NE", P(0, 0), P(188, 10), Enter, P(200, 150));
+            DxfViewport a3EdgeWIn = Assert.Single(All<DxfViewport>(a3Layout), v => v.Number != 1);
+            Assert.Equal(188.0, a3EdgeWIn.Width, 5);
+            Assert.Equal(10.0, a3EdgeWIn.Height, 5);
+            Assert.True(a3Doc.Undo());
+
+            Run(a3Session, "MVIEW", "NE", P(0, 0), P(189, 10), Enter, P(200, 150));
+            DxfViewport a3EdgeW = Assert.Single(All<DxfViewport>(a3Layout), v => v.Number != 1);
+            Assert.Equal(94.5, a3EdgeW.Width, 5);
+            Assert.Equal(5.0, a3EdgeW.Height, 5);
+            Assert.True(a3Doc.Undo());
+
+            Run(a3Session, "MVIEW", "NE", P(0, 0), P(10, 282), Enter, P(200, 150));
+            DxfViewport a3EdgeHIn = Assert.Single(All<DxfViewport>(a3Layout), v => v.Number != 1);
+            Assert.Equal(10.0, a3EdgeHIn.Width, 5);
+            Assert.Equal(282.0, a3EdgeHIn.Height, 5);
+            Assert.True(a3Doc.Undo());
+
+            Run(a3Session, "MVIEW", "NE", P(0, 0), P(10, 283), Enter, P(200, 150));
+            DxfViewport a3EdgeHOut = Assert.Single(All<DxfViewport>(a3Layout), v => v.Number != 1);
+            Assert.Equal(5.0, a3EdgeHOut.Width, 5);
+            Assert.Equal(141.5, a3EdgeHOut.Height, 5);
+        }
+
+        [Fact]
+        public void Row1_Mview_ShadeplotVisualStyles_WorksOnBlankDrawingWithoutVisualStyles()
+        {
+            CadDocument document = Blank();
+            Assert.Null(document.Database.VisualStyleDictionary);
+            CadCommandSession session = Session(document);
+            document.CurrentSpace = document.Spaces[1];
+            Run(session, "MVIEW", P(10, 10), P(90, 70));
+            string vp = All<DxfViewport>(document.CurrentSpace).Last(v => v.Number != 1).Handle;
+
+            // Default Realistic on a new database creates ACAD_VISUALSTYLE and sets (170 . 4) with a valid group 333 object.
+            Run(session, "MVIEW", "S", "V", Enter, new[] { vp }, Enter);
+            Assert.False(session.IsRunning);
+            DxfViewport viewport = Entity<DxfViewport>(document, vp);
+            Assert.Equal(DxfShadePlotType.VisualStyle, viewport.ShadePlot);
+            Assert.False(viewport.HiddenLinesRemoved);
+            Assert.NotNull(document.Database.VisualStyleDictionary);
+            Assert.True(document.Database.VisualStyleDictionary.Contains("Realistic"));
+            string realisticHandle = document.Database.VisualStyleDictionary.GetAt("Realistic").Handle;
+            Run(session, "(cdr (assoc 5 (entget (cdr (assoc 333 (entget (handent \"" + vp + "\")))))))");
+            Assert.Equal("\"" + realisticHandle + "\"", session.History.Last());
+
+            // Other -> ? lists built-in styles, unknown name writes AutoCAD's refusal and re-asks, then Hidden applies.
+            Run(session, "MVIEW", "S", "V", "O", "?", "NoSuchStyle");
+            Assert.True(session.IsRunning);
+            Assert.Contains("  \"Realistic\"", session.History);
+            Assert.Equal("The \"NoSuchStyle\" visual style does not exist", session.History.Last());
+            Assert.Equal("Enter a visual style name or [?]:", session.PromptText);
+            Run(session, "Hidden", new[] { vp }, Enter);
+            Assert.False(session.IsRunning);
+            DxfViewport hiddenVp = Entity<DxfViewport>(document, vp);
+            Assert.Equal(DxfShadePlotType.VisualStyle, hiddenVp.ShadePlot);
+            Assert.True(document.Database.VisualStyleDictionary.Contains("Hidden"));
+            string hiddenHandle = document.Database.VisualStyleDictionary.GetAt("Hidden").Handle;
+            Run(session, "(cdr (assoc 5 (entget (cdr (assoc 333 (entget (handent \"" + vp + "\")))))))");
+            Assert.Equal("\"" + hiddenHandle + "\"", session.History.Last());
+
+            // Undo reverses Hidden -> Realistic -> AsDisplayed cleanly.
+            Assert.True(document.Undo());
+            Assert.Equal(DxfShadePlotType.VisualStyle, Entity<DxfViewport>(document, vp).ShadePlot);
+            Assert.True(document.Undo());
+            Assert.Equal(DxfShadePlotType.AsDisplayed, Entity<DxfViewport>(document, vp).ShadePlot);
         }
     }
 }

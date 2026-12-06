@@ -1320,7 +1320,12 @@ namespace OpenCAD2D
                 case "Shade plot":
                 {
                     bool ok = CadProperties.TryParseShadePlot(text, out DxfShadePlotType shadePlot);
-                    write = e => ((DxfViewport)e).ShadePlot = shadePlot;
+                    write = e =>
+                    {
+                        var vp = (DxfViewport)e;
+                        vp.ShadePlot = shadePlot;
+                        vp.HiddenLinesRemoved = shadePlot == DxfShadePlotType.Hidden;
+                    };
                     error = ok ? null : "Shade plot is As Displayed, Legacy wireframe, Legacy hidden or Rendered.";
                     return true;
                 }
