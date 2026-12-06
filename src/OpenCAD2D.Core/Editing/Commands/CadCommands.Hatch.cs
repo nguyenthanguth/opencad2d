@@ -263,6 +263,55 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                if (c.Input.Kind == CadInputKind.Text)
+                {
+                    if (
+                        !TryParseHatchPatternSpec(
+                            c.Input.Text,
+                            c.Document,
+                            out CadHatchType parsedType,
+                            out string parsedName,
+                            out DxfHatchStyle? parsedStyle,
+                            out bool badStyle
+                        )
+                    )
+                    {
+                        if (badStyle)
+                        {
+                            c.Write("Improper hatch style.  Must be:");
+                            c.Write("   N = Normal (invert in odd areas)");
+                            c.Write("   O = Fill outermost areas");
+                            c.Write("   I = Fill through internal structure");
+                            continue;
+                        }
+
+                        c.Write("Pattern file not found.");
+                        yield break;
+                    }
+
+                    if (parsedStyle.HasValue)
+                    {
+                        settings.IslandStyle = parsedStyle.Value;
+                    }
+
+                    if (parsedType == CadHatchType.Solid)
+                    {
+                        settings.Type = CadHatchType.Solid;
+                        yield break;
+                    }
+
+                    if (parsedType == CadHatchType.UserDefined)
+                    {
+                        settings.Type = CadHatchType.UserDefined;
+                        break;
+                    }
+
+                    settings.Type = CadHatchType.Pattern;
+                    settings.PatternName = parsedName;
+                    settings.PatternFile = null;
+                    break;
+                }
+
                 break;
             }
 
@@ -348,26 +397,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            bool user = c.Input.Is("User defined");
-
-            if (!user && c.Input.Kind == CadInputKind.Text)
-            {
-                string typed = c.Input.Text.Trim();
-
-                if (
-                    CadPatternFile.FindBuiltIn(typed) == null
-                    && CadHatchOrigin.FindOnSupportPath(typed, c.Document) == null
-                )
-                {
-                    c.Write("Pattern file not found.");
-                    yield break;
-                }
-
-                settings.Type = CadHatchType.Pattern;
-                settings.PatternName = typed.ToUpperInvariant();
-                settings.PatternFile = null;
-            }
-            else if (user)
+            if (c.Input.Is("User defined"))
             {
                 settings.Type = CadHatchType.UserDefined;
             }

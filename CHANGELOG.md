@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `HPNAME` and `-HATCH` -> `Properties` now accept `_U` for user-defined patterns, island-style suffixes `,N` / `,O` / `,I` (updating `HPISLANDDETECTION` and reprompting with AutoCAD 2021's `Improper hatch style.` message on invalid suffixes in `-HATCH`), and custom `.pat` files on the support path (`docs/presenter/editing.md`).
+
 - **FIXED.** Added the 17 missing hatch, boundary and gradient system variables (`HPSPACE`, `HPORIGIN`, `HPSEPARATE`, `HPDRAWORDER`, `HPTRANSPARENCY`, `HPBACKGROUNDCOLOR`, `HPANNOTATIVE`, `HPCOLOR`, `HPISLANDDETECTIONMODE`, `HPBOUND`, `GFANG`, `GFCLR1`, `GFCLR2`, `GFCLRLUM`, `GFCLRSTATE`, `GFNAME` and `GFSHIFT`) to `SETVAR`, AutoLISP `getvar`/`setvar` and `SYSVDLG`, matching AutoCAD 2021 defaults, bounds, formatting and `GFNAME` 1–9 order (`docs/presenter/editing.md`).
 
 - **FIXED.** `AREA` -> `Object` (and `Add area` / `Subtract area`) now measures hatches (`DxfHatch`), reporting filled area and active loop perimeter according to the hatch's island detection style (`Normal`, `Outer` or `Ignore`) and updating the `AREA` and `PERIMETER` variables.

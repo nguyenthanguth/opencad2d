@@ -261,5 +261,101 @@ namespace OpenCAD2D.UnitTest
         }
 
         #endregion
+
+        #region Row 15: HPNAME parsing and -HATCH Properties style suffixes
+
+        [Fact]
+        public void Row15_Hpname_AcceptsUnderscoreU_StyleSuffixes_AndCustomPatOnSupportPath()
+        {
+            string tempDir = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(),
+                "opencad2d-hat42c-pat-" + Guid.NewGuid().ToString("N")
+            );
+            System.IO.Directory.CreateDirectory(tempDir);
+
+            try
+            {
+                System.IO.File.WriteAllText(
+                    System.IO.Path.Combine(tempDir, "MYCUSTOM.pat"),
+                    "*MYCUSTOM, Custom pattern\n0, 0,0, 0,10\n"
+                );
+                CadDocument document = Blank();
+                document.SupportFolders = new[] { tempDir };
+                CadCommandSession session = StartSession(document);
+
+                // _U accepted for user-defined
+                Assert.True(LispSet(session, "HPNAME", "_U"));
+                Assert.Equal(CadHatchType.UserDefined, document.HatchSettings.Type);
+
+                // Style suffixes ,I / ,N / ,O update HPISLANDDETECTION and undo cleanly
+                Assert.True(LispSet(session, "HPNAME", "ANSI31,I"));
+                Assert.Equal("ANSI31", LispGet(session, "HPNAME"));
+                Assert.Equal(2, LispGet(session, "HPISLANDDETECTION"));
+
+                Assert.True(LispSet(session, "HPNAME", "ANSI31,N"));
+                Assert.Equal(0, LispGet(session, "HPISLANDDETECTION"));
+
+                Assert.True(LispSet(session, "HPNAME", "ANSI31,O"));
+                Assert.Equal(1, LispGet(session, "HPISLANDDETECTION"));
+
+                // Invalid suffix refused without mutating state
+                Assert.False(LispSet(session, "HPNAME", "ANSI31,X"));
+                Assert.Equal("ANSI31", LispGet(session, "HPNAME"));
+                Assert.Equal(1, LispGet(session, "HPISLANDDETECTION"));
+
+                // _U,I and SOLID,N
+                Assert.True(LispSet(session, "HPNAME", "_U,I"));
+                Assert.Equal(CadHatchType.UserDefined, document.HatchSettings.Type);
+                Assert.Equal(2, LispGet(session, "HPISLANDDETECTION"));
+
+                Assert.True(LispSet(session, "HPNAME", "SOLID,N"));
+                Assert.Equal(CadHatchType.Solid, document.HatchSettings.Type);
+                Assert.Equal(0, LispGet(session, "HPISLANDDETECTION"));
+
+                // Custom .pat on support path (with and without suffix)
+                Assert.True(LispSet(session, "HPNAME", "MYCUSTOM,I"));
+                Assert.Equal("MYCUSTOM", LispGet(session, "HPNAME"));
+                Assert.Equal(2, LispGet(session, "HPISLANDDETECTION"));
+
+                // Undo restores both pattern and island style
+                Run(session, "U");
+                Assert.Equal("SOLID", LispGet(session, "HPNAME"));
+                Assert.Equal(0, LispGet(session, "HPISLANDDETECTION"));
+
+                // Gradient names remain refused
+                Assert.False(LispSet(session, "HPNAME", "GR_LINEAR"));
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(tempDir))
+                {
+                    System.IO.Directory.Delete(tempDir, true);
+                }
+            }
+        }
+
+        [Fact]
+        public void Row15_HatchPropertiesTyped_AcceptsStyleSuffix_AndRefusesBadStyleSuffix()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = StartSession(document);
+            Run(session, "RECTANG", "0,0", "100,100");
+            Run(session, "RECTANG", "30,30", "70,70");
+
+            // -HATCH -> Properties -> ANSI31,I sets Ignore style (75 = 2) and HPISLANDDETECTION = 2
+            Run(session, "-HATCH", "P", "ANSI31,I", "1", "0", "10,10", Enter);
+            Assert.False(session.IsRunning);
+            DxfHatch hatch = document.ModelSpace.Block.OfType<DxfHatch>().Single();
+            Assert.Equal(DxfHatchStyle.Ignore, hatch.HatchStyle);
+            Assert.Equal(2, LispGet(session, "HPISLANDDETECTION"));
+
+            // Invalid style suffix writes AutoCAD's Improper hatch style message and reprompts
+            Run(session, "-HATCH", "P", "ANSI31,X");
+            Assert.Contains("Improper hatch style.  Must be:", session.History);
+            Assert.Equal("Enter a pattern name or [?/Solid/User defined/Gradient] <ANSI31>:", session.PromptText);
+            Run(session, Esc);
+        }
+
+        #endregion
     }
 }

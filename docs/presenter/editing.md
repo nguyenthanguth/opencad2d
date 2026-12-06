@@ -4478,8 +4478,8 @@ LUNITS takes 1 to 5, LUPREC and AUPREC 0 to 8, AUNITS 0 to 4, INSUNITS 0 to 24 (
 ANGBASE and ANGDIR are. PLINEWID is the width PLINE starts at (`Current line-width is 5.0000`), a negative one refused with
 `Cannot set PLINEWID to that value.` and not asked again; PLINEGEN 1 gives the polylines PLINE, RECTANG and POLYGON make the
 linetype generation of the whole polyline. FILLMODE 0 draws a SOLID and a wide polyline by its outline and draws nothing for
-hatches (solid, gradient or patterned, keeping their extents), every space drawn again; 1 fills and draws them. HPNAME takes SOLID, `_USER` or `U` and any pattern
-of the presenter's set, `xyz` being `Cannot set HPNAME to that value.`; HPSCALE above nought, HPANG, HPLAYER (`.` for the
+hatches (solid, gradient or patterned, keeping their extents), every space drawn again; 1 fills and draws them. HPNAME takes SOLID, `_USER`, `_U` or `U`, and any pattern
+of the presenter's set or a custom `.pat` file on the support path (each with an optional `,N`, `,O` or `,I` island-style suffix that updates HPISLANDDETECTION), `xyz` being `Cannot set HPNAME to that value.`; HPSCALE above nought, HPANG, HPLAYER (`.` for the
 current layer, any name taken, and a layer the drawing has not leaves the hatch on the current one), HPASSOC, HPDOUBLE,
 HPGAPTOL 0 to 5000, HPISLANDDETECTION 0 to 2 (the island style, 1 Outer at the start) and HPORIGINMODE 0 to 5 are the settings the next HATCH makes its hatch with, which the hatch dialog and
 -HATCH hold too. DIMLAYER is the layer new dimensions go on (`.` for the current layer), the same DIM's LAyer sets. TEXTLAYER is the layer new text goes on (`.` for the current layer): TEXT and MTEXT put the text on it where the drawing has that layer, whatever layer is current, and the Text Layer box of Annotate sets it. CETRANSPARENCY, the transparency of new objects, takes ByLayer, ByBlock or a whole number from 0, solid, to 90 per cent, one undo step, and says `Requires ByLayer, ByBlock or an integer between 0 and 90.` and asks again for anything else; in a drawing of R2004 or later each new object carries it.

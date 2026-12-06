@@ -951,6 +951,81 @@ namespace OpenCAD2D
             return true;
         }
 
+        /// <summary>
+        /// Parses a hatch pattern name with an optional island-style suffix (<c>,N</c>, <c>,O</c>, <c>,I</c>), accepting
+        /// <c>SOLID</c>, <c>U</c>/<c>_U</c>/<c>_USER</c>, built-in patterns, or custom <c>.pat</c> files on the support path.
+        /// </summary>
+        private static bool TryParseHatchPatternSpec(
+            string typed,
+            CadDocument document,
+            out CadHatchType type,
+            out string patternName,
+            out DxfHatchStyle? style,
+            out bool badStyle
+        )
+        {
+            type = CadHatchType.Pattern;
+            patternName = null;
+            style = null;
+            badStyle = false;
+            string name = (typed ?? string.Empty).Trim();
+            int comma = name.IndexOf(',');
+
+            if (comma >= 0)
+            {
+                string suffix = name.Substring(comma + 1).Trim().ToUpperInvariant();
+
+                if (suffix == "N")
+                {
+                    style = DxfHatchStyle.Normal;
+                }
+                else if (suffix == "O")
+                {
+                    style = DxfHatchStyle.Outer;
+                }
+                else if (suffix == "I")
+                {
+                    style = DxfHatchStyle.Ignore;
+                }
+                else
+                {
+                    badStyle = true;
+                    return false;
+                }
+
+                name = name.Substring(0, comma).Trim();
+            }
+
+            string upper = name.ToUpperInvariant();
+
+            if (upper == "SOLID")
+            {
+                type = CadHatchType.Solid;
+                return true;
+            }
+
+            if (upper == "U" || upper == "_U" || upper == "_USER")
+            {
+                type = CadHatchType.UserDefined;
+                return true;
+            }
+
+            if (
+                name.Length > 0
+                && (
+                    CadPatternFile.FindBuiltIn(upper) != null
+                    || CadHatchOrigin.FindOnSupportPath(name, document) != null
+                )
+            )
+            {
+                type = CadHatchType.Pattern;
+                patternName = upper;
+                return true;
+            }
+
+            return false;
+        }
+
         /// <summary>HPNAME as AutoCAD 2021 holds it: SOLID, _USER for lines made by the user, else the pattern name (kept apart from gradient fills).</summary>
         private static string HatchNameOf(CadHatchSettings settings) =>
             settings.PatternType == CadHatchType.Solid ? "SOLID"
@@ -958,37 +1033,32 @@ namespace OpenCAD2D
             : settings.PatternName;
 
         /// <summary>
-        /// HPNAME set: SOLID, U or _USER for lines made by the user, or a pattern of the presenter's
-        /// set, in letters of either case; "." and gradient names (GR_*) are refused as AutoCAD 2021 refuses them.
-        /// Records a lightweight replay step that restores the full hatch choice (type, pattern kind/name and gradient name) on U.
+        /// HPNAME set: SOLID, U, _U or _USER for lines made by the user, or a built-in or support-path pattern, with an
+        /// optional island-style suffix (,N, ,O or ,I), in letters of either case; "." and gradient names (GR_*) are refused as AutoCAD 2021 refuses them.
+        /// Records a lightweight replay step that restores the full hatch choice (type, pattern kind/name, gradient name and island style) on U.
         /// </summary>
         private static string HatchNameTyped(CadCommandContext c, string typed)
         {
             CadHatchSettings settings = c.Document.HatchSettings;
-            string name = typed.Trim();
-            string upper = name.ToUpperInvariant();
-            CadHatchType nextType;
-            string nextPatternName = settings.PatternName;
-            string nextPatternFile = settings.PatternFile;
 
-            if (upper == "SOLID")
-            {
-                nextType = CadHatchType.Solid;
-            }
-            else if (upper == "U" || upper == "_USER")
-            {
-                nextType = CadHatchType.UserDefined;
-            }
-            else if (name.Length > 0 && CadPatternFile.FindBuiltIn(upper) != null)
-            {
-                nextType = CadHatchType.Pattern;
-                nextPatternName = upper;
-                nextPatternFile = null;
-            }
-            else
+            if (
+                !TryParseHatchPatternSpec(
+                    typed,
+                    c.Document,
+                    out CadHatchType nextType,
+                    out string parsedName,
+                    out DxfHatchStyle? nextStyle,
+                    out _
+                )
+            )
             {
                 return "Cannot set HPNAME to that value.";
             }
+
+            string nextPatternName = nextType == CadHatchType.Pattern ? parsedName : settings.PatternName;
+            string nextPatternFile = nextType == CadHatchType.Pattern ? null : settings.PatternFile;
+            DxfHatchStyle oldStyle = settings.IslandStyle;
+            DxfHatchStyle resolvedStyle = nextStyle ?? oldStyle;
 
             CadHatchType oldType = settings.Type;
             CadHatchType oldPatternType = settings.PatternType;
@@ -999,6 +1069,7 @@ namespace OpenCAD2D
             if (
                 oldType == nextType
                 && oldPatternType == nextType
+                && oldStyle == resolvedStyle
                 && string.Equals(oldPatternName, nextPatternName, StringComparison.Ordinal)
                 && string.Equals(oldPatternFile, nextPatternFile, StringComparison.Ordinal)
             )
@@ -1021,21 +1092,27 @@ namespace OpenCAD2D
                 oldShown,
                 newShown,
                 () =>
+                {
                     c.Document.HatchSettings.RestoreFillChoice(
                         nextType,
                         nextType,
                         nextPatternName,
                         nextPatternFile,
                         oldGradientName
-                    ),
+                    );
+                    c.Document.HatchSettings.IslandStyle = resolvedStyle;
+                },
                 () =>
+                {
                     c.Document.HatchSettings.RestoreFillChoice(
                         oldType,
                         oldPatternType,
                         oldPatternName,
                         oldPatternFile,
                         oldGradientName
-                    ),
+                    );
+                    c.Document.HatchSettings.IslandStyle = oldStyle;
+                },
                 false
             );
             return null;
