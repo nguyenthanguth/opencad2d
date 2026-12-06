@@ -1468,7 +1468,7 @@ corners such as (200, 60) and 50 at 90 degrees beside the span at (150, 25)). QD
 rule with base angle 0 except that it stays level on the X-span edge (flips only strictly outside the X span and
 strictly inside the Y span: (0, 0) to (100, 50) at (100, 25) gives 100 at 0 degrees) and stores upright dimensions at 270
 degrees in the UCS (normalised to [0, 360) in world space, e.g. 300 degrees in a UCS turned 30 degrees) with the same
-drawn picture, stepping upright Baseline and Staggered rows outward. Explicit Horizontal and Vertical never flip,
+drawn picture, stepping upright Baseline and Staggered rows outward (with Staggered keeping the innermost dimension centred and alternating `DIMJUST` 2 and 1 on each outer nested dimension, matching AutoCAD 2021). Explicit Horizontal and Vertical never flip,
 creating a 0 dimension when the origins have zero projection along them, and drop Horizontal/Vertical/Rotated and the
 line break from the prompt (`Specify dimension line location or [Mtext/Text/Angle]:`), while Rotated keeps all six
 options until Horizontal or Vertical is chosen, as in AutoCAD 2021. Two origins typed or picked with no snap that holds on to an object make a dimension nothing follows, and DIMLINEAR says `Non-associative dimension created.` before it asks the line's place (DIMASSOC 2). Words turned by Angle stand centred on the line whatever DIMTAD says, the line broken where their turned box

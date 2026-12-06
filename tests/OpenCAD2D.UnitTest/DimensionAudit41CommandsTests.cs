@@ -388,5 +388,37 @@ namespace OpenCAD2D.UnitTest
             Assert.False(s.IsRunning);
             Assert.True(All<DxfLine>(doc.ModelSpace).Count > linesBefore);
         }
+
+        [Fact]
+        public void Row11_QDimStaggered_AlternatesDimjustTwoAndOneOnOuterNestedDimensions()
+        {
+            CadDocument doc = Blank();
+            CadCommandSession s = Start(doc);
+            double[] xs = { 0, 20, 40, 60, 120, 140, 160, 180 };
+
+            foreach (double x in xs)
+            {
+                Run(s, "LINE", P(x, 0), P(x, 10), Enter);
+            }
+
+            string[] lines = All<DxfLine>(doc.ModelSpace).Select(l => l.Handle).ToArray();
+            Run(s, "QDIM", lines, Enter, "Staggered", P(90, 30));
+
+            List<DxfRotatedDimension> dims = All<DxfRotatedDimension>(doc.ModelSpace);
+            Assert.Equal(4, dims.Count);
+
+            // AutoCAD 2021 (probe1 STAG8_UP): innermost centred (no DIMJUST override), then alternating 2, 1, 2.
+            Assert.Null(DimjustOverride(dims[0]));
+            Assert.Equal(90.0, dims[0].TextPosition.X, 1);
+
+            Assert.Equal(2, DimjustOverride(dims[1]));
+            Assert.True(dims[1].TextPosition.X > 90.0);
+
+            Assert.Equal(1, DimjustOverride(dims[2]));
+            Assert.True(dims[2].TextPosition.X < 90.0);
+
+            Assert.Equal(2, DimjustOverride(dims[3]));
+            Assert.True(dims[3].TextPosition.X > 90.0);
+        }
     }
 }

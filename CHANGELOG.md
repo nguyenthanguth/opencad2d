@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `QDIM` `Staggered` now alternates `DIMJUST` overrides (`2`, `1`, `2`, ...) on nested dimensions outside the innermost centred dimension (including in live preview) so their text labels stagger instead of stacking in the middle, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
 - **FIXED.** `DIMRADIUS`, `DIMDIAMETER`, `DIMARC` and `DIMCENTER` now keep prompting after an ineligible object is picked or a pick misses (writing `Object selected is not a circle or arc.` / `Object selected is not an arc or polyline arc segment.`, re-asking quietly on misses in `DIMRADIUS`/`DIMDIAMETER`/`DIMARC` and writing `No Object Found.` on misses in `DIMCENTER` and `DIMJOGGED`) instead of ending the command, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 
 - **FIXED.** `SETVAR`, direct dimension-variable commands, AutoLISP `setvar` and `DIMOVERRIDE` now enforce AutoCAD 2021's exact real-variable limits: `DIMTXT`, `DIMTFAC` and `DIMALTF` reject `0` and negative values, `DIMLFAC` rejects `0` (while keeping negative values allowed), and `DIMRND` and `DIMALTRND` reject negative values, writing `Cannot set <NAME> to that value.` at system-variable prompts and `Value must be positive and nonzero.` / `Value must be nonzero.` / `Value must be positive.` in `DIMOVERRIDE` (`docs/presenter/editing.md`).
