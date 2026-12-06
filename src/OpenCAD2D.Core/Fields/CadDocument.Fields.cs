@@ -12,11 +12,13 @@ namespace OpenCAD2D
         public bool FieldDisplay { get; internal set; } = true;
 
         /// <summary>
-        /// Gets or sets what a system variable holds as text for the session the window works the drawing with, which a save
-        /// evaluates fields with where the caller gives none (a save from a command gives its own session's): a DIESEL
-        /// <c>$(getvar,cdate)</c> or <c>$(getvar,expert)</c>, which the DXF header does not hold, is worked out again at save as
-        /// AutoCAD does. A variable neither this nor the header holds (USERS1 to USERS5) cannot be worked out, and its field keeps
-        /// the words it showed. Null where no session has been given: the same.
+        /// Gets or sets what a system variable holds as text for the live command session attached to the drawing (set when a
+        /// <see cref="CadCommandSession"/> is created, and by the window and MCP hosts), which a save evaluates fields with where
+        /// the caller gives none (a save from a command gives its own session's): a DIESEL <c>$(getvar,cdate)</c> or
+        /// <c>$(getvar,expert)</c>, which the DXF header does not hold, is worked out again at save as AutoCAD does. A variable
+        /// neither this nor the header holds (USERS1 to USERS5) cannot be worked out, and its field keeps the words it showed.
+        /// Null when no session is attached; open and save then fall back to a fresh default-registry lookup, while a direct
+        /// <see cref="UpdateFields"/> call with no lookup reads only the header and built-in names.
         /// </summary>
         internal Func<string, string> FieldVariable { get; set; }
 
@@ -25,7 +27,7 @@ namespace OpenCAD2D
         /// to be saved (save), regenerated (regen) or plotted (plot). A field that cannot be evaluated keeps what it showed.
         /// </summary>
         /// <param name="reason">One of the bits of FIELDEVAL: 1 open, 2 save, 4 plot, 8 eTransmit, 16 regen.</param>
-        /// <param name="variable">What a system variable holds as text, for the command line's session; null for <see cref="FieldVariable"/>, or where there is none (a DIESEL call that reads a variable the header lacks then keeps the words it showed).</param>
+        /// <param name="variable">What a system variable holds as text, for the command line's session; null uses <see cref="FieldVariable"/> (and when that is also null, reads only the header and built-in names, so a DIESEL call reading a missing variable keeps the words it showed).</param>
         /// <returns>How many texts changed.</returns>
         internal int UpdateFields(int reason, Func<string, string> variable = null)
         {
