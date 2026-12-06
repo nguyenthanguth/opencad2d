@@ -16,7 +16,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** Center-mark variables (`CENTERCROSSSIZE`, `CENTERCROSSGAP`, `CENTERLTYPE`, `CENTERLTSCALE`, `CENTERLAYER`) now match AutoCAD 2021's prompts, `.` handling, validation and re-prompt messages.
 - **FIXED.** `SKETCHINC` and `REVCLOUDAPPROXARCLEN` now accept zero and negative values, and `TEXTSIZE` takes the absolute value of negative input while refusing `0`.
 - **FIXED.** 2D point system variables (`LIMMIN`, `LIMMAX`, `SNAPBASE`, `SNAPUNIT`, `GRIDUNIT`) now refuse 3D `x,y,z` input with `Invalid 2D point.`.
-- **FIXED.** `HPNAME` now refuses `.` and gradient names (`GR_*`) and keeps the hatch pattern name after a gradient, matching AutoCAD 2021.
+- **FIXED.** `HPNAME` now refuses `.` and gradient names (`GR_*`), keeps the pattern, `SOLID` or `_USER` name after a gradient (matching AutoCAD 2021), and restores the full hatch choice on `U`.
 - **FIXED.** New metric and imperial template drawings now match AutoCAD 2021 defaults for `XCLIPFRAME` (`2`, so `FRAME` reads `3`), metric `CENTEREXE` (`3.5`), and imperial `CMLSCALE` (`1.0`), `SKETCHINC` (`0.1`), `SNAPUNIT` (`0.5,0.5`) and `GRIDUNIT` (`0.5,0.5`).
 - **FIXED.** Registry-stored system variables (including `LWUNITS`, `LWDEFAULT`, `AUTOSNAP`, `PDFOSNAP`, `PICKADD`, `FILEDIA`, `TRIMEXTENDMODE`, `QPMODE` and `QPLOCATION`) are now saved across sessions, shown as app-stored in `SYSVDLG`, and regenerate other open drawings when `LWDEFAULT` changes.
 - **FIXED.** MCP `edit_text` changing the justification of a single-line text now updates its alignment point so the words stay in place (matching AutoCAD 2021) instead of jumping to `(0, 0)`, and rejects locked layers and unknown justification names.

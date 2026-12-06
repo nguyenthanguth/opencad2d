@@ -83,8 +83,42 @@ namespace OpenCAD2D
         /// <summary>Gets the names of AutoCAD's nine gradients as its dialog gives them: GR_LINEAR, GR_CYLIN, GR_INVCYL, GR_SPHER, GR_INVSPH, GR_HEMISP, GR_INVHEM, GR_CURVED, GR_INVCUR.</summary>
         public static IReadOnlyList<string> GradientNames { get; } = Array.AsReadOnly(GradientNamesOfAutoCad);
 
+        private CadHatchType _type = CadHatchType.Pattern;
+        private CadHatchType _patternType = CadHatchType.Pattern;
+
         /// <summary>Gets or sets what the hatch is filled with.</summary>
-        public CadHatchType Type { get; set; } = CadHatchType.Pattern;
+        public CadHatchType Type
+        {
+            get => _type;
+            set
+            {
+                _type = value;
+
+                if (value != CadHatchType.Gradient)
+                {
+                    _patternType = value;
+                }
+            }
+        }
+
+        /// <summary>Gets the last non-gradient fill kind (Pattern, UserDefined, or Solid), kept apart from <see cref="CadHatchType.Gradient"/> so <c>HPNAME</c> matches AutoCAD 2021 after a gradient.</summary>
+        internal CadHatchType PatternType => _patternType;
+
+        /// <summary>Restores the full hatch fill choice (type, non-gradient pattern kind, pattern name/file, and gradient name) as one step for <c>HPNAME</c> undo/redo.</summary>
+        internal void RestoreFillChoice(
+            CadHatchType type,
+            CadHatchType patternType,
+            string patternName,
+            string patternFile,
+            string gradientName
+        )
+        {
+            _type = type;
+            _patternType = patternType;
+            PatternName = patternName;
+            PatternFile = patternFile;
+            GradientName = gradientName;
+        }
 
         /// <summary>Gets or sets the name of the pattern, as ANSI31.</summary>
         public string PatternName { get; set; } = "ANSI31";

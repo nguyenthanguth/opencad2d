@@ -32,9 +32,15 @@ namespace OpenCAD2D
                         s => s.Constraints.BarMode,
                         (c, v) => c.Session.Constraints.BarMode = v,
                         check: (c, v) =>
-                            v == 0
-                                ? "Requires an integer between 0 and 4095.\nCannot set CONSTRAINTBARMODE to that value."
-                                : null
+                        {
+                            if (v != 0)
+                            {
+                                return null;
+                            }
+
+                            c.Write("Requires an integer between 0 and 4095.");
+                            return "Cannot set CONSTRAINTBARMODE to that value.";
+                        }
                     )
                     .KeptIn(CadVariableStorage.App)
             );

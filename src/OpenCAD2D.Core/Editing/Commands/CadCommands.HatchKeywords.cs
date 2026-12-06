@@ -838,16 +838,13 @@ namespace OpenCAD2D
 
                         if (!string.Equals(oldLayer, next, StringComparison.Ordinal))
                         {
-                            c.OpenUndoStep();
-                            c.Document.RecordSetting(
-                                c.Command.Name,
+                            CadSystemVariable.StoreMemory(
+                                c,
                                 "HPLAYER",
-                                () => c.Document.HatchSettings.Layer ?? ".",
+                                oldLayer ?? ".",
+                                next ?? ".",
                                 () => c.Document.HatchSettings.SetLayerMemory(next),
-                                (_, forward) => c.Document.HatchSettings.SetLayerMemory(forward ? next : oldLayer),
-                                false,
-                                false,
-                                true,
+                                () => c.Document.HatchSettings.SetLayerMemory(oldLayer),
                                 false
                             );
                         }

@@ -572,7 +572,7 @@ namespace OpenCAD2D
             database.NamedObjectsDictionary != null
             && (database.File.HasClass("DICTIONARYVAR") || database.File.ListsClasses());
 
-        /// <summary>Reads an integer drawing variable from <c>AcDbVariableDictionary</c> (using <paramref name="defaultValue"/> when absent or out of range), falling back to <paramref name="fallback"/> on drawings without <c>DICTIONARYVAR</c>.</summary>
+        /// <summary>Reads an integer drawing variable from <c>AcDbVariableDictionary</c> whenever stored (even on drawings that cannot write <c>DICTIONARYVAR</c>, using <paramref name="defaultValue"/> when out of range), falling back to <paramref name="fallback"/> when absent on non-dictionary drawings.</summary>
         internal static int ReadDrawingIntVariable(
             DxfDatabase database,
             string name,
@@ -582,22 +582,19 @@ namespace OpenCAD2D
             int most
         )
         {
-            if (CanWriteDictionaryVariable(database))
+            string stored = database.Variable(name);
+
+            if (stored != null)
             {
                 return
-                    int.TryParse(
-                        database.Variable(name),
-                        NumberStyles.Integer,
-                        CultureInfo.InvariantCulture,
-                        out int value
-                    )
+                    int.TryParse(stored, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value)
                     && value >= least
                     && value <= most
                     ? value
                     : defaultValue;
             }
 
-            return fallback;
+            return CanWriteDictionaryVariable(database) ? defaultValue : fallback;
         }
 
         /// <summary>Writes an integer drawing variable into <c>AcDbVariableDictionary</c> where supported, or into the session/memory fallback on older versions.</summary>
@@ -618,7 +615,7 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Reads a real drawing variable from <c>AcDbVariableDictionary</c> (using <paramref name="defaultValue"/> when absent), falling back to <paramref name="fallback"/> on drawings without <c>DICTIONARYVAR</c>.</summary>
+        /// <summary>Reads a real drawing variable from <c>AcDbVariableDictionary</c> whenever stored (using <paramref name="defaultValue"/> when unparseable), falling back to <paramref name="fallback"/> when absent on non-dictionary drawings.</summary>
         internal static double ReadDrawingRealVariable(
             DxfDatabase database,
             string name,
@@ -626,22 +623,19 @@ namespace OpenCAD2D
             double fallback
         )
         {
-            if (CanWriteDictionaryVariable(database))
+            string stored = database.Variable(name);
+
+            if (stored != null)
             {
                 return
-                    double.TryParse(
-                        database.Variable(name),
-                        NumberStyles.Float,
-                        CultureInfo.InvariantCulture,
-                        out double value
-                    )
+                    double.TryParse(stored, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
                     && !double.IsNaN(value)
                     && !double.IsInfinity(value)
                     ? value
                     : defaultValue;
             }
 
-            return fallback;
+            return CanWriteDictionaryVariable(database) ? defaultValue : fallback;
         }
 
         /// <summary>Writes a real drawing variable into <c>AcDbVariableDictionary</c> where supported, or into the session/memory fallback on older versions.</summary>
@@ -662,16 +656,17 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Reads a layer-override variable (DIMLAYER, HPLAYER, TEXTLAYER) from <c>AcDbVariableDictionary</c>, returning null for "." or absent; falls back to in-memory storage on drawings without <c>DICTIONARYVAR</c>.</summary>
+        /// <summary>Reads a layer-override variable (DIMLAYER, HPLAYER, TEXTLAYER) from <c>AcDbVariableDictionary</c> whenever stored (returning null for "." or empty), falling back to <paramref name="fallback"/> when absent on non-dictionary drawings.</summary>
         internal static string ReadDrawingLayerVariable(DxfDatabase database, string name, string fallback)
         {
-            if (CanWriteDictionaryVariable(database))
+            string stored = database.Variable(name);
+
+            if (stored != null)
             {
-                string stored = database.Variable(name);
-                return string.IsNullOrEmpty(stored) || stored == "." ? null : stored;
+                return stored.Length == 0 || stored == "." ? null : stored;
             }
 
-            return fallback;
+            return CanWriteDictionaryVariable(database) ? null : fallback;
         }
 
         /// <summary>

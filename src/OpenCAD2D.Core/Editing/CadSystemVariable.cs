@@ -51,6 +51,7 @@ namespace OpenCAD2D
         private bool _noUndo;
         private bool _selfRecorded;
         private bool _dictionaryBacked;
+        private bool _customUndo;
 
         private CadSystemVariable(
             string name,
@@ -501,10 +502,12 @@ namespace OpenCAD2D
             bool inDrawing,
             Func<CadCommandSession, string> get,
             Func<CadCommandContext, string, string> take,
-            bool reprompt = false
+            bool reprompt = false,
+            bool customUndo = false
         )
         {
             var variable = new CadSystemVariable(name, CadVariableKind.Text, inDrawing, s => "\"" + get(s) + "\"");
+            variable._customUndo = customUndo;
             variable._ask = c => AskText(c, variable, take, reprompt);
             variable._setFromLisp = (c, v) =>
                 v is string text && string.IsNullOrEmpty(variable.TakeWithUndo(c, text, null, take));
@@ -1342,11 +1345,7 @@ namespace OpenCAD2D
 
                 if (refused != null)
                 {
-                    foreach (string line in refused.Split('\n'))
-                    {
-                        c.Write(line);
-                    }
-
+                    c.Write(refused);
                     yield break;
                 }
 
@@ -1797,9 +1796,15 @@ namespace OpenCAD2D
         {
             if (!IsInDrawingNow(c.Database))
             {
+                if (_noUndo)
+                {
+                    set(null);
+                    return true;
+                }
+
                 return StoreMemory(
                     c,
-                    record,
+                    record ?? Name,
                     old,
                     value,
                     () => set(null),
@@ -1821,8 +1826,8 @@ namespace OpenCAD2D
             ).Succeeded;
         }
 
-        /// <summary>Records an in-memory system variable change as a lightweight replay step (no drawing snapshot), marking the drawing modified when requested, or applies it directly when <see cref="_noUndo"/> is set.</summary>
-        private bool StoreMemory(
+        /// <summary>Records an in-memory system variable change as a lightweight replay step (no drawing snapshot), marking the drawing modified when requested.</summary>
+        internal static bool StoreMemory(
             CadCommandContext c,
             string record,
             string old,
@@ -1832,12 +1837,6 @@ namespace OpenCAD2D
             bool marksModified
         )
         {
-            if (_noUndo)
-            {
-                applyNew();
-                return true;
-            }
-
             if (c.Session.IsRunning)
             {
                 c.OpenUndoStep();
@@ -1847,7 +1846,7 @@ namespace OpenCAD2D
             return c
                 .Document.RecordSetting(
                     c.Command.Name,
-                    record ?? Name,
+                    record,
                     () => applied ? value : old,
                     () =>
                     {
@@ -1870,7 +1869,7 @@ namespace OpenCAD2D
             Func<CadCommandContext, string, string> take
         )
         {
-            if (IsInDrawingNow(c.Database) || _noUndo)
+            if (IsInDrawingNow(c.Database) || _noUndo || _customUndo)
             {
                 return take(c, typed);
             }

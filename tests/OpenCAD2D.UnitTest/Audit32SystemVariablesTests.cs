@@ -622,28 +622,58 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Blank();
             CadCommandSession session = StartSession(document);
 
-            // Activate a gradient the same way GRADIENT does.
+            // Activate a gradient the same way GRADIENT does (with a non-default gradient name too).
             CadHatchSettings grad = document.HatchSettings.Clone();
             grad.Type = CadHatchType.Gradient;
-            grad.GradientName = "GR_LINEAR";
+            grad.GradientName = "GR_CYLIN";
             document.HatchSettings = grad;
 
-            // AutoCAD 2021 (probe_r2b.out.txt): HPNAME stays the pattern name after gradient, never GR_*.
+            // AutoCAD 2021 (probe_r3_hpname.out.txt): HPNAME stays the pattern name after a gradient, never GR_*.
             string afterGrad = (string)LispGet(session, "HPNAME");
             Assert.Equal("ANSI31", afterGrad);
+            Assert.Equal(CadHatchType.Gradient, document.HatchSettings.Type);
 
-            // AutoLISP save-and-restore round-trip succeeds.
-            Assert.True(LispSet(session, "HPNAME", afterGrad));
-            Assert.True(LispSet(session, "HPNAME", "SOLID"));
-            Assert.Equal("SOLID", LispGet(session, "HPNAME"));
-            Assert.True(LispSet(session, "HPNAME", afterGrad));
-            Assert.Equal(afterGrad, LispGet(session, "HPNAME"));
-
-            // SETVAR HPNAME SOLID then U restores the previous HPNAME.
+            // SETVAR HPNAME SOLID then U restores the whole hatch choice (Type == Gradient and GradientName).
             Run(session, "SETVAR", "HPNAME", "SOLID");
             Assert.Equal("SOLID", LispGet(session, "HPNAME"));
+            Assert.Equal(CadHatchType.Solid, document.HatchSettings.Type);
             Run(session, "U");
-            Assert.Equal(afterGrad, LispGet(session, "HPNAME"));
+            Assert.Equal("ANSI31", LispGet(session, "HPNAME"));
+            Assert.Equal(CadHatchType.Gradient, document.HatchSettings.Type);
+            Assert.Equal("GR_CYLIN", document.HatchSettings.GradientName);
+            Run(session, "REDO");
+            Assert.Equal("SOLID", LispGet(session, "HPNAME"));
+            Assert.Equal(CadHatchType.Solid, document.HatchSettings.Type);
+
+            // AutoCAD 2021 (probe_r3_hpname.out.txt): after SETVAR HPNAME SOLID then a gradient, HPNAME stays "SOLID".
+            CadHatchSettings gradFromSolid = document.HatchSettings.Clone();
+            gradFromSolid.Type = CadHatchType.Gradient;
+            gradFromSolid.GradientName = "GR_SPHER";
+            document.HatchSettings = gradFromSolid;
+            Assert.Equal("SOLID", LispGet(session, "HPNAME"));
+            Assert.Equal(CadHatchType.Gradient, document.HatchSettings.Type);
+            Run(session, "SETVAR", "HPNAME", "ANSI37");
+            Assert.Equal("ANSI37", LispGet(session, "HPNAME"));
+            Assert.Equal(CadHatchType.Pattern, document.HatchSettings.Type);
+            Run(session, "U");
+            Assert.Equal("SOLID", LispGet(session, "HPNAME"));
+            Assert.Equal(CadHatchType.Gradient, document.HatchSettings.Type);
+            Assert.Equal("GR_SPHER", document.HatchSettings.GradientName);
+
+            // AutoCAD 2021 (probe_r3_hpname.out.txt): after SETVAR HPNAME _USER then a gradient, HPNAME stays "_USER".
+            Run(session, "SETVAR", "HPNAME", "_USER");
+            CadHatchSettings gradFromUser = document.HatchSettings.Clone();
+            gradFromUser.Type = CadHatchType.Gradient;
+            document.HatchSettings = gradFromUser;
+            Assert.Equal("_USER", LispGet(session, "HPNAME"));
+            Assert.Equal(CadHatchType.Gradient, document.HatchSettings.Type);
+
+            // AutoLISP save-and-restore round-trip succeeds (and U restores the gradient type).
+            Assert.True(LispSet(session, "HPNAME", (string)LispGet(session, "HPNAME")));
+            Assert.Equal(CadHatchType.UserDefined, document.HatchSettings.Type);
+            Run(session, "U");
+            Assert.Equal(CadHatchType.Gradient, document.HatchSettings.Type);
+            Assert.Equal("_USER", LispGet(session, "HPNAME"));
 
             // GR_LINEAR remains refused.
             Assert.False(LispSet(session, "HPNAME", "GR_LINEAR"));
@@ -735,13 +765,42 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Round2_ConstraintBarMode_LispSetZero_DoesNotWriteRefusalToHistory()
+        public void Round3_ConstraintBarMode_LispSetZero_WritesRangeMessageMatchingAutoCad()
         {
             CadCommandSession session = StartSession();
             int before = session.History.Count;
 
+            // AutoCAD 2021 (probe_edges.out.txt:268-271) writes the range message for (setvar "CONSTRAINTBARMODE" 0).
             Assert.False(LispSet(session, "CONSTRAINTBARMODE", 0));
-            Assert.Equal(before, session.History.Count);
+            Assert.Equal(before + 1, session.History.Count);
+            Assert.Equal("Requires an integer between 0 and 4095.", session.History.Last());
+        }
+
+        [Fact]
+        public void Round3_ExportVariables_ReadStoredDictionaryValueOnAc1015DxfWithoutClassesSection()
+        {
+            string dxf =
+                "  0\nSECTION\n  2\nHEADER\n  9\n$ACADVER\n  1\nAC1015\n  9\n$HANDSEED\n  5\n100\n  0\nENDSEC\n"
+                + "  0\nSECTION\n  2\nENTITIES\n  0\nENDSEC\n"
+                + "  0\nSECTION\n  2\nOBJECTS\n"
+                + "  0\nDICTIONARY\n  5\nC\n330\n0\n100\nAcDbDictionary\n281\n1\n  3\nAcDbVariableDictionary\n350\n50\n"
+                + "  0\nDICTIONARY\n  5\n50\n330\nC\n100\nAcDbDictionary\n281\n1\n  3\nEXPORTMODELSPACE\n350\n51\n  3\nEXPORTPAPERSPACE\n350\n52\n"
+                + "  0\nDICTIONARYVAR\n  5\n51\n330\n50\n100\nDictionaryVariables\n280\n0\n  1\n1\n"
+                + "  0\nDICTIONARYVAR\n  5\n52\n330\n50\n100\nDictionaryVariables\n280\n0\n  1\n1\n"
+                + "  0\nENDSEC\n  0\nEOF\n";
+
+            CadDocument document = OpenDxfText("ac1015-no-classes.dxf", dxf);
+            CadCommandSession session = StartSession(document);
+
+            Assert.False(CadCommands.CanWriteDictionaryVariable(document.Database));
+            Assert.Equal(1, LispGet(session, "EXPORTMODELSPACE"));
+            Assert.Equal(1, LispGet(session, "EXPORTPAPERSPACE"));
+
+            // -EXPORT default plot area follows EXPORTMODELSPACE = 1 (Extents), not Display.
+            Run(session, "-EXPORT", "Pdf");
+            Assert.True(session.IsRunning);
+            Assert.Contains("<Extents>", session.PromptText);
+            session.Escape();
         }
 
         [Fact]
@@ -760,6 +819,29 @@ namespace OpenCAD2D.UnitTest
 
             Run(s1, "U");
             Assert.Equal(".", LispGet(s1, "HPLAYER"));
+
+            // On an R12 DXF with a layer table and no variable dictionary, -HATCH LAyer uses StoreMemory (undoable, leaves drawing clean).
+            CadDocument r12 = OpenDxfText(
+                "r12-layer.dxf",
+                "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC\n"
+                    + "0\nSECTION\n2\nTABLES\n"
+                    + "0\nTABLE\n2\nLTYPE\n70\n1\n0\nLTYPE\n2\nCONTINUOUS\n70\n0\n3\nSolid line\n72\n65\n73\n0\n40\n0.0\n0\nENDTAB\n"
+                    + "0\nTABLE\n2\nLAYER\n70\n2\n"
+                    + "0\nLAYER\n2\n0\n70\n0\n62\n7\n6\nCONTINUOUS\n"
+                    + "0\nLAYER\n2\nHL\n70\n0\n62\n7\n6\nCONTINUOUS\n"
+                    + "0\nENDTAB\n0\nENDSEC\n"
+                    + "0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n"
+            );
+            Assert.False(CadCommands.CanWriteDictionaryVariable(r12.Database));
+            CadCommandSession sr = StartSession(r12);
+            Run(sr, "-HATCH", "LA", "HL", Enter);
+            Assert.Equal("HL", LispGet(sr, "HPLAYER"));
+            Assert.False(r12.IsModified);
+            Assert.True(r12.CanUndo);
+            Run(sr, "U");
+            Assert.Equal(".", LispGet(sr, "HPLAYER"));
+            Run(sr, "REDO");
+            Assert.Equal("HL", LispGet(sr, "HPLAYER"));
 
             // -HATCHEDIT LAyer changes only the hatch and does not touch HPLAYER or add a DICTIONARYVAR.
             Directory.CreateDirectory(_folder);

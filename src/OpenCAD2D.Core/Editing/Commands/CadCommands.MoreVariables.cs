@@ -210,7 +210,13 @@ namespace OpenCAD2D
 
             // The settings of the next hatch, which the hatch dialog and -HATCH hold too.
             registry.AddVariable(
-                CadSystemVariable.Text("HPNAME", false, s => HatchNameOf(s.Document.HatchSettings), HatchNameTyped)
+                CadSystemVariable.Text(
+                    "HPNAME",
+                    false,
+                    s => HatchNameOf(s.Document.HatchSettings),
+                    HatchNameTyped,
+                    customUndo: true
+                )
             );
             registry.AddVariable(
                 CadSystemVariable.Number(
@@ -659,43 +665,94 @@ namespace OpenCAD2D
             return null;
         }
 
-        /// <summary>HPNAME as the next hatch holds it: SOLID, _USER for lines made by the user, else the pattern's (gradient settings stay in GradientName and do not alter HPNAME, matching AutoCAD 2021).</summary>
+        /// <summary>HPNAME as AutoCAD 2021 holds it: SOLID, _USER for lines made by the user, else the pattern name (kept apart from gradient fills).</summary>
         private static string HatchNameOf(CadHatchSettings settings) =>
-            settings.Type == CadHatchType.Solid ? "SOLID"
-            : settings.Type == CadHatchType.UserDefined ? "_USER"
+            settings.PatternType == CadHatchType.Solid ? "SOLID"
+            : settings.PatternType == CadHatchType.UserDefined ? "_USER"
             : settings.PatternName;
 
         /// <summary>
         /// HPNAME set: SOLID, U or _USER for lines made by the user, or a pattern of the presenter's
         /// set, in letters of either case; "." and gradient names (GR_*) are refused as AutoCAD 2021 refuses them.
+        /// Records a lightweight replay step that restores the full hatch choice (type, pattern kind/name and gradient name) on U.
         /// </summary>
         private static string HatchNameTyped(CadCommandContext c, string typed)
         {
             CadHatchSettings settings = c.Document.HatchSettings;
             string name = typed.Trim();
             string upper = name.ToUpperInvariant();
+            CadHatchType nextType;
+            string nextPatternName = settings.PatternName;
+            string nextPatternFile = settings.PatternFile;
 
             if (upper == "SOLID")
             {
-                settings.Type = CadHatchType.Solid;
-                return null;
+                nextType = CadHatchType.Solid;
             }
-
-            if (upper == "U" || upper == "_USER")
+            else if (upper == "U" || upper == "_USER")
             {
-                settings.Type = CadHatchType.UserDefined;
-                return null;
+                nextType = CadHatchType.UserDefined;
             }
-
-            if (name.Length > 0 && CadPatternFile.FindBuiltIn(upper) != null)
+            else if (name.Length > 0 && CadPatternFile.FindBuiltIn(upper) != null)
             {
-                settings.Type = CadHatchType.Pattern;
-                settings.PatternName = upper;
-                settings.PatternFile = null;
+                nextType = CadHatchType.Pattern;
+                nextPatternName = upper;
+                nextPatternFile = null;
+            }
+            else
+            {
+                return "Cannot set HPNAME to that value.";
+            }
+
+            CadHatchType oldType = settings.Type;
+            CadHatchType oldPatternType = settings.PatternType;
+            string oldPatternName = settings.PatternName;
+            string oldPatternFile = settings.PatternFile;
+            string oldGradientName = settings.GradientName;
+
+            if (
+                oldType == nextType
+                && oldPatternType == nextType
+                && string.Equals(oldPatternName, nextPatternName, StringComparison.Ordinal)
+                && string.Equals(oldPatternFile, nextPatternFile, StringComparison.Ordinal)
+            )
+            {
                 return null;
             }
 
-            return "Cannot set HPNAME to that value.";
+            string oldShown = "\"" + HatchNameOf(settings) + "\"";
+            string newShown =
+                "\""
+                + (
+                    nextType == CadHatchType.Solid ? "SOLID"
+                    : nextType == CadHatchType.UserDefined ? "_USER"
+                    : nextPatternName
+                )
+                + "\"";
+            CadSystemVariable.StoreMemory(
+                c,
+                "HPNAME",
+                oldShown,
+                newShown,
+                () =>
+                    c.Document.HatchSettings.RestoreFillChoice(
+                        nextType,
+                        nextType,
+                        nextPatternName,
+                        nextPatternFile,
+                        oldGradientName
+                    ),
+                () =>
+                    c.Document.HatchSettings.RestoreFillChoice(
+                        oldType,
+                        oldPatternType,
+                        oldPatternName,
+                        oldPatternFile,
+                        oldGradientName
+                    ),
+                false
+            );
+            return null;
         }
     }
 }
