@@ -460,5 +460,231 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal("Enter new value for PLOTTRANSPARENCYOVERRIDE <0>:", session.PromptText);
             session.Escape();
         }
+
+        [Fact]
+        public void GradientHatch_DrawsRealGradientWithAngleShiftAndModes_OnScreenRasterAndPdfUnderMonochromeCtb()
+        {
+            var db = new DxfDatabase("AC1027");
+            DxfColor blue = DxfColor.FromRgb(0, 0, 255);
+            DxfColor yellow = DxfColor.FromRgb(255, 255, 0);
+            DxfColor red = DxfColor.FromRgb(255, 0, 0);
+
+            DxfHatch AddGrad(
+                string name,
+                double x0,
+                double y0,
+                double angle,
+                float shift,
+                bool oneColor,
+                float shadeTint,
+                DxfColor c0,
+                DxfColor c1
+            )
+            {
+                var h = new DxfHatch();
+                db.ModelSpace.AppendEntity(h);
+                h.SetGradient(DxfGradientPatternType.PreDefinedGradient, name);
+                h.GradientOneColorMode = oneColor;
+
+                if (oneColor)
+                {
+                    h.SetGradientColors(new[] { new DxfGradientColor(c0, 0f) });
+                    h.ShadeTintValue = shadeTint;
+                }
+                else
+                {
+                    h.SetGradientColors(new[] { new DxfGradientColor(c0, 0f), new DxfGradientColor(c1, 1f) });
+                }
+
+                h.GradientAngle = angle;
+                h.GradientShift = shift;
+                AddRectLoop(h, x0, y0, x0 + 50, y0 + 30);
+                return h;
+            }
+
+            AddGrad("LINEAR", 0, 0, 0.0, 0f, false, 0f, blue, yellow);
+            AddGrad("LINEAR", 60, 0, Math.PI / 4.0, 0f, false, 0f, blue, yellow);
+            AddGrad("LINEAR", 120, 0, 0.0, 1f, false, 0f, blue, yellow);
+            AddGrad("SPHERICAL", 0, 40, 0.0, 0f, false, 0f, blue, yellow);
+            AddGrad("CYLINDER", 60, 40, 0.0, 0f, false, 0f, blue, yellow);
+            AddGrad("LINEAR", 120, 40, 0.0, 0f, true, 1f, red, null);
+
+            CadDocument doc = CadDocument.From(db, "gradients.dxf");
+
+            // 1. Screen render (window (0,0)-(170,70) mapped to 340x140 = 2 px/mm).
+            CadRenderImage screen = CadRender.Draw(
+                doc,
+                new CadRenderOptions
+                {
+                    Width = 340,
+                    Height = 140,
+                    Box = new DisplayBox(0, 0, 170, 70),
+                }
+            );
+
+            SKColor ScreenAt(double wx, double wy)
+            {
+                int px = Math.Max(0, Math.Min(screen.Width - 1, (int)Math.Round(wx / 170.0 * (screen.Width - 1))));
+                int py = Math.Max(
+                    0,
+                    Math.Min(screen.Height - 1, (int)Math.Round((70.0 - wy) / 70.0 * (screen.Height - 1)))
+                );
+                int off = (py * screen.Width + px) * 3;
+                return new SKColor(screen.Rgb[off], screen.Rgb[off + 1], screen.Rgb[off + 2]);
+            }
+
+            // LINEAR 0 deg: left blue, right yellow (not flat middle color).
+            SKColor linL = ScreenAt(3, 15);
+            SKColor linR = ScreenAt(47, 15);
+            Assert.True(linL.Blue > 200 && linL.Red < 50, "LINEAR 0 left should be blue, got " + linL);
+            Assert.True(
+                linR.Red > 200 && linR.Green > 200 && linR.Blue < 50,
+                "LINEAR 0 right should be yellow, got " + linR
+            );
+
+            // LINEAR 45 deg: bottom-left blue, top-right yellow, bottom-right warmer than top-left.
+            SKColor angBL = ScreenAt(63, 3);
+            SKColor angTR = ScreenAt(107, 27);
+            SKColor angBR = ScreenAt(107, 3);
+            SKColor angTL = ScreenAt(63, 27);
+            Assert.True(
+                angBL.Blue > 180 && angTR.Red > 180,
+                "LINEAR 45 should run BL->TR, got BL=" + angBL + " TR=" + angTR
+            );
+            Assert.True(
+                angBR.Red > angTL.Red + 30,
+                "LINEAR 45 BR should be warmer than TL, got BR=" + angBR + " TL=" + angTL
+            );
+
+            // LINEAR shift=1: midpoint shifts from 0.5 to ~0.3, so center x=145 has t ~ 0.64 (R > 150).
+            SKColor shiftMid = ScreenAt(145, 15);
+            Assert.True(shiftMid.Red > 150, "LINEAR shift=1 center should be past 0.5 (R>150), got " + shiftMid);
+
+            // SPHERICAL: center yellow, corner blue.
+            SKColor sphC = ScreenAt(25, 55);
+            SKColor sphCorner = ScreenAt(2, 42);
+            Assert.True(sphC.Red > 220 && sphC.Blue < 40, "SPHERICAL center should be yellow, got " + sphC);
+            Assert.True(
+                sphCorner.Blue > 220 && sphCorner.Red < 40,
+                "SPHERICAL corner should be blue, got " + sphCorner
+            );
+
+            // CYLINDER: center yellow, left and right blue.
+            SKColor cylC = ScreenAt(85, 55);
+            SKColor cylL = ScreenAt(62, 55);
+            SKColor cylR = ScreenAt(108, 55);
+            Assert.True(cylC.Red > 220 && cylC.Blue < 40, "CYLINDER center should be yellow, got " + cylC);
+            Assert.True(
+                cylL.Blue > 180 && cylR.Blue > 180,
+                "CYLINDER edges should be blue, got L=" + cylL + " R=" + cylR
+            );
+
+            // One-color mode: red (255,0,0) tinted to white (ShadeTintValue=1.0).
+            SKColor oneL = ScreenAt(123, 55);
+            SKColor oneR = ScreenAt(167, 55);
+            Assert.True(
+                oneL.Red > 220 && oneL.Green < 50 && oneL.Blue < 50,
+                "One-color left should be red, got " + oneL
+            );
+            Assert.True(
+                oneR.Red > 220 && oneR.Green > 200 && oneR.Blue > 200,
+                "One-color right (tint=1) should be near white, got " + oneR
+            );
+
+            // 2. Raster plot under monochrome.ctb: keeps gradient TrueColors (not turned black), as AutoCAD 2021 does.
+            var rasterSettings = new CadPlotSettings
+            {
+                Area = CadPlotArea.Window,
+                Window = new DisplayBox(0, 0, 170, 70),
+                Centered = false,
+                FitToPaper = true,
+            };
+            rasterSettings.UseDevice(CadPlotSettings.PngDevice);
+            rasterSettings.Paper = CadPaper.Pixels(340, 140);
+            rasterSettings.StyleTable = CadPlotStyleTable.Monochrome;
+            string monoPng = Path.Combine(_folder, "grad-mono.png");
+            CadRasterWriter.WritePlot(monoPng, doc, doc.ModelSpace, rasterSettings, DisplayBox.Empty);
+            SKColor monoLinL = PixelAt(monoPng, 3.0 / 170.0, (70.0 - 15.0) / 70.0);
+            SKColor monoLinR = PixelAt(monoPng, 47.0 / 170.0, (70.0 - 15.0) / 70.0);
+            Assert.True(
+                monoLinL.Blue > 200 && monoLinL.Red < 50,
+                "Gradient under monochrome.ctb must keep blue, got " + monoLinL
+            );
+            Assert.True(
+                monoLinR.Red > 200 && monoLinR.Green > 200 && monoLinR.Blue < 50,
+                "Gradient under monochrome.ctb must keep yellow, got " + monoLinR
+            );
+
+            // 3. PDF plot under monochrome.ctb: writes native PDF shading (/ShadingType) with valid xref.
+            var pdfSettings = new CadPlotSettings
+            {
+                Area = CadPlotArea.Window,
+                Window = new DisplayBox(0, 0, 170, 70),
+                Centered = true,
+                FitToPaper = true,
+                StyleTable = CadPlotStyleTable.Monochrome,
+            };
+            string monoPdf = Path.Combine(_folder, "grad-mono.pdf");
+            CadPdfWriter.Write(monoPdf, doc, doc.ModelSpace, pdfSettings, DisplayBox.Empty);
+            byte[] pdfBytes = File.ReadAllBytes(monoPdf);
+            Pdf.AssertCrossReferencesPointAtTheirObjects(pdfBytes);
+            string rawPdf = System.Text.Encoding.GetEncoding(28591).GetString(pdfBytes);
+            Assert.Contains("/ShadingType", rawPdf);
+
+            // 4. All remaining AutoCAD gradient kinds produce DisplayGradient2 with distinct shaded pixels.
+            foreach (
+                string kind in new[]
+                {
+                    "INVCYLINDER",
+                    "INVSPHERICAL",
+                    "HEMISPHERICAL",
+                    "INVHEMISPHERICAL",
+                    "CURVED",
+                    "INVCURVED",
+                }
+            )
+            {
+                var dbKind = new DxfDatabase("AC1027");
+                var hk = new DxfHatch();
+                dbKind.ModelSpace.AppendEntity(hk);
+                hk.SetGradient(DxfGradientPatternType.PreDefinedGradient, kind);
+                hk.SetGradientColors(new[] { new DxfGradientColor(blue, 0f), new DxfGradientColor(yellow, 1f) });
+                AddRectLoop(hk, 0, 0, 50, 30);
+                CadDocument docKind = CadDocument.From(dbKind, kind + ".dxf");
+                DisplayGradient2 item = Assert.IsType<DisplayGradient2>(
+                    Assert.Single(docKind.GetDisplay(docKind.ModelSpace).Items)
+                );
+                Assert.Equal(DisplayGradient2.KindOf(kind), item.Kind);
+                CadRenderImage imgKind = CadRender.Draw(
+                    docKind,
+                    new CadRenderOptions
+                    {
+                        Width = 100,
+                        Height = 60,
+                        Box = new DisplayBox(0, 0, 50, 30),
+                    }
+                );
+                byte minR = 255,
+                    maxR = 0;
+
+                for (int i = 0; i < imgKind.Rgb.Length; i += 3)
+                {
+                    if (imgKind.Rgb[i] < minR)
+                    {
+                        minR = imgKind.Rgb[i];
+                    }
+
+                    if (imgKind.Rgb[i] > maxR)
+                    {
+                        maxR = imgKind.Rgb[i];
+                    }
+                }
+
+                Assert.True(
+                    maxR - minR > 120,
+                    "Gradient " + kind + " should shade across the hatch, got red range " + minR + ".." + maxR
+                );
+            }
+        }
     }
 }

@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Gradient hatches now render as real gradients (all nine AutoCAD shapes — `LINEAR`, `CYLINDER`, `INVCYLINDER`, `SPHERICAL`, `INVSPHERICAL`, `HEMISPHERICAL`, `INVHEMISPHERICAL`, `CURVED`, `INVCURVED` — with angle, shift, and one-colour/two-colour stops) on screen, in PDF and in raster output, keeping their TrueColors under `.ctb` plot style tables such as `monochrome.ctb` just like AutoCAD 2021.
+
 - **FIXED.** Plotting with transparency enabled (via the Plot transparency setting or `PLOTTRANSPARENCYOVERRIDE` 0/1/2, defaulting to 1 as in AutoCAD 2021) now blends entity and layer transparency in PDF, raster and print output, and plots solid when off or overridden to 0.
 
 - **FIXED.** Wide polylines now join corners on screen and in plots as AutoCAD 2021 does: straight corners at or above ~28.96 degrees miter cleanly instead of leaving an outer notch, sharper corners stay square-cut, and straight segments meeting a non-tangent bulge arc trim along the arc's radial cap.

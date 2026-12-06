@@ -642,7 +642,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(128, gradient.GetGradientColors()[1].Color.Green);
 
             // The hatch lies behind its boundary, as AutoCAD's HPDRAWORDER of 3 puts it: its fill is drawn first.
-            Assert.IsType<DisplayFill2>(document.GetDisplay(document.ModelSpace).Items.First());
+            Assert.IsType<DisplayGradient2>(document.GetDisplay(document.ModelSpace).Items.First());
 
             CadHatchSettings read = CadHatchSettings.Of(gradient);
             Assert.Equal("GR_CYLIN", read.GradientName);

@@ -1858,6 +1858,9 @@ namespace OpenCAD2D.Wpf
                     case DisplayArc2 arc:
                         DrawArc(canvas, arc, m, zoom, stroke, _plot != null ? PlotArcTolerance : 0.3);
                         break;
+                    case DisplayGradient2 gradient:
+                        DrawGradient(canvas, gradient, m, fill, options, background, isSelected || isHover, color);
+                        break;
                     case DisplayFill2 area:
                         DrawFill(
                             canvas,
@@ -2935,6 +2938,373 @@ namespace OpenCAD2D.Wpf
                         : color
                 );
             canvas.DrawPath(RingsPath(area.Rings, m), fill);
+        }
+
+        private const int GradientRampSamples = 17;
+
+        private static readonly float[] GradientRampPositions = MakeRampPositions();
+        private static readonly float[] CylinderRampT = MakeCylinderRamp(false);
+        private static readonly float[] InvCylinderRampT = MakeCylinderRamp(true);
+        private static readonly float[] RadialRampT = MakeRadialRamp(false);
+        private static readonly float[] InvRadialRampT = MakeRadialRamp(true);
+
+        private readonly SKColor[] _gradientColorScratch = new SKColor[GradientRampSamples];
+
+        private static float[] MakeRampPositions()
+        {
+            var pos = new float[GradientRampSamples];
+
+            for (int i = 0; i < GradientRampSamples; i++)
+            {
+                pos[i] = i / (float)(GradientRampSamples - 1);
+            }
+
+            return pos;
+        }
+
+        private static float[] MakeCylinderRamp(bool inverted)
+        {
+            var t = new float[GradientRampSamples];
+
+            for (int i = 0; i < GradientRampSamples; i++)
+            {
+                double x = i / (double)(GradientRampSamples - 1);
+                float v = (float)Math.Sin(Math.PI * x);
+                t[i] = inverted ? 1f - v : v;
+            }
+
+            return t;
+        }
+
+        private static float[] MakeRadialRamp(bool inverted)
+        {
+            var t = new float[GradientRampSamples];
+
+            for (int i = 0; i < GradientRampSamples; i++)
+            {
+                double r = i / (double)(GradientRampSamples - 1);
+                float v = (float)Math.Cos(0.5 * Math.PI * r);
+                t[i] = inverted ? 1f - v : v;
+            }
+
+            return t;
+        }
+
+        private static SKColor GradientStopColor(
+            int rgb,
+            byte alpha,
+            CanvasOptions options,
+            int background,
+            bool isPlot
+        )
+        {
+            if (!isPlot && options.Fade > 0.0)
+            {
+                int f = (int)Math.Round(options.Fade * 256.0);
+                rgb =
+                    (((((rgb >> 16) & 0xFF) * (256 - f) + ((background >> 16) & 0xFF) * f) >> 8) << 16)
+                    | (((((rgb >> 8) & 0xFF) * (256 - f) + ((background >> 8) & 0xFF) * f) >> 8) << 8)
+                    | (((rgb & 0xFF) * (256 - f) + (background & 0xFF) * f) >> 8);
+            }
+
+            return Color(rgb, alpha);
+        }
+
+        private void DrawGradient(
+            SKCanvas canvas,
+            DisplayGradient2 gradient,
+            Affine2 m,
+            SKPaint fill,
+            CanvasOptions options,
+            int background,
+            bool isSelected,
+            SKColor fallbackColor
+        )
+        {
+            // Blank-erase, ID picking and selection/hover highlights draw solid just like DisplayFill2.
+            if (_blankFilter != null || (options.IdOf != null && _plot == null) || isSelected)
+            {
+                DrawFill(canvas, gradient, m, fill, options, background, gradient.Style.Rgb, isSelected, fallbackColor);
+                return;
+            }
+
+            DisplayBox bounds = gradient.Bounds;
+
+            if (bounds.IsEmpty || (bounds.Width <= 1E-12 && bounds.Height <= 1E-12))
+            {
+                DrawFill(canvas, gradient, m, fill, options, background, gradient.Style.Rgb, false, fallbackColor);
+                return;
+            }
+
+            bool isPlot = _plot != null || options.PlotPreview != null;
+            byte alpha =
+                _plot != null && _plot.PlotTransparency && gradient.Style != null ? gradient.Style.Alpha : (byte)255;
+
+            double cos = Math.Cos(gradient.Angle);
+            double sin = Math.Sin(gradient.Angle);
+            double vx = -sin;
+            double vy = cos;
+
+            // Project the four corners of the bounding box onto the gradient's rotated axes (u, v).
+            double minU = double.PositiveInfinity,
+                maxU = double.NegativeInfinity,
+                minV = double.PositiveInfinity,
+                maxV = double.NegativeInfinity;
+            double[] cx4 = { bounds.MinX, bounds.MaxX, bounds.MaxX, bounds.MinX };
+            double[] cy4 = { bounds.MinY, bounds.MinY, bounds.MaxY, bounds.MaxY };
+
+            for (int i = 0; i < 4; i++)
+            {
+                double pu = cx4[i] * cos + cy4[i] * sin;
+                double pv = cx4[i] * vx + cy4[i] * vy;
+
+                if (pu < minU)
+                {
+                    minU = pu;
+                }
+
+                if (pu > maxU)
+                {
+                    maxU = pu;
+                }
+
+                if (pv < minV)
+                {
+                    minV = pv;
+                }
+
+                if (pv > maxV)
+                {
+                    maxV = pv;
+                }
+            }
+
+            double spanU = maxU - minU;
+            double spanV = maxV - minV;
+
+            if (!(spanU > 1E-12) && !(spanV > 1E-12))
+            {
+                DrawFill(canvas, gradient, m, fill, options, background, gradient.Style.Rgb, false, fallbackColor);
+                return;
+            }
+
+            double midU = 0.5 * (minU + maxU);
+            double midV = 0.5 * (minV + maxV);
+            double centerX = midU * cos + midV * vx;
+            double centerY = midU * sin + midV * vy;
+            double shift = Math.Max(-1.0, Math.Min(1.0, gradient.Shift));
+            SKShader shader = null;
+
+            switch (gradient.Kind)
+            {
+                case DisplayGradientKind.Linear:
+                {
+                    double sx = minU * cos + midV * vx;
+                    double sy = minU * sin + midV * vy;
+                    double ex = maxU * cos + midV * vx;
+                    double ey = maxU * sin + midV * vy;
+                    var p0 = new SKPoint((float)m.X(sx, sy), (float)m.Y(sx, sy));
+                    var p1 = new SKPoint((float)m.X(ex, ey), (float)m.Y(ex, ey));
+
+                    if (Math.Abs(shift) < 1E-6)
+                    {
+                        int count = gradient.StopPositions.Count;
+                        var stops = new SKColor[count];
+                        var pos = new float[count];
+
+                        for (int i = 0; i < count; i++)
+                        {
+                            stops[i] = GradientStopColor(gradient.StopColors[i], alpha, options, background, isPlot);
+                            pos[i] = gradient.StopPositions[i];
+                        }
+
+                        shader = SKShader.CreateLinearGradient(p0, p1, stops, pos, SKShaderTileMode.Clamp);
+                    }
+                    else
+                    {
+                        // AutoCAD GradientShift shifts the midpoint from 0.5 to 0.5 - 0.2 * shift (0.3 at shift=1).
+                        float midPos = (float)Math.Max(0.05, Math.Min(0.95, 0.5 - 0.2 * shift));
+
+                        for (int i = 0; i < GradientRampSamples; i++)
+                        {
+                            float x = GradientRampPositions[i];
+                            float t = x <= midPos ? 0.5f * x / midPos : 0.5f + 0.5f * (x - midPos) / (1f - midPos);
+                            _gradientColorScratch[i] = GradientStopColor(
+                                gradient.EvaluateRgb(t),
+                                alpha,
+                                options,
+                                background,
+                                isPlot
+                            );
+                        }
+
+                        shader = SKShader.CreateLinearGradient(
+                            p0,
+                            p1,
+                            _gradientColorScratch,
+                            GradientRampPositions,
+                            SKShaderTileMode.Clamp
+                        );
+                    }
+
+                    break;
+                }
+                case DisplayGradientKind.Cylinder:
+                case DisplayGradientKind.InvCylinder:
+                {
+                    double sx = minU * cos + midV * vx;
+                    double sy = minU * sin + midV * vy;
+                    double ex = maxU * cos + midV * vx;
+                    double ey = maxU * sin + midV * vy;
+                    var p0 = new SKPoint((float)m.X(sx, sy), (float)m.Y(sx, sy));
+                    var p1 = new SKPoint((float)m.X(ex, ey), (float)m.Y(ex, ey));
+                    bool inv = gradient.Kind == DisplayGradientKind.InvCylinder;
+
+                    if (Math.Abs(shift) < 1E-6)
+                    {
+                        float[] ramp = inv ? InvCylinderRampT : CylinderRampT;
+
+                        for (int i = 0; i < GradientRampSamples; i++)
+                        {
+                            _gradientColorScratch[i] = GradientStopColor(
+                                gradient.EvaluateRgb(ramp[i]),
+                                alpha,
+                                options,
+                                background,
+                                isPlot
+                            );
+                        }
+                    }
+                    else
+                    {
+                        double peak = Math.Max(0.05, Math.Min(0.95, 0.5 - 0.2 * shift));
+
+                        for (int i = 0; i < GradientRampSamples; i++)
+                        {
+                            double x = GradientRampPositions[i];
+                            double warped = x <= peak ? 0.5 * x / peak : 0.5 + 0.5 * (x - peak) / (1.0 - peak);
+                            float v = (float)Math.Sin(Math.PI * warped);
+                            float t = inv ? 1f - v : v;
+                            _gradientColorScratch[i] = GradientStopColor(
+                                gradient.EvaluateRgb(t),
+                                alpha,
+                                options,
+                                background,
+                                isPlot
+                            );
+                        }
+                    }
+
+                    shader = SKShader.CreateLinearGradient(
+                        p0,
+                        p1,
+                        _gradientColorScratch,
+                        GradientRampPositions,
+                        SKShaderTileMode.Clamp
+                    );
+                    break;
+                }
+                default:
+                {
+                    bool inv =
+                        gradient.Kind == DisplayGradientKind.InvSpherical
+                        || gradient.Kind == DisplayGradientKind.InvHemispherical
+                        || gradient.Kind == DisplayGradientKind.InvCurved;
+                    float[] ramp = inv ? InvRadialRampT : RadialRampT;
+
+                    for (int i = 0; i < GradientRampSamples; i++)
+                    {
+                        _gradientColorScratch[i] = GradientStopColor(
+                            gradient.EvaluateRgb(ramp[i]),
+                            alpha,
+                            options,
+                            background,
+                            isPlot
+                        );
+                    }
+
+                    double rMax = Math.Max(spanU, spanV) * 0.5;
+                    double gx,
+                        gy,
+                        ru,
+                        rv;
+
+                    if (
+                        gradient.Kind == DisplayGradientKind.Spherical
+                        || gradient.Kind == DisplayGradientKind.InvSpherical
+                    )
+                    {
+                        ru = Math.Max(rMax, 1E-6);
+                        rv = ru;
+                        gx = centerX + (-0.5 * shift * rMax) * cos + (0.5 * shift * rMax) * vx;
+                        gy = centerY + (-0.5 * shift * rMax) * sin + (0.5 * shift * rMax) * vy;
+                    }
+                    else if (
+                        gradient.Kind == DisplayGradientKind.Hemispherical
+                        || gradient.Kind == DisplayGradientKind.InvHemispherical
+                    )
+                    {
+                        ru = Math.Max(2.0 * rMax, 1E-6);
+                        rv = ru;
+                        gx = centerX + (-0.5 * shift * rMax) * cos - rMax * vx;
+                        gy = centerY + (-0.5 * shift * rMax) * sin - rMax * vy;
+                    }
+                    else
+                    {
+                        // Curved / InvCurved: elliptical radial centred at the bottom edge of the rotated box.
+                        ru = Math.Max(1.5 * spanU, 1E-6);
+                        rv = Math.Max(spanV, 1E-6);
+                        gx = centerX + (-0.25 * shift * spanU) * cos - (0.5 * spanV) * vx;
+                        gy = centerY + (-0.25 * shift * spanU) * sin - (0.5 * spanV) * vy;
+                    }
+
+                    double tx = m.X(gx, gy);
+                    double ty = m.Y(gx, gy);
+                    double ax = m.A * (ru * cos) + m.C * (ru * sin);
+                    double ay = m.B * (ru * cos) + m.D * (ru * sin);
+                    double bx = m.A * (rv * vx) + m.C * (rv * vy);
+                    double by = m.B * (rv * vx) + m.D * (rv * vy);
+                    var local = new SKMatrix(
+                        (float)ax,
+                        (float)bx,
+                        (float)tx,
+                        (float)ay,
+                        (float)by,
+                        (float)ty,
+                        0f,
+                        0f,
+                        1f
+                    );
+                    shader = SKShader.CreateRadialGradient(
+                        new SKPoint(0f, 0f),
+                        1f,
+                        _gradientColorScratch,
+                        GradientRampPositions,
+                        SKShaderTileMode.Clamp,
+                        local
+                    );
+                    break;
+                }
+            }
+
+            if (shader == null)
+            {
+                DrawFill(canvas, gradient, m, fill, options, background, gradient.Style.Rgb, false, fallbackColor);
+                return;
+            }
+
+            try
+            {
+                // The stop colours already carry alpha; keep paint alpha 255 so transparency is not applied twice.
+                fill.Color = Color(0xFFFFFF, 255);
+                fill.Shader = shader;
+                canvas.DrawPath(RingsPath(gradient.Rings, m), fill);
+            }
+            finally
+            {
+                fill.Shader = null;
+                shader.Dispose();
+            }
         }
 
         /// <summary>

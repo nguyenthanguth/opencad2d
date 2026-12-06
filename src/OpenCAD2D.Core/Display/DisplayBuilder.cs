@@ -5118,20 +5118,77 @@ namespace OpenCAD2D
 
             if (hatch.IsGradient)
             {
-                // A gradient is filled with the colour halfway along it.
+                // Evaluate the gradient stops through the core's EvaluateGradientColorAt (which handles both one-colour
+                // ShadeTintValue and two-colour gradients identically to AutoCAD 2021).
                 int mid = style.Rgb;
+                float[] stopPositions;
+                int[] stopColors;
 
                 try
                 {
-                    DxfColor color = hatch.EvaluateGradientColorAt(0.5f);
-                    mid = color == null ? mid : color.ColorValue & 0xFFFFFF;
+                    DxfColor midColor = hatch.EvaluateGradientColorAt(0.5f);
+                    mid = midColor == null ? mid : midColor.ColorValue & 0xFFFFFF;
+                    DxfGradientColor[] raw = hatch.GetGradientColors();
+                    var positions = new List<float>(4) { 0f };
+
+                    if (raw != null)
+                    {
+                        for (int i = 0; i < raw.Length; i++)
+                        {
+                            float v = raw[i].Value;
+
+                            if (v > 1E-5f && v < 1f - 1E-5f)
+                            {
+                                positions.Add(v);
+                            }
+                        }
+                    }
+
+                    positions.Add(1f);
+                    positions.Sort();
+
+                    // Deduplicate stops within 1e-5 so SkiaSharp always receives strictly non-decreasing positions.
+                    var uniquePos = new List<float>(positions.Count);
+                    var uniqueRgb = new List<int>(positions.Count);
+
+                    for (int i = 0; i < positions.Count; i++)
+                    {
+                        float p = positions[i];
+
+                        if (uniquePos.Count > 0 && p - uniquePos[uniquePos.Count - 1] < 1E-5f)
+                        {
+                            continue;
+                        }
+
+                        DxfColor evaluated = hatch.EvaluateGradientColorAt(p);
+                        uniquePos.Add(p);
+                        uniqueRgb.Add(evaluated == null ? mid : evaluated.ColorValue & 0xFFFFFF);
+                    }
+
+                    stopPositions = uniquePos.ToArray();
+                    stopColors = uniqueRgb.ToArray();
                 }
                 catch (Exception)
                 {
                     mid = style.Rgb;
+                    stopPositions = new[] { 0f, 1f };
+                    stopColors = new[] { mid, mid };
                 }
 
-                AddFilled(list, rings, PlainStyleOf(mid, style.LineWeight, 0, style.Alpha), handle, layerName);
+                double angle = hatch.GradientAngle + Math.Atan2(frame.Matrix.B, frame.Matrix.A);
+                list.Add(
+                    new DisplayGradient2(
+                        rings,
+                        DisplayGradient2.KindOf(hatch.GradientName),
+                        angle,
+                        hatch.GradientShift,
+                        stopPositions,
+                        stopColors,
+                        PlainStyleOf(mid, style.LineWeight, 0, style.Alpha),
+                        handle,
+                        layerName
+                    )
+                );
                 return;
             }
 
