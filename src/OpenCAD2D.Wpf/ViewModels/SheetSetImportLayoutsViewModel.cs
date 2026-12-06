@@ -132,7 +132,7 @@ namespace OpenCAD2D.Wpf
                 : "Layouts in "
                     + (CadTrueTypeFonts.SafeFileName(_drawingFile) ?? _drawingFile)
                     + " ("
-                    + DirectoryOf(_drawingFile)
+                    + CadPaths.SafeDirectoryName(_drawingFile)
                     + "):";
 
         /// <summary>Gets the layouts of the drawing chosen, in tab order; empty before one is.</summary>
@@ -248,23 +248,6 @@ namespace OpenCAD2D.Wpf
             );
             _imported = ids;
             Raise(nameof(ImportedSheetIds));
-        }
-
-        private static string DirectoryOf(string path)
-        {
-            if (string.IsNullOrEmpty(path) || CadTrueTypeFonts.HasInvalidPathChars(path))
-            {
-                return string.Empty;
-            }
-
-            try
-            {
-                return Path.GetDirectoryName(path) ?? string.Empty;
-            }
-            catch (Exception ex) when (ex is ArgumentException || ex is PathTooLongException)
-            {
-                return string.Empty;
-            }
         }
     }
 }

@@ -4,7 +4,6 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Security;
 using System.Windows.Media;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -1089,26 +1088,10 @@ namespace OpenCAD2D.Wpf
                 return null;
             }
 
-            try
-            {
-                string folder =
-                    string.IsNullOrEmpty(item.Path) || CadTrueTypeFonts.HasInvalidPathChars(item.Path)
-                        ? null
-                        : Path.GetDirectoryName(item.Path);
-                string full =
-                    Path.IsPathRooted(path) || string.IsNullOrEmpty(folder) ? path : Path.Combine(folder, path);
-                string resolved = Path.GetFullPath(full);
-                return File.Exists(resolved) ? resolved : null;
-            }
-            catch (Exception ex)
-                when (ex is ArgumentException
-                    || ex is NotSupportedException
-                    || ex is PathTooLongException
-                    || ex is SecurityException
-                )
-            {
-                return null;
-            }
+            string folder = CadPaths.SafeDirectoryName(item.Path);
+            string full = Path.IsPathRooted(path) || folder.Length == 0 ? path : Path.Combine(folder, path);
+            string resolved = CadPaths.TryFullPath(full);
+            return resolved != null && File.Exists(resolved) ? resolved : null;
         }
 
         private static IEnumerable<string> DefaultRoots()
@@ -1342,14 +1325,9 @@ namespace OpenCAD2D.Wpf
                 return unsaved;
             }
 
-            string full;
+            string full = CadPaths.TryFullPath(path);
 
-            try
-            {
-                full = Path.GetFullPath(path);
-            }
-            catch (Exception ex)
-                when (ex is ArgumentException || ex is NotSupportedException || ex is PathTooLongException)
+            if (full == null)
             {
                 return null;
             }

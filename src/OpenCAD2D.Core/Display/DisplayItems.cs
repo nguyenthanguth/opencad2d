@@ -298,27 +298,27 @@ namespace OpenCAD2D
         }
 
         /// <summary>The box that holds what is shown of the item: its <see cref="Bounds"/>, within the box of its <see cref="BlockClip"/> where it has one.</summary>
-        internal DisplayBox VisibleBounds
+        internal DisplayBox VisibleBounds => VisibleBoundsIn(BlockClip);
+
+        /// <summary>The box that holds what is shown of the item under <paramref name="clip"/>: its <see cref="Bounds"/>, within the box of <paramref name="clip"/> where it is non-null.</summary>
+        internal DisplayBox VisibleBoundsIn(DisplayClipRegion clip)
         {
-            get
+            DisplayBox box = Bounds;
+
+            if (clip == null)
             {
-                DisplayBox box = Bounds;
-
-                if (BlockClip == null)
-                {
-                    return box;
-                }
-
-                DisplayBox c = BlockClip.Bounds;
-                return box.IsEmpty || c.IsEmpty
-                    ? DisplayBox.Empty
-                    : new DisplayBox(
-                        Math.Max(box.MinX, c.MinX),
-                        Math.Max(box.MinY, c.MinY),
-                        Math.Min(box.MaxX, c.MaxX),
-                        Math.Min(box.MaxY, c.MaxY)
-                    );
+                return box;
             }
+
+            DisplayBox c = clip.Bounds;
+            return box.IsEmpty || c.IsEmpty
+                ? DisplayBox.Empty
+                : new DisplayBox(
+                    Math.Max(box.MinX, c.MinX),
+                    Math.Max(box.MinY, c.MinY),
+                    Math.Min(box.MaxX, c.MaxX),
+                    Math.Min(box.MaxY, c.MaxY)
+                );
         }
 
         /// <summary>
