@@ -160,9 +160,9 @@ namespace OpenCAD2D.Mcp
         /// The drawing as it stands as a document of this process, to be read and never changed, for <c>compare_drawings</c>: an app
         /// that writes copies writes a DXF of it to a file of its own, which is read and deleted, so that no copy crosses the pipe.
         /// </summary>
-        public static CadDocument Current(IDrawingBackend drawing)
+        public static CadDocument Current(IDrawingBackend drawing, bool allowTempFile = true)
         {
-            if (drawing is RemoteBackend app && app.AppHas(RemoteOps.SaveCopy))
+            if (allowTempFile && drawing is RemoteBackend app && app.AppHas(RemoteOps.SaveCopy))
             {
                 string temporary = Path.Combine(
                     Path.GetTempPath(),

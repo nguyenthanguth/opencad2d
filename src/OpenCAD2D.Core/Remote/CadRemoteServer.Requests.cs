@@ -50,7 +50,7 @@ namespace OpenCAD2D
         private readonly Dictionary<int, Known> _known = new Dictionary<int, Known>();
         private int _lastId;
 
-        private JsonObject Answer(JsonObject request, string token)
+        private JsonObject Answer(Connection connection, JsonObject request, string token)
         {
             long id = request.GetLong("id");
             string op = request.GetString("op");
@@ -119,7 +119,7 @@ namespace OpenCAD2D
                         answer =
                             op == RemoteOps.Command ? RunCommand(request)
                             : op == RemoteOps.Pick ? RunPick(request)
-                            : Dispatch(() => Execute(op, request));
+                            : Dispatch(() => Execute(op, request, connection));
                     }
                     finally
                     {
@@ -203,7 +203,7 @@ namespace OpenCAD2D
                 .Set("title", title ?? string.Empty)
                 .Set("features", new JsonArray(RemoteFeatures.All));
 
-        private JsonObject Execute(string op, JsonObject request)
+        private JsonObject Execute(string op, JsonObject request, Connection connection = null)
         {
             ForgetClosedSnapshots();
 
@@ -346,6 +346,8 @@ namespace OpenCAD2D
                     return UndoOrRedo(Find(request), request, true);
                 case RemoteOps.UndoGroup:
                     return UndoGroupOf(Find(request), request);
+                case RemoteOps.DryRun:
+                    return DryRunOf(connection, Find(request), request);
                 default:
                     return OtherRequest(op, request);
             }
@@ -473,6 +475,11 @@ namespace OpenCAD2D
 
         private JsonObject Save(CadDocument document)
         {
+            if (document.RefuseIfDryRun(out string dryRun))
+            {
+                throw new Refusal(dryRun);
+            }
+
             if (!document.HasFile)
             {
                 throw new Refusal("The drawing " + document.Title + " has no file yet: use SaveAs.");
@@ -493,6 +500,11 @@ namespace OpenCAD2D
 
         private JsonObject SaveAs(CadDocument document, JsonObject request)
         {
+            if (document.RefuseIfDryRun(out string dryRun))
+            {
+                throw new Refusal(dryRun);
+            }
+
             string path = request.GetString("path");
             string full = ValidateFullPath(path, ".dxf", "SaveAs needs the path of a file.");
             CheckNotOtherOpenDrawing(document, full);
@@ -558,6 +570,7 @@ namespace OpenCAD2D
             string text = request.GetString("text") ?? string.Empty;
             long timeout = Math.Max(0, request.GetLong("timeout", 30000));
             CadCommandSession session = null;
+            CadDocument target = null;
             int before = 0;
 
             // A client that has the command's whole script (the MCP server) asks for no line to be typed once the command has ended:
@@ -572,6 +585,12 @@ namespace OpenCAD2D
             Dispatch(() =>
             {
                 CadDocument document = Find(request);
+                target = document;
+
+                if (document.IsDryRun)
+                {
+                    document.LastDryRunRefusal = null;
+                }
 
                 if (!ReferenceEquals(document, _host.ActiveDocument))
                 {
@@ -629,6 +648,18 @@ namespace OpenCAD2D
                             return true;
                         });
                     }
+
+                    if (document.IsDryRun && document.LastDryRunRefusal != null)
+                    {
+                        string refused = document.LastDryRunRefusal;
+
+                        if (session.IsRunning)
+                        {
+                            session.Escape();
+                        }
+
+                        throw new Refusal(refused);
+                    }
                 }
 
                 return 0;
@@ -645,6 +676,18 @@ namespace OpenCAD2D
             bool running = false;
             Dispatch(() =>
             {
+                if (target != null && target.IsDryRun && target.LastDryRunRefusal != null)
+                {
+                    string refused = target.LastDryRunRefusal;
+
+                    if (session.IsRunning)
+                    {
+                        session.Escape();
+                    }
+
+                    throw new Refusal(refused);
+                }
+
                 running = session.IsRunning;
                 output = OutputSince(session, before, running);
                 return 0;

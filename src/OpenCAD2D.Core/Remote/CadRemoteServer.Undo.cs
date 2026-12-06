@@ -119,5 +119,81 @@ namespace OpenCAD2D
 
             return new JsonObject().Set("done", true);
         }
+
+        /// <summary>
+        /// Begins or ends a dry-run scope on <paramref name="document"/>, tracking the open scope on <paramref name="connection"/>
+        /// so a client disconnect cannot leave the drawing stuck in dry-run mode.
+        /// </summary>
+        private JsonObject DryRunOf(Connection connection, CadDocument document, JsonObject request)
+        {
+            string action = request.GetString("action");
+
+            if (action == "begin")
+            {
+                document.BeginDryRun();
+
+                if (connection != null)
+                {
+                    if (connection.DryRuns == null)
+                    {
+                        connection.DryRuns = new List<WeakReference<CadDocument>>();
+                    }
+
+                    connection.DryRuns.Add(new WeakReference<CadDocument>(document));
+                }
+            }
+            else if (action == "end")
+            {
+                document.EndDryRun();
+
+                if (connection?.DryRuns != null)
+                {
+                    for (int i = connection.DryRuns.Count - 1; i >= 0; i--)
+                    {
+                        if (connection.DryRuns[i].TryGetTarget(out CadDocument held) && ReferenceEquals(held, document))
+                        {
+                            connection.DryRuns.RemoveAt(i);
+                            break;
+                        }
+                    }
+                }
+            }
+            else
+            {
+                throw new Refusal("The action of dryRun is begin or end.");
+            }
+
+            return new JsonObject().Set("done", true);
+        }
+
+        /// <summary>Ends any dry-run scopes a disconnecting client left open.</summary>
+        private void ReleaseConnectionDryRuns(Connection connection)
+        {
+            List<WeakReference<CadDocument>> held = connection?.DryRuns;
+
+            if (held == null || held.Count == 0)
+            {
+                return;
+            }
+
+            try
+            {
+                Dispatch(() =>
+                {
+                    foreach (WeakReference<CadDocument> entry in held)
+                    {
+                        if (entry.TryGetTarget(out CadDocument doc))
+                        {
+                            doc.EndDryRun();
+                        }
+                    }
+
+                    held.Clear();
+                    return 0;
+                });
+            }
+            catch (Refusal) { }
+            catch (InvalidOperationException) { }
+        }
     }
 }

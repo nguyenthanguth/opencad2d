@@ -2569,6 +2569,7 @@ namespace OpenCAD2D
                 }
 
                 target.Insunits = units;
+                c.Document.ThrowIfDryRun();
                 string full = Path.GetFullPath(
                     !Path.IsPathRooted(path) && !string.IsNullOrEmpty(c.Document.DrawingFolder)
                         ? Path.Combine(c.Document.DrawingFolder, path)

@@ -222,6 +222,12 @@ namespace OpenCAD2D
             string extractPath
         )
         {
+            if (c.Document.RefuseIfDryRun(out string dryRun))
+            {
+                c.Write(dryRun);
+                return;
+            }
+
             List<DxfBlockReference> blocks = ExtractedBlocks(c, selected, out List<int> numbers);
             var lines = new StringBuilder();
             int written;

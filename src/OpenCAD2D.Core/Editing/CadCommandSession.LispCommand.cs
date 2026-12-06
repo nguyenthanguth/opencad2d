@@ -367,7 +367,7 @@ namespace OpenCAD2D
                 StartByLisp(LastCommandName, true, out unknown);
             }
 
-            return LispFeed.Done;
+            return Document.IsDryRun && Document.LastDryRunRefusal != null ? LispFeed.Refused : LispFeed.Done;
         }
 
         /// <summary>
@@ -442,6 +442,14 @@ namespace OpenCAD2D
             if (Document.RefEdit != null && CadCommands.LeavesRefEdit(command.Name))
             {
                 Write(Document.RefEdit.NotAllowedFor(command.Name));
+                unknown = true;
+                _lispPrefix = CommandEchoOn ? "Command: " : null;
+                return;
+            }
+
+            if (CadCommands.RefusedInDryRun(command.Name) && Document.RefuseIfDryRun(out string dryRun))
+            {
+                Write(dryRun);
                 unknown = true;
                 _lispPrefix = CommandEchoOn ? "Command: " : null;
                 return;

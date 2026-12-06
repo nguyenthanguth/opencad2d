@@ -447,6 +447,12 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> LayoutSaveAs(CadCommandContext c)
         {
+            if (c.Document.RefuseIfDryRun(out string dryRun))
+            {
+                c.Write(dryRun);
+                yield break;
+            }
+
             string offered = OfferedLayout(c);
             yield return CadPrompt.ForString("Enter layout to save to template", offered);
             string typed = Typed(c, offered);

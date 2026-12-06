@@ -1391,6 +1391,7 @@ namespace OpenCAD2D
                     host.Erase();
                 }
 
+                ThrowIfDryRun();
                 WriteXrefFile(file, path);
                 string name = header.Name;
                 Xrefs.Forget(path);

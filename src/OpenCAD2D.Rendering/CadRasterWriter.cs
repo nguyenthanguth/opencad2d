@@ -34,6 +34,8 @@ namespace OpenCAD2D.Wpf
                 throw new ArgumentNullException(nameof(document));
             }
 
+            document.ThrowIfDryRun();
+
             if (job == null)
             {
                 throw new ArgumentNullException(nameof(job));
@@ -80,6 +82,8 @@ namespace OpenCAD2D.Wpf
             {
                 throw new ArgumentNullException(nameof(path));
             }
+
+            document?.ThrowIfDryRun();
 
             if (settings == null)
             {

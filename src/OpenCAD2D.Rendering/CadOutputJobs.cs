@@ -251,6 +251,8 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(document));
             }
 
+            document.ThrowIfDryRun();
+
             if (sheets == null)
             {
                 throw new ArgumentNullException(nameof(sheets));
