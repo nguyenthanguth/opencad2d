@@ -665,5 +665,41 @@ namespace OpenCAD2D.UnitTest
             Assert.True(target.IsSolidFill);
             Assert.Equal("_SOLID", target.PatternName);
         }
+
+        [Fact]
+        public void Row2_CadMakeAndCadHatchOutlines_RespectMeasurementZeroInEnglishDrawings()
+        {
+            CadDocument doc = SquareDoc(measurement: DxfMeasurementValue.English);
+            DxfPolyline square = Assert.Single(doc.ModelSpace.Block.OfType<DxfPolyline>());
+
+            IReadOnlyList<string> madeAnsi = CadMake.Run(
+                doc,
+                "hatchFromHandles",
+                new CadMakeArgs()
+                    .Set("handles", new[] { square.Handle })
+                    .Set("pattern", "ANSI31")
+                    .Set("scale", 1.0)
+                    .Set("angle", 0.0)
+            );
+            DxfHatch ansi = (DxfHatch)doc.FindEntity(Assert.Single(madeAnsi));
+            DxfPatternDefinition ansiLine = ansi.GetPatternDefinitionAt(0);
+            Assert.Equal(-0.0883883476, ansiLine.OffsetX, 6);
+            Assert.Equal(0.0883883476, ansiLine.OffsetY, 6);
+
+            // Pattern whose first line starts away from (0, 0) (AR-CONC) must recover origin (0, 0) via CadHatchOrigin.Of.
+            IReadOnlyList<string> madeConc = CadMake.Run(
+                doc,
+                "hatchFromHandles",
+                new CadMakeArgs()
+                    .Set("handles", new[] { square.Handle })
+                    .Set("pattern", "AR-CONC")
+                    .Set("scale", 1.0)
+                    .Set("angle", 0.0)
+            );
+            DxfHatch conc = (DxfHatch)doc.FindEntity(Assert.Single(madeConc));
+            GeoPoint2 origin = CadHatchOrigin.Of(conc, doc);
+            Assert.Equal(0.0, origin.X, 6);
+            Assert.Equal(0.0, origin.Y, 6);
+        }
     }
 }

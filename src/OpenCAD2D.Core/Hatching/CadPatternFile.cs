@@ -324,14 +324,16 @@ namespace OpenCAD2D
         /// drawing whose MEASUREMENT is 0 (<see cref="DxfMeasurementValue.English"/>), as AutoCAD takes acad.pat for imperial
         /// drawings and acadiso.pat for metric ones; any other pattern comes back as it is.
         /// </summary>
-        internal static CadHatchPattern InUnitsOf(CadHatchPattern pattern, DxfDatabase database)
+        internal static CadHatchPattern InUnitsOf(CadHatchPattern pattern, DxfDatabase database) =>
+            InUnitsOf(pattern, database == null ? DxfMeasurementValue.Metric : database.Measurement);
+
+        /// <summary>
+        /// Gets the pattern to lay into a drawing of <paramref name="measurement"/> units: a non-ISO pattern of
+        /// <see cref="BuiltIn"/> comes back in inches for <see cref="DxfMeasurementValue.English"/>.
+        /// </summary>
+        internal static CadHatchPattern InUnitsOf(CadHatchPattern pattern, DxfMeasurementValue measurement)
         {
-            if (
-                pattern == null
-                || database == null
-                || database.Measurement != DxfMeasurementValue.English
-                || !Mine.Value.Contains(pattern)
-            )
+            if (pattern == null || measurement != DxfMeasurementValue.English || !Mine.Value.Contains(pattern))
             {
                 return pattern;
             }

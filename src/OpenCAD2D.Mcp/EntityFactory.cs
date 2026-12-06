@@ -304,6 +304,14 @@ namespace OpenCAD2D.Mcp
             double angle
         ) => CadHatchOutlines.Hatch(loops, pattern, scale, angle);
 
+        internal static DxfHatch Hatch(
+            IReadOnlyList<(GeoPoint2[] Points, double[] Bulges, object[] Edges)> loops,
+            string pattern,
+            double scale,
+            double angle,
+            DxfMeasurementValue measurement
+        ) => CadHatchOutlines.Hatch(loops, pattern, scale, angle, measurement);
+
         /// <summary>An INSERT of a block by name, scaled and turned (radians). The block is the drawing's; the backend refuses a name it has not.</summary>
         public static DxfBlockReference Insert(string name, GeoPoint3 insert, double scale, double rotation)
         {
