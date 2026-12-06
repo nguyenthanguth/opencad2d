@@ -274,30 +274,9 @@ namespace OpenCAD2D
 
             try
             {
-                if (
-                    database.NamedObjectsDictionary?.Contains("ACAD_WIPEOUT_VARS") == true
-                    && database.NamedObjectsDictionary.GetAt("ACAD_WIPEOUT_VARS") is DxfWipeoutVariables wipeouts
-                )
-                {
-                    _wipeoutFrames = wipeouts.ShowFrames;
-
-                    foreach (DxfTypedValue group in wipeouts.Item.File.ObjectGroupsOf(wipeouts.Item))
-                    {
-                        if (
-                            group.TypeCode == 70
-                            && int.TryParse(
-                                group.Value?.Trim(),
-                                NumberStyles.Integer,
-                                CultureInfo.InvariantCulture,
-                                out int mode
-                            )
-                        )
-                        {
-                            _wipeoutFramesNotPlotted = mode == 2;
-                            break;
-                        }
-                    }
-                }
+                int wipeoutFrame = CadCommands.WipeoutFrameOf(database);
+                _wipeoutFrames = wipeoutFrame != 0;
+                _wipeoutFramesNotPlotted = wipeoutFrame == 2;
             }
             catch (Exception)
             {

@@ -1817,16 +1817,17 @@ namespace OpenCAD2D.Wpf
 
             if (pen != null)
             {
-                // The shape of the line's ends and corners set by the plot style; the object's own end and join are the butt
-                // and the mitre the canvas draws.
+                // The shape of the line's ends and corners set by the plot style; AutoCAD 2021 plots Object end and
+                // join styles round/round while explicit style overrides (butt/square/miter/bevel) still win.
                 stroke.StrokeCap =
-                    pen.LineEnd == CadPlotLineEnd.Square ? SKStrokeCap.Square
-                    : pen.LineEnd == CadPlotLineEnd.Round || pen.LineEnd == CadPlotLineEnd.Diamond ? SKStrokeCap.Round
-                    : SKStrokeCap.Butt;
+                    pen.LineEnd == CadPlotLineEnd.Butt ? SKStrokeCap.Butt
+                    : pen.LineEnd == CadPlotLineEnd.Square ? SKStrokeCap.Square
+                    : SKStrokeCap.Round;
                 stroke.StrokeJoin =
                     pen.LineJoin == CadPlotLineJoin.Bevel ? SKStrokeJoin.Bevel
-                    : pen.LineJoin == CadPlotLineJoin.Round ? SKStrokeJoin.Round
-                    : SKStrokeJoin.Miter;
+                    : pen.LineJoin == CadPlotLineJoin.Miter || pen.LineJoin == CadPlotLineJoin.Diamond
+                        ? SKStrokeJoin.Miter
+                    : SKStrokeJoin.Round;
             }
 
             try
@@ -3497,12 +3498,17 @@ namespace OpenCAD2D.Wpf
             if (text.Strokes != null)
             {
                 // The letters of an SHX font as their strokes, of the text's line weight, never dashed, as AutoCAD draws them;
-                // their ends and corners rounded where the line is wide enough to show it.
-                bool wide = stroke.StrokeWidth > 1.5f;
+                // on screen their ends and corners are rounded where the line is wide enough to show it, while a plot keeps
+                // the plot style's end and join styles already set on stroke.
                 dashCache.Clear();
                 stroke.PathEffect = null;
-                stroke.StrokeCap = wide ? SKStrokeCap.Round : SKStrokeCap.Butt;
-                stroke.StrokeJoin = wide ? SKStrokeJoin.Round : SKStrokeJoin.Miter;
+
+                if (_plot == null)
+                {
+                    bool wide = stroke.StrokeWidth > 1.5f;
+                    stroke.StrokeCap = wide ? SKStrokeCap.Round : SKStrokeCap.Butt;
+                    stroke.StrokeJoin = wide ? SKStrokeJoin.Round : SKStrokeJoin.Miter;
+                }
 
                 using (var builder = new SKPathBuilder())
                 {
@@ -3525,8 +3531,11 @@ namespace OpenCAD2D.Wpf
                         canvas.DrawPath(path, stroke);
                 }
 
-                stroke.StrokeCap = SKStrokeCap.Butt;
-                stroke.StrokeJoin = SKStrokeJoin.Miter;
+                if (_plot == null)
+                {
+                    stroke.StrokeCap = SKStrokeCap.Butt;
+                    stroke.StrokeJoin = SKStrokeJoin.Miter;
+                }
 
                 if (_plot != null && _plot.ShxText)
                 {
@@ -3948,10 +3957,16 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            // Use the viewport entity's resolved colour, plot style and lineweight already set on stroke by DrawWhole.
+            // Use the viewport entity's resolved colour, plot style and lineweight already set on stroke by DrawWhole;
+            // on a plot AutoCAD 2021 always draws rectangular unclipped viewport borders as a hairline (0.0 mm).
             if (background != paperBackground)
             {
                 stroke.Color = ColorOf(viewport, options, isSelected, isHover, paperBackground);
+            }
+
+            if (_plot != null)
+            {
+                stroke.StrokeWidth = 0f;
             }
 
             if (axisAligned)
