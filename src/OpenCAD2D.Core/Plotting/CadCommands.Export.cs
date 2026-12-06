@@ -425,11 +425,21 @@ namespace OpenCAD2D
             }
             else
             {
-                yield return CadPrompt.ForString("Enter file name", offered);
-                file =
-                    c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0
-                        ? c.Input.Text.Trim().Trim('"')
-                        : offered;
+                while (true)
+                {
+                    yield return CadPrompt.ForString("Enter file name", offered);
+                    file =
+                        c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0
+                            ? c.Input.Text.Trim().Trim('"')
+                            : offered;
+
+                    if (IsValidOutFilePath(file))
+                    {
+                        break;
+                    }
+
+                    c.Write("Invalid file name.");
+                }
 
                 if (!Path.IsPathRooted(file))
                 {
