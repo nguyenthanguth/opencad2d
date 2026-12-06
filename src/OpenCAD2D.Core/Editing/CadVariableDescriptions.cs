@@ -316,6 +316,7 @@ namespace OpenCAD2D
                 "Where the pattern of the next hatch starts from: 0 the origin you set, 1 the lower left of the boundary, 2 lower right, 3 upper right, 4 upper left, 5 the centre.",
             ["HPDLGMODE"] =
                 "How HATCH asks for its settings: 0 on the command line, 1 in a dialog, 2 on the Hatch Creation tab.",
+            ["HPBOUND"] = "The object type BOUNDARY and -BOUNDARY create: 1 polyline, 0 region.",
             ["HPBOUNDRETAIN"] = "1 keeps a polyline of each boundary a hatch found, 0 discards it.",
             ["CENTERCROSSGAP"] =
                 "The gap between a centre mark's cross and its centre lines, as a length or a factor such as 0.05x of the text height.",

@@ -163,11 +163,11 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Squares(0, 0, 100, 20, 20, 60);
             CadCommandSession session = Start(document, "-BOUNDARY", "A");
-            Assert.Equal("Enter an option [Island detection/Object type]:", session.PromptText);
+            Assert.Equal("Enter an option [Boundary set/Island detection/Object type]:", session.PromptText);
             Run(session, "I");
             Assert.Equal("Do you want island detection? [Yes/No] <Y>:", session.PromptText);
             Run(session, "N");
-            Assert.Equal("Enter an option [Island detection/Object type]:", session.PromptText);
+            Assert.Equal("Enter an option [Boundary set/Island detection/Object type]:", session.PromptText);
             Run(session, Enter);
             Assert.Equal("Specify internal point or [Advanced options]:", session.PromptText);
             Run(session, P(10, 10), Enter);

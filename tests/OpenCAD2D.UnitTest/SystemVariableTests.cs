@@ -377,6 +377,7 @@ namespace OpenCAD2D.UnitTest
                     "HIGHLIGHT",
                     "HPANG",
                     "HPASSOC",
+                    "HPBOUND",
                     "HPBOUNDRETAIN",
                     "HPDLGMODE",
                     "HPDOUBLE",

@@ -696,9 +696,11 @@ namespace OpenCAD2D
         /// round each loop of each hatch, the hatch following the polylines where the answer is Yes. A loop that is no shape
         /// here is passed over and said.
         /// </summary>
+        private const string HatchRecreateRegionKey = "hatchedit.recreate.region";
+
         private static IEnumerable<CadPrompt> HatchRecreate(CadCommandContext c, List<DxfHatch> hatches)
         {
-            bool region = c.Remembered(BoundaryRegionKey, 0.0) != 0.0;
+            bool region = c.Remembered(HatchRecreateRegionKey, 0.0) != 0.0;
             yield return CadPrompt.ForKeyword(
                 "Enter type of boundary object",
                 new[] { "Region", "Polyline" },
@@ -708,7 +710,7 @@ namespace OpenCAD2D
             if (c.Input.Is("Region") || c.Input.Is("Polyline"))
             {
                 region = c.Input.Is("Region");
-                c.Remember(BoundaryRegionKey, region ? 1.0 : 0.0);
+                c.Remember(HatchRecreateRegionKey, region ? 1.0 : 0.0);
             }
 
             yield return CadPrompt.ForKeyword("Reassociate hatch with new boundary?", new[] { "Yes", "No" }, "N");

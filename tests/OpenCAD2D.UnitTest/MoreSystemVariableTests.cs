@@ -479,6 +479,7 @@ namespace OpenCAD2D.UnitTest
                 {
                     "HPANG",
                     "HPASSOC",
+                    "HPBOUND",
                     "HPBOUNDRETAIN",
                     "HPDLGMODE",
                     "HPDOUBLE",

@@ -233,5 +233,70 @@ namespace OpenCAD2D.UnitTest
         }
 
         #endregion
+
+        #region Row 17: BOUNDARY / -BOUNDARY linked to HPBOUND, Boundary set, Region on Ellipse & Ellipse Arc
+
+        [Fact]
+        public void BoundaryTyped_LinksToHpbound_SupportsBoundarySet_AndCreatesRegionForEllipseAndEllipticArc()
+        {
+            // 1) HPBOUND = 0 switches -BOUNDARY and BOUNDARY to Region; -BOUNDARY A O P sets HPBOUND = 1.
+            var db = new DxfDatabase("AC1032");
+            ClosedRect(db, 0, 0, 100, 100);
+            ClosedRect(db, 20, 20, 80, 80);
+            CadDocument doc = CadDocument.From(db, "r17-hpbound.dxf");
+            CadCommandSession session = Fresh(doc);
+
+            Run(session, "HPBOUND", "0");
+            Run(session, "-BOUNDARY", "A");
+            Assert.Equal("Enter an option [Boundary set/Island detection/Object type]:", session.PromptText);
+            Run(session, "O");
+            Assert.Equal("Enter type of boundary object [Region/Polyline] <Region>:", session.PromptText);
+            Run(session, "P", Enter, Enter);
+            Run(session, "HPBOUND");
+            Assert.Equal("Enter new value for HPBOUND <1>:", session.PromptText);
+            Run(session, Enter);
+
+            Run(session, "HPBOUND", "0", "-BOUNDARY", P(10, 10), Enter);
+            Assert.Equal(2, doc.ModelSpace.Block.OfType<DxfUnknownEntity>().Count(e => e.DxfName == "REGION"));
+
+            // 2) -BOUNDARY Advanced -> Boundary set -> New restricts candidate set to the outer rectangle alone.
+            var dbSet = new DxfDatabase("AC1032");
+            DxfPolyline outer = ClosedRect(dbSet, 0, 0, 100, 100);
+            ClosedRect(dbSet, 20, 20, 80, 80);
+            CadDocument docSet = CadDocument.From(dbSet, "r17-bset.dxf");
+            CadCommandSession sSet = Fresh(docSet);
+
+            Run(sSet, "-BOUNDARY", "A", "B", "N", new[] { outer.Handle }, Enter, Enter, P(10, 10), Enter);
+            Assert.Contains("BOUNDARY created 1 polyline", sSet.History);
+
+            // 3) -BOUNDARY with HPBOUND = 0 creates a REGION inside a full ELLIPSE and inside LINE + ELLIPSE arc.
+            var dbEll = new DxfDatabase("AC1032");
+            FullEllipse(dbEll, 50, 50, 40, 20);
+            CadDocument docEll = CadDocument.From(dbEll, "r17-ell.dxf");
+            CadCommandSession sEll = Fresh(docEll);
+            Run(sEll, "HPBOUND", "0", "-BOUNDARY", P(50, 50), Enter);
+            Assert.Contains("BOUNDARY created 1 region", sEll.History);
+            Assert.Single(docEll.ModelSpace.Block.OfType<DxfUnknownEntity>(), e => e.DxfName == "REGION");
+
+            var dbArc = new DxfDatabase("AC1032");
+            dbArc.ModelSpace.AppendEntity(
+                new DxfEllipse(
+                    new GeoPoint3(50, 0, 0),
+                    new GeoVector3(0, 0, 1),
+                    new GeoVector3(50, 0, 0),
+                    0.5,
+                    0.0,
+                    Math.PI
+                )
+            );
+            dbArc.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0)));
+            CadDocument docArc = CadDocument.From(dbArc, "r17-ellarc.dxf");
+            CadCommandSession sArc = Fresh(docArc);
+            Run(sArc, "HPBOUND", "0", "-BOUNDARY", P(50, 10), Enter);
+            Assert.Contains("BOUNDARY created 1 region", sArc.History);
+            Assert.Single(docArc.ModelSpace.Block.OfType<DxfUnknownEntity>(), e => e.DxfName == "REGION");
+        }
+
+        #endregion
     }
 }

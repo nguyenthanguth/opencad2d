@@ -205,6 +205,9 @@ namespace OpenCAD2D
             // How HATCH shows its settings: the command line alone (0), the Hatch dialog (1) or the Hatch Creation tab (2).
             registry.AddVariable(KeptWhole("HPDLGMODE", 0, 2, HatchDialogModeKey, 2).KeptIn(CadVariableStorage.App));
 
+            // Object type BOUNDARY and -BOUNDARY create: 1 polyline (default), 0 region.
+            registry.AddVariable(KeptWhole("HPBOUND", 0, 1, BoundaryObjectTypeKey, 1));
+
             // Whether HATCH keeps a polyline of each boundary it found, which -HATCH's Retain boundary sets too.
             registry.AddVariable(KeptWhole("HPBOUNDRETAIN", 0, 1, HatchRetainKey, 0));
 
