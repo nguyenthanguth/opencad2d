@@ -1688,8 +1688,8 @@ class Drawing:
         (millimetres, 0.001) does not, and neither does a part of the word's own object: a dimension's text is not over its
         own lines. A pair is one row however many of the parts of the two meet; the box holds all the places they do.
 
-        ``kinds`` are the DXF names whose words are looked at (``"TEXT"``, ``"MTEXT"``, ``"DIMENSION"``, ``"MULTILEADER"``; None
-        takes those four), ``over`` the names of what they are looked at against (None takes every kind, words included, so
+        ``kinds`` are the DXF names whose words are looked at (``"TEXT"``, ``"MTEXT"``, ``"DIMENSION"``, ``"ARC_DIMENSION"``,
+        ``"LARGE_RADIAL_DIMENSION"``, ``"MULTILEADER"``; None takes those six), ``over`` the names of what they are looked at against (None takes every kind, words included, so
         two texts that overlap are a row, the one drawn first as ``words``). The words of an INSERT, its attributes and the
         text of its block, are of the kind ``"INSERT"``. ``of`` limits the answer to pairs in which one of these objects
         stands, on either side. ``layout`` names a layout (model space where None). Fast enough for a reward function: 100 000

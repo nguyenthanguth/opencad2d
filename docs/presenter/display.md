@@ -809,7 +809,7 @@ the space draws nothing of keep the library's extents.
 ```csharp
 var options = new CadOverlapOptions
 {
-    Words = new[] { "TEXT", "MTEXT", "DIMENSION" },   // null: TEXT, MTEXT, DIMENSION and MULTILEADER
+    Words = new[] { "TEXT", "MTEXT", "DIMENSION" },   // null: TEXT, MTEXT, DIMENSION, ARC_DIMENSION, LARGE_RADIAL_DIMENSION and MULTILEADER
     Over = new[] { "LINE", "ARC", "CIRCLE" },        // null: every kind, the words included
     Handles = null,                                   // or the handles the answer is about
 };

@@ -399,6 +399,20 @@ namespace OpenCAD2D.Mcp
             return McpKit.Prepared(CadDocument.Open(full));
         }
 
+        /// <summary>Renders the full layout for <c>timings("render")</c> without being narrowed by file-mode zoom views.</summary>
+        internal static byte[] RenderForTimings(IDrawingBackend drawing, string space)
+        {
+            var request = new RenderRequest
+            {
+                Layout = space,
+                Box = null,
+                Width = RenderOptions.DefaultWidth,
+            };
+            return drawing is LocalBackend local
+                ? CadOutputJobs.RenderPng(local.Document, RenderOptions.Remote(request))
+                : drawing.RenderPng(request);
+        }
+
         [McpServerTool(Name = "timings", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
         [Description(
             "Times a thing the drawing makes slow, in milliseconds, to find which: regen (REGEN of the current space: the display list built again), render (a render_png of the whole layout, with the picture made, nothing returned) or open (reading the drawing's file into a new document in this process). Each run is timed; the first often includes warming up, so ask for 3 or more and read the median. Attached to an app, regen and render are timed in the app itself without the request or the picture crossing the pipe (older apps fall back to timing across the request). Nothing is written or changed."
@@ -440,30 +454,7 @@ namespace OpenCAD2D.Mcp
                             + RenderOptions.DefaultWidth
                             + " pixels wide, drawn and encoded"
                             + (McpKit.IsApp(drawing) ? ", the drawing read from the app included." : ".");
-                        once = drawing is LocalBackend localRender
-                            ? (Action)(
-                                () =>
-                                    CadOutputJobs.RenderPng(
-                                        localRender.Document,
-                                        RenderOptions.Remote(
-                                            new RenderRequest
-                                            {
-                                                Layout = space,
-                                                Box = null,
-                                                Width = RenderOptions.DefaultWidth,
-                                            }
-                                        )
-                                    )
-                            )
-                            : () =>
-                                drawing.RenderPng(
-                                    new RenderRequest
-                                    {
-                                        Layout = space,
-                                        Box = null,
-                                        Width = RenderOptions.DefaultWidth,
-                                    }
-                                );
+                        once = () => RenderForTimings(drawing, space);
                         break;
                     case "open":
                         string file = drawing.Path

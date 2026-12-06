@@ -112,7 +112,7 @@ namespace OpenCAD2D.Mcp
         /// Inserts a block as one edit of the core, with the words of its attributes set and nothing typed: no name reaches a command
         /// line, no prompt is answered, and the Edit Attributes dialog of ATTDIA is never asked for. Gives the handle of the INSERT.
         /// </summary>
-        private static string InsertBlock(
+        private static InsertedBlockResult InsertBlock(
             IDrawingBackend drawing,
             string block,
             GeoPoint3 at,
@@ -155,6 +155,16 @@ namespace OpenCAD2D.Mcp
                 }
             }
 
+            List<string> presetKept = asked
+                .Where(d =>
+                    d.Preset && values.Keys.Any(k => string.Equals(k, d.Tag, StringComparison.OrdinalIgnoreCase))
+                )
+                .Select(d => d.Tag)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(t => t, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(t => t, StringComparer.Ordinal)
+                .ToList();
+
             string[][] rows = values
                 .OrderBy(v => v.Key, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(v => v.Key, StringComparer.Ordinal)
@@ -178,8 +188,14 @@ namespace OpenCAD2D.Mcp
                 args.Set("color", (double)color.Value);
             }
 
-            return Editing(drawing).Make("insert_block", args).FirstOrDefault()
+            string handle = Editing(drawing).Make("insert_block", args).FirstOrDefault()
                 ?? throw new InvalidOperationException("The block " + block + " was not inserted.");
+            return new InsertedBlockResult
+            {
+                Handle = handle,
+                Kind = "INSERT",
+                PresetKeptDefault = presetKept.Count > 0 ? presetKept : null,
+            };
         }
 
         [McpServerTool(
@@ -190,9 +206,9 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "Places a block of the drawing at a point, as -INSERT, and fills its attributes: values gives the words by tag ({\"TITLE\": \"PLATE\", \"NUMBER\": \"A-101\"}); a tag left out keeps the block's default. The block's constant attributes are not asked for. One undo step."
+            "Places a block of the drawing at a point, as -INSERT, and fills its attributes: values gives the words by tag ({\"TITLE\": \"PLATE\", \"NUMBER\": \"A-101\"}); a tag left out keeps the block's default, and a non-preset tag given \"\" is left empty. Preset attributes keep their default even when given a value (as -INSERT does), and presetKeptDefault lists any such tags in the result. Constant attributes are not asked for. One undo step."
         )]
-        public AddedResult InsertBlockWithAttributes(
+        public InsertedBlockResult InsertBlockWithAttributes(
             [Description("The name of a block of the drawing (list_blocks).")] string name,
             [Description("Insertion point [x, y].")] double[] at,
             [Description("The words of the attributes by tag.")] Dictionary<string, string> values = null,
@@ -219,7 +235,7 @@ namespace OpenCAD2D.Mcp
                 }
 
                 string space = Layout(drawing, layout);
-                string handle = InsertBlock(
+                return InsertBlock(
                     drawing,
                     blockName,
                     p,
@@ -230,7 +246,6 @@ namespace OpenCAD2D.Mcp
                     color,
                     space
                 );
-                return new AddedResult { Handle = handle, Kind = "INSERT" };
             });
 
         [McpServerTool(
@@ -361,7 +376,7 @@ namespace OpenCAD2D.Mcp
 
                     if (how == "convert")
                     {
-                        inserted = InsertBlock(drawing, label, b, 1.0, 0.0, new Dictionary<string, string>());
+                        inserted = InsertBlock(drawing, label, b, 1.0, 0.0, new Dictionary<string, string>()).Handle;
                     }
                 });
                 return new BlockResult

@@ -65,17 +65,23 @@ namespace OpenCAD2D.Mcp.UnitTest
             backend.RunCommand("DIMJOGGED\n(handent \"" + h2 + "\")\n105,5\n125,25\n115,15\n");
 
             DxfArcDimension arcDim = doc.Database.ModelSpace.OfType<DxfArcDimension>().Single();
-            Assert.Single(doc.Database.ModelSpace.OfType<DxfRadialDimensionLarge>());
+            DxfRadialDimensionLarge joggedDim = doc.Database.ModelSpace.OfType<DxfRadialDimensionLarge>().Single();
 
             if (withOverlapLine)
             {
-                GeoPoint3 tp = arcDim.TextPosition;
+                GeoPoint3 tp1 = arcDim.TextPosition;
+                GeoPoint3 tp2 = joggedDim.TextPosition;
                 doc.ApplyEdit("ADDLINE", null, s =>
+                {
                     s.Append(
                         doc.ModelSpace,
-                        new DxfLine(new GeoPoint3(tp.X - 30.0, tp.Y, 0), new GeoPoint3(tp.X + 30.0, tp.Y, 0))
-                    )
-                );
+                        new DxfLine(new GeoPoint3(tp1.X - 30.0, tp1.Y, 0), new GeoPoint3(tp1.X + 30.0, tp1.Y, 0))
+                    );
+                    s.Append(
+                        doc.ModelSpace,
+                        new DxfLine(new GeoPoint3(tp2.X - 30.0, tp2.Y, 0), new GeoPoint3(tp2.X + 30.0, tp2.Y, 0))
+                    );
+                });
             }
 
             string path = Path.Combine(folder, "arc-jogged-dims.dxf");
@@ -247,8 +253,17 @@ namespace OpenCAD2D.Mcp.UnitTest
                 attached ? new McpOptions { Attach = true, RemoteFolder = app.Folder } : new McpOptions { File = file }
             );
 
+            JsonNode dims = await harness.CallAsync("get_dimensions");
+            string arcDimHandle = (string)
+                dims["dimensions"].AsArray().Single(d => (string)d["type"] == "ArcDimension")["handle"];
+            string joggedDimHandle = (string)
+                dims["dimensions"].AsArray().Single(d => (string)d["type"] == "RadialDimensionLarge")["handle"];
+
             JsonNode overlaps = await harness.CallAsync("overlaps");
-            Assert.True((int)overlaps["total"] >= 1, "Expected default overlaps() to report ARC_DIMENSION overlap.");
+            Assert.Equal(2, (int)overlaps["total"]);
+            string[] wordHandles = overlaps["rows"].AsArray().Select(r => (string)r["word"]).ToArray();
+            Assert.Contains(arcDimHandle, wordHandles);
+            Assert.Contains(joggedDimHandle, wordHandles);
         }
 
         /// <summary>Row 5: insert_block_with_attributes allows locked layer, respects Preset attribute values, and allows empty string "".</summary>
@@ -298,17 +313,16 @@ namespace OpenCAD2D.Mcp.UnitTest
             );
 
             await harness.CallAsync("add_layer", ("name", "L"), ("locked", true));
-            string h = (string)
-                (
-                    await harness.CallAsync(
-                        "insert_block_with_attributes",
-                        ("name", "B"),
-                        ("at", new[] { 0.0, 0.0 }),
-                        ("values", new Dictionary<string, string> { ["NOTE"] = string.Empty, ["PRES"] = "P1" }),
-                        ("layer", "L"),
-                        ("color", 1)
-                    )
-                )["handle"];
+            JsonNode inserted = await harness.CallAsync(
+                "insert_block_with_attributes",
+                ("name", "B"),
+                ("at", new[] { 0.0, 0.0 }),
+                ("values", new Dictionary<string, string> { ["NOTE"] = string.Empty, ["PRES"] = "P1" }),
+                ("layer", "L"),
+                ("color", 1)
+            );
+            string h = (string)inserted["handle"];
+            Assert.Equal(new[] { "PRES" }, inserted["presetKeptDefault"].AsArray().Select(n => (string)n).ToArray());
 
             JsonNode entity = await harness.CallAsync("get_entity", ("handle", h));
             Assert.Equal("L", (string)entity["layer"]);
@@ -319,7 +333,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 .AsArray()
                 .ToDictionary(a => (string)a["tag"], a => (string)a["value"], StringComparer.OrdinalIgnoreCase);
             Assert.Equal(string.Empty, byTag["NOTE"]);
-            Assert.Equal("P1", byTag["PRES"]);
+            Assert.Equal("P0", byTag["PRES"]);
         }
 
         /// <summary>Row 6: select(mode: "previous", layout: ...) filters by layout; all/previous refuse non-empty points.</summary>
@@ -423,28 +437,31 @@ namespace OpenCAD2D.Mcp.UnitTest
             string folder = TestFolder.Make("a37-row10");
             string file = Drawings.Plate(folder);
 
-            // File mode: save(path: "") must be refused rather than silently overwriting the open file,
-            // and a failing save (e.g. while an edit group is open) must leave no orphan folder on disk.
-            await using McpHarness harness = await McpHarness.StartAsync(new McpOptions { File = file });
-            await harness.CallAsync("add_line", ("start", new[] { 0.0, 0.0 }), ("end", new[] { 5.0, 5.0 }));
-            string emptyErr = await harness.FailAsync("save", ("path", string.Empty));
-            Assert.Contains("path", emptyErr, StringComparison.OrdinalIgnoreCase);
-            Assert.True((bool)(await harness.CallAsync("info"))["modified"]);
+            // File mode: save(path: "") must be refused rather than silently overwriting the open file.
+            await using (McpHarness harness = await McpHarness.StartAsync(new McpOptions { File = file }))
+            {
+                await harness.CallAsync("add_line", ("start", new[] { 0.0, 0.0 }), ("end", new[] { 5.0, 5.0 }));
+                string emptyErr = await harness.FailAsync("save", ("path", string.Empty));
+                Assert.Contains("path", emptyErr, StringComparison.OrdinalIgnoreCase);
+                Assert.True((bool)(await harness.CallAsync("info"))["modified"]);
+            }
 
             string orphanDir = Path.Combine(folder, "new_orphan_dir");
             string orphanFile = Path.Combine(orphanDir, "a.dxf");
             McpKit.SaveTarget(orphanFile, false, file);
             Assert.False(Directory.Exists(orphanDir), "SaveTarget must not eagerly create parent folders.");
 
-            // Attached mode: if save fails after SaveTarget (e.g. app closed/refused), no orphan folder is left behind.
+            // Attached mode: when the live app refuses saveAs (as in Block Editor) after SaveTarget runs,
+            // WithOutputFolder must clean up the newly created folder so no orphan directory remains on disk.
             using TestApp app = TestApp.Start();
             await app.OpenAsync(file);
+            using AppProxy proxy = AppProxy.Start(app);
+            proxy.FailOp("saveAs", "Not allowed in the Block Editor.");
             await using McpHarness attached = await McpHarness.StartAsync(
-                new McpOptions { Attach = true, RemoteFolder = app.Folder }
+                new McpOptions { Attach = true, RemoteFolder = proxy.Folder }
             );
-            await attached.CallAsync("info");
-            app.Dispose();
-            await attached.FailAsync("save", ("path", orphanFile));
+            string refused = await attached.FailAsync("save", ("path", orphanFile));
+            Assert.Contains("Not allowed in the Block Editor", refused);
             Assert.False(Directory.Exists(orphanDir), "Refused save must not leave an orphan directory behind.");
         }
 
@@ -459,15 +476,43 @@ namespace OpenCAD2D.Mcp.UnitTest
                 await harness.CallAsync("add_multileader_style", ("name", "ML0"));
                 await harness.CallAsync("add_table_style", ("name", "TB0"));
 
-                await harness.FailAsync("set_multileader_style", ("name", "ML0"));
-                await harness.FailAsync("set_table_style", ("name", "TB0"));
+                Assert.Contains(
+                    "Give a setting to change",
+                    await harness.FailAsync("set_multileader_style", ("name", "ML0")),
+                    StringComparison.OrdinalIgnoreCase
+                );
+                Assert.Contains(
+                    "Give a setting to change",
+                    await harness.FailAsync("set_table_style", ("name", "TB0")),
+                    StringComparison.OrdinalIgnoreCase
+                );
 
-                await harness.FailAsync("set_multileader_style", ("name", "ML0"), ("text_style", string.Empty));
-                await harness.FailAsync("set_multileader_style", ("name", "ML0"), ("arrow", "   "));
-                await harness.FailAsync("add_multileader_style", ("name", "ML1"), ("from", "   "));
+                Assert.Contains(
+                    "needs a name",
+                    await harness.FailAsync("set_multileader_style", ("name", "ML0"), ("text_style", string.Empty)),
+                    StringComparison.OrdinalIgnoreCase
+                );
+                Assert.Contains(
+                    "arrowheads are",
+                    await harness.FailAsync("set_multileader_style", ("name", "ML0"), ("arrow", "   ")),
+                    StringComparison.OrdinalIgnoreCase
+                );
+                Assert.Contains(
+                    "needs a name",
+                    await harness.FailAsync("add_multileader_style", ("name", "ML1"), ("from", "   ")),
+                    StringComparison.OrdinalIgnoreCase
+                );
 
-                await harness.FailAsync("set_table_style", ("name", "TB0"), ("text_style", "   "));
-                await harness.FailAsync("add_table_style", ("name", "TB1"), ("from", string.Empty));
+                Assert.Contains(
+                    "needs a name",
+                    await harness.FailAsync("set_table_style", ("name", "TB0"), ("text_style", "   ")),
+                    StringComparison.OrdinalIgnoreCase
+                );
+                Assert.Contains(
+                    "needs a name",
+                    await harness.FailAsync("add_table_style", ("name", "TB1"), ("from", string.Empty)),
+                    StringComparison.OrdinalIgnoreCase
+                );
             });
         }
 
@@ -538,9 +583,24 @@ namespace OpenCAD2D.Mcp.UnitTest
             string timingsDesc = tools["timings"].Description;
             Assert.DoesNotContain("render includes reading the drawing from the app", timingsDesc);
 
-            // Verify McpViews zoom_window does not change file-mode timings("render") path (must succeed even with tiny zoom window).
+            // Verify McpViews zoom_window does not narrow file-mode timings("render"):
+            // Draw a red circle far outside [0,0,1,1], zoom to [0,0,1,1], and verify RenderForTimings matches full layout, not the zoomed view.
             await harness.CallAsync("add_line", ("start", new[] { 0.0, 0.0 }), ("end", new[] { 1000.0, 1000.0 }));
+            await harness.CallAsync("add_circle", ("center", new[] { 800.0, 800.0 }), ("radius", 120.0), ("color", 1));
+            byte[] fullBytes = DrawingTools.RenderForTimings(harness.Session.Backend, "Model");
             await harness.CallAsync("zoom_window", ("box", new[] { 0.0, 0.0, 1.0, 1.0 }));
+            byte[] zoomedBytes = harness.Session.Backend.RenderPng(
+                new RenderRequest
+                {
+                    Layout = "Model",
+                    Box = null,
+                    Width = RenderOptions.DefaultWidth,
+                }
+            );
+            byte[] timingsBytes = DrawingTools.RenderForTimings(harness.Session.Backend, "Model");
+            Assert.Equal(fullBytes, timingsBytes);
+            Assert.NotEqual(zoomedBytes, timingsBytes);
+
             JsonNode timed = await harness.CallAsync("timings", ("what", "render"), ("runs", 1));
             Assert.Single(timed["ms"].AsArray());
         }
