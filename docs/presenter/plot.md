@@ -193,7 +193,8 @@ nothing of its block, whatever layers the block's entities are on, and an entity
 layer is left out; Defpoints never plots whatever its flag says (AutoCAD refuses a drawing that gives it a Plot of on); a layer of
 an external reference is read from the reference's own drawing where the drawing showing it has no record of it. The frame of a
 viewport on such a layer is left out, though the viewport still shows its model space: a sheet whose viewports sit on Defpoints
-has no frame round them in the PDF. The display list carries it, one flag on each item (`DisplayItem2.IsNotPlotted`,
+has no frame round them in the PDF. On a plottable layer, an unclipped viewport's border plots in the viewport entity's own
+colour, lineweight and plot style. The display list carries it, one flag on each item (`DisplayItem2.IsNotPlotted`,
 `DisplayViewport2.IsFrameNotPlotted`). `CadPlot.WritePdf(path, document, layout, paper, scale, fit, window, plotStyle)` plots with a
 plot style table for that plot alone (`monochrome.ctb`, empty for none, null for the page setup's own).
 
