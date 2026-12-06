@@ -362,6 +362,28 @@ namespace OpenCAD2D
             };
         }
 
+        /// <summary>Strips characters illegal in DXF symbol table names from a font face name.</summary>
+        private static string SanitizeTableFace(string face)
+        {
+            if (string.IsNullOrEmpty(face))
+            {
+                return "Font";
+            }
+
+            var clean = new System.Text.StringBuilder(face.Length);
+
+            foreach (char ch in face)
+            {
+                if (ch >= ' ' && "<>/\\\":;?*|,=`".IndexOf(ch) < 0)
+                {
+                    clean.Append(ch);
+                }
+            }
+
+            string trimmed = clean.ToString().Trim();
+            return trimmed.Length > 0 ? trimmed : "Font";
+        }
+
         /// <summary>
         /// The text style of a look of a face, "WMF-Arial0" for the first look of Arial the file uses, "WMF-Arial1" for the second
         /// and so on: made of the face with its bold and italic file, or the one the drawing has already with the look. A look is
@@ -370,9 +392,11 @@ namespace OpenCAD2D
         /// </summary>
         private static string WmfStyle(DxfDatabase database, CadWmfShape shape)
         {
+            string safeFace = SanitizeTableFace(shape.Face);
+
             for (int n = 0; ; n++)
             {
-                string name = "WMF-" + shape.Face + n.ToString(CultureInfo.InvariantCulture);
+                string name = "WMF-" + safeFace + n.ToString(CultureInfo.InvariantCulture);
 
                 if (!database.TextStyleTable.Has(name))
                 {

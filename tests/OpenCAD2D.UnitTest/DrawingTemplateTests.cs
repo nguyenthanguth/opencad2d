@@ -203,17 +203,28 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(DxfMeasurementValue.Metric, CadDrawingFile.Open(path).Measurement);
         }
 
+        // AutoCAD 2021 (accoreconsole probe s1): SAVEAS Template appends ".dwt" to any name not ending in ".dwt"
+        // (e.g. "other.dwg" -> "other.dwg.dwt", "tpl.v2" -> "tpl.v2.dwt") rather than replacing the extension.
         [Fact]
-        public void ANameTypedWithAnotherExtension_IsGivenDwt_ForATemplate()
+        public void ANameTypedWithoutDwt_HasDwtAppended_ForATemplate()
         {
             CadCommandSession session = NewDwg(out CadDocument document);
-            string path = Path.Combine(_folder, "other.dwg");
+            string dwgPath = Path.Combine(_folder, "other.dwg");
+            string expectedDwg = dwgPath + ".dwt";
 
-            Run(session, "SAVEAS", "Template", path, Enter, "Metric");
+            Run(session, "SAVEAS", "Template", dwgPath, Enter, "Metric");
 
-            Assert.Equal(Path.Combine(_folder, "other.dwt"), document.FileName);
-            Assert.True(File.Exists(Path.Combine(_folder, "other.dwt")));
-            Assert.False(File.Exists(path));
+            Assert.Equal(expectedDwg, document.FileName);
+            Assert.True(File.Exists(expectedDwg));
+            Assert.False(File.Exists(dwgPath));
+
+            string dottedPath = Path.Combine(_folder, "tpl.v2");
+            string expectedDotted = dottedPath + ".dwt";
+
+            Run(session, "SAVEAS", "Template", dottedPath, Enter, "Metric");
+
+            Assert.Equal(expectedDotted, document.FileName);
+            Assert.True(File.Exists(expectedDotted));
         }
 
         [Fact]

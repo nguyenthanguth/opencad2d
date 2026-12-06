@@ -364,6 +364,7 @@ namespace OpenCAD2D
                 ForgetOverrides(database, block);
             }
 
+            ForgetLayoutViews(database, layout);
             database.LayoutDictionary.Remove(layout.LayoutName);
             block?.Remove();
 
@@ -498,14 +499,7 @@ namespace OpenCAD2D
             // A view saved in a layout names it by its handle: this layout's handle goes, and its views are in no layout then, as
             // AutoCAD 2021 leaves them (probed: they stay in the VIEW table); those of the next layout, whose handle stays, are
             // in it still.
-            List<DxfViewTableRecord> ofThis = database
-                .ViewTable.Where(v => v.IsPaperspaceView && IsLayout(v.Layout, layout))
-                .ToList();
-
-            foreach (DxfViewTableRecord view in ofThis)
-            {
-                view.Layout = null;
-            }
+            ForgetLayoutViews(database, layout);
 
             database.LayoutDictionary.Remove(removed);
             nextBlock.Remove();
@@ -513,6 +507,19 @@ namespace OpenCAD2D
             if (made)
             {
                 next.LayoutName = NewLayoutName(database, deleted);
+            }
+        }
+
+        /// <summary>Detaches any paperspace named views that still reference a layout being removed.</summary>
+        private static void ForgetLayoutViews(DxfDatabase database, DxfLayout layout)
+        {
+            List<DxfViewTableRecord> ofThis = database
+                .ViewTable.Where(v => v.IsPaperspaceView && IsLayout(v.Layout, layout))
+                .ToList();
+
+            foreach (DxfViewTableRecord view in ofThis)
+            {
+                view.Layout = null;
             }
         }
 
@@ -1050,6 +1057,8 @@ namespace OpenCAD2D
             {
                 file += dxf ? ".dxf" : ".dwg";
             }
+
+            file = CadDataSource.Resolve(file, c.Document.DrawingFolder) ?? file;
 
             if (File.Exists(file))
             {

@@ -639,7 +639,10 @@ namespace OpenCAD2D
             double from = old.GetParameterAtPoint(old.GetClosestPointTo(P3(start, old.Elevation), false));
             double to = old.GetParameterAtPoint(old.GetClosestPointTo(P3(end, old.Elevation), false));
 
-            if (Math.Abs(to - from) <= 1E-9)
+            double period = old.EndParam;
+            double delta = period > 0.0 ? (((to - from) % period) + period) % period : Math.Abs(to - from);
+
+            if (delta <= 1E-9 || (period > 0.0 && Math.Abs(period - delta) <= 1E-9))
             {
                 c.Write("Invalid shape to create revision cloud.");
                 yield break;
@@ -680,8 +683,9 @@ namespace OpenCAD2D
 
             if (side == 0.0)
             {
-                // A polyline of lines has no arcs to take the way they bulge from: out of the outline.
-                var outline = kept.Select(p => p.At).Concat(arcs.Skip(1).Take(arcs.Count - 2)).ToList();
+                // A polyline of lines has no arcs to take the way they bulge from: out of the outline in loop order.
+                IEnumerable<GeoPoint2> added = arcs.Skip(1).Take(arcs.Count - 2);
+                var outline = kept.Select(p => p.At).Concat(erasesFromStart ? added : added.Reverse()).ToList();
                 side = RevCloudArea(outline) > 0.0 ? 1.0 : -1.0;
             }
 
@@ -771,6 +775,9 @@ namespace OpenCAD2D
                 if (
                     value.TypeCode == 1040
                     && double.TryParse(value.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double length)
+                    && length > 0.0
+                    && !double.IsNaN(length)
+                    && !double.IsInfinity(length)
                 )
                 {
                     return length;
@@ -822,50 +829,59 @@ namespace OpenCAD2D
             bool varies = c.Remembered("revcloud.variance", 1.0) != 0.0;
             double least = varies ? approximate * 2.0 / 3.0 : approximate;
             double most = varies ? approximate * 4.0 / 3.0 : approximate;
+            var updates = new List<(string Handle, List<PeditPoint> Points, bool Closed)>();
+
+            foreach (DxfPolyline old in clouds)
+            {
+                bool calligraphy = Enumerable.Range(0, old.NumberOfVertices).Any(i => old.GetEndWidthAt(i) > 0.0);
+                var look = new RevCloudLook(least, most, calligraphy, approximate);
+                var path = new DxfPolyline();
+
+                for (int i = 0; i < old.NumberOfVertices; i++)
+                {
+                    path.AddVertexAt(i, old.GetPoint2dAt(i), 0.0, 0.0, 0.0);
+                }
+
+                path.Closed = old.Closed;
+                List<GeoPoint2> along = RevCloudAlong(path, old.Closed, look);
+
+                if (along.Count < (old.Closed ? 3 : 2))
+                {
+                    continue;
+                }
+
+                double bulge = RevCloudSide(old) * RevCloudBulge;
+                var points = new List<PeditPoint>(along.Count);
+
+                foreach (GeoPoint2 at in along)
+                {
+                    points.Add(
+                        new PeditPoint
+                        {
+                            At = at,
+                            Bulge = bulge,
+                            Start = 0.0,
+                            End = look.Width,
+                        }
+                    );
+                }
+
+                updates.Add((old.Handle, points, old.Closed));
+            }
+
+            if (updates.Count == 0)
+            {
+                yield break;
+            }
 
             c.Apply(
-                clouds.Select(p => new CadEditRecord(CadEditRecordKind.Reshaped, p.Handle, "Arc length")).ToList(),
+                updates.Select(u => new CadEditRecord(CadEditRecordKind.Reshaped, u.Handle, "Arc length")).ToList(),
                 s =>
                 {
-                    foreach (DxfPolyline old in clouds)
+                    foreach (var update in updates)
                     {
-                        var own = (DxfPolyline)s.Document.FindEntity(old.Handle);
-                        bool calligraphy = Enumerable
-                            .Range(0, own.NumberOfVertices)
-                            .Any(i => own.GetEndWidthAt(i) > 0.0);
-                        var look = new RevCloudLook(least, most, calligraphy, approximate);
-                        var path = new DxfPolyline();
-
-                        for (int i = 0; i < own.NumberOfVertices; i++)
-                        {
-                            path.AddVertexAt(i, own.GetPoint2dAt(i), 0.0, 0.0, 0.0);
-                        }
-
-                        path.Closed = own.Closed;
-                        List<GeoPoint2> along = RevCloudAlong(path, own.Closed, look);
-
-                        if (along.Count < (own.Closed ? 3 : 2))
-                        {
-                            continue;
-                        }
-
-                        double bulge = RevCloudSide(own) * RevCloudBulge;
-                        var points = new List<PeditPoint>();
-
-                        foreach (GeoPoint2 at in along)
-                        {
-                            points.Add(
-                                new PeditPoint
-                                {
-                                    At = at,
-                                    Bulge = bulge,
-                                    Start = 0.0,
-                                    End = look.Width,
-                                }
-                            );
-                        }
-
-                        PeditWrite(own, points, own.Closed, DxfPoly2dType.SimplePoly);
+                        var own = (DxfPolyline)s.Document.FindEntity(update.Handle);
+                        PeditWrite(own, update.Points, update.Closed, DxfPoly2dType.SimplePoly);
                         RevCloudMark(own, approximate);
                     }
                 }
@@ -902,7 +918,7 @@ namespace OpenCAD2D
                 part.Add(
                     new PeditPoint
                     {
-                        At = RevCloudFlat(polyline.GetPointAtParameter(segment + into)),
+                        At = P2(polyline.GetPointAtParameter(segment + into)),
                         Bulge = Math.Tan(sweep / 4.0),
                         Start = polyline.GetStartWidthAt(segment),
                         End = polyline.GetEndWidthAt(segment),
@@ -912,15 +928,13 @@ namespace OpenCAD2D
                 left -= reach;
             }
 
-            part.Add(new PeditPoint { At = RevCloudFlat(polyline.GetPointAtParameter(to % n)) });
+            part.Add(new PeditPoint { At = P2(polyline.GetPointAtParameter(to % n)) });
             return part;
         }
 
-        private static GeoPoint2 RevCloudFlat(GeoPoint3 point) => new GeoPoint2(point.X, point.Y);
-
         /// <summary>The point of a polyline nearest a point.</summary>
         private static GeoPoint2 RevCloudOn(DxfCurve curve, GeoPoint2 point) =>
-            RevCloudFlat(curve.GetClosestPointTo(P3(point, curve.StartPoint.Z), false));
+            P2(curve.GetClosestPointTo(P3(point, curve.StartPoint.Z), false));
 
         /// <summary>
         /// A cloud along a path of corners (closed or open), added in the current layer as a new polyline. AutoCAD 2021 draws a
@@ -1052,11 +1066,7 @@ namespace OpenCAD2D
 
             if (halve && length < cloud.Most)
             {
-                return new List<GeoPoint2>
-                {
-                    RevCloudFlat(curve.GetPointAtDist(0.0)),
-                    RevCloudFlat(curve.GetPointAtDist(length / 2.0)),
-                };
+                return new List<GeoPoint2> { P2(curve.GetPointAtDist(0.0)), P2(curve.GetPointAtDist(length / 2.0)) };
             }
 
             var points = new List<GeoPoint2>();
@@ -1065,13 +1075,13 @@ namespace OpenCAD2D
 
             while (length - at >= cloud.Least / 2.0)
             {
-                points.Add(RevCloudFlat(curve.GetPointAtDist(at)));
+                points.Add(P2(curve.GetPointAtDist(at)));
                 at += cloud.Next(random);
             }
 
             if (!closed)
             {
-                points.Add(RevCloudFlat(curve.EndPoint));
+                points.Add(P2(curve.EndPoint));
             }
 
             return points;
@@ -1111,13 +1121,19 @@ namespace OpenCAD2D
         /// <summary>The signed area of the polygon of points, above nought where they run counter-clockwise.</summary>
         private static double RevCloudArea(List<GeoPoint2> points)
         {
+            if (points.Count < 3)
+            {
+                return 0.0;
+            }
+
+            GeoPoint2 origin = points[0];
             double twice = 0.0;
 
             for (int i = 0; i < points.Count; i++)
             {
                 GeoPoint2 a = points[i];
                 GeoPoint2 b = points[(i + 1) % points.Count];
-                twice += a.X * b.Y - b.X * a.Y;
+                twice += (a.X - origin.X) * (b.Y - origin.Y) - (b.X - origin.X) * (a.Y - origin.Y);
             }
 
             return twice / 2.0;

@@ -106,6 +106,13 @@ namespace OpenCAD2D
             return new[] { first, p1, new GeoPoint2(p1.X - sin * ly, p1.Y + cos * ly), p3 };
         }
 
+        /// <summary>Whether both coordinates of <paramref name="point"/> are finite numbers.</summary>
+        private static bool IsFinitePoint(GeoPoint2 point) =>
+            !double.IsNaN(point.X)
+            && !double.IsInfinity(point.X)
+            && !double.IsNaN(point.Y)
+            && !double.IsInfinity(point.Y);
+
         /// <summary>
         /// The rectangle of four corners, in the modes in force: the corners cut by a chamfer or rounded by a fillet where
         /// the sides are long enough (one side at least the two distances, or twice the radius), which AutoCAD otherwise draws
@@ -126,14 +133,33 @@ namespace OpenCAD2D
             {
                 for (int i = 0; i < 4; i++)
                 {
-                    rectangle.AddVertexAt(i, ucs.ToWorld(corners[i]), 0.0, width, width);
+                    GeoPoint2 world = ucs.ToWorld(corners[i]);
+
+                    if (!IsFinitePoint(world))
+                    {
+                        return null;
+                    }
+
+                    rectangle.AddVertexAt(i, world, 0.0, width, width);
                 }
             }
             else
             {
                 double back = fillet != 0.0 ? fillet : first;
                 double forward = fillet != 0.0 ? fillet : second;
-                double shortest = Math.Min((corners[1] - corners[0]).Length, (corners[3] - corners[0]).Length);
+                double sideA = (corners[1] - corners[0]).Length;
+                double sideB = (corners[3] - corners[0]).Length;
+                double shortest = Math.Min(sideA, sideB);
+
+                if (
+                    !(shortest > c.Session.Tolerance.EqualPoint)
+                    || double.IsNaN(shortest)
+                    || double.IsInfinity(shortest)
+                )
+                {
+                    return null;
+                }
+
                 bool fits = back + forward <= shortest + c.Session.Tolerance.EqualPoint;
                 double turn = (corners[1] - corners[0]).CrossProduct(corners[3] - corners[0]);
                 double bulge = fits && fillet != 0.0 ? (turn > 0.0 ? 1.0 : -1.0) * Math.Tan(Math.PI / 8.0) : 0.0;
@@ -142,12 +168,35 @@ namespace OpenCAD2D
                 for (int i = 0; i < 4; i++)
                 {
                     GeoPoint2 corner = corners[i];
-                    GeoVector2 arriving = (corner - corners[(i + 3) % 4]).Normalize();
-                    GeoVector2 leaving = (corners[(i + 1) % 4] - corner).Normalize();
+                    GeoVector2 arr = corner - corners[(i + 3) % 4];
+                    GeoVector2 lvg = corners[(i + 1) % 4] - corner;
+                    double arrLen = arr.Length;
+                    double lvgLen = lvg.Length;
+
+                    if (
+                        !(arrLen > c.Session.Tolerance.EqualPoint)
+                        || !(lvgLen > c.Session.Tolerance.EqualPoint)
+                        || double.IsInfinity(arrLen)
+                        || double.IsInfinity(lvgLen)
+                    )
+                    {
+                        return null;
+                    }
+
+                    GeoVector2 arriving = arr / arrLen;
+                    GeoVector2 leaving = lvg / lvgLen;
                     GeoPoint2 start = fits ? corner - arriving * back : corner;
                     GeoPoint2 end = fits ? corner + leaving * forward : corner;
-                    rectangle.AddVertexAt(at++, ucs.ToWorld(start), bulge, width, width);
-                    rectangle.AddVertexAt(at++, ucs.ToWorld(end), 0.0, width, width);
+                    GeoPoint2 startWorld = ucs.ToWorld(start);
+                    GeoPoint2 endWorld = ucs.ToWorld(end);
+
+                    if (!IsFinitePoint(startWorld) || !IsFinitePoint(endWorld))
+                    {
+                        return null;
+                    }
+
+                    rectangle.AddVertexAt(at++, startWorld, bulge, width, width);
+                    rectangle.AddVertexAt(at++, endWorld, 0.0, width, width);
                 }
             }
 
@@ -491,6 +540,13 @@ namespace OpenCAD2D
             }
 
             DxfPolyline made = Make(corner);
+
+            if (made == null)
+            {
+                c.Write("*Invalid* The corners lie in a line.");
+                yield break;
+            }
+
             c.Apply(null, s => s.Append(c.Space, made));
         }
 
@@ -593,7 +649,12 @@ namespace OpenCAD2D
                 && span <= Math.Min(given, withCorners) + c.Session.Tolerance.EqualPoint;
             double other = fits ? withCorners : area / given;
 
-            if (!(other > 0.0) || double.IsInfinity(other))
+            if (
+                !(other > c.Session.Tolerance.EqualPoint)
+                || !(given > c.Session.Tolerance.EqualPoint)
+                || double.IsInfinity(other)
+                || double.IsNaN(other)
+            )
             {
                 c.Write("Value must be positive and nonzero.");
                 yield break;
@@ -601,8 +662,8 @@ namespace OpenCAD2D
 
             double lx = byLength ? given : other;
             double ly = byLength ? other : given;
-            c.Remember(RectangleLengthKey, lx);
-            c.Remember(RectangleSideKey, ly);
+            double rememberedLx = lx;
+            double rememberedLy = ly;
 
             // The side of the first corner the rectangle grows to: that of the cursor, in the rectangle's own axes.
             double rotation = c.Remembered(RectangleRotationKey, 0.0);
@@ -617,6 +678,15 @@ namespace OpenCAD2D
             }
 
             DxfPolyline made = BuildRectangle(c, RectangleCorners(a, rotation, lx, ly), defaultElevation);
+
+            if (made == null)
+            {
+                c.Write("*Invalid*");
+                yield break;
+            }
+
+            c.Remember(RectangleLengthKey, rememberedLx);
+            c.Remember(RectangleSideKey, rememberedLy);
             c.Apply(null, s => s.Append(c.Space, made));
         }
     }

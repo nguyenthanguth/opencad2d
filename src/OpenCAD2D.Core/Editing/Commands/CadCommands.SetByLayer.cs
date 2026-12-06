@@ -382,11 +382,9 @@ namespace OpenCAD2D
 
             foreach (string kept in new[] { "ByLayer", "ByBlock" })
             {
-                if (
-                    names != null
-                    && names.Contains(kept)
-                    && string.Equals(names.GetAt(kept).Handle, handle, StringComparison.OrdinalIgnoreCase)
-                )
+                DxfDBObject entry = names != null && names.Contains(kept) ? names.GetAt(kept) : null;
+
+                if (entry != null && string.Equals(entry.Handle, handle, StringComparison.OrdinalIgnoreCase))
                 {
                     if (kept == "ByLayer" || !byBlock)
                     {
