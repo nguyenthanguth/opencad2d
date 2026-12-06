@@ -63,8 +63,6 @@ namespace OpenCAD2D
                 "The file name of the drawing, such as plan.dxf. A drawing not yet saved has its working name.",
             ["DWGPREFIX"] = "The folder the drawing's file is in, ending with a backslash.",
             ["CTAB"] = "The name of the tab shown: Model, or the name of a layout.",
-            ["LAYOUTCREATEVIEWPORT"] =
-                "1 creates an initial floating viewport on the first visit to a new or unconfigured layout, 0 leaves the sheet empty.",
             ["LAYOUTTAB"] = "1 shows the Model and layout tabs at the foot of the drawing area, 0 hides them.",
             ["TILEMODE"] = "1 shows model space, 0 shows a layout.",
             ["REFEDITNAME"] = "The name of the reference being edited in place with REFEDIT; empty when none is.",

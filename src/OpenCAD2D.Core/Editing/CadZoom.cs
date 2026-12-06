@@ -108,7 +108,6 @@ namespace OpenCAD2D
             internal GeoPoint2 Vp1ViewCenterBefore;
             internal double Vp1ViewHeightBefore;
             internal string CreatedViewport1Handle;
-            internal string CreatedViewport2Handle;
         }
 
         /// <summary>Captures a layout's pre-visit plot settings, paper limits and viewport 1 before <see cref="EnsureDefaultLayoutPageSetup"/> runs.</summary>
@@ -175,21 +174,6 @@ namespace OpenCAD2D
             if (layout == null || snapshot == null)
             {
                 return;
-            }
-
-            if (snapshot.CreatedViewport2Handle != null && file != null)
-            {
-                DxfViewport createdVp2 = layout
-                    .GetViewports()
-                    .FirstOrDefault(v =>
-                        !v.IsErased
-                        && string.Equals(v.Handle, snapshot.CreatedViewport2Handle, StringComparison.OrdinalIgnoreCase)
-                    );
-
-                if (createdVp2?.Item != null)
-                {
-                    file.Erase(createdVp2.Item);
-                }
             }
 
             if (!snapshot.HadExistingViewport1)
@@ -293,11 +277,6 @@ namespace OpenCAD2D
                 CadLimits.SetLayoutLimits(layout, min, max);
                 CadLimits.SyncPrimaryPaperLimits(database, layout);
 
-                CadDocument document = space.Document;
-                // Ensure the UCS manager snapshots pre-visit state before first-visit viewports are appended so
-                // CopyModelIconTo on the newly created viewport 2 does not mark Ucs.IsModified.
-                CadUcsManager ucs = document?.Ucs;
-
                 int before = layout.GetViewports().Count;
                 DxfViewport sheetViewport = layout.Initialize();
                 FitSheetViewport(sheetViewport, sheet, ConsoleAspect);
@@ -306,87 +285,9 @@ namespace OpenCAD2D
                 {
                     snapshot.CreatedViewport1Handle = sheetViewport.Handle;
                 }
-
-                if (snapshot != null)
-                {
-                    snapshot.CreatedViewport2Handle = null;
-                }
-
-                if (
-                    document != null
-                    && document.LayoutCreateViewport
-                    && !layout.GetViewports().Any(v => !v.IsErased && v.Number > 1)
-                )
-                {
-                    DisplayBox printable = CadSpace.PrintableBox(layout);
-
-                    if (printable.IsEmpty || !(printable.Width > 0.0) || !(printable.Height > 0.0))
-                    {
-                        printable = sheet;
-                    }
-
-                    double vpWidth = printable.Width * 0.8;
-                    double vpHeight = printable.Height * 0.8;
-                    FitModelInViewport(document, vpWidth, vpHeight, out GeoPoint2 viewCenter, out double viewHeight);
-
-                    var viewport = new DxfViewport();
-                    viewport.SetDatabaseDefaults(database);
-                    space.Block.AppendEntity(viewport);
-                    viewport.CenterPoint = new GeoPoint3(
-                        (printable.MinX + printable.MaxX) / 2.0,
-                        (printable.MinY + printable.MaxY) / 2.0,
-                        0.0
-                    );
-                    viewport.Width = vpWidth;
-                    viewport.Height = vpHeight;
-                    viewport.ViewCenter = viewCenter;
-                    viewport.ViewHeight = viewHeight;
-                    viewport.On = true;
-                    ucs?.CopyModelIconTo(viewport);
-
-                    if (snapshot != null)
-                    {
-                        snapshot.CreatedViewport2Handle = viewport.Handle;
-                    }
-                }
             }
 
             space.InitializedDefaultPageSetup = true;
-        }
-
-        /// <summary>
-        /// Computes the model-space view centre and view height that fit all of model space (or model <c>LIMMIN..LIMMAX</c>
-        /// when model space is empty) into a floating viewport of paper size <paramref name="frameWidth"/> by
-        /// <paramref name="frameHeight"/>. Shared by <c>MVIEW</c> and first-visit layout viewport creation.
-        /// </summary>
-        internal static void FitModelInViewport(
-            CadDocument document,
-            double frameWidth,
-            double frameHeight,
-            out GeoPoint2 viewCenter,
-            out double viewHeight
-        )
-        {
-            DisplayBox model = document.GetDisplay(document.ModelSpace).Bounds;
-
-            if (model.IsEmpty)
-            {
-                model = CadLimits.ModelBox(document);
-            }
-
-            viewHeight = 1.0;
-            viewCenter = new GeoPoint2(0.0, 0.0);
-
-            if (!model.IsEmpty)
-            {
-                viewCenter = new GeoPoint2((model.MinX + model.MaxX) / 2.0, (model.MinY + model.MaxY) / 2.0);
-                viewHeight = Math.Max(model.Height, model.Width * frameHeight / frameWidth);
-
-                if (viewHeight <= 0.0)
-                {
-                    viewHeight = 1.0;
-                }
-            }
         }
 
         /// <summary>Whether a saved tiled viewport carries a finite centre and positive height that a view can start from.</summary>

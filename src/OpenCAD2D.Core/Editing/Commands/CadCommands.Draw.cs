@@ -1212,13 +1212,26 @@ namespace OpenCAD2D
 
             // The viewport shows all of model space, as AutoCAD's MVIEW zooms a new viewport to the extents (or to
             // LIMMIN..LIMMAX when model space is empty).
-            CadZoom.FitModelInViewport(
-                c.Document,
-                frame.Width,
-                frame.Height,
-                out GeoPoint2 viewCenter,
-                out double viewHeight
-            );
+            DisplayBox model = c.Document.GetDisplay(c.Document.ModelSpace).Bounds;
+
+            if (model.IsEmpty)
+            {
+                model = CadLimits.ModelBox(c.Document);
+            }
+
+            double viewHeight = 1.0;
+            var viewCenter = new GeoPoint2(0.0, 0.0);
+
+            if (!model.IsEmpty)
+            {
+                viewCenter = new GeoPoint2((model.MinX + model.MaxX) / 2.0, (model.MinY + model.MaxY) / 2.0);
+                viewHeight = Math.Max(model.Height, model.Width * frame.Height / frame.Width);
+
+                if (viewHeight <= 0.0)
+                {
+                    viewHeight = 1.0;
+                }
+            }
 
             CadSpace space = c.Space;
             c.Apply(null, s =>
@@ -1246,11 +1259,6 @@ namespace OpenCAD2D
                 viewport.ViewHeight = viewHeight;
                 viewport.On = true;
                 s.Document.Ucs.CopyModelIconTo(viewport);
-
-                if (space.LastThrough == null)
-                {
-                    space.LastThrough = viewport.Handle;
-                }
 
                 if (border != null)
                 {

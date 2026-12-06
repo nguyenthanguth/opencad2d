@@ -522,9 +522,8 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal("(1 \"CIRCLE\")", result);
 
-            // AutoCAD 2021 (fu-acad/row6a.utf8.txt): on a blank drawing after TILEMODE 0, both paper-space viewport 1
-            // and initial floating viewport 2 are created on Layout1 and kept by (sssetfirst nil (ssget "X")) alongside
-            // Layout1 entities (while Model's LINE is filtered out).
+            // AutoCAD 2021 (r4_sssetfirst.txt): on a blank drawing after TILEMODE 0, paper-space viewport 1 is
+            // created on Layout1 and IS kept by (sssetfirst nil (ssget "X")) alongside Layout1 entities.
             CadCommandSession blank = Session(Blank());
             Value(blank, "(entmake '((0 . \"LINE\") (10 0 0 0) (11 5 0 0)))");
             Value(blank, "(setvar \"TILEMODE\" 0)");
@@ -537,7 +536,7 @@ namespace OpenCAD2D.UnitTest
                     + "(list (sslength got) (cdr (assoc 0 (entget (ssname got 0)))) (cdr (assoc 0 (entget (ssname got 1)))))"
             );
 
-            Assert.Equal("(3 \"CIRCLE\" \"VIEWPORT\")", blankResult);
+            Assert.Equal("(2 \"CIRCLE\" \"VIEWPORT\")", blankResult);
         }
 
         [Fact]

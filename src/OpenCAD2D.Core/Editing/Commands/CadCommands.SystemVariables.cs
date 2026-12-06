@@ -509,15 +509,6 @@ namespace OpenCAD2D
             );
             registry.AddVariable(
                 CadSystemVariable.Switch(
-                    "LAYOUTCREATEVIEWPORT",
-                    false,
-                    s => s.Document.LayoutCreateViewport,
-                    (c, v) => c.Document.LayoutCreateViewport = v,
-                    null
-                )
-            );
-            registry.AddVariable(
-                CadSystemVariable.Switch(
                     "REVCLOUDGRIPS",
                     false,
                     s => s.Document.RevCloudGrips,

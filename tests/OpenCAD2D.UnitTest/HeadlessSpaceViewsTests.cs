@@ -1458,7 +1458,7 @@ namespace OpenCAD2D.UnitTest
         public void UndoOfLayoutRename_KeepsPaperAndViewportZoomPreviousLists()
         {
             // Measured in AutoCAD 2021 (fu-acad/row4a.utf8.txt, row4c.utf8.txt):
-            // U of -LAYOUT Rename keeps both the layout's paper ZOOM Previous list and its viewport's ZOOM Previous list.
+            // U of -LAYOUT Rename keeps the layout's paper ZOOM Previous list (and REDO keeps it too).
             CadCommandSession session = Session(Blank());
             Run(session, "TILEMODE", "0");
             Run(session, "ZOOM", "C", "100,50", "200");
@@ -1480,7 +1480,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(8.993, ViewSize(session), 6);
             AssertCenter(5.25, 4.0, session);
 
-            // Paper and floating-viewport ZOOM P both survive rename + U, and REDO keeps them too.
+            // Single floating viewport (created by MVIEW, matching row4c's single-viewport layout): both paper and
+            // viewport ZOOM P survive rename + U.
             CadCommandSession withVp = Session(Blank());
             Run(withVp, "TILEMODE", "0");
             Run(withVp, "MVIEW", "1,1", "5,4");
@@ -1505,6 +1506,41 @@ namespace OpenCAD2D.UnitTest
             Run(withVp, "ZOOM", "P");
             Assert.Equal(30.0, ViewSize(withVp), 6);
             AssertCenter(10.0, 20.0, withVp);
+        }
+
+        [Fact]
+        public void LayoutRename_InMspace_KeepsActiveViewportAcrossRenameUndoAndRedo()
+        {
+            // Measured in AutoCAD 2021 (rvfu-acad/q1.out): renaming the current layout while in MSPACE keeps
+            // viewport 2 (CVPORT = 2) active after the rename, after U, and after REDO.
+            CadCommandSession session = Session(Blank());
+            Run(session, "TILEMODE", "0");
+            Run(session, "MVIEW", "1,1", "5,4");
+            Assert.Null(session.Document.ActiveViewport);
+
+            Run(session, "MSPACE");
+            Assert.Equal("Layout1", session.Document.CurrentSpace.Name);
+            Assert.NotNull(session.Document.ActiveViewport);
+            Assert.Equal(2, session.Document.ActiveViewport.Number);
+            string vpHandle = session.Document.ActiveViewport.Handle;
+
+            Run(session, "-LAYOUT", "R", "Layout1", "XX");
+            Assert.Equal("XX", session.Document.CurrentSpace.Name);
+            Assert.NotNull(session.Document.ActiveViewport);
+            Assert.Equal(2, session.Document.ActiveViewport.Number);
+            Assert.Equal(vpHandle, session.Document.ActiveViewport.Handle);
+
+            Run(session, "U");
+            Assert.Equal("Layout1", session.Document.CurrentSpace.Name);
+            Assert.NotNull(session.Document.ActiveViewport);
+            Assert.Equal(2, session.Document.ActiveViewport.Number);
+            Assert.Equal(vpHandle, session.Document.ActiveViewport.Handle);
+
+            Run(session, "REDO");
+            Assert.Equal("XX", session.Document.CurrentSpace.Name);
+            Assert.NotNull(session.Document.ActiveViewport);
+            Assert.Equal(2, session.Document.ActiveViewport.Number);
+            Assert.Equal(vpHandle, session.Document.ActiveViewport.Handle);
         }
 
         [Fact]
@@ -1537,102 +1573,6 @@ namespace OpenCAD2D.UnitTest
             Run(a, "-LAYOUT", "R", "Layout1", "SheetA");
             Assert.Equal(200.0, ViewSize(a), 6);
             AssertCenter(100.0, 50.0, a);
-        }
-
-        [Fact]
-        public void UnconfiguredLayout_FirstVisit_CreatesViewportTwo_AndRespectsLayoutCreateViewport()
-        {
-            // Measured in AutoCAD 2021 (fu-acad/row6a..row6f):
-            // 1. Blank imperial (Letter 11x8.5, margins 0.25 -> printable 10.5x8.0): first visit creates VP1 + VP2
-            //    centred at (5.25, 4.0) with size 8.4 x 6.4 (80% of printable), fitting Model limits (6.0, 4.5).
-            CadDocument impDoc = Blank();
-            CadCommandSession imp = Session(impDoc);
-            Run(imp, "LIMITS", "0,0", "12,9");
-            Assert.Equal("1", Value(imp, "(getvar \"LAYOUTCREATEVIEWPORT\")"));
-            Run(imp, "TILEMODE", "0");
-
-            DxfViewport impVp2 = impDoc.CurrentSpace.Layout.GetViewports().SingleOrDefault(v => v.Number == 2);
-            Assert.NotNull(impVp2);
-            Assert.True(impVp2.On);
-            Assert.Equal("0", impVp2.Layer);
-            Assert.Equal(5.25, impVp2.CenterPoint.X, 6);
-            Assert.Equal(4.0, impVp2.CenterPoint.Y, 6);
-            Assert.Equal(8.4, impVp2.Width, 6);
-            Assert.Equal(6.4, impVp2.Height, 6);
-            Assert.Equal(6.0, impVp2.ViewCenter.X, 6);
-            Assert.Equal(4.5, impVp2.ViewCenter.Y, 6);
-            Assert.Equal(12.0 * 6.4 / 8.4, impVp2.ViewHeight, 6);
-
-            // U removes both VP1 and VP2; REDO recreates both (row6a).
-            Run(imp, "U");
-            Assert.Empty(impDoc.Spaces.Single(s => s.Name == "Layout1").Layout.GetViewports());
-            Run(imp, "REDO");
-            Assert.Single(impDoc.CurrentSpace.Layout.GetViewports(), v => v.Number == 1);
-            Assert.Single(impDoc.CurrentSpace.Layout.GetViewports(), v => v.Number == 2);
-
-            // Erasing VP2 and revisiting Layout1 does not recreate VP2 (row6d).
-            string vp2Handle = impDoc.CurrentSpace.Layout.GetViewports().Single(v => v.Number == 2).Handle;
-            Run(imp, "ERASE", new[] { vp2Handle }, Enter);
-            Assert.DoesNotContain(impDoc.CurrentSpace.Layout.GetViewports(), v => !v.IsErased && v.Number > 1);
-            Run(imp, "TILEMODE", "1");
-            Run(imp, "TILEMODE", "0");
-            Assert.DoesNotContain(impDoc.CurrentSpace.Layout.GetViewports(), v => !v.IsErased && v.Number > 1);
-
-            // 2. Non-empty Model (LINE 0,0 100,50) + non-default CLAYER ("WALLS"): VP2 takes current layer and fits extents (row6b, row6d).
-            CadDocument lineDoc = Blank();
-            CadCommandSession lineSession = Session(lineDoc);
-            Run(lineSession, "-LAYER", "M", "WALLS", "");
-            Run(lineSession, "LINE", "0,0", "100,50", "");
-            Run(lineSession, "TILEMODE", "0");
-            DxfViewport lineVp2 = lineDoc.CurrentSpace.Layout.GetViewports().SingleOrDefault(v => v.Number == 2);
-            Assert.NotNull(lineVp2);
-            Assert.Equal("WALLS", lineVp2.Layer);
-            Assert.Equal(50.0, lineVp2.ViewCenter.X, 6);
-            Assert.Equal(25.0, lineVp2.ViewCenter.Y, 6);
-            Assert.Equal(100.0 * 6.4 / 8.4, lineVp2.ViewHeight, 6);
-
-            // 3. Metric unconfigured ($MEASUREMENT = 1, ISO A4 297x210, margins 20 / 7.5 -> printable 257x195): VP2 is 205.6 x 156.0 at (128.5, 97.5) (row6c).
-            var metDb = new DxfDatabase("AC1027");
-            metDb.SetHeader("$MEASUREMENT", new DxfTypedValue(70, "1"));
-            CadDocument metDoc = CadDocument.From(metDb, "met-vp2.dxf");
-            CadCommandSession met = Session(metDoc);
-            Run(met, "TILEMODE", "0");
-            DxfViewport metVp2 = metDoc.CurrentSpace.Layout.GetViewports().SingleOrDefault(v => v.Number == 2);
-            Assert.NotNull(metVp2);
-            Assert.Equal(128.5, metVp2.CenterPoint.X, 6);
-            Assert.Equal(97.5, metVp2.CenterPoint.Y, 6);
-            Assert.Equal(205.6, metVp2.Width, 6);
-            Assert.Equal(156.0, metVp2.Height, 6);
-
-            // 4. Configured layout at load (CreateMetric, no viewports) does NOT create VP2 on first visit (row6f).
-            CadDocument confDoc = CadDocument.From(CadTemplate.CreateMetric(), "conf-no-vp2.dxf");
-            CadCommandSession conf = Session(confDoc);
-            Run(conf, "TILEMODE", "0");
-            Assert.DoesNotContain(confDoc.CurrentSpace.Layout.GetViewports(), v => !v.IsErased && v.Number > 1);
-
-            // 5. LAYOUTCREATEVIEWPORT 0 suppresses VP2 on Layout1 and -LAYOUT N L2, while turning it back to 1 creates VP2 on L3 (row6e).
-            CadDocument lcvDoc = Blank();
-            CadCommandSession lcv = Session(lcvDoc);
-            Run(lcv, "LAYOUTCREATEVIEWPORT", "2", "0");
-            Assert.Contains("Requires 0 or 1 only, or option keyword.", lcv.History);
-            Assert.Equal("0", Value(lcv, "(getvar \"LAYOUTCREATEVIEWPORT\")"));
-            Run(lcv, "TILEMODE", "0");
-            Assert.Single(lcvDoc.CurrentSpace.Layout.GetViewports(), v => v.Number == 1);
-            Assert.DoesNotContain(lcvDoc.CurrentSpace.Layout.GetViewports(), v => !v.IsErased && v.Number > 1);
-
-            Run(lcv, "-LAYOUT", "N", "L2");
-            Run(lcv, "-LAYOUT", "S", "L2");
-            Assert.DoesNotContain(lcvDoc.CurrentSpace.Layout.GetViewports(), v => !v.IsErased && v.Number > 1);
-
-            Run(lcv, "LAYOUTCREATEVIEWPORT", "1");
-            Run(lcv, "-LAYOUT", "N", "L3");
-            Run(lcv, "-LAYOUT", "S", "L3");
-            DxfViewport l3Vp2 = lcvDoc.CurrentSpace.Layout.GetViewports().SingleOrDefault(v => v.Number == 2);
-            Assert.NotNull(l3Vp2);
-            Assert.Equal(202.5, l3Vp2.CenterPoint.X, 6);
-            Assert.Equal(128.5, l3Vp2.CenterPoint.Y, 6);
-            Assert.Equal(405.0 * 0.8, l3Vp2.Width, 6);
-            Assert.Equal(257.0 * 0.8, l3Vp2.Height, 6);
         }
     }
 }

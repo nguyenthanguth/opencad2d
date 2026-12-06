@@ -1135,12 +1135,12 @@ namespace OpenCAD2D.UnitTest
                 Assert.True(active.IconEnabled);
                 Assert.True(active.IconAtOrigin);
 
-                // Layout1 paper space is 1; default VP2 stays 3 while entering MVIEW's floating viewport reads back 2.
+                // Layout1 paper space is 1; entering the floating viewport reads back 2.
                 Run(reopenedSession, "(setvar \"CTAB\" \"Layout1\")");
                 Run(reopenedSession, "(getvar \"UCSICON\")");
                 Assert.Equal("1", reopenedSession.History.Last());
 
-                Assert.True(reopened.EnterViewport(reopened.EnterableViewports.Last().Handle));
+                Run(reopenedSession, "MSPACE");
                 Assert.NotNull(reopened.ActiveViewport);
                 Run(reopenedSession, "(getvar \"UCSICON\")");
                 Assert.Equal("2", reopenedSession.History.Last());
@@ -1692,7 +1692,6 @@ namespace OpenCAD2D.UnitTest
         public void UcsIcon_IsModified_TracksDefaultLayoutSheetWhenItReusesUndoneFloatingViewportHandle()
         {
             CadDocument document = ConfiguredWithoutViewport1();
-            document.LayoutCreateViewport = false;
             CadCommandSession session = Session(document);
 
             // Layout1 starts uninitialized (default bits 1); Layout2 starts initialized with sheet viewport 1.
@@ -1840,7 +1839,6 @@ namespace OpenCAD2D.UnitTest
         public void UcsIcon_IsModified_IgnoresRealSavedViewportHandleReusedOnAnotherLayoutWhenIndexBuilt()
         {
             CadDocument document = Blank();
-            document.LayoutCreateViewport = false;
             CadCommandSession session = Session(document);
 
             // Layout2 and Layout3 both start initialized; Layout2 gets a floating viewport (bits 3) before save.

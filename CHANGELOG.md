@@ -4,8 +4,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **NEW.** Visiting an unconfigured or newly created layout for the first time now creates an initial floating viewport (viewport 2) centred in the printable area at 80% of its width and height on the current layer and fitted to model space's extents (or limits when empty), controlled by the `LAYOUTCREATEVIEWPORT` system variable (default `1` / `ON`) and undone together with the first-visit space switch, matching AutoCAD 2021 (`docs/presenter/editing.md`).
-- **FIXED.** Undoing `-LAYOUT Rename` now keeps the renamed layout's paper-space and floating-viewport `ZOOM Previous` lists, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+- **FIXED.** `-LAYOUT Rename` (and `U`/`REDO` of `-LAYOUT Rename`) now keeps the renamed layout's paper-space and floating-viewport `ZOOM Previous` lists and active `MSPACE` viewport, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** Two headless command sessions on the same drawing now keep separate per-space console views so zooming in one session does not move the other session's view.
 - **NEW.** `CadRemoteDocument.Modify(string handle, DxfEntity entity)` queues a change to the object with that handle, so an
   object just added in the same batch can be changed before it is committed (`docs/presenter/remote.md`).
