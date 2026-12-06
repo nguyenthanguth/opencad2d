@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Security;
 using System.Windows.Media;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -487,6 +488,7 @@ namespace OpenCAD2D.Wpf
                 {
                     _selected = null;
                     Items.Clear();
+                    SetSelectedItems(Array.Empty<DesignCenterItemViewModel>());
                     Refill();
                     Raise(nameof(Location));
                     RaiseNavigationCommands();
@@ -1082,14 +1084,31 @@ namespace OpenCAD2D.Wpf
         {
             string path = item.Drawing.Database.BlockTable[item.Name].PathName;
 
-            if (string.IsNullOrEmpty(path))
+            if (string.IsNullOrEmpty(path) || CadTrueTypeFonts.HasInvalidPathChars(path))
             {
                 return null;
             }
 
-            string folder = item.Path == null ? null : Path.GetDirectoryName(item.Path);
-            string full = Path.IsPathRooted(path) || folder == null ? path : Path.Combine(folder, path);
-            return File.Exists(full) ? Path.GetFullPath(full) : null;
+            try
+            {
+                string folder =
+                    string.IsNullOrEmpty(item.Path) || CadTrueTypeFonts.HasInvalidPathChars(item.Path)
+                        ? null
+                        : Path.GetDirectoryName(item.Path);
+                string full =
+                    Path.IsPathRooted(path) || string.IsNullOrEmpty(folder) ? path : Path.Combine(folder, path);
+                string resolved = Path.GetFullPath(full);
+                return File.Exists(resolved) ? resolved : null;
+            }
+            catch (Exception ex)
+                when (ex is ArgumentException
+                    || ex is NotSupportedException
+                    || ex is PathTooLongException
+                    || ex is SecurityException
+                )
+            {
+                return null;
+            }
         }
 
         private static IEnumerable<string> DefaultRoots()
@@ -1340,7 +1359,8 @@ namespace OpenCAD2D.Wpf
                 .OrderByDescending(r => r.Path.Length)
                 .FirstOrDefault();
 
-            while (node != null && !string.Equals(node.Path, full, StringComparison.OrdinalIgnoreCase))
+            string target = TrimPathEnd(full);
+            while (node != null && !string.Equals(TrimPathEnd(node.Path), target, StringComparison.OrdinalIgnoreCase))
             {
                 node.IsExpanded = true;
                 node = node.Children.FirstOrDefault(c =>
@@ -1350,6 +1370,9 @@ namespace OpenCAD2D.Wpf
 
             return node;
         }
+
+        private static string TrimPathEnd(string path) =>
+            path == null ? null : path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
         private static bool Under(string folder, string path) =>
             folder != null

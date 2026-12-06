@@ -46,13 +46,23 @@ namespace OpenCAD2D
             );
 
             string layer = args.Text("layer");
+            string targetLayer;
 
-            if (!string.IsNullOrEmpty(layer) && !CadLayerEditor.IsLayerName(layer))
+            if (string.IsNullOrEmpty(layer))
             {
-                throw new ArgumentException("\"" + layer + "\" is an invalid layer name.");
+                targetLayer = document.Database.Clayer;
             }
+            else
+            {
+                string trimmed = layer.Trim();
 
-            string targetLayer = string.IsNullOrEmpty(layer) ? document.Database.Clayer : layer;
+                if (!CadLayerEditor.IsLayerName(trimmed))
+                {
+                    throw new ArgumentException("\"" + trimmed + "\" is an invalid layer name.");
+                }
+
+                targetLayer = trimmed;
+            }
 
             if (!string.IsNullOrEmpty(targetLayer))
             {

@@ -208,8 +208,20 @@ namespace OpenCAD2D.Mcp
             {
                 string folder = Path.GetFullPath(McpKit.DebugFolder());
                 string full = DumpPath(drawing, folder, path);
-                Directory.CreateDirectory(Path.GetDirectoryName(full));
-                McpOutput.Dump(drawing, full);
+
+                if (drawing is RemoteBackend app && app.AppHas(OpenCAD2D.Remote.RemoteOps.SaveCopy))
+                {
+                    McpOutput.Dump(drawing, full);
+                }
+                else
+                {
+                    McpOutput.WithOutputFolder(full, () =>
+                    {
+                        McpOutput.Dump(drawing, full);
+                        return 0;
+                    });
+                }
+
                 return new DumpResult
                 {
                     Path = full,
@@ -237,6 +249,14 @@ namespace OpenCAD2D.Mcp
             {
                 string given = path.Trim();
 
+                if (
+                    given.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal)
+                    || given.EndsWith(Path.AltDirectorySeparatorChar.ToString(), StringComparison.Ordinal)
+                )
+                {
+                    throw new ArgumentException("Give a file path, not a folder: " + given + ".");
+                }
+
                 if (Path.GetExtension(given).Length == 0)
                 {
                     given += ".dxf";
@@ -249,7 +269,12 @@ namespace OpenCAD2D.Mcp
                 full = Path.GetFullPath(Path.IsPathRooted(given) ? given : Path.Combine(folder, given));
             }
 
-            if (!full.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            string longFolder = CadLoadSecurity
+                .StripExtendedPrefix(CadRemoteServer.LongPath(folder))
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string longFull = CadLoadSecurity.StripExtendedPrefix(CadRemoteServer.LongPath(full));
+
+            if (!longFull.StartsWith(longFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             {
                 throw new ArgumentException(
                     "A dump is written inside the debug folder "

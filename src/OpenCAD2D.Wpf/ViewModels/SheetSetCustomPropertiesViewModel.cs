@@ -110,13 +110,15 @@ namespace OpenCAD2D.Wpf
                 return "A custom property needs a name.";
             }
 
-            if (name.IndexOf('.') >= 0 || name.IndexOf('"') >= 0)
+            string trimmed = name.Trim();
+
+            if (trimmed.IndexOf('.') >= 0 || trimmed.IndexOf('"') >= 0)
             {
-                return "The name \"" + name + "\" holds a dot or a double quote, which a field cannot carry.";
+                return "The name \"" + trimmed + "\" holds a dot or a double quote, which a field cannot carry.";
             }
 
             SheetSetCustomPropertyItem used = _items.FirstOrDefault(i =>
-                string.Equals(i.Name, name, StringComparison.OrdinalIgnoreCase)
+                string.Equals(i.Name, trimmed, StringComparison.OrdinalIgnoreCase)
             );
             return used == null ? null : "A custom property named " + used.Name + " already exists in this sheet set.";
         }

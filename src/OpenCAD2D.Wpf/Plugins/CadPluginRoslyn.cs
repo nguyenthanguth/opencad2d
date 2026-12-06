@@ -12,6 +12,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Emit;
 using Microsoft.CodeAnalysis.Text;
 using OpenCAD2D.Plugins;
+using OpenCAD2D.Remote;
 
 namespace OpenCAD2D.Wpf.Plugins
 {
@@ -194,8 +195,8 @@ namespace OpenCAD2D.Wpf.Plugins
 
         /// <summary>
         /// Every assembly of the two shared frameworks the app runs on (.NET and the Windows desktop, which holds WPF), then
-        /// GeometryHelper, OpenCAD2D.Core and OpenCAD2D.Wpf, sorted by path. Each is mapped into memory rather than read: 51 MB
-        /// of private bytes after a compile against 198 MB.
+        /// GeometryHelper, OpenCAD2D.Core, OpenCAD2D.Remote, OpenCAD2D.Rendering and OpenCAD2D.Wpf, sorted by path. Each is
+        /// mapped into memory rather than read: 51 MB of private bytes after a compile against 198 MB.
         /// </summary>
         private static List<MetadataReference> FrameworkReferences()
         {
@@ -223,6 +224,7 @@ namespace OpenCAD2D.Wpf.Plugins
                 {
                     typeof(GeometryHelperLog).Assembly,
                     typeof(CadPlugin).Assembly,
+                    typeof(CadRemoteException).Assembly,
                     typeof(CadPluginRoslyn).Assembly,
                     typeof(SkiaCanvasRenderer).Assembly,
                 }

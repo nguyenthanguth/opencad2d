@@ -172,7 +172,8 @@ code instead (`CadCustomSnap` through the host, `[CadSetting]` on a property): `
   rule in the message: `The setting textHeight: the default 0.05 lies outside 0.1 to 1000.` A C# plugin's `"settings"` and `"snaps"` are not read
   at all, so that a mistake in them does not keep it from loading (`CadPluginManifest.Snaps` and `Settings` are empty for it).
 - **The values** a user gives settings are kept in the settings file, `pluginSettings`, one entry per setting as
-  `Circles/textHeight=2.5`: the plugin's name as Load/Unload Applications shows it, a slash, the setting's name and the value in the
+  `Circles/textHeight=2.5`: the plugin's name as Load/Unload Applications shows it (a `%` in it written `%25` and a `/`
+  written `%2F`), a slash, the setting's name and the value in the
   invariant culture (`True` or `False` for yes or no, the name of a choice). A setting at its default has no entry; the entries of
   a plugin that is not loaded stay; a value the setting no longer takes (a range a new version narrowed) is dropped with a line
   in the log and the default kept. A C# plugin's properties are given their kept values when the plugin loads.
@@ -317,8 +318,8 @@ folder, a `<ProjectReference>`, a `<PackageReference>` with no version, a `<Refe
 one whose .dll is missing is `error CS0006: Metadata file 'libs\x.dll' could not be found`. A file that is not an
 SDK-style project (`<Project Sdk="...">`) is refused too.
 
-**What the source can use.** The .NET 8 runtime the app runs on, WPF, `GeometryHelper`, `OpenCAD2D.Core`, `OpenCAD2D.Rendering` and
-`OpenCAD2D.Wpf` (plus `OpenCAD2D.Remote` when present alongside the app), as a .dll plugin can, the libraries the `.csproj` names and the NuGet packages it asks for.
+**What the source can use.** The .NET 8 runtime the app runs on, WPF, `GeometryHelper`, `OpenCAD2D.Core`, `OpenCAD2D.Remote`,
+`OpenCAD2D.Rendering` and `OpenCAD2D.Wpf`, as a .dll plugin can, the libraries the `.csproj` names and the NuGet packages it asks for.
 
 **NuGet packages.** A `<PackageReference Include="Foo" Version="1.2.0" />` that is not the app's own is a package of nuget.org. The app restores
 it with no .NET SDK, as `dotnet restore` does, and compiles and runs the plugin against it.
@@ -664,7 +665,7 @@ Shift+right-click menu, and is on while OSNAP is, as the built-in snaps are; the
 keyword (`GlobalSettings.PluginSnaps`), and a snap never chosen starts as its `IsOnByDefault`, off unless set. Its keyword
 typed at a point prompt, `CTOP` or `_ctop`, takes it for the next point alone: "Specify next point: _ctop of". A keyword is
 2 to 16 letters and digits, and one that is or starts with one of AutoCAD's snap keywords (END, MID, CEN and the rest), or
-is FROM, TT, M2P or MTP, is refused. A point of a plugin's snap competes with the built-in snaps by distance, the built-in
+is FROM, FRO, TT, TK, TRACK, TRACKING, M2P or MTP, is refused. A point of a plugin's snap competes with the built-in snaps by distance, the built-in
 one taken at a tie: "Circle top" is the circle's 90 degree quadrant, so it shows with Quadrant off, or typed. The snaps of a
 [Python tool](python.md#snaps) are listed the same way, under the tool's name, and a keyword a plugin loaded has is left out
 of the tool with one line. A finder that

@@ -441,6 +441,9 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            string savedNotes = _transmittal.Notes;
+            bool savedUpdate = _transmittal.UpdateFields;
+
             try
             {
                 Hand();
@@ -450,6 +453,11 @@ namespace OpenCAD2D.Wpf
             {
                 GeometryHelperLog.Warn("TransmittalViewModel: the report was not made.", exception);
                 Message = "The report could not be made: " + exception.Message;
+            }
+            finally
+            {
+                _transmittal.Notes = savedNotes;
+                _transmittal.UpdateFields = savedUpdate;
             }
         }
 

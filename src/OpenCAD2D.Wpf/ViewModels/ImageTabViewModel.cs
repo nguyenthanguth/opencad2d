@@ -89,7 +89,7 @@ namespace OpenCAD2D.Wpf
             get => _first?.ShowImage ?? true;
             set
             {
-                if (value != ShowImage)
+                if (Document != null && value != ShowImage)
                 {
                     Edit(CadImageEditor.SetShown(Document, _handles, value));
                 }
@@ -102,7 +102,7 @@ namespace OpenCAD2D.Wpf
             get => _first?.ImageTransparency ?? false;
             set
             {
-                if (value != Transparency)
+                if (Document != null && value != Transparency)
                 {
                     Edit(CadImageEditor.SetTransparent(Document, _handles, value));
                 }

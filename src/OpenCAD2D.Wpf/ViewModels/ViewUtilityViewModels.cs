@@ -354,6 +354,14 @@ namespace OpenCAD2D.Wpf
                 return Named == null || _tiles.Restore(Named);
             }
 
+            string saveName = NewName.Trim();
+
+            if (saveName.Length > 0 && !CadLayerEditor.IsLayerName(saveName))
+            {
+                Message = "Invalid viewport configuration name.";
+                return false;
+            }
+
             List<string> views = PreviewLabels.ToList();
 
             if (Configuration != ActiveConfiguration)
@@ -371,9 +379,9 @@ namespace OpenCAD2D.Wpf
                 _tiles.ShowViews(views);
             }
 
-            if (NewName.Trim().Length > 0)
+            if (saveName.Length > 0)
             {
-                _tiles.Save(NewName.Trim());
+                _tiles.Save(saveName);
             }
 
             return true;
@@ -387,7 +395,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            _tiles.Delete(Named.Replace("*", "`*").Replace("?", "`?").Replace("#", "`#").Replace("@", "`@"));
+            _tiles.Delete(ExternalReferencesViewModel.Pattern(Named));
             Named = _tiles.Names.FirstOrDefault();
             Raise(nameof(Names));
         }
@@ -426,6 +434,7 @@ namespace OpenCAD2D.Wpf
         private string _operatorY = "=";
         private string _operatorZ = "=";
         private int _selected = -1;
+        private string _currentName;
         private string _saveName = string.Empty;
         private string _message;
 
@@ -438,6 +447,7 @@ namespace OpenCAD2D.Wpf
             _document = document ?? throw new ArgumentNullException(nameof(document));
             _filter = filter ?? throw new ArgumentNullException(nameof(filter));
             _lines = new List<CadFilterLine>(filter.Lines);
+            _currentName = filter.CurrentName;
             Lines = new ObservableCollection<string>(_lines.Select(l => l.Text));
             Names = new ObservableCollection<string>(filter.Names);
         }
@@ -603,19 +613,33 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets the list current, *unnamed or one saved; picking one saved puts its lines in the list.</summary>
         public string CurrentName
         {
-            get => _filter.CurrentName;
+            get => _currentName;
             set
             {
-                if (value == null || value == _filter.CurrentName)
+                if (value == null || value == _currentName)
                 {
                     return;
                 }
 
-                if (_filter.Restore(value))
+                List<CadFilterLine> savedLines = _filter.Lines.ToList();
+                string savedName = _filter.CurrentName;
+
+                try
                 {
-                    _lines.Clear();
-                    _lines.AddRange(_filter.Lines);
-                    Refresh();
+                    if (_filter.Restore(value))
+                    {
+                        _currentName = _filter.CurrentName;
+                        if (!string.Equals(value, CadSelectionFilter.Unnamed, StringComparison.OrdinalIgnoreCase))
+                        {
+                            _lines.Clear();
+                            _lines.AddRange(_filter.Lines);
+                            Refresh();
+                        }
+                    }
+                }
+                finally
+                {
+                    RestoreFilterState(savedLines, savedName);
                 }
 
                 Raise(nameof(CurrentName));
@@ -747,17 +771,38 @@ namespace OpenCAD2D.Wpf
         /// <summary>Save As: the lines saved under <see cref="SaveName"/>, which becomes current.</summary>
         public void SaveAs()
         {
-            Commit();
-            Message = _filter.SaveAs(SaveName);
+            List<CadFilterLine> savedLines = _filter.Lines.ToList();
+            string savedName = _filter.CurrentName;
 
-            if (Message == null && !Names.Contains(_filter.CurrentName))
+            try
             {
-                Names.Clear();
+                _filter.Lines.Clear();
 
-                foreach (string name in _filter.Names)
+                foreach (CadFilterLine line in _lines)
                 {
-                    Names.Add(name);
+                    _filter.Lines.Add(line);
                 }
+
+                Message = _filter.SaveAs(SaveName);
+
+                if (Message == null)
+                {
+                    _currentName = _filter.CurrentName;
+
+                    if (!Names.Contains(_currentName))
+                    {
+                        Names.Clear();
+
+                        foreach (string name in _filter.Names)
+                        {
+                            Names.Add(name);
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                RestoreFilterState(savedLines, savedName);
             }
 
             Raise(nameof(CurrentName));
@@ -766,12 +811,29 @@ namespace OpenCAD2D.Wpf
         /// <summary>Delete Current Filter List: the list current deleted where it has a name.</summary>
         public void DeleteCurrentFilter()
         {
-            string name = _filter.CurrentName;
-            Message = _filter.DeleteCurrent();
+            string name = _currentName;
+            List<CadFilterLine> savedLines = _filter.Lines.ToList();
+            string savedName = _filter.CurrentName;
 
-            if (Message == null)
+            try
             {
-                Names.Remove(name);
+                _filter.CurrentName = name;
+                Message = _filter.DeleteCurrent();
+
+                if (Message == null)
+                {
+                    _currentName = _filter.CurrentName;
+                    Names.Remove(name);
+
+                    if (string.Equals(savedName, name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        savedName = CadSelectionFilter.Unnamed;
+                    }
+                }
+            }
+            finally
+            {
+                RestoreFilterState(savedLines, savedName);
             }
 
             Raise(nameof(CurrentName));
@@ -802,12 +864,19 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gives the lines edited to the filter, as Apply does.</summary>
         public void Commit()
         {
+            RestoreFilterState(_lines, _currentName);
+        }
+
+        private void RestoreFilterState(IReadOnlyList<CadFilterLine> lines, string name)
+        {
             _filter.Lines.Clear();
 
-            foreach (CadFilterLine line in _lines)
+            foreach (CadFilterLine line in lines)
             {
                 _filter.Lines.Add(line);
             }
+
+            _filter.CurrentName = name;
         }
 
         private void SetProperty(CadFilterProperty value)

@@ -405,6 +405,20 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     fire under load (debugger). Waiting: approved a23vm, a26plug; re-review a26py r2, a25af r2; rounds written not
     launched a21sty r3, a24tool r2, a23ui r2, a26core r2, a25go r2, a25pz r2; R1 r4 small changes; audit27 (flaky
     tests) and audit28 (docs vs code) DONE, to turn into packages.
+  - fix3/int25 (from main e6f656aa): a23vm, a26plug (+ lead nits: plugins.md escaped names, CHANGELOG % note), R1
+    perf/r1-bands (canvas drawn in bands, round 4 committed by the lead 0822a212), a24tool (round 3, main merged in
+    as the review said), a28mcp (+ lead nits: dump_drawing/compare_drawings relative paths, add_mleader missing
+    style, plot octal). F3INT25: build, unit 20296/20298 (the Share stalled-body test, 6/6 alone), wpf 4849/4852
+    (AutoCadReferencePictures menu flake, 9/9 three times alone; a27wpfa fixes it), plugins 170+131, remote 482,
+    pystubs 77, mcp 810, python 1848 (both), csharpier green. MERGED to main.
+  - (running, 2026-12-06 afternoon) int26 next, approved and waiting: a26core, a21sty, a25af, a25pz, a25go, a27wpfa,
+    a27wpfb, a27unit (lead: drop the Share CHANGELOG line, keep the client change as hardening), a27rem (lead: drop
+    the never-failing APPDATA assert), fu2, a28ed, a23ui (lead: restore round 2's #8 test, fix the 29b race), fu1
+    (row 6, a viewport 2 on a layout's first visit, LEFT: needs the maintainer's decision vs MCP sheets), fu3 (lead:
+    drop row 5), a26py (lead: remove the xref-layer refusal). In review/rounds: acan r2 (G2, canvas rows of audit10
+    and audit24, from int25), ghgeo2, ghdw2, ghcore2 (GeometryHelper, audit30 rows). Audits DONE, fix packages after
+    int26: audit31 (40 command prompt/message differences from AutoCAD), audit32 (20 system-variable differences);
+    audit29 (GeometryHelper DXF second pass) finishing on G4.
   - (running) Read-only audits 2026-12-06 (from main 4638eba5), each turned into fix packages after: audit9 draw/modify
     commands in Editing/Commands (other1), audit10 Rendering + Mcp (G3; G1 quota), audit11 Wpf + Remote client (G3; G2, G4 quota), audit12 Core top-level files, Plugins/Pythons/Lisps/Spatial/Standards/
     ToolPalettes/Owners/DrawingTemplates/Hatches and src/python (other1); audit13 docs/ guides and CHANGELOG against

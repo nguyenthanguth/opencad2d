@@ -1192,6 +1192,26 @@ namespace OpenCAD2D.Plugins.UnitTest
         }
 
         [Fact]
+        public void APlugin_CanUseOpenCAD2DRemote_WithoutExtraReferences()
+        {
+            const string source =
+                "using OpenCAD2D.Remote;\n"
+                + "namespace Stairs\n"
+                + "{\n"
+                + "    public sealed class RemoteHelper\n"
+                + "    {\n"
+                + "        public static string Name() => nameof(CadRemoteException);\n"
+                + "    }\n"
+                + "}\n";
+            string project = Project("uses-remote", SourceProject.Csproj(), "RemoteHelper.cs", source);
+
+            CadPluginBuild build = Compile(project);
+
+            Assert.True(build.Succeeded, Failure(build));
+            Assert.Contains("Stairs.RemoteHelper", TypesOf(build.AssemblyPath));
+        }
+
+        [Fact]
         public void ABuildTakenFromTheCache_DoesNotLoadTheCompiler()
         {
             string project = Project(

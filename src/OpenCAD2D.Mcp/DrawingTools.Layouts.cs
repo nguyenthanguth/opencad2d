@@ -312,6 +312,15 @@ namespace OpenCAD2D.Mcp
             [Description("The layout the viewport is on, as a check; any layout where left out.")] string layout = null
         ) => _session.Run("edit_viewport", true, drawing =>
             {
+                double[] cleanFrame = null;
+
+                if (frame != null)
+                {
+                    DisplayBox rect = Box("frame", frame)
+                        ?? throw new ArgumentException("The frame is [x1, y1, x2, y2], four numbers.");
+                    cleanFrame = new[] { rect.MinX, rect.MinY, rect.MaxX, rect.MaxY };
+                }
+
                 double[] at = center == null ? null : new[] { Point("center", center).X, Point("center", center).Y };
                 string[] freezing =
                     freeze_layers == null ? null : freeze_layers.Select(l => FoundLayer(drawing, l).Name).ToArray();
@@ -320,7 +329,7 @@ namespace OpenCAD2D.Mcp
                 string sheet = string.IsNullOrWhiteSpace(layout) ? null : LayoutNamed(drawing, layout);
                 var args = new CadMakeArgs()
                     .Set("handle", handle)
-                    .Set("frame", frame)
+                    .Set("frame", cleanFrame)
                     .Set("center", at)
                     .Set("scale", scale)
                     .Set("freeze", freezing)

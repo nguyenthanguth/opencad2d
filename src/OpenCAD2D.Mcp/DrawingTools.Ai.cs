@@ -433,6 +433,11 @@ namespace OpenCAD2D.Mcp
                     throw new ArgumentException("A candidate has a width and a height above nought.");
                 }
 
+                if (box4or5.Length == 5)
+                {
+                    Box("candidate", Upright(box4or5));
+                }
+
                 return new FitsResult
                 {
                     Fits = drawing.Fits(
@@ -590,13 +595,8 @@ namespace OpenCAD2D.Mcp
                 }
 
                 string space = ExportLayout(drawing, layout);
-
-                if (kind == "graph")
-                {
-                    Positive("The tolerance", tolerance);
-                }
-
-                string full = McpKit.Target(path, ".json", overwrite, drawing.Path);
+                Positive("The tolerance", tolerance);
+                string full = McpKit.Target(path, ".json", overwrite, drawing.Path, createFolder: false);
 
                 // An app that writes the file does, and the text never crosses the pipe.
                 CadRemoteFileResult written = McpOutput.ExportToFile(drawing, kind, space, tolerance, full, overwrite);
@@ -614,7 +614,11 @@ namespace OpenCAD2D.Mcp
                 string text = kind == "graph" ? drawing.ExportGraph(space, tolerance) : drawing.ExportJson(space);
 
                 var encoding = new UTF8Encoding(false);
-                File.WriteAllText(full, text, encoding);
+                McpOutput.WithOutputFolder(full, () =>
+                {
+                    File.WriteAllText(full, text, encoding);
+                    return 0;
+                });
                 return new ExportedResult
                 {
                     Path = full,

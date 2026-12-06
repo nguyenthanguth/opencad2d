@@ -163,7 +163,7 @@ namespace OpenCAD2D.UnitTest
 
             store.Set("A/B=C", declared[0], 10);
 
-            Assert.Equal(new[] { "A/B=C/Size=10" }, settings.PluginSettings);
+            Assert.Equal(new[] { "A%2FB=C/Size=10" }, settings.PluginSettings);
             Assert.Equal(10, declared[0].Value);
         }
 

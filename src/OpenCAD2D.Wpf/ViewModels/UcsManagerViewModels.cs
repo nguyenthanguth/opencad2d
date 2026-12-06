@@ -220,6 +220,7 @@ namespace OpenCAD2D.Wpf
         private readonly UcsManagerViewModel _manager;
         private readonly UcsOrthoRowViewModel _row;
         private string _text;
+        private readonly ShownNumber _shown;
         private string _notice = string.Empty;
 
         internal UcsDepthViewModel(UcsManagerViewModel manager, UcsOrthoRowViewModel row)
@@ -227,6 +228,7 @@ namespace OpenCAD2D.Wpf
             _manager = manager;
             _row = row;
             _text = row.DepthText;
+            _shown = new ShownNumber(_text, row.Row.Depth);
         }
 
         /// <summary>Gets the label of the box: <c>Front Depth:</c>.</summary>
@@ -250,16 +252,7 @@ namespace OpenCAD2D.Wpf
         /// <returns>True where it was a number; false, with the reason in <see cref="Notice"/>, where it was not.</returns>
         public bool Accept()
         {
-            if (
-                !double.TryParse(
-                    (_text ?? string.Empty).Trim(),
-                    NumberStyles.Float,
-                    CultureInfo.InvariantCulture,
-                    out double depth
-                )
-                || double.IsNaN(depth)
-                || double.IsInfinity(depth)
-            )
+            if (!BlockNumbers.TryRead(_text, _shown, out double depth))
             {
                 Notice = "Enter a number for the depth.";
                 return false;

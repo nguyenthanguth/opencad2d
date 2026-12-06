@@ -56,14 +56,21 @@ namespace OpenCAD2D.Wpf
         private string _firstLineText;
         private string _hangingText;
         private string _rightText;
+        private readonly ShownNumber? _shownFirstLine;
+        private readonly ShownNumber? _shownHanging;
+        private readonly ShownNumber? _shownRight;
         private bool _isAlignmentOn;
         private string _alignment;
         private bool _isSpacingOn;
         private string _beforeText;
         private string _afterText;
+        private readonly ShownNumber? _shownBefore;
+        private readonly ShownNumber? _shownAfter;
         private bool _isLineSpacingOn;
         private string _lineSpacingMode;
         private string _lineSpacingText;
+        private readonly ShownNumber? _shownLineSpacing;
+        private readonly string _initialLineSpacingMode;
         private string _notice = string.Empty;
         private string _faultBox = string.Empty;
         private bool _tabsChanged;
@@ -91,6 +98,13 @@ namespace OpenCAD2D.Wpf
             _firstLineText = Shown(formats, f => f.FirstLineIndent);
             _hangingText = Shown(formats, f => f.HangingIndent);
             _rightText = Shown(formats, f => f.RightIndent);
+            _shownFirstLine =
+                _firstLineText.Length > 0
+                    ? new ShownNumber(_firstLineText, format.FirstLineIndent)
+                    : (ShownNumber?)null;
+            _shownHanging =
+                _hangingText.Length > 0 ? new ShownNumber(_hangingText, format.HangingIndent) : (ShownNumber?)null;
+            _shownRight = _rightText.Length > 0 ? new ShownNumber(_rightText, format.RightIndent) : (ShownNumber?)null;
             char own = editor.OwnAlignmentOf(first);
             _wasAlignmentOn = own != '\0';
             _isAlignmentOn = _wasAlignmentOn;
@@ -99,14 +113,21 @@ namespace OpenCAD2D.Wpf
             _isSpacingOn = _wasSpacingOn;
             _beforeText = Shown(formats, f => f.SpaceBefore);
             _afterText = Shown(formats, f => f.SpaceAfter);
+            _shownBefore =
+                _beforeText.Length > 0 ? new ShownNumber(_beforeText, format.SpaceBefore) : (ShownNumber?)null;
+            _shownAfter = _afterText.Length > 0 ? new ShownNumber(_afterText, format.SpaceAfter) : (ShownNumber?)null;
             _wasLineSpacingOn = formats.Any(f => f.LineSpacing != '\0');
             _isLineSpacingOn = _wasLineSpacingOn || lineSpacing;
             char mode = format.LineSpacing == '\0' ? 'm' : format.LineSpacing;
             _lineSpacingMode = ModeName(mode);
+            _initialLineSpacingMode = _lineSpacingMode;
             bool sameSpacing = formats.All(f =>
                 f.LineSpacing == format.LineSpacing && Same(f.LineSpacingValue, format.LineSpacingValue)
             );
             _lineSpacingText = sameSpacing ? SpacingText(mode, format.LineSpacingValue) : string.Empty;
+            _shownLineSpacing = sameSpacing
+                ? new ShownNumber(_lineSpacingText, format.LineSpacingValue)
+                : (ShownNumber?)null;
             AddCommand = new DelegateCommand(_ => Add(), _ => CanAdd);
             ModifyCommand = new DelegateCommand(_ => Modify(), _ => SelectedStop != null);
             RemoveCommand = new DelegateCommand(_ => Remove(), _ => SelectedStop != null);
@@ -331,9 +352,9 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether it was applied and the dialog may close.</returns>
         public bool Ok()
         {
-            double? first = Indent(_firstLineText, "First line", out bool ok1);
-            double? hanging = Indent(_hangingText, "Hanging", out bool ok2);
-            double? right = Indent(_rightText, "Right", out bool ok3);
+            double? first = Indent(_firstLineText, _shownFirstLine, "First line", out bool ok1);
+            double? hanging = Indent(_hangingText, _shownHanging, "Hanging", out bool ok2);
+            double? right = Indent(_rightText, _shownRight, "Right", out bool ok3);
 
             if (!ok1 || !ok2 || !ok3)
             {
@@ -345,8 +366,8 @@ namespace OpenCAD2D.Wpf
 
             if (_isSpacingOn)
             {
-                before = Spacing(_beforeText, "Before", out bool ok4);
-                after = Spacing(_afterText, "After", out bool ok5);
+                before = Spacing(_beforeText, _shownBefore, "Before", out bool ok4);
+                after = Spacing(_afterText, _shownAfter, "After", out bool ok5);
 
                 if (!ok4 || !ok5)
                 {
@@ -359,13 +380,22 @@ namespace OpenCAD2D.Wpf
 
             if (_isLineSpacingOn && _lineSpacingText.Trim().Length > 0)
             {
-                if (!TryNumber(_lineSpacingText, out double value) || value < 0.25 - 1E-9 || value > 4.0 + 1E-9)
+                double min = mode == 'm' ? 0.25 : 0.25 * _editor.Height;
+                double max = mode == 'm' ? 4.0 : 4.0 * _editor.Height;
+                bool readSpacing =
+                    _shownLineSpacing.HasValue
+                    && _lineSpacingMode == _initialLineSpacingMode
+                    && _lineSpacingText == _shownLineSpacing.Value.Text
+                        ? TryKept(_shownLineSpacing.Value.Value, out double value)
+                        : TryNumber(_lineSpacingText, out value);
+
+                if (!readSpacing || value < min - 1E-9 || value > max + 1E-9)
                 {
                     return Refuse(
                         "Line spacing",
                         mode == 'm'
                             ? "The line spacing must be from 0.25x to 4.00x."
-                            : "The line spacing must be a number from " + Text(0.25) + " to " + Text(4.0) + "."
+                            : "The line spacing must be a number from " + Text(min) + " to " + Text(max) + "."
                     );
                 }
 
@@ -499,7 +529,13 @@ namespace OpenCAD2D.Wpf
             return false;
         }
 
-        private double? Indent(string text, string box, out bool ok)
+        private static bool TryKept(double kept, out double value)
+        {
+            value = kept;
+            return !double.IsNaN(value) && !double.IsInfinity(value);
+        }
+
+        private double? Indent(string text, ShownNumber? shown, string box, out bool ok)
         {
             ok = true;
 
@@ -508,7 +544,12 @@ namespace OpenCAD2D.Wpf
                 return null;
             }
 
-            if (!TryNumber(text, out double value) || value < 0.0 || value >= _room)
+            bool parsed =
+                shown.HasValue && text == shown.Value.Text
+                    ? TryKept(shown.Value.Value, out double value)
+                    : TryNumber(text, out value);
+
+            if (!parsed || value < 0.0 || value >= _room)
             {
                 ok = Refuse(box, "The indent must be a number from 0 to " + Room() + ".");
                 return null;
@@ -517,7 +558,7 @@ namespace OpenCAD2D.Wpf
             return value;
         }
 
-        private double? Spacing(string text, string box, out bool ok)
+        private double? Spacing(string text, ShownNumber? shown, string box, out bool ok)
         {
             ok = true;
 
@@ -526,13 +567,13 @@ namespace OpenCAD2D.Wpf
                 return null;
             }
 
+            bool parsed =
+                shown.HasValue && text == shown.Value.Text
+                    ? TryKept(shown.Value.Value, out double value)
+                    : TryNumber(text, out value);
+
             // AutoCAD 2021's text editor refuses a space between nought and 0.25, and past 4.
-            if (
-                !TryNumber(text, out double value)
-                || value < 0.0
-                || (value > 1E-12 && value < 0.25 - 1E-9)
-                || value > 4.0 + 1E-9
-            )
+            if (!parsed || value < 0.0 || (value > 1E-12 && value < 0.25 - 1E-9) || value > 4.0 + 1E-9)
             {
                 ok = Refuse(
                     box,
@@ -651,6 +692,10 @@ namespace OpenCAD2D.Wpf
         private string _columnText;
         private string _gutterText;
         private string _totalText;
+        private readonly ShownNumber _shownHeight;
+        private readonly ShownNumber _shownColumn;
+        private readonly ShownNumber _shownGutter;
+        private readonly ShownNumber _shownTotal;
         private string _notice = string.Empty;
         private string _faultBox = string.Empty;
 
@@ -676,10 +721,18 @@ namespace OpenCAD2D.Wpf
                 : frame.HasColumns ? _laid
                 : 1
             ).ToString(CultureInfo.InvariantCulture);
+            double initialHeight = frame.Height > 0.0 ? frame.Height : 0.0;
+            double initialColumn = frame.HasColumns ? frame.ColumnWidth : frame.Width;
+            double initialGutter = frame.HasColumns ? frame.Gutter : 5.0 * _textHeight;
             _heightText = frame.Height > 0.0 ? Text(frame.Height) : string.Empty;
-            _columnText = Text(frame.HasColumns ? frame.ColumnWidth : frame.Width);
-            _gutterText = Text(frame.HasColumns ? frame.Gutter : 5.0 * _textHeight);
-            _totalText = Text(Total());
+            _columnText = Text(initialColumn);
+            _gutterText = Text(initialGutter);
+            double initialTotal = _type == "None" ? frame.Width : Total();
+            _totalText = Text(initialTotal);
+            _shownHeight = new ShownNumber(_heightText, initialHeight);
+            _shownColumn = new ShownNumber(_columnText, initialColumn);
+            _shownGutter = new ShownNumber(_gutterText, initialGutter);
+            _shownTotal = new ShownNumber(_totalText, initialTotal);
         }
 
         /// <summary>Gets or sets the type: Dynamic, Static or None.</summary>
@@ -892,7 +945,7 @@ namespace OpenCAD2D.Wpf
         {
             if (_type == "None")
             {
-                if (!Number(_totalText, out double width) || !(width > 0.0))
+                if (!BlockNumbers.TryRead(_totalText, _shownTotal, out double width) || !(width > 0.0))
                 {
                     return Refuse("Total", "The width must be a number above nought.");
                 }
@@ -917,17 +970,17 @@ namespace OpenCAD2D.Wpf
 
             double height = 0.0;
 
-            if (IsHeightEnabled && (!Number(_heightText, out height) || !(height > 0.0)))
+            if (IsHeightEnabled && (!BlockNumbers.TryRead(_heightText, _shownHeight, out height) || !(height > 0.0)))
             {
                 return Refuse("Height", "The height must be a number above nought.");
             }
 
-            if (!Number(_columnText, out double column) || !(column > 0.0))
+            if (!BlockNumbers.TryRead(_columnText, _shownColumn, out double column) || !(column > 0.0))
             {
                 return Refuse("Column", "The width must be a number above nought.");
             }
 
-            if (!Number(_gutterText, out double gutter) || gutter < 0.0)
+            if (!BlockNumbers.TryRead(_gutterText, _shownGutter, out double gutter) || gutter < 0.0)
             {
                 return Refuse("Gutter", "The gutter must be a number, nought or above.");
             }
@@ -1021,6 +1074,7 @@ namespace OpenCAD2D.Wpf
     {
         private readonly int _decimals;
         private string _text;
+        private readonly ShownNumber _shown;
         private string _notice = string.Empty;
 
         /// <summary>Makes the question.</summary>
@@ -1032,6 +1086,7 @@ namespace OpenCAD2D.Wpf
             IsHeight = isHeight;
             _decimals = Math.Max(0, Math.Min(8, decimals));
             _text = value.ToString("F" + _decimals, CultureInfo.InvariantCulture);
+            _shown = new ShownNumber(_text, value);
             Value = value;
         }
 
@@ -1071,14 +1126,9 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether the dialog may close.</returns>
         public bool Ok()
         {
-            bool number = double.TryParse(
-                (_text ?? string.Empty).Trim(),
-                NumberStyles.Float,
-                CultureInfo.InvariantCulture,
-                out double value
-            );
+            bool number = BlockNumbers.TryRead(_text, _shown, out double value);
 
-            if (!number || double.IsNaN(value) || double.IsInfinity(value) || (IsHeight ? value < 0.0 : !(value > 0.0)))
+            if (!number || (IsHeight ? value < 0.0 : !(value > 0.0)))
             {
                 Notice = IsHeight
                     ? "The height must be a number, nought or above."

@@ -456,6 +456,33 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void ArcLengthAndJoggedDimensions_ExportWithTheirDxfKinds_AndAreCheckedByTheSchema()
+        {
+            CadDocument document = Blank();
+            document.Database.Insunits = DxfUnits.Millimeters;
+            CadCommandSession session = Run(Session(document), "ARC", P(0, 0), P(100, 100), P(200, 0));
+            string arc = document.ModelSpace.Block.Last().Handle;
+            Run(session, "DIMARC", new[] { arc }, P(100, 160));
+            Run(session, "DIMJOGGED", new[] { arc }, P(100, -50), P(180, 120), P(140, 20));
+
+            object json = Parse(CadDrawingJson.Write(document, null));
+            object schema = Parse(CadDrawingJson.Schema);
+
+            Assert.Empty(Validate(json, schema));
+            Dictionary<string, object> arcDim = OfKind(Obj(json), "ARC_DIMENSION");
+            Dictionary<string, object> joggedDim = OfKind(Obj(json), "LARGE_RADIAL_DIMENSION");
+            Assert.Equal("arcLength", arcDim["dimType"]);
+            Assert.Equal("jogged", joggedDim["dimType"]);
+
+            arcDim.Remove("dimType");
+            Assert.Contains(Validate(json, schema), p => p.Contains("dimType"));
+
+            arcDim["dimType"] = "arcLength";
+            joggedDim.Remove("dimType");
+            Assert.Contains(Validate(json, schema), p => p.Contains("dimType"));
+        }
+
+        [Fact]
         public void ADrawingThatCannotBeRead_IsRefusedInWords()
         {
             Assert.Throws<ArgumentNullException>(() => CadDrawingJson.Write((CadDocument)null, null));

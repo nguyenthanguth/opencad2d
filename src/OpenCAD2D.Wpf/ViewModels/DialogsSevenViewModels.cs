@@ -221,7 +221,6 @@ namespace OpenCAD2D.Wpf
             _scales = rows;
             Raise(nameof(Scales));
             Raise(nameof(AddChoices));
-            _picked = null;
             Picked = rows.FirstOrDefault(r => string.Equals(r.Name, was, StringComparison.OrdinalIgnoreCase))
                 ?? rows.FirstOrDefault();
             Raise(nameof(CanDelete));

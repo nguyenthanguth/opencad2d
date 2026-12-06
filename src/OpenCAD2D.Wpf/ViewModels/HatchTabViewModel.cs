@@ -565,6 +565,13 @@ namespace OpenCAD2D.Wpf
                     if (v < 0.0 || v > 5000.0)
                     {
                         Message = "The gap tolerance is 0 to 5000.";
+                        Raise(nameof(GapTolerance));
+                        return;
+                    }
+
+                    if (Document == null)
+                    {
+                        Raise(nameof(GapTolerance));
                         return;
                     }
 
@@ -644,7 +651,7 @@ namespace OpenCAD2D.Wpf
         {
             if (IsEditor)
             {
-                _hatch = Document?.FindEntity(_handles[0]) as DxfHatch;
+                _hatch = _handles.Length > 0 ? Document?.FindEntity(_handles[0]) as DxfHatch : null;
                 _read = _hatch == null ? new CadHatchSettings() : CadCommands.HatchSettingsOf(_hatch, Document);
             }
 

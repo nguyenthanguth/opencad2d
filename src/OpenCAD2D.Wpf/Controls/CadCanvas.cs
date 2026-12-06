@@ -1062,6 +1062,16 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets how many times the drawing itself has been drawn, not counting the selection and the hover drawn over it; a test reads it.</summary>
         internal int SceneRenders { get; private set; }
 
+        /// <summary>
+        /// Gets or sets how many bands the drawing is drawn in (<see cref="SkiaCanvasRenderer.ForceBands"/>): nought, the default,
+        /// leaves it to the frame; 1 draws on the window's thread alone. A test or a timing sets it to compare the two.
+        /// </summary>
+        internal int SceneBands
+        {
+            get => _renderer.ForceBands;
+            set => _renderer.ForceBands = value;
+        }
+
         /// <summary>Gets whether the view has moved since the picture was drawn and the canvas waits for it to be still before drawing it again.</summary>
         internal bool IsSettling => _settle != null && _settle.IsEnabled;
 
@@ -1097,6 +1107,12 @@ namespace OpenCAD2D.Wpf
                 StopQueue();
             }
 
+            DrawFrame(width, height, scale);
+        }
+
+        /// <summary>The frame of the canvas drawn, as <see cref="RenderNow"/> does once the view is committed and the size known: the drawing, the marks over it and the bitmap the window shows.</summary>
+        private void DrawFrame(int width, int height, double scale)
+        {
             // With no window there is no render pass to copy a drawn bitmap to the screen's side, so a screenshot or a test
             // would see the bitmap as first drawn: there each drawing takes a bitmap of its own.
             bool fresh =
@@ -1233,6 +1249,42 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>
+        /// <see cref="BitmapPng"/> of a drawing drawn by one thread: where the canvas drew the drawing in bands (a frame of 2 500
+        /// items or more), the frame is drawn again with one band first, so that a picture sent to a program (Remote, MCP) is the
+        /// one <c>CadRender</c> and a screenshot give, byte for byte, not the live picture whose bands differ from it beside their
+        /// seams. The view is not committed and nothing is drawn where a frame is already waiting to be drawn (the picture is
+        /// then as last drawn), as a request to look must change nothing.
+        /// </summary>
+        internal byte[] BitmapPngOfOneBand()
+        {
+            if (
+                _bitmap != null
+                && _renderer.LastBands > 1
+                && !_renderQueued
+                && !IsSettling
+                && Document != null
+                && Space != null
+                && View != null
+            )
+            {
+                int bands = SceneBands;
+                SceneBands = 1;
+                _sceneKey = null;
+
+                try
+                {
+                    DrawFrame(PixelWidth, PixelHeight, PixelScale);
+                }
+                finally
+                {
+                    SceneBands = bands;
+                }
+            }
+
+            return BitmapPng();
+        }
+
         /// <summary>The drawing and its grid, into the kept picture, where what it shows has changed since it was last drawn.</summary>
         private void DrawScene(CadDocument document, CadSpace space, CadView view, SKImageInfo info, double scale)
         {
@@ -1293,11 +1345,7 @@ namespace OpenCAD2D.Wpf
 
             Fit(ref _scene, info);
 
-            using (SKSurface surface = SKSurface.Create(info, _scene.GetPixels(), _scene.RowBytes))
-            {
-                _renderer.RenderScene(surface.Canvas, document, space, view, Options);
-                surface.Canvas.Flush();
-            }
+            _renderer.RenderSceneBanded(info, _scene.GetPixels(), _scene.RowBytes, document, space, view, Options);
 
             // In a layout, the grid of each viewport whose grid is on, each in its frame, as AutoCAD keeps a grid by viewport;
             // then the grid of model space and the Block Editor, of a layout's paper space, or of the viewport worked through.

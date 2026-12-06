@@ -179,7 +179,10 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets the linetype, one of <see cref="PlotStyleChoices.Linetypes"/>.</summary>
         public string Linetype
         {
-            get => CadPlotStyle.LinetypeNames[Style.Linetype];
+            get =>
+                Style.Linetype >= 0 && Style.Linetype < CadPlotStyle.LinetypeNames.Count
+                    ? CadPlotStyle.LinetypeNames[Style.Linetype]
+                    : CadPlotStyle.LinetypeNames[0];
             set =>
                 Change(
                     () => Style.Linetype = Index(CadPlotStyle.LinetypeNames, value, Style.Linetype),
@@ -198,7 +201,7 @@ namespace OpenCAD2D.Wpf
         public string LineWeight
         {
             get =>
-                Style.LineWeightIndex < _owner.LineWeightOptions.Count
+                Style.LineWeightIndex >= 0 && Style.LineWeightIndex < _owner.LineWeightOptions.Count
                     ? _owner.LineWeightOptions[Style.LineWeightIndex]
                     : _owner.LineWeightOptions[0];
             set =>
@@ -403,7 +406,7 @@ namespace OpenCAD2D.Wpf
             Rows = new ObservableCollection<PlotStyleRowViewModel>(
                 Sheet.Styles.Select(s => new PlotStyleRowViewModel(this, s))
             );
-            _selected = Rows[0];
+            _selected = Rows.FirstOrDefault();
         }
 
         /// <summary>Gets the working copy of the table, which the editor changes; <see cref="Save"/> writes it.</summary>
@@ -595,7 +598,16 @@ namespace OpenCAD2D.Wpf
             int at = Rows.IndexOf(row);
             Sheet.RemoveStyle(row.Style.Name);
             Rows.Remove(row);
-            SelectedRow = Rows[Math.Max(0, at - 1)];
+            if (Rows.Count == 0)
+            {
+                _selected = null;
+                Raise(nameof(SelectedRow));
+                Raise(nameof(CanDeleteStyle));
+            }
+            else
+            {
+                SelectedRow = Rows[Math.Max(0, at - 1)];
+            }
             MarkModified();
             Message = string.Empty;
             Raise(nameof(StyleCountText));
@@ -732,6 +744,7 @@ namespace OpenCAD2D.Wpf
                 when (exception is IOException
                     || exception is UnauthorizedAccessException
                     || exception is ArgumentException
+                    || exception is NotSupportedException
                 )
             {
                 Message = "The table could not be saved: " + exception.Message;

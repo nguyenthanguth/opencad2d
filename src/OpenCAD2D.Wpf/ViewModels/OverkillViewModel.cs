@@ -41,6 +41,7 @@ namespace OpenCAD2D.Wpf
     {
         private readonly CadOverkillRequest _request;
         private string _toleranceText;
+        private readonly ShownNumber _shownTolerance;
         private bool _optimize;
         private bool _ignoreWidths;
         private bool _doNotBreak;
@@ -56,6 +57,7 @@ namespace OpenCAD2D.Wpf
             _request = request ?? throw new ArgumentNullException(nameof(request));
             CadOverkillSettings settings = request.Settings;
             _toleranceText = settings.Tolerance.ToString("0.######", CultureInfo.InvariantCulture);
+            _shownTolerance = new ShownNumber(_toleranceText, settings.Tolerance);
             _optimize = settings.OptimizePolylines;
             _ignoreWidths = settings.IgnorePolylineWidths;
             _doNotBreak = settings.DoNotBreakPolylines;
@@ -183,6 +185,12 @@ namespace OpenCAD2D.Wpf
 
         private bool TryTolerance(out double value)
         {
+            if (_toleranceText == _shownTolerance.Text)
+            {
+                value = _shownTolerance.Value;
+                return !double.IsNaN(value) && !double.IsInfinity(value) && value >= 0.0;
+            }
+
             string text = (_toleranceText ?? string.Empty).Trim().Replace(',', '.');
             return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value)
                 && !double.IsInfinity(value)

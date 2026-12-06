@@ -160,7 +160,7 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "Renames a layer; the objects on it follow. Refused for layer 0, Defpoints, a layer of an external reference, a name the drawing has or one with a character AutoCAD refuses. One undo step."
+            "Renames a layer; the objects on it follow. Refused for layer 0, a layer of an external reference, a name the drawing has or one with a character AutoCAD refuses. One undo step."
         )]
         public LayerInfo RenameLayer(
             [Description("The layer's name now.")] string name,

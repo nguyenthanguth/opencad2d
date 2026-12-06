@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using GeometryHelper;
 
 namespace OpenCAD2D
 {
@@ -90,7 +91,7 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(standard));
             }
 
-            if (!(modelScale >= 0.0) || double.IsInfinity(modelScale))
+            if (!Guard.IsFinite(modelScale) || modelScale < 0.0)
             {
                 throw new ArgumentOutOfRangeException(
                     nameof(modelScale),

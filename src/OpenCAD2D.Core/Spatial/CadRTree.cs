@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using GeometryHelper;
 
 namespace OpenCAD2D
 {
@@ -30,16 +31,73 @@ namespace OpenCAD2D
             var box = new List<double[]>();
             var id = new List<int[]>();
             var counts = new List<int>();
-            var ids = new int[count];
+            int valid = 0;
 
             for (int i = 0; i < count; i++)
             {
-                ids[i] = i;
+                double x0 = boxes[4 * i];
+                double y0 = boxes[4 * i + 1];
+                double x1 = boxes[4 * i + 2];
+                double y1 = boxes[4 * i + 3];
+
+                if (
+                    Guard.IsFinite(x0)
+                    && Guard.IsFinite(y0)
+                    && Guard.IsFinite(x1)
+                    && Guard.IsFinite(y1)
+                    && x0 <= x1
+                    && y0 <= y1
+                )
+                {
+                    valid++;
+                }
             }
 
-            double[] levelBox = boxes;
-            int[] levelId = ids;
-            int levelCount = count;
+            double[] levelBox;
+            int[] levelId;
+            int levelCount = valid;
+
+            if (valid == count)
+            {
+                levelBox = boxes;
+                levelId = new int[count];
+
+                for (int i = 0; i < count; i++)
+                {
+                    levelId[i] = i;
+                }
+            }
+            else
+            {
+                levelBox = new double[valid * 4];
+                levelId = new int[valid];
+                int at = 0;
+
+                for (int i = 0; i < count; i++)
+                {
+                    double x0 = boxes[4 * i];
+                    double y0 = boxes[4 * i + 1];
+                    double x1 = boxes[4 * i + 2];
+                    double y1 = boxes[4 * i + 3];
+
+                    if (
+                        Guard.IsFinite(x0)
+                        && Guard.IsFinite(y0)
+                        && Guard.IsFinite(x1)
+                        && Guard.IsFinite(y1)
+                        && x0 <= x1
+                        && y0 <= y1
+                    )
+                    {
+                        levelBox[4 * at] = x0;
+                        levelBox[4 * at + 1] = y0;
+                        levelBox[4 * at + 2] = x1;
+                        levelBox[4 * at + 3] = y1;
+                        levelId[at] = i;
+                        at++;
+                    }
+                }
+            }
 
             while (true)
             {
@@ -171,8 +229,8 @@ namespace OpenCAD2D
 
             for (int i = 0; i < count; i++)
             {
-                centreX[i] = boxes[4 * i] + boxes[4 * i + 2];
-                centreY[i] = boxes[4 * i + 1] + boxes[4 * i + 3];
+                centreX[i] = (boxes[4 * i] * 0.5) + (boxes[4 * i + 2] * 0.5);
+                centreY[i] = (boxes[4 * i + 1] * 0.5) + (boxes[4 * i + 3] * 0.5);
                 order[i] = i;
             }
 

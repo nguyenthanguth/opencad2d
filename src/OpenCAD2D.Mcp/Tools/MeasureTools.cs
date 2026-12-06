@@ -36,11 +36,12 @@ namespace OpenCAD2D.Mcp
                 GeoPoint3 to = Point("b", b);
                 double dx = to.X - from.X;
                 double dy = to.Y - from.Y;
-                double angle = Math.Atan2(dy, dx) * 180.0 / Math.PI;
+                double distance = EntityFactory.Hypot(dx, dy);
+                EntityFactory.Finite("The distance", dx, dy, distance);
                 return new DistanceResult
                 {
-                    Distance = EntityDescriber.R(Math.Sqrt(dx * dx + dy * dy)),
-                    Angle = EntityDescriber.R(angle < 0.0 ? angle + 360.0 : angle),
+                    Distance = EntityDescriber.R(distance),
+                    Angle = EntityDescriber.WrapDegrees(Math.Atan2(dy, dx)),
                     DeltaX = EntityDescriber.R(dx),
                     DeltaY = EntityDescriber.R(dy),
                 };
@@ -77,18 +78,25 @@ namespace OpenCAD2D.Mcp
 
                     double twice = 0.0;
                     double perimeter = 0.0;
+                    GeoPoint3 origin = corners[0];
 
                     for (int i = 0; i < corners.Count; i++)
                     {
                         GeoPoint3 p = corners[i];
                         GeoPoint3 q = corners[(i + 1) % corners.Count];
-                        twice += p.X * q.Y - q.X * p.Y;
-                        perimeter += Math.Sqrt((q.X - p.X) * (q.X - p.X) + (q.Y - p.Y) * (q.Y - p.Y));
+                        double px = p.X - origin.X;
+                        double py = p.Y - origin.Y;
+                        double qx = q.X - origin.X;
+                        double qy = q.Y - origin.Y;
+                        twice += px * qy - qx * py;
+                        perimeter += EntityFactory.Hypot(q.X - p.X, q.Y - p.Y);
                     }
 
+                    double area = Math.Abs(twice) / 2.0;
+                    EntityFactory.Finite("The area and perimeter", area, perimeter);
                     return new AreaResult
                     {
-                        Area = EntityDescriber.R(Math.Abs(twice) / 2.0),
+                        Area = EntityDescriber.R(area),
                         Perimeter = EntityDescriber.R(perimeter),
                         Of = "points",
                     };

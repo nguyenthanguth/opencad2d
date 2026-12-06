@@ -105,13 +105,17 @@ namespace OpenCAD2D.Mcp
 
             double turn = 2.0 * Math.PI / sides;
             double reach = inscribed ? radius : radius / Math.Cos(Math.PI / sides);
+            EntityFactory.Finite("The radius of a polygon", reach);
             double first = inscribed ? rotation : rotation - Math.PI / sides;
             var polyline = new DxfPolyline();
 
             for (int i = 0; i < sides; i++)
             {
                 double a = first + i * turn;
-                Vertex(polyline, center.X + reach * Math.Cos(a), center.Y + reach * Math.Sin(a), 0.0);
+                double vx = center.X + reach * Math.Cos(a);
+                double vy = center.Y + reach * Math.Sin(a);
+                EntityFactory.Finite("A vertex of a polygon", vx, vy);
+                Vertex(polyline, vx, vy, 0.0);
             }
 
             polyline.Closed = true;
@@ -133,9 +137,13 @@ namespace OpenCAD2D.Mcp
         )
         {
             EntityFactory.Finite("The ellipse", center.X, center.Y, majorEnd.X, majorEnd.Y, startAngle, endAngle);
-            var major = new GeoVector3(majorEnd.X - center.X, majorEnd.Y - center.Y, 0.0);
+            double mx = majorEnd.X - center.X;
+            double my = majorEnd.Y - center.Y;
+            double majorLength = EntityFactory.Hypot(mx, my);
+            EntityFactory.Finite("The major axis of the ellipse", mx, my, majorLength);
+            var major = new GeoVector3(mx, my, 0.0);
 
-            if (major.Length <= 1e-9)
+            if (majorLength <= 1e-9)
             {
                 throw new ArgumentException("The end of the major axis is not at the centre.");
             }
@@ -187,22 +195,7 @@ namespace OpenCAD2D.Mcp
 
             if (closed)
             {
-                int n = points.Count;
-                var wrapped = new List<GeoPoint3>(n + degree);
-
-                for (int i = 0; i < n + degree; i++)
-                {
-                    wrapped.Add(points[i % n]);
-                }
-
-                var periodicKnots = new List<double>(wrapped.Count + degree + 1);
-
-                for (int i = 0; i < wrapped.Count + degree + 1; i++)
-                {
-                    periodicKnots.Add(i);
-                }
-
-                return new DxfSpline(degree, false, true, true, wrapped, periodicKnots, null, 1E-10, 1E-10);
+                return CadCommands.PeriodicControlSpline(degree, points);
             }
 
             int p = Math.Min(degree, points.Count - 1);
@@ -246,11 +239,14 @@ namespace OpenCAD2D.Mcp
                 throw new ArgumentException("A donut has an outer diameter above its inner one, which is 0 or more.");
             }
 
-            double mean = (inner + outer) / 4.0;
-            double width = (outer - inner) / 2.0;
+            double mean = inner / 4.0 + outer / 4.0;
+            double width = outer / 2.0 - inner / 2.0;
+            double leftX = center.X - mean;
+            double rightX = center.X + mean;
+            EntityFactory.Finite("The donut", mean, width, leftX, rightX);
             var polyline = new DxfPolyline();
-            Vertex(polyline, center.X - mean, center.Y, 1.0, width);
-            Vertex(polyline, center.X + mean, center.Y, 1.0, width);
+            Vertex(polyline, leftX, center.Y, 1.0, width);
+            Vertex(polyline, rightX, center.Y, 1.0, width);
             polyline.Closed = true;
             polyline.Elevation = center.Z;
             return polyline;

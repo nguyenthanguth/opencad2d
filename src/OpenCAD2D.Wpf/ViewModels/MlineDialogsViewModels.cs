@@ -554,6 +554,8 @@ namespace OpenCAD2D.Wpf
         private MlineElementRow _element;
         private string _startAngle;
         private string _endAngle;
+        private readonly ShownNumber _shownStartAngle;
+        private readonly ShownNumber _shownEndAngle;
         private string _offset = "0";
         private string _message = string.Empty;
 
@@ -575,6 +577,8 @@ namespace OpenCAD2D.Wpf
             Linetypes = linetypes ?? new[] { "BYLAYER", "BYBLOCK" };
             _startAngle = Degrees(settings.StartAngle);
             _endAngle = Degrees(settings.EndAngle);
+            _shownStartAngle = new ShownNumber(_startAngle, settings.StartAngle);
+            _shownEndAngle = new ShownNumber(_endAngle, settings.EndAngle);
             Elements = new ObservableCollection<MlineElementRow>(
                 settings
                     .Elements.OrderByDescending(e => e.Offset)
@@ -896,14 +900,25 @@ namespace OpenCAD2D.Wpf
                 return true;
             }
 
-            if (!Angle(_startAngle, out double start) || !Angle(_endAngle, out double end))
+            if (_element != null && !BlockNumbers.TryRead(_offset, out _))
+            {
+                Message = "Requires a number.";
+                return false;
+            }
+
+            bool startKept = _startAngle == _shownStartAngle.Text;
+            bool endKept = _endAngle == _shownEndAngle.Text;
+            double start = 0.0;
+            double end = 0.0;
+
+            if ((!startKept && !Angle(_startAngle, out start)) || (!endKept && !Angle(_endAngle, out end)))
             {
                 Message = "An angle is from 10 to 170 degrees.";
                 return false;
             }
 
-            _settings.StartAngle = start * Math.PI / 180.0;
-            _settings.EndAngle = end * Math.PI / 180.0;
+            _settings.StartAngle = startKept ? _shownStartAngle.Value : start * Math.PI / 180.0;
+            _settings.EndAngle = endKept ? _shownEndAngle.Value : end * Math.PI / 180.0;
             _settings.Elements.Clear();
 
             foreach (MlineElementRow row in Elements)

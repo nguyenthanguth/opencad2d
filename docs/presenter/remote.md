@@ -410,11 +410,13 @@ drawing.ModifyLayer(steel);
 drawing.CommitChanges();     // one undo step: the layer made, the line on it, Steel locked
 ```
 
-The app refuses, with nothing applied: a name AutoCAD does not take for a layer (`A<B`) or a layer of that name already (either
-case), a linetype the drawing does not list, a colour index outside 1 to 255, an invalid 24-bit true colour (or any true colour
+The app refuses, with nothing applied: a name AutoCAD does not take for a layer (`A<B`, or a new layer with `|` such as
+`Base|Steel`) or a layer of that name already (either case), a linetype the drawing does not list or `"ByLayer"` / `"ByBlock"`
+(even though the linetype table lists them), a colour index outside 1 to 255, an invalid 24-bit true colour (or any true colour
 on a drawing older than AutoCAD 2004), an invalid lineweight (including `ByLayer` or `ByBlock`, except when modifying a layer
 without changing its existing non-standard lineweight), a layer to modify that is not
-there, a layer of an external reference (`Base|Steel`) and the freezing of the current layer.
+there, and the freezing of the current layer. `ModifyLayer` is allowed on an external-reference layer (`Base|Steel`) and marks
+its overridden properties as XREF layer overrides; `AddLayer` and `CurrentLayer` still refuse it.
 
 `drawing.CurrentLayer` reads and sets the layer new objects are drawn on, as the layer box does; setting a frozen layer is
 refused. `drawing.Layouts` lists the tabs in the order they are shown (`Model`, `Layout1`...) and `drawing.CurrentLayout` reads
@@ -559,7 +561,7 @@ CadRemoteUndoResult none = drawing.Redo();      // Done is false: there was noth
   `Name` is the step's name as U writes it (`REMOTE` for a commit of a program, `LINE`, `GROUP LINE CIRCLE` for a group). `Undo(count)`
   takes up to 1 000 steps newest first, and a group closed by `EndUndoGroup` counts as one.
 - **A command of the user is never answered for.** While the user has a command running (the LINE they are drawing), `Undo`,
-  `Redo`, `BeginUndoGroup`, `CommitChanges`, `Make`, `PickPoint`/`PickObject`/`PickObjects`, `TakeSnapshot`, `Reset`,
+  `Redo`, `BeginUndoGroup`, `CommitChanges`, `Make` (except the read-only `Make("handles", ...)`), `PickPoint`/`PickObject`/`PickObjects`, `TakeSnapshot`, `Reset`,
   `CurrentLayout`, `AddLayout`/`SetPageSetup`/`AddViewport` and `Close` are all refused with a `CadRemoteException` in one shared sentence:
   `The app is busy with a command of the user: LINE. A command is running in the app: end it (answer it or press Esc) and try again. Nothing was undone.`
   (ending with `Nothing was redone.`, `Nothing was grouped.`, `Nothing was changed.`, `Nothing was picked.`, `No snapshot was taken.`,

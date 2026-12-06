@@ -156,7 +156,8 @@ namespace OpenCAD2D.Wpf
             if (Row("Create Folder Hierarchy").Text == "Yes")
             {
                 string name = Row("Subset name").Text.Trim();
-                Row("New Sheet Location").Text = name.Length == 0 ? _parentLocation : FolderOf(name);
+                string combined = name.Length == 0 ? string.Empty : FolderOf(name);
+                Row("New Sheet Location").Text = combined.Length == 0 ? _parentLocation : combined;
             }
 
             RaiseRowsReadOnly();
@@ -246,7 +247,10 @@ namespace OpenCAD2D.Wpf
             });
         }
 
-        private string FolderOf(string name) => Path.Combine(_parentLocation, name);
+        private string FolderOf(string name) =>
+            CadTrueTypeFonts.HasInvalidPathChars(_parentLocation) || CadTrueTypeFonts.HasInvalidPathChars(name)
+                ? string.Empty
+                : Path.Combine(_parentLocation ?? string.Empty, name ?? string.Empty);
 
         /// <summary>The group and the groups it is in, up to the sheet set, nearest first.</summary>
         private static IEnumerable<CadSheetSubset> Chain(CadSheetSubset group)

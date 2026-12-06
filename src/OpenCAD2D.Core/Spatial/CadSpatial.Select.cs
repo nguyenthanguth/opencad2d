@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -61,12 +62,7 @@ namespace OpenCAD2D
 
             foreach (GeoPoint2 point in points)
             {
-                if (
-                    double.IsNaN(point.X)
-                    || double.IsNaN(point.Y)
-                    || double.IsInfinity(point.X)
-                    || double.IsInfinity(point.Y)
-                )
+                if (!Guard.IsFinite(point.X) || !Guard.IsFinite(point.Y))
                 {
                     throw new ArgumentException("A point of the selection is not a finite point.", nameof(points));
                 }
@@ -118,7 +114,7 @@ namespace OpenCAD2D
                         throw new ArgumentException("A point selection is one point.", nameof(points));
                     }
 
-                    if (!(tolerance > 0.0) || double.IsInfinity(tolerance))
+                    if (!Guard.IsFinite(tolerance) || !(tolerance > 0.0))
                     {
                         throw new ArgumentException(
                             "The distance of a point selection is above nought.",
