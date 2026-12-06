@@ -612,5 +612,58 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(10.0, hatch.GetPatternDefinitionAt(1).BaseX, 6);
             Assert.Equal(5.0, hatch.GetPatternDefinitionAt(1).BaseY, 6);
         }
+
+        [Fact]
+        public void Row24_MatchPropAndPropertyEditor_TreatUnderscoreSolidAndUnderscoreUAsSolidAndUserDefined()
+        {
+            var database = new DxfDatabase("AC1027");
+            var r1 = new DxfPolyline { Closed = true };
+            r1.AddVertexAt(0, new GeoPoint2(0, 0), 0.0, 0.0, 0.0);
+            r1.AddVertexAt(1, new GeoPoint2(100, 0), 0.0, 0.0, 0.0);
+            r1.AddVertexAt(2, new GeoPoint2(100, 100), 0.0, 0.0, 0.0);
+            r1.AddVertexAt(3, new GeoPoint2(0, 100), 0.0, 0.0, 0.0);
+            var r2 = new DxfPolyline { Closed = true };
+            r2.AddVertexAt(0, new GeoPoint2(150, 0), 0.0, 0.0, 0.0);
+            r2.AddVertexAt(1, new GeoPoint2(250, 0), 0.0, 0.0, 0.0);
+            r2.AddVertexAt(2, new GeoPoint2(250, 100), 0.0, 0.0, 0.0);
+            r2.AddVertexAt(3, new GeoPoint2(150, 100), 0.0, 0.0, 0.0);
+            database.ModelSpace.AppendEntity(r1);
+            database.ModelSpace.AppendEntity(r2);
+            CadDocument doc = CadDocument.From(database, "matchprop-solid.dxf");
+            CadCommandSession session = Session(doc);
+            session.Tolerance = Tolerance.Default;
+
+            Run(session, "-HATCH", "P", "_S", P(50, 50), Enter);
+            Run(session, "-HATCH", "P", "ANSI31", "1", "0", P(200, 50), Enter);
+            DxfHatch[] hatches = doc.ModelSpace.Block.OfType<DxfHatch>().ToArray();
+            Assert.Equal(2, hatches.Length);
+            DxfHatch solidSource = hatches[0];
+            DxfHatch target = hatches[1];
+            Assert.True(solidSource.IsSolidFill);
+            Assert.Equal("_SOLID", solidSource.PatternName);
+            Assert.False(target.IsSolidFill);
+
+            // MATCHPROP from _SOLID to ANSI31 must leave the target a real solid fill, not an empty pattern.
+            Run(session, "MATCHPROP", new[] { solidSource.Handle }, new[] { target.Handle }, Enter);
+            Assert.True(target.IsSolidFill);
+            Assert.Equal("_SOLID", target.PatternName);
+
+            // Properties Type row on _SOLID must not wipe IsSolidFill.
+            CadEditResult typeResult = CadPropertyEditor.Set(doc, new[] { solidSource.Handle }, "Type", "Predefined");
+            Assert.True(typeResult.Succeeded);
+            Assert.True(solidSource.IsSolidFill);
+
+            // Properties Pattern name row accepting _U and _SOLID.
+            CadEditResult userResult = CadPropertyEditor.Set(doc, new[] { target.Handle }, "Pattern name", "_U");
+            Assert.True(userResult.Succeeded);
+            Assert.Equal(DxfHatchPatternType.UserDefined, target.PatternType);
+            Assert.Equal("_U", target.PatternName);
+            Assert.False(target.IsSolidFill);
+
+            CadEditResult solidAgain = CadPropertyEditor.Set(doc, new[] { target.Handle }, "Pattern name", "_SOLID");
+            Assert.True(solidAgain.Succeeded);
+            Assert.True(target.IsSolidFill);
+            Assert.Equal("_SOLID", target.PatternName);
+        }
     }
 }

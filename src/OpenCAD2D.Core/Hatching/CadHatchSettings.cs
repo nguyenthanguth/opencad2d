@@ -440,13 +440,7 @@ namespace OpenCAD2D
             switch (Type)
             {
                 case CadHatchType.Solid:
-                    hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "SOLID");
-
-                    if (!string.Equals(SolidPatternName, "SOLID", StringComparison.Ordinal))
-                    {
-                        SetPatternNameGroup(hatch, SolidPatternName);
-                    }
-
+                    SetPatternSafe(hatch, DxfHatchPatternType.PreDefined, SolidPatternName);
                     return null;
                 case CadHatchType.Gradient:
                     hatch.SetGradient(DxfGradientPatternType.PreDefinedGradient, DxfGradientName(GradientName));
@@ -498,9 +492,12 @@ namespace OpenCAD2D
                 return "A pattern must have a name on one line.";
             }
 
-            if (string.Equals(name, "SOLID", StringComparison.OrdinalIgnoreCase))
+            if (
+                string.Equals(name, "SOLID", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "_SOLID", StringComparison.OrdinalIgnoreCase)
+            )
             {
-                hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "SOLID");
+                SetPatternSafe(hatch, DxfHatchPatternType.PreDefined, name.ToUpperInvariant());
                 return null;
             }
 
@@ -570,6 +567,40 @@ namespace OpenCAD2D
 
             hatch.SetPatternDefinitions(pattern.Place(Angle, Scale, OriginX, OriginY));
             return null;
+        }
+
+        /// <summary>
+        /// Sets a hatch's pattern, handling AutoCAD's <c>_SOLID</c> alias (which GeometryHelper's
+        /// <see cref="DxfHatch.SetHatchPattern"/> would otherwise treat as an empty pattern) and <c>_U</c>/<c>_USER</c>
+        /// user-defined aliases.
+        /// </summary>
+        internal static void SetPatternSafe(DxfHatch hatch, DxfHatchPatternType type, string name)
+        {
+            if (
+                string.Equals(name, "SOLID", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "_SOLID", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "SOLID");
+
+                if (string.Equals(name, "_SOLID", StringComparison.OrdinalIgnoreCase))
+                {
+                    SetPatternNameGroup(hatch, "_SOLID");
+                }
+
+                return;
+            }
+
+            if (
+                string.Equals(name, "_USER", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "_U", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                hatch.SetHatchPattern(DxfHatchPatternType.UserDefined, name.ToUpperInvariant());
+                return;
+            }
+
+            hatch.SetHatchPattern(type, name);
         }
 
         /// <summary>Updates group 2 (pattern name) inside the <c>AcDbHatch</c> record without clearing solid/gradient flags.</summary>

@@ -347,7 +347,7 @@ namespace OpenCAD2D
                                 type == DxfHatchPatternType.UserDefined ? "_USER"
                                 : h.PatternType == DxfHatchPatternType.UserDefined ? "ANSI31"
                                 : h.PatternName;
-                            h.SetHatchPattern(type, name);
+                            CadHatchSettings.SetPatternSafe(h, type, name);
                         }
                     };
                     return true;
@@ -365,9 +365,11 @@ namespace OpenCAD2D
                         if (!string.Equals(h.PatternName, text, StringComparison.OrdinalIgnoreCase))
                         {
                             KeepOrigin(h, () =>
-                                h.SetHatchPattern(
+                                CadHatchSettings.SetPatternSafe(
+                                    h,
                                     h.PatternType == DxfHatchPatternType.UserDefined
                                     && !string.Equals(text, "_USER", StringComparison.OrdinalIgnoreCase)
+                                    && !string.Equals(text, "_U", StringComparison.OrdinalIgnoreCase)
                                         ? DxfHatchPatternType.PreDefined
                                         : h.PatternType,
                                     text
