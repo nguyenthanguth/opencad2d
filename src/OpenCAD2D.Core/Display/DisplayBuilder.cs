@@ -227,38 +227,15 @@ namespace OpenCAD2D
             try
             {
                 _pdmode = database.Pdmode;
-            }
-            catch (Exception)
-            {
-                _pdmode = 0;
-            }
-
-            try
-            {
                 double pdsize = database.Pdsize;
                 _pdsize = double.IsNaN(pdsize) || double.IsInfinity(pdsize) ? 0.0 : pdsize;
-            }
-            catch (Exception)
-            {
-                _pdsize = 0.0;
-            }
-
-            try
-            {
                 _fill = database.Fillmode;
-            }
-            catch (Exception)
-            {
-                _fill = true;
-            }
-
-            try
-            {
                 _quick = database.Qtextmode;
             }
             catch (Exception)
             {
-                _quick = false;
+                _pdmode = 0;
+                _pdsize = 0.0;
             }
 
             // How attributes are shown, read once the same way: ATTDISP makes a new builder.
@@ -595,8 +572,15 @@ namespace OpenCAD2D
         {
             try
             {
+                int count = 0;
+
                 foreach (DxfEntity entity in entities)
                 {
+                    if ((count++ & ReportEvery) == 0)
+                    {
+                        Cancellation.ThrowIfCancellationRequested();
+                    }
+
                     try
                     {
                         Draw(entity, frame, list, null);
@@ -2879,12 +2863,11 @@ namespace OpenCAD2D
             GeoVector3 column = default;
             GeoVector3 row = default;
             bool leaning = (columns > 1 || rows > 1) && TryTiltedSteps(reference, out column, out row);
-            const int maxMInsertCells = 100000;
             int cellsDrawn = 0;
 
-            for (int r = 0; r < rows && cellsDrawn < maxMInsertCells; r++)
+            for (int r = 0; r < rows; r++)
             {
-                for (int c = 0; c < columns && cellsDrawn < maxMInsertCells; c++, cellsDrawn++)
+                for (int c = 0; c < columns; c++, cellsDrawn++)
                 {
                     if ((cellsDrawn & 255) == 0)
                     {
@@ -2959,7 +2942,7 @@ namespace OpenCAD2D
                             list.PopClip(before);
                         }
 
-                        if (frameRing != null && !Cancellation.IsCancellationRequested)
+                        if (frameRing != null)
                         {
                             DrawClipFrame(frameRing, list, handle, layerName, style);
                         }
@@ -3581,11 +3564,17 @@ namespace OpenCAD2D
         )
         {
             Frame inner = ChildFrame(frame, frame.Matrix, reference, handle, layerName, LayerNamed(layerName), style);
+            int count = 0;
 
             foreach (DxfAttributeReference attribute in reference.AttributeCollection)
             {
                 try
                 {
+                    if ((count++ & ReportEvery) == 0)
+                    {
+                        Cancellation.ThrowIfCancellationRequested();
+                    }
+
                     if (!attribute.IsErased && (_attmode == 2 || (_attmode == 1 && !attribute.Invisible)))
                     {
                         Draw(
@@ -4311,7 +4300,7 @@ namespace OpenCAD2D
 
             CadTextInk ink = CadTextInk.Of(face, face.Bold, face.Italic);
 
-            if (!ink.IsRead || !NamesTrueType(text.TextStyleName))
+            if (!ink.IsRead)
             {
                 return false;
             }
@@ -4485,12 +4474,8 @@ namespace OpenCAD2D
 
             try
             {
-                // Measured on a copy reset to world XY, left-baseline, upright, and unslanted, as the entity is not touched.
+                // Measured on a copy turned back to nought, as the entity is not touched.
                 var copy = (DxfDBText)text.Clone();
-                copy.Normal = GeoVector3.ZAxis;
-                copy.HorizontalMode = DxfTextHorizontalMode.TextLeft;
-                copy.VerticalMode = DxfTextVerticalMode.TextBase;
-                copy.Position = GeoPoint3.Origin;
                 copy.Rotation = 0.0;
                 copy.Oblique = 0.0;
                 copy.IsMirroredInX = false;
@@ -4502,10 +4487,11 @@ namespace OpenCAD2D
                     return false;
                 }
 
-                left = box.Min.X;
-                right = box.Max.X;
-                bottom = box.Min.Y;
-                top = box.Max.Y;
+                GeoPoint3 at = copy.Position;
+                left = box.Min.X - at.X;
+                right = box.Max.X - at.X;
+                bottom = box.Min.Y - at.Y;
+                top = box.Max.Y - at.Y;
                 return true;
             }
             catch (InvalidOperationException)

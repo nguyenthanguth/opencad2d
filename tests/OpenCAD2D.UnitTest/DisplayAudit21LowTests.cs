@@ -43,6 +43,11 @@ namespace OpenCAD2D.UnitTest
                 new[] { holeWithIsland }
             );
             Assert.True(outer.Contains(5, 5));
+            Assert.False(outer.Contains(3, 3));
+            Assert.True(
+                Math.Abs(outer.DistanceToEdge(5, 5) - 1.0) <= Tol.EqualPoint,
+                $"Expected distance 1.0 to nested island edge, got {outer.DistanceToEdge(5, 5)}"
+            );
             Assert.Equal(3, outer.FlattenAll(0.01).Count);
         }
 
@@ -178,7 +183,7 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
-        // Row #65 (LOW): DrawAttributes propagates OperationCanceledException and DrawBlock checks cancellation.
+        // Row #65 (LOW): DrawBlock, DrawInsert (MINSERT in BuildLoose without silent cap) and DrawAttributes propagate cancellation.
         [Fact]
         public void Row65_DrawAttributesDoesNotSwallowCancellation_AndDrawBlockChecksCancellation()
         {
@@ -186,7 +191,7 @@ namespace OpenCAD2D.UnitTest
             var block = new DxfBlockTableRecord { Name = "BLK" };
             db.BlockTable.Add(block);
 
-            // Put 600 entities in the block so DrawBlock hits the periodic cancellation check.
+            // (1) Put 600 entities in the block so DrawBlock hits the periodic cancellation check.
             for (int i = 0; i < 600; i++)
             {
                 block.AppendEntity(new DxfLine(new GeoPoint3(i, 0, 0), new GeoPoint3(i, 10, 0)));
@@ -195,14 +200,61 @@ namespace OpenCAD2D.UnitTest
             var insert = new DxfBlockReference(GeoPoint3.Origin, block);
             db.ModelSpace.AppendEntity(insert);
 
-            // Cancel token while building -> Build must throw OperationCanceledException when DrawBlock runs.
+            // Cancel token while building -> BuildLoose must throw OperationCanceledException when DrawBlock runs.
             var cts = new CancellationTokenSource();
             cts.Cancel();
             var builder = new DisplayBuilder(db) { Cancellation = cts.Token };
             Assert.Throws<OperationCanceledException>(() => builder.BuildLoose(new DxfEntity[] { insert }));
+
+            // (2) MINSERT draws every cell (no silent cap) and cancels cleanly in BuildLoose on huge counts.
+            var unit = new DxfBlockTableRecord { Name = "UNIT" };
+            db.BlockTable.Add(unit);
+            unit.AppendEntity(new DxfLine(GeoPoint3.Origin, new GeoPoint3(1, 0, 0)));
+            var minsert = new DxfMInsertBlock(GeoPoint3.Origin, unit, 10, 10, 5, 5);
+            db.ModelSpace.AppendEntity(minsert);
+            Assert.Equal(100, new DisplayBuilder(db).BuildLoose(new DxfEntity[] { minsert }).Count);
+
+            var huge = new DxfMInsertBlock(GeoPoint3.Origin, unit, short.MaxValue, short.MaxValue, 1, 1);
+            Assert.Throws<OperationCanceledException>(() => builder.BuildLoose(new DxfEntity[] { huge }));
+
+            // (3) DrawAttributes propagates OperationCanceledException rather than swallowing it.
+            var attrRef = new DxfBlockReference(GeoPoint3.Origin, unit);
+            var attr = new DxfAttributeReference
+            {
+                Tag = "T",
+                TextString = "V",
+                Height = 2.5,
+                Position = GeoPoint3.Origin,
+            };
+            attrRef.AttributeCollection.AppendAttribute(attr);
+            db.ModelSpace.AppendEntity(attrRef);
+
+            System.Reflection.MethodInfo drawAttributes = typeof(DisplayBuilder).GetMethod(
+                "DrawAttributes",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance
+            );
+            Type frameType = typeof(DisplayBuilder).GetNestedType("Frame", System.Reflection.BindingFlags.NonPublic);
+            object rootFrame = Activator.CreateInstance(frameType, Affine2.Identity, 0.25);
+            var tie = Assert.Throws<System.Reflection.TargetInvocationException>(() =>
+                drawAttributes.Invoke(
+                    builder,
+                    new object[]
+                    {
+                        attrRef,
+                        rootFrame,
+                        new DisplayList2(),
+                        "1",
+                        "0",
+                        new DisplayStyle(0xFFFFFF, 0.25, null),
+                        1.0,
+                    }
+                )
+            );
+            Assert.IsType<OperationCanceledException>(tie.InnerException);
         }
 
-        // Row #66 (LOW): _sawAnnotative resets at start of Patch; BuildLoose updates _pointViewHeight for PDSIZE <= 0.
+        // Row #66 (LOW): _sawAnnotative resets at start of Patch; BuildLoose updates _pointViewHeight for PDSIZE <= 0;
+        // _referenced refreshes on reloaded XREF database; _runReads deduplicates handles case-insensitively.
         [Fact]
         public void Row66_PatchResetsAnnotativeSeen_AndBuildLooseUsesDocumentPointViewHeight()
         {
@@ -249,6 +301,79 @@ namespace OpenCAD2D.UnitTest
             IReadOnlyList<DisplayItem2> looseItems = looseBuilder.BuildLoose(new DxfEntity[] { pt });
             DisplayBox box = looseItems.Aggregate(DisplayBox.Empty, (acc, it) => acc.Union(it.Bounds));
             Assert.True(box.Height > 5.0, $"Expected point symbol height ~10.0, got {box.Height}");
+
+            // (3) Reusing one DisplayBuilder after an XREF is reloaded (same block name + path, new Database) must draw the new database.
+            string tempDir = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(),
+                "a21dsp-row66-" + Guid.NewGuid().ToString("N")
+            );
+            System.IO.Directory.CreateDirectory(tempDir);
+
+            try
+            {
+                string xrefPath = System.IO.Path.Combine(tempDir, "part.dxf");
+                DxfDatabase partV1 = CadTemplate.CreateMetric();
+                partV1.ModelSpace.AppendEntity(new DxfLine(GeoPoint3.Origin, new GeoPoint3(10, 0, 0)));
+                partV1.Save(xrefPath);
+
+                CadDocument host = CadDocument.From(
+                    CadTemplate.CreateMetric(),
+                    System.IO.Path.Combine(tempDir, "host.dxf")
+                );
+                CadCommandSession session = Session(host);
+                Run(session, "-XREF", "A", xrefPath, P(0, 0), Enter, Enter, Enter);
+
+                var xrefBuilder = new DisplayBuilder(host.Database, host);
+                DisplayList2 beforeReload = xrefBuilder.Build(host.Database.ModelSpace, true);
+                Assert.True(
+                    Math.Abs(beforeReload.Bounds.MaxX - 10.0) <= 0.1,
+                    $"Expected initial XREF MaxX ~10, got {beforeReload.Bounds.MaxX}"
+                );
+
+                DxfDatabase partV2 = CadTemplate.CreateMetric();
+                partV2.ModelSpace.AppendEntity(new DxfLine(GeoPoint3.Origin, new GeoPoint3(99, 0, 0)));
+                partV2.Save(xrefPath);
+
+                Run(session, "-XREF", "R", "part");
+                DisplayList2 afterReload = xrefBuilder.Build(host.Database.ModelSpace, true);
+                Assert.True(
+                    Math.Abs(afterReload.Bounds.MaxX - 99.0) <= 0.1,
+                    $"Expected reloaded XREF MaxX ~99, got {afterReload.Bounds.MaxX}"
+                );
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(tempDir))
+                {
+                    System.IO.Directory.Delete(tempDir, true);
+                }
+            }
+
+            // (4) _runReads deduplicates handles case-insensitively and promotes existing entries to own reads.
+            var caseBuilder = new DisplayBuilder(db, doc);
+            System.Reflection.FieldInfo buildingField = typeof(DisplayBuilder).GetField(
+                "_building",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance
+            );
+            System.Reflection.FieldInfo runReadsField = typeof(DisplayBuilder).GetField(
+                "_runReads",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance
+            );
+            System.Reflection.FieldInfo runOwnReadsField = typeof(DisplayBuilder).GetField(
+                "_runOwnReads",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance
+            );
+            System.Reflection.MethodInfo readMethod = typeof(DisplayBuilder).GetMethod(
+                "Read",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance
+            );
+            buildingField.SetValue(caseBuilder, new DisplayList2());
+            readMethod.Invoke(caseBuilder, new object[] { "ab", false });
+            readMethod.Invoke(caseBuilder, new object[] { "AB", true });
+            var reads = (List<string>)runReadsField.GetValue(caseBuilder);
+            int ownReads = (int)runOwnReadsField.GetValue(caseBuilder);
+            Assert.Single(reads);
+            Assert.Equal(1, ownReads);
         }
     }
 }

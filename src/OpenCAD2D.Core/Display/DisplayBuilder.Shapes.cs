@@ -640,21 +640,41 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    // Clamp half-width to the arc radius (AutoCAD 2021): keeps inner radius >= 0 and avoids a self-intersecting bowtie.
-                    for (int k = 0; k <= steps; k++)
+                    if (w0 > radius || w1 > radius)
                     {
-                        double angle = start + sweep * k / steps;
-                        double halfW = Math.Min(Math.Max(w0 + (w1 - w0) * k / steps, 0.0), radius);
-                        double r = radius + halfW;
-                        Ring(ring, m, projection, cx + r * Math.Cos(angle), cy + r * Math.Sin(angle), z);
-                    }
+                        // Clamp half-width to the arc radius (AutoCAD 2021): keeps inner radius >= 0 and avoids a self-intersecting bowtie.
+                        for (int k = 0; k <= steps; k++)
+                        {
+                            double angle = start + sweep * k / steps;
+                            double halfW = Math.Min(Math.Max(w0 + (w1 - w0) * k / steps, 0.0), radius);
+                            double r = radius + halfW;
+                            Ring(ring, m, projection, cx + r * Math.Cos(angle), cy + r * Math.Sin(angle), z);
+                        }
 
-                    for (int k = steps; k >= 0; k--)
+                        for (int k = steps; k >= 0; k--)
+                        {
+                            double angle = start + sweep * k / steps;
+                            double halfW = Math.Min(Math.Max(w0 + (w1 - w0) * k / steps, 0.0), radius);
+                            double r = radius - halfW;
+                            Ring(ring, m, projection, cx + r * Math.Cos(angle), cy + r * Math.Sin(angle), z);
+                        }
+                    }
+                    else
                     {
-                        double angle = start + sweep * k / steps;
-                        double halfW = Math.Min(Math.Max(w0 + (w1 - w0) * k / steps, 0.0), radius);
-                        double r = radius - halfW;
-                        Ring(ring, m, projection, cx + r * Math.Cos(angle), cy + r * Math.Sin(angle), z);
+                        // The outer edge forward, then the inner back (exact base expression when half-width <= radius).
+                        for (int k = 0; k <= steps; k++)
+                        {
+                            double angle = start + sweep * k / steps;
+                            double r = radius + w0 + (w1 - w0) * k / steps;
+                            Ring(ring, m, projection, cx + r * Math.Cos(angle), cy + r * Math.Sin(angle), z);
+                        }
+
+                        for (int k = steps; k >= 0; k--)
+                        {
+                            double angle = start + sweep * k / steps;
+                            double r = radius - w0 - (w1 - w0) * k / steps;
+                            Ring(ring, m, projection, cx + r * Math.Cos(angle), cy + r * Math.Sin(angle), z);
+                        }
                     }
                 }
 

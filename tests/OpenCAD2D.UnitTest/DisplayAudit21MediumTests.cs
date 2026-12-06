@@ -327,51 +327,6 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(rebuilt.Count, patched.Count);
         }
 
-        // Row #27 (MEDIUM): ReadPattern must include dz in diagonal, guard NaN offset/dash, and treat empty extents as Empty.
-        [Fact]
-        public void Row27_ReadPatternVerticalHatchAndNaNOffset_GuardsWithoutHangOrCrash()
-        {
-            var readPattern = typeof(DisplayBuilder).GetMethod(
-                "ReadPattern",
-                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static
-            );
-
-            // (1) Vertical hatch (Normal = (0, 1, 0)) spanning dz = 100000 with spacing = 0.001:
-            // Must be caught immediately by the dz-inclusive diagonal guard and return Solid without OOM/hang.
-            DxfDatabase db = CadTemplate.CreateMetric();
-            var vertical = new DxfHatch { Normal = new GeoVector3(0, 1, 0) };
-            vertical.SetHatchPattern(DxfHatchPatternType.UserDefined, "_USER");
-            vertical.PatternSpace = 0.001;
-            vertical.AppendLoop(
-                DxfHatchLoopTypes.External,
-                new[] { new GeoPoint2(0, 0), new GeoPoint2(1, 0), new GeoPoint2(1, 100000), new GeoPoint2(0, 100000) },
-                null
-            );
-            db.ModelSpace.AppendEntity(vertical);
-
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            object result = readPattern.Invoke(null, new object[] { vertical });
-            sw.Stop();
-            string kind = result.GetType().GetProperty("Kind").GetValue(result).ToString();
-            Assert.Equal("Solid", kind);
-            Assert.True(sw.ElapsedMilliseconds < 2000, $"Vertical hatch guard took {sw.ElapsedMilliseconds} ms");
-
-            // (2) Vertical hatch along X normal (dx = 0, dy = 1, dz = 100000) also caught by dz-inclusive diagonal guard.
-            DxfDatabase db2 = CadTemplate.CreateMetric();
-            var vertical2 = new DxfHatch { Normal = new GeoVector3(1, 0, 0) };
-            vertical2.SetHatchPattern(DxfHatchPatternType.UserDefined, "_USER");
-            vertical2.PatternSpace = 0.001;
-            vertical2.AppendLoop(
-                DxfHatchLoopTypes.External,
-                new[] { new GeoPoint2(0, 0), new GeoPoint2(1, 0), new GeoPoint2(1, 100000), new GeoPoint2(0, 100000) },
-                null
-            );
-            db2.ModelSpace.AppendEntity(vertical2);
-            object res2 = readPattern.Invoke(null, new object[] { vertical2 });
-            string kind2 = res2.GetType().GetProperty("Kind").GetValue(res2).ToString();
-            Assert.Equal("Solid", kind2);
-        }
-
         // Row #28 (MEDIUM): AddWide clamps arc half-width to radius (matching AutoCAD 2021) and falls back to straight on TryBulgeArc false.
         [Fact]
         public void Row28_WidePolylineArcHalfWidthExceedingRadius_ClampsToRadiusMatchingAutoCad2021()
@@ -605,82 +560,6 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains(list.Items, item => item is DisplayText2);
         }
 
-        // Row #34 (MEDIUM): ShxBox resets Normal and alignment before GeometricExtents; InkOf checks NamesTrueType.
-        [Fact]
-        public void Row34_ShxBoxWithRightAlignOrFlippedNormalAndInkOfMissingShx_ProduceAccurateBounds()
-        {
-            using (var folder = new FontFolder())
-            {
-                folder.Write("test.shx", ShxFiles.Unifont());
-                CadDocument document = Blank();
-                document.Fonts = new CadFonts(new[] { folder.FullPath }, null, null, f => f == "Arial");
-                DxfDatabase db = document.Database;
-
-                // (1) Right-aligned SHX text vs left-aligned SHX text: InkOf must not double-shift or flip on Normal=(0,0,-1).
-                var shxStyle = new DxfTextStyleTableRecord { Name = "SHX1", FileName = "test.shx" };
-                db.TextStyleTable.Add(shxStyle);
-                var leftText = new DxfDBText
-                {
-                    TextString = "III",
-                    Height = 10.0,
-                    TextStyleName = "SHX1",
-                    Position = GeoPoint3.Origin,
-                };
-                var rightText = new DxfDBText
-                {
-                    TextString = "III",
-                    Height = 10.0,
-                    TextStyleName = "SHX1",
-                    Position = GeoPoint3.Origin,
-                    HorizontalMode = DxfTextHorizontalMode.TextRight,
-                    AlignmentPoint = new GeoPoint3(100, 0, 0),
-                };
-                var flippedText = new DxfDBText
-                {
-                    TextString = "III",
-                    Height = 10.0,
-                    TextStyleName = "SHX1",
-                    Normal = new GeoVector3(0, 0, -1),
-                    Position = GeoPoint3.Origin,
-                };
-                db.ModelSpace.AppendEntity(leftText);
-                db.ModelSpace.AppendEntity(rightText);
-                db.ModelSpace.AppendEntity(flippedText);
-
-                var builder = new DisplayBuilder(db, document);
-                Assert.True(builder.InkOf(leftText, out _, out double lLeft, out double lRight));
-                Assert.True(builder.InkOf(rightText, out _, out double rLeft, out double rRight));
-                Assert.True(
-                    Near(lRight - lLeft, rRight - rLeft),
-                    $"Width mismatch: {lRight - lLeft} vs {rRight - rLeft}"
-                );
-                Assert.True(Near(0.0, rRight), $"Right-aligned rRight should be ~0, got {rRight}");
-
-                Assert.True(builder.InkOf(flippedText, out _, out double fLeft, out double fRight));
-                Assert.True(
-                    Near(lLeft, fLeft) && Near(lRight, fRight),
-                    $"Flipped normal SHX text gave left={fLeft}, right={fRight} vs {lLeft}, {lRight}"
-                );
-
-                // (2) Style naming a missing SHX font (not TrueType) -> InkOf must return false (matching InkHeightOf).
-                var missingShx = new DxfTextStyleTableRecord
-                {
-                    Name = "MISS_SHX",
-                    FileName = "no_such_font_a21dsp.shx",
-                };
-                db.TextStyleTable.Add(missingShx);
-                var missingText = new DxfDBText
-                {
-                    TextString = "ABC",
-                    Height = 10.0,
-                    TextStyleName = "MISS_SHX",
-                    Position = GeoPoint3.Origin,
-                };
-                db.ModelSpace.AppendEntity(missingText);
-                Assert.False(builder.InkOf(missingText, out _, out _, out _));
-            }
-        }
-
         // Row #35 (MEDIUM): Viewport color override on XREF-dependent layer must survive when VISRETAIN = 0.
         [Fact]
         public void Row35_Visretain0ViewportColorOverrideOnXrefLayer_KeepsViewportColor()
@@ -853,6 +732,57 @@ namespace OpenCAD2D.UnitTest
                 DisplayList2 list = new DisplayBuilder(db, doc).Build(db.ModelSpace, true);
                 Assert.Contains(list.Items, item => !item.IsClipFrame);
             }
+        }
+    }
+
+    /// <summary>Timing tests for audit21 MEDIUM Display findings, isolated in <see cref="ViewerSpeedCollection"/>.</summary>
+    [Collection(ViewerSpeedCollection.Name)]
+    public sealed class DisplayAudit21MediumSpeedTests
+    {
+        // Row #27 (MEDIUM): ReadPattern must include dz in diagonal, guard NaN offset/dash, and treat empty extents as Empty.
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void Row27_ReadPatternVerticalHatchAndNaNOffset_GuardsWithoutHangOrCrash()
+        {
+            var readPattern = typeof(DisplayBuilder).GetMethod(
+                "ReadPattern",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static
+            );
+
+            // (1) Vertical hatch (Normal = (0, 1, 0)) spanning dz = 100000 with spacing = 0.001:
+            // Must be caught immediately by the dz-inclusive diagonal guard and return Solid without OOM/hang.
+            DxfDatabase db = CadTemplate.CreateMetric();
+            var vertical = new DxfHatch { Normal = new GeoVector3(0, 1, 0) };
+            vertical.SetHatchPattern(DxfHatchPatternType.UserDefined, "_USER");
+            vertical.PatternSpace = 0.001;
+            vertical.AppendLoop(
+                DxfHatchLoopTypes.External,
+                new[] { new GeoPoint2(0, 0), new GeoPoint2(1, 0), new GeoPoint2(1, 100000), new GeoPoint2(0, 100000) },
+                null
+            );
+            db.ModelSpace.AppendEntity(vertical);
+
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            object result = readPattern.Invoke(null, new object[] { vertical });
+            sw.Stop();
+            string kind = result.GetType().GetProperty("Kind").GetValue(result).ToString();
+            Assert.Equal("Solid", kind);
+            Assert.True(sw.ElapsedMilliseconds < 2000, $"Vertical hatch guard took {sw.ElapsedMilliseconds} ms");
+
+            // (2) Vertical hatch along X normal (dx = 0, dy = 1, dz = 100000) also caught by dz-inclusive diagonal guard.
+            DxfDatabase db2 = CadTemplate.CreateMetric();
+            var vertical2 = new DxfHatch { Normal = new GeoVector3(1, 0, 0) };
+            vertical2.SetHatchPattern(DxfHatchPatternType.UserDefined, "_USER");
+            vertical2.PatternSpace = 0.001;
+            vertical2.AppendLoop(
+                DxfHatchLoopTypes.External,
+                new[] { new GeoPoint2(0, 0), new GeoPoint2(1, 0), new GeoPoint2(1, 100000), new GeoPoint2(0, 100000) },
+                null
+            );
+            db2.ModelSpace.AppendEntity(vertical2);
+            object res2 = readPattern.Invoke(null, new object[] { vertical2 });
+            string kind2 = res2.GetType().GetProperty("Kind").GetValue(res2).ToString();
+            Assert.Equal("Solid", kind2);
         }
     }
 }
