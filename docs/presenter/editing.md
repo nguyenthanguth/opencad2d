@@ -4250,7 +4250,10 @@ saved the fields of a DXF and a DWG of R2004, R2007 and R2018 as the same groups
 fields of the TEXTs, MTEXTs, block attributes, dimensions and tables selected again (reporting every table field cell found, excluding error cells from the updated count, and skipping tables without fields so no empty undo step is recorded), `2 field(s) found. 2 field(s) updated.`, one undo step: an area changes after the
 circle does only then, or where FIELDEVAL says (each parent and child field checked against its own evaluation bits). FIELDEVAL (31 at the start, kept in the drawing as a variable of its dictionary) is the
 bits that update fields on their own: 1 when the drawing is opened, 2 when it is saved, 4 when it is plotted, 8 for eTransmit, 16 on
-REGEN; a field made in the dialog is evaluated in every one of them, the date too. The fields and formulas of the cells of tables
+REGEN; a field made in the dialog is evaluated in every one of them, the date too. Open- and save-time field evaluation reads system
+variables through the same system-variable table as a command session (including `CLAYER`, `DWGNAME`, `DWGPREFIX`, `CDATE`,
+`TDCREATE`, `TDUPDATE`, `LTSCALE` and `FIELDEVAL`), leaving unknown variable names as `####` and leaving unchanged dimension `*D`
+blocks untouched. The fields and formulas of the cells of tables
 are evaluated with the others, whether or not the drawing's list of fields names them (a drawing written before they were listed,
 or one AutoCAD saved, where a cell's field is owned by a text of the table's block): the tables of the spaces are looked through.
 A field travels with the text or attribute it belongs to when that is copied, pasted, or brought in with a layout (LAYOUT Template,

@@ -52,9 +52,28 @@ namespace OpenCAD2D
         internal static CadFieldContext FieldContext(CadCommandSession session, int reason) =>
             new CadFieldContext(session.Document, reason) { Variable = VariableLookup(session) };
 
+        private static readonly Lazy<CadCommandRegistry> DefaultFieldRegistry = new Lazy<CadCommandRegistry>(
+            CadCommandRegistry.CreateDefault
+        );
+
         /// <summary>What a field reads a system variable with in a session: <see cref="SessionVariable"/> of it.</summary>
         internal static Func<string, string> VariableLookup(CadCommandSession session) =>
             name => SessionVariable(session, name);
+
+        /// <summary>
+        /// What a field reads a system variable with when no command session is attached (as when a drawing is opened or saved
+        /// without a session): creates a session against the shared default registry on first lookup and reads through
+        /// <see cref="SessionVariable"/>, reusing the same system-variable table as a command session.
+        /// </summary>
+        internal static Func<string, string> VariableLookup(CadDocument document)
+        {
+            CadCommandSession session = null;
+            return name =>
+                SessionVariable(
+                    session ?? (session = new CadCommandSession(document, DefaultFieldRegistry.Value)),
+                    name
+                );
+        }
 
         /// <summary>The value of a system variable as a field shows it: a text without its quotes, a real to six places, a point as x, y, z; null where there is none of the name.</summary>
         private static string SessionVariable(CadCommandSession session, string name)

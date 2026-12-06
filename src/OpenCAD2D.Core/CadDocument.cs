@@ -334,7 +334,7 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="database">The scratch's records, which the caller has filled.</param>
         internal CadDocument MakeScratch(DxfDatabase database) =>
-            new CadDocument(database, FileName) { _hasPath = _hasPath, Fonts = Fonts };
+            new CadDocument(database, FileName, _hasPath) { Fonts = Fonts };
 
         /// <summary>The width the display gives the words of a text, as MIRROR measures one it keeps readable.</summary>
         internal double TextWidth(DxfDBText text) => _builder.WidthOf(text);
@@ -426,10 +426,11 @@ namespace OpenCAD2D
             }
         }
 
-        private CadDocument(DxfDatabase database, string fileName)
+        private CadDocument(DxfDatabase database, string fileName, bool hasPath = false)
         {
             Database = database;
             FileName = fileName;
+            _hasPath = hasPath;
             Selection = new CadSelection();
             _builder = new DisplayBuilder(database, this);
             ShowDatabase(database);
@@ -453,7 +454,7 @@ namespace OpenCAD2D
             _refEdit = ResumeRefEdit();
 
             // The fields of a drawing opened are evaluated again as FIELDEVAL says.
-            UpdateFields(CadFieldContexts.Open);
+            UpdateFields(CadFieldContexts.Open, CadCommands.VariableLookup(this));
         }
 
         /// <summary>The layouts of a drawing other than model space, in the order of their tabs, a tie by name.</summary>
@@ -577,7 +578,7 @@ namespace OpenCAD2D
                 database.File.ReadDrawingAhead(cancellationToken);
             }
 
-            return new CadDocument(WithHandles(database), fileName) { _hasPath = hasPath };
+            return new CadDocument(WithHandles(database), fileName, hasPath);
         }
 
         /// <summary>Opens a DXF from a stream, reading the header values it leaves out as <see cref="Open(string)"/> does.</summary>
@@ -621,10 +622,7 @@ namespace OpenCAD2D
             }
 
             bool hasPath = !string.IsNullOrEmpty(path);
-            return new CadDocument(WithHandles(database), hasPath ? Path.GetFullPath(path) : name)
-            {
-                _hasPath = hasPath,
-            };
+            return new CadDocument(WithHandles(database), hasPath ? Path.GetFullPath(path) : name, hasPath);
         }
 
         /// <summary>Gets the drawing.</summary>
