@@ -288,7 +288,10 @@ namespace OpenCAD2D.Lisp
                 {
                     return null;
                 }
+            }
 
+            for (int i = 0; i < cells.Length; i++)
+            {
                 if (!(a[i + 1] is LispCons))
                 {
                     throw TypeError("listp", a[i + 1]);

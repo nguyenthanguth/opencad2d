@@ -491,7 +491,7 @@ namespace OpenCAD2D.Lisp
             }
 
             if (
-                start == 0
+                (start == 0 && separator != 1)
                 || (start == 2 && name[1] == ':')
                 || (
                     name.Length >= 2

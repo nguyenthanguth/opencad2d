@@ -88,13 +88,6 @@ namespace OpenCAD2D.Lisp
             new[] { 0.0, 0.0, 1.0 }
         );
 
-        private static readonly Frame Zero = new Frame(
-            new[] { 0.0, 0.0, 0.0 },
-            new[] { 0.0, 0.0, 0.0 },
-            new[] { 0.0, 0.0, 0.0 },
-            new[] { 0.0, 0.0, 0.0 }
-        );
-
         private static object Trans(LispInterpreter lisp, CadCommandSession session, object[] a)
         {
             GeoPoint3 point = PointOf(a[0]) ?? throw LispInterpreter.TypeError("2D/3D point", a[0], colon: true);
@@ -188,29 +181,36 @@ namespace OpenCAD2D.Lisp
         /// <summary>The system of an extrusion direction, by AutoCAD's arbitrary axis algorithm: the x axis is the world y crossed with it, or the world z where it is within 1/64 of the world z.</summary>
         private static Frame Extrusion(double[] normal)
         {
-            double length = Math.Sqrt(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
-
-            if (!GeometryHelper.Guard.IsFinite(length) || length < 1E-12)
+            // AutoCAD 2021 (rva34lispr2-acad p4/p5): +Z (x = y = 0, z > 0) is the world system at any length.
+            if (normal[0] == 0.0 && normal[1] == 0.0 && normal[2] > 0.0)
             {
-                return Zero;
+                return World;
             }
 
-            double nx = normal[0] / length;
-            double ny = normal[1] / length;
-            double nz = normal[2] / length;
+            double[] n = Unit(normal);
+            double nx = n[0];
+            double ny = n[1];
+            double nz = n[2];
             double[] x =
                 Math.Abs(nx) < 1.0 / 64.0 && Math.Abs(ny) < 1.0 / 64.0
                     ? new[] { nz, 0.0, -nx } // the world y crossed with the normal
                     : new[] { -ny, nx, 0.0 }; // the world z crossed with the normal
             x = Unit(x);
             double[] y = Unit(new[] { ny * x[2] - nz * x[1], nz * x[0] - nx * x[2], nx * x[1] - ny * x[0] });
-            return new Frame(new[] { 0.0, 0.0, 0.0 }, x, y, new[] { nx, ny, nz });
+            return new Frame(new[] { 0.0, 0.0, 0.0 }, x, y, n);
         }
 
         private static double[] Unit(double[] v)
         {
             double length = Math.Sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-            return length < 1E-12 ? v : new[] { v[0] / length, v[1] / length, v[2] / length };
+
+            if (double.IsInfinity(length))
+            {
+                return new[] { 0.0, 0.0, 0.0 };
+            }
+
+            // AutoCAD 2021 (rva34lispr2-acad p4/p5): vectors with length <= 1e-10 stay unnormalised; >= 1e-9 are normalised.
+            return length <= 1E-10 ? v : new[] { v[0] / length, v[1] / length, v[2] / length };
         }
 
         #endregion

@@ -449,10 +449,36 @@ namespace OpenCAD2D.Lisp
                         return false;
                     }
 
-                    // AutoCAD 2021 (probe-high2 / probe-high3): ":", ":Q", ":Z" raise "too few arguments".
-                    if (mode == ":" || mode == ":Q" || mode == ":Z")
+                    // AutoCAD 2021 (probe-high2 / probe-high3 / rva34lisp-acad p3 / rva34lispr2-acad p4, p5): colon modes.
+                    if (mode == ":")
                     {
                         throw new LispException("too few arguments");
+                    }
+
+                    if (mode.Length == 2 && "HJOQTYZ".IndexOf(mode[1]) >= 0)
+                    {
+                        throw new LispException("too few arguments");
+                    }
+
+                    if (mode == ":CC" || IsColonPairSequence(mode, "ADELNPS$KCWF"))
+                    {
+                        if (mode.IndexOf('W') > 0)
+                        {
+                            bool hasTwoPoints = a.Length >= 3 && Point2(a[1]) != null && Point2(a[2]) != null;
+                            throw new LispException(hasTwoPoints ? "bad ssget mode string" : "bad point argument");
+                        }
+
+                        if (mode.IndexOf('F') > 0)
+                        {
+                            bool hasPointList = a.Length >= 2 && a[1] != null;
+                            throw new LispException(hasPointList ? "bad ssget mode string" : "bad list of points");
+                        }
+
+                        if (mode.IndexOf('C') > 0)
+                        {
+                            // AutoCAD 2021 accepts :C with two points as a crossing selection (left unimplemented); missing points raise bad point argument.
+                            throw new LispException("bad point argument");
+                        }
                     }
 
                     if (!IsValidColonMode(mode))
@@ -1069,8 +1095,7 @@ namespace OpenCAD2D.Lisp
             return kept;
         }
 
-        /// <summary>Whether a colon-prefixed <c>ssget</c> mode string contains only valid AutoCAD modifier pairs (e.g. <c>:S</c>, <c>:L</c>, <c>:E</c>, <c>:N</c>, <c>:S:L</c>).</summary>
-        private static bool IsValidColonMode(string mode)
+        private static bool IsColonPairSequence(string mode, string allowedLetters)
         {
             if (mode.Length < 2 || (mode.Length & 1) != 0)
             {
@@ -1079,7 +1104,7 @@ namespace OpenCAD2D.Lisp
 
             for (int i = 0; i < mode.Length; i += 2)
             {
-                if (mode[i] != ':' || "SLENDUV$KCRP".IndexOf(mode[i + 1]) < 0)
+                if (mode[i] != ':' || allowedLetters.IndexOf(mode[i + 1]) < 0)
                 {
                     return false;
                 }
@@ -1087,6 +1112,9 @@ namespace OpenCAD2D.Lisp
 
             return true;
         }
+
+        /// <summary>Whether a colon-prefixed <c>ssget</c> mode string contains only valid AutoCAD prompting modifier pairs (<c>A, D, E, L, N, P, S</c>, plus <c>$</c> and base <c>K</c>).</summary>
+        private static bool IsValidColonMode(string mode) => IsColonPairSequence(mode, "ADELNPS$K");
 
         /// <summary>The handles of every entity in the current space whose layer is not frozen, the newest first.</summary>
         private static List<string> AllUnfrozenInCurrentSpace(CadDocument document)
