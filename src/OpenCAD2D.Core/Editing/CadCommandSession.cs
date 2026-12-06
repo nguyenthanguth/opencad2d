@@ -1831,6 +1831,13 @@ namespace OpenCAD2D
                 LastRefusal = result.Message;
                 Write(result.Message);
             }
+            else if (result.Notices != null)
+            {
+                foreach (string notice in result.Notices)
+                {
+                    Write(notice);
+                }
+            }
 
             return result;
         }

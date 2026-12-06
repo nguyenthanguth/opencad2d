@@ -474,6 +474,7 @@ namespace OpenCAD2D
             var scope = new CadEditScope(this, handled);
             CadLayerSnapshot layersBefore = BeginLayerCapture(planned);
             List<CadEditRecord> records = null;
+            List<string> notices = null;
             Exception failed = null;
             bool clearSelection = false;
 
@@ -512,6 +513,10 @@ namespace OpenCAD2D
 
                     // A dimension or multileader broken at objects follows them: the breaks are made again where they cross it now.
                     followed.AddRange(CadBreakFollow.Follow(this, planned, seen));
+
+                    // An associative hatch follows edits to its boundary objects, or drops associativity when erased/opened or moved alone.
+                    notices = new List<string>();
+                    followed.AddRange(CadHatchAssociation.Follow(this, planned, seen, notices));
 
                     records = new List<CadEditRecord>(planned.Count + scope.Records.Count + followed.Count);
                     records.AddRange(planned);
@@ -556,7 +561,7 @@ namespace OpenCAD2D
             }
 
             Announce(CadChangeKind.Edit, name, records);
-            return CadEditResult.Done(records);
+            return CadEditResult.Done(records, notices);
         }
 
         /// <summary>

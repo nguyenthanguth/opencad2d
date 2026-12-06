@@ -212,6 +212,7 @@ namespace OpenCAD2D
                     {
                         CadDimAssociation.TieCopies(s, copies);
                         CadViewportClips.TieCopies(s, copies, transform, how);
+                        CadHatchAssociation.TieCopies(s, copies);
 
                         foreach (string handle in handles)
                         {

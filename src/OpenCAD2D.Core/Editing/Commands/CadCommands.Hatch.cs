@@ -18,8 +18,8 @@ namespace OpenCAD2D
         /// with its islands (<see cref="CadBoundaryFinder"/>); Select objects takes closed objects instead; seTtings shows the
         /// window's dialog, or asks the pattern typed. Enter makes one HATCH of every area, on the current layer unless the
         /// settings give another, in the document's <see cref="CadDocument.HatchSettings"/>, following its objects where the
-        /// settings are associative (AutoCAD makes the loops anew when such an object moves; the presenter keeps the association
-        /// and does not), one undo step. The hatch is drawn behind its boundary, or where -HATCH's DRaw order says, as AutoCAD's
+        /// settings are associative (updating its loops when a boundary changes and dropping associativity when an outer
+        /// boundary is erased, opened, or the hatch is transformed alone), one undo step. The hatch is drawn behind its boundary, or where -HATCH's DRaw order says, as AutoCAD's
         /// HPDRAWORDER of 3 does: it lies under the lowest object its loops are made of. A gap in the boundary is closed over
         /// where the settings' <see cref="CadHatchSettings.GapTolerance"/> reaches it. Select objects goes back to the point
         /// prompt, as AutoCAD's does; remove Boundaries and Origin, taken but not shown, are -HATCH's own questions, which the
@@ -552,6 +552,10 @@ namespace OpenCAD2D
             return loops;
         }
 
+        /// <summary>Adds boundary loops to a hatch without a draw-boundary run.</summary>
+        internal static void AppendLoops(DxfHatch hatch, List<CadBoundaryLoop> loops) =>
+            AppendLoops(hatch, loops, null);
+
         /// <summary>
         /// Adds the loops to a hatch, flagged as AutoCAD 2021 flags them: External for the outer loop of each pick, Outermost for
         /// one inside it, none for one inside that (a loop flagged Derived, as a loop picked is in AutoCAD, makes it expect the
@@ -561,7 +565,7 @@ namespace OpenCAD2D
         /// polyline. A loop left open by draW boundary (those of <paramref name="run"/>) is a loop of edges flagged NotClosed, not
         /// closed across.
         /// </summary>
-        private static void AppendLoops(DxfHatch hatch, List<CadBoundaryLoop> loops, HatchRun run = null)
+        private static void AppendLoops(DxfHatch hatch, List<CadBoundaryLoop> loops, HatchRun run)
         {
             foreach (CadBoundaryLoop loop in loops)
             {

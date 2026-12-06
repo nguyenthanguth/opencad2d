@@ -361,5 +361,181 @@ namespace OpenCAD2D.UnitTest
             Run(session, "-HATCH", "P", "G", "GR_LINEAR", "0", "Y", P(50, 50), Enter);
             Assert.Equal("SOLID,_I", doc.ModelSpace.Block.OfType<DxfHatch>().Last().PatternName);
         }
+
+        [Fact]
+        public void Row1_AssociativeHatch_FollowsBoundaryMoveScaleRotateStretchAndIslandEdits()
+        {
+            CadDocument doc = SquareDoc();
+            DxfPolyline rect = Assert.Single(doc.ModelSpace.Block.OfType<DxfPolyline>());
+            CadCommandSession session = Session(doc);
+            session.Tolerance = Tolerance.Default;
+
+            Run(session, "-HATCH", "P", "ANSI31", "1", "0", P(50, 50), Enter);
+            DxfHatch hatch = Assert.Single(doc.ModelSpace.Block.OfType<DxfHatch>());
+            Assert.True(hatch.Associative);
+            Assert.Equal(10000.0, hatch.Area, 4);
+
+            // 1. MOVE boundary alone by (50, 20): hatch follows, pattern origin stays (0, 0).
+            Run(session, "MOVE", new[] { rect.Handle }, Enter, P(0, 0), P(50, 20));
+            Assert.True(hatch.Associative);
+            Assert.Equal(10000.0, hatch.Area, 4);
+            GeoAabb3 movedBox = hatch.GeometricExtents;
+            Assert.Equal(50.0, movedBox.Min.X, 6);
+            Assert.Equal(20.0, movedBox.Min.Y, 6);
+            Assert.Equal(150.0, movedBox.Max.X, 6);
+            Assert.Equal(120.0, movedBox.Max.Y, 6);
+            Assert.Equal(0.0, hatch.GetPatternDefinitionAt(0).BaseX, 9);
+            Assert.Equal(0.0, hatch.GetPatternDefinitionAt(0).BaseY, 9);
+
+            // 2. SCALE boundary alone x2 about (50, 20): hatch scales to Area = 40000, PatternScale stays 1.0.
+            Run(session, "SCALE", new[] { rect.Handle }, Enter, P(50, 20), "2");
+            Assert.True(hatch.Associative);
+            Assert.Equal(40000.0, hatch.Area, 4);
+            Assert.Equal(1.0, hatch.PatternScale, 9);
+
+            // 3. ROTATE boundary alone 90° about (50, 20): hatch rotates, PatternAngle stays 0.0.
+            Run(session, "ROTATE", new[] { rect.Handle }, Enter, P(50, 20), "90");
+            Assert.True(hatch.Associative);
+            Assert.Equal(40000.0, hatch.Area, 4);
+            Assert.Equal(0.0, hatch.PatternAngle, 9);
+            GeoAabb3 rotBox = hatch.GeometricExtents;
+            Assert.Equal(-150.0, rotBox.Min.X, 6);
+            Assert.Equal(20.0, rotBox.Min.Y, 6);
+            Assert.Equal(50.0, rotBox.Max.X, 6);
+            Assert.Equal(220.0, rotBox.Max.Y, 6);
+
+            // 4. Undo restores previous state cleanly.
+            doc.Undo();
+            DxfHatch undone = Assert.Single(doc.ModelSpace.Block.OfType<DxfHatch>());
+            Assert.True(undone.Associative);
+            Assert.Equal(50.0, undone.GeometricExtents.Min.X, 6);
+            Assert.Equal(250.0, undone.GeometricExtents.Max.X, 6);
+        }
+
+        [Fact]
+        public void Row1_AssociativeHatch_FollowsStretchAndIslandMoveOrErase()
+        {
+            var database = new DxfDatabase("AC1027");
+            var outer = new DxfPolyline { Closed = true };
+            outer.AddVertexAt(0, new GeoPoint2(0, 0), 0.0, 0.0, 0.0);
+            outer.AddVertexAt(1, new GeoPoint2(100, 0), 0.0, 0.0, 0.0);
+            outer.AddVertexAt(2, new GeoPoint2(100, 100), 0.0, 0.0, 0.0);
+            outer.AddVertexAt(3, new GeoPoint2(0, 100), 0.0, 0.0, 0.0);
+            database.ModelSpace.AppendEntity(outer);
+            var island = new DxfPolyline { Closed = true };
+            island.AddVertexAt(0, new GeoPoint2(30, 30), 0.0, 0.0, 0.0);
+            island.AddVertexAt(1, new GeoPoint2(70, 30), 0.0, 0.0, 0.0);
+            island.AddVertexAt(2, new GeoPoint2(70, 70), 0.0, 0.0, 0.0);
+            island.AddVertexAt(3, new GeoPoint2(30, 70), 0.0, 0.0, 0.0);
+            database.ModelSpace.AppendEntity(island);
+            CadDocument doc = CadDocument.From(database, "island.dxf");
+
+            CadCommandSession session = Session(doc);
+            session.Tolerance = Tolerance.Default;
+            Run(session, "-HATCH", "P", "ANSI31", "1", "0", P(10, 10), Enter);
+            DxfHatch hatch = Assert.Single(doc.ModelSpace.Block.OfType<DxfHatch>());
+            Assert.True(hatch.Associative);
+            Assert.Equal(2, hatch.NumberOfLoops);
+            Assert.Equal(8400.0, hatch.Area, 4);
+
+            // MOVE island inside outer boundary: island loop follows, stays associative.
+            Run(session, "MOVE", new[] { island.Handle }, Enter, P(0, 0), P(10, 0));
+            Assert.True(hatch.Associative);
+            Assert.Equal(8400.0, hatch.Area, 4);
+            Assert.Equal(2, hatch.NumberOfLoops);
+
+            // ERASE island: island loop is removed, outer loop stays associative, no disassociation notice.
+            int beforeErase = session.History.Count;
+            Run(session, "ERASE", new[] { island.Handle }, Enter);
+            Assert.True(hatch.Associative);
+            Assert.Equal(1, hatch.NumberOfLoops);
+            Assert.Equal(10000.0, hatch.Area, 4);
+            Assert.DoesNotContain(session.History.Skip(beforeErase), l =>
+                l.Contains("Hatch boundary associativity removed.")
+            );
+
+            // STRETCH crossing window over right edge (+50, 0): hatch stretches to Area = 15000.
+            Run(session, "STRETCH", "C", P(120, -10), P(80, 110), Enter, P(0, 0), P(50, 0));
+            Assert.True(hatch.Associative);
+            Assert.Equal(15000.0, hatch.Area, 4);
+            Assert.Equal(150.0, hatch.GeometricExtents.Max.X, 6);
+        }
+
+        [Fact]
+        public void Row1_AssociativeHatch_DisassociatesOnBoundaryEraseOrStandaloneTransform_AndStaysAssociatedWhenTransformedTogether()
+        {
+            CadDocument doc = SquareDoc();
+            DxfPolyline rect = Assert.Single(doc.ModelSpace.Block.OfType<DxfPolyline>());
+            CadCommandSession session = Session(doc);
+            session.Tolerance = Tolerance.Default;
+            Run(session, "-HATCH", "P", "ANSI31", "1", "0", P(50, 50), Enter);
+            DxfHatch hatch = Assert.Single(doc.ModelSpace.Block.OfType<DxfHatch>());
+
+            // Transform boundary + hatch together: stays associative, pattern transforms, no notice.
+            int beforeTogether = session.History.Count;
+            Run(session, "SCALE", new[] { rect.Handle, hatch.Handle }, Enter, P(0, 0), "2");
+            Assert.True(hatch.Associative);
+            Assert.Equal(2.0, hatch.PatternScale, 9);
+            Assert.DoesNotContain(session.History.Skip(beforeTogether), l =>
+                l.Contains("Hatch boundary associativity removed.")
+            );
+
+            // COPY boundary + hatch together: copied hatch associates with copied boundary.
+            Run(session, "COPY", new[] { rect.Handle, hatch.Handle }, Enter, P(0, 0), P(300, 0), Enter);
+            List<DxfHatch> hatches = doc.ModelSpace.Block.OfType<DxfHatch>().ToList();
+            Assert.Equal(2, hatches.Count);
+            DxfHatch copiedHatch = hatches.Single(h => h.Handle != hatch.Handle);
+            DxfPolyline copiedRect = doc.ModelSpace.Block.OfType<DxfPolyline>().Single(p => p.Handle != rect.Handle);
+            Assert.True(copiedHatch.Associative);
+            Assert.Equal(copiedRect.Handle, Assert.Single(copiedHatch.GetAssociatedObjects()).Handle);
+
+            // Transform hatch alone: disassociates and prints AutoCAD notice.
+            int beforeAlone = session.History.Count;
+            Run(session, "MOVE", new[] { hatch.Handle }, Enter, P(0, 0), P(10, 0));
+            Assert.False(hatch.Associative);
+            Assert.Empty(hatch.GetAssociatedObjects());
+            Assert.Contains("Hatch boundary associativity removed.", session.History.Skip(beforeAlone));
+
+            // ERASE outer boundary of copied hatch: disassociates and prints AutoCAD notice.
+            int beforeBoundaryErase = session.History.Count;
+            Run(session, "ERASE", new[] { copiedRect.Handle }, Enter);
+            Assert.False(copiedHatch.Associative);
+            Assert.Empty(copiedHatch.GetAssociatedObjects());
+            Assert.Contains("Hatch boundary associativity removed.", session.History.Skip(beforeBoundaryErase));
+        }
+
+        [Fact]
+        public void Row1_AssociativeHatch_FourLineBoundary_FollowsStretchAndDisassociatesWhenOpened()
+        {
+            var database = new DxfDatabase("AC1027");
+            var l1 = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0));
+            var l2 = new DxfLine(new GeoPoint3(100, 0, 0), new GeoPoint3(100, 100, 0));
+            var l3 = new DxfLine(new GeoPoint3(100, 100, 0), new GeoPoint3(0, 100, 0));
+            var l4 = new DxfLine(new GeoPoint3(0, 100, 0), new GeoPoint3(0, 0, 0));
+            database.ModelSpace.AppendEntity(l1);
+            database.ModelSpace.AppendEntity(l2);
+            database.ModelSpace.AppendEntity(l3);
+            database.ModelSpace.AppendEntity(l4);
+            CadDocument doc = CadDocument.From(database, "four-lines.dxf");
+            CadCommandSession session = Session(doc);
+            session.Tolerance = Tolerance.Default;
+
+            Run(session, "-HATCH", "P", "ANSI31", "1", "0", P(50, 50), Enter);
+            DxfHatch hatch = Assert.Single(doc.ModelSpace.Block.OfType<DxfHatch>());
+            Assert.True(hatch.Associative);
+            Assert.Equal(4, hatch.GetAssociatedObjects().Count);
+
+            // STRETCH right edge (+50, 0): 4 lines stay closed -> hatch updates to 150x100 and stays associative.
+            Run(session, "STRETCH", "C", P(120, -10), P(80, 110), Enter, P(0, 0), P(50, 0));
+            Assert.True(hatch.Associative);
+            Assert.Equal(15000.0, hatch.Area, 4);
+
+            // MOVE right edge alone away by (50, 0): breaks closure -> disassociates with notice.
+            int beforeOpen = session.History.Count;
+            Run(session, "MOVE", new[] { l2.Handle }, Enter, P(0, 0), P(50, 0));
+            Assert.False(hatch.Associative);
+            Assert.Empty(hatch.GetAssociatedObjects());
+            Assert.Contains("Hatch boundary associativity removed.", session.History.Skip(beforeOpen));
+        }
     }
 }

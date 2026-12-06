@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Associative hatches (`HPASSOC` = 1) now follow edits to their boundary and island objects (`MOVE`, `SCALE`, `ROTATE`, `STRETCH`, grip edits, and erasing an island), keep associativity when transformed or copied/mirrored together with their boundaries, and automatically disassociate with `Hatch boundary associativity removed.` when an outer boundary is erased, a multi-object boundary opens, or the hatch is transformed alone, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
 - **FIXED.** `-HATCH` now writes AutoCAD 2021's exact group `2` pattern names and `Current hatch pattern:` banner (`_U` for `_U`, `_USER` for `U`/`_USER`, `_SOLID` for `_S`, `SOLID` for `S`/`SOLID`, and `SOLID` / `SOLID,_O` / `SOLID,_I` for gradients by island style while keeping `Current hatch pattern:` on the non-gradient pattern) (`docs/presenter/editing.md`).
 
 - **FIXED.** Built-in hatch patterns now respect `MEASUREMENT` (`0` Imperial vs `1` Metric), scaling non-ISO built-in patterns to inches (`1/25.4`) in imperial drawings (`ANSI31` spacing `0.125` instead of `3.175`) and recovering imperial origins in `HATCHSETORIGIN`, matching AutoCAD 2021 (`docs/presenter/editing.md`).
