@@ -80,6 +80,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(2, metricTexts.Length);
             Assert.Equal(string.Empty, metricTexts[0].Contents);
             Assert.Equal("OnlyBelow", metricTexts[1].Contents);
+            // AutoCAD 2021 gives X=22.7083 for txt.shx; our built-in font measures "OnlyBelow" narrower (~21.0), so assert X > 15 (strictly outside the 10-wide span) and that both MTEXTs share the same X.
             Assert.True(metricTexts[0].Location.X > 15.0, $"Expected outside X > 15, got {metricTexts[0].Location.X}");
             Assert.Equal(metricTexts[0].Location.X, metricTexts[1].Location.X, 4);
             Assert.True(metricTexts[0].Location.Y > 25.0);
@@ -143,28 +144,34 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(3, fixedColsAutoRows.NumColumns);
             Assert.Equal(100.0 / 3.0, fixedColsAutoRows.ColumnWidth(0), 3);
 
-            // Auto columns + fixed 4 data rows (6 total) scales row heights to window height 100 (probe8b_table.txt).
-            Run(session, "-TABLE", "A", "4", "W", "20");
-            Assert.Equal("Specify first corner or [Style/Width]:", session.PromptText);
-            Run(session, P(0, 400), P(100, 300));
-            Assert.False(session.IsRunning);
-            DxfTable autoColsFixedRows = doc.Database.ModelSpace.OfType<DxfTable>().Last();
+            // Auto columns + fixed 4 data rows (6 total) on imperial Standard adds equal spare height to each row:
+            // 0.453333 + 7.957778 = 8.41111 (title) and 0.36 + 7.957778 = 8.31778 x 5 (probe8b_table.txt AUTO_COLS_ROWS4).
+            CadDocument impDoc = CadDocument.From(CadTemplate.CreateImperial(), "imp_table.dxf");
+            CadCommandSession impSession = Session(impDoc);
+            Run(impSession, "-TABLE", "A", "4", "W", "20");
+            Assert.Equal("Specify first corner or [Style/Width]:", impSession.PromptText);
+            Run(impSession, P(0, 400), P(100, 350));
+            Assert.False(impSession.IsRunning);
+            DxfTable autoColsFixedRows = Assert.Single(impDoc.Database.ModelSpace.OfType<DxfTable>());
             Assert.Equal(5, autoColsFixedRows.NumColumns);
             Assert.Equal(6, autoColsFixedRows.NumRows);
-            double totalHeight = Enumerable
-                .Range(0, autoColsFixedRows.NumRows)
-                .Sum(r => autoColsFixedRows.RowHeight(r));
-            Assert.Equal(100.0, totalHeight, 3);
+            Assert.Equal(8.41111, autoColsFixedRows.RowHeight(0), 4);
+            for (int r = 1; r < 6; r++)
+            {
+                Assert.Equal(8.31778, autoColsFixedRows.RowHeight(r), 4);
+            }
 
-            // from Style prints AutoCAD 2021's exact message and ends when no style holds a starting table (probe8b_table.txt).
+            // from Style prints the notice and asks the columns prompt again when no style holds a starting table.
             int beforeStyle = session.History.Count;
             Run(session, "-TABLE", "S");
-            Assert.False(session.IsRunning);
+            Assert.True(session.IsRunning);
+            Assert.Contains("Enter number of columns", session.PromptText);
             Assert.Contains(session.History.Skip(beforeStyle), l =>
                 l.Contains(
                     "There are no table styles containing tables.  Add a table to a table style by using the TABLESTYLE command."
                 )
             );
+            Run(session, Esc);
         }
 
         [Fact]

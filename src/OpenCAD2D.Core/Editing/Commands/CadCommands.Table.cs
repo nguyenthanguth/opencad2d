@@ -277,7 +277,7 @@ namespace OpenCAD2D
                     c.Write(
                         "There are no table styles containing tables.  Add a table to a table style by using the TABLESTYLE command."
                     );
-                    yield break;
+                    continue;
                 }
 
                 if (c.Input.Is("data Link"))
@@ -671,11 +671,31 @@ namespace OpenCAD2D
                     total += h;
                 }
 
-                double scale = Math.Abs(far.Y - corner.Y) / total;
+                double windowHeight = Math.Abs(far.Y - corner.Y);
 
-                for (int r = 0; r < rows; r++)
+                if (!(windowHeight > 0.0))
                 {
-                    heights[r] *= scale;
+                    return false;
+                }
+
+                if (windowHeight > total)
+                {
+                    // AutoCAD 2021 shares spare window height equally across all rows (probe8b_table.txt: 0.4533+7.9578, 0.36+7.9578 x5).
+                    double extra = (windowHeight - total) / rows;
+
+                    for (int r = 0; r < rows; r++)
+                    {
+                        heights[r] += extra;
+                    }
+                }
+                else
+                {
+                    double scale = windowHeight / total;
+
+                    for (int r = 0; r < rows; r++)
+                    {
+                        heights[r] *= scale;
+                    }
                 }
 
                 top = new GeoPoint2(Math.Min(corner.X, far.X), Math.Max(corner.Y, far.Y));
