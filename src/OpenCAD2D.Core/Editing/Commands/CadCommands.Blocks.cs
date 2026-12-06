@@ -4156,10 +4156,11 @@ namespace OpenCAD2D
 
                     // The attribute made anew in the place of one out of order keeps its extended data and extension
                     // dictionary, as one synced in place keeps them through SetAttributeFromBlock (AutoCAD 2021 kept both,
-                    // the dictionary's handle too).
+                    // the dictionary's handle too). The data is carried as read, unchecked: a file can hold data AutoCAD
+                    // opens that a caller could not set, such as a 1002 brace never closed.
                     if (at >= 0)
                     {
-                        attribute.XData = old[at].XData;
+                        attribute.WriteXData(old[at].XData, false);
                         old[at].MoveExtensionDictionaryTo(attribute);
                         old[at].Erase();
                     }
