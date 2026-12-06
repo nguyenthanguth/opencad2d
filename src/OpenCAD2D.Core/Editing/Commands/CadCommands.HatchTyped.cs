@@ -484,11 +484,13 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Associativity"))
                 {
-                    yield return CadPrompt.ForKeyword(
-                        "Do you want associativity?",
-                        new[] { "Yes", "No" },
-                        settings.Associative ? "Y" : "N"
-                    );
+                    yield return CadPrompt
+                        .ForKeyword(
+                            "Do you want associativity?",
+                            new[] { "Yes", "No" },
+                            settings.Associative ? "Y" : "N"
+                        )
+                        .Refusing("Yes or No, please.");
 
                     if (c.Input.Is("Yes") || c.Input.Is("No"))
                     {
@@ -548,11 +550,9 @@ namespace OpenCAD2D
         /// <summary>A Yes/No asked and kept in the session's memory under a key; the start is shown as its letter, as AutoCAD writes &lt;Y&gt;.</summary>
         private static IEnumerable<CadPrompt> YesNoKept(CadCommandContext c, string message, string key, double start)
         {
-            yield return CadPrompt.ForKeyword(
-                message,
-                new[] { "Yes", "No" },
-                c.Remembered(key, start) != 0.0 ? "Y" : "N"
-            );
+            yield return CadPrompt
+                .ForKeyword(message, new[] { "Yes", "No" }, c.Remembered(key, start) != 0.0 ? "Y" : "N")
+                .Refusing("Yes or No, please.");
 
             if (c.Input.Is("Yes") || c.Input.Is("No"))
             {

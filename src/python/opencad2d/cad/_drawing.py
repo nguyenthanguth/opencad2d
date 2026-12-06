@@ -422,6 +422,7 @@ _cad: Any = importlib.import_module("OpenCAD2D")
 _TABLES = {"STYLE": "TextStyleTable", "LTYPE": "LinetypeTable", "DIMSTYLE": "DimStyleTable", "BLOCK": "BlockTable"}
 _WORDS = {"STYLE": "text style", "LTYPE": "linetype", "DIMSTYLE": "dimension style", "BLOCK": "block"}
 _ADDED_BY = {"STYLE": "text_styles.add", "LTYPE": "linetypes.load", "DIMSTYLE": "dimension_styles.add"}
+_BUILTIN_ARROWHEADS: frozenset[str] = frozenset(str(name).upper() for name in _cad.CadArrowheads.Names)
 
 
 def names_of(database: Any, kind: str) -> list[str]:
@@ -599,6 +600,25 @@ class Staging:
         stub.Name = name
         self.database.LinetypeTable.Add(stub)
 
+    def _arrow_named(self, name: str) -> None:
+        """Makes sure the small drawing has the block an arrowhead variable names: a built-in arrowhead, a block of this
+        commit, or a stub of a non-layout block the drawing has; ``ValueError`` otherwise."""
+        upper = name.upper()
+        if upper in _BUILTIN_ARROWHEADS:
+            return
+        is_layout = upper == "*MODEL_SPACE" or upper.startswith("*PAPER_SPACE")
+        if not is_layout and self.database.BlockTable.Has(name):
+            if not self.database.BlockTable[name].IsLayout:
+                return
+            is_layout = True
+        if is_layout or not self.has("BLOCK", name):
+            raise ValueError(
+                f'The arrowhead block "{name}" is not a built-in arrowhead or in the drawing: add it with blocks.add first.'
+            )
+        stub = _dxf.DxfBlockTableRecord()
+        stub.Name = name
+        self.database.BlockTable.Add(stub)
+
     def _dim_style(self, spec: DimStyleSpec) -> None:
         self._new("DIMSTYLE", spec.name)
         # What a new style starts with is ISO-25's, as the Dimension Style Manager's New starts with a metric drawing's style.
@@ -624,10 +644,7 @@ class Staging:
             elif key in ("Dimltype", "Dimltex1", "Dimltex2") and isinstance(value, str) and value:
                 self._linetype_named(value)
             elif key in ("Dimblk", "Dimblk1", "Dimblk2", "Dimldrblk") and isinstance(value, str) and value:
-                if not self.database.BlockTable.Has(value) and self.has("BLOCK", value):
-                    stub = _dxf.DxfBlockTableRecord()
-                    stub.Name = value
-                    self.database.BlockTable.Add(stub)
+                self._arrow_named(value)
             values[key] = boxed
         before_blocks = {str(b.Name).upper() for b in self.database.BlockTable}
         _cad.CadDimStyleEditor.Write(self.database, style, values)
@@ -1688,8 +1705,8 @@ class Drawing:
         (millimetres, 0.001) does not, and neither does a part of the word's own object: a dimension's text is not over its
         own lines. A pair is one row however many of the parts of the two meet; the box holds all the places they do.
 
-        ``kinds`` are the DXF names whose words are looked at (``"TEXT"``, ``"MTEXT"``, ``"DIMENSION"``, ``"MULTILEADER"``; None
-        takes those four), ``over`` the names of what they are looked at against (None takes every kind, words included, so
+        ``kinds`` are the DXF names whose words are looked at (``"TEXT"``, ``"MTEXT"``, ``"DIMENSION"``, ``"ARC_DIMENSION"``,
+        ``"LARGE_RADIAL_DIMENSION"``, ``"MULTILEADER"``; None takes those six), ``over`` the names of what they are looked at against (None takes every kind, words included, so
         two texts that overlap are a row, the one drawn first as ``words``). The words of an INSERT, its attributes and the
         text of its block, are of the kind ``"INSERT"``. ``of`` limits the answer to pairs in which one of these objects
         stands, on either side. ``layout`` names a layout (model space where None). Fast enough for a reward function: 100 000

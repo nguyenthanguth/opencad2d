@@ -509,10 +509,10 @@ namespace OpenCAD2D.UnitTest
             Run(session, Enter);
             Assert.False(session.IsRunning);
 
-            // Enter at the name goes back to the options.
+            // Enter at the name accepts the offered <Normal> default and asks for the layers.
             Run(session, "-LAYER", "PStyle", Enter);
-            Assert.Contains("Plot/PStyle/Freeze", session.PromptText);
-            Run(session, Enter);
+            Assert.Equal("Enter name list of layer(s) for plot style name Normal <0>:", session.PromptText);
+            Run(session, Esc);
             Assert.True(document.Undo());
             Assert.Equal("Normal", document.Database.LayerTable["Steel"].PlotStyleName);
         }

@@ -118,7 +118,7 @@ are made of these calls from outside the app.
 `CadRemoteBounds`: `Handles` and `Boxes`, four numbers a row. `drawing.GetBoundsOf(handles)` gives those of some handles, in the
 order asked, each in the space that holds it. `drawing.GetOverlaps(layout, words, over, handles, tolerance)` gives the entities whose
 words overlap what is drawn near them, as a `CadRemoteOverlaps` (`Words`, `Others`, `Boxes`); the kinds are DXF names (`TEXT`,
-`MTEXT`, `DIMENSION`, `MULTILEADER`, `LINE`) and null takes the defaults. They are the requests `bounds` and `overlaps` and the
+`MTEXT`, `DIMENSION`, `ARC_DIMENSION`, `LARGE_RADIAL_DIMENSION`, `MULTILEADER`, `LINE`) and null takes the six default word kinds (`TEXT`, `MTEXT`, `DIMENSION`, `ARC_DIMENSION`, `LARGE_RADIAL_DIMENSION`, `MULTILEADER`). They are the requests `bounds` and `overlaps` and the
 answers of `CadSpatial` in the app, whose [guide](display.md#where-things-are-drawn) says what a box and an overlap are. The arrays
 are the whole answer, which a program copies as it does: Python gives them as NumPy arrays (`drawing.bounds()`,
 `drawing.overlaps()`, `entity.bounds`). A layout that is not there is a `CadRemoteException`.
@@ -230,7 +230,7 @@ refuses the request in words.
 | `RenderPng(CadRemoteRenderRequest)` | `renderPng` | a layout, or a part of it, as a PNG (8-bit red, green and blue), drawn from the display the app has, on white with colour 7 black or on the canvas's ground (`Background` is `white` or `dark`; `Text` is `canvas`, `full`, or a non-negative finite number of pixels such as `"2.5"`); with `PlotPreview` (feature `plotStyle`) what a plot draws instead, through the plot style table `PlotStyle` names in the app's own plot style folder |
 | `ExportSvg(path, overwrite, request)` | `exportSvg` | the same picture as an SVG file the app writes |
 | `PlotPdf(path, overwrite, CadRemotePlotRequest)` | `plotPdf` | a layout plotted to a PDF of one page, as PLOT to the PDF plotter does (a Display layout plots the live view shown on screen when open, falling back to viewport 1's saved view): its own page setup, or `Paper`, `Scale` or `Fit` for this plot alone, or the `Box` window, or `PlotStyle` (a table of the app's plot style folder, or `none`; feature `plotStyle`); the answer gives the file and the sheet, scale and area of the page |
-| `PublishPdf(path, overwrite, sheets)` | `publishPdf` | 1 to 100 sheets to one PDF, a page each, as PUBLISH does (a Display sheet of the open drawing plots its live view); every sheet is checked before the file or its folder is made |
+| `PublishPdf(path, overwrite, sheets)` | `publishPdf` | 1 to 100 sheets to one PDF, a page each, as PUBLISH does (a Display sheet of the open drawing plots its live view); every sheet is checked before the file or its folder is made. The request also accepts an optional top-level `plotStyle` member, which the app validates so an unknown call-level plot style table name is refused even when every sheet sets its own `plotStyle` |
 | `SaveCopy(path, format, version, overwrite)` | `saveCopy` | a copy of the drawing as a DXF or DWG (`AC1027` and so on) written by the app, the open drawing left as it is; the answer lists what a DWG could not hold |
 | `Audit()` | `audit` | how many errors AUDIT finds, by kind, and the sentences of the first 20; nothing is fixed |
 | `Timings("regen" or "render", layout, runs)` | `timings` | the time of each of 1 to 20 runs in the app, in milliseconds, the request and the pipe not in it |
@@ -573,6 +573,13 @@ CadRemoteUndoResult none = drawing.Redo();      // Done is false: there was noth
 - **The requests.** `undo` (`count`, answers `done` and `name`), `redo` and `undoGroup` (`action` `begin` or `end`), announced as the
   features `undo`, `redo` and `undoGroup`, still protocol version 1. The MCP server's `undo`, `redo`, `run_plan` and the tools that
   group their steps use them when the app announces the words, and type as before for an app that does not.
+- **Dry-run file-write guard.** The `dryRun` request (`action` `begin` or `end`, announced as the feature `dryRun`; the MCP
+  server sends it for a dry-run plan on an app of this version, and an older app without the feature gets no runtime guard). While a dry run is active on a drawing, the app refuses every save, export, and plot
+  to a file—whether via a Remote request (`save`, `saveAs`, `saveCopy`, `plotPdf`, `publishPdf`, `exportSvg`, `export` with a
+  `path`), a typed command or script line, AutoLISP `(command ...)` / `(command-s ...)` / `(vl-cmdf ...)`, or AutoLISP `open`
+  (`"w"`/`"a"`), `vl-file-copy`, `vl-file-rename`, and `vl-file-delete` targeting the drawing's own file—with
+  `Saving, exporting, or plotting to a file is not allowed during a dry run.` Any dry-run guard held by a client is released
+  automatically if the connection drops. An older app that does not announce `dryRun` has no app-side runtime guard.
 
 ## Commands
 
@@ -757,12 +764,12 @@ every older operation works as it always did. A new app answers an old client's 
 keeps the list for the app it is attached to, so that a tool can use a newer request where the app has it and the earlier ones where
 it has not; where the earlier request cannot do what a large drawing asks, the tool says that the app is older than the server and
 that updating OpenCAD2D lets the tool work on that drawing. The words themselves are named here as each ability is documented;
-the first app to announce one is the one that has the operation. The words so far (18 in all) are `objectsShallow` and `block`, which
+the first app to announce one is the one that has the operation. The words so far (19 in all) are `objectsShallow` and `block`, which
 [Objects and blocks without their blocks](#objects-and-blocks-without-their-blocks) describes, `find`, which [Finding entities in the app](#finding-entities-in-the-app) describes, `hatchFromHandles`, which creates a hatch directly in the app from entity handles, and, for
 [pictures, plots and copies](#pictures-plots-and-copies-the-app-makes), `renderPng`, `plotPdf`, `publishPdf`, `exportSvg`,
 `saveCopy`, `audit`, `timings`, `exportPath` and `plotStyle`, `ignoreSelection`, the flag of a `command` request described under
 [Edits for the MCP server](#edits-for-the-mcp-server), and, for [undo, redo and groups without typing](#undo-redo-and-groups-without-typing),
-`undo`, `redo` and `undoGroup`, and `offsetThrough` for the `through` and `eraseSource` members of the `offset` edit.
+`undo`, `redo`, `undoGroup` and `dryRun`, and `offsetThrough` for the `through` and `eraseSource` members of the `offset` edit.
 
 ## Errors
 

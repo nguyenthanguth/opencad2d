@@ -357,7 +357,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 model.Execute("CECOLOR");
 
-                Assert.Equal("Enter new object color [Truecolor/COlorbook] <red>:", model.Prompt);
+                Assert.Equal("Enter new object color [Truecolor/COlorbook] <1>:", model.Prompt);
 
                 model.Execute("ByBlock");
 

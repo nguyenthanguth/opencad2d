@@ -809,7 +809,7 @@ namespace OpenCAD2D.UnitTest
             );
             string first = All<DxfLine>(session.Document.ModelSpace).First().Handle;
             string wall = All<DxfLine>(session.Document.ModelSpace).Last().Handle;
-            Run(session, "TRIM", "O", "Standard", new[] { wall }, Enter);
+            Run(session, "TRIM", "O", "Standard", "T", new[] { wall }, Enter);
             Assert.StartsWith("Select object to trim", session.PromptText);
             CadPreview preview = session.Prompt.Preview;
             Assert.True(preview.Fades);
@@ -846,7 +846,7 @@ namespace OpenCAD2D.UnitTest
             );
             string first = All<DxfLine>(session.Document.ModelSpace).First().Handle;
             string far = All<DxfLine>(session.Document.ModelSpace).Last().Handle;
-            Run(session, "EXTEND", "O", "Standard", new[] { far }, Enter);
+            Run(session, "EXTEND", "O", "Standard", "B", new[] { far }, Enter);
             Assert.StartsWith("Select object to extend", session.PromptText);
             Assert.False(session.Prompt.Preview.Fades);
 

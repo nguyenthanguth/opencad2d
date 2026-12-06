@@ -158,8 +158,9 @@ namespace OpenCAD2D.UnitTest
             Assert.False(Set(session, "ACADVER", "25.0"));
             Assert.Equal("24.0", Get(session, "ACADVER"));
             Assert.False(Set(session, "EXTMIN", new[] { 1.0, 2.0, 3.0 }));
-            Assert.False(Set(session, "LISPINIT", 0));
             Assert.Equal(1, Get(session, "LISPINIT")); // AutoCAD 2021 (q6): (getvar "LISPINIT") 1
+            Assert.True(Set(session, "LISPINIT", 0));
+            Assert.Equal(0, Get(session, "LISPINIT"));
         }
 
         [Fact]

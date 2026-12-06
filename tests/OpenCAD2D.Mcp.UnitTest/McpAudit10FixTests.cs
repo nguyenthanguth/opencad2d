@@ -46,7 +46,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 ("stop_on_error", stop)
             );
 
-        private static async Task<CallToolResult> RunCustomPlanAsync(
+        internal static async Task<CallToolResult> RunCustomPlanAsync(
             McpSession session,
             IEnumerable<McpServerTool> customTools,
             string stepsJson,

@@ -66,7 +66,7 @@ namespace OpenCAD2D.Mcp
                     d["at"] = P(attribute.Position);
                     d["height"] = R(attribute.Height);
                     d["style"] = attribute.TextStyleName;
-                    d["rotation"] = Degrees(attribute.Rotation);
+                    d["rotation"] = EntityDescriber.WrapDegrees(attribute.Rotation);
                     EntityDescriber.Justified(attribute, d);
                     d["invisible"] = attribute.Invisible;
                     d["constant"] = attribute.IsConstant;
@@ -78,7 +78,7 @@ namespace OpenCAD2D.Mcp
                     d["at"] = P(definition.Position);
                     d["height"] = R(definition.Height);
                     d["style"] = definition.TextStyleName;
-                    d["rotation"] = Degrees(definition.Rotation);
+                    d["rotation"] = EntityDescriber.WrapDegrees(definition.Rotation);
                     EntityDescriber.Justified(definition, d);
                     d["invisible"] = definition.Invisible;
                     d["constant"] = definition.Constant;
@@ -87,7 +87,7 @@ namespace OpenCAD2D.Mcp
                     d["text"] = text.TextString;
                     d["at"] = P(text.Position);
                     d["height"] = R(text.Height);
-                    d["rotation"] = Degrees(text.Rotation);
+                    d["rotation"] = EntityDescriber.WrapDegrees(text.Rotation);
                     d["style"] = text.TextStyleName;
                     d["widthFactor"] = R(text.WidthFactor);
                     d["oblique"] = Degrees(text.Oblique);
@@ -100,7 +100,7 @@ namespace OpenCAD2D.Mcp
                     d["at"] = P(mtext.Location);
                     d["height"] = R(mtext.TextHeight);
                     d["width"] = R(mtext.Width);
-                    d["rotation"] = Degrees(mtext.Rotation);
+                    d["rotation"] = EntityDescriber.WrapDegrees(mtext.Rotation);
                     d["style"] = mtext.TextStyleName;
                     d["attachment"] = mtext.Attachment.ToString();
                     d["columns"] = new Dictionary<string, object>
@@ -118,7 +118,7 @@ namespace OpenCAD2D.Mcp
                     d["block"] = insert.Name;
                     d["at"] = P(insert.Position);
                     d["scale"] = new[] { R(insert.ScaleFactors.X), R(insert.ScaleFactors.Y), R(insert.ScaleFactors.Z) };
-                    d["rotation"] = Degrees(insert.Rotation);
+                    d["rotation"] = EntityDescriber.WrapDegrees(insert.Rotation);
                     d["attributes"] = Attributes(insert)
                         .Select(a => new Dictionary<string, object> { ["tag"] = a.Tag, ["value"] = a.TextString })
                         .ToList();
@@ -127,7 +127,7 @@ namespace OpenCAD2D.Mcp
                     d["pattern"] = hatch.PatternName;
                     d["solid"] = hatch.IsSolidFill;
                     d["gradient"] = hatch.IsGradient;
-                    d["angle"] = Degrees(hatch.PatternAngle);
+                    d["angle"] = EntityDescriber.WrapDegrees(hatch.PatternAngle);
                     d["scale"] = R(hatch.PatternScale);
                     d["associative"] = hatch.Associative;
                     d["area"] = SafeMeasure(() => hatch.Area, abs: true);
@@ -231,7 +231,7 @@ namespace OpenCAD2D.Mcp
             d["textOverride"] = dimension.DimensionText ?? string.Empty;
             d["text"] = DrawnText(dimension);
             d["textPosition"] = P(dimension.TextPosition);
-            d["textRotation"] = Degrees(dimension.TextRotation);
+            d["textRotation"] = EntityDescriber.WrapDegrees(dimension.TextRotation);
 
             foreach (KeyValuePair<string, double[]> point in DimensionPoints(dimension))
             {
@@ -240,7 +240,7 @@ namespace OpenCAD2D.Mcp
 
             if (dimension is DxfRotatedDimension rotated)
             {
-                d["rotation"] = Degrees(rotated.Rotation);
+                d["rotation"] = EntityDescriber.WrapDegrees(rotated.Rotation);
             }
         }
 

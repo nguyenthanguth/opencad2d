@@ -22,46 +22,47 @@ namespace OpenCAD2D
 
             // Whether the frames of OLE objects are drawn and plotted: none, shown and plotted, shown and left off a plot.
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "OLEFRAME",
-                    false,
-                    0,
-                    2,
-                    s => s.Document.OleFrame,
-                    (c, v) =>
-                    {
-                        c.Document.OleFrame = v;
-                        c.Document.Regen();
-                    }
-                )
+                CadSystemVariable
+                    .Whole(
+                        "OLEFRAME",
+                        true,
+                        0,
+                        2,
+                        s => s.Document.OleFrame,
+                        (c, v) =>
+                        {
+                            c.Document.OleFrame = v;
+                            c.Document.Regen();
+                        },
+                        "OLEFRAME"
+                    )
+                    .Recorded(CadEditRecordKind.TableChanged)
+                    .StoredInDictionary()
             );
 
             // Which OLE objects are shown and plotted: those of both spaces, of paper space only, of model space only, none.
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "OLEHIDE",
-                    false,
-                    0,
-                    3,
-                    s => s.Document.OleHide,
-                    (c, v) =>
-                    {
-                        c.Document.OleHide = v;
-                        c.Document.Regen();
-                    }
-                )
+                CadSystemVariable
+                    .Whole(
+                        "OLEHIDE",
+                        false,
+                        0,
+                        3,
+                        s => s.Document.OleHide,
+                        (c, v) =>
+                        {
+                            c.Document.OleHide = v;
+                            c.Document.Regen();
+                        }
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
 
             // The plot quality a new OLE object takes: monochrome, low graphics, high graphics, or by the kind of object.
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "OLEQUALITY",
-                    false,
-                    0,
-                    3,
-                    s => s.Document.OleQuality,
-                    (c, v) => c.Document.OleQuality = v
-                )
+                CadSystemVariable
+                    .Whole("OLEQUALITY", false, 0, 3, s => s.Document.OleQuality, (c, v) => c.Document.OleQuality = v)
+                    .KeptIn(CadVariableStorage.App)
             );
         }
 

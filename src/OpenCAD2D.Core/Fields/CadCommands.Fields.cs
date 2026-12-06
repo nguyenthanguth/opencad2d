@@ -31,18 +31,20 @@ namespace OpenCAD2D
                 )
             );
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "FIELDDISPLAY",
-                    false,
-                    0,
-                    1,
-                    s => s.Document.FieldDisplay ? 1 : 0,
-                    (c, v) =>
-                    {
-                        c.Document.FieldDisplay = v != 0;
-                        c.Document.Regen();
-                    }
-                )
+                CadSystemVariable
+                    .Whole(
+                        "FIELDDISPLAY",
+                        false,
+                        0,
+                        1,
+                        s => s.Document.FieldDisplay ? 1 : 0,
+                        (c, v) =>
+                        {
+                            c.Document.FieldDisplay = v != 0;
+                            c.Document.Regen();
+                        }
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
         }
 

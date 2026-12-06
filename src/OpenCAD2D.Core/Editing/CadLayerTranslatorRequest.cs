@@ -359,6 +359,12 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
+            if (Document.RefuseIfDryRun(out string dryRun))
+            {
+                Message = dryRun;
+                return false;
+            }
+
             var standards = new DxfDatabase("AC1027");
 
             foreach (CadTranslateLayer layer in _to)
@@ -448,27 +454,35 @@ namespace OpenCAD2D
 
             if (result.Succeeded && Settings.WriteTransactionLog && Document.HasFile && Document.FileName != null)
             {
-                string file = Path.ChangeExtension(Document.FileName, ".log");
-
-                try
+                if (Document.RefuseIfDryRun(out string dryRun))
                 {
-                    File.WriteAllLines(
-                        file,
-                        new[]
-                        {
-                            "Layer Translator transaction log",
-                            "Drawing: " + Path.GetFileName(Document.FileName),
-                            "Mappings: " + _mappings.Count.ToString(CultureInfo.InvariantCulture),
-                        }.Concat(log)
-                    );
-                    LogFile = file;
+                    Message = dryRun;
                 }
-                catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+                else
                 {
-                    GeometryHelperLog.Warn(
-                        "CadLayerTranslatorRequest: the log " + file + " was not written.",
-                        exception
-                    );
+                    string file = Path.ChangeExtension(Document.FileName, ".log");
+
+                    try
+                    {
+                        File.WriteAllLines(
+                            file,
+                            new[]
+                            {
+                                "Layer Translator transaction log",
+                                "Drawing: " + Path.GetFileName(Document.FileName),
+                                "Mappings: " + _mappings.Count.ToString(CultureInfo.InvariantCulture),
+                            }.Concat(log)
+                        );
+                        LogFile = file;
+                    }
+                    catch (Exception exception)
+                        when (exception is IOException || exception is UnauthorizedAccessException)
+                    {
+                        GeometryHelperLog.Warn(
+                            "CadLayerTranslatorRequest: the log " + file + " was not written.",
+                            exception
+                        );
+                    }
                 }
             }
 

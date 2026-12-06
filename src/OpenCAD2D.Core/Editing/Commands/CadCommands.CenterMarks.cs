@@ -26,27 +26,32 @@ namespace OpenCAD2D
                 )
             );
             registry.AddVariable(
-                CadSystemVariable.Whole(
+                CadSystemVariable.Switch(
                     "CENTERMARKEXE",
                     true,
-                    0,
-                    1,
-                    s => s.Document.Database.CenterMarkExe ? 1 : 0,
-                    (c, v) => c.Database.CenterMarkExe = v != 0
+                    s => s.Document.Database.CenterMarkExe,
+                    (c, v) => c.Database.CenterMarkExe = v,
+                    "CENTERMARKEXE"
                 )
             );
             registry.AddVariable(
                 CadSystemVariable
-                    .Text(
+                    .Optional(
                         "CENTERLTYPE",
-                        true,
-                        s => s.Document.Database.CenterLtype,
+                        "use current",
+                        s => s.Document.Database.CenterLtype == "." ? "use current" : s.Document.Database.CenterLtype,
                         (c, typed) =>
-                            CenterLinetypeKnown(c.Database, typed)
-                                ? SetCenter(c, "CENTERLTYPE", c.Database.CenterLtype, typed, (d, v) =>
+                        {
+                            string value = typed.Length == 0 ? "." : typed.Trim();
+                            return value == "." || CenterLinetypeKnown(c.Database, value)
+                                ? SetCenter(c, "CENTERLTYPE", c.Database.CenterLtype, value, (d, v) =>
                                     d.CenterLtype = v
                                 )
-                                : "Cannot set CENTERLTYPE to that value."
+                                : "Invalid input for CENTERLTYPE";
+                        },
+                        true,
+                        lispNone: ".",
+                        reprompt: true
                     )
                     .AllowingSpaces()
             );
@@ -54,10 +59,12 @@ namespace OpenCAD2D
                 CadSystemVariable.Number(
                     "CENTERLTSCALE",
                     true,
-                    CadSystemVariable.RealBound.Positive,
+                    CadSystemVariable.RealBound.Finite,
                     false,
                     s => s.Document.Database.CenterLtScale,
-                    (c, v) => c.Database.CenterLtScale = v
+                    (c, v) => c.Database.CenterLtScale = v,
+                    check: v => v > 0.0 ? null : "Invalid input for CENTERLTSCALE",
+                    reprompt: true
                 )
             );
             registry.AddVariable(
@@ -66,11 +73,12 @@ namespace OpenCAD2D
                     true,
                     s => s.Document.Database.CenterCrossSize,
                     (c, typed) =>
-                        DxfDatabase.IsCenterExpression(typed)
+                        IsPositiveCenterExpression(typed)
                             ? SetCenter(c, "CENTERCROSSSIZE", c.Database.CenterCrossSize, typed.Trim(), (d, v) =>
                                 d.CenterCrossSize = v
                             )
-                            : "Cannot set CENTERCROSSSIZE to that value."
+                            : "Invalid format",
+                    reprompt: true
                 )
             );
             registry.AddVariable(
@@ -83,24 +91,55 @@ namespace OpenCAD2D
                             ? SetCenter(c, "CENTERCROSSGAP", c.Database.CenterCrossGap, typed.Trim(), (d, v) =>
                                 d.CenterCrossGap = v
                             )
-                            : "Cannot set CENTERCROSSGAP to that value."
+                            : "Invalid format",
+                    reprompt: true
                 )
             );
             registry.AddVariable(
                 CadSystemVariable
-                    .Text(
+                    .Optional(
                         "CENTERLAYER",
-                        true,
-                        s => s.Document.Database.CenterLayer,
+                        "use current",
+                        s => s.Document.Database.CenterLayer == "." ? "use current" : s.Document.Database.CenterLayer,
                         (c, typed) =>
-                            typed == "." || CadLayerEditor.IsLayerName(typed)
-                                ? SetCenter(c, "CENTERLAYER", c.Database.CenterLayer, typed, (d, v) =>
+                        {
+                            string value = typed.Length == 0 ? "." : typed.Trim();
+                            return value == "." || CadLayerEditor.IsLayerName(value)
+                                ? SetCenter(c, "CENTERLAYER", c.Database.CenterLayer, value, (d, v) =>
                                     d.CenterLayer = v
                                 )
-                                : "Cannot set CENTERLAYER to that value."
+                                : "Cannot set CENTERLAYER to that value.";
+                        },
+                        true,
+                        lispNone: ".",
+                        reprompt: true
                     )
                     .AllowingSpaces()
             );
+        }
+
+        /// <summary>Validates CENTERCROSSSIZE: same syntax as <see cref="DxfDatabase.IsCenterExpression"/>, but strictly greater than 0 (rejecting 0 and 0x).</summary>
+        private static bool IsPositiveCenterExpression(string text)
+        {
+            if (!DxfDatabase.IsCenterExpression(text))
+            {
+                return false;
+            }
+
+            string trimmed = text.Trim();
+
+            if (trimmed.EndsWith("x", StringComparison.OrdinalIgnoreCase))
+            {
+                trimmed = trimmed.Substring(0, trimmed.Length - 1);
+            }
+
+            return double.TryParse(
+                    trimmed,
+                    System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out double size
+                )
+                && size > 0.0;
         }
 
         /// <summary>Whether a linetype can be the one of the center marks: one the drawing has, or one of the presenter's own set it loads when a mark is drawn.</summary>

@@ -22,10 +22,7 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         private static object EntMakeX(LispInterpreter lisp, CadCommandSession session, object list)
         {
-            if (list != null && !(list is LispCons))
-            {
-                throw new LispException("bad list in entity tail: " + LispInterpreter.Print(list, true));
-            }
+            EnsureEntityList(list);
 
             if (TryMakeObject(session, list, true, out object madeObject))
             {
@@ -56,7 +53,7 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            if (EntMake(lisp, session, list) == null)
+            if (EntMake(lisp, session, list, out string madeHandle) == null)
             {
                 return null;
             }
@@ -64,11 +61,11 @@ namespace OpenCAD2D.Lisp
             if (IsRecordType(type))
             {
                 string name = given.FindLast(p => p.Key == 2).Value as string ?? string.Empty;
-                int at = IndexOfRecord(RecordsOf(document, type), name);
-                return at < 0 ? null : new LispEntityName(RecordsOf(document, type)[at].Handle);
+                DxfItem record = FindTableRecord(document, type, name);
+                return record == null ? null : new LispEntityName(record.Handle);
             }
 
-            return EntLast(session);
+            return !string.IsNullOrEmpty(madeHandle) ? new LispEntityName(madeHandle) : EntLast(session);
         }
 
         /// <summary>Whether <c>entmake</c> makes a type from several calls: the parts and ends of a complex entity, a block and its end, and a block reference that has attributes.</summary>

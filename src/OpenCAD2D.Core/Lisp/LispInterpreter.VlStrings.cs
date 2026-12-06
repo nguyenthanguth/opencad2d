@@ -60,12 +60,17 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         private static int Find(string pattern, string text, int start)
         {
+            if (pattern.Length == 0)
+            {
+                return text.Length;
+            }
+
             if (start >= text.Length)
             {
                 return -1;
             }
 
-            return pattern.Length == 0 ? text.Length : text.IndexOf(pattern, start, StringComparison.Ordinal);
+            return text.IndexOf(pattern, start, StringComparison.Ordinal);
         }
 
         private static object VlStringSearch(object[] a)
@@ -140,7 +145,7 @@ namespace OpenCAD2D.Lisp
 
         private static object VlStringElt(object text, object index)
         {
-            string value = Name(text);
+            string value = Str(text);
             int position = Int(index);
 
             if (position < 0)
@@ -162,12 +167,13 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         private static object VlStringTranslate(string source, string target, string text)
         {
+            int mapped = Math.Min(source.Length, target.Length);
             var result = new StringBuilder(text.Length);
 
             foreach (char c in text)
             {
-                int index = source.IndexOf(c);
-                result.Append(index >= 0 && index < target.Length ? target[index] : c);
+                int index = mapped > 0 ? source.LastIndexOf(c, mapped - 1) : -1;
+                result.Append(index >= 0 ? target[index] : c);
             }
 
             return result.ToString();

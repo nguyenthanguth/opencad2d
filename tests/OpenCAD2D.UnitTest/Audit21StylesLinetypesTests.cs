@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -1146,6 +1148,151 @@ namespace OpenCAD2D.UnitTest
                     bw.Write(t.Value);
                 }
             });
+        }
+    }
+
+    /// <summary>
+    /// Timing test for <see cref="CadTextStyleEditor.IsUsed"/> across many unused styles (follow-up from a21sty REVIEW-3):
+    /// checking every style cold must build the use index once instead of walking the whole drawing for each unused style.
+    /// </summary>
+    [Collection(ViewerSpeedCollection.Name)]
+    public sealed class TextStyleUseIndexSpeedTests
+    {
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void IsUsed_ManyUnusedStylesCold_ReusesBuiltUseIndexWithinCountUsesCost()
+        {
+            CadDocument document = Blank();
+            Assert.True(CadMLeaderStyleEditor.AddStandard(document).Succeeded);
+
+            var allNames = new List<string> { "Standard" };
+
+            for (int i = 1; i <= 12; i++)
+            {
+                string name = "S" + i;
+                Assert.True(CadTextStyleEditor.Add(document, name, null).Succeeded);
+                allNames.Add(name);
+            }
+
+            for (int i = 1; i <= 40; i++)
+            {
+                string name = "U" + i;
+                Assert.True(CadTextStyleEditor.Add(document, name, null).Succeeded);
+                allNames.Add(name);
+            }
+
+            DxfDBText probeText = null;
+
+            for (int i = 0; i < 4000; i++)
+            {
+                var text = new DxfDBText
+                {
+                    TextString = "T" + i,
+                    Position = new GeoPoint3(i % 100 * 10.0, i / 100 * 10.0, 0.0),
+                    Height = 2.5,
+                    TextStyleName = "S" + (1 + i % 12),
+                };
+                document.Database.ModelSpace.AppendEntity(text);
+
+                if (probeText == null)
+                {
+                    probeText = text;
+                }
+            }
+
+            var emptyDimBlock = new DxfBlockTableRecord { Name = "EMPTYDIM_SPEED" };
+            document.Database.BlockTable.Add(emptyDimBlock);
+
+            for (int i = 0; i < 4000; i++)
+            {
+                var dim = new DxfRotatedDimension
+                {
+                    XLine1Point = new GeoPoint3(i, 0.0, 0.0),
+                    XLine2Point = new GeoPoint3(i + 10.0, 0.0, 0.0),
+                    DimLinePoint = new GeoPoint3(i + 5.0, 5.0, 0.0),
+                    DimensionStyleName = "Standard",
+                    DimBlock = emptyDimBlock,
+                };
+                document.Database.ModelSpace.AppendEntity(dim);
+            }
+
+            DxfMLeaderStyle stdMls = CadMLeaderStyleEditor.Find(document.Database, "Standard");
+
+            for (int i = 0; i < 400; i++)
+            {
+                DxfMLeader ml = CadMLeaderStyleEditor.Make(
+                    stdMls,
+                    1.0,
+                    new GeoPoint3(i, 20.0, 0.0),
+                    new GeoPoint3(i + 10.0, 30.0, 0.0),
+                    "ML"
+                );
+                document.Database.ModelSpace.AppendEntity(ml);
+                ml.SetFromStyle();
+            }
+
+            var countTimes = new List<double>();
+            var isUsedTimes = new List<double>();
+
+            for (int run = 0; run < 7; run++)
+            {
+                probeText.TextString = "C" + run;
+                var sw = Stopwatch.StartNew();
+                int usedByCount = 0;
+
+                foreach (string name in allNames)
+                {
+                    if (CadTextStyleEditor.CountUses(document.Database, name) > 0)
+                    {
+                        usedByCount++;
+                    }
+                }
+
+                sw.Stop();
+                Assert.Equal(13, usedByCount);
+
+                if (run >= 2)
+                {
+                    countTimes.Add(sw.Elapsed.TotalMilliseconds);
+                }
+
+                probeText.TextString = "U" + run;
+                sw.Restart();
+                int usedByIsUsed = 0;
+
+                foreach (string name in allNames)
+                {
+                    if (CadTextStyleEditor.IsUsed(document.Database, name))
+                    {
+                        usedByIsUsed++;
+                    }
+                }
+
+                sw.Stop();
+                Assert.Equal(13, usedByIsUsed);
+
+                if (run >= 2)
+                {
+                    isUsedTimes.Add(sw.Elapsed.TotalMilliseconds);
+                }
+            }
+
+            countTimes.Sort();
+            isUsedTimes.Sort();
+            double countMedian = countTimes[countTimes.Count / 2];
+            double isUsedMedian = isUsedTimes[isUsedTimes.Count / 2];
+
+            Assert.True(
+                isUsedMedian <= countMedian * 2.5 + 15.0,
+                string.Format(
+                    CultureInfo.InvariantCulture,
+                    "IsUsed across {0} styles took {1:F1} ms cold vs CountUses {2:F1} ms (limit {3:F1} ms).",
+                    allNames.Count,
+                    isUsedMedian,
+                    countMedian,
+                    countMedian * 2.5 + 15.0
+                )
+            );
         }
     }
 }

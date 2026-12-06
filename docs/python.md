@@ -471,7 +471,8 @@ is not in the undo step ([below](#going-below-the-calls)).
 
 Records come first. `text_styles.add(name, font, x_scale, height)` and `dimension_styles.add(name, text_style, scale, text_height,
 arrow_size, **variables)` queue a style (the dimension style starts from ISO-25's variables, as the Dimension Style Manager's New does,
-and `Dimdec=1` or any other variable of the library sets one more), and `linetypes.load(name, file=None)` queues a linetype of the
+and `Dimdec=1` or any other variable of the library sets one more; naming a text style, linetype or arrowhead block (`Dimblk`, `Dimblk1`,
+`Dimblk2`, `Dimldrblk`) that is neither built in nor in the drawing raises `ValueError`), and `linetypes.load(name, file=None)` queues a linetype of the
 built-in set (`OpenCAD2D.lin`: DASHED, HIDDEN, CENTER, PHANTOM, DOT, DASHDOT, DIVIDE, BORDER, each with its `2` and `X2`, GAS_LINE
 and the ISO ones) or of a `.lin` file of yours, in the units of the drawing. They are written first in the commit, so a layer or an
 object of the same commit can name them:
@@ -691,7 +692,7 @@ abs(hits.boxes[0][0] - across) < 1e-9                        # True: the part of
 
 A pair is one row, however many of the parts of the two meet, with the box of all the places they do. Where both objects are words
 the one drawn first is `words`. `kinds` names the DXF types whose words are looked at (`"TEXT"`, `"MTEXT"`, `"DIMENSION"`,
-`"MULTILEADER"`, which are the default; the words of an INSERT, its attributes and the text of its block, are of the kind `"INSERT"`),
+`"ARC_DIMENSION"`, `"LARGE_RADIAL_DIMENSION"`, `"MULTILEADER"`, which are the default; the words of an INSERT, its attributes and the text of its block, are of the kind `"INSERT"`),
 `over` the types they are looked at against (every kind where None, words included). `of` limits the answer to the pairs in which
 one of those objects stands on either side, which is what a program that has moved one text wants and costs a few milliseconds:
 

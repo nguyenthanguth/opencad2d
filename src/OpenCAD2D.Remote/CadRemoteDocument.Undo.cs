@@ -50,5 +50,11 @@ namespace OpenCAD2D.Remote
         /// </summary>
         /// <exception cref="CadRemoteException">Thrown when the drawing is closed or the app does not do the request.</exception>
         public void EndUndoGroup() => Ask(RemoteOps.UndoGroup, r => r.Set("action", "end"));
+
+        /// <summary>Begins a dry-run scope on the drawing in the app, refusing every save, export, and plot to a file until <see cref="EndDryRun"/> is called.</summary>
+        internal void BeginDryRun() => Ask(RemoteOps.DryRun, r => r.Set("action", "begin"));
+
+        /// <summary>Ends the dry-run scope begun by <see cref="BeginDryRun"/>.</summary>
+        internal void EndDryRun() => Ask(RemoteOps.DryRun, r => r.Set("action", "end"));
     }
 }

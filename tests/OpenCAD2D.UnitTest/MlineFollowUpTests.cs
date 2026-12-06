@@ -176,7 +176,7 @@ namespace OpenCAD2D.UnitTest
 
         /// <summary>TRIM or EXTEND in Standard mode, every object an edge, picking at a point.</summary>
         private static CadCommandSession Cut(CadDocument document, string command, GeoPoint2 pick) =>
-            Edit(document, command, "O", "S", Enter, pick, Enter);
+            Edit(document, command, "O", "S", pick, Enter);
 
         [Fact]
         public void TheGripsOfAnMline_AreItsVertices_AndDraggingOneMovesTheVertex()

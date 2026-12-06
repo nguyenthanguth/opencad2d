@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -229,6 +230,243 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        // Registry-stored system variables kept across sessions in GlobalSettings.SavedVariables (AutoCAD 2021 Registry parity).
+        private static readonly string[] PersistedAppVariables =
+        {
+            "ANNOAUTOSCALE",
+            "ATTDIA",
+            "ATTREQ",
+            "AUTOSNAP",
+            "BLIPMODE",
+            "CCONSTRAINTFORM",
+            "CMDDIA",
+            "CONSTRAINTBARDISPLAY",
+            "CONSTRAINTBARMODE",
+            "CONSTRAINTINFER",
+            "CONSTRAINTNAMEFORMAT",
+            "CONSTRAINTSOLVEMODE",
+            "COPYMODE",
+            "DIMCONTINUEMODE",
+            "DYNCONSTRAINTMODE",
+            "FIELDDISPLAY",
+            "FILEDIA",
+            "HPASSOC",
+            "HPDLGMODE",
+            "HPGAPTOL",
+            "HPORIGINMODE",
+            "LISPINIT",
+            "OBJECTISOLATIONMODE",
+            "OLEHIDE",
+            "OLEQUALITY",
+            "PARAMETERCOPYMODE",
+            "PDFOSNAP",
+            "PDFSHX",
+            "PEDITACCEPT",
+            "PICKADD",
+            "PICKAUTO",
+            "PICKDRAG",
+            "PICKFIRST",
+            "PICKSTYLE",
+            "PLINETYPE",
+            "QPLOCATION",
+            "QPMODE",
+            "REVCLOUDARCVARIANCE",
+            "REVCLOUDCREATEMODE",
+            "REVCLOUDGRIPS",
+            "SELECTIONCYCLING",
+            "SELECTSIMILARMODE",
+            "SETBYLAYERMODE",
+            "SHOWPAGESETUPFORNEWLAYOUTS",
+            "TRIMEXTENDMODE",
+            "UCSSELECTMODE",
+            "XFADECTL",
+        };
+
+        private readonly Dictionary<string, string> _lastAppVariables = new Dictionary<string, string>(
+            StringComparer.OrdinalIgnoreCase
+        );
+
+        /// <summary>Seeds registry-stored system variables from GlobalSettings when a session starts or settings are applied.</summary>
+        private void SeedAppVariables(CadCommandSession session)
+        {
+            session.Remembered["lwunits"] = _settings.LineweightsInInches ? 0.0 : 1.0;
+            session.Document.DefaultLineWeight = _settings.DefaultLineweight / 100.0;
+
+            foreach (string name in PersistedAppVariables)
+            {
+                CadSystemVariable variable = session.Registry.FindVariable(name);
+
+                if (variable == null || variable.IsReadOnly)
+                {
+                    continue;
+                }
+
+                if (
+                    _settings.SavedVariables.TryGetValue(name, out string saved)
+                    && TryParseAppVariable(variable, saved, out object parsed)
+                )
+                {
+                    variable.SeedValue(session, parsed);
+                }
+
+                _lastAppVariables[name] = FormatAppVariable(variable, session);
+            }
+        }
+
+        /// <summary>Persists changed registry-stored system variables (including LWUNITS and LWDEFAULT) into GlobalSettings and propagates them to open drawings.</summary>
+        private void KeepAppVariables(CadCommandSession session)
+        {
+            if (session.IsRunning)
+            {
+                return;
+            }
+
+            if (session.Remembered.TryGetValue("lwunits", out double lwUnitsRaw))
+            {
+                bool inInches = lwUnitsRaw == 0.0;
+
+                if (inInches != _settings.LineweightsInInches)
+                {
+                    ChangeSettings(s => s.LineweightsInInches = inInches, "LWUNITS");
+
+                    foreach (KnownFile file in _files.Values)
+                    {
+                        if (file.Session != null)
+                        {
+                            file.Session.Remembered["lwunits"] = inInches ? 0.0 : 1.0;
+                        }
+                    }
+                }
+            }
+
+            int lwDefault = (int)Math.Round(session.Document.DefaultLineWeight * 100.0);
+
+            if (lwDefault != _settings.DefaultLineweight && GlobalSettings.Lineweights.Contains(lwDefault))
+            {
+                ChangeSettings(s => s.DefaultLineweight = lwDefault, "LWDEFAULT");
+
+                foreach (KnownFile file in _files.Values)
+                {
+                    if (file.Document != null && !ReferenceEquals(file.Document, session.Document))
+                    {
+                        file.Document.DefaultLineWeight = lwDefault / 100.0;
+                        file.Document.Regen();
+                    }
+                }
+            }
+
+            List<KeyValuePair<string, string>> changed = null;
+
+            foreach (string name in PersistedAppVariables)
+            {
+                CadSystemVariable variable = session.Registry.FindVariable(name);
+
+                if (variable == null || variable.IsReadOnly)
+                {
+                    continue;
+                }
+
+                string now = FormatAppVariable(variable, session);
+
+                if (
+                    _lastAppVariables.TryGetValue(name, out string prev)
+                    && string.Equals(now, prev, StringComparison.Ordinal)
+                )
+                {
+                    continue;
+                }
+
+                _lastAppVariables[name] = now;
+
+                if (prev != null)
+                {
+                    (changed ?? (changed = new List<KeyValuePair<string, string>>())).Add(
+                        new KeyValuePair<string, string>(name, now)
+                    );
+                }
+            }
+
+            if (changed == null)
+            {
+                return;
+            }
+
+            ChangeSettings(
+                s =>
+                {
+                    foreach (KeyValuePair<string, string> pair in changed)
+                    {
+                        s.SavedVariables[pair.Key] = pair.Value;
+                    }
+                },
+                session.LastCommandName ?? "SETVAR"
+            );
+
+            foreach (KnownFile file in _files.Values)
+            {
+                if (file.Session == null || ReferenceEquals(file.Session, session))
+                {
+                    continue;
+                }
+
+                foreach (KeyValuePair<string, string> pair in changed)
+                {
+                    CadSystemVariable variable = file.Session.Registry.FindVariable(pair.Key);
+
+                    if (variable != null && TryParseAppVariable(variable, pair.Value, out object parsed))
+                    {
+                        variable.SeedValue(file.Session, parsed);
+                    }
+                }
+            }
+        }
+
+        private static string FormatAppVariable(CadSystemVariable variable, CadCommandSession session)
+        {
+            object value = variable.ValueForLisp(session);
+            return value is int i ? i.ToString(CultureInfo.InvariantCulture)
+                : value is double d ? (d + 0.0).ToString("R", CultureInfo.InvariantCulture)
+                : value as string ?? string.Empty;
+        }
+
+        private static bool TryParseAppVariable(CadSystemVariable variable, string text, out object parsed)
+        {
+            parsed = null;
+
+            if (text == null)
+            {
+                return false;
+            }
+
+            if (variable.Kind == CadVariableKind.Integer)
+            {
+                if (int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int i))
+                {
+                    parsed = i;
+                    return true;
+                }
+
+                return false;
+            }
+
+            if (variable.Kind == CadVariableKind.Real)
+            {
+                if (
+                    double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double d)
+                    && !double.IsNaN(d)
+                    && !double.IsInfinity(d)
+                )
+                {
+                    parsed = d;
+                    return true;
+                }
+
+                return false;
+            }
+
+            parsed = text;
+            return true;
+        }
         /// <summary>Gets the Settings ribbon tab, always shown, last.</summary>
         public CadWorkspaceExtension SettingsTab
         {
@@ -302,6 +540,7 @@ namespace OpenCAD2D.Wpf
                 ApplyTextDefaults(file.Session);
                 SeedArrayAssociativity(file.Session);
                 SeedPlotTransparencyOverride(file.Session);
+                SeedAppVariables(file.Session);
                 file.Document.Fonts = FontsOf(file.Document);
                 file.Document.SupportFolders = _settings.SupportSearchFolders;
                 file.Document.PlotStyleFolder = PlotStyleFolder;

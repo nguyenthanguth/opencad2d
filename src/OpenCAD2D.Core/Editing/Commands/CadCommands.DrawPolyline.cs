@@ -89,6 +89,7 @@ namespace OpenCAD2D
                                 }
                         )
                         .BreakingBeforeKeywords()
+                        .Refusing("2D point or option keyword required.")
                         .Previewing(
                             CadPreview.MakingOne(c, input =>
                                 PlineSegment(
@@ -112,6 +113,7 @@ namespace OpenCAD2D
                                 ? new[] { "Arc", "Close", "Halfwidth", "Length", "Undo", "Width" }
                                 : new[] { "Arc", "Halfwidth", "Length", "Undo", "Width" }
                         )
+                        .Refusing("2D point or option keyword required.")
                         .Previewing(
                             CadPreview.MakingOne(c, input => PlineSegment(c, last, input.Point, 0.0, drawn, elevation))
                         );
@@ -782,7 +784,10 @@ namespace OpenCAD2D
             double scale = half ? 0.5 : 1.0;
             string word = half ? "half-width" : "width";
             double current = widths[1];
-            yield return CadPrompt.ForDistance("Specify starting " + word, from, null, Length(current * scale));
+            yield return CadPrompt
+                .ForDistance("Specify starting " + word, from, null, Length(current * scale))
+                .Refusing("Requires numeric distance or second point.")
+                .RefusingNumbers(4);
 
             if (c.Input.Kind == CadInputKind.Number)
             {
@@ -793,7 +798,10 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForDistance("Specify ending " + word, from, null, Length(current * scale));
+            yield return CadPrompt
+                .ForDistance("Specify ending " + word, from, null, Length(current * scale))
+                .Refusing("Requires numeric distance or second point.")
+                .RefusingNumbers(4);
             double ending = current;
 
             if (c.Input.Kind == CadInputKind.Number)
@@ -805,15 +813,41 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            if (current < 0.0 || ending < 0.0 || !Guard.IsFinite(current) || !Guard.IsFinite(ending))
-            {
-                c.Write("Value must be positive or zero.");
-                yield break;
-            }
-
             widths[0] = current;
             widths[1] = ending;
             SetHeader(c, "$PLINEWID", c.Database.Plinewid, ending, db => db.Plinewid = ending);
+        }
+
+        /// <summary>
+        /// Asks PLINE's included angle, refusing zero or multiples of 360 degrees with "Value must be nonzero." and looping,
+        /// as AutoCAD 2021 does for both PLINE Arc Angle and PLINE Arc Radius Angle.
+        /// </summary>
+        private static IEnumerable<CadPrompt> AskPlineIncludedAngle(
+            CadCommandContext c,
+            GeoPoint2 from,
+            Ref<double?> result
+        )
+        {
+            while (true)
+            {
+                yield return CadPrompt.ForAngle("Specify included angle", from).Turning();
+
+                if (c.Input.Kind != CadInputKind.Number)
+                {
+                    yield break;
+                }
+
+                double sweep = Included(c, c.Input.Number, c.Input.Control);
+
+                if (double.IsNaN(sweep))
+                {
+                    c.Write("Value must be nonzero.");
+                    continue;
+                }
+
+                result.Value = sweep;
+                yield break;
+            }
         }
 
         /// <summary>Where an arc segment of PLINE ends and its sweep, counter-clockwise above nought; not done where the command was left.</summary>
@@ -848,12 +882,19 @@ namespace OpenCAD2D
             {
                 case "Angle":
                 {
-                    yield return CadPrompt.ForAngle("Specify included angle", from).Turning();
+                    var askedSweep = new Ref<double?>();
 
-                    if (c.Input.Kind != CadInputKind.Number || !IncludedAngle(c, out double sweep))
+                    foreach (CadPrompt prompt in AskPlineIncludedAngle(c, from, askedSweep))
+                    {
+                        yield return prompt;
+                    }
+
+                    if (!askedSweep.Value.HasValue)
                     {
                         yield break;
                     }
+
+                    double sweep = askedSweep.Value.Value;
 
                     yield return CadPrompt
                         .ForPoint("Specify endpoint of arc" + HoldCtrl, from, new[] { "CEnter", "Radius" })
@@ -876,7 +917,7 @@ namespace OpenCAD2D
                     }
                     else if (c.Input.Is("Radius"))
                     {
-                        yield return CadPrompt.ForDistance("Specify radius of arc", from);
+                        yield return CadPrompt.ForDistance("Specify radius of arc");
 
                         if (c.Input.Kind != CadInputKind.Number)
                         {
@@ -926,6 +967,7 @@ namespace OpenCAD2D
 
                     yield return CadPrompt
                         .ForPoint("Specify endpoint of arc" + HoldCtrl, center, new[] { "Angle", "Length" })
+                        .Refusing("2D point or option keyword required.")
                         .Previewing(
                             Shown(
                                 input => Rotated(from, center, Around(input.Point)),
@@ -1058,12 +1100,19 @@ namespace OpenCAD2D
                     }
                     else if (c.Input.Is("Angle"))
                     {
-                        yield return CadPrompt.ForAngle("Specify included angle", from).Turning();
+                        var askedSweep = new Ref<double?>();
 
-                        if (c.Input.Kind != CadInputKind.Number || !IncludedAngle(c, out double sweep))
+                        foreach (CadPrompt prompt in AskPlineIncludedAngle(c, from, askedSweep))
+                        {
+                            yield return prompt;
+                        }
+
+                        if (!askedSweep.Value.HasValue)
                         {
                             yield break;
                         }
+
+                        double sweep = askedSweep.Value.Value;
 
                         double chord = 2.0 * Math.Abs(radius) * Math.Sin(Math.Abs(sweep) / 2.0);
 
@@ -1127,7 +1176,7 @@ namespace OpenCAD2D
 
                     if (double.IsNaN(sweep))
                     {
-                        c.Write("*Invalid* The three points lie in a line.");
+                        c.Write("*Invalid*");
                         yield break;
                     }
 

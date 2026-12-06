@@ -111,6 +111,14 @@ namespace OpenCAD2D.Lisp
         internal Func<string, bool> MayLoad { get; set; }
 
         /// <summary>
+        /// Says whether a file path may be written, renamed or deleted by AutoLISP (<c>open</c> in write/append mode,
+        /// <c>vl-file-copy</c>, <c>vl-file-rename</c>, <c>vl-file-delete</c>). Returns null when allowed, or the refusal
+        /// message to raise as a <see cref="LispException"/> when refused (for example when targeting the open drawing
+        /// during a dry run).
+        /// </summary>
+        internal Func<string, string> RefuseWritePath { get; set; }
+
+        /// <summary>
         /// Says whether a search for a file of code looks in the current folder and the folder of the drawing too
         /// (<see cref="CadLoadSecurity.LegacyCodeSearch"/>). Null, as it is until set, is no.
         /// </summary>

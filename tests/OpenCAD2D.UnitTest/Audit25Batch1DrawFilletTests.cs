@@ -111,7 +111,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Start(doc);
 
             // CIRCLE 2P overflow must not throw or poison remembered radius with Infinity.
-            Run(session, "CIRCLE", "2P", "0,0", "1e155,0");
+            Run(session, "CIRCLE", "2P", "-1.7e308,0", "1.7e308,0");
             Assert.Empty(All<DxfCircle>(doc.ModelSpace));
             Run(session, "CIRCLE", "0,0");
             Assert.DoesNotContain("Infinity", session.Prompt.Default ?? string.Empty);
@@ -122,7 +122,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Empty(All<DxfCircle>(doc.ModelSpace));
 
             // ELLIPSE with huge axis and tiny minor axis (ratio underflow to 0) must not throw.
-            Run(session, "ELLIPSE", "0,0", "1e155,0", "10");
+            Run(session, "ELLIPSE", "-1.7e308,0", "1.7e308,0", "10");
             Assert.Empty(All<DxfEllipse>(doc.ModelSpace));
         }
 

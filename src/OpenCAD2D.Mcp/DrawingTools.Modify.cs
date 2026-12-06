@@ -45,20 +45,7 @@ namespace OpenCAD2D.Mcp
             (drawing as RemoteBackend)?.RefuseWhileRunning();
             string space = drawing.CurrentLayout;
             List<string> before = HandlesOf(editing, space);
-
-            foreach (string handle in given)
-            {
-                if (!before.Contains(handle, StringComparer.OrdinalIgnoreCase))
-                {
-                    throw new ArgumentException(
-                        "The layout "
-                            + space
-                            + " has no object "
-                            + handle
-                            + ": a command works in the current layout (set_current_layout changes it)."
-                    );
-                }
-            }
+            RequireInLayout(before, given, space);
 
             Dictionary<string, string> shapesBefore = Shapes(drawing, given);
             string output = editing.Run(build());
@@ -548,7 +535,9 @@ namespace OpenCAD2D.Mcp
             {
                 List<GeoPoint3> picks = Picks(pick_points);
                 List<string> given = edges == null || edges.Length == 0 ? new List<string>() : Handles(edges);
-                return Script(drawing, Everything(drawing), true, () =>
+                List<string> all = Everything(drawing);
+                RequireInLayout(all, given, drawing.CurrentLayout);
+                return Script(drawing, all, true, () =>
                 {
                     CommandScript script = new CommandScript().Word("TRIM");
                     EdgesFirst(script, drawing, "T", given);
@@ -575,7 +564,9 @@ namespace OpenCAD2D.Mcp
                 List<GeoPoint3> picks = Picks(pick_points);
                 List<string> given =
                     boundaries == null || boundaries.Length == 0 ? new List<string>() : Handles(boundaries);
-                return Script(drawing, Everything(drawing), true, () =>
+                List<string> all = Everything(drawing);
+                RequireInLayout(all, given, drawing.CurrentLayout);
+                return Script(drawing, all, true, () =>
                 {
                     CommandScript script = new CommandScript().Word("EXTEND");
                     EdgesFirst(script, drawing, "B", given);
@@ -627,6 +618,30 @@ namespace OpenCAD2D.Mcp
             return HandlesOf(Editing(drawing), drawing.CurrentLayout);
         }
 
+        private static void RequireInLayout(IReadOnlyList<string> present, IReadOnlyList<string> wanted, string space)
+        {
+            if (wanted.Count == 0)
+            {
+                return;
+            }
+
+            var known = new HashSet<string>(present, StringComparer.OrdinalIgnoreCase);
+
+            foreach (string handle in wanted)
+            {
+                if (!known.Contains(handle))
+                {
+                    throw new ArgumentException(
+                        "The layout "
+                            + space
+                            + " has no object "
+                            + handle
+                            + ": a command works in the current layout (set_current_layout changes it)."
+                    );
+                }
+            }
+        }
+
         private static List<GeoPoint3> Picks(double[][] points)
         {
             if (points == null || points.Length == 0)
@@ -652,20 +667,7 @@ namespace OpenCAD2D.Mcp
             (drawing as RemoteBackend)?.RefuseWhileRunning();
             string space = drawing.CurrentLayout;
             List<string> before = HandlesOf(editing, space);
-
-            foreach (string handle in given)
-            {
-                if (!before.Contains(handle, StringComparer.OrdinalIgnoreCase))
-                {
-                    throw new ArgumentException(
-                        "The layout "
-                            + space
-                            + " has no object "
-                            + handle
-                            + ": a command works in the current layout (set_current_layout changes it)."
-                    );
-                }
-            }
+            RequireInLayout(before, given, space);
 
             Dictionary<string, string> shapesBefore = Shapes(drawing, given);
             string output = editing.Make(what, args).FirstOrDefault() ?? string.Empty;

@@ -218,14 +218,14 @@ namespace OpenCAD2D.UnitTest
             Run(session, "-5");
             Assert.StartsWith("Enter percentage length", session.PromptText, System.StringComparison.Ordinal);
             Run(session, "150");
-            Assert.Equal("Select an object to change:", session.PromptText);
+            Assert.Equal("Select an object to change or [Undo]:", session.PromptText);
             Run(session, P(10, 0), Enter);
             Near(new GeoPoint3(-50, 0, 0), Entity<DxfLine>(document, line.Handle).StartPoint);
 
             session = Start(document, "LENGTHEN", "T", "-3");
             Assert.StartsWith("Specify total length", session.PromptText, System.StringComparison.Ordinal);
             Run(session, "140");
-            Assert.Equal("Select an object to change:", session.PromptText);
+            Assert.Equal("Select an object to change or [Undo]:", session.PromptText);
         }
     }
 }

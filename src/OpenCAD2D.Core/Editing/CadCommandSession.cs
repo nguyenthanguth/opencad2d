@@ -108,14 +108,36 @@ namespace OpenCAD2D
         private readonly List<KeyValuePair<string, GeoPoint2>> _clicks = new List<KeyValuePair<string, GeoPoint2>>();
         private readonly SortedSet<string> _whole = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>One window or crossing box drawn during "Select objects:", shared by reference across every handle it took so crossing boxes deduplicate in O(1) without coordinate equality.</summary>
+        private sealed class SelectionBox
+        {
+            internal SelectionBox(DisplayBox box, bool crossing)
+            {
+                Box = box;
+                Crossing = crossing;
+            }
+
+            internal DisplayBox Box { get; }
+            internal bool Crossing { get; }
+        }
+
         // The objects a window or crossing box took, each with the box and whether it crossed, and those another option took
-        // whole all the same: -ATTEDIT takes only the attributes a window took.
-        private readonly List<Tuple<string, DisplayBox, bool>> _windows = new List<Tuple<string, DisplayBox, bool>>();
+        // whole all the same: -ATTEDIT takes only the attributes a window took. Crossing polygons and objects first selected
+        // non-crossing are tracked for STRETCH.
+        private readonly List<KeyValuePair<string, SelectionBox>> _windows =
+            new List<KeyValuePair<string, SelectionBox>>();
         private readonly SortedSet<string> _unwindowed = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly List<Tuple<string, IReadOnlyList<GeoPoint2>>> _crossingPolygons =
+            new List<Tuple<string, IReadOnlyList<GeoPoint2>>>();
+        private readonly SortedSet<string> _firstNotCrossing = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 
         // Whether an earlier pick of this selection found objects on a locked layer (ssget with :L), which AutoCAD counts in the
         // "total" of the next "N found" though it did not select them.
         private bool _lockedSeen;
+
+        // Whether an earlier pick of this selection had objects dropped by FilterFound (such as EXPLODE rejecting a
+        // non-explodable primitive), so a subsequent pick still prints ", N total" as AutoCAD 2021 does ("1 found, 0 total").
+        private bool _rejectedSeen;
         private IEnumerator<CadPrompt> _body;
         private CadCommandContext _context;
 
@@ -443,6 +465,14 @@ namespace OpenCAD2D
             if (Document.RefEdit != null && CadCommands.LeavesRefEdit(command.Name))
             {
                 Write(Document.RefEdit.NotAllowedFor(command.Name));
+                Changed();
+                return false;
+            }
+
+            // A dry run refuses every command that saves, exports, or plots the drawing to a file.
+            if (CadCommands.RefusedInDryRun(command.Name) && Document.RefuseIfDryRun(out string dryRun))
+            {
+                Write(dryRun);
                 Changed();
                 return false;
             }
@@ -863,6 +893,15 @@ namespace OpenCAD2D
 
                     if (picked.Count == 0)
                     {
+                        if (
+                            Prompt.Kind == CadPromptKind.Selection
+                            && Prompt.OpensWindowOnMiss
+                            && StartWindowInSelection(point)
+                        )
+                        {
+                            return true;
+                        }
+
                         WritePick();
 
                         // entsel gives nil at once for a pick on nothing: the routine goes on, the prompt is not asked again.
@@ -1052,7 +1091,15 @@ namespace OpenCAD2D
                         return Answer(new CadInput(CadInputKind.Number, default, whole, typed, null), echo, null);
                     }
 
-                    return Invalid(Prompt.Refusal ?? "Requires an integer value or option keyword.", echo);
+                    return Invalid(
+                        Prompt.Refusal
+                            ?? (
+                                Prompt.Keywords.Count > 0
+                                    ? "Requires an integer value or option keyword."
+                                    : "Requires an integer value."
+                            ),
+                        echo
+                    );
                 case CadPromptKind.Keyword:
                     if (Prompt.AcceptsText)
                     {
@@ -1071,7 +1118,8 @@ namespace OpenCAD2D
                 case CadPromptKind.Entity:
                     if (Prompt.Kind == CadPromptKind.Selection)
                     {
-                        string option = Options.MatchKeyword(typed);
+                        CadPrompt options = Prompt.NoGroup ? OptionsWithoutGroup : Options;
+                        string option = options.MatchKeyword(typed);
 
                         if (option != null)
                         {
@@ -1242,14 +1290,7 @@ namespace OpenCAD2D
 
                     if (Prompt.BasePoint != null && TryPoint(typed, out GeoPoint2 toward2))
                     {
-                        if (
-                            !TrySnapTypedPoint(
-                                ref toward2,
-                                echo,
-                                "Requires valid numeric angle or second point.",
-                                out bool result
-                            )
-                        )
+                        if (!TrySnapTypedPoint(ref toward2, echo, Refused(Prompt), out bool result))
                         {
                             return result;
                         }
@@ -1260,14 +1301,7 @@ namespace OpenCAD2D
 
                     if (Prompt.BasePoint == null && TryPoint(typed, out GeoPoint2 from2))
                     {
-                        if (
-                            !TrySnapTypedPoint(
-                                ref from2,
-                                echo,
-                                "Requires valid numeric angle or two points.",
-                                out bool result
-                            )
-                        )
+                        if (!TrySnapTypedPoint(ref from2, echo, Refused(Prompt), out bool result))
                         {
                             return result;
                         }
@@ -1281,12 +1315,7 @@ namespace OpenCAD2D
                     }
 
                     // AutoCAD 2021's words: an angle asked with no base point is given by a number or two points.
-                    return Invalid(
-                        Prompt.BasePoint != null
-                            ? "Requires valid numeric angle or second point."
-                            : "Requires valid numeric angle or two points.",
-                        echo
-                    );
+                    return Invalid(Refused(Prompt), echo);
                 default:
                     return Invalid("Invalid input.", echo);
             }
@@ -1398,23 +1427,40 @@ namespace OpenCAD2D
 
             // The object a click picked is kept with the click's point, as -ATTEDIT takes the one attribute clicked; any
             // other way of selecting takes an object whole.
+            SelectionBox windowBox = window.HasValue ? new SelectionBox(window.Value, crossing) : null;
+
             foreach (string handle in gathered)
             {
                 if (clicked.HasValue && string.Equals(handle, found[0], StringComparison.OrdinalIgnoreCase))
                 {
                     _clicks.Add(new KeyValuePair<string, GeoPoint2>(handle, clicked.Value));
+
+                    if (!_gathered.Contains(handle))
+                    {
+                        _firstNotCrossing.Add(handle);
+                    }
                 }
                 else
                 {
                     _whole.Add(handle);
 
-                    if (window.HasValue)
+                    if (windowBox != null)
                     {
-                        _windows.Add(Tuple.Create(handle, window.Value, crossing));
+                        _windows.Add(new KeyValuePair<string, SelectionBox>(handle, windowBox));
+
+                        if (!crossing && !_gathered.Contains(handle))
+                        {
+                            _firstNotCrossing.Add(handle);
+                        }
                     }
                     else
                     {
                         _unwindowed.Add(handle);
+
+                        if (!_gathered.Contains(handle))
+                        {
+                            _firstNotCrossing.Add(handle);
+                        }
                     }
                 }
             }
@@ -1612,11 +1658,42 @@ namespace OpenCAD2D
         /// <summary>The block INSERT placed last, which -INSERT offers next, as AutoCAD's INSNAME.</summary>
         internal string LastBlock { get; set; }
 
+        private string _dimLayer;
+        private string _textLayer;
+
         /// <summary>The layer new dimensions are put on, as AutoCAD's DIMLAYER that DIM's LAyer sets; null for the current layer.</summary>
-        internal string DimLayer { get; set; }
+        internal string DimLayer
+        {
+            get => CadCommands.ReadDrawingLayerVariable(Document.Database, "DIMLAYER", _dimLayer);
+            set
+            {
+                _dimLayer = string.IsNullOrEmpty(value) || value == "." ? null : value;
+
+                if (CadCommands.CanWriteDictionaryVariable(Document.Database))
+                {
+                    Document.Database.SetVariable("DIMLAYER", _dimLayer ?? ".");
+                }
+            }
+        }
 
         /// <summary>The layer new text (TEXT and MTEXT) is put on, as AutoCAD's TEXTLAYER; null for the current layer.</summary>
-        internal string TextLayer { get; set; }
+        internal string TextLayer
+        {
+            get => CadCommands.ReadDrawingLayerVariable(Document.Database, "TEXTLAYER", _textLayer);
+            set
+            {
+                _textLayer = string.IsNullOrEmpty(value) || value == "." ? null : value;
+
+                if (CadCommands.CanWriteDictionaryVariable(Document.Database))
+                {
+                    Document.Database.SetVariable("TEXTLAYER", _textLayer ?? ".");
+                }
+            }
+        }
+
+        internal void SetDimLayerMemory(string value) => _dimLayer = value;
+
+        internal void SetTextLayerMemory(string value) => _textLayer = value;
 
         /// <summary>
         /// REVCLOUDARCSTYLE: the style of the arcs REVCLOUD draws, "Normal" or "Calligraphy" as its Style option sets it. SETVAR
@@ -1767,6 +1844,12 @@ namespace OpenCAD2D
         /// <summary>Asks the window for something and gives back what it did and answered.</summary>
         internal CadUiRequestEventArgs Ask(string name, CadDocument document = null, object payload = null)
         {
+            if (CadCommands.RefusedInDryRun(name) && (document ?? Document).RefuseIfDryRun(out string dryRun))
+            {
+                Write(dryRun);
+                return new CadUiRequestEventArgs(name, document, payload);
+            }
+
             // The fields of a drawing about to be plotted are evaluated again where FIELDEVAL has the plot bit.
             if (name == "-PLOT" && document != null)
             {
@@ -1795,7 +1878,10 @@ namespace OpenCAD2D
             _whole.Clear();
             _windows.Clear();
             _unwindowed.Clear();
+            _crossingPolygons.Clear();
+            _firstNotCrossing.Clear();
             _lockedSeen = false;
+            _rejectedSeen = false;
             _pickAdd0Replaced = null;
         }
 
@@ -1810,9 +1896,48 @@ namespace OpenCAD2D
             List<KeyValuePair<string, GeoPoint2>> clicks = _clicks.FindAll(p =>
                 _gathered.Contains(p.Key) && !_whole.Contains(p.Key)
             );
-            List<Tuple<string, DisplayBox, bool>> windows = _windows.FindAll(w =>
-                _gathered.Contains(w.Item1) && !_unwindowed.Contains(w.Item1)
-            );
+            var windows = new List<Tuple<string, DisplayBox, bool>>();
+            var crossingBoxes = new List<DisplayBox>();
+            var seenCrossingBoxes = new HashSet<SelectionBox>();
+
+            foreach (KeyValuePair<string, SelectionBox> entry in _windows)
+            {
+                if (!_gathered.Contains(entry.Key))
+                {
+                    continue;
+                }
+
+                if (!_unwindowed.Contains(entry.Key))
+                {
+                    windows.Add(Tuple.Create(entry.Key, entry.Value.Box, entry.Value.Crossing));
+                }
+
+                if (entry.Value.Crossing && seenCrossingBoxes.Add(entry.Value))
+                {
+                    crossingBoxes.Add(entry.Value.Box);
+                }
+            }
+
+            var crossingPolygons = new List<IReadOnlyList<GeoPoint2>>();
+            var seenCrossingPolygons = new HashSet<IReadOnlyList<GeoPoint2>>();
+
+            foreach (Tuple<string, IReadOnlyList<GeoPoint2>> p in _crossingPolygons)
+            {
+                if (_gathered.Contains(p.Item1) && seenCrossingPolygons.Add(p.Item2))
+                {
+                    crossingPolygons.Add(p.Item2);
+                }
+            }
+
+            var wholeByFirstPick = new List<string>();
+
+            foreach (string handle in _firstNotCrossing)
+            {
+                if (_gathered.Contains(handle))
+                {
+                    wholeByFirstPick.Add(handle);
+                }
+            }
             string echo = silent ? null : Prompt.Text;
             ClearGathering();
 
@@ -1824,6 +1949,9 @@ namespace OpenCAD2D
                 {
                     Clicks = clicks,
                     Windows = windows,
+                    CrossingBoxes = crossingBoxes,
+                    CrossingPolygons = crossingPolygons,
+                    WholeByFirstPick = wholeByFirstPick,
                     PickOrder = pickOrder,
                 },
                 echo,
@@ -1866,6 +1994,7 @@ namespace OpenCAD2D
             int found = handles.Count;
             int locked = 0;
             bool lockedBefore = _lockedSeen;
+            bool rejectedBefore = _rejectedSeen;
 
             if (!remove && _lispAsk?.Locked != null)
             {
@@ -1873,6 +2002,20 @@ namespace OpenCAD2D
                 locked = handles.Count - open.Count;
                 handles = open;
                 _lockedSeen |= locked > 0;
+            }
+
+            List<string> beforeFilter = !remove && Prompt?.FilterFound != null ? new List<string>(handles) : null;
+            List<string> deferredFilter = null;
+
+            if (beforeFilter != null)
+            {
+                deferredFilter = handles;
+                handles = Prompt.FilterFound(new List<string>(handles));
+
+                if (handles.Count < found)
+                {
+                    _rejectedSeen = true;
+                }
             }
 
             // The one pick or window of ssget with :S ends the selection, and it writes neither "found" nor the end.
@@ -1910,7 +2053,11 @@ namespace OpenCAD2D
                     _whole.Remove(handle);
                     _unwindowed.Remove(handle);
                     _clicks.RemoveAll(p => string.Equals(p.Key, handle, StringComparison.OrdinalIgnoreCase));
-                    _windows.RemoveAll(w => string.Equals(w.Item1, handle, StringComparison.OrdinalIgnoreCase));
+                    _windows.RemoveAll(w => string.Equals(w.Key, handle, StringComparison.OrdinalIgnoreCase));
+                    _crossingPolygons.RemoveAll(p =>
+                        string.Equals(p.Item1, handle, StringComparison.OrdinalIgnoreCase)
+                    );
+                    _firstNotCrossing.Remove(handle);
                 }
             }
 
@@ -1945,7 +2092,7 @@ namespace OpenCAD2D
                     foundText += " (" + duplicates.ToString(CultureInfo.InvariantCulture) + " duplicate)";
                 }
 
-                if (before > 0 || duplicates > 0 || lockedBefore)
+                if (before > 0 || duplicates > 0 || lockedBefore || rejectedBefore)
                 {
                     foundText += ", " + _gathered.Count.ToString(CultureInfo.InvariantCulture) + " total";
                 }
@@ -1969,7 +2116,7 @@ namespace OpenCAD2D
             // :L of an interactive ssget is said above.
             if (!remove)
             {
-                Prompt?.AfterFound?.Invoke(handles);
+                Prompt?.AfterFound?.Invoke(deferredFilter ?? handles);
             }
 
             if (_single && !remove && found > 0 && Prompt != null && Prompt.Kind == CadPromptKind.Selection)
@@ -2600,6 +2747,11 @@ namespace OpenCAD2D
                         taken = false;
                     }
 
+                    if (Document.IsDryRun && Document.LastDryRunRefusal != null)
+                    {
+                        return false;
+                    }
+
                     at += length;
 
                     if (at >= line.Length || _scriptNext != null)
@@ -2722,10 +2874,11 @@ namespace OpenCAD2D
             else
             {
                 string[] parts = text.Split(',');
+                bool planar = Prompt?.IsPlanar == true;
 
                 if (
                     parts.Length < 2
-                    || parts.Length > 3
+                    || parts.Length > (planar ? 2 : 3)
                     || !TryLength(parts[0], out double x)
                     || !TryLength(parts[1], out double y)
                     || (parts.Length == 3 && !TryLength(parts[2], out _))

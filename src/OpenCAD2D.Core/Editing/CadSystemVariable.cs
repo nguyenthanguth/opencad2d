@@ -40,6 +40,7 @@ namespace OpenCAD2D
         private bool _spaces;
         private CadEditRecordKind _recordKind = CadEditRecordKind.SettingChanged;
         private Func<CadCommandSession, double[]> _numbers;
+        private Func<CadCommandSession, string> _lispText;
         private Func<CadCommandContext, object, bool> _setFromLisp;
         private bool _planar;
         private bool _switch;
@@ -49,6 +50,8 @@ namespace OpenCAD2D
         private bool _alsoAlone;
         private bool _noUndo;
         private bool _selfRecorded;
+        private bool _dictionaryBacked;
+        private bool _customUndo;
 
         private CadSystemVariable(
             string name,
@@ -97,6 +100,20 @@ namespace OpenCAD2D
             _selfRecorded = selfRecorded;
             return this;
         }
+
+        /// <summary>
+        /// Marks a drawing variable backed by <c>AcDbVariableDictionary</c> where the drawing can hold one, falling back to
+        /// lightweight in-memory replay undo (without marking the drawing modified) on drawings without a variable dictionary
+        /// (such as minimal DXF files without OBJECTS/CLASSES or R12 files).
+        /// </summary>
+        internal CadSystemVariable StoredInDictionary()
+        {
+            _dictionaryBacked = true;
+            return this;
+        }
+
+        private bool IsInDrawingNow(DxfDatabase database) =>
+            IsInDrawing && (!_dictionaryBacked || CadCommands.CanWriteDictionaryVariable(database));
 
         /// <summary>The words the System Variables window gives a variable that can only be read.</summary>
         internal const string ReadOnlyRule = "Read only: OpenCAD2D works this value out; it cannot be set.";
@@ -359,6 +376,26 @@ namespace OpenCAD2D
         /// <inheritdoc/>
         public override string ToString() => Name;
 
+        /// <summary>A transparency variable (CETRANSPARENCY): integer (-1 ByLayer, -2 ByBlock, 0..90) in AutoLISP, shown unquoted as ByLayer/ByBlock/0..90 and accepting keywords or integers.</summary>
+        internal static CadSystemVariable Transparency(
+            string name,
+            bool inDrawing,
+            Func<CadCommandSession, int> get,
+            Action<CadCommandContext, int> set,
+            string record = null
+        )
+        {
+            var variable = new CadSystemVariable(name, CadVariableKind.Integer, inDrawing, s =>
+                CadProperties.TransparencyTextFromCode(get(s))
+            );
+            variable._ask = c => AskTransparency(c, variable, get, set, record);
+            variable._numbers = s => new double[] { get(s) };
+            variable._setFromLisp = (c, v) =>
+                SetWhole(c, variable, -2, 90, get, (ctx, _, n) => set(ctx, n), record, null, v);
+            variable._rule = "ByLayer (-1), ByBlock (-2), or a whole number from 0 to 90.";
+            return variable;
+        }
+
         /// <summary>A switch shown as OFF or ON; one kept in the drawing set as a step of undo named by the record.</summary>
         internal static CadSystemVariable Switch(
             string name,
@@ -446,12 +483,13 @@ namespace OpenCAD2D
             Action<CadCommandContext, double> set,
             string record = null,
             double most = double.PositiveInfinity,
-            Func<double, string> check = null
+            Func<double, string> check = null,
+            bool reprompt = false
         )
         {
             var variable = new CadSystemVariable(name, CadVariableKind.Real, inDrawing, s => Show(get(s), plain));
             variable._edit = s => RoundTrip(get(s));
-            variable._ask = c => AskReal(c, variable, bound, plain, most, get, set, record, check);
+            variable._ask = c => AskReal(c, variable, bound, plain, most, get, set, record, check, reprompt);
             variable._numbers = s => new[] { get(s) };
             variable._setFromLisp = (c, v) => SetReal(c, variable, bound, most, get, set, record, check, v);
             variable._rule = RealRule(bound, most);
@@ -463,11 +501,14 @@ namespace OpenCAD2D
             string name,
             bool inDrawing,
             Func<CadCommandSession, string> get,
-            Func<CadCommandContext, string, string> take
+            Func<CadCommandContext, string, string> take,
+            bool reprompt = false,
+            bool customUndo = false
         )
         {
             var variable = new CadSystemVariable(name, CadVariableKind.Text, inDrawing, s => "\"" + get(s) + "\"");
-            variable._ask = c => AskText(c, variable, take);
+            variable._customUndo = customUndo;
+            variable._ask = c => AskText(c, variable, take, reprompt);
             variable._setFromLisp = (c, v) =>
                 v is string text && string.IsNullOrEmpty(variable.TakeWithUndo(c, text, null, take));
             variable._rule = "A text.";
@@ -508,12 +549,24 @@ namespace OpenCAD2D
             Func<CadCommandSession, string> get,
             Func<CadCommandContext, string, string> take,
             bool inDrawing = false,
-            bool blocks = false
+            bool blocks = false,
+            string lispNone = null,
+            bool reprompt = false
         )
         {
             var variable = new CadSystemVariable(name, CadVariableKind.Text, inDrawing, s => "\"" + get(s) + "\"");
-            variable._ask = c => AskOptional(c, variable, none, take);
+            variable._ask = c => AskOptional(c, variable, none, take, reprompt);
             variable._rule = "A text; a period (.) for " + none + ".";
+
+            if (lispNone != null)
+            {
+                variable._lispText = s =>
+                {
+                    string shown = get(s);
+                    return string.Equals(shown, none, StringComparison.Ordinal) ? lispNone : shown;
+                };
+            }
+
             variable._setFromLisp = (c, v) =>
             {
                 if (!(v is string text) || (blocks && text.Length == 0))
@@ -642,7 +695,7 @@ namespace OpenCAD2D
 
                     return _planar && numbers.Length > 2 ? new[] { numbers[0], numbers[1] } : (double[])numbers.Clone();
                 default:
-                    return Unquoted(_show(session));
+                    return _lispText != null ? _lispText(session) : Unquoted(_show(session));
             }
         }
 
@@ -671,6 +724,29 @@ namespace OpenCAD2D
             bool taken = _setFromLisp(new CadCommandContext(session, setvar, Array.Empty<string>()), value);
             session.RaiseSysVarChanged(Name, taken);
             return taken;
+        }
+
+        /// <summary>Seeds an app-stored variable silently from settings when a session opens, without opening an undo step or raising reactors.</summary>
+        internal bool SeedValue(CadCommandSession session, object value)
+        {
+            CadCommand setvar = session.Registry.Find("SETVAR");
+
+            if (_setFromLisp == null || value == null || setvar == null || IsInDrawing)
+            {
+                return false;
+            }
+
+            bool wasNoUndo = _noUndo;
+            _noUndo = true;
+
+            try
+            {
+                return _setFromLisp(new CadCommandContext(session, setvar, Array.Empty<string>()), value);
+            }
+            finally
+            {
+                _noUndo = wasNoUndo;
+            }
         }
 
         /// <summary>What a real number takes, from its bound and its greatest value: "A real number above 0, up to 360.".</summary>
@@ -710,7 +786,7 @@ namespace OpenCAD2D
             return !double.IsNaN(number) && !double.IsInfinity(number);
         }
 
-        private static bool TryWhole(object value, out int number)
+        internal static bool TryWhole(object value, out int number)
         {
             number = 0;
 
@@ -1298,7 +1374,8 @@ namespace OpenCAD2D
             Func<CadCommandSession, double> get,
             Action<CadCommandContext, double> set,
             string record,
-            Func<double, string> check
+            Func<double, string> check,
+            bool reprompt
         )
         {
             while (true)
@@ -1321,6 +1398,12 @@ namespace OpenCAD2D
                 if (refused != null)
                 {
                     c.Write(refused);
+
+                    if (reprompt)
+                    {
+                        continue;
+                    }
+
                     yield break;
                 }
 
@@ -1422,23 +1505,34 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> AskText(
             CadCommandContext c,
             CadSystemVariable variable,
-            Func<CadCommandContext, string, string> take
+            Func<CadCommandContext, string, string> take,
+            bool reprompt
         )
         {
-            yield return Asking(variable, variable.Message, variable.GetValue(c.Session));
-
-            if (c.Input.Kind != CadInputKind.Text)
+            while (true)
             {
+                yield return Asking(variable, variable.Message, variable.GetValue(c.Session));
+
+                if (c.Input.Kind != CadInputKind.Text)
+                {
+                    yield break;
+                }
+
+                string typed = variable._spaces ? c.Input.Text : c.Input.Text.Trim().Trim('"');
+                string refused = variable.TakeWithUndo(c, typed, null, take);
+
+                // An edit refused has said why already; the reason given is written where there is one.
+                if (!string.IsNullOrEmpty(refused))
+                {
+                    c.Write(refused);
+
+                    if (reprompt)
+                    {
+                        continue;
+                    }
+                }
+
                 yield break;
-            }
-
-            string typed = variable._spaces ? c.Input.Text : c.Input.Text.Trim().Trim('"');
-            string refused = variable.TakeWithUndo(c, typed, null, take);
-
-            // An edit refused has said why already; the reason given is written where there is one.
-            if (!string.IsNullOrEmpty(refused))
-            {
-                c.Write(refused);
             }
         }
 
@@ -1446,24 +1540,35 @@ namespace OpenCAD2D
             CadCommandContext c,
             CadSystemVariable variable,
             string none,
-            Func<CadCommandContext, string, string> take
+            Func<CadCommandContext, string, string> take,
+            bool reprompt
         )
         {
-            yield return Asking(variable, variable.Message + ", or . for " + none, variable.GetValue(c.Session));
-
-            if (c.Input.Kind != CadInputKind.Text)
+            while (true)
             {
+                yield return Asking(variable, variable.Message + ", or . for " + none, variable.GetValue(c.Session));
+
+                if (c.Input.Kind != CadInputKind.Text)
+                {
+                    yield break;
+                }
+
+                string raw = c.Input.Text;
+                string trimmed = raw.Trim();
+                string value = trimmed == "." ? string.Empty : (variable._spaces ? raw : trimmed.Trim('"'));
+                string refused = variable.TakeWithUndo(c, value, none, take);
+
+                if (!string.IsNullOrEmpty(refused))
+                {
+                    c.Write(refused);
+
+                    if (reprompt)
+                    {
+                        continue;
+                    }
+                }
+
                 yield break;
-            }
-
-            string raw = c.Input.Text;
-            string trimmed = raw.Trim();
-            string value = trimmed == "." ? string.Empty : (variable._spaces ? raw : trimmed.Trim('"'));
-            string refused = variable.TakeWithUndo(c, value, none, take);
-
-            if (!string.IsNullOrEmpty(refused))
-            {
-                c.Write(refused);
             }
         }
 
@@ -1486,6 +1591,64 @@ namespace OpenCAD2D
             if (!variable.TakeBoolWithUndo(c, typed == "." ? string.Empty : typed, get, take))
             {
                 c.Write("Cannot set " + variable.Name + " to that value.");
+            }
+        }
+
+        private static IEnumerable<CadPrompt> AskTransparency(
+            CadCommandContext c,
+            CadSystemVariable variable,
+            Func<CadCommandSession, int> get,
+            Action<CadCommandContext, int> set,
+            string record
+        )
+        {
+            const string refused = "Requires an integer between 0 and 90 or ByLayer/ByBlock.";
+
+            while (true)
+            {
+                int old = get(c.Session);
+                yield return CadPrompt
+                    .ForInteger(variable.Message, null, CadProperties.TransparencyTextFromCode(old))
+                    .Hiding("ByLayer", "ByBlock")
+                    .Refusing(refused);
+
+                int value;
+
+                if (c.Input.Is("ByLayer"))
+                {
+                    value = -1;
+                }
+                else if (c.Input.Is("ByBlock"))
+                {
+                    value = -2;
+                }
+                else if (c.Input.Kind == CadInputKind.Number && c.Input.Number >= -2.0 && c.Input.Number <= 90.0)
+                {
+                    value = (int)c.Input.Number;
+                }
+                else if (c.Input.Kind == CadInputKind.Number)
+                {
+                    c.Write(refused);
+                    continue;
+                }
+                else
+                {
+                    yield break;
+                }
+
+                if (value != old)
+                {
+                    variable.Store(
+                        c,
+                        record,
+                        CadProperties.TransparencyTextFromCode(old),
+                        CadProperties.TransparencyTextFromCode(value),
+                        () => set(c, value),
+                        () => set(c, old)
+                    );
+                }
+
+                yield break;
             }
         }
 
@@ -1554,6 +1717,7 @@ namespace OpenCAD2D
             yield return CadPrompt
                 .ForPoint(variable.Message, null, null, Show(P3(get()), false))
                 .MeasuringFromLastPoint()
+                .Planar()
                 .Refusing("Invalid 2D point.");
 
             // The point typed is the variable's value, not a point given: AutoCAD 2021 leaves LASTPOINT where it was.
@@ -1590,8 +1754,8 @@ namespace OpenCAD2D
                 .ForPoint(variable.Message, null, null, Show(old, withZ))
                 .MeasuringFromLastPoint();
 
-            // A point of two coordinates is refused as AutoCAD refuses SNAPBASE abc.
-            yield return withZ ? prompt : prompt.Refusing("Invalid 2D point.");
+            // A point of two coordinates is refused as AutoCAD refuses SNAPBASE abc or SNAPBASE 1,2,3.
+            yield return withZ ? prompt : prompt.Planar().Refusing("Invalid 2D point.");
 
             // The point typed is the variable's value, not a point given: AutoCAD 2021 leaves LASTPOINT where it was.
             c.Session.LastPoint = last;
@@ -1630,9 +1794,23 @@ namespace OpenCAD2D
             Action revert
         )
         {
-            if (!IsInDrawing)
+            if (!IsInDrawingNow(c.Database))
             {
-                return StoreMemory(c, record, old, value, () => set(null), revert);
+                if (_noUndo)
+                {
+                    set(null);
+                    return true;
+                }
+
+                return StoreMemory(
+                    c,
+                    record ?? Name,
+                    old,
+                    value,
+                    () => set(null),
+                    revert,
+                    !IsInDrawing && Storage == CadVariableStorage.Drawing
+                );
             }
 
             var main = new CadEditRecord(_recordKind, null, record ?? "$" + Name, old, value);
@@ -1648,22 +1826,17 @@ namespace OpenCAD2D
             ).Succeeded;
         }
 
-        /// <summary>Records an in-memory system variable change as a lightweight replay step (no drawing snapshot), marking the drawing modified when <see cref="Storage"/> is <see cref="CadVariableStorage.Drawing"/>, or applies it directly when <see cref="_noUndo"/> is set.</summary>
-        private bool StoreMemory(
+        /// <summary>Records an in-memory system variable change as a lightweight replay step (no drawing snapshot), marking the drawing modified when requested.</summary>
+        internal static bool StoreMemory(
             CadCommandContext c,
             string record,
             string old,
             string value,
             Action applyNew,
-            Action applyOld
+            Action applyOld,
+            bool marksModified
         )
         {
-            if (_noUndo)
-            {
-                applyNew();
-                return true;
-            }
-
             if (c.Session.IsRunning)
             {
                 c.OpenUndoStep();
@@ -1673,7 +1846,7 @@ namespace OpenCAD2D
             return c
                 .Document.RecordSetting(
                     c.Command.Name,
-                    record ?? Name,
+                    record,
                     () => applied ? value : old,
                     () =>
                     {
@@ -1684,7 +1857,7 @@ namespace OpenCAD2D
                     false,
                     true,
                     true,
-                    Storage == CadVariableStorage.Drawing
+                    marksModified
                 )
                 .Succeeded;
         }
@@ -1696,7 +1869,7 @@ namespace OpenCAD2D
             Func<CadCommandContext, string, string> take
         )
         {
-            if (IsInDrawing || _noUndo)
+            if (IsInDrawingNow(c.Database) || _noUndo || _customUndo)
             {
                 return take(c, typed);
             }
@@ -1720,7 +1893,7 @@ namespace OpenCAD2D
                 false,
                 false,
                 true,
-                Storage == CadVariableStorage.Drawing
+                !IsInDrawing && Storage == CadVariableStorage.Drawing
             );
             return refused ?? (recorded.Succeeded ? null : recorded.Message);
         }

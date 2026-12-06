@@ -443,7 +443,7 @@ namespace OpenCAD2D.UnitTest
             );
             Value(session, "(setq d2 (entlast) dl2 (entget d2))");
             string linearBefore = Value(session, "(entget d2)");
-            Assert.Equal("nil", Value(session, "(entmod (subst '(14 1e200 1e200 0.0) (assoc 14 dl2) dl2))"));
+            Assert.Equal("nil", Value(session, "(entmod (subst '(14 1.7e308 1.7e308 0.0) (assoc 14 dl2) dl2))"));
             Assert.Equal(linearBefore, Value(session, "(entget d2)"));
             Assert.Equal(
                 dBlocksAfterLinear,

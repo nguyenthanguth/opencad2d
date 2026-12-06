@@ -68,7 +68,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Points(0, 0.0);
             CadCommandSession session = Run(Session(document), "PDMODE", "40000");
 
-            Assert.Equal("Requires an integer between -32768 and 32767.", session.History.Last());
+            Assert.Equal("Requires an integer between 0 and 100.", session.History.Last());
             Assert.Equal("Enter new value for PDMODE <0>:", session.PromptText);
             Run(session, Enter);
 

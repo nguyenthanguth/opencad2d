@@ -21,7 +21,9 @@ namespace OpenCAD2D.Lisp
             {
                 int aperture = 10;
                 session.Registry.AddVariable(
-                    CadSystemVariable.Integer("APERTURE", 2, 50, () => aperture, v => aperture = v)
+                    CadSystemVariable
+                        .Integer("APERTURE", 1, 50, () => aperture, v => aperture = v)
+                        .KeptIn(CadVariableStorage.App)
                 );
             }
 
@@ -91,16 +93,44 @@ namespace OpenCAD2D.Lisp
         private static object Trans(LispInterpreter lisp, CadCommandSession session, object[] a)
         {
             GeoPoint3 point = PointOf(a[0]) ?? throw LispInterpreter.TypeError("2D/3D point", a[0], colon: true);
+
+            if (
+                LispInterpreter.IsInvalidPointCoordinate(point.X)
+                || LispInterpreter.IsInvalidPointCoordinate(point.Y)
+                || LispInterpreter.IsInvalidPointCoordinate(point.Z)
+            )
+            {
+                throw new LispException("invalid point: " + LispInterpreter.Print(a[0], true));
+            }
+
             bool displacement = a.Length > 3 && a[3] != null;
             object from = a[1];
             object to = a[2];
+
+            // AutoCAD 2021 gives the point back as it is when both systems are extrusion vectors within 1e-10 of each
+            // other, however tiny they are (rvlisp3-acad p6/p7: t-same, t-tt, t-near, b-z2x).
+            if (
+                PointOf(from) is GeoPoint3 fromVector
+                && PointOf(to) is GeoPoint3 toVector
+                && Math.Abs(fromVector.X - toVector.X) <= 1e-10
+                && Math.Abs(fromVector.Y - toVector.Y) <= 1e-10
+                && Math.Abs(fromVector.Z - toVector.Z) <= 1e-10
+                && Math.Sqrt(
+                    (fromVector.X - toVector.X) * (fromVector.X - toVector.X)
+                        + (fromVector.Y - toVector.Y) * (fromVector.Y - toVector.Y)
+                        + (fromVector.Z - toVector.Z) * (fromVector.Z - toVector.Z)
+                ) <= 1e-10
+            )
+            {
+                return LispInterpreter.ListOf(new object[] { point.X, point.Y, point.Z });
+            }
 
             DrawingState state = StateOf(lisp);
 
             return lisp.OnOwner(() =>
             {
-                Frame source = FrameOf(session, from, state);
-                Frame target = FrameOf(session, to, state);
+                Frame source = FrameOf(session, from, state, isTarget: false);
+                Frame target = FrameOf(session, to, state, isTarget: true);
 
                 if (source == null || target == null)
                 {
@@ -114,7 +144,12 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>The system a <c>trans</c> argument names: 0 world, 1 UCS, 2 and 3 the display (the world, as every view of the presenter is a plan), an entity (its extrusion) or an extrusion vector.</summary>
-        private static Frame FrameOf(CadCommandSession session, object system, DrawingState state = null)
+        private static Frame FrameOf(
+            CadCommandSession session,
+            object system,
+            DrawingState state = null,
+            bool isTarget = false
+        )
         {
             switch (system)
             {
@@ -129,7 +164,7 @@ namespace OpenCAD2D.Lisp
                         new[] { ucs.ZAxis.X, ucs.ZAxis.Y, ucs.ZAxis.Z }
                     );
                 case int _:
-                    return null;
+                    return isTarget ? World : null;
                 case LispEntityName name:
                     string handle = state == null ? name.Handle : state.Resolve(name.Handle, session.Document);
                     DxfItem item = FindItem(session.Document, handle);
@@ -154,9 +189,9 @@ namespace OpenCAD2D.Lisp
                 default:
                     GeoPoint3? vector = PointOf(system);
 
-                    if (!vector.HasValue || LispInterpreter.ItemsOf(system).Count != 3)
+                    if (!vector.HasValue)
                     {
-                        throw LispInterpreter.TypeError("fixnump", system, colon: true);
+                        throw LispInterpreter.TypeError("coordinate system specification", system, colon: true);
                     }
 
                     return Extrusion(new[] { vector.Value.X, vector.Value.Y, vector.Value.Z });
@@ -166,29 +201,36 @@ namespace OpenCAD2D.Lisp
         /// <summary>The system of an extrusion direction, by AutoCAD's arbitrary axis algorithm: the x axis is the world y crossed with it, or the world z where it is within 1/64 of the world z.</summary>
         private static Frame Extrusion(double[] normal)
         {
-            double length = Math.Sqrt(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
-
-            if (length < 1E-12)
+            // AutoCAD 2021 (rva34lispr2-acad p4/p5): +Z (x = y = 0, z > 0) is the world system at any length.
+            if (normal[0] == 0.0 && normal[1] == 0.0 && normal[2] > 0.0)
             {
                 return World;
             }
 
-            double nx = normal[0] / length;
-            double ny = normal[1] / length;
-            double nz = normal[2] / length;
+            double[] n = Unit(normal);
+            double nx = n[0];
+            double ny = n[1];
+            double nz = n[2];
             double[] x =
                 Math.Abs(nx) < 1.0 / 64.0 && Math.Abs(ny) < 1.0 / 64.0
                     ? new[] { nz, 0.0, -nx } // the world y crossed with the normal
                     : new[] { -ny, nx, 0.0 }; // the world z crossed with the normal
             x = Unit(x);
             double[] y = Unit(new[] { ny * x[2] - nz * x[1], nz * x[0] - nx * x[2], nx * x[1] - ny * x[0] });
-            return new Frame(new[] { 0.0, 0.0, 0.0 }, x, y, new[] { nx, ny, nz });
+            return new Frame(new[] { 0.0, 0.0, 0.0 }, x, y, n);
         }
 
         private static double[] Unit(double[] v)
         {
             double length = Math.Sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-            return length < 1E-12 ? v : new[] { v[0] / length, v[1] / length, v[2] / length };
+
+            if (double.IsInfinity(length))
+            {
+                return new[] { 0.0, 0.0, 0.0 };
+            }
+
+            // AutoCAD 2021 (rva34lispr2-acad p4/p5): vectors with length <= 1e-10 stay unnormalised; >= 1e-9 are normalised.
+            return length <= 1E-10 ? v : new[] { v[0] / length, v[1] / length, v[2] / length };
         }
 
         #endregion
