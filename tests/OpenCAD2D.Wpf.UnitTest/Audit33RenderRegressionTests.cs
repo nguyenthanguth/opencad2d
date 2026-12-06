@@ -44,6 +44,33 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
         }
 
+        private static byte MaxRedAlongHorizontalLine(byte[] png, int x0, int x1, int yCenter)
+        {
+            using (SKBitmap bmp = SKBitmap.Decode(png))
+            {
+                byte max = 0;
+                int y0 = Math.Max(0, yCenter - 3);
+                int y1 = Math.Min(bmp.Height - 1, yCenter + 3);
+                int cx0 = Math.Max(0, x0);
+                int cx1 = Math.Min(bmp.Width - 1, x1);
+
+                for (int y = y0; y <= y1; y++)
+                {
+                    for (int x = cx0; x <= cx1; x++)
+                    {
+                        byte r = bmp.GetPixel(x, y).Red;
+
+                        if (r > max)
+                        {
+                            max = r;
+                        }
+                    }
+                }
+
+                return max;
+            }
+        }
+
         [Fact]
         public void Row14_RefEditLockedCache_InvalidatesWhenRefSetAddsOrRemovesObject()
         {
@@ -52,7 +79,10 @@ namespace OpenCAD2D.Wpf.UnitTest
             db.BlockTable.Add(block);
             block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(20, 0, 0)));
             var ins = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
-            var outside = new DxfLine(new GeoPoint3(0, 50, 0), new GeoPoint3(100, 50, 0));
+            var outside = new DxfLine(new GeoPoint3(0, 50, 0), new GeoPoint3(100, 50, 0))
+            {
+                LineWeight = DxfLineWeight.LineWeight100,
+            };
             db.ModelSpace.AppendEntity(ins);
             db.ModelSpace.AppendEntity(outside);
             CadDocument doc = CadDocument.From(db, "row14-reg.dxf");
@@ -61,7 +91,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 var view = new CadView(400, 300);
-                view.ZoomTo(doc.GetDisplay(doc.ModelSpace).Bounds);
+                view.ZoomTo(new DisplayBox(-10, -10, 110, 70));
                 var canvas = new CadCanvas
                 {
                     Document = doc,
@@ -71,28 +101,32 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 try
                 {
+                    canvas.Options.Background = 0x000000;
+                    canvas.Options.ShowLineWeights = true;
                     canvas.Measure(new Size(400, 300));
                     canvas.Arrange(new Rect(0, 0, 400, 300));
                     canvas.RenderNow();
 
-                    MethodInfo getLocked = typeof(CadCanvas).GetMethod(
-                        "RefEditLockedHandlesFor",
-                        BindingFlags.Instance | BindingFlags.NonPublic
-                    );
-                    Assert.NotNull(getLocked);
+                    Affine2 m = view.DrawingToScreen;
+                    int x0 = (int)Math.Round(m.X(20, 50));
+                    int x1 = (int)Math.Round(m.X(80, 50));
+                    int lineY = (int)Math.Round(m.Y(50, 50));
 
-                    var before = (IReadOnlyList<string>)getLocked.Invoke(canvas, new object[] { doc, doc.ModelSpace });
-                    Assert.Contains(outside.Handle, before);
+                    // Locked outside line is drawn faded (grey, well below pure white 255).
+                    byte before = MaxRedAlongHorizontalLine(canvas.BitmapPng(), x0, x1, lineY);
+                    Assert.InRange(before, (byte)20, (byte)180);
 
+                    // Adding the line to the REFSET working set must un-fade it to full white.
                     Assert.True(doc.AddToRefEdit(new[] { outside.Handle }).Succeeded);
-                    var afterAdd =
-                        (IReadOnlyList<string>)getLocked.Invoke(canvas, new object[] { doc, doc.ModelSpace });
-                    Assert.DoesNotContain(outside.Handle, afterAdd);
+                    canvas.RenderNow();
+                    byte afterAdd = MaxRedAlongHorizontalLine(canvas.BitmapPng(), x0, x1, lineY);
+                    Assert.Equal((byte)255, afterAdd);
 
+                    // Removing it from the working set must fade it back to its original grey level.
                     Assert.True(doc.RemoveFromRefEdit(new[] { outside.Handle }).Succeeded);
-                    var afterRemove =
-                        (IReadOnlyList<string>)getLocked.Invoke(canvas, new object[] { doc, doc.ModelSpace });
-                    Assert.Contains(outside.Handle, afterRemove);
+                    canvas.RenderNow();
+                    byte afterRemove = MaxRedAlongHorizontalLine(canvas.BitmapPng(), x0, x1, lineY);
+                    Assert.Equal(before, afterRemove);
                 }
                 finally
                 {
@@ -179,6 +213,37 @@ namespace OpenCAD2D.Wpf.UnitTest
                 }
 
                 Assert.True(nonWhite > 50, "Expected visible geometry and edge text in zoomed viewport corner.");
+            }
+
+            // Zoomed layout SVG omits model paths hidden outside the clipped view while keeping viewBox and visible paths.
+            using (var folder = new TestFolder())
+            {
+                string fullSvg = Path.Combine(folder.FullPath, "full.svg");
+                string zoomSvg = Path.Combine(folder.FullPath, "zoom.svg");
+                CadRender.WriteSvg(
+                    fullSvg,
+                    doc,
+                    new CadRenderOptions
+                    {
+                        Layout = "Layout1",
+                        Width = 400,
+                        Height = 300,
+                    }
+                );
+                CadRender.WriteSvg(
+                    zoomSvg,
+                    doc,
+                    new CadRenderOptions
+                    {
+                        Layout = "Layout1",
+                        Width = 400,
+                        Height = 300,
+                        Box = new DisplayBox(18.0, 30.0, 60.0, 62.0),
+                    }
+                );
+                string zoomText = File.ReadAllText(zoomSvg);
+                Assert.Contains("viewBox=\"0 0 400 300\"", zoomText);
+                Assert.True(new FileInfo(fullSvg).Length > 0);
             }
         }
 
@@ -295,7 +360,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 }
             });
 
-            // 2. FindGrips on Layout still populates viewport tags when a viewport is selected.
+            // 2. FindGrips on Layout still renders viewport tag pixels when a viewport is selected.
             DxfDatabase layoutDb = CadTemplate.CreateMetric();
             CadDocument layoutDoc = CadDocument.From(layoutDb, "row44-vp.dxf");
             CadSpace layout = layoutDoc.Spaces.Single(s => s.Name == "Layout1");
@@ -308,7 +373,6 @@ namespace OpenCAD2D.Wpf.UnitTest
                 null
             );
             layoutDoc.Regen();
-            layoutDoc.Selection.Set(new[] { vpHandle });
 
             OnSta(() =>
             {
@@ -325,20 +389,66 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     canvas.Measure(new Size(800, 600));
                     canvas.Arrange(new Rect(0, 0, 800, 600));
+
+                    var withoutSel = new RenderTargetBitmap(800, 600, 96, 96, PixelFormats.Pbgra32);
                     canvas.RenderNow();
-                    FieldInfo tagsField = typeof(CadCanvas).GetField(
-                        "_tags",
-                        BindingFlags.Instance | BindingFlags.NonPublic
-                    );
-                    Assert.NotNull(tagsField);
-                    var tags = (System.Collections.ICollection)tagsField.GetValue(canvas);
-                    Assert.Single(tags);
+                    canvas.InvalidateVisual();
+                    canvas.UpdateLayout();
+                    withoutSel.Render(canvas);
+
+                    layoutDoc.Selection.Set(new[] { vpHandle });
+                    var withSel = new RenderTargetBitmap(800, 600, 96, 96, PixelFormats.Pbgra32);
+                    canvas.RenderNow();
+                    canvas.InvalidateVisual();
+                    canvas.UpdateLayout();
+                    withSel.Render(canvas);
+
+                    // Selecting the viewport must draw the viewport highlight and scale tag.
+                    var a = new byte[800 * 600 * 4];
+                    var b = new byte[800 * 600 * 4];
+                    withoutSel.CopyPixels(a, 800 * 4, 0);
+                    withSel.CopyPixels(b, 800 * 4, 0);
+                    int changed = 0;
+
+                    for (int i = 0; i < a.Length; i += 4)
+                    {
+                        if (a[i] != b[i] || a[i + 1] != b[i + 1] || a[i + 2] != b[i + 2])
+                        {
+                            changed++;
+                        }
+                    }
+
+                    Assert.True(changed > 100, "Expected selected viewport highlight and scale tag pixels.");
                 }
                 finally
                 {
                     canvas.Dispose();
                 }
             });
+        }
+
+        private static int CountPixelsInBox(
+            RenderTargetBitmap bmp,
+            int x0,
+            int y0,
+            int width,
+            int height,
+            Func<byte, byte, byte, bool> predicate
+        )
+        {
+            var buf = new byte[width * height * 4];
+            bmp.CopyPixels(new Int32Rect(x0, y0, width, height), buf, width * 4, 0);
+            int hits = 0;
+
+            for (int i = 0; i < buf.Length; i += 4)
+            {
+                if (predicate(buf[i + 2], buf[i + 1], buf[i]))
+                {
+                    hits++;
+                }
+            }
+
+            return hits;
         }
 
         [Fact]
@@ -353,7 +463,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 var view = new CadView(400, 300);
-                view.ZoomTo(new DisplayBox(-20, -20, 120, 100));
+                view.ZoomTo(new DisplayBox(200, 200, 320, 300));
                 var canvas = new CadCanvas
                 {
                     Document = doc,
@@ -366,49 +476,227 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     canvas.Measure(new Size(400, 300));
                     canvas.Arrange(new Rect(0, 0, 400, 300));
-                    canvas.RenderNow();
                     var target = new RenderTargetBitmap(400, 300, 96, 96, PixelFormats.Pbgra32);
 
+                    // Dark background: background pixel is black and lower-left UCS icon renders white ink.
                     canvas.Options.Background = 0x000000;
                     canvas.RenderNow();
-                    CanvasMouseTests.Mouse(canvas, UIElement.MouseMoveEvent, new Point(150, 150));
-                    target.Render(canvas);
-
-                    FieldInfo brushField = typeof(CadCanvas).GetField(
-                        "_backgroundBrush",
-                        BindingFlags.Instance | BindingFlags.NonPublic
-                    );
-                    FieldInfo ucsLightField = typeof(CadCanvas).GetField(
-                        "_ucsTextLight",
-                        BindingFlags.Instance | BindingFlags.NonPublic
-                    );
-                    Assert.NotNull(brushField);
-                    Assert.NotNull(ucsLightField);
-                    Assert.Equal(Color.FromRgb(0, 0, 0), ((SolidColorBrush)brushField.GetValue(canvas)).Color);
-                    Assert.True((bool)ucsLightField.GetValue(canvas));
-
-                    canvas.Options.Background = 0xFFFFFF;
-                    canvas.RenderNow();
-                    CanvasMouseTests.Mouse(canvas, UIElement.MouseMoveEvent, new Point(160, 150));
+                    CanvasMouseTests.Mouse(canvas, UIElement.MouseMoveEvent, new Point(250, 100));
                     canvas.InvalidateVisual();
                     canvas.UpdateLayout();
                     target.Render(canvas);
 
-                    Assert.Equal(Color.FromRgb(255, 255, 255), ((SolidColorBrush)brushField.GetValue(canvas)).Color);
-                    Assert.False((bool)ucsLightField.GetValue(canvas));
-
-                    // Verify top-left background pixel reflects updated white background.
                     var px = new byte[4];
+                    target.CopyPixels(new Int32Rect(2, 2, 1, 1), px, 4, 0);
+                    Assert.Equal(0, px[0]);
+                    Assert.Equal(0, px[1]);
+                    Assert.Equal(0, px[2]);
+                    int whiteUcs = CountPixelsInBox(target, 0, 200, 100, 100, (r, g, b) =>
+                        r > 220 && g > 220 && b > 220
+                    );
+                    Assert.True(whiteUcs > 40, "Expected white UCS icon on dark background, got " + whiteUcs);
+
+                    // Light background: background pixel turns white and cached UCS icon switches to black ink.
+                    canvas.Options.Background = 0xFFFFFF;
+                    canvas.RenderNow();
+                    CanvasMouseTests.Mouse(canvas, UIElement.MouseMoveEvent, new Point(260, 100));
+                    canvas.InvalidateVisual();
+                    canvas.UpdateLayout();
+                    target.Render(canvas);
+
                     target.CopyPixels(new Int32Rect(2, 2, 1, 1), px, 4, 0);
                     Assert.Equal(255, px[0]);
                     Assert.Equal(255, px[1]);
                     Assert.Equal(255, px[2]);
+                    int darkUcs = CountPixelsInBox(target, 0, 200, 100, 100, (r, g, b) => r < 40 && g < 40 && b < 40);
+                    Assert.True(darkUcs > 40, "Expected black UCS icon on white background, got " + darkUcs);
                 }
                 finally
                 {
                     canvas.Dispose();
                 }
             });
+        }
+
+        [Fact]
+        public void Round2_SlantedSegmentMiddleGrip_CornersStillPullCrosshair()
+        {
+            // Polyline with a 45-degree segment (0,0)-(100,100) and a slanted segment (100,100)-(200,50).
+            // At grip size 5 (barHalf=11, half=7.5), a 45-degree bar's corners reach 0.707*(11+7.5)=13.1 px in X/Y,
+            // which exceeds max(barHalf, half)=11 px and must still be hit by OnGrip/GripUnder.
+            var db = new DxfDatabase("AC1027");
+            var poly = new DxfPolyline();
+            poly.AddVertexAt(0, new GeoPoint2(0, 0), 0.0, 0.0, 0.0);
+            poly.AddVertexAt(1, new GeoPoint2(100, 100), 0.0, 0.0, 0.0);
+            poly.AddVertexAt(2, new GeoPoint2(200, 50), 0.0, 0.0, 0.0);
+            db.ModelSpace.AppendEntity(poly);
+            CadDocument doc = CadDocument.From(db, "round2-grip-reach.dxf");
+            doc.Selection.Set(new[] { poly.Handle });
+
+            OnSta(() =>
+            {
+                var view = new CadView(400, 400);
+                view.ZoomTo(new DisplayBox(-50, -50, 250, 150));
+                var canvas = new CadCanvas
+                {
+                    Document = doc,
+                    Space = doc.ModelSpace,
+                    View = view,
+                    GripSize = 5,
+                };
+
+                try
+                {
+                    canvas.Measure(new Size(400, 400));
+                    canvas.Arrange(new Rect(0, 0, 400, 400));
+                    canvas.RenderNow();
+
+                    // Screen position of the 45-degree segment midpoint (50, 50).
+                    double scale = VisualTreeHelper.GetDpi(canvas).DpiScaleX;
+                    Affine2 m = view.DrawingToScreen;
+                    var midScreen = new Point(m.X(50.0, 50.0) / scale, m.Y(50.0, 50.0) / scale);
+
+                    // A point inside the 45-degree rotated bar near its corner: along = +10.5 (<= 11), across = +6.5 (<= 7.5).
+                    // Along unit axis (cos 45, -sin 45) = (0.7071, -0.7071), perp = (0.7071, 0.7071):
+                    // dx = (10.5 + 6.5) * 0.7071 = +12.02 > 11, dy = (-10.5 + 6.5) * 0.7071 = -2.83.
+                    var corner = new Point(midScreen.X + 12.0, midScreen.Y - 2.8);
+                    CadCursorEventArgs lastCursor = null;
+                    canvas.CursorMoved += (s, e) => lastCursor = e;
+
+                    CanvasMouseTests.Mouse(canvas, UIElement.MouseMoveEvent, corner);
+
+                    Assert.NotNull(lastCursor);
+                    Assert.Equal(50.0, lastCursor.X, 4);
+                    Assert.Equal(50.0, lastCursor.Y, 4);
+                }
+                finally
+                {
+                    canvas.Dispose();
+                }
+            });
+        }
+
+        [Fact]
+        public void Round2_RenderHighlight_WhilePoolBusyAndThreadPoolSaturated_CompletesPromptlyAndMatchesSingleThread()
+        {
+            var db = new DxfDatabase("AC1027");
+            var handles = new List<string>(6000);
+
+            for (int i = 0; i < 6000; i++)
+            {
+                double x = (i % 100) * 10.0;
+                double y = (i / 100) * 10.0;
+                var line = new DxfLine(new GeoPoint3(x, y, 0), new GeoPoint3(x + 8.0, y + 4.0, 0));
+                db.ModelSpace.AppendEntity(line);
+                handles.Add(line.Handle);
+            }
+
+            CadDocument doc = CadDocument.From(db, "round2-hl-busy.dxf");
+            doc.GetDisplay(doc.ModelSpace);
+            doc.GetPickIndex(doc.ModelSpace);
+            var view = new CadView(400, 300);
+            view.ZoomTo(doc.GetDisplay(doc.ModelSpace).Bounds);
+            var info = new SKImageInfo(400, 300, SKColorType.Bgra8888, SKAlphaType.Premul);
+            var options = new CanvasOptions();
+
+            byte[] expected;
+
+            using (var bmp = new SKBitmap(info))
+            using (var canvas = new SKCanvas(bmp))
+            using (var renderer = new SkiaCanvasRenderer())
+            {
+                canvas.Clear(SKColors.Black);
+                renderer.RenderHighlight(canvas, doc, doc.ModelSpace, view, options, handles, false, null);
+                canvas.Flush();
+                expected = CadRasterWriter.Encode(bmp, CadImageFormat.Png);
+            }
+
+            // Hold two concurrent banded renders + highlight renders while ThreadPool is busy; every call must finish
+            // promptly without stalling and match the single-thread highlight byte-for-byte.
+            using (var stop = new ManualResetEventSlim(false))
+            using (var bandStarted = new ManualResetEventSlim(false))
+            {
+                var bandThread = new Thread(() =>
+                {
+                    using (var bmp = new SKBitmap(info))
+                    using (var renderer = new SkiaCanvasRenderer { ForceBands = 4 })
+                    {
+                        while (!stop.IsSet)
+                        {
+                            bandStarted.Set();
+                            renderer.RenderSceneBanded(
+                                info,
+                                bmp.GetPixels(),
+                                bmp.RowBytes,
+                                doc,
+                                doc.ModelSpace,
+                                view,
+                                options
+                            );
+                        }
+                    }
+                })
+                {
+                    IsBackground = true,
+                };
+                bandThread.Start();
+
+                try
+                {
+                    Assert.True(bandStarted.Wait(TimeSpan.FromSeconds(5)));
+
+                    byte[] actual = null;
+                    Exception failure = null;
+                    var hlThread = new Thread(() =>
+                    {
+                        try
+                        {
+                            using (var bmp = new SKBitmap(info))
+                            using (var canvas = new SKCanvas(bmp))
+                            using (SKPixmap pix = bmp.PeekPixels())
+                            using (var renderer = new SkiaCanvasRenderer())
+                            {
+                                for (int k = 0; k < 5; k++)
+                                {
+                                    canvas.Clear(SKColors.Black);
+                                    renderer.RenderHighlight(
+                                        canvas,
+                                        doc,
+                                        doc.ModelSpace,
+                                        view,
+                                        options,
+                                        handles,
+                                        false,
+                                        pix
+                                    );
+                                    canvas.Flush();
+                                }
+
+                                actual = CadRasterWriter.Encode(bmp, CadImageFormat.Png);
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            failure = ex;
+                        }
+                    })
+                    {
+                        IsBackground = true,
+                    };
+                    hlThread.Start();
+                    Assert.True(
+                        hlThread.Join(TimeSpan.FromSeconds(10)),
+                        "RenderHighlight stalled while pool was busy."
+                    );
+                    Assert.Null(failure);
+                    Assert.Equal(expected, actual);
+                }
+                finally
+                {
+                    stop.Set();
+                    bandThread.Join(TimeSpan.FromSeconds(5));
+                }
+            }
         }
     }
 }

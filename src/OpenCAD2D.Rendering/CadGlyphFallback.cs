@@ -94,23 +94,15 @@ namespace OpenCAD2D.Wpf
             new ConcurrentDictionary<MatchKey, SKTypeface>();
 
         /// <summary>
-        /// Checks whether <paramref name="own"/> already holds every glyph of <paramref name="text"/> (all ASCII, spaces, or
-        /// present in <paramref name="own"/>) without allocating. When false, fills <paramref name="runs"/> with the split runs.
+        /// Returns the index of the first non-ASCII, non-whitespace character in <paramref name="text"/> that
+        /// <paramref name="own"/> lacks a glyph for, or -1 when <paramref name="own"/> already holds every glyph.
         /// </summary>
-        internal static bool TrySingleFace(
-            SKFont own,
-            SKTypeface face,
-            string text,
-            List<KeyValuePair<string, SKTypeface>> runs,
-            StringBuilder buffer
-        )
+        internal static int FirstMissingGlyph(SKFont own, string text)
         {
             if (string.IsNullOrEmpty(text))
             {
-                return true;
+                return -1;
             }
-
-            int firstMissing = -1;
 
             for (int i = 0; i < text.Length; i++)
             {
@@ -132,12 +124,28 @@ namespace OpenCAD2D.Wpf
 
                 if (!char.IsWhiteSpace(text, i) && !own.ContainsGlyph(c))
                 {
-                    firstMissing = i;
-                    break;
+                    return i;
                 }
 
                 i += length - 1;
             }
+
+            return -1;
+        }
+
+        /// <summary>
+        /// Checks whether <paramref name="own"/> already holds every glyph of <paramref name="text"/> (all ASCII, spaces, or
+        /// present in <paramref name="own"/>) without allocating. When false, fills <paramref name="runs"/> with the split runs.
+        /// </summary>
+        internal static bool TrySingleFace(
+            SKFont own,
+            SKTypeface face,
+            string text,
+            List<KeyValuePair<string, SKTypeface>> runs,
+            StringBuilder buffer
+        )
+        {
+            int firstMissing = FirstMissingGlyph(own, text);
 
             if (firstMissing < 0)
             {

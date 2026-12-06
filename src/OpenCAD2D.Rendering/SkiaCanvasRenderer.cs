@@ -2148,12 +2148,27 @@ namespace OpenCAD2D.Wpf
                     return false;
                 }
 
-                Draw(renderer, pixels, document, items, masks, columns * rows, m, zoom, options, hover, background);
-                return true;
+                return Draw(
+                    renderer,
+                    pixels,
+                    document,
+                    items,
+                    masks,
+                    columns * rows,
+                    m,
+                    zoom,
+                    options,
+                    hover,
+                    background
+                );
             }
 
-            /// <summary>The items drawn by a thread a tile, each tile's in the order of the drawing, those it shares by the last of their tiles to reach them.</summary>
-            private static void Draw(
+            /// <summary>
+            /// Draws the items across dedicated worker threads, one per tile; returns false without drawing when the
+            /// shared worker pool is already busy so the caller falls back cleanly to single-thread drawing rather than
+            /// queuing cooperatively spin-waiting tiles on the .NET thread pool.
+            /// </summary>
+            private static bool Draw(
                 SkiaCanvasRenderer renderer,
                 SKPixmap pixels,
                 CadDocument document,
@@ -2196,90 +2211,95 @@ namespace OpenCAD2D.Wpf
                 int rowBytes = pixels.RowBytes;
                 Exception failure = null;
 
-                RenderWorkerPool.Run(count, t =>
-                {
-                    List<int> queue = queues[t];
-
-                    try
+                if (!RenderWorkerPool.TryRun(count, t =>
                     {
-                        using (SKSurface surface = SKSurface.Create(info, address, rowBytes))
+                        List<int> queue = queues[t];
+
+                        try
                         {
-                            if (surface == null)
+                            using (SKSurface surface = SKSurface.Create(info, address, rowBytes))
                             {
-                                throw new InvalidOperationException(
-                                    "Could not create a tile surface for highlight rendering."
-                                );
-                            }
-
-                            using (SKPaint stroke = NewStroke())
-                            using (SKPaint fill = NewFill())
-                            using (var dots = new Dots(new ClipRun(surface.Canvas, m, options.IdOf == null)))
-                            using (var dashes = new DashCache(stroke))
-                            {
-                                foreach (int i in queue)
+                                if (surface == null)
                                 {
-                                    // What this thread has put off is drawn before another may draw an item they share.
-                                    bool shared = (masks[i] & (masks[i] - 1)) != 0;
-
-                                    if (shared)
-                                    {
-                                        dots.Flush(surface.Canvas);
-                                    }
-
-                                    if (Interlocked.Decrement(ref waiting[i]) > 0)
-                                    {
-                                        // Another of its tiles draws it, once that one gets there.
-                                        while (Volatile.Read(ref drawn[i]) == 0)
-                                        {
-                                            if (Volatile.Read(ref failure) != null)
-                                            {
-                                                return;
-                                            }
-
-                                            Thread.Yield();
-                                        }
-
-                                        continue;
-                                    }
-
-                                    renderer.DrawHighlighted(
-                                        surface.Canvas,
-                                        document,
-                                        items[i],
-                                        m,
-                                        zoom,
-                                        options,
-                                        stroke,
-                                        fill,
-                                        dots,
-                                        hover,
-                                        background,
-                                        dashes
+                                    throw new InvalidOperationException(
+                                        "Could not create a tile surface for highlight rendering."
                                     );
-
-                                    if (shared)
-                                    {
-                                        dots.Flush(surface.Canvas);
-                                    }
-
-                                    Volatile.Write(ref drawn[i], 1);
                                 }
 
-                                dots.Flush(surface.Canvas);
-                                surface.Canvas.Flush();
+                                using (SKPaint stroke = NewStroke())
+                                using (SKPaint fill = NewFill())
+                                using (var dots = new Dots(new ClipRun(surface.Canvas, m, options.IdOf == null)))
+                                using (var dashes = new DashCache(stroke))
+                                {
+                                    foreach (int i in queue)
+                                    {
+                                        // What this thread has put off is drawn before another may draw an item they share.
+                                        bool shared = (masks[i] & (masks[i] - 1)) != 0;
+
+                                        if (shared)
+                                        {
+                                            dots.Flush(surface.Canvas);
+                                        }
+
+                                        if (Interlocked.Decrement(ref waiting[i]) > 0)
+                                        {
+                                            // Another of its tiles draws it, once that one gets there.
+                                            while (Volatile.Read(ref drawn[i]) == 0)
+                                            {
+                                                if (Volatile.Read(ref failure) != null)
+                                                {
+                                                    return;
+                                                }
+
+                                                Thread.Yield();
+                                            }
+
+                                            continue;
+                                        }
+
+                                        renderer.DrawHighlighted(
+                                            surface.Canvas,
+                                            document,
+                                            items[i],
+                                            m,
+                                            zoom,
+                                            options,
+                                            stroke,
+                                            fill,
+                                            dots,
+                                            hover,
+                                            background,
+                                            dashes
+                                        );
+
+                                        if (shared)
+                                        {
+                                            dots.Flush(surface.Canvas);
+                                        }
+
+                                        Volatile.Write(ref drawn[i], 1);
+                                    }
+
+                                    dots.Flush(surface.Canvas);
+                                    surface.Canvas.Flush();
+                                }
                             }
                         }
-                    }
-                    catch (Exception ex)
-                    {
-                        Interlocked.CompareExchange(ref failure, ex, null);
-                    }
-                });
+                        catch (Exception ex)
+                        {
+                            Interlocked.CompareExchange(ref failure, ex, null);
+                        }
+                    }))
+                {
+                    return false;
+                }
 
                 if (failure != null)
                 {
                     throw new InvalidOperationException("The highlight was not drawn: " + failure.Message, failure);
                 }
+
+                return true;
             }
 
             private static int TileIndex(double coordinate, double tileSize, int tiles)
@@ -2657,8 +2677,9 @@ namespace OpenCAD2D.Wpf
             DisplayBox query = texts != null ? NarrowToRows(visible, rows, m, options, texts.MaxReach) : visible;
             DisplayBox allBounds = list.Bounds;
 
-            // When the query covers a quarter or more of the list's bounds (e.g. Zoom Extents), scanning items directly
-            // avoids PickIndex.IndicesIn allocating a bool[N] LOH bitmap and sorting N indices (and visits Few texts too).
+            // When the query covers more than a sixteenth of the list's bounds (the point where PickIndex.IndicesIn
+            // allocates a bool[N] bitmap and sorts all indices), scan items directly with a cheap drawing-space reject
+            // before ReachesRows so bands neither allocate bool[N]/List<int> nor walk tens of thousands of grid cells.
             bool fullScan =
                 index == null
                 || allBounds.IsEmpty
@@ -2666,11 +2687,12 @@ namespace OpenCAD2D.Wpf
                 || (
                     allBounds.Width > 0.0
                     && allBounds.Height > 0.0
-                    && OverlapArea(query, allBounds) * 4.0 >= allBounds.Width * allBounds.Height
+                    && OverlapArea(query, allBounds) * 16.0 > allBounds.Width * allBounds.Height
                 );
             IReadOnlyList<int> shown = fullScan ? null : index.IndicesIn(query);
             List<int> more =
                 shown != null && texts != null ? FewTextsForRows(texts, items, visible, m, options, rows) : null;
+            bool preRejectQuery = shown == null && filterRows && texts != null;
 
             // In id mode nothing is antialiased: a pixel holds the id of one item or none.
             bool smooth = options.IdOf == null;
@@ -2718,6 +2740,16 @@ namespace OpenCAD2D.Wpf
                         }
 
                         DisplayItem2 item = items[itemIndex];
+
+                        if (
+                            preRejectQuery
+                            && !(item is DisplayText2)
+                            && !(item is DisplayRay2)
+                            && !item.Bounds.Intersects(query)
+                        )
+                        {
+                            continue;
+                        }
 
                         // What is shown of a clipped item is within its clip's box: one clipped right off the view is left out.
                         if ((shown == null || item.BlockClip != null) && !item.VisibleBounds.Intersects(visible))
@@ -3094,7 +3126,8 @@ namespace OpenCAD2D.Wpf
                             fill,
                             color,
                             _plot != null,
-                            _blankFilter != null
+                            _blankFilter != null,
+                            _banded
                         );
                         break;
                     case DisplayRay2 ray:
@@ -3705,6 +3738,9 @@ namespace OpenCAD2D.Wpf
         [ThreadStatic]
         private static SKPoint[] _chainPoints;
 
+        [ThreadStatic]
+        private static double[] _arcScratch;
+
         private static SKPoint[] EnsureChainPoints(int count)
         {
             SKPoint[] points = _chainPoints;
@@ -3747,6 +3783,7 @@ namespace OpenCAD2D.Wpf
             _chainPath?.Dispose();
             _chainPath = null;
             _chainPoints = null;
+            _arcScratch = null;
         }
 
         /// <summary>Lets go of an unusually large thread-static polyline buffer once a frame finishes so a single huge entity does not stay pinned.</summary>
@@ -3881,7 +3918,8 @@ namespace OpenCAD2D.Wpf
             SKPaint fill,
             SKColor color,
             bool plot,
-            bool blanking
+            bool blanking,
+            bool banded
         )
         {
             PatternSpacings pattern = !plot && segments.Rings.Count > 0 ? Spacings(segments) : null;
@@ -3918,6 +3956,39 @@ namespace OpenCAD2D.Wpf
             }
 
             IReadOnlyList<double> xy = segments.Xy;
+
+            if (!banded)
+            {
+                // Single-threaded: SKPathBuilder buffers every segment natively with one Detach() instead of triggering
+                // SkiaSharp 4's per-segment builder flush on legacy SKPath.MoveTo/LineTo.
+                using (var builder = new SKPathBuilder())
+                {
+                    for (int i = 0; i + 3 < xy.Count; i += 4)
+                    {
+                        float x0 = (float)m.X(xy[i], xy[i + 1]);
+                        float y0 = (float)m.Y(xy[i], xy[i + 1]);
+                        float x1 = (float)m.X(xy[i + 2], xy[i + 3]);
+                        float y1 = (float)m.Y(xy[i + 2], xy[i + 3]);
+
+                        if (Math.Abs(x1 - x0) < 0.5f && Math.Abs(y1 - y0) < 0.5f)
+                        {
+                            builder.AddRect(new SKRect(x0 - 0.5f, y0 - 0.5f, x0 + 0.5f, y0 + 0.5f));
+                            continue;
+                        }
+
+                        builder.MoveTo(x0, y0);
+                        builder.LineTo(x1, y1);
+                    }
+
+                    using (SKPath built = builder.Detach())
+                        canvas.DrawPath(built, stroke);
+                }
+
+                return;
+            }
+
+            // Multi-band: reuse the thread's kept SKPath so concurrent bands do not contend on SkiaSharp 4's global
+            // native handle table lock for every hatch item.
             SKPath path = _chainPath ?? (_chainPath = new SKPath());
 #pragma warning disable CS0618 // Rewind/MoveTo/LineTo/AddRect on kept SKPath: see ChainPath.
             path.Rewind();
@@ -4002,55 +4073,8 @@ namespace OpenCAD2D.Wpf
             }
 
             double tolerance = pixels / zoom;
-            canvas.DrawPath(ArcPath(arc, tolerance, m), stroke);
-        }
-
-        /// <summary>
-        /// Flattens <paramref name="arc"/> using the exact chord formula of <see cref="DisplayArc2.Flatten"/> directly
-        /// into the thread-static <see cref="_chainPoints"/> and <see cref="_chainPath"/> without allocating a <c>double[]</c>.
-        /// </summary>
-        private static SKPath ArcPath(DisplayArc2 arc, double tolerance, Affine2 m)
-        {
-            double radius = arc.Radius;
-            double r = Math.Max(radius, 1E-12);
-            double step;
-
-            if (!(tolerance > 0.0) || !(radius > 0.0))
-            {
-                step = 2.0 * Math.PI / 4096.0;
-            }
-            else if (tolerance >= r)
-            {
-                step = Math.PI / 2.0;
-            }
-            else
-            {
-                step = Math.Max(2.0 * Math.Acos(1.0 - tolerance / r), 2.0 * Math.PI / 4096.0);
-            }
-
-            double count = Math.Ceiling(Math.Abs(arc.Sweep) / step);
-            int n = double.IsNaN(count) || count >= 4096.0 ? 4097 : Math.Max(2, (int)count + 1);
-            SKPath path = _chainPath ?? (_chainPath = new SKPath());
-            SKPoint[] points = EnsureChainPoints(n);
-            double cx = arc.Cx;
-            double cy = arc.Cy;
-            double start = arc.Start;
-            double sweep = arc.Sweep;
-            int denom = n - 1;
-
-            for (int i = 0; i < n; i++)
-            {
-                double angle = start + sweep * i / denom;
-                double wx = cx + radius * Math.Cos(angle);
-                double wy = cy + radius * Math.Sin(angle);
-                points[i] = new SKPoint((float)m.X(wx, wy), (float)m.Y(wx, wy));
-            }
-
-#pragma warning disable CS0618 // Rewind and AddPoly of SKPath, for SKPathBuilder: see ChainPath.
-            path.Rewind();
-            path.AddPoly(new ReadOnlySpan<SKPoint>(points, 0, n), arc.IsCircle);
-#pragma warning restore CS0618
-            return path;
+            int n = arc.FlattenInto(tolerance, ref _arcScratch);
+            canvas.DrawPath(ChainPath(_arcScratch, n, m, arc.IsCircle), stroke);
         }
 
         /// <summary>
@@ -4396,36 +4420,7 @@ namespace OpenCAD2D.Wpf
             SKFont own = MeasuredFontOf(face);
 
             // Fast path: when every glyph is in the primary face (ASCII, spaces, or supported Unicode), avoid allocating runs.
-            bool singleFace = true;
-
-            for (int i = 0; i < text.Length; i++)
-            {
-                char ch = text[i];
-
-                if (ch < 0x80)
-                {
-                    continue;
-                }
-
-                int c = ch;
-                int length = 1;
-
-                if (char.IsHighSurrogate(ch) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
-                {
-                    c = char.ConvertToUtf32(ch, text[i + 1]);
-                    length = 2;
-                }
-
-                if (!char.IsWhiteSpace(text, i) && !own.ContainsGlyph(c))
-                {
-                    singleFace = false;
-                    break;
-                }
-
-                i += length - 1;
-            }
-
-            if (singleFace)
+            if (CadGlyphFallback.FirstMissingGlyph(own, text) < 0)
             {
                 return own.MeasureText(text) / 100.0;
             }

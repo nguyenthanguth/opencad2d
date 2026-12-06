@@ -5298,6 +5298,8 @@ namespace OpenCAD2D.Wpf
             return (CadPicking.WantsObjects(session) || session.IsWindowOpen) && (_selectionPreview & 2) != 0;
         }
 
+        private static readonly HashSet<string> NoLockedLayers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         private static HashSet<string> LockedLayers(DxfDatabase database)
         {
             HashSet<string> locked = null;
@@ -5321,25 +5323,23 @@ namespace OpenCAD2D.Wpf
         private static bool CanPreviewEntity(
             CadDocument document,
             Func<DxfEntity, bool> filter,
-            HashSet<string> lockedLayers,
-            string handle
+            string handle,
+            HashSet<string> lockedLayers = null
         )
         {
             DxfEntity entity = document.FindEntity(handle);
 
-            if (entity == null || (lockedLayers != null && entity.Layer != null && lockedLayers.Contains(entity.Layer)))
+            if (entity == null)
             {
                 return false;
             }
 
-            return filter == null || filter(entity);
-        }
+            bool isLocked =
+                lockedLayers != null
+                    ? (lockedLayers.Count > 0 && entity.Layer != null && lockedLayers.Contains(entity.Layer))
+                    : CadLayerEditor.IsLocked(document.Database, entity.Layer);
 
-        private static bool CanPreviewEntity(CadDocument document, Func<DxfEntity, bool> filter, string handle)
-        {
-            DxfEntity entity = document.FindEntity(handle);
-
-            if (entity == null || CadLayerEditor.IsLocked(document.Database, entity.Layer))
+            if (isLocked)
             {
                 return false;
             }
@@ -5567,57 +5567,10 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            // Cap to PreviewLimit in ordinal order while filtering so handles beyond the current heap maximum never
-            // pay FindEntity or layer-lock lookups.
-            var heap = new string[Math.Min(PreviewLimit, candidates.Count)];
-            int count = 0;
-
-            for (int i = 0; i < candidates.Count; i++)
-            {
-                string handle = candidates[i];
-
-                if (count == PreviewLimit && StringComparer.Ordinal.Compare(handle, heap[0]) >= 0)
-                {
-                    continue;
-                }
-
-                if (!CanPreviewEntity(document, filter, lockedLayers, handle))
-                {
-                    continue;
-                }
-
-                if (count < PreviewLimit)
-                {
-                    heap[count++] = handle;
-
-                    if (count == PreviewLimit)
-                    {
-                        for (int k = (PreviewLimit >> 1) - 1; k >= 0; k--)
-                        {
-                            SiftDown(heap, PreviewLimit, k, StringComparer.Ordinal);
-                        }
-                    }
-                }
-                else
-                {
-                    heap[0] = handle;
-                    SiftDown(heap, PreviewLimit, 0, StringComparer.Ordinal);
-                }
-            }
-
-            if (count == 0)
-            {
-                Options.Preview = Array.Empty<string>();
-                return;
-            }
-
-            if (count < heap.Length)
-            {
-                Array.Resize(ref heap, count);
-            }
-
-            Array.Sort(heap, StringComparer.Ordinal);
-            Options.Preview = heap;
+            HashSet<string> knownLocked = lockedLayers ?? NoLockedLayers;
+            Options.Preview = FirstHandles(candidates, PreviewLimit, StringComparer.Ordinal, handle =>
+                CanPreviewEntity(document, filter, handle, knownLocked)
+            );
         }
 
         private void Click(Point p, bool shift)
@@ -6467,6 +6420,13 @@ namespace OpenCAD2D.Wpf
             IReadOnlyCollection<string> handles,
             int limit = GripLimit,
             IComparer<string> comparer = null
+        ) => FirstHandles(handles, limit, comparer, null);
+
+        private static IReadOnlyList<string> FirstHandles(
+            IReadOnlyCollection<string> handles,
+            int limit,
+            IComparer<string> comparer,
+            Func<string, bool> accept
         )
         {
             if (handles == null || handles.Count == 0 || limit <= 0)
@@ -6476,18 +6436,28 @@ namespace OpenCAD2D.Wpf
 
             comparer = comparer ?? HandleComparer.Instance;
 
-            if (handles.Count <= limit)
+            if (accept == null && handles.Count <= limit)
             {
                 var all = new List<string>(handles);
                 all.Sort(comparer);
                 return all;
             }
 
-            var heap = new string[limit];
+            var heap = new string[Math.Min(limit, handles.Count)];
             int count = 0;
 
             foreach (string handle in handles)
             {
+                if (count == limit && comparer.Compare(handle, heap[0]) >= 0)
+                {
+                    continue;
+                }
+
+                if (accept != null && !accept(handle))
+                {
+                    continue;
+                }
+
                 if (count < limit)
                 {
                     heap[count++] = handle;
@@ -6500,14 +6470,19 @@ namespace OpenCAD2D.Wpf
                         }
                     }
                 }
-                else if (comparer.Compare(handle, heap[0]) < 0)
+                else
                 {
                     heap[0] = handle;
                     SiftDown(heap, limit, 0, comparer);
                 }
             }
 
-            if (count < limit)
+            if (count == 0)
+            {
+                return Array.Empty<string>();
+            }
+
+            if (count < heap.Length)
             {
                 Array.Resize(ref heap, count);
             }
@@ -7109,12 +7084,14 @@ namespace OpenCAD2D.Wpf
             }
 
             double letterDist = UcsIconArm + UcsIconLetter / 2.0 + 2.0;
-            dc.DrawLine(pen, corner, corner + xArm * (UcsIconArm - 8.0));
+            Point tipX = corner + xArm * UcsIconArm;
+            dc.DrawLine(pen, corner, tipX - xArm * 8.0);
             dc.DrawGeometry(ink, null, _ucsHeadX);
             Point atX = corner + xArm * letterDist;
             dc.DrawText(_ucsTextX, new Point(atX.X - _ucsTextX.Width / 2.0, atX.Y - _ucsTextX.Height / 2.0));
 
-            dc.DrawLine(pen, corner, corner + yArm * (UcsIconArm - 8.0));
+            Point tipY = corner + yArm * UcsIconArm;
+            dc.DrawLine(pen, corner, tipY - yArm * 8.0);
             dc.DrawGeometry(ink, null, _ucsHeadY);
             Point atY = corner + yArm * letterDist;
             dc.DrawText(_ucsTextY, new Point(atY.X - _ucsTextY.Width / 2.0, atY.Y - _ucsTextY.Height / 2.0));

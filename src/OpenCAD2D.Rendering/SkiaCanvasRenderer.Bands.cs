@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using GeometryHelper;
 using SkiaSharp;
@@ -302,16 +303,28 @@ namespace OpenCAD2D.Wpf
 
             public static void Run(int count, Action<int> body)
             {
+                if (!TryRun(count, body))
+                {
+                    RunOnThreadPool(count, body);
+                }
+            }
+
+            /// <summary>
+            /// Runs <paramref name="count"/> slices across dedicated reusable pool threads plus the calling thread;
+            /// returns false without queuing onto the .NET thread pool when the worker pool is already held by another
+            /// caller (so cooperative spin-waiting callers such as <see cref="HighlightTiles"/> can fall back to one thread).
+            /// </summary>
+            public static bool TryRun(int count, Action<int> body)
+            {
                 if (count <= 1)
                 {
                     body(0);
-                    return;
+                    return true;
                 }
 
                 if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0)
                 {
-                    RunOnThreadPool(count, body);
-                    return;
+                    return false;
                 }
 
                 try
@@ -353,8 +366,10 @@ namespace OpenCAD2D.Wpf
 
                     if (unhandled != null)
                     {
-                        throw unhandled;
+                        ExceptionDispatchInfo.Capture(unhandled).Throw();
                     }
+
+                    return true;
                 }
                 finally
                 {
@@ -409,7 +424,7 @@ namespace OpenCAD2D.Wpf
 
                 if (unhandled != null)
                 {
-                    throw unhandled;
+                    ExceptionDispatchInfo.Capture(unhandled).Throw();
                 }
             }
         }

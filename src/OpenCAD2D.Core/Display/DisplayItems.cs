@@ -1243,6 +1243,32 @@ namespace OpenCAD2D
         /// <returns>The vertices as X and Y in turn, the start first and the end last.</returns>
         public double[] Flatten(double tolerance)
         {
+            int n = FlattenedVertexCount(tolerance);
+            var xy = new double[2 * n];
+            WriteFlattened(n, xy);
+            return xy;
+        }
+
+        /// <summary>
+        /// Writes the flattened vertices of the arc into a caller-owned reusable buffer (growing it when too small) and
+        /// returns the vertex count, sharing the exact chord formula of <see cref="Flatten"/> without per-arc allocations.
+        /// </summary>
+        internal int FlattenInto(double tolerance, ref double[] buffer)
+        {
+            int n = FlattenedVertexCount(tolerance);
+            int needed = 2 * n;
+
+            if (buffer == null || buffer.Length < needed)
+            {
+                buffer = new double[Math.Max(needed, 128)];
+            }
+
+            WriteFlattened(n, buffer);
+            return n;
+        }
+
+        private int FlattenedVertexCount(double tolerance)
+        {
             double r = Math.Max(Radius, 1E-12);
             double step;
 
@@ -1260,17 +1286,17 @@ namespace OpenCAD2D
             }
 
             double count = Math.Ceiling(Math.Abs(Sweep) / step);
-            int n = double.IsNaN(count) || count >= 4096.0 ? 4097 : Math.Max(2, (int)count + 1);
-            var xy = new double[2 * n];
+            return double.IsNaN(count) || count >= 4096.0 ? 4097 : Math.Max(2, (int)count + 1);
+        }
 
+        private void WriteFlattened(int n, double[] xy)
+        {
             for (int i = 0; i < n; i++)
             {
                 double angle = Start + Sweep * i / (n - 1);
                 xy[2 * i] = Cx + Radius * Math.Cos(angle);
                 xy[2 * i + 1] = Cy + Radius * Math.Sin(angle);
             }
-
-            return xy;
         }
 
         private bool Covers(double angle)

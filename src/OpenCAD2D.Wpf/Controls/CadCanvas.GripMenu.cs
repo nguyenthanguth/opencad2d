@@ -68,7 +68,7 @@ namespace OpenCAD2D.Wpf
             }
 
             double barHalf = GripShapes.BarLength(_gripSize) / 2.0;
-            double reach = Math.Max(barHalf, half);
+            double reach = barHalf + half;
 
             if (Math.Abs(d.X) > reach || Math.Abs(d.Y) > reach)
             {

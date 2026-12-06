@@ -683,7 +683,7 @@ length of one unit of model space (a viewport at 1:20 has 0.05), the `Twist` in 
 turns the view, the layers frozen in that viewport only, and the model-space display list it draws, clipped to the frame.
 `ModelToPaper` is the matrix from one to the other. The viewport's own view centre, which AutoCAD keeps about the view's
 target and turned by the twist, is taken back to the point of model space it stands for.
-Because a viewport draws model space, an edit in model space drops the display lists of every layout too. When a viewport is zoomed in on screen or rendered offscreen (`CadRender.Draw`, `WritePng`, `WriteSvg`), `DrawViewport` narrows its model-space query to the canvas's clip bounds (preserving TrueType text reach across the edge) so off-screen geometry inside the viewport is skipped (a 20x zoomed viewport corner over 200 000 model lines renders in 0.7 ms instead of 299 ms).
+Because a viewport draws model space, an edit in model space drops the display lists of every layout too. When a viewport is zoomed in on screen or rendered offscreen (`CadRender.Draw`, `WritePng`, `WriteSvg`), `DrawViewport` narrows its model-space query to the canvas's clip bounds (preserving TrueType text reach across the edge) so off-screen geometry inside the viewport is skipped (a 20x zoomed viewport corner over 200 000 model lines renders in 1.0 ms instead of 174 ms). For `WriteSvg` on a layout, model paths hidden outside a viewport clip are therefore omitted while the visible picture remains identical.
 
 A viewport clipped by an entity (VPCLIP) has its `Clip`, a [`DisplayClip2`](xref:OpenCAD2D.DisplayClip2): the
 boundary as a closed ring of paper units, a circle as two vertices with the bulge 1 and the arcs of a polyline kept as

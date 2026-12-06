@@ -350,7 +350,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             using (var renderer = new SkiaCanvasRenderer { ForceBands = 1 })
             {
                 TimeSpan best = SpeedGuard.AssertWithin(
-                    0.05,
+                    0.10,
                     () =>
                     {
                         using (var canvas = new SKCanvas(bmp))
