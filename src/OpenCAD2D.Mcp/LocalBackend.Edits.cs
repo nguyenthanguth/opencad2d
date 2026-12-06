@@ -152,7 +152,7 @@ namespace OpenCAD2D.Mcp
 
                 if (!Document.IsInGroup && Document.NextUndo != null && !ReferenceEquals(Document.NextUndo, beforeStep))
                 {
-                    McpViews.RecordStep(Document.NextUndo, beforeViews, McpViews.Capture(Document));
+                    McpViews.RecordStep(Document.NextUndo, beforeViews, McpViews.Capture(Document), beforeStep);
                 }
             }
 
@@ -341,7 +341,7 @@ namespace OpenCAD2D.Mcp
 
             if (redone)
             {
-                McpViews.ApplyStep(Document, step, undo: false);
+                McpViews.ApplyRedo(Document, step, Document.NextUndo);
             }
 
             return redone;

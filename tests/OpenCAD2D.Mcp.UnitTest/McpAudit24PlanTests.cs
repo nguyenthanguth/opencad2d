@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
@@ -9,6 +11,7 @@ using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using OpenCAD2D.Remote;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace OpenCAD2D.Mcp.UnitTest
 {
@@ -97,6 +100,34 @@ namespace OpenCAD2D.Mcp.UnitTest
                 JsonNode ok = await Plan(harness, steps, dryRun: true);
                 Assert.True((bool)ok["ok"], "Expected success for script " + good + " but got: " + ok.ToJsonString());
             }
+        }
+
+        [Fact]
+        public void Row10_Lisp_close_scan_handles_multiline_strings_escapes_and_block_comments()
+        {
+            // Block comment spanning lines containing ')' and '"' must not close the outer form early.
+            Assert.Equal(
+                "QSAVE",
+                PlanRunner.RefusedCommand(JsonValue.Create("(progn ;| ) ( \"\n) |; (command \"QSAVE\"))"))
+            );
+            Assert.Null(
+                PlanRunner.RefusedCommand(JsonValue.Create("(progn ;| ) ( \"\n(command \"QSAVE\") |; (+ 1 2))"))
+            );
+
+            // Multiline string with trailing backslash escaping the newline, then closing quote on next line.
+            Assert.Equal(
+                "QSAVE",
+                PlanRunner.RefusedCommand(JsonValue.Create("(progn (setq s \"a)\\\n\") (command \"QSAVE\"))"))
+            );
+
+            // Multiline string containing escaped quote and ')' followed by a refused command on the closing line.
+            Assert.Equal(
+                "QSAVE",
+                PlanRunner.RefusedCommand(JsonValue.Create("(setq s \"a\\\")\nstill string\") QSAVE"))
+            );
+
+            // Line comment inside multiline form containing ')' must not close the form early.
+            Assert.Equal("QSAVE", PlanRunner.RefusedCommand(JsonValue.Create("(progn ; ))))\n(command \"QSAVE\"))")));
         }
 
         // ---- Row 11 (HIGH) ----
@@ -231,6 +262,99 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Null(McpViews.Get(doc, "Layout1"));
             await harness.CallAsync("undo");
             Assert.NotNull(McpViews.Get(doc, "Layout1"));
+        }
+
+        [Fact]
+        public async Task Row35_RunCommand_multi_step_layout_renames_undo_and_redo_preserve_each_view()
+        {
+            await using McpHarness harness = await FileHarness("a24-r35-multi", scripts: true);
+            LocalBackend local = Assert.IsType<LocalBackend>(harness.Session.Backend);
+            CadDocument doc = local.Document;
+
+            await harness.CallAsync("create_layout", ("name", "Layout2"));
+            await harness.CallAsync("zoom_window", ("box", new[] { 1.0, 2.0, 3.0, 4.0 }), ("layout", "Model"));
+            await harness.CallAsync("zoom_window", ("box", new[] { 0.0, 0.0, 50.0, 50.0 }), ("layout", "Layout1"));
+            await harness.CallAsync("zoom_window", ("box", new[] { 10.0, 10.0, 60.0, 60.0 }), ("layout", "Layout2"));
+
+            // 1) Two separate -LAYOUT Rename undo steps inside one run_command text.
+            await harness.CallAsync(
+                "run_command",
+                ("text", "-LAYOUT\nRename\nLayout1\nA\n-LAYOUT\nRename\nLayout2\nB\n")
+            );
+            Assert.Equal(50.0, McpViews.Get(doc, "A")[2], 6);
+            Assert.Equal(60.0, McpViews.Get(doc, "B")[2], 6);
+            Assert.Null(McpViews.Get(doc, "Layout1"));
+            Assert.Null(McpViews.Get(doc, "Layout2"));
+
+            // First undo reverts only the second rename (B -> Layout2); A's view must remain intact.
+            await harness.CallAsync("undo");
+            Assert.NotNull(McpViews.Get(doc, "A"));
+            Assert.Equal(50.0, McpViews.Get(doc, "A")[2], 6);
+            Assert.NotNull(McpViews.Get(doc, "Layout2"));
+            Assert.Equal(60.0, McpViews.Get(doc, "Layout2")[2], 6);
+            Assert.Null(McpViews.Get(doc, "B"));
+
+            // Second undo reverts the first rename (A -> Layout1); both views are restored.
+            await harness.CallAsync("undo");
+            Assert.Equal(50.0, McpViews.Get(doc, "Layout1")[2], 6);
+            Assert.Equal(60.0, McpViews.Get(doc, "Layout2")[2], 6);
+            Assert.Null(McpViews.Get(doc, "A"));
+
+            // Redo restores each renamed layout view step by step.
+            await harness.CallAsync("redo");
+            Assert.Equal(50.0, McpViews.Get(doc, "A")[2], 6);
+            Assert.Equal(60.0, McpViews.Get(doc, "Layout2")[2], 6);
+            await harness.CallAsync("redo");
+            Assert.Equal(50.0, McpViews.Get(doc, "A")[2], 6);
+            Assert.Equal(60.0, McpViews.Get(doc, "B")[2], 6);
+
+            // 2) Grouped multi-step run_command (UNDO BEgin .. UNDO End) with an intervening entity step.
+            await harness.CallAsync(
+                "run_command",
+                ("text", "UNDO\nBE\n-LAYOUT\nRename\nA\nX\nLINE\n0,0\n5,0\n\n-LAYOUT\nRename\nB\nY\nUNDO\nEnd\n")
+            );
+            Assert.Equal(50.0, McpViews.Get(doc, "X")[2], 6);
+            Assert.Equal(60.0, McpViews.Get(doc, "Y")[2], 6);
+
+            // One undo reverts the whole UNDO group and restores both A and B.
+            await harness.CallAsync("undo");
+            Assert.Equal(50.0, McpViews.Get(doc, "A")[2], 6);
+            Assert.Equal(60.0, McpViews.Get(doc, "B")[2], 6);
+            Assert.Null(McpViews.Get(doc, "X"));
+            Assert.Null(McpViews.Get(doc, "Y"));
+
+            // One redo reapplies the whole UNDO group and restores both X and Y.
+            await harness.CallAsync("redo");
+            Assert.Equal(50.0, McpViews.Get(doc, "X")[2], 6);
+            Assert.Equal(60.0, McpViews.Get(doc, "Y")[2], 6);
+
+            // 3) Multiple commands executed inside a single FeedLine call via AutoLISP.
+            await harness.CallAsync(
+                "run_command",
+                (
+                    "text",
+                    "(progn (command \"-LAYOUT\" \"R\" \"X\" \"Layout1\") (command \"-LAYOUT\" \"R\" \"Y\" \"Layout2\"))"
+                )
+            );
+            Assert.Equal(50.0, McpViews.Get(doc, "Layout1")[2], 6);
+            Assert.Equal(60.0, McpViews.Get(doc, "Layout2")[2], 6);
+            await harness.CallAsync("undo");
+            Assert.Equal(50.0, McpViews.Get(doc, "Layout1")[2], 6);
+            Assert.Equal(60.0, McpViews.Get(doc, "Y")[2], 6);
+            Assert.Null(McpViews.Get(doc, "Layout2"));
+            await harness.CallAsync("undo");
+            Assert.Equal(50.0, McpViews.Get(doc, "X")[2], 6);
+            Assert.Equal(60.0, McpViews.Get(doc, "Y")[2], 6);
+            Assert.Null(McpViews.Get(doc, "Layout1"));
+            await harness.CallAsync("redo");
+            Assert.Equal(50.0, McpViews.Get(doc, "Layout1")[2], 6);
+            Assert.Equal(60.0, McpViews.Get(doc, "Y")[2], 6);
+            await harness.CallAsync("redo");
+            Assert.Equal(50.0, McpViews.Get(doc, "Layout1")[2], 6);
+            Assert.Equal(60.0, McpViews.Get(doc, "Layout2")[2], 6);
+
+            // Model view remained untouched throughout.
+            Assert.Equal(3.0, McpViews.Get(doc, "Model")[2], 6);
         }
 
         // ---- Row 38 (MEDIUM) ----
@@ -500,6 +624,91 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.NotNull(entry);
             Assert.False(entry.Settable);
             Assert.DoesNotContain("DIMSTYLE", SystemVariables.SettableNames(), StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    /// <summary>Timing tests for <see cref="PlanRunner.RefusedCommand"/> linear LISP close scanning.</summary>
+    [Collection(ViewerSpeedCollection.Name)]
+    public class McpAudit24PlanSpeedTests
+    {
+        private readonly ITestOutputHelper _output;
+
+        public McpAudit24PlanSpeedTests(ITestOutputHelper output) => _output = output;
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void Row10_RefusedCommand_scans_150KB_single_line_lisp_linearly()
+        {
+            // 1) 2 000 one-line defuns (~150 KB) on a single line and across 2 000 lines.
+            var manyOneLine = new StringBuilder(160000);
+            var manyLines = new StringBuilder(160000);
+
+            for (int i = 0; i < 2000; i++)
+            {
+                string form = $"(defun fn{i} (x y) (setq z (+ x y {i})) (list z \"a)b\" 'ok \"pad0123456789\"))";
+
+                if (i > 0)
+                {
+                    manyOneLine.Append(' ');
+                    manyLines.Append('\n');
+                }
+
+                manyOneLine.Append(form);
+                manyLines.Append(form);
+            }
+
+            JsonNode manyOneLineNode = JsonValue.Create(manyOneLine.ToString());
+            JsonNode manyLinesNode = JsonValue.Create(manyLines.ToString());
+
+            // 2) One single 150 KB (progn ...) form on a single line with ~2 000 inner forms.
+            var oneBigForm = new StringBuilder(160000);
+            oneBigForm.Append("(progn");
+
+            for (int i = 0; i < 2000; i++)
+            {
+                oneBigForm.Append(" (setq v");
+                oneBigForm.Append(i);
+                oneBigForm.Append(" (+ ");
+                oneBigForm.Append(i);
+                oneBigForm.Append(" 1 (strlen \"(a)b pad0123456789012345678901234567890123\")))");
+            }
+
+            oneBigForm.Append(')');
+            JsonNode oneBigNode = JsonValue.Create(oneBigForm.ToString());
+
+            // Warmup JIT and command registry.
+            Assert.Null(PlanRunner.RefusedCommand(JsonValue.Create("(defun w (x) (+ x 1))")));
+
+            Stopwatch swManyLines = Stopwatch.StartNew();
+            Assert.Null(PlanRunner.RefusedCommand(manyLinesNode));
+            swManyLines.Stop();
+
+            Stopwatch swManyOneLine = Stopwatch.StartNew();
+            Assert.Null(PlanRunner.RefusedCommand(manyOneLineNode));
+            swManyOneLine.Stop();
+
+            Stopwatch swBig = Stopwatch.StartNew();
+            Assert.Null(PlanRunner.RefusedCommand(oneBigNode));
+            swBig.Stop();
+
+            _output.WriteLine(
+                $"2000 defuns ({manyLines.Length} chars, 2000 lines): {swManyLines.Elapsed.TotalMilliseconds:F2} ms"
+            );
+            _output.WriteLine(
+                $"2000 defuns ({manyOneLine.Length} chars, 1 line): {swManyOneLine.Elapsed.TotalMilliseconds:F2} ms"
+            );
+            _output.WriteLine(
+                $"1 big (progn ...) ({oneBigForm.Length} chars, 1 line): {swBig.Elapsed.TotalMilliseconds:F2} ms"
+            );
+
+            Assert.True(
+                swManyOneLine.ElapsedMilliseconds < 250,
+                $"2000 defuns on one line ({manyOneLine.Length} chars) took {swManyOneLine.ElapsedMilliseconds} ms."
+            );
+            Assert.True(
+                swBig.ElapsedMilliseconds < 250,
+                $"One 150KB (progn ...) on one line ({oneBigForm.Length} chars) took {swBig.ElapsedMilliseconds} ms."
+            );
         }
     }
 }

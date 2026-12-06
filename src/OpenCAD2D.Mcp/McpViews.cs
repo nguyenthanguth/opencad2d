@@ -18,6 +18,8 @@ namespace OpenCAD2D.Mcp
         {
             public Dictionary<string, double[]> Undo;
             public Dictionary<string, double[]> Redo;
+            public WeakReference<CadUndoStep> Previous;
+            public WeakReference<CadUndoStep> Next;
         }
 
         private static readonly ConditionalWeakTable<CadDocument, Dictionary<string, double[]>> Views =
@@ -223,11 +225,15 @@ namespace OpenCAD2D.Mcp
             Prune(document);
         }
 
-        /// <summary>Records only the per-layout view changes of a step so undo and redo leave unrelated layouts untouched.</summary>
+        /// <summary>
+        /// Records only the per-layout view changes of a step so undo and redo leave unrelated layouts untouched.
+        /// When <paramref name="previous"/> is given, links the steps so a grouped undo or redo replays every step in the range.
+        /// </summary>
         public static void RecordStep(
             CadUndoStep step,
             Dictionary<string, double[]> before,
-            Dictionary<string, double[]> after
+            Dictionary<string, double[]> after,
+            CadUndoStep previous = null
         )
         {
             if (step == null)
@@ -261,36 +267,105 @@ namespace OpenCAD2D.Mcp
                 }
             }
 
-            Steps.Remove(step);
+            bool hasLink = previous != null && !ReferenceEquals(previous, step);
 
-            if (undo.Count > 0)
+            if (undo.Count == 0 && !hasLink)
             {
-                Steps.Add(step, new StepViews { Undo = undo, Redo = redo });
+                Steps.Remove(step);
+                return;
+            }
+
+            StepViews node = Steps.GetOrCreateValue(step);
+            node.Undo = undo.Count > 0 ? undo : null;
+            node.Redo = redo.Count > 0 ? redo : null;
+            node.Previous = hasLink ? new WeakReference<CadUndoStep>(previous) : null;
+
+            if (hasLink)
+            {
+                StepViews prevNode = Steps.GetOrCreateValue(previous);
+                prevNode.Next = new WeakReference<CadUndoStep>(step);
             }
         }
 
-        /// <summary>Applies only the recorded per-layout view delta for an undone or redone step, and prunes removed layouts.</summary>
-        public static void ApplyStep(CadDocument document, CadUndoStep step, bool undo)
+        /// <summary>
+        /// Applies recorded per-layout view deltas for every step undone from <paramref name="from"/> back to
+        /// <paramref name="stopAt"/> (exclusive), then prunes removed layouts.
+        /// </summary>
+        public static void ApplyUndo(CadDocument document, CadUndoStep from, CadUndoStep stopAt)
         {
-            if (document != null && step != null && Steps.TryGetValue(step, out StepViews recorded))
+            if (document != null && from != null)
             {
-                Dictionary<string, double[]> delta = undo ? recorded.Undo : recorded.Redo;
-                Dictionary<string, double[]> kept = Views.GetOrCreateValue(document);
+                var seen = new HashSet<CadUndoStep>();
+                CadUndoStep current = from;
 
-                foreach (KeyValuePair<string, double[]> entry in delta)
+                while (current != null && !ReferenceEquals(current, stopAt) && seen.Add(current))
                 {
-                    if (entry.Value == null)
+                    if (!Steps.TryGetValue(current, out StepViews recorded))
                     {
-                        kept.Remove(entry.Key);
+                        break;
                     }
-                    else
-                    {
-                        kept[entry.Key] = (double[])entry.Value.Clone();
-                    }
+
+                    ApplyDelta(document, recorded.Undo);
+                    current =
+                        recorded.Previous != null && recorded.Previous.TryGetTarget(out CadUndoStep prev) ? prev : null;
                 }
             }
 
             Prune(document);
+        }
+
+        /// <summary>
+        /// Applies recorded per-layout view deltas for every step redone from <paramref name="from"/> through
+        /// <paramref name="last"/> (inclusive), then prunes removed layouts.
+        /// </summary>
+        public static void ApplyRedo(CadDocument document, CadUndoStep from, CadUndoStep last)
+        {
+            if (document != null && from != null)
+            {
+                var seen = new HashSet<CadUndoStep>();
+                CadUndoStep current = from;
+
+                while (current != null && seen.Add(current))
+                {
+                    if (!Steps.TryGetValue(current, out StepViews recorded))
+                    {
+                        break;
+                    }
+
+                    ApplyDelta(document, recorded.Redo);
+
+                    if (ReferenceEquals(current, last))
+                    {
+                        break;
+                    }
+
+                    current = recorded.Next != null && recorded.Next.TryGetTarget(out CadUndoStep next) ? next : null;
+                }
+            }
+
+            Prune(document);
+        }
+
+        private static void ApplyDelta(CadDocument document, Dictionary<string, double[]> delta)
+        {
+            if (delta == null || delta.Count == 0)
+            {
+                return;
+            }
+
+            Dictionary<string, double[]> kept = Views.GetOrCreateValue(document);
+
+            foreach (KeyValuePair<string, double[]> entry in delta)
+            {
+                if (entry.Value == null)
+                {
+                    kept.Remove(entry.Key);
+                }
+                else
+                {
+                    kept[entry.Key] = (double[])entry.Value.Clone();
+                }
+            }
         }
 
         private static bool SameBox(double[] first, double[] second)

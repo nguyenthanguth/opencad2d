@@ -524,7 +524,9 @@ namespace OpenCAD2D.Mcp
 
         private const string DynamicCommandMarker = "#dynamic";
 
-        private static string RefusedCommand(JsonNode text)
+        private static readonly char[] Spaces = { ' ', '\t' };
+
+        internal static string RefusedCommand(JsonNode text)
         {
             if (!(text is JsonValue leaf) || leaf.GetValueKind() != JsonValueKind.String)
             {
@@ -536,6 +538,7 @@ namespace OpenCAD2D.Mcp
             int lineCount = lines.Length > 0 && lines[lines.Length - 1].Length == 0 ? lines.Length - 1 : lines.Length;
             bool commandStart = true;
             System.Text.StringBuilder openLisp = null;
+            var openLispState = default(LispScanState);
 
             for (int lineIndex = 0; lineIndex < lineCount; lineIndex++)
             {
@@ -544,7 +547,7 @@ namespace OpenCAD2D.Mcp
 
                 if (openLisp != null)
                 {
-                    int close = FindLispClose(openLisp + "\n", line);
+                    int close = openLispState.FindClose(line, 0);
 
                     if (close < 0)
                     {
@@ -586,22 +589,19 @@ namespace OpenCAD2D.Mcp
                         break;
                     }
 
-                    string rest = line.Substring(at);
-
-                    if (
-                        rest.StartsWith("(", StringComparison.Ordinal)
-                        || rest.StartsWith("!(", StringComparison.Ordinal)
-                    )
+                    if (line[at] == '(' || (line[at] == '!' && at + 1 < line.Length && line[at + 1] == '('))
                     {
-                        int close = FindLispClose(string.Empty, rest);
+                        var scan = new LispScanState();
+                        int close = scan.FindClose(line, at);
 
                         if (close < 0)
                         {
-                            openLisp = new System.Text.StringBuilder(rest);
+                            openLisp = new System.Text.StringBuilder(line, at, line.Length - at, line.Length - at);
+                            openLispState = scan;
                             break;
                         }
 
-                        string lispToken = rest.Substring(0, close);
+                        string lispToken = line.Substring(at, close - at);
                         string lisp = RefusedInLisp(StripLispBang(lispToken), out bool runsCommand);
 
                         if (lisp != null)
@@ -615,12 +615,12 @@ namespace OpenCAD2D.Mcp
                             commandStart = false;
                         }
 
-                        at += close;
+                        at = close;
                         continue;
                     }
 
-                    int length = WordLength(rest);
-                    string word = rest.Substring(0, length);
+                    int length = WordLength(line, at);
+                    string word = line.Substring(at, length);
                     at += length;
 
                     if (word[0] == '!')
@@ -665,42 +665,110 @@ namespace OpenCAD2D.Mcp
             source.Length > 0 && source[0] == '!' ? source.Substring(1) : source;
 
         /// <summary>
-        /// Mirrors <c>CadCommandSession.ScriptWordLength</c> for parenthesized AutoLISP forms: returns the 1-based end index
-        /// in <paramref name="rest"/> where the form closes, or <c>-1</c> if it stays open onto the next line.
+        /// Single-pass scanner mirroring <see cref="LispInterpreter.OpenParens"/> and <c>CadCommandSession.ScriptWordLength</c>
+        /// for parenthesized AutoLISP forms, keeping paren depth, string state and block-comment state across lines in O(N).
         /// </summary>
-        private static int FindLispClose(string prefix, string rest)
+        private struct LispScanState
         {
-            for (int i = 0; i < rest.Length; i++)
-            {
-                if (
-                    rest[i] == ')'
-                    && LispInterpreter.OpenParens(prefix + rest.Substring(0, i + 1), out bool inString) == 0
-                    && !inString
-                )
-                {
-                    return i + 1;
-                }
-            }
+            public int Depth;
+            public bool InString;
+            public bool InBlockComment;
 
-            return -1;
+            public int FindClose(string line, int start)
+            {
+                int i = start;
+
+                while (i < line.Length)
+                {
+                    if (InBlockComment)
+                    {
+                        int end = line.IndexOf("|;", i, StringComparison.Ordinal);
+
+                        if (end < 0)
+                        {
+                            return -1;
+                        }
+
+                        InBlockComment = false;
+                        i = end + 2;
+                        continue;
+                    }
+
+                    char c = line[i];
+
+                    if (InString)
+                    {
+                        if (c == '\\')
+                        {
+                            i += 2;
+                            continue;
+                        }
+
+                        if (c == '"')
+                        {
+                            InString = false;
+                        }
+                    }
+                    else if (c == '"')
+                    {
+                        InString = true;
+                    }
+                    else if (c == ';')
+                    {
+                        if (i + 1 < line.Length && line[i + 1] == '|')
+                        {
+                            int end = line.IndexOf("|;", i + 2, StringComparison.Ordinal);
+
+                            if (end < 0)
+                            {
+                                InBlockComment = true;
+                                return -1;
+                            }
+
+                            i = end + 2;
+                            continue;
+                        }
+
+                        // A line comment runs through the end of the line.
+                        return -1;
+                    }
+                    else if (c == '(')
+                    {
+                        Depth++;
+                    }
+                    else if (c == ')')
+                    {
+                        Depth--;
+
+                        if (Depth <= 0)
+                        {
+                            return i + 1;
+                        }
+                    }
+
+                    i++;
+                }
+
+                return -1;
+            }
         }
 
         /// <summary>Mirrors <c>CadCommandSession.ScriptWordLength</c> for a non-LISP token: a double-quoted token or up to the next space or tab.</summary>
-        private static int WordLength(string rest)
+        private static int WordLength(string line, int start)
         {
-            if (rest[0] == '"')
+            if (line[start] == '"')
             {
-                int close = rest.IndexOf('"', 1);
+                int close = line.IndexOf('"', start + 1);
 
                 if (close > 0)
                 {
-                    int after = rest.IndexOfAny(new[] { ' ', '\t' }, close + 1);
-                    return after < 0 ? rest.Length : after;
+                    int after = line.IndexOfAny(Spaces, close + 1);
+                    return (after < 0 ? line.Length : after) - start;
                 }
             }
 
-            int end = rest.IndexOfAny(new[] { ' ', '\t' });
-            return end < 0 ? rest.Length : end;
+            int end = line.IndexOfAny(Spaces, start);
+            return (end < 0 ? line.Length : end) - start;
         }
 
         /// <summary>
