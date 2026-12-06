@@ -245,7 +245,8 @@ namespace OpenCAD2D
         {
             string offered =
                 settings.Type == CadHatchType.Solid ? "Solid"
-                : settings.Type == CadHatchType.UserDefined ? "User defined"
+                : settings.Type == CadHatchType.UserDefined
+                    ? (string.Equals(settings.UserPatternName, "_U", StringComparison.Ordinal) ? "_U" : "User defined")
                 : settings.Type == CadHatchType.Gradient ? "Gradient"
                 : settings.PatternName;
 
@@ -268,6 +269,13 @@ namespace OpenCAD2D
 
             if (c.Input.Is("Solid"))
             {
+                string raw = (c.Input.Typed ?? string.Empty).Trim();
+
+                if (raw.Length > 0)
+                {
+                    settings.SolidPatternName = raw.StartsWith("_", StringComparison.Ordinal) ? "_SOLID" : "SOLID";
+                }
+
                 settings.Type = CadHatchType.Solid;
                 yield break;
             }
@@ -369,6 +377,15 @@ namespace OpenCAD2D
             }
             else if (user)
             {
+                string raw = (c.Input.Typed ?? string.Empty).Trim();
+
+                if (raw.Length > 0)
+                {
+                    settings.UserPatternName = string.Equals(raw, "_U", StringComparison.OrdinalIgnoreCase)
+                        ? "_U"
+                        : "_USER";
+                }
+
                 settings.Type = CadHatchType.UserDefined;
             }
 

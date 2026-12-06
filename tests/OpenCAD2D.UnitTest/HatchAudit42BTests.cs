@@ -309,5 +309,57 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(-6.13362899694, metLine.OffsetX, 5);
             Assert.Equal(1.64350093638, metLine.OffsetY, 5);
         }
+
+        [Fact]
+        public void Row24_PatternNames_MatchAutoCadForUserSolidAndGradientByStyle()
+        {
+            // Measured in AutoCAD 2021 (probe.txt & probe3.txt):
+            // -HATCH _P _U -> group 2 "_U", banner "Current hatch pattern:  _U"
+            // -HATCH _P U  -> group 2 "_USER", banner "Current hatch pattern:  _USER"
+            // -HATCH _P _S -> group 2 "_SOLID", banner "Current hatch pattern:  _SOLID", IsSolidFill = true
+            // -HATCH _P S  -> group 2 "SOLID", banner "Current hatch pattern:  SOLID", IsSolidFill = true
+            // -HATCH _P _G -> group 2 "SOLID" (Normal), "SOLID,_O" (Outer), "SOLID,_I" (Ignore), banner keeps non-gradient pattern
+            CadDocument doc = SquareDoc();
+            CadCommandSession session = Session(doc);
+            session.Tolerance = Tolerance.Default;
+
+            Run(session, "-HATCH", "P", "_U", "0", "5", "N", P(50, 50), Enter);
+            DxfHatch uHatch = doc.ModelSpace.Block.OfType<DxfHatch>().Last();
+            Assert.Equal("_U", uHatch.PatternName);
+            Assert.Equal(DxfHatchPatternType.UserDefined, uHatch.PatternType);
+            Assert.Contains("Current hatch pattern:  _U", session.History);
+
+            Run(session, "-HATCH", "P", "U", "0", "5", "N", P(50, 50), Enter);
+            DxfHatch userHatch = doc.ModelSpace.Block.OfType<DxfHatch>().Last();
+            Assert.Equal("_USER", userHatch.PatternName);
+            Assert.Contains("Current hatch pattern:  _USER", session.History);
+
+            Run(session, "-HATCH", "P", "_S", P(50, 50), Enter);
+            DxfHatch underSolid = doc.ModelSpace.Block.OfType<DxfHatch>().Last();
+            Assert.True(underSolid.IsSolidFill);
+            Assert.Equal("_SOLID", underSolid.PatternName);
+            Assert.Contains("Current hatch pattern:  _SOLID", session.History);
+
+            Run(session, "-HATCH", "P", "S", P(50, 50), Enter);
+            DxfHatch plainSolid = doc.ModelSpace.Block.OfType<DxfHatch>().Last();
+            Assert.True(plainSolid.IsSolidFill);
+            Assert.Equal("SOLID", plainSolid.PatternName);
+
+            // Gradient under Outer (default HPISLANDDETECTION = 1) writes "SOLID,_O" and keeps Current hatch pattern non-gradient.
+            Run(session, "-HATCH", "P", "G", "GR_LINEAR", "0", "Y", P(50, 50), Enter);
+            DxfHatch gradOuter = doc.ModelSpace.Block.OfType<DxfHatch>().Last();
+            Assert.True(gradOuter.IsGradient);
+            Assert.Equal("SOLID,_O", gradOuter.PatternName);
+            Assert.DoesNotContain("Current hatch pattern:  GR_LINEAR", session.History);
+
+            // Gradient under Normal (0) writes "SOLID", under Ignore (2) writes "SOLID,_I".
+            Run(session, "SETVAR", "HPISLANDDETECTION", "0");
+            Run(session, "-HATCH", "P", "G", "GR_LINEAR", "0", "Y", P(50, 50), Enter);
+            Assert.Equal("SOLID", doc.ModelSpace.Block.OfType<DxfHatch>().Last().PatternName);
+
+            Run(session, "SETVAR", "HPISLANDDETECTION", "2");
+            Run(session, "-HATCH", "P", "G", "GR_LINEAR", "0", "Y", P(50, 50), Enter);
+            Assert.Equal("SOLID,_I", doc.ModelSpace.Block.OfType<DxfHatch>().Last().PatternName);
+        }
     }
 }

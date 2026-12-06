@@ -356,11 +356,10 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The name "Current hatch pattern" gives: SOLID, _USER, the gradient's or the pattern's.</summary>
+        /// <summary>The name "Current hatch pattern" gives: SOLID/_SOLID, _USER/_U, or the pattern's (kept unchanged after Gradient, as AutoCAD 2021 prints it).</summary>
         private static string HatchPatternShown(CadHatchSettings settings) =>
-            settings.Type == CadHatchType.Solid ? "SOLID"
-            : settings.Type == CadHatchType.UserDefined ? "_USER"
-            : settings.Type == CadHatchType.Gradient ? settings.GradientName
+            settings.PatternType == CadHatchType.Solid ? settings.SolidPatternName
+            : settings.PatternType == CadHatchType.UserDefined ? settings.UserPatternName
             : settings.PatternName;
 
         /// <summary>Whether the outer loop of a new area is one of the outer loops of the picks already made: the same objects round the same shape.</summary>

@@ -908,7 +908,7 @@ for each loop found round it, and one point at the origin for objects selected. 
 inside a rectangle selected first has its loop first, flagged 16, then the outer, flagged 1), and `ALL` gives the newest
 object first, as AutoCAD 2021 does (console, probes pg and pi). For AutoLISP the points of a hatch's
 edges and seeds are three-dimensional, `(72 . 1) (10 0.0 0.0 0.0) (11 10.0 0.0 0.0)`, as AutoCAD gives them. After SOLID
-the pattern prompt offers `<Solid>`.
+the pattern prompt offers `<Solid>`, choosing `_S` writes `_SOLID` (while `S`/`SOLID` writes `SOLID`), choosing `_U` writes `_U` (while `U`/`_USER` writes `_USER`), and gradients write `SOLID` (Normal), `SOLID,_O` (Outer) or `SOLID,_I` (Ignore) while leaving `Current hatch pattern:` on the non-gradient pattern.
 
 The Hatch dialog of HATCH's seTtings and of HATCHEDIT has the same settings in a third column: Gradient colours (One color
 with a Shade to Tint slider, the second swatch hidden, or Two color), Hatch color, Background, Layer and Transparency (Use

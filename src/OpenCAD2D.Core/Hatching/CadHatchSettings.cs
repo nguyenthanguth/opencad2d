@@ -123,6 +123,12 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the name of the pattern, as ANSI31.</summary>
         public string PatternName { get; set; } = "ANSI31";
 
+        /// <summary>Gets or sets the group 2 name written for <see cref="CadHatchType.Solid"/> (<c>"SOLID"</c> or <c>"_SOLID"</c> when chosen via <c>_S</c>).</summary>
+        internal string SolidPatternName { get; set; } = "SOLID";
+
+        /// <summary>Gets or sets the group 2 name written for <see cref="CadHatchType.UserDefined"/> (<c>"_USER"</c> or <c>"_U"</c> when chosen via <c>_U</c>).</summary>
+        internal string UserPatternName { get; set; } = "_USER";
+
         /// <summary>
         /// Gets or sets the file the pattern is of: a full path of a .pat file, or <see cref="CadPatternFile.BuiltInName"/>;
         /// null to take it from the presenter's own set, and from a file of the user's support folders only where that set has
@@ -283,6 +289,13 @@ namespace OpenCAD2D
             if (hatch.IsSolidFill)
             {
                 settings.Type = CadHatchType.Solid;
+                settings.SolidPatternName = string.Equals(
+                    hatch.PatternName,
+                    "_SOLID",
+                    StringComparison.OrdinalIgnoreCase
+                )
+                    ? "_SOLID"
+                    : "SOLID";
                 return settings;
             }
 
@@ -291,6 +304,9 @@ namespace OpenCAD2D
             if (hatch.PatternType == DxfHatchPatternType.UserDefined)
             {
                 settings.Type = CadHatchType.UserDefined;
+                settings.UserPatternName = string.Equals(hatch.PatternName, "_U", StringComparison.OrdinalIgnoreCase)
+                    ? "_U"
+                    : "_USER";
                 settings.Spacing = hatch.PatternSpace;
                 settings.Double = hatch.PatternDouble;
                 return settings;
@@ -425,6 +441,12 @@ namespace OpenCAD2D
             {
                 case CadHatchType.Solid:
                     hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "SOLID");
+
+                    if (!string.Equals(SolidPatternName, "SOLID", StringComparison.Ordinal))
+                    {
+                        SetPatternNameGroup(hatch, SolidPatternName);
+                    }
+
                     return null;
                 case CadHatchType.Gradient:
                     hatch.SetGradient(DxfGradientPatternType.PreDefinedGradient, DxfGradientName(GradientName));
@@ -449,9 +471,19 @@ namespace OpenCAD2D
 
                     hatch.GradientAngle = Angle * Math.PI / 180.0;
                     hatch.GradientShift = GradientCentered ? 0.0f : 1.0f;
+
+                    if (IslandStyle == DxfHatchStyle.Outer)
+                    {
+                        SetPatternNameGroup(hatch, "SOLID,_O");
+                    }
+                    else if (IslandStyle == DxfHatchStyle.Ignore)
+                    {
+                        SetPatternNameGroup(hatch, "SOLID,_I");
+                    }
+
                     return null;
                 case CadHatchType.UserDefined:
-                    hatch.SetHatchPattern(DxfHatchPatternType.UserDefined, "_USER");
+                    hatch.SetHatchPattern(DxfHatchPatternType.UserDefined, UserPatternName);
                     hatch.PatternAngle = Angle * Math.PI / 180.0;
                     hatch.PatternSpace = Spacing;
                     hatch.PatternDouble = Double;
@@ -538,6 +570,35 @@ namespace OpenCAD2D
 
             hatch.SetPatternDefinitions(pattern.Place(Angle, Scale, OriginX, OriginY));
             return null;
+        }
+
+        /// <summary>Updates group 2 (pattern name) inside the <c>AcDbHatch</c> record without clearing solid/gradient flags.</summary>
+        private static void SetPatternNameGroup(DxfHatch hatch, string name)
+        {
+            DxfFile file = hatch.Item.File;
+            IReadOnlyList<DxfTypedValue> groups = file.GroupsOf(hatch.Item);
+            bool inHatch = false;
+
+            for (int i = 0; i < groups.Count; i++)
+            {
+                int code = groups[i].TypeCode;
+
+                if (!inHatch)
+                {
+                    if (code == 100 && string.Equals(groups[i].Value?.Trim(), "AcDbHatch", StringComparison.Ordinal))
+                    {
+                        inHatch = true;
+                    }
+
+                    continue;
+                }
+
+                if (code == 2)
+                {
+                    file.SetValueAt(hatch.Item, i, name);
+                    return;
+                }
+            }
         }
     }
 
