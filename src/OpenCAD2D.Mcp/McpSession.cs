@@ -4,7 +4,9 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using ModelContextProtocol;
+using ModelContextProtocol.Server;
 using OpenCAD2D.Remote;
 
 namespace OpenCAD2D.Mcp
@@ -32,8 +34,36 @@ namespace OpenCAD2D.Mcp
         /// <summary>Gets the options the server was started with.</summary>
         public McpOptions Options { get; }
 
+        /// <summary>Tools that write the drawing or an output file to disk and are refused during a dry run.</summary>
+        internal static readonly HashSet<string> FileWriteTools = BuildFileWriteTools();
+
+        private static HashSet<string> BuildFileWriteTools()
+        {
+            var set = new HashSet<string>(StringComparer.Ordinal) { "save" };
+
+            foreach (MethodInfo method in typeof(DrawingTools).GetMethods(BindingFlags.Public | BindingFlags.Instance))
+            {
+                if (method.GetCustomAttribute<WritesFileAttribute>() == null)
+                {
+                    continue;
+                }
+
+                McpServerToolAttribute tool = method.GetCustomAttribute<McpServerToolAttribute>();
+
+                if (tool != null && !string.IsNullOrEmpty(tool.Name))
+                {
+                    set.Add(tool.Name);
+                }
+            }
+
+            return set;
+        }
+
         /// <summary>Gets or sets whether a plan holds its group of undo steps open on the app: the drawing the tools are given then adds no group of its own.</summary>
         public bool PlanOpen { get; set; }
+
+        /// <summary>Gets or sets whether this session is currently inside a dry-run plan, during which every save, export, and plot to a file is refused.</summary>
+        internal bool DryRun { get; set; }
 
         /// <summary>Gets or sets the drawing pinned for the steps of a running plan, so that switching tabs in the app mid-plan never redirects a step to another drawing.</summary>
         internal IDrawingBackend PlanDrawing { get; set; }
@@ -67,6 +97,11 @@ namespace OpenCAD2D.Mcp
                         tool
                             + " is refused: this server was started with --read-only, so no tool that writes is allowed."
                     );
+                }
+
+                if (DryRun && tool != null && FileWriteTools.Contains(tool))
+                {
+                    throw new McpException(CadDocument.DryRunRefusal);
                 }
 
                 return Guarded(tool, () => work(Backend));

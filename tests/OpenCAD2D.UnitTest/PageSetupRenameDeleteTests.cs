@@ -134,11 +134,11 @@ namespace OpenCAD2D.UnitTest
         {
             CadCommandSession session = Session(Blank());
 
-            Assert.Equal("0", session.Registry.FindVariable("SHOWPAGESETUPFORNEWLAYOUTS").GetValue(session));
+            Assert.Equal("OFF", session.Registry.FindVariable("SHOWPAGESETUPFORNEWLAYOUTS").GetValue(session));
 
             Run(session, "SHOWPAGESETUPFORNEWLAYOUTS", "1");
 
-            Assert.Equal("1", session.Registry.FindVariable("SHOWPAGESETUPFORNEWLAYOUTS").GetValue(session));
+            Assert.Equal("ON", session.Registry.FindVariable("SHOWPAGESETUPFORNEWLAYOUTS").GetValue(session));
             Assert.Equal(1.0, session.Remembered["showpagesetupfornewlayouts"]);
             Assert.False(session.Registry.FindVariable("SHOWPAGESETUPFORNEWLAYOUTS").IsInDrawing);
         }

@@ -95,7 +95,7 @@ namespace OpenCAD2D.Remote
         /// <c>TEXT</c>, <c>MTEXT</c>, <c>DIMENSION</c>, <c>MULTILEADER</c>, <c>LINE</c>, <c>INSERT</c>.
         /// </summary>
         /// <param name="layout">The name of a layout, or null or empty for model space.</param>
-        /// <param name="words">The kinds whose words are looked at; null for TEXT, MTEXT, DIMENSION and MULTILEADER.</param>
+        /// <param name="words">The kinds whose words are looked at; null for TEXT, MTEXT, DIMENSION, ARC_DIMENSION, LARGE_RADIAL_DIMENSION and MULTILEADER.</param>
         /// <param name="over">The kinds the words are looked at against; null for every kind.</param>
         /// <param name="handles">The handles the answer is about: only pairs in which one of them stands are given; null for every pair.</param>
         /// <param name="tolerance">How near an edge still counts as touching it, in drawing units; 0.001 is the library's.</param>

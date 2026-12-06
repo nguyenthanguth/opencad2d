@@ -280,11 +280,14 @@ namespace OpenCAD2D.UnitTest
             Assert.True(result.Point.IsEqualTo(new GeoPoint2(q, q), new Tolerance(1e-4, 1e-4)));
         }
 
-        // #21: CadMassProperties empty loop & zero-length line
+        // #21: CadMassProperties empty loop & zero-length line. GeometryHelper now refuses to build a region out of a line of no
+        // length, so the line reaches the mass properties only through REGION, which leaves it out as AutoCAD 2021 does (its
+        // console: "1 closed, degenerate or unsupported object rejected.", "1 Region created.", MASSPROP area 100, perimeter 40).
         [Fact]
         public void MassProperties_ZeroLengthLineInLoop_ReturnsValidArea()
         {
-            var curves = new List<DxfCurve>
+            var db = new DxfDatabase("AC1027");
+            var lines = new List<DxfLine>
             {
                 new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)),
                 new DxfLine(new GeoPoint3(10, 0, 0), new GeoPoint3(10, 0, 0)),
@@ -292,10 +295,23 @@ namespace OpenCAD2D.UnitTest
                 new DxfLine(new GeoPoint3(10, 10, 0), new GeoPoint3(0, 10, 0)),
                 new DxfLine(new GeoPoint3(0, 10, 0), new GeoPoint3(0, 0, 0)),
             };
-            DxfRegionShape shape = DxfRegionShape.Create(curves, null, Tolerance.Default);
-            CadMassProperties props = CadMassProperties.Of(new[] { shape });
+
+            foreach (DxfLine line in lines)
+            {
+                db.ModelSpace.AppendEntity(line);
+            }
+
+            CadDocument doc = Doc(db);
+            CadCommandSession session = Session(doc);
+            session.Tolerance = Tol;
+            Run(session, "REGION", lines.Select(l => l.Handle).ToArray(), Enter);
+
+            Assert.Contains("1 loop extracted.", session.History);
+            DxfUnknownEntity region = Assert.Single(All<DxfUnknownEntity>(doc.ModelSpace));
+            CadMassProperties props = CadMassProperties.Of(new[] { region.GetRegionShape() });
             Assert.NotNull(props);
             Assert.InRange(props.Area, 99.99, 100.01);
+            Assert.InRange(props.Perimeter, 39.99, 40.01);
         }
 
         // #22, #23, #24: CadOverkill distant near-parallel lines, multi-group arc wrap, reversed/seam closed polylines

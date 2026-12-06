@@ -299,7 +299,9 @@ namespace OpenCAD2D
         private DisplayBuilder _builder;
 
         // The records of the entities by handle: an entity is made of its record where one is asked for, as a drawing read ahead
-        // for an undo holds no object for each of its million entities.
+        // for an undo holds no object for each of its million entities. Guarded by _handleLock together with space mutations
+        // during edits and rebinds so a Remote or MCP lookup cannot race with a UI edit or a half-built index.
+        private readonly object _handleLock = new object();
         private Dictionary<string, DxfItem> _byHandle;
         private Dictionary<string, DxfBlockTableRecord> _blockByHandle;
 
@@ -534,6 +536,28 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
+            return OpenCore(path, progress, cancellationToken, Path.GetFullPath(path), hasPath: true);
+        }
+
+        /// <summary>
+        /// Opens a temporary DXF/DWG snapshot while preserving the original drawing's path (so relative external references,
+        /// images and fields resolve from the original drawing's folder rather than the temporary folder).
+        /// </summary>
+        internal static CadDocument OpenSnapshot(string filePath, string originalPath, string name)
+        {
+            bool hasPath = !string.IsNullOrEmpty(originalPath);
+            string displayPath = hasPath ? Path.GetFullPath(originalPath) : name;
+            return OpenCore(filePath, null, System.Threading.CancellationToken.None, displayPath, hasPath);
+        }
+
+        private static CadDocument OpenCore(
+            string path,
+            IProgress<double> progress,
+            System.Threading.CancellationToken cancellationToken,
+            string fileName,
+            bool hasPath
+        )
+        {
             DxfDatabase database = CadDrawingFile.Open(path, progress, cancellationToken, out bool isDwg);
 
             // A DXF's header values left out read as AutoCAD's own drawing has them; a DWG's header is whole.
@@ -553,7 +577,7 @@ namespace OpenCAD2D
                 database.File.ReadDrawingAhead(cancellationToken);
             }
 
-            return new CadDocument(WithHandles(database), Path.GetFullPath(path)) { _hasPath = true };
+            return new CadDocument(WithHandles(database), fileName) { _hasPath = hasPath };
         }
 
         /// <summary>Opens a DXF from a stream, reading the header values it leaves out as <see cref="Open(string)"/> does.</summary>
@@ -583,14 +607,24 @@ namespace OpenCAD2D
         /// <param name="name">A name to show for it; null for none.</param>
         /// <returns>The document.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the database is null.</exception>
-        public static CadDocument From(DxfDatabase database, string name = null)
+        public static CadDocument From(DxfDatabase database, string name = null) => FromSnapshot(database, name, null);
+
+        /// <summary>
+        /// Shows a database already in memory while preserving the original drawing's path when known (so relative external
+        /// references and images resolve from that drawing's folder).
+        /// </summary>
+        internal static CadDocument FromSnapshot(DxfDatabase database, string name, string path)
         {
             if (database == null)
             {
                 throw new ArgumentNullException(nameof(database));
             }
 
-            return new CadDocument(WithHandles(database), name);
+            bool hasPath = !string.IsNullOrEmpty(path);
+            return new CadDocument(WithHandles(database), hasPath ? Path.GetFullPath(path) : name)
+            {
+                _hasPath = hasPath,
+            };
         }
 
         /// <summary>Gets the drawing.</summary>
@@ -790,13 +824,19 @@ namespace OpenCAD2D
         /// </summary>
         public double DefaultLineWeight { get; set; } = 0.25;
 
+        private int _oleFrame = 2;
+
         /// <summary>
         /// Gets or sets whether the frames of OLE objects are drawn and plotted, as AutoCAD's OLEFRAME: 0 for no frame, 1 for
-        /// frames shown and plotted, 2, the default, for frames shown and left off a plot. AutoCAD saves it in the drawing;
-        /// a DXF has no place for it, so it lasts as long as the document is open. A display list already made keeps its
-        /// frames until <see cref="Regen"/>.
+        /// frames shown and plotted, 2, the default, for frames shown and left off a plot. Kept in the drawing's
+        /// <c>AcDbVariableDictionary</c> where supported, falling back to memory on older versions. A display list already made
+        /// keeps its frames until <see cref="Regen"/>.
         /// </summary>
-        public int OleFrame { get; set; } = 2;
+        public int OleFrame
+        {
+            get => CadCommands.ReadDrawingIntVariable(Database, "OLEFRAME", 2, _oleFrame, 0, 2);
+            set => CadCommands.WriteDrawingIntVariable(Database, "OLEFRAME", value, v => _oleFrame = v);
+        }
 
         /// <summary>
         /// Gets or sets AutoCAD's REVCLOUDGRIPS: whether a revision cloud shows the few grips of the shape it goes round, the
@@ -1016,14 +1056,17 @@ namespace OpenCAD2D
                 return null;
             }
 
-            IndexHandles();
+            lock (_handleLock)
+            {
+                IndexHandlesLocked();
 
-            return
-                _byHandle.TryGetValue(handle, out DxfItem item)
-                && DxfEntity.Of(item) is DxfEntity found
-                && !found.IsErased
-                ? found
-                : null;
+                return
+                    _byHandle.TryGetValue(handle, out DxfItem item)
+                    && DxfEntity.Of(item) is DxfEntity found
+                    && !found.IsErased
+                    ? found
+                    : null;
+            }
         }
 
         /// <summary>
@@ -1037,8 +1080,11 @@ namespace OpenCAD2D
                 return null;
             }
 
-            IndexHandles();
-            return _byHandle.TryGetValue(handle, out DxfItem item) ? DxfEntity.Of(item) : null;
+            lock (_handleLock)
+            {
+                IndexHandlesLocked();
+                return _byHandle.TryGetValue(handle, out DxfItem item) ? DxfEntity.Of(item) : null;
+            }
         }
 
         /// <summary>
@@ -1050,17 +1096,20 @@ namespace OpenCAD2D
         {
             entity = null;
 
-            if (_byHandle == null)
+            lock (_handleLock)
             {
-                return false;
-            }
+                if (_byHandle == null)
+                {
+                    return false;
+                }
 
-            if (!string.IsNullOrEmpty(handle))
-            {
-                _byHandle.TryGetValue(handle, out entity);
-            }
+                if (!string.IsNullOrEmpty(handle))
+                {
+                    _byHandle.TryGetValue(handle, out entity);
+                }
 
-            return true;
+                return true;
+            }
         }
 
         /// <summary>Gets the space an entity of a handle is in, or null where no space holds it.</summary>
@@ -1068,23 +1117,40 @@ namespace OpenCAD2D
         /// <returns>The space.</returns>
         public CadSpace FindSpace(string handle)
         {
-            if (FindEntity(handle) == null)
+            if (string.IsNullOrEmpty(handle))
             {
                 return null;
             }
 
-            return _blockByHandle.TryGetValue(handle, out DxfBlockTableRecord block)
-                ? AllSpaces.Find(s => ReferenceEquals(s.Block, block))
-                : null;
+            lock (_handleLock)
+            {
+                IndexHandlesLocked();
+
+                if (
+                    !_byHandle.TryGetValue(handle, out DxfItem item)
+                    || !(DxfEntity.Of(item) is DxfEntity found)
+                    || found.IsErased
+                )
+                {
+                    return null;
+                }
+
+                return _blockByHandle.TryGetValue(handle, out DxfBlockTableRecord block)
+                    ? AllSpaces.Find(s => ReferenceEquals(s.Block, block))
+                    : null;
+            }
         }
 
         internal void InvalidateHandles()
         {
-            _byHandle = null;
-            _blockByHandle = null;
+            lock (_handleLock)
+            {
+                _byHandle = null;
+                _blockByHandle = null;
+            }
         }
 
-        private void IndexHandles()
+        private void IndexHandlesLocked()
         {
             if (_byHandle != null)
             {
@@ -1098,7 +1164,13 @@ namespace OpenCAD2D
                 blocks.Add(space.Block);
             }
 
-            IndexHandles(blocks, out _byHandle, out _blockByHandle);
+            IndexHandles(
+                blocks,
+                out Dictionary<string, DxfItem> byHandle,
+                out Dictionary<string, DxfBlockTableRecord> blockByHandle
+            );
+            _byHandle = byHandle;
+            _blockByHandle = blockByHandle;
         }
 
         /// <summary>

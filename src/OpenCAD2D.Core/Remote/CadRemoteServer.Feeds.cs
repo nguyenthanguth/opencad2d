@@ -114,6 +114,16 @@ namespace OpenCAD2D
                 );
             }
 
+            if (CadCommands.RefusedInDryRun(command.Name) && run.Document.RefuseIfDryRun(out string dryRun))
+            {
+                throw new Refusal(dryRun);
+            }
+
+            if (run.Document.IsDryRun)
+            {
+                run.Document.LastDryRunRefusal = null;
+            }
+
             session.Write("Command: " + typed);
 
             if (!session.BeginNested(run.Command, command))
@@ -163,8 +173,22 @@ namespace OpenCAD2D
 
                 if (!FeedOne(session, answer))
                 {
+                    if (run.Document.IsDryRun && run.Document.LastDryRunRefusal != null)
+                    {
+                        string refused = run.Document.LastDryRunRefusal;
+                        session.EndNested();
+                        throw new Refusal(refused);
+                    }
+
                     session.EndNested();
                     throw new Refusal(state.Shown + " did not take " + Describe(answer) + " at '" + prompt + "'.");
+                }
+
+                if (run.Document.IsDryRun && run.Document.LastDryRunRefusal != null)
+                {
+                    string refused = run.Document.LastDryRunRefusal;
+                    session.EndNested();
+                    throw new Refusal(refused);
                 }
             }
 

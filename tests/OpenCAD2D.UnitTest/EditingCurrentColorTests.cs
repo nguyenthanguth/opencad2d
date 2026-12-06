@@ -34,9 +34,9 @@ namespace OpenCAD2D.UnitTest
             Assert.True(line.Color.IsByAci);
             Assert.Equal(1, line.Color.ColorIndex);
 
-            // Enter keeps the colour, offered as the default.
+            // Enter keeps the colour, offered as the default (AutoCAD 2021 shows "1", not "red").
             Run(session, "CECOLOR");
-            Assert.Equal("Enter new object color [Truecolor/COlorbook] <red>:", session.PromptText);
+            Assert.Equal("Enter new object color [Truecolor/COlorbook] <1>:", session.PromptText);
             Run(session, Enter);
             Assert.Equal(1, document.Database.Cecolor.ColorIndex);
 

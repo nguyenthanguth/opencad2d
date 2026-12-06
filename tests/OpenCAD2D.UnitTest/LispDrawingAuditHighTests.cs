@@ -145,18 +145,20 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("error: too few arguments", Eval(session, "(ssget \":Q\")"));
             Assert.Equal("error: too few arguments", Eval(session, "(ssget \":\")"));
 
-            // Real AutoCAD modes this presenter does not implement yet and unmeasured mode strings still give nil (no regression).
+            // Real AutoCAD modes this presenter does not implement yet still give nil (no regression).
             Assert.Equal("nil", Eval(session, "(ssget \"_+.:E:S\")"));
             Assert.Equal("nil", Eval(session, "(ssget \"+.\")"));
             Assert.Equal("nil", Eval(session, "(ssget \"M\")"));
             Assert.Equal("nil", Eval(session, "(ssget \"B\")"));
             Assert.Equal("nil", Eval(session, "(ssget \"G\")"));
             Assert.Equal("nil", Eval(session, "(ssget \":?\")"));
-            Assert.Equal("nil", Eval(session, "(ssget \"\")"));
-            Assert.Equal("nil", Eval(session, "(ssget \"_\")"));
-            Assert.Equal("nil", Eval(session, "(ssget \":X\")"));
-            Assert.Equal("nil", Eval(session, "(ssget \"Y\")"));
-            Assert.Equal("nil", Eval(session, "(ssget \"K\")"));
+
+            // AutoCAD 2021 (audit34 / a34lisp): empty, underscore-only and unknown single-letter modes raise "too few arguments"; unknown 2-char colon modes raise "bad ssget mode string".
+            Assert.Equal("error: too few arguments", Eval(session, "(ssget \"\")"));
+            Assert.Equal("error: too few arguments", Eval(session, "(ssget \"_\")"));
+            Assert.Equal("error: bad ssget mode string", Eval(session, "(ssget \":X\")"));
+            Assert.Equal("error: too few arguments", Eval(session, "(ssget \"Y\")"));
+            Assert.Equal("error: too few arguments", Eval(session, "(ssget \"K\")"));
         }
 
         [Fact]

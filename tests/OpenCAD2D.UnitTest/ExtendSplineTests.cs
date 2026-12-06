@@ -204,7 +204,7 @@ namespace OpenCAD2D.UnitTest
             DxfSpline spline2 = NaturalFitSpline();
             var shortEdge = new DxfLine(new GeoPoint3(25, 10, 0), new GeoPoint3(25, 30, 0));
             CadDocument doc2 = Drawing(spline2, shortEdge);
-            Start(doc2, "EXTEND", "O", "S", new[] { shortEdge.Handle }, Enter, "E", "E", P(19, 2), Enter);
+            Start(doc2, "EXTEND", "O", "S", "B", new[] { shortEdge.Handle }, Enter, "E", "E", P(19, 2), Enter);
             Near(new GeoPoint3(25, -7.5, 0), Entity<DxfSpline>(doc2, spline2.Handle).EndPoint);
         }
 

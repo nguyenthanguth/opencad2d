@@ -642,6 +642,11 @@ namespace OpenCAD2D
         /// <summary>A state written to a .las file as AutoCAD's Export writes it; what it says where it cannot, else null.</summary>
         private static string ExportLayerState(CadCommandContext c, string name, string typed)
         {
+            if (c.Document.RefuseIfDryRun(out string dryRun))
+            {
+                return dryRun;
+            }
+
             string path = typed;
 
             try

@@ -199,6 +199,384 @@ namespace OpenCAD2D.UnitTest
             Assert.DoesNotContain("Self-intersecting clip boundaries are not acceptable.", session.History);
         }
 
+        // Follow-up (a25pz REVIEW-3 / probe7 + fu5-acad probe_xclip2..6, probe_r2, probe_r3 + rvfu5r2-acad p/q/r):
+        // XCLIP matches AutoCAD 2021's measured rules across Polygonal, Rectangular and Select polyline:
+        // - Absolute UCS-axis extent cutoff 9.95e-7: 1e-6 right triangles, 1e-6 squares and 100 x 1e-6 rectangles/slivers
+        //   are accepted; 9.9e-7, 9.7e-7, 8e-7 squares and 100 x 6e-7, 100 x 9e-7 boundaries are refused as zero area.
+        //   Turned 45-degree slivers accept 100 x 1e-6 and refuse 100 x 5e-7.
+        // - Select polyline keeps p0 and walks forward past vertices still in line with it (sine <= 9e-7), refusing
+        //   when the vertices run out: 1e6 x 0.8 and 1e6 x 0.5 from (0,0)(1e6,0) are refused,
+        //   while the same 1e6 x 0.5 triangle from its other start vertices and 1e6 x 0.1 / 1e-3 / 2e-6 rectangles are accepted.
+        // - Point entry refuses 1e-8 segments as zero length and accepts 1e-7 segments; near-touching boundaries accept a
+        //   1e-10 gap and refuse 1e-11 and 1e-12 gaps as self-intersecting.
+        [Fact]
+        public void XClip_TinyAndSliverBoundaries_MatchAutoCadRelativeTolerance()
+        {
+            CadCommandSession FreshSession(out CadDocument doc, out string insertHandle)
+            {
+                var db = new DxfDatabase("AC1027");
+                var block = new DxfBlockTableRecord { Name = "B3" };
+                db.BlockTable.Add(block);
+                block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+                var ins = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
+                db.ModelSpace.AppendEntity(ins);
+                doc = CadDocument.From(db, "xclip-rel.dxf");
+                insertHandle = ins.Handle;
+                return Session(doc);
+            }
+
+            void RunPolygonal(bool expectAccepted, string expectedMessage, params GeoPoint2[] vertices)
+            {
+                CadCommandSession s = FreshSession(out CadDocument doc, out string h);
+                var args = new System.Collections.Generic.List<object> { "XCLIP", new[] { h }, Enter, "N", "P" };
+
+                foreach (GeoPoint2 pt in vertices)
+                {
+                    args.Add(P(pt.X, pt.Y));
+                }
+
+                args.Add(Enter);
+                Run(s, args.ToArray());
+                Assert.False(s.IsRunning);
+
+                if (expectAccepted)
+                {
+                    Assert.NotNull(((DxfBlockReference)doc.FindEntity(h)).SpatialFilter);
+                }
+                else
+                {
+                    Assert.Null(((DxfBlockReference)doc.FindEntity(h)).SpatialFilter);
+
+                    if (expectedMessage != null)
+                    {
+                        Assert.Contains(expectedMessage, s.History);
+                    }
+                }
+            }
+
+            void RunSelectPolyline(bool expectAccepted, string expectedMessage, params GeoPoint2[] vertices)
+            {
+                CadCommandSession sp = FreshSession(out CadDocument dp, out string hp);
+                var pl = new DxfPolyline { Closed = true };
+
+                for (int i = 0; i < vertices.Length; i++)
+                {
+                    pl.AddVertexAt(i, vertices[i], 0, 0, 0);
+                }
+
+                dp.Database.ModelSpace.AppendEntity(pl);
+                dp.Regen();
+                Run(sp, "XCLIP", new[] { hp }, Enter, "N", "S", new[] { pl.Handle });
+
+                if (expectAccepted)
+                {
+                    Assert.NotNull(((DxfBlockReference)dp.FindEntity(hp)).SpatialFilter);
+                }
+                else
+                {
+                    Assert.Null(((DxfBlockReference)dp.FindEntity(hp)).SpatialFilter);
+                    Assert.Contains(expectedMessage, sp.History);
+                }
+            }
+
+            const string ZeroArea = "Boundaries with zero area are not acceptable.";
+            const string SelfInt = "Self-intersecting clip boundaries are not acceptable.";
+            const string ZeroLen = "Invalid point, polygon segment is zero length.";
+
+            // 1. Polygonal accepted: 1e-5 square/triangle, 1e-6 right triangle/square, 100 x 1e-6 rect/tri, 1e6 x 5e-4, 1e8 x 1e-6, rot45 100 x 1e-6.
+            RunPolygonal(
+                true,
+                null,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(1e-5, 0),
+                new GeoPoint2(1e-5, 1e-5),
+                new GeoPoint2(0, 1e-5)
+            );
+            RunPolygonal(true, null, new GeoPoint2(0, 0), new GeoPoint2(1e-5, 0), new GeoPoint2(0, 1e-5));
+            RunPolygonal(true, null, new GeoPoint2(0, 0), new GeoPoint2(1e-6, 0), new GeoPoint2(0, 1e-6));
+            RunPolygonal(
+                true,
+                null,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(1e-6, 0),
+                new GeoPoint2(1e-6, 1e-6),
+                new GeoPoint2(0, 1e-6)
+            );
+            RunPolygonal(
+                true,
+                null,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(100, 0),
+                new GeoPoint2(100, 1e-6),
+                new GeoPoint2(0, 1e-6)
+            );
+            RunPolygonal(true, null, new GeoPoint2(0, 0), new GeoPoint2(100, 0), new GeoPoint2(0, 1e-6));
+            RunPolygonal(true, null, new GeoPoint2(0, 0), new GeoPoint2(1e6, 0), new GeoPoint2(0, 5e-4));
+            RunPolygonal(true, null, new GeoPoint2(0, 0), new GeoPoint2(1e8, 0), new GeoPoint2(0, 1e-6));
+            RunPolygonal(true, null, new GeoPoint2(0, 0), new GeoPoint2(100, 100), new GeoPoint2(-1e-6, 1e-6));
+
+            // 2. Polygonal refused as zero area: 9.9e-7, 9.7e-7, 8e-7, 1e-7 squares; 100 x 6e-7 rect; 100 x 9e-7 tri; rot45 100 x 5e-7.
+            RunPolygonal(
+                false,
+                ZeroArea,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(9.9e-7, 0),
+                new GeoPoint2(9.9e-7, 9.9e-7),
+                new GeoPoint2(0, 9.9e-7)
+            );
+            RunPolygonal(
+                false,
+                ZeroArea,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(9.7e-7, 0),
+                new GeoPoint2(9.7e-7, 9.7e-7),
+                new GeoPoint2(0, 9.7e-7)
+            );
+            RunPolygonal(
+                false,
+                ZeroArea,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(8e-7, 0),
+                new GeoPoint2(8e-7, 8e-7),
+                new GeoPoint2(0, 8e-7)
+            );
+            RunPolygonal(
+                false,
+                ZeroArea,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(100, 0),
+                new GeoPoint2(100, 6e-7),
+                new GeoPoint2(0, 6e-7)
+            );
+            RunPolygonal(false, ZeroArea, new GeoPoint2(0, 0), new GeoPoint2(100, 0), new GeoPoint2(0, 9e-7));
+            // Refused in AutoCAD 2021 as well, though AutoCAD words it "Self-intersecting clip boundaries are not acceptable."
+            RunPolygonal(false, null, new GeoPoint2(0, 0), new GeoPoint2(100, 100), new GeoPoint2(-5e-7, 5e-7));
+
+            CadCommandSession s5 = FreshSession(out CadDocument d5, out string h5);
+            Run(s5, "XCLIP", new[] { h5 }, Enter, "N", "P", P(0, 0), P(1e-7, 0), P(1e-7, 1e-7), P(0, 1e-7), Enter);
+            Assert.Null(((DxfBlockReference)d5.FindEntity(h5)).SpatialFilter);
+            Assert.Contains(ZeroArea, s5.History);
+            Assert.DoesNotContain(ZeroLen, s5.History);
+
+            // 3. Polygonal 1e-8 segment (probe_xclip2): refused at point entry as zero length.
+            CadCommandSession s6 = FreshSession(out CadDocument d6, out string h6);
+            Run(s6, "XCLIP", new[] { h6 }, Enter, "N", "P", P(0, 0), P(1e-8, 0), Enter);
+            Assert.Null(((DxfBlockReference)d6.FindEntity(h6)).SpatialFilter);
+            Assert.Contains(ZeroLen, s6.History);
+
+            // 4. Rectangular: 1e-5, 1e-6, 1e6 x 5e-4 accepted; 9.9e-7, 8e-7, 100 x 6e-7, 1e-7 refused as zero area.
+            CadCommandSession sr1 = FreshSession(out CadDocument dr1, out string hr1);
+            Run(sr1, "XCLIP", new[] { hr1 }, Enter, "N", "R", P(0, 0), P(1e-5, 1e-5));
+            Assert.NotNull(((DxfBlockReference)dr1.FindEntity(hr1)).SpatialFilter);
+
+            CadCommandSession sr1b = FreshSession(out CadDocument dr1b, out string hr1b);
+            Run(sr1b, "XCLIP", new[] { hr1b }, Enter, "N", "R", P(0, 0), P(1e-6, 1e-6));
+            Assert.NotNull(((DxfBlockReference)dr1b.FindEntity(hr1b)).SpatialFilter);
+
+            CadCommandSession sr2 = FreshSession(out CadDocument dr2, out string hr2);
+            Run(sr2, "XCLIP", new[] { hr2 }, Enter, "N", "R", P(0, 0), P(1e6, 5e-4));
+            Assert.NotNull(((DxfBlockReference)dr2.FindEntity(hr2)).SpatialFilter);
+
+            foreach (
+                GeoPoint2 corner in new[]
+                {
+                    new GeoPoint2(9.9e-7, 9.9e-7),
+                    new GeoPoint2(8e-7, 8e-7),
+                    new GeoPoint2(100, 6e-7),
+                    new GeoPoint2(1e-7, 1e-7),
+                }
+            )
+            {
+                CadCommandSession sr = FreshSession(out CadDocument dr, out string hr);
+                Run(sr, "XCLIP", new[] { hr }, Enter, "N", "R", P(0, 0), P(corner.X, corner.Y));
+                Assert.Null(((DxfBlockReference)dr.FindEntity(hr)).SpatialFilter);
+                Assert.Contains(ZeroArea, sr.History);
+            }
+
+            // 5. Select polyline (rvfu5r2-acad p/q/r + probe_r2):
+            //    Accepted: 1e-5/1e-6 squares, 1e-6 right triangle, 1e6 x 1 / 1e3 x 1e-3 / 100 x 1e-4 triangles,
+            //    1e6 x 0.5 triangle from non-collinear start vertices (order B & C), 1e6 x 0.1 / 1e-3 / 2e-6 rectangles,
+            //    and 1e6 x 0.5 diamond.
+            RunSelectPolyline(
+                true,
+                null,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(1e-5, 0),
+                new GeoPoint2(1e-5, 1e-5),
+                new GeoPoint2(0, 1e-5)
+            );
+            RunSelectPolyline(
+                true,
+                null,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(1e-6, 0),
+                new GeoPoint2(1e-6, 1e-6),
+                new GeoPoint2(0, 1e-6)
+            );
+            RunSelectPolyline(true, null, new GeoPoint2(0, 0), new GeoPoint2(1e-6, 0), new GeoPoint2(0, 1e-6));
+            RunSelectPolyline(true, null, new GeoPoint2(0, 0), new GeoPoint2(1e6, 0), new GeoPoint2(0, 1.0));
+            RunSelectPolyline(true, null, new GeoPoint2(0, 0), new GeoPoint2(1e3, 0), new GeoPoint2(0, 1e-3));
+            RunSelectPolyline(true, null, new GeoPoint2(0, 0), new GeoPoint2(100, 0), new GeoPoint2(0, 1e-4));
+            RunSelectPolyline(true, null, new GeoPoint2(0, 0.5), new GeoPoint2(0, 0), new GeoPoint2(1e6, 0));
+            RunSelectPolyline(true, null, new GeoPoint2(1e6, 0), new GeoPoint2(0, 0.5), new GeoPoint2(0, 0));
+            RunSelectPolyline(
+                true,
+                null,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(1e6, 0),
+                new GeoPoint2(1e6, 0.1),
+                new GeoPoint2(0, 0.1)
+            );
+            RunSelectPolyline(
+                true,
+                null,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(1e6, 0),
+                new GeoPoint2(1e6, 1e-3),
+                new GeoPoint2(0, 1e-3)
+            );
+            RunSelectPolyline(
+                true,
+                null,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(1e6, 0),
+                new GeoPoint2(1e6, 2e-6),
+                new GeoPoint2(0, 2e-6)
+            );
+            RunSelectPolyline(
+                true,
+                null,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(5e5, -0.25),
+                new GeoPoint2(1e6, 0),
+                new GeoPoint2(5e5, 0.25)
+            );
+            //    Accepted: rectangles with an extra vertex on the first edge or a later edge (rvfu5fu7-acad b/c).
+            RunSelectPolyline(
+                true,
+                null,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(50, 0),
+                new GeoPoint2(100, 0),
+                new GeoPoint2(100, 100),
+                new GeoPoint2(0, 100)
+            );
+            RunSelectPolyline(
+                true,
+                null,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(50, 1e-5),
+                new GeoPoint2(100, 0),
+                new GeoPoint2(100, 100),
+                new GeoPoint2(0, 100)
+            );
+            RunSelectPolyline(
+                true,
+                null,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(5e5, 0),
+                new GeoPoint2(1e6, 0),
+                new GeoPoint2(1e6, 0.5),
+                new GeoPoint2(0, 0.5)
+            );
+            RunSelectPolyline(
+                true,
+                null,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(100, 0),
+                new GeoPoint2(100, 50),
+                new GeoPoint2(100, 100),
+                new GeoPoint2(0, 100)
+            );
+
+            //    Refused as zero area: 9.9e-7/8e-7/1e-7 squares, 100 x 9e-7, and slivers where walking from p0 stays
+            //    collinear (1e6 x 0.8, 1e6 x 0.5, 1e6 x 0.5 with mid-edge vertex, 1e6 x 5e-4, 1e6 x 1e-6).
+            RunSelectPolyline(
+                false,
+                ZeroArea,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(9.9e-7, 0),
+                new GeoPoint2(9.9e-7, 9.9e-7),
+                new GeoPoint2(0, 9.9e-7)
+            );
+            RunSelectPolyline(
+                false,
+                ZeroArea,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(8e-7, 0),
+                new GeoPoint2(8e-7, 8e-7),
+                new GeoPoint2(0, 8e-7)
+            );
+            RunSelectPolyline(false, ZeroArea, new GeoPoint2(0, 0), new GeoPoint2(100, 0), new GeoPoint2(0, 9e-7));
+            RunSelectPolyline(false, ZeroArea, new GeoPoint2(0, 0), new GeoPoint2(1e6, 0), new GeoPoint2(0, 0.8));
+            RunSelectPolyline(false, ZeroArea, new GeoPoint2(0, 0), new GeoPoint2(1e6, 0), new GeoPoint2(0, 0.5));
+            RunSelectPolyline(
+                false,
+                ZeroArea,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(5e5, 0),
+                new GeoPoint2(1e6, 0),
+                new GeoPoint2(0, 0.5)
+            );
+            RunSelectPolyline(false, ZeroArea, new GeoPoint2(0, 0), new GeoPoint2(1e6, 0), new GeoPoint2(0, 5e-4));
+            RunSelectPolyline(false, ZeroArea, new GeoPoint2(0, 0), new GeoPoint2(1e6, 0), new GeoPoint2(0, 1e-6));
+            RunSelectPolyline(
+                false,
+                ZeroArea,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(1e-7, 0),
+                new GeoPoint2(1e-7, 1e-7),
+                new GeoPoint2(0, 1e-7)
+            );
+
+            // 6. Near-touching self-intersection cutoff (probe_r2 + rvfu5r2-acad p): 1e-10 gap accepted, 1e-11 and 1e-12 refused.
+            RunPolygonal(
+                true,
+                null,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(10, 0),
+                new GeoPoint2(10, 10),
+                new GeoPoint2(5, 1e-10),
+                new GeoPoint2(0, 10)
+            );
+            RunPolygonal(
+                false,
+                SelfInt,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(10, 0),
+                new GeoPoint2(10, 10),
+                new GeoPoint2(5, 1e-11),
+                new GeoPoint2(0, 10)
+            );
+            RunPolygonal(
+                false,
+                SelfInt,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(10, 0),
+                new GeoPoint2(10, 10),
+                new GeoPoint2(5, 1e-12),
+                new GeoPoint2(0, 10)
+            );
+            RunSelectPolyline(
+                true,
+                null,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(10, 0),
+                new GeoPoint2(10, 10),
+                new GeoPoint2(5, 1e-10),
+                new GeoPoint2(0, 10)
+            );
+            RunSelectPolyline(
+                false,
+                SelfInt,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(10, 0),
+                new GeoPoint2(10, 10),
+                new GeoPoint2(5, 1e-12),
+                new GeoPoint2(0, 10)
+            );
+        }
+
         // #98: Deleting a non-primary layout (Layout2) strips the dangling group 330 layout handle from ADSK_XREC_VTRVIEWINFO on its saved views.
         [Fact]
         public void LayoutDelete_ClearsDanglingViewLayoutHandleOnNonPrimaryLayout()

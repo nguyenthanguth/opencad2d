@@ -605,7 +605,7 @@ namespace OpenCAD2D.Mcp
             }
 
             // An app that cannot: its drawing is read into a document of this process and drawn here.
-            LocalBackend local = new LocalBackend(CadDocument.From(ReadDatabase(), Name));
+            LocalBackend local = new LocalBackend(CadDocument.FromSnapshot(ReadDatabase(), Name, Path));
             return local.RenderPng(request);
         }
 

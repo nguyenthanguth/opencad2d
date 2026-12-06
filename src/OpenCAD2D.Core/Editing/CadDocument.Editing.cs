@@ -88,6 +88,79 @@ namespace OpenCAD2D
 
         private ICadEditGate _gate;
         private ICadEditGate _ownerGate;
+        private int _dryRunDepth;
+
+        /// <summary>The message used when a save, export, or plot to a file is refused during a dry run.</summary>
+        internal const string DryRunRefusal =
+            "Saving, exporting, or plotting to a file is not allowed during a dry run.";
+
+        /// <summary>Gets whether the drawing is inside a dry run, during which every save, export, and plot to a file is refused.</summary>
+        internal bool IsDryRun => _dryRunDepth > 0;
+
+        /// <summary>Gets or sets the last dry-run refusal recorded while running commands on this drawing.</summary>
+        internal string LastDryRunRefusal { get; set; }
+
+        /// <summary>Enters a dry-run scope; pair with <see cref="EndDryRun"/> (or use <see cref="EnterDryRun"/>).</summary>
+        internal void BeginDryRun() => _dryRunDepth++;
+
+        /// <summary>Leaves a dry-run scope entered with <see cref="BeginDryRun"/>.</summary>
+        internal void EndDryRun()
+        {
+            if (_dryRunDepth > 0)
+            {
+                _dryRunDepth--;
+            }
+
+            if (_dryRunDepth == 0)
+            {
+                LastDryRunRefusal = null;
+            }
+        }
+
+        /// <summary>Enters a dry-run scope that ends when disposed.</summary>
+        internal IDisposable EnterDryRun()
+        {
+            BeginDryRun();
+            return new DryRunScope(this);
+        }
+
+        /// <summary>Records and throws the dry-run refusal when <see cref="IsDryRun"/> is true.</summary>
+        internal void ThrowIfDryRun()
+        {
+            if (_dryRunDepth > 0)
+            {
+                LastDryRunRefusal = DryRunRefusal;
+                throw new InvalidOperationException(DryRunRefusal);
+            }
+        }
+
+        /// <summary>Records a dry-run refusal and returns true when <see cref="IsDryRun"/> is true; false otherwise.</summary>
+        internal bool RefuseIfDryRun(out string message)
+        {
+            if (_dryRunDepth > 0)
+            {
+                LastDryRunRefusal = DryRunRefusal;
+                message = DryRunRefusal;
+                return true;
+            }
+
+            message = null;
+            return false;
+        }
+
+        private sealed class DryRunScope : IDisposable
+        {
+            private CadDocument _document;
+
+            public DryRunScope(CadDocument document) => _document = document;
+
+            public void Dispose()
+            {
+                CadDocument doc = _document;
+                _document = null;
+                doc?.EndDryRun();
+            }
+        }
 
         /// <summary>Gets the owners registered with this document: the code that owns entities it wrote (a model drawing, for one) and says how each may be edited.</summary>
         public CadOwnerRegistry Owners => _owners;
@@ -400,58 +473,77 @@ namespace OpenCAD2D
         {
             var scope = new CadEditScope(this, handled);
             CadLayerSnapshot layersBefore = BeginLayerCapture(planned);
-            List<CadEditRecord> followed;
+            List<CadEditRecord> records = null;
+            Exception failed = null;
+            bool clearSelection = false;
 
-            try
+            lock (_handleLock)
             {
-                apply(scope);
-
-                // The objects constraints tie to what the edit changed move to keep them (or the edit is taken back); what they
-                // move is what the other associations then follow, as if the edit had moved it.
-                List<CadEditRecord> solved = CadConstraints.Follow(this, planned, scope.Records);
-                IReadOnlyList<CadEditRecord> seen = scope.Records;
-
-                if (solved.Count > 0)
+                // The try covers the handle, layer and space bookkeeping after the edit too: a failure there now takes
+                // the edit back as well, where it used to reach the caller with the edit kept.
+                try
                 {
-                    var both = new List<CadEditRecord>(scope.Records);
-                    both.AddRange(solved);
-                    seen = both;
+                    apply(scope);
+
+                    // The objects constraints tie to what the edit changed move to keep them (or the edit is taken back); what they
+                    // move is what the other associations then follow, as if the edit had moved it.
+                    List<CadEditRecord> solved = CadConstraints.Follow(this, planned, scope.Records);
+                    IReadOnlyList<CadEditRecord> seen = scope.Records;
+
+                    if (solved.Count > 0)
+                    {
+                        var both = new List<CadEditRecord>(scope.Records);
+                        both.AddRange(solved);
+                        seen = both;
+                    }
+
+                    // The associative dimensions tied to what the edit changed follow it, in the same step.
+                    List<CadEditRecord> followed = CadDimAssociation.Follow(this, planned, seen);
+                    followed.AddRange(solved);
+
+                    // A center mark or center line follows the circle or the lines it is drawn from.
+                    followed.AddRange(CadCenterMarks.Follow(this, planned, seen));
+
+                    // An associative array follows what the edit did to its INSERT or its path curve.
+                    followed.AddRange(CadArrays.Follow(this, planned, seen));
+
+                    // A viewport clipped by an entity follows the entity: its frame is the box of the entity again.
+                    followed.AddRange(CadViewportClips.Follow(this, planned, seen));
+
+                    // A dimension or multileader broken at objects follows them: the breaks are made again where they cross it now.
+                    followed.AddRange(CadBreakFollow.Follow(this, planned, seen));
+
+                    records = new List<CadEditRecord>(planned.Count + scope.Records.Count + followed.Count);
+                    records.AddRange(planned);
+                    records.AddRange(scope.Records);
+                    records.AddRange(followed);
+                    KeepHandlesLocked(records, scope);
+                    EndLayerCapture(layersBefore);
+                    _entityCount = null;
+
+                    if (records.Exists(r => r.Kind == CadEditRecordKind.TableChanged))
+                    {
+                        clearSelection = AddNewSpaces(records);
+                    }
                 }
-
-                // The associative dimensions tied to what the edit changed follow it, in the same step.
-                followed = CadDimAssociation.Follow(this, planned, seen);
-                followed.AddRange(solved);
-
-                // A center mark or center line follows the circle or the lines it is drawn from.
-                followed.AddRange(CadCenterMarks.Follow(this, planned, seen));
-
-                // An associative array follows what the edit did to its INSERT or its path curve.
-                followed.AddRange(CadArrays.Follow(this, planned, seen));
-
-                // A viewport clipped by an entity follows the entity: its frame is the box of the entity again.
-                followed.AddRange(CadViewportClips.Follow(this, planned, seen));
-
-                // A dimension or multileader broken at objects follows them: the breaks are made again where they cross it now.
-                followed.AddRange(CadBreakFollow.Follow(this, planned, seen));
+                catch (Exception exception)
+                {
+                    _byHandle = null;
+                    _blockByHandle = null;
+                    failed = exception;
+                }
             }
-            catch (Exception exception)
+
+            if (failed != null)
             {
-                GeometryHelperLog.Warn("CadDocument: the edit " + name + " failed and was taken back.", exception);
+                GeometryHelperLog.Warn("CadDocument: the edit " + name + " failed and was taken back.", failed);
                 TakeBack();
-                return CadEditResult.Fail(exception);
+                return CadEditResult.Fail(failed);
             }
 
-            var records = new List<CadEditRecord>(planned.Count + scope.Records.Count + followed.Count);
-            records.AddRange(planned);
-            records.AddRange(scope.Records);
-            records.AddRange(followed);
-            KeepHandles(records, scope);
-            EndLayerCapture(layersBefore);
-            _entityCount = null;
-
-            if (records.Exists(r => r.Kind == CadEditRecordKind.TableChanged))
+            if (clearSelection)
             {
-                AddNewSpaces(records);
+                Selection.Clear();
             }
 
             if (_groupDepth > 0)
@@ -473,7 +565,7 @@ namespace OpenCAD2D
         /// same object; any other edit (a table, an entity added by a record alone) drops the index, to be made again when next
         /// asked. A drawing of a million entities is then not walked after every edit.
         /// </summary>
-        private void KeepHandles(IReadOnlyList<CadEditRecord> records, CadEditScope scope)
+        private void KeepHandlesLocked(IReadOnlyList<CadEditRecord> records, CadEditScope scope)
         {
             if (_byHandle == null)
             {
@@ -516,6 +608,7 @@ namespace OpenCAD2D
                 }
 
                 _byHandle = null;
+                _blockByHandle = null;
                 return;
             }
         }
@@ -1211,6 +1304,8 @@ namespace OpenCAD2D
         /// </summary>
         internal void Save(bool keepBackup, Func<string, string> fieldVariable = null)
         {
+            ThrowIfDryRun();
+
             if (!_hasPath)
             {
                 throw new InvalidOperationException("The drawing has no file yet: save it with SaveAs.");
@@ -1236,6 +1331,8 @@ namespace OpenCAD2D
             {
                 throw new ArgumentNullException(nameof(save));
             }
+
+            ThrowIfDryRun();
 
             if (_groupDepth == 0)
             {
@@ -1342,6 +1439,8 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
+            ThrowIfDryRun();
+
             if (_groupDepth > 0)
             {
                 throw new InvalidOperationException("A command is running: end it before saving.");
@@ -1436,6 +1535,8 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
+            ThrowIfDryRun();
+
             if (_groupDepth > 0)
             {
                 throw new InvalidOperationException("A command is running: end it before saving.");
@@ -1484,6 +1585,8 @@ namespace OpenCAD2D
             {
                 throw new ArgumentNullException(nameof(path));
             }
+
+            ThrowIfDryRun();
 
             if (_groupDepth > 0)
             {
@@ -1543,7 +1646,7 @@ namespace OpenCAD2D
             _displays.Clear();
             _indexes.Clear();
             _stale.Clear();
-            _byHandle = null;
+            InvalidateHandles();
             _entityCount = null;
             Changed?.Invoke(
                 this,
@@ -1554,6 +1657,67 @@ namespace OpenCAD2D
                     AllSpaces.ToArray(),
                     true
                 )
+            );
+        }
+
+        /// <summary>
+        /// Marks a single entity stale in the display of its space, as <c>(entupd)</c> does, keeping the document's handle
+        /// index and the rest of its display lists intact. Falls back to <see cref="Regen"/> when the entity lives in a
+        /// block definition rather than a space, so references to that block redraw.
+        /// </summary>
+        /// <param name="handle">The handle of the top-level entity to refresh.</param>
+        internal void RefreshEntity(string handle)
+        {
+            CadSpace space = FindSpace(handle);
+
+            if (space == null)
+            {
+                Regen();
+                return;
+            }
+
+            _indexes.Remove(space);
+
+            if (_displays.TryGetValue(space, out DisplayList2 list))
+            {
+                _displays.Remove(space);
+                _stale[space] = new StaleDisplay(list);
+            }
+
+            if (_stale.TryGetValue(space, out StaleDisplay stale))
+            {
+                stale.Handles.Add(handle);
+            }
+
+            CadSpace[] touched;
+
+            if (space.IsModel && _spaces.Count > 1)
+            {
+                var spaces = new List<CadSpace>(_spaces.Count) { space };
+
+                for (int i = 0; i < _spaces.Count; i++)
+                {
+                    CadSpace other = _spaces[i];
+
+                    if (!other.IsModel)
+                    {
+                        _indexes.Remove(other);
+                        _displays.Remove(other);
+                        _stale.Remove(other);
+                        spaces.Add(other);
+                    }
+                }
+
+                touched = spaces.ToArray();
+            }
+            else
+            {
+                touched = new[] { space };
+            }
+
+            Changed?.Invoke(
+                this,
+                new CadDocumentChangedEventArgs(CadChangeKind.Regen, null, new[] { handle }, touched, false)
             );
         }
 
@@ -2185,7 +2349,14 @@ namespace OpenCAD2D
 
         private ReadAhead StartReading(KeptState state, DxfDatabase left)
         {
-            var read = new ReadAhead(state, _byHandle?.Count ?? 0, left, state.Length > LargeDrawingLimit);
+            int size;
+
+            lock (_handleLock)
+            {
+                size = _byHandle?.Count ?? 0;
+            }
+
+            var read = new ReadAhead(state, size, left, state.Length > LargeDrawingLimit);
             _reading = _reading.ContinueWith(
                 _ => read.Run(),
                 CancellationToken.None,
@@ -2465,121 +2636,132 @@ namespace OpenCAD2D
         /// </summary>
         private void Rebind(DxfDatabase database, IReadOnlyList<CadEditRecord> records, ReadAhead read = null)
         {
-            var drop = new HashSet<CadSpace>(records == null ? AllSpaces : new List<CadSpace>());
-            DisplayBuilder older = _builder;
-            _shownState = null;
-            // The path the drawing came from or was saved to (Save As) is the document's, not the undo state's: it is set every time,
-            // for a drawing read from bytes has none and one kept from an earlier undo carries the path it had then, so that a relative
-            // path of an external reference is still checked against the folder of the file after an undo or a redo.
-            database.Filename = Database?.Filename;
-            Database = database;
-            _builder = new DisplayBuilder(database, this);
-            ShowDatabase(database);
-            _byHandle = read != null && _blockEditor == null ? read.ByHandle : null;
-            _blockByHandle = read?.BlockByHandle;
-            _entityCount = null;
-            ModelSpace.Rebind(database.ModelSpace, null);
-            var spaces = new List<CadSpace> { ModelSpace };
-            CadSpace renamedCurrent = null;
+            DisplayBuilder older;
 
-            foreach (DxfLayout layout in LayoutsOf(database))
+            lock (_handleLock)
             {
-                CadSpace kept = _spaces.Find(s =>
-                    !s.IsModel && string.Equals(s.Name, layout.LayoutName, StringComparison.Ordinal)
-                );
+                var drop = new HashSet<CadSpace>(records == null ? AllSpaces : new List<CadSpace>());
+                older = _builder;
+                _shownState = null;
+                // The path the drawing came from or was saved to (Save As) is the document's, not the undo state's: it is set every time,
+                // for a drawing read from bytes has none and one kept from an earlier undo carries the path it had then, so that a relative
+                // path of an external reference is still checked against the folder of the file after an undo or a redo.
+                database.Filename = Database?.Filename;
+                Database = database;
+                _builder = new DisplayBuilder(database, this);
+                ShowDatabase(database);
+                bool useRead =
+                    read != null && _blockEditor == null && read.ByHandle != null && read.BlockByHandle != null;
+                _byHandle = useRead ? read.ByHandle : null;
+                _blockByHandle = useRead ? read.BlockByHandle : null;
+                _entityCount = null;
+                ModelSpace.Rebind(database.ModelSpace, null);
+                var spaces = new List<CadSpace> { ModelSpace };
+                CadSpace renamedCurrent = null;
 
-                if (kept == null)
+                foreach (DxfLayout layout in LayoutsOf(database))
                 {
-                    CadSpace sameLayout =
-                        layout.Handle == null
-                            ? null
-                            : _spaces.Find(s =>
-                                !s.IsModel
-                                && string.Equals(s.Layout?.Handle, layout.Handle, StringComparison.OrdinalIgnoreCase)
-                            );
-                    RememberedLayoutFlags? remembered = sameLayout == null ? RememberedSheetView(layout) : null;
-                    kept = new CadSpace(
-                        this,
-                        layout.LayoutName,
-                        false,
-                        layout.BlockTableRecord,
-                        layout,
-                        sameLayout?.HadSavedSheetView ?? remembered?.HadSavedSheetView,
-                        sameLayout?.HadConfiguredPageSetup ?? remembered?.HadConfiguredPageSetup,
-                        sameLayout?.InitializedDefaultPageSetup ?? false
+                    CadSpace kept = _spaces.Find(s =>
+                        !s.IsModel && string.Equals(s.Name, layout.LayoutName, StringComparison.Ordinal)
                     );
 
-                    if (sameLayout != null)
+                    if (kept == null)
                     {
-                        kept.ShownView = sameLayout.ShownView;
-                        kept.Through = sameLayout.Through;
-                        kept.LastThrough = sameLayout.LastThrough;
-                        ViewHistory.MoveSpace(sameLayout, kept);
+                        CadSpace sameLayout =
+                            layout.Handle == null
+                                ? null
+                                : _spaces.Find(s =>
+                                    !s.IsModel
+                                    && string.Equals(
+                                        s.Layout?.Handle,
+                                        layout.Handle,
+                                        StringComparison.OrdinalIgnoreCase
+                                    )
+                                );
+                        RememberedLayoutFlags? remembered = sameLayout == null ? RememberedSheetView(layout) : null;
+                        kept = new CadSpace(
+                            this,
+                            layout.LayoutName,
+                            false,
+                            layout.BlockTableRecord,
+                            layout,
+                            sameLayout?.HadSavedSheetView ?? remembered?.HadSavedSheetView,
+                            sameLayout?.HadConfiguredPageSetup ?? remembered?.HadConfiguredPageSetup,
+                            sameLayout?.InitializedDefaultPageSetup ?? false
+                        );
 
-                        if (ReferenceEquals(_lastPaperSpace, sameLayout))
+                        if (sameLayout != null)
+                        {
+                            kept.ShownView = sameLayout.ShownView;
+                            kept.Through = sameLayout.Through;
+                            kept.LastThrough = sameLayout.LastThrough;
+                            ViewHistory.MoveSpace(sameLayout, kept);
+
+                            if (ReferenceEquals(_lastPaperSpace, sameLayout))
+                            {
+                                _lastPaperSpace = kept;
+                            }
+
+                            if (ReferenceEquals(CurrentSpace, sameLayout))
+                            {
+                                renamedCurrent = kept;
+                            }
+                        }
+                        else if (
+                            _lastPaperSpace != null
+                            && !string.IsNullOrEmpty(layout.Handle)
+                            && string.Equals(
+                                _lastPaperSpace.Layout?.Handle,
+                                layout.Handle,
+                                StringComparison.OrdinalIgnoreCase
+                            )
+                        )
                         {
                             _lastPaperSpace = kept;
                         }
+                    }
+                    else
+                    {
+                        bool wasInitialized = kept.InitializedDefaultPageSetup;
+                        kept.Rebind(layout.BlockTableRecord, layout);
 
-                        if (ReferenceEquals(CurrentSpace, sameLayout))
+                        if (!wasInitialized)
                         {
-                            renamedCurrent = kept;
+                            kept.InitializedDefaultPageSetup = false;
                         }
                     }
-                    else if (
-                        _lastPaperSpace != null
-                        && !string.IsNullOrEmpty(layout.Handle)
-                        && string.Equals(
-                            _lastPaperSpace.Layout?.Handle,
-                            layout.Handle,
-                            StringComparison.OrdinalIgnoreCase
-                        )
-                    )
-                    {
-                        _lastPaperSpace = kept;
-                    }
-                }
-                else
-                {
-                    bool wasInitialized = kept.InitializedDefaultPageSetup;
-                    kept.Rebind(layout.BlockTableRecord, layout);
 
-                    if (!wasInitialized)
+                    RememberSheetView(kept);
+                    spaces.Add(kept);
+                }
+
+                foreach (CadSpace gone in _spaces)
+                {
+                    if (!spaces.Contains(gone))
                     {
-                        kept.InitializedDefaultPageSetup = false;
+                        drop.Add(gone);
                     }
                 }
 
-                RememberSheetView(kept);
-                spaces.Add(kept);
-            }
+                _spaces.Clear();
+                _spaces.AddRange(spaces);
+                RebindBlockEditor(database);
 
-            foreach (CadSpace gone in _spaces)
-            {
-                if (!spaces.Contains(gone))
+                if (!_spaces.Contains(CurrentSpace) && !(CurrentSpace != null && CurrentSpace.IsBlockEditor))
                 {
-                    drop.Add(gone);
+                    AssignCurrentSpace(
+                        renamedCurrent ?? ModelSpace,
+                        true,
+                        clearViewHistory: _blockEditor == null && renamedCurrent == null
+                    );
                 }
-            }
 
-            _spaces.Clear();
-            _spaces.AddRange(spaces);
-            RebindBlockEditor(database);
-
-            if (!_spaces.Contains(CurrentSpace) && !(CurrentSpace != null && CurrentSpace.IsBlockEditor))
-            {
-                AssignCurrentSpace(
-                    renamedCurrent ?? ModelSpace,
-                    true,
-                    clearViewHistory: _blockEditor == null && renamedCurrent == null
-                );
-            }
-
-            foreach (CadSpace space in drop)
-            {
-                _displays.Remove(space);
-                _indexes.Remove(space);
-                _stale.Remove(space);
+                foreach (CadSpace space in drop)
+                {
+                    _displays.Remove(space);
+                    _indexes.Remove(space);
+                    _stale.Remove(space);
+                }
             }
 
             if (records != null)
@@ -2608,7 +2790,7 @@ namespace OpenCAD2D
         /// erased (-LAYOUT Delete) out, the next tab shown where it was the one shown, else the one before it, the new layout that
         /// replaces a deleted only sheet among them.
         /// </summary>
-        private void AddNewSpaces(List<CadEditRecord> records)
+        private bool AddNewSpaces(List<CadEditRecord> records)
         {
             int shownWas = -1;
             string shownName = null;
@@ -2744,8 +2926,10 @@ namespace OpenCAD2D
                 // same sheet, shown still.
                 CurrentSpace = _spaces.Find(s => string.Equals(s.Name, shownName, StringComparison.OrdinalIgnoreCase))
                     ?? _spaces[Math.Min(shownWas, _spaces.Count - 1)];
-                Selection.Clear();
+                return true;
             }
+
+            return false;
         }
 
         /// <summary>The spaces a list of edits touched: their own, every layout too where model space is among them (a viewport draws it), all where a table changed.</summary>

@@ -36,7 +36,7 @@ namespace OpenCAD2D.UnitTest
                 TestDrawings.Line(5, 5, 5, 10, handle: "B2")
             );
 
-            CadCommandSession session = Start(document, "TRIM", "O", "S", Enter, "E", "E", P(8, 0), Enter);
+            CadCommandSession session = Start(document, "TRIM", "O", "S", "E", "E", P(8, 0), Enter);
 
             Assert.DoesNotContain("Object does not intersect an edge.", session.History);
             var trimmed = Entity<DxfLine>(document, "B1");
@@ -52,7 +52,7 @@ namespace OpenCAD2D.UnitTest
                 TestDrawings.Line(5, 20, 5, 30, handle: "B2")
             );
 
-            CadCommandSession session = Start(document, "EXTEND", "O", "S", Enter, "E", "E", P(9, 4), Enter);
+            CadCommandSession session = Start(document, "EXTEND", "O", "S", "E", "E", P(9, 4), Enter);
 
             Assert.DoesNotContain("Path does not intersect with the bounding edge.", session.History);
             var extended = Entity<DxfArc>(document, "B1");
@@ -67,8 +67,8 @@ namespace OpenCAD2D.UnitTest
                 TestDrawings.Line(5, 5, 5, 10, handle: "B2")
             );
 
-            // Turn Edge=Extend on via EXTEND, then run Quick TRIM: AutoCAD 2021 Quick mode ignores Edge=Extend and erases B1.
-            CadCommandSession trimSession = Start(trimDoc, "EXTEND", "E", "E", Enter);
+            // Turn Edge=Extend on via Standard EXTEND then back to Quick mode: AutoCAD 2021 Quick mode ignores Edge=Extend and erases B1.
+            CadCommandSession trimSession = Start(trimDoc, "EXTEND", "O", "S", "E", "E", "O", "Q", Enter);
             Run(trimSession, "TRIM", P(8, 0), Enter);
 
             Assert.Null(trimDoc.FindEntity("B1"));
@@ -78,7 +78,18 @@ namespace OpenCAD2D.UnitTest
                 TestDrawings.Line(5, 5, 5, 10, handle: "B2")
             );
 
-            CadCommandSession extendSession = Start(extendDoc, "EXTEND", "E", "E", P(2.5, 0), Enter);
+            CadCommandSession extendSession = Start(
+                extendDoc,
+                "EXTEND",
+                "O",
+                "S",
+                "E",
+                "E",
+                "O",
+                "Q",
+                P(2.5, 0),
+                Enter
+            );
 
             Assert.Contains("Path does not intersect with the bounding edge.", extendSession.History);
             Near(new GeoPoint3(3, 0, 0), Entity<DxfLine>(extendDoc, "B1").EndPoint);
@@ -95,8 +106,8 @@ namespace OpenCAD2D.UnitTest
                 TestDrawings.Line(50, -20, 50, 20, handle: "B2")
             );
 
-            // Turn Edge=Extend on, then run Quick TRIM and Quick EXTEND.
-            CadCommandSession session = Start(doc, "EXTEND", "E", "E", Enter);
+            // Turn Edge=Extend on in Standard mode then switch back to Quick mode, then run Quick TRIM and Quick EXTEND.
+            CadCommandSession session = Start(doc, "EXTEND", "O", "S", "E", "E", "O", "Q", Enter);
 
             int trimMark = session.History.Count;
             Run(session, "TRIM", Enter);
@@ -111,7 +122,7 @@ namespace OpenCAD2D.UnitTest
             Assert.DoesNotContain("Current settings: Projection=UCS, Edge=Extend, Mode=Quick", extLines);
 
             // Switching to Standard mode still prints Edge=Extend.
-            Run(session, "TRIM", "O", "S", Enter, Enter);
+            Run(session, "TRIM", "O", "S", Enter);
             int stdMark = session.History.Count;
             Run(session, "TRIM", Enter, Enter);
             Assert.Contains(

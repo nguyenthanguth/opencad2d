@@ -177,8 +177,8 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt
                     .ForPoint("Specify first extension line origin or", null, null, "select object")
-                    .SnappingFrom(last)
-                    .Refusing("Invalid point input.");
+                    .Refusing("Invalid point input.")
+                    .SnappingFrom(last);
 
                 if (c.Input.IsPoint)
                 {
@@ -339,8 +339,18 @@ namespace OpenCAD2D
 
                 if (c.Input.Is(fromDim ? "text aNgle" : "Angle"))
                 {
-                    yield return DimTextAnglePrompt();
-                    ReadDimTextAngle(c, ref textAngle);
+                    var askedAngle = new Ref<double?>();
+
+                    foreach (CadPrompt prompt in AskDimAngle(c, "Specify angle of dimension text", null, askedAngle))
+                    {
+                        yield return prompt;
+                    }
+
+                    if (askedAngle.Value.HasValue)
+                    {
+                        textAngle = TextAngle(c, askedAngle.Value.Value);
+                    }
+
                     continue;
                 }
 
@@ -367,10 +377,21 @@ namespace OpenCAD2D
                 if (!fromDim && c.Input.Is("Rotated"))
                 {
                     // The angle of the line in the UCS, 0 on Enter, as AutoCAD 2021 asks it.
-                    yield return CadPrompt
-                        .ForAngle("Specify angle of dimension line", null, null, Number(0.0))
-                        .Refusing("Invalid Input.");
-                    fixedAngle = c.Input.Kind == CadInputKind.Number ? c.Input.Number : 0.0;
+                    var askedLineAngle = new Ref<double?>();
+
+                    foreach (
+                        CadPrompt prompt in AskDimAngle(
+                            c,
+                            "Specify angle of dimension line",
+                            Number(0.0),
+                            askedLineAngle
+                        )
+                    )
+                    {
+                        yield return prompt;
+                    }
+
+                    fixedAngle = askedLineAngle.Value ?? 0.0;
                     rotated = true;
                     continue;
                 }
@@ -596,7 +617,7 @@ namespace OpenCAD2D
         /// <summary>
         /// The picture of a linear (or an aligned) dimension of two origins, its line through a point, and the dimension it is
         /// the picture of, as <see cref="MakeLinear"/> adds them and the prompt of the line's place previews them; null where
-        /// it measures nothing.
+        /// it measures nothing. <paramref name="words"/> receives the formatted measured value reported on the command line.
         /// </summary>
         private static List<DxfEntity> LinearMade(
             CadCommandContext c,
@@ -632,14 +653,13 @@ namespace OpenCAD2D
             made = aligned
                 ? (DxfDimension)new DxfAlignedDimension(P3(p1), P3(p2), P3(q2), text ?? string.Empty, null)
                 : new DxfRotatedDimension(angle, P3(p1), P3(p2), P3(q2), text ?? string.Empty, null);
-            string display = Words(style, made, measured, text, string.Empty);
-            // AutoCAD 2021 echoes the measured value even when a Text/Mtext override was typed.
-            words = string.IsNullOrEmpty(text) ? display : DimTextDefault(c, style, measured, false);
+            string drawnWords = Words(style, made, measured, text, string.Empty);
+            words = DimTextDefault(c, style, measured, false);
             double textHeight = TextHeight(c, style);
             return WithTextAngle(
                 style,
                 made,
-                Linear(style, Dimscale(c), textHeight, p1, p2, q1, q2, display, turned: textAngle, lineAngle: angle),
+                Linear(style, Dimscale(c), textHeight, p1, p2, q1, q2, drawnWords, turned: textAngle, lineAngle: angle),
                 textAngle
             );
         }
@@ -825,13 +845,19 @@ namespace OpenCAD2D
             GeoPoint2 center = default;
             double radius = 0.0;
 
-            foreach (CadPrompt prompt in PickArcOrCircle(c, null, (entity, origin, r, at) =>
-                {
-                    picked = entity;
-                    center = new GeoPoint2(origin.X, origin.Y);
-                    radius = r;
-                    pickedAt = at;
-                }))
+            foreach (
+                CadPrompt prompt in PickArcOrCircle(
+                    c,
+                    null,
+                    (entity, origin, r, at) =>
+                    {
+                        picked = entity;
+                        center = new GeoPoint2(origin.X, origin.Y);
+                        radius = r;
+                        pickedAt = at;
+                    }
+                )
+            )
             {
                 yield return prompt;
             }
@@ -842,13 +868,9 @@ namespace OpenCAD2D
             }
 
             double measured = diameter ? 2.0 * radius : radius;
-            string prefix = diameter ? "%%c" : "R";
-            DxfDimension probe = diameter
-                ? (DxfDimension)new DxfDiametricDimension(P3(center), P3(center), 0.0, string.Empty, null)
-                : new DxfRadialDimension(P3(center), P3(center), 0.0, string.Empty, null);
             string text = null;
             double? textAngle = null;
-            c.Write("Dimension text = " + Words(style, probe, measured, null, prefix));
+            c.Write("Dimension text = " + DimTextDefault(c, style, measured, false));
 
             while (true)
             {
@@ -872,8 +894,18 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Angle"))
                 {
-                    yield return DimTextAnglePrompt();
-                    ReadDimTextAngle(c, ref textAngle);
+                    var askedAngle = new Ref<double?>();
+
+                    foreach (CadPrompt prompt in AskDimAngle(c, "Specify angle of dimension text", null, askedAngle))
+                    {
+                        yield return prompt;
+                    }
+
+                    if (askedAngle.Value.HasValue)
+                    {
+                        textAngle = TextAngle(c, askedAngle.Value.Value);
+                    }
+
                     continue;
                 }
 
@@ -1185,8 +1217,8 @@ namespace OpenCAD2D
                 GeoPoint2 last = c.Session.LastPoint;
                 yield return CadPrompt
                     .ForPoint("Specify angle vertex")
-                    .SnappingFrom(last)
-                    .Refusing("Invalid point input.");
+                    .Refusing("Invalid point input.")
+                    .SnappingFrom(last);
 
                 if (!c.Input.IsPoint)
                 {
@@ -1310,8 +1342,8 @@ namespace OpenCAD2D
                             typed ?? string.Empty,
                             null
                         );
-                string display = Words(style, made, sweep, typed, string.Empty);
-                words = string.IsNullOrEmpty(typed) ? display : DimTextDefault(c, style, sweep, angular: true);
+                string drawnWords = Words(style, made, sweep, typed, string.Empty);
+                words = DimTextDefault(c, style, sweep, angular: true);
                 List<DxfEntity> laid = AngularLaidOut(
                     style,
                     Dimscale(c),
@@ -1322,7 +1354,7 @@ namespace OpenCAD2D
                     sweep,
                     near,
                     far,
-                    display,
+                    drawnWords,
                     lockedQuadrant.HasValue ? location : (GeoPoint2?)null,
                     0.0,
                     turned,
@@ -1400,8 +1432,18 @@ namespace OpenCAD2D
 
                 if (back != null ? c.Input.Is("text aNgle") : !fromDim && c.Input.Is("Angle"))
                 {
-                    yield return DimTextAnglePrompt();
-                    ReadDimTextAngle(c, ref textAngle);
+                    var askedAngle = new Ref<double?>();
+
+                    foreach (CadPrompt prompt in AskDimAngle(c, "Specify angle of dimension text", null, askedAngle))
+                    {
+                        yield return prompt;
+                    }
+
+                    if (askedAngle.Value.HasValue)
+                    {
+                        textAngle = TextAngle(c, askedAngle.Value.Value);
+                    }
+
                     continue;
                 }
 
@@ -1789,8 +1831,37 @@ namespace OpenCAD2D
         ) => CadPrompt.ForString("Enter dimension text", DimTextDefault(c, style, measured, angular)).AllowingSpaces();
 
         /// <summary>Prompts for a dimension's text angle (<c>Specify angle of dimension text:</c>).</summary>
-        private static CadPrompt DimTextAnglePrompt() =>
-            CadPrompt.ForAngle("Specify angle of dimension text").Refusing("Invalid Input.");
+        private static CadPrompt DimTextAnglePrompt() => CadPrompt.ForAngle("Specify angle of dimension text");
+
+        /// <summary>
+        /// Asks a dimension angle prompt (text angle or rotated dimension-line angle), refusing non-numeric text with
+        /// <c>"Invalid Input."</c> and looping, matching AutoCAD 2021.
+        /// </summary>
+        private static IEnumerable<CadPrompt> AskDimAngle(
+            CadCommandContext c,
+            string message,
+            string defaultValue,
+            Ref<double?> result
+        )
+        {
+            while (true)
+            {
+                yield return CadPrompt.ForAngle(message, null, null, defaultValue).AcceptingText();
+
+                if (c.Input.Kind == CadInputKind.Text)
+                {
+                    c.Write("Invalid Input.");
+                    continue;
+                }
+
+                if (c.Input.Kind == CadInputKind.Number)
+                {
+                    result.Value = c.Input.Number;
+                }
+
+                yield break;
+            }
+        }
 
         /// <summary>Reads the answer to <see cref="DimTextAnglePrompt"/> into <paramref name="textAngle"/>.</summary>
         private static void ReadDimTextAngle(CadCommandContext c, ref double? textAngle)

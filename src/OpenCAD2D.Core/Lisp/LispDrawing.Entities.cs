@@ -23,6 +23,9 @@ namespace OpenCAD2D.Lisp
             private readonly Dictionary<string, string> _renamed = new Dictionary<string, string>(
                 StringComparer.OrdinalIgnoreCase
             );
+            private readonly Dictionary<string, List<string>> _renamedFrom = new Dictionary<string, List<string>>(
+                StringComparer.OrdinalIgnoreCase
+            );
 
             /// <summary>The set <c>ssget</c> gave last, which the Previous set takes how it was selected from.</summary>
             internal LispSelectionSet LastSet { get; set; }
@@ -83,7 +86,79 @@ namespace OpenCAD2D.Lisp
             internal bool HasRenames => _renamed.Count > 0;
 
             /// <summary>Notes that the object that had a handle has another now.</summary>
-            internal void Rename(string was, string now) => _renamed[was] = now;
+            internal void Rename(string was, string now)
+            {
+                if (
+                    _renamed.TryGetValue(was, out string previous)
+                    && !string.Equals(previous, now, StringComparison.OrdinalIgnoreCase)
+                    && _renamedFrom.TryGetValue(previous, out List<string> oldSources)
+                )
+                {
+                    oldSources.RemoveAll(h => string.Equals(h, was, StringComparison.OrdinalIgnoreCase));
+                }
+
+                _renamed[was] = now;
+
+                if (!_renamedFrom.TryGetValue(now, out List<string> sources))
+                {
+                    sources = new List<string>(1);
+                    _renamedFrom[now] = sources;
+                }
+
+                if (!sources.Exists(h => string.Equals(h, was, StringComparison.OrdinalIgnoreCase)))
+                {
+                    sources.Add(was);
+                }
+            }
+
+            /// <summary>
+            /// Finds a prior alias of <paramref name="resolved"/> held in <paramref name="set"/> by walking the reverse
+            /// rename map in O(chain length) rather than scanning every handle in <paramref name="set"/>.
+            /// </summary>
+            internal string FindAliasIn(LispSelectionSet set, string resolved, CadDocument document)
+            {
+                if (string.IsNullOrEmpty(resolved) || !_renamedFrom.TryGetValue(resolved, out List<string> direct))
+                {
+                    return null;
+                }
+
+                var pending = new Queue<string>();
+                var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { resolved };
+
+                for (int i = 0; i < direct.Count; i++)
+                {
+                    if (visited.Add(direct[i]))
+                    {
+                        pending.Enqueue(direct[i]);
+                    }
+                }
+
+                while (pending.Count > 0)
+                {
+                    string alias = pending.Dequeue();
+
+                    if (
+                        set.Contains(alias)
+                        && string.Equals(Resolve(alias, document), resolved, StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        return alias;
+                    }
+
+                    if (_renamedFrom.TryGetValue(alias, out List<string> earlier))
+                    {
+                        for (int i = 0; i < earlier.Count; i++)
+                        {
+                            if (visited.Add(earlier[i]))
+                            {
+                                pending.Enqueue(earlier[i]);
+                            }
+                        }
+                    }
+                }
+
+                return null;
+            }
         }
 
         private static readonly ConditionalWeakTable<LispInterpreter, DrawingState> States =
@@ -118,6 +193,129 @@ namespace OpenCAD2D.Lisp
 
         #region Finding
 
+        private sealed class NonSpaceHandleIndex
+        {
+            internal int EditCount { get; set; }
+
+            internal Dictionary<string, DxfItem> Map { get; set; }
+        }
+
+        private static readonly ConditionalWeakTable<DxfFile, NonSpaceHandleIndex> NonSpaceIndexes =
+            new ConditionalWeakTable<DxfFile, NonSpaceHandleIndex>();
+
+        private static NonSpaceHandleIndex NonSpaceIndexOf(CadDocument document)
+        {
+            DxfDatabase database = document.Database;
+            DxfFile file = database.File;
+            int editCount = file.EditCount;
+
+            if (NonSpaceIndexes.TryGetValue(file, out NonSpaceHandleIndex cached) && cached.EditCount == editCount)
+            {
+                return cached;
+            }
+
+            var map = new Dictionary<string, DxfItem>(StringComparer.OrdinalIgnoreCase);
+
+            void AddIfAbsent(DxfItem record)
+            {
+                if (
+                    record != null
+                    && !record.IsRemoved
+                    && !string.IsNullOrEmpty(record.Handle)
+                    && !map.ContainsKey(record.Handle)
+                )
+                {
+                    map.Add(record.Handle, record);
+                }
+            }
+
+            foreach (string[] names in TableNames)
+            {
+                foreach (DxfItem record in file.TableItems(names[1]))
+                {
+                    AddIfAbsent(record);
+                }
+            }
+
+            var spaceBlocks = new HashSet<DxfBlockTableRecord>();
+
+            foreach (CadSpace space in document.Spaces)
+            {
+                spaceBlocks.Add(space.Block);
+            }
+
+            if (document.CurrentSpace != null)
+            {
+                spaceBlocks.Add(document.CurrentSpace.Block);
+            }
+
+            foreach (DxfBlockTableRecord block in database.BlockTable)
+            {
+                DxfSpace entitySpace = block.EntitySpace;
+
+                if (entitySpace == null)
+                {
+                    continue;
+                }
+
+                if (spaceBlocks.Contains(block))
+                {
+                    // Top-level space entities are already found in O(1) by document.FindEntity; only index their followers.
+                    for (int i = 0; i < entitySpace.Count; i++)
+                    {
+                        DxfItem item = entitySpace[i];
+
+                        if (item.IsRemoved)
+                        {
+                            continue;
+                        }
+
+                        int count = file.RecordCount(item);
+
+                        for (int r = 1; r < count; r++)
+                        {
+                            AddIfAbsent(file.FollowerOf(item, r));
+                        }
+                    }
+                }
+                else
+                {
+                    IReadOnlyList<DxfItem> walked = block.WalkedItems(out _, out _, out _);
+
+                    for (int i = 0; i < walked.Count; i++)
+                    {
+                        DxfItem item = walked[i];
+
+                        if (item.IsRemoved)
+                        {
+                            continue;
+                        }
+
+                        AddIfAbsent(item);
+                        int count = file.RecordCount(item);
+
+                        for (int r = 1; r < count; r++)
+                        {
+                            AddIfAbsent(file.FollowerOf(item, r));
+                        }
+                    }
+                }
+            }
+
+            // The BLOCK that opens a block definition: the entity (tblobjname "BLOCK" name) names; and the ENDBLK that closes it,
+            // which an empty block's BLOCK names as its first entity (-2).
+            foreach (DxfFileBlock opening in file.Blocks.Values)
+            {
+                AddIfAbsent(opening.Head);
+                AddIfAbsent(opening.Tail);
+            }
+
+            var made = new NonSpaceHandleIndex { EditCount = editCount, Map = map };
+            NonSpaceIndexes.Remove(file);
+            NonSpaceIndexes.Add(file, made);
+            return made;
+        }
+
         /// <summary>
         /// The record of the object a handle names: an entity of a space, one of a block or a record that follows an entity (a
         /// vertex), a record of a table, or an object of the OBJECTS section (a dictionary, an XRECORD); null for none or one
@@ -137,75 +335,25 @@ namespace OpenCAD2D.Lisp
                 return entity.Item;
             }
 
-            DxfDatabase database = document.Database;
-
-            foreach (string[] names in TableNames)
-            {
-                foreach (DxfItem record in database.File.TableItems(names[1]))
-                {
-                    if (!record.IsRemoved && SameHandle(record.Handle, handle))
-                    {
-                        return record;
-                    }
-                }
-            }
-
-            foreach (DxfBlockTableRecord block in database.BlockTable)
-            {
-                if (IndexOf(block).Map.TryGetValue(handle, out KeyValuePair<int, int> at))
-                {
-                    DxfItem main = IndexOf(block).Items[at.Key];
-
-                    if (at.Value > 0 && at.Value >= main.File.RecordCount(main))
-                    {
-                        continue;
-                    }
-
-                    DxfItem found = at.Value == 0 ? main : main.File.FollowerOf(main, at.Value);
-
-                    if (found != null && !found.IsRemoved && SameHandle(found.Handle, handle))
-                    {
-                        return found;
-                    }
-                }
-            }
-
-            // The BLOCK that opens a block definition: the entity (tblobjname "BLOCK" name) names; and the ENDBLK that closes it,
-            // which an empty block's BLOCK names as its first entity (-2).
-            foreach (DxfFileBlock opening in database.File.Blocks.Values)
-            {
-                if (opening.Head != null && !opening.Head.IsRemoved && SameHandle(opening.Head.Handle, handle))
-                {
-                    return opening.Head;
-                }
-
-                if (opening.Tail != null && !opening.Tail.IsRemoved && SameHandle(opening.Tail.Handle, handle))
-                {
-                    return opening.Tail;
-                }
-            }
-
-            // A record that follows an entity and was added since the index of its block was made.
-            foreach (DxfBlockTableRecord block in database.BlockTable)
-            {
-                foreach (DxfItem item in Items(block))
-                {
-                    DxfFile file = item.File;
-
-                    for (int i = 1; i < file.RecordCount(item); i++)
-                    {
-                        DxfItem follower = file.FollowerOf(item, i);
-
-                        if (follower != null && !follower.IsRemoved && SameHandle(follower.Handle, handle))
-                        {
-                            return follower;
-                        }
-                    }
-                }
-            }
+            DxfFile file = document.Database.File;
 
             // An object of the OBJECTS section: a dictionary, an XRECORD, what entget lists as AutoCAD lists them.
-            return database.File.HoldsObjects ? database.File.ObjectItem(handle) : null;
+            if (file.HoldsObjects)
+            {
+                DxfItem obj = file.ObjectItem(handle);
+
+                if (obj != null)
+                {
+                    return obj;
+                }
+            }
+
+            return
+                NonSpaceIndexOf(document).Map.TryGetValue(handle, out DxfItem found)
+                && !found.IsRemoved
+                && SameHandle(found.Handle, handle)
+                ? found
+                : null;
         }
 
         private static bool SameHandle(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
@@ -222,6 +370,10 @@ namespace OpenCAD2D.Lisp
             internal int Count { get; set; }
 
             internal bool HasColumns { get; set; }
+
+            internal DxfFile File { get; set; }
+
+            internal int FileEditCount { get; set; }
 
             internal Dictionary<string, KeyValuePair<int, int>> Map { get; set; }
 
@@ -351,7 +503,7 @@ namespace OpenCAD2D.Lisp
                 && ReferenceEquals(current.Space, now)
                 && current.Version == now.Version
                 && current.Count == now.Count
-                && !current.HasColumns
+                && (!current.HasColumns || (current.File != null && current.FileEditCount == current.File.EditCount))
             )
             {
                 return current;
@@ -402,13 +554,19 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
+            DxfFile spaceFile =
+                now != null && now.Count > 0 ? now[0].File
+                : items.Count > 0 ? items[0].File
+                : null;
             var made = new BlockIndex
             {
                 Space = space,
                 Version = version,
                 Items = items,
-                Count = hasColumns ? -1 : items.Count,
+                Count = now?.Count ?? items.Count,
                 HasColumns = hasColumns,
+                File = spaceFile,
+                FileEditCount = spaceFile?.EditCount ?? 0,
                 Map = map,
                 FirstLoadedIndex = firstLoaded,
                 LastLoadedIndex = lastLoaded,
@@ -445,19 +603,23 @@ namespace OpenCAD2D.Lisp
             if (a.Length > 1 && a[1] != null)
             {
                 applications = new List<string>();
+                object cell = a[1];
 
-                // AutoCAD 2021 (C4b, probe x2): a list of the names of applications, nothing else.
-                if (!(a[1] is LispCons))
-                {
-                    throw new LispException("bad list (or tail): " + LispInterpreter.Print(a[1], true));
-                }
-
-                foreach (object item in LispInterpreter.ItemsOf(a[1]))
+                // AutoCAD 2021 (C4b, probe x2, audit34): a proper list of application names; any non-nil tail is "bad list (or tail)".
+                while (cell is LispCons cons)
                 {
                     applications.Add(
-                        item as string
-                            ?? throw new LispException("not a string in the list: " + LispInterpreter.Print(item, true))
+                        cons.Car as string
+                            ?? throw new LispException(
+                                "not a string in the list: " + LispInterpreter.Print(cons.Car, true)
+                            )
                     );
+                    cell = cons.Cdr;
+                }
+
+                if (cell != null)
+                {
+                    throw new LispException("bad list (or tail): " + LispInterpreter.Print(cell, true));
                 }
             }
 
@@ -576,21 +738,6 @@ namespace OpenCAD2D.Lisp
             return null;
         }
 
-        private static DxfItem LastLive(DxfBlockTableRecord block)
-        {
-            IReadOnlyList<DxfItem> items = IndexOf(block).Items;
-
-            for (int i = items.Count - 1; i >= 0; i--)
-            {
-                if (IsLive(items[i]))
-                {
-                    return items[i];
-                }
-            }
-
-            return null;
-        }
-
         private static DxfItem NextLiveAfter(IReadOnlyList<DxfItem> items, int position)
         {
             for (int i = position + 1; i < items.Count; i++)
@@ -615,29 +762,6 @@ namespace OpenCAD2D.Lisp
             IReadOnlyList<DxfItem> items = index.Items;
 
             for (int i = index.FirstLoadedIndex; i <= index.LastLoadedIndex; i++)
-            {
-                DxfItem item = items[i];
-
-                if (item.First >= 0 && IsLive(item))
-                {
-                    return item;
-                }
-            }
-
-            return null;
-        }
-
-        /// <summary>Last live file-loaded item (<see cref="DxfItem.First"/> &gt;= 0) in list order, or null.</summary>
-        private static DxfItem LastLoaded(BlockIndex index)
-        {
-            if (index == null || index.LastLoadedIndex < 0)
-            {
-                return null;
-            }
-
-            IReadOnlyList<DxfItem> items = index.Items;
-
-            for (int i = index.LastLoadedIndex; i >= index.FirstLoadedIndex; i--)
             {
                 DxfItem item = items[i];
 
@@ -697,29 +821,6 @@ namespace OpenCAD2D.Lisp
             return null;
         }
 
-        /// <summary>Last live session-added item (<see cref="DxfItem.First"/> &lt; 0) ordered by <c>(Handle, ItemsIndex)</c>, or null.</summary>
-        private static DxfItem LastAddedByHandle(BlockIndex index)
-        {
-            if (index == null || index.FirstAddedIndex < 0)
-            {
-                return null;
-            }
-
-            List<BlockIndex.HandleEntry> sorted = index.AddedByHandle;
-
-            for (int i = sorted.Count - 1; i >= 0; i--)
-            {
-                DxfItem candidate = sorted[i].Item;
-
-                if (IsLive(candidate))
-                {
-                    return candidate;
-                }
-            }
-
-            return null;
-        }
-
         /// <summary>First live session-added item across Model and active paper space in ascending <c>(Handle, Space, Index)</c> order, or null.</summary>
         private static DxfItem FirstAddedAcrossSpaces(BlockIndex modelIndex, BlockIndex paperIndex)
         {
@@ -737,25 +838,6 @@ namespace OpenCAD2D.Lisp
             }
 
             return HandleNumber(modelFirst.Handle) <= HandleNumber(paperFirst.Handle) ? modelFirst : paperFirst;
-        }
-
-        /// <summary>Last live session-added item across Model and active paper space in ascending <c>(Handle, Space, Index)</c> order, or null.</summary>
-        private static DxfItem LastAddedAcrossSpaces(BlockIndex modelIndex, BlockIndex paperIndex)
-        {
-            DxfItem modelLast = LastAddedByHandle(modelIndex);
-            DxfItem paperLast = LastAddedByHandle(paperIndex);
-
-            if (paperLast == null)
-            {
-                return modelLast;
-            }
-
-            if (modelLast == null)
-            {
-                return paperLast;
-            }
-
-            return HandleNumber(paperLast.Handle) >= HandleNumber(modelLast.Handle) ? paperLast : modelLast;
         }
 
         /// <summary>
@@ -844,6 +926,175 @@ namespace OpenCAD2D.Lisp
             return null;
         }
 
+        private sealed class LastSummary
+        {
+            internal DxfSpace Space { get; set; }
+
+            internal int Version { get; set; }
+
+            internal int Count { get; set; }
+
+            internal bool HasColumns { get; set; }
+
+            internal DxfFile File { get; set; }
+
+            internal int FileEditCount { get; set; }
+
+            internal DxfItem LastAny { get; set; }
+
+            internal DxfItem LastLoaded { get; set; }
+
+            internal DxfItem LastAdded { get; set; }
+
+            internal ulong LastAddedHandle { get; set; }
+        }
+
+        private static readonly ConditionalWeakTable<DxfBlockTableRecord, LastSummary> LastSummaries =
+            new ConditionalWeakTable<DxfBlockTableRecord, LastSummary>();
+
+        /// <summary>
+        /// Cached last-entity summary for <c>(entlast)</c>, updated incrementally in O(1) when entities are appended to a
+        /// space without building a full <see cref="BlockIndex"/> dictionary.
+        /// </summary>
+        private static LastSummary LastSummaryOf(DxfBlockTableRecord block)
+        {
+            if (block == null)
+            {
+                return null;
+            }
+
+            DxfSpace now = block.EntitySpace;
+
+            if (now == null || now.Count == 0)
+            {
+                return null;
+            }
+
+            if (LastSummaries.TryGetValue(block, out LastSummary cached) && ReferenceEquals(cached.Space, now))
+            {
+                bool columnsValid =
+                    !cached.HasColumns || (cached.File != null && cached.FileEditCount == cached.File.EditCount);
+
+                if (cached.Version == now.Version && cached.Count == now.Count && columnsValid)
+                {
+                    if (
+                        (cached.LastAny == null || IsLive(cached.LastAny))
+                        && (cached.LastLoaded == null || IsLive(cached.LastLoaded))
+                        && (cached.LastAdded == null || IsLive(cached.LastAdded))
+                    )
+                    {
+                        return cached;
+                    }
+                }
+                else if (
+                    !cached.HasColumns
+                    && now.Version > cached.Version
+                    && now.Version - cached.Version == now.Count - cached.Count
+                )
+                {
+                    // Pure append(s) to the tail of DxfSpace (Append increments both Count and Version by 1;
+                    // Removed increments Version by 1 while decrementing Count by 1).
+                    bool canAdvance = true;
+
+                    for (int i = cached.Count; i < now.Count; i++)
+                    {
+                        DxfItem appended = now[i];
+
+                        if (appended.Type == "MTEXT" && DxfBlockTableRecord.ListsLinkedColumns(appended))
+                        {
+                            canAdvance = false;
+                            break;
+                        }
+
+                        if (!IsLive(appended))
+                        {
+                            continue;
+                        }
+
+                        cached.LastAny = appended;
+
+                        if (appended.First >= 0)
+                        {
+                            cached.LastLoaded = appended;
+                        }
+                        else
+                        {
+                            ulong h = HandleNumber(appended.Handle);
+
+                            if (cached.LastAdded == null || h >= cached.LastAddedHandle)
+                            {
+                                cached.LastAdded = appended;
+                                cached.LastAddedHandle = h;
+                            }
+                        }
+                    }
+
+                    if (
+                        canAdvance
+                        && (cached.LastAny == null || IsLive(cached.LastAny))
+                        && (cached.LastLoaded == null || IsLive(cached.LastLoaded))
+                        && (cached.LastAdded == null || IsLive(cached.LastAdded))
+                    )
+                    {
+                        cached.Version = now.Version;
+                        cached.Count = now.Count;
+                        return cached;
+                    }
+                }
+            }
+
+            IReadOnlyList<DxfItem> items = block.WalkedItems(out DxfSpace space, out int version, out bool hasColumns);
+            DxfItem lastAny = null;
+            DxfItem lastLoaded = null;
+            DxfItem lastAdded = null;
+            ulong lastAddedHandle = 0;
+
+            for (int i = 0; i < items.Count; i++)
+            {
+                DxfItem item = items[i];
+
+                if (!IsLive(item))
+                {
+                    continue;
+                }
+
+                lastAny = item;
+
+                if (item.First >= 0)
+                {
+                    lastLoaded = item;
+                }
+                else
+                {
+                    ulong h = HandleNumber(item.Handle);
+
+                    if (lastAdded == null || h >= lastAddedHandle)
+                    {
+                        lastAdded = item;
+                        lastAddedHandle = h;
+                    }
+                }
+            }
+
+            DxfFile spaceFile = now[0].File;
+            var made = new LastSummary
+            {
+                Space = space,
+                Version = version,
+                Count = now.Count,
+                HasColumns = hasColumns,
+                File = spaceFile,
+                FileEditCount = spaceFile?.EditCount ?? 0,
+                LastAny = lastAny,
+                LastLoaded = lastLoaded,
+                LastAdded = lastAdded,
+                LastAddedHandle = lastAddedHandle,
+            };
+            LastSummaries.Remove(block);
+            LastSummaries.Add(block, made);
+            return made;
+        }
+
         /// <summary>
         /// The name of the last live entity in the <c>entnext</c> walk across Model space and the active paper space
         /// (session-added entities in ascending handle order after file-loaded entities in active paper then model list
@@ -855,17 +1106,33 @@ namespace OpenCAD2D.Lisp
 
             if (document.CurrentSpace != null && document.CurrentSpace.IsBlockEditor)
             {
-                DxfItem inEditor = LastLive(document.CurrentSpace.Block);
+                DxfItem inEditor = LastSummaryOf(document.CurrentSpace.Block)?.LastAny;
                 return inEditor == null ? null : new LispEntityName(inEditor.Handle);
             }
 
-            BlockIndex modelIndex = IndexOf(document.ModelSpace.Block);
+            LastSummary model = LastSummaryOf(document.ModelSpace.Block);
             CadSpace paperSpace = document.ActivePaperSpace();
-            BlockIndex paperIndex = paperSpace != null ? IndexOf(paperSpace.Block) : null;
+            LastSummary paper = paperSpace != null ? LastSummaryOf(paperSpace.Block) : null;
 
-            DxfItem chosen = LastAddedAcrossSpaces(modelIndex, paperIndex)
-                ?? LastLoaded(modelIndex)
-                ?? LastLoaded(paperIndex);
+            DxfItem chosen = null;
+
+            if (model?.LastAdded != null && paper?.LastAdded != null)
+            {
+                chosen = paper.LastAddedHandle >= model.LastAddedHandle ? paper.LastAdded : model.LastAdded;
+            }
+            else if (paper?.LastAdded != null)
+            {
+                chosen = paper.LastAdded;
+            }
+            else if (model?.LastAdded != null)
+            {
+                chosen = model.LastAdded;
+            }
+            else
+            {
+                chosen = model?.LastLoaded ?? paper?.LastLoaded;
+            }
+
             return chosen == null ? null : new LispEntityName(chosen.Handle);
         }
 
@@ -1041,7 +1308,7 @@ namespace OpenCAD2D.Lisp
                     return null;
                 }
 
-                session.Document.Regen();
+                session.Document.RefreshEntity((item.Parent ?? item).Handle);
                 return name;
             });
         }
@@ -1252,6 +1519,22 @@ namespace OpenCAD2D.Lisp
 
         #region entmod
 
+        /// <summary>Ensures an entity data list passed to <c>entmake</c>, <c>entmakex</c> or <c>entmod</c> is nil or a proper list.</summary>
+        private static void EnsureEntityList(object list)
+        {
+            object cell = list;
+
+            while (cell is LispCons cons)
+            {
+                cell = cons.Cdr;
+            }
+
+            if (cell != null)
+            {
+                throw new LispException("bad list in entity tail: " + LispInterpreter.Print(cell, true));
+            }
+        }
+
         /// <summary>
         /// Changes an entity to the groups of a list, as <c>entmod</c> does: the list has the entity's name (group -1), and the groups
         /// it gives replace those of the same code, which the entity has in the order of its record, a group the entity lacks is put
@@ -1261,6 +1544,8 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         private static object EntMod(LispInterpreter lisp, CadCommandSession session, DrawingState state, object list)
         {
+            EnsureEntityList(list);
+
             // Check for an XRECORD before LispEntityData.TryRead so invalid XRECORD group values raise "bad DXF group" (AutoCAD 2021).
             DxfItem earlyItem = TryFindNamedItem(session.Document, state, list);
 
@@ -1807,8 +2092,19 @@ namespace OpenCAD2D.Lisp
         /// BLOCK are made from several calls, and the records of the tables from one (<see cref="TryMakeSpecial"/>); while a BLOCK
         /// is pending the entities made go into its definition, not into the space.
         /// </summary>
-        private static object EntMake(LispInterpreter lisp, CadCommandSession session, object list)
+        private static object EntMake(LispInterpreter lisp, CadCommandSession session, object list) =>
+            EntMake(lisp, session, list, out _);
+
+        private static object EntMake(
+            LispInterpreter lisp,
+            CadCommandSession session,
+            object list,
+            out string madeHandle
+        )
         {
+            madeHandle = null;
+            EnsureEntityList(list);
+
             // A dictionary and an XRECORD are objects, not entities: they are made with no owner (see TryMakeObject).
             if (TryMakeObject(session, list, false, out object madeObject))
             {
@@ -1841,7 +2137,7 @@ namespace OpenCAD2D.Lisp
             }
 
             // An entity that cannot be made while a BLOCK is pending drops the block (AutoCAD 2021, l2p pa: ENDBLK then gives nil).
-            object made = MakeEntity(lisp, session, type, given, list);
+            object made = MakeEntity(lisp, session, type, given, list, out madeHandle);
 
             if (made == null)
             {
@@ -1857,9 +2153,11 @@ namespace OpenCAD2D.Lisp
             CadCommandSession session,
             string type,
             List<KeyValuePair<int, object>> given,
-            object list
+            object list,
+            out string madeHandle
         )
         {
+            madeHandle = null;
             if (Array.IndexOf(Makeable, type) < 0)
             {
                 return null;
@@ -1961,30 +2259,32 @@ namespace OpenCAD2D.Lisp
             session.HoldLispStep();
             Placement place = Place(session, type, layer, groups);
 
-            if (place == null || !Put(session, space, place))
+            if (place == null || !Put(session, space, place, out DxfEntity created))
             {
                 return null;
             }
 
+            madeHandle = created.Handle;
+
             if (xdata != null)
             {
-                WriteMadeXdata(session, xdata);
+                WriteMadeXdata(session, madeHandle, xdata);
             }
 
             return list;
         }
 
-        /// <summary>Gives the entity just made, the last of the current space, the extended data of its list, in the step of the evaluation.</summary>
-        private static void WriteMadeXdata(CadCommandSession session, XdataChange xdata)
+        /// <summary>Gives the entity just made the extended data of its list, in the step of the evaluation.</summary>
+        private static void WriteMadeXdata(CadCommandSession session, string handle, XdataChange xdata)
         {
-            if (!(EntLast(session) is LispEntityName last))
+            if (string.IsNullOrEmpty(handle))
             {
                 return;
             }
 
             session.Apply("ENTMAKE", null, s =>
             {
-                DxfEntity entity = s.Document.FindEntity(last.Handle);
+                DxfEntity entity = s.Document.FindEntity(handle);
 
                 if (entity != null)
                 {
@@ -2010,11 +2310,16 @@ namespace OpenCAD2D.Lisp
         private delegate DxfEntity Placement(CadEditScope scope, DxfBlockTableRecord block, CadSpace space);
 
         /// <summary>Puts a placement into a space as one step of the evaluation; false where it made nothing or the edit failed.</summary>
-        private static bool Put(CadCommandSession session, CadSpace space, Placement place)
+        private static bool Put(CadCommandSession session, CadSpace space, Placement place) =>
+            Put(session, space, place, out _);
+
+        /// <summary>Puts a placement into a space as one step of the evaluation, returning the created entity.</summary>
+        private static bool Put(CadCommandSession session, CadSpace space, Placement place, out DxfEntity created)
         {
-            bool made = false;
-            CadEditResult result = session.Apply("ENTMAKE", null, s => made = place(s, space.Block, space) != null);
-            return result.Succeeded && made;
+            DxfEntity made = null;
+            CadEditResult result = session.Apply("ENTMAKE", null, s => made = place(s, space.Block, space));
+            created = result.Succeeded ? made : null;
+            return created != null;
         }
 
         /// <summary>The placement of an entity of a type whose groups have been checked; null where its record cannot be made.</summary>

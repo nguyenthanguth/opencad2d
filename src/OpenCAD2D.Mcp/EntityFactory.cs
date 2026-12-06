@@ -69,9 +69,9 @@ namespace OpenCAD2D.Mcp
                 Rotation = rotation,
             };
 
-            if (!string.IsNullOrEmpty(style))
+            if (style != null)
             {
-                made.TextStyleName = style;
+                made.TextStyleName = DrawingTools.RecordName(style, "text style");
             }
 
             return made;
@@ -94,9 +94,9 @@ namespace OpenCAD2D.Mcp
                 made.Width = width;
             }
 
-            if (!string.IsNullOrEmpty(style))
+            if (style != null)
             {
-                made.TextStyleName = style;
+                made.TextStyleName = DrawingTools.RecordName(style, "text style");
             }
 
             return made;
@@ -344,9 +344,16 @@ namespace OpenCAD2D.Mcp
                 entity.ColorIndex = color.Value;
             }
 
-            if (!string.IsNullOrEmpty(linetype))
+            if (linetype != null)
             {
-                entity.Linetype = linetype;
+                string trimmedLinetype = linetype.Trim();
+
+                if (trimmedLinetype.Length == 0)
+                {
+                    throw new ArgumentException("A linetype needs a name.");
+                }
+
+                entity.Linetype = trimmedLinetype;
             }
 
             return entity;

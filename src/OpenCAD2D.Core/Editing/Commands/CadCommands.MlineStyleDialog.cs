@@ -299,6 +299,11 @@ namespace OpenCAD2D
 
         internal static string MlineStyleSave(CadCommandContext c, string name, string path)
         {
+            if (c.Document.RefuseIfDryRun(out string dryRun))
+            {
+                return dryRun;
+            }
+
             DxfMlineStyle style = MlineStyleFound(c.Database, name);
 
             if (style == null)

@@ -103,7 +103,7 @@ namespace OpenCAD2D.Mcp
                     && !frozen.HasValue
                     && !locked.HasValue
                     && !color.HasValue
-                    && string.IsNullOrWhiteSpace(linetype)
+                    && linetype == null
                     && !lineweight.HasValue
                     && !plot.HasValue
                 )
@@ -123,9 +123,15 @@ namespace OpenCAD2D.Mcp
                     row.Color = color.Value;
                 }
 
-                if (!string.IsNullOrWhiteSpace(linetype))
+                if (linetype != null)
                 {
                     string type = linetype.Trim();
+
+                    if (type.Length == 0)
+                    {
+                        throw new ArgumentException("A linetype needs a name.");
+                    }
+
                     row.Linetype = drawing
                         .Linetypes()
                         .FirstOrDefault(l => string.Equals(l, type, StringComparison.OrdinalIgnoreCase))

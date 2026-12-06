@@ -2,13 +2,27 @@ namespace OpenCAD2D
 {
     public sealed partial class CadDocument
     {
+        private int _pdfFrame = 1;
+
         /// <summary>
         /// Gets or sets whether the frames of PDF underlays are drawn and plotted, as AutoCAD's PDFFRAME: 0 for no frame, 1, the
-        /// default, for frames shown and plotted, 2 for frames shown and left off a plot. AutoCAD saves it in the drawing; a DXF has
-        /// no place for it, so it lasts as long as the document is open. A display list already made keeps its frames until
-        /// <see cref="Regen"/>.
+        /// default, for frames shown and plotted, 2 for frames shown and left off a plot. Kept in the drawing's
+        /// <c>AcDbVariableDictionary</c> where supported, falling back to memory on older versions. A display list already made
+        /// keeps its frames until <see cref="Regen"/>.
         /// </summary>
-        public int PdfFrame { get; set; } = 1;
+        public int PdfFrame
+        {
+            get => CadCommands.CanWriteDictionaryVariable(Database) ? Database.PdfFrame : _pdfFrame;
+            set
+            {
+                _pdfFrame = value;
+
+                if (CadCommands.CanWriteDictionaryVariable(Database) && value >= 0 && value <= 2)
+                {
+                    Database.PdfFrame = value;
+                }
+            }
+        }
 
         /// <summary>
         /// Gets or sets whether object snaps find the geometry of PDF underlays, as AutoCAD's PDFOSNAP: true, the default, where the

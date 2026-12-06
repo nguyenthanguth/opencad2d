@@ -24,7 +24,7 @@ namespace OpenCAD2D.Lisp
             }
 
             lisp.Define("GETVAR", 1, 1, a => GetVar(lisp, session, VariableName(a[0])));
-            lisp.Define("SETVAR", 2, 2, a => SetVar(lisp, session, VariableName(a[0]), a[1]));
+            lisp.Define("SETVAR", 2, 2, a => SetVar(lisp, session, a[0], VariableName(a[0]), a[1]));
         }
 
         /// <summary>The variable of a name, in any case; an alias (LTS for LTSCALE) is no name to AutoLISP.</summary>
@@ -52,11 +52,6 @@ namespace OpenCAD2D.Lisp
             if (value is LispSymbol symbol)
             {
                 return symbol.Name;
-            }
-
-            if (value == null)
-            {
-                return "NIL";
             }
 
             throw new LispException("bad argument type: (or stringp symbolp): " + LispInterpreter.Print(value, true));
@@ -91,7 +86,13 @@ namespace OpenCAD2D.Lisp
         /// <c>(getvar "TEXTSIZE")</c> then 3.0). A change of any variable with <see cref="CadSystemVariable.RecordsLispUndo"/> (its SETVAR undo, or a read-only variable AutoLISP may write) opens
         /// the undo step of the evaluation first (leaving <see cref="CadDocument.IsModified"/> false when only in-memory variables change).
         /// </summary>
-        private static object SetVar(LispInterpreter lisp, CadCommandSession session, string name, object value)
+        private static object SetVar(
+            LispInterpreter lisp,
+            CadCommandSession session,
+            object rawName,
+            string name,
+            object value
+        )
         {
             bool taken = (bool)
                 lisp.OnOwner(() =>
@@ -117,7 +118,7 @@ namespace OpenCAD2D.Lisp
             {
                 throw new LispException(
                     "AutoCAD variable setting rejected: "
-                        + LispInterpreter.Print(name, true)
+                        + LispInterpreter.Print(rawName, true)
                         + " "
                         + LispInterpreter.Print(value, true)
                 );

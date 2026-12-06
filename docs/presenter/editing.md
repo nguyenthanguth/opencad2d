@@ -242,13 +242,15 @@ command before. Typed, it leaves the objects it took selected, as the implied se
 SELECT takes them with `1 found` and no prompt; run by a routine, `(command "_.SELECT" ss "")`, it leaves nothing selected
 (AutoCAD 2021, console).
 
-The commands that ask the corners themselves draw the same band. STRETCH's `Specify opposite corner:` draws the box of
+The commands that ask the corners themselves draw the same band. STRETCH uses `Select objects:` with the standard
+selection options except `Group` (`Window`, `Last`, `Crossing`, `BOX`, `ALL`, `Fence`, `WPolygon`, `CPolygon`, `Add`,
+`Remove`, `Multiple`, `Previous`, `Undo`, `AUto`, `SIngle`), and its `Specify opposite corner:` draws the box of
 `Select objects:` (solid blue, filled, dragged left to right; dashed green, filled, right to left; the crossing or
-window the typed C or W makes), and its CP the polygon through the points given. The crossing and the fence of TRIM and
-EXTEND draw their box and their line through all the points so far. Every other prompt that asks the opposite corner of
-a box from a first corner (ZOOM Window, the windows of PLOT, EXPORT and PDF output, the rectangle of XCLIP and
-IMAGECLIP, MVIEW, a unit cell) draws the rectangle of the two corners, in the rubber band's pen, and no line from the first
-corner to the cursor. A prompt that draws a preview of its own (RECTANG, MTEXT, TABLE) draws that alone.
+window the typed C or W makes), while its CP draws the polygon through the points given. The crossing and the fence of
+TRIM and EXTEND draw their box and their line through all the points so far. Every other prompt that asks the opposite
+corner of a box from a first corner (ZOOM Window, the windows of PLOT, EXPORT and PDF output, the rectangle of XCLIP
+and IMAGECLIP, MVIEW, a unit cell) draws the rectangle of the two corners, in the rubber band's pen, and no line from
+the first corner to the cursor. A prompt that draws a preview of its own (RECTANG, MTEXT, TABLE) draws that alone.
 
 MIRROR follows the drawing's MIRRTEXT, as AutoCAD 2021 does. At 0, AutoCAD's default, a TEXT, an MTEXT and the attributes
 of an INSERT stay readable: the box of their words is mirrored, and they read within the half of the circle they read in
@@ -356,10 +358,13 @@ command is typed; the console does not clear it between lines as long as the lin
 - Commands for one object that take it when exactly one object is selected, and say nothing: PEDIT (a line too, which it offers to
   turn into a polyline; two objects selected and it asks `Select polyline or [Multiple]:`), SPLINEDIT (the one spline among a mixed
   selection), HATCHEDIT, TEXTEDIT.
-- TRIM and EXTEND take it as the cutting or boundary edges (`Select cutting edges ...`, `2 found`) in Standard mode (TRIMEXTENDMODE
-  0); in Quick mode they ask as before and report `Edge=None` in their `Current settings:` line even when `Edge=Extend` is remembered, matching AutoCAD 2021. A command started in Standard mode asks the edges as AutoCAD 2021's console does,
-  `Select objects or [mOde] <select all>:`; mOde asks `Enter a trim mode option [Quick/Standard] <Standard>:` (`Enter an
-  extend mode option` for EXTEND), Quick going on in Quick mode and Standard asking the edges again.
+- TRIM and EXTEND take it as the cutting or boundary edges (`Select cutting edges ...`, `2 found`) in Standard mode
+  (TRIMEXTENDMODE 0); in Quick mode they ask as before and report `Edge=None` in their `Current settings:` line even
+  when `Edge=Extend` is remembered, matching AutoCAD 2021. A command started in Standard mode asks the edges as AutoCAD
+  2021's console does, `Select objects or [mOde] <select all>:`; mOde asks `Enter a trim mode option [Quick/Standard]
+  <Standard>:` (`Enter an extend mode option` for EXTEND), Quick going on in Quick mode and Standard asking the edges
+  again. Switching `mOde` from Quick to Standard inside the trim/extend loop keeps the loop open (offering
+  `cuTting edges`/`Boundary edges`, `Fence` and `Edge`) without interrupting to ask for edges.
 - Commands that ask whatever is selected: REGION, UNION, INTERSECT, SUBTRACT and MASSPROP, and the commands that pick one object, LAYOFF,
   LAYFRZ, LAYLCK, LAYULK, FILLET, CHAMFER, OFFSET, BREAK, DIVIDE, MEASURE, LENGTHEN, DIMBREAK and DIMSPACE. LAYDEL, LAYMRG and MATCHPROP run
   no further in the console, so they are not probed and stay as they were (LAYDEL and LAYMRG ask).
@@ -1111,7 +1116,7 @@ by up to the tolerance; the presenter's curve passes through them). The control-
 (lowered to the points less one where they are fewer, so that two points are a straight spline of degree 1); Close makes the
 periodic spline AutoCAD makes (4 points of degree 3 have 7 control points and the knots 0, 0, 0, 0, 1, 2, 3, 4, 4, 4, 4; 3
 points keep the degree 3 and have 6). Enter ends the command, and makes nothing of one point. The spline through the points
-and the cursor is drawn while the next point is asked. Object asks `Select spline-fit polyline:` and replaces each polyline
+and the cursor is drawn while the next point is asked. Object asks `Select polyline:` and replaces each polyline
 fitted with a spline (PEDIT Spline) by the spline on its frame, in the polyline's layer, colour and look, as AutoCAD does
 with its DELOBJ of 3; anything else is `Only spline fitted polylines can be converted to splines.` and `Unable to convert
 the selected object.`, and Enter with nothing picked `None found.`.
@@ -2502,8 +2507,7 @@ arrow block), lists it above `User Arrow...` and the sample shows it, drawn as a
 each arrow, as big as the arrow size and turned to point the way; Cancel leaves the arrow as it was. The name is saved
 with the drawing.
 MLEADER asks `Specify leader arrowhead location or [leader Landing first/Content first/Options]
-<Options>:` as AutoCAD 2021 does; a point starts the leader arrowhead first, and a keyword (or Enter, which takes Options)
-says that the other orders and the options are not offered yet and ends the command. MLEADER draws in the current style (CMLEADERSTYLE, else Standard): a
+<Options>:` and remembers the chosen placement order across runs: `leader Landing first` asks the landing before the arrowhead, `Content first` asks the text box corners (`Specify first corner of text` / `Specify opposite corner`) or block insertion point (`Specify insertion point for block`) before the arrowhead, and `Options` (or Enter) offers `Leader type` (`Straight`/`sPline`/`None`), `leader lAnding` (`Use landing` and fixed landing distance), `Content type` (`Block`/`Mtext`/`None`), `Maxpoints` (with `0` asking `Specify next point or [End] <End>:`), `First angle`, `Second angle` and `eXit options`. MLEADER draws in the current style (CMLEADERSTYLE, else Standard): a
 multileader of a style of words and arrows 4 high has words and arrows 4 high. The second point is where the leader lands, as in
 AutoCAD 2021: the leader line runs from the arrow to it, the dogleg goes on from it away from the arrow, and the words stand past the
 dogleg and the gap, held at their left for a landing on the right of the arrow and at their right for one on its left, their first
@@ -3174,7 +3178,8 @@ nothing. With no window, or as -REFEDIT, the command line asks as before. The re
 
 A prompt for a number refuses what it cannot take in the words AutoCAD 2021's console gives that prompt, probed with text,
 2.5, nought, a negative number and one past the most, and asks it again: POLYGON's sides say `Requires an integer between 3
-and 1024.` to all of them (the text and 2.5 too, where a prompt with no range of its own says `Requires an integer value or option keyword.`);
+and 1024.` to all of them (the text and 2.5 too, where a prompt with no range of its own says `Requires an integer
+value.` when it has no options and `Requires an integer value or option keyword.` when it does);
 -ARRAY's rows, columns and items `Requires an integer between 1 and 32767.`; the counts of ARRAYRECT and ARRAYPOLAR, and its
 levels, `Requires a positive nonzero integer or option keyword.` for text and 2.5, `Value must be positive and nonzero.` for
 nought and below and `Requires an integer between 1 and 32767, or option keyword.` for 32768 and more; DIVIDE's segments `Requires an integer between 2
@@ -3856,8 +3861,7 @@ a time as `Tuesday, November 17, 2026  8:34:00:000 AM` and a span as `0 days 00:
 [Display/ON/OFF/Reset]:` until Enter or Esc: Display shows it again, OFF and ON stop and start the elapsed timer (`Timer off.`,
 `Timer on.`), Reset sets it to nought (`Timer reset to zero.`). The variables DATE, TDCREATE, TDUCREATE, TDUPDATE, TDUUPDATE, TDINDWG and
 TDUSRTIMER read the current and drawing times as AutoCAD's midnight-based Julian dates (for example, `2026-01-01 00:00:00` is
-`2461042.00000000`) or days to eight places (`TDCREATE = 2461362.36004630 (read only)`); USRTIMER is the
-timer's switch. A save writes the editing time and the timer into the file (`$TDINDWG`, `$TDUSRTIMER`, `$USRTIMER`) and counts on from
+`2461042.00000000`) or days to eight places (`TDCREATE = 2461362.36004630 (read only)`). A save writes the editing time and the timer into the file (`$TDINDWG`, `$TDUSRTIMER`, `$USRTIMER`) and counts on from
 there, so that a drawing with 2 hours of editing in its file, worked on for 1 hour and saved, has 3 hours in it and shows them again when
 it is opened.
 
@@ -4456,13 +4460,13 @@ and set where the presenter keeps it, listed in [`CadCommandRegistry.Variables`]
 |---|---|---|
 | the header of the drawing, written as AutoCAD writes it | CLAYER, CECOLOR, CELTYPE, CELWEIGHT, CETRANSPARENCY, CELTSCALE, LTSCALE, PSLTSCALE, MSLTSCALE, DIMSCALE, DIMASSOC, CMLEADERSTYLE, CTABLESTYLE, MLEADERSCALE, TEXTSIZE, TEXTSTYLE, FILLETRAD, CHAMFERA, CHAMFERB, PDMODE, PDSIZE, MIRRTEXT, SORTENTS, XCLIPFRAME, CANNOSCALE, INSBASE, LIMMIN, LIMMAX (read-only in a layout: read the layout's limits and refuse writes with AutoCAD's paper-margins message) | one undo step |
 | the drawing's named objects dictionary (`ACAD_IMAGE_VARS`, `ACAD_WIPEOUT_VARS`; refused on R12 DXF) | IMAGEFRAME, WIPEOUTFRAME | one undo step |
-| the document or the session | NOMUTT (0 or 1; AutoCAD's 1 mutes the prompts of a routine's `command`, which the presenter does not: the value is kept, and TE's `(setvar 'nomutt 1)` runs), PICKSTYLE, SELECTIONCYCLING, SELECTSIMILARMODE, COPYMODE, SHOWPAGESETUPFORNEWLAYOUTS, PICKFIRST, PICKADD, ATTREQ, ATTDIA, BINDTYPE, FILEDIA, CMDDIA, PDFSHX, PEDITACCEPT, PLINETYPE, DIMCONTINUEMODE, REVCLOUDAPPROXARCLEN, REVCLOUDARCVARIANCE, REVCLOUDCREATEMODE, OFFSETDIST, OLEFRAME, OLEHIDE, OLEQUALITY | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged), as AutoCAD 2021 undoes them |
-| the window: the status bar, the snaps and Global settings | OSMODE, POLARANG, POLARMODE, POLARADDANG, POLARDIST, SNAPTYPE, GRIDSTYLE, SNAPGRIDLEGACY, AUTOSNAP (window session only, not written to the settings file), DYNMODE, DYNPROMPT, PICKBOX, GRIPSIZE, GRIPMULTIFUNCTIONAL, SELECTIONPREVIEW, APERTURE, ZOOMWHEEL, TABLEINDICATOR, GRIPDYNCOLOR, SMALLTEXTBARS (OpenCAD2D's own, ON or OFF) | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged) except POLARADDANG (not undone in AutoCAD 2021) and SMALLTEXTBARS (OpenCAD2D's own); kept in the settings file except AUTOSNAP |
+| the document or the session | NOMUTT (0 or 1; AutoCAD's 1 mutes the prompts of a routine's `command`, which the presenter does not: the value is kept, and TE's `(setvar 'nomutt 1)` runs), PICKSTYLE, SELECTIONCYCLING, SELECTSIMILARMODE, COPYMODE, SHOWPAGESETUPFORNEWLAYOUTS, PICKFIRST, PICKADD, ATTREQ, ATTDIA, BINDTYPE, FILEDIA, CMDDIA, PDFSHX, PEDITACCEPT, PLINETYPE, DIMCONTINUEMODE, REVCLOUDARCVARIANCE, REVCLOUDCREATEMODE, OFFSETDIST, OLEHIDE, OLEQUALITY, LISPINIT | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged), as AutoCAD 2021 undoes them; registry-stored variables persist in settings |
+| the window: the status bar, the snaps and Global settings | OSMODE, POLARANG (angle in radians in AutoLISP), POLARMODE, POLARADDANG, POLARDIST, SNAPTYPE, GRIDSTYLE, SNAPGRIDLEGACY, AUTOSNAP, DYNMODE, DYNPROMPT, PICKBOX, GRIPSIZE, GRIPMULTIFUNCTIONAL, SELECTIONPREVIEW, APERTURE, ZOOMWHEEL, TABLEINDICATOR, GRIPDYNCOLOR, SMALLTEXTBARS (OpenCAD2D's own, ON or OFF) | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged) except POLARADDANG (not undone in AutoCAD 2021) and SMALLTEXTBARS (OpenCAD2D's own); kept in the settings file |
 | the window's toggles and snap of the drawing shown | ORTHOMODE, SNAPMODE, GRIDMODE, SNAPUNIT, GRIDUNIT, GRIDDISPLAY, SNAPBASE, SNAPANG, GRIDMAJOR, SNAPSTYL, SNAPISOPAIR | written into the drawing, as AutoCAD saves them there, and one undo step that keeps no copy of the drawing (see below) |
 | the window's lineweight toggle (`LWT` on the status bar, right-click for `Lineweight Settings…`) | LWDISPLAY | one lightweight undo step (no drawing copy, marks the drawing modified); written into the drawing |
 | read only | DIMSTYLE, EXTMIN, EXTMAX, TEXTJUSTIFY (kept in the drawing's `AcDbVariableDictionary`, `"."` until set by `TEXT`/`-TEXT` `Justify`, writable as a string via AutoLISP `setvar`, undone by `U`), UCSNAME, UCSORG, DWGNAME, DWGPREFIX, DATE, CDATE, TDCREATE, TDUCREATE, TDUPDATE, TDUUPDATE, TDINDWG, TDUSRTIMER | |
-| the header of the drawing, too | LUNITS, LUPREC, AUNITS, AUPREC, ANGBASE, ANGDIR, INSUNITS, MEASUREMENT, UNITMODE, PLINEWID, PLINEGEN, FILLMODE, ELEVATION, THICKNESS, LIMCHECK, SPLFRAME, QTEXTMODE, ATTMODE, SPLINETYPE, SPLINESEGS, USERI1 to USERI5, USERR1 to USERR5, SKETCHINC | one undo step |
-| the document or the session, too | HPNAME, HPSCALE, HPANG, HPLAYER, HPASSOC, HPDOUBLE, HPGAPTOL, HPISLANDDETECTION, HPORIGINMODE, HPDLGMODE, HPBOUNDRETAIN (the hatch settings), DIMLAYER, TEXTLAYER, CIRCLERAD, POLYSIDES, TRIMEXTENDMODE, CMDECHO, EXPERT, HIGHLIGHT, PICKAUTO, PICKDRAG, OSNAPZ, LASTPOINT, SKPOLY, SKTOLERANCE, USRTIMER, ERRNO, ANNOAUTOSCALE, CONSTRAINTSOLVEMODE | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged) except ERRNO, ANNOAUTOSCALE, CONSTRAINTSOLVEMODE (not undone in AutoCAD 2021) and USRTIMER (not in AutoCAD 2021) |
+| the header or drawing dictionary, too | LUNITS, LUPREC, AUNITS, AUPREC, ANGBASE, ANGDIR, INSUNITS, MEASUREMENT, UNITMODE, PLINEWID, PLINEGEN, FILLMODE, ELEVATION, THICKNESS, LIMCHECK, SPLFRAME, QTEXTMODE, ATTMODE, SPLINETYPE, SPLINESEGS, USERI1 to USERI5, USERR1 to USERR5, SKETCHINC, SKPOLY (2 survives DXF only; DWG keeps one bit), SKTOLERANCE, MIRRHATCH, REVCLOUDAPPROXARCLEN, DIMLAYER, HPLAYER, TEXTLAYER, OLEFRAME, PDFFRAME | one undo step |
+| the document or the session, too | HPNAME, HPSCALE, HPANG, HPASSOC, HPDOUBLE, HPGAPTOL, HPISLANDDETECTION, HPORIGINMODE, HPDLGMODE, HPBOUNDRETAIN (the hatch settings), CIRCLERAD, POLYSIDES, TRIMEXTENDMODE, CMDECHO, EXPERT, HIGHLIGHT, PICKAUTO, PICKDRAG, OSNAPZ, LASTPOINT, ERRNO, ANNOAUTOSCALE, CONSTRAINTSOLVEMODE | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged) except ERRNO, ANNOAUTOSCALE, CONSTRAINTSOLVEMODE (not undone in AutoCAD 2021) |
 | the window's Global settings, too | ARRAYASSOCIATIVITY, SAVETIME, ZOOMFACTOR, ISAVEBAK (1, the start, keeps the file QSAVE, SAVEAS and SAVE replace as `plan.bak`; 0 keeps none) | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged); kept in the settings file |
 | the `*Active` VPORT and each layout or floating viewport's VIEWPORT entity | UCSICON (group 74 in `*Active` / group 90 bits 0x20/0x40 in VIEWPORT; 0 to 3 per space and per layout viewport; 3 at first in model space, 1 in paper space, inherited from model space on new layout viewports), UCSVP (group 65 per `*Active` model tile / group 71 per layout sheet and floating VIEWPORT; 1 by default and on new `MVIEW` viewports), UCSFOLLOW (group 71 bit 8 per `*Active` model tile / group 90 bit 8 per layout sheet and floating VIEWPORT; 0 by default, copied from the active model-space tile on new `MVIEW` viewports); read on open and written on save, creating `*Active` when a minimal DXF had none | one undo step (`UCSICON` shares the UCSICON command's record and marks the drawing modified; `UCSFOLLOW` marks the drawing modified, while `UCSVP` set alone leaves a clean drawing unmodified except on a layout that has no paper-space viewport 1 yet (where creating viewport 1 modifies the drawing) — model-space undo, `UCSFOLLOW` giving `DBMOD = 4` and `UCSVP` alone leaving `DBMOD = 0` are measured in AutoCAD 2021, while undo inside a layout viewport is the presenter's reading as the 2021 console did not take it back); any transparent command that records a variable change, edit or view move (`'SETVAR`, `'VARNAME`, `'ZOOM`, `'PAN`, `'-LAYER`, etc.) lazily opens and joins the running command's single undo step as AutoCAD 2021 does (read-only transparent commands open no group, `UNDO` count/`Back` and `TEXTEDIT`'s `Undo` cancel any transparent change recorded at their own prompt while `UNDO` `Mark`/`BEgin`/`End`/`Control` keep it, and a save typed after a transparent change at one of its prompts writes the file and keeps the change) |
 | read only, too | DISTANCE, AREA, PERIMETER, VIEWCTR, VIEWSIZE | |
@@ -4473,7 +4477,7 @@ LUNITS takes 1 to 5, LUPREC and AUPREC 0 to 8, AUNITS 0 to 4, INSUNITS 0 to 24 (
 ANGBASE and ANGDIR are. PLINEWID is the width PLINE starts at (`Current line-width is 5.0000`), a negative one refused with
 `Cannot set PLINEWID to that value.` and not asked again; PLINEGEN 1 gives the polylines PLINE, RECTANG and POLYGON make the
 linetype generation of the whole polyline. FILLMODE 0 draws a SOLID and a wide polyline by its outline and draws nothing for
-hatches (solid, gradient or patterned, keeping their extents), every space drawn again; 1 fills and draws them. HPNAME takes SOLID, a gradient (GR_LINEAR), `_USER` or `U` and any pattern
+hatches (solid, gradient or patterned, keeping their extents), every space drawn again; 1 fills and draws them. HPNAME takes SOLID, `_USER` or `U` and any pattern
 of the presenter's set, `xyz` being `Cannot set HPNAME to that value.`; HPSCALE above nought, HPANG, HPLAYER (`.` for the
 current layer, any name taken, and a layer the drawing has not leaves the hatch on the current one), HPASSOC, HPDOUBLE,
 HPGAPTOL 0 to 5000, HPISLANDDETECTION 0 to 2 (the island style, 1 Outer at the start) and HPORIGINMODE 0 to 5 are the settings the next HATCH makes its hatch with, which the hatch dialog and
@@ -5192,9 +5196,18 @@ select invert option: [Select polyline/Polygonal/Rectangular/Invert clip] <Recta
 corner:` and `Specify opposite corner:`, the sides along the axes of the current UCS. Polygonal asks `Specify first
 point:` and `Specify next point or [Undo]:` until Enter (repeating the first point after three corners also closes the
 boundary, as AutoCAD 2021 accepts), refusing a point that makes a side of no length (`Invalid point,
-polygon segment is zero length.`) or strictly crosses another (`Invalid point, polygon segments cannot intersect.`);
-on Enter, fewer than three points or no area say `Boundaries with zero area are not acceptable.` and touching
-T-junctions or collinear fold-backs say `Self-intersecting clip boundaries are not acceptable.`, matching AutoCAD 2021. Select polyline takes the vertices of a polyline or a
+polygon segment is zero length.`) or strictly crosses another (`Invalid point, polygon segments cannot intersect.`).
+On Enter, fewer than three points or a boundary whose width or height along either UCS axis is below about `1e-6` says
+`Boundaries with zero area are not acceptable.` That accepts `1e-6` right triangles, `1e-6` squares, `1e-5` squares and
+`1e6 x 5e-4` or `1e8 x 1e-6` slivers, while refusing `9.9e-7` squares and `100 x 6e-7` rectangles. A tilted sliver whose
+thickness perpendicular to its longest side (for a triangle, its height over that side: twice the area divided by it) is
+below about `1e-6` is refused the same way, such as a 45-degree `100 x 5e-7` triangle. For Select polyline, walking forward from the first vertex keeps `p0` and advances past vertices that stay
+nearly collinear with it (sine `<= 9e-7`); if the vertices run out before leaving that line, the boundary is refused with
+`Boundaries with zero area are not acceptable.` That accepts rectangles with an extra vertex on their first edge,
+`1e6 x 0.1` or `1e6 x 2e-6` rectangles, and a `1e6 x 0.5` triangle started at its other corners, while refusing a
+`1e6 x 0.8` triangle or a `1e6 x 0.5` triangle with a mid-edge vertex on its long side. Touching T-junctions or
+collinear fold-backs (within `1e-11`, refusing `1e-11` and `1e-12` gaps while accepting `1e-10`) say `Self-intersecting
+clip boundaries are not acceptable.`, matching AutoCAD 2021. Select polyline takes the vertices of a polyline or a
 2D polyline, open or closed, its arcs left out, a rectangle of four corners square to the UCS kept as its two corners,
 refuses self-intersecting boundaries with `Self-intersecting clip boundaries are not acceptable.`, and
 says `Selected object is not a polyline.` for another object. Invert clip says `Inside mode - Objects inside boundary will be

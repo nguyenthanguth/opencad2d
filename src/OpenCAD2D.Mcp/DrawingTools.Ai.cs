@@ -173,7 +173,7 @@ namespace OpenCAD2D.Mcp
                     default:
                         double dx = given[1].X - given[0].X;
                         double dy = given[1].Y - given[0].Y;
-                        double radius = Math.Sqrt(dx * dx + dy * dy);
+                        double radius = EntityFactory.Hypot(dx, dy);
                         made =
                             name == "radial"
                                 ? (DxfDimension)EntityFactory.RadialDimension(given[0], radius, given[2], text, style)
@@ -629,7 +629,7 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>The layout of an export: null for model space and every layout, else the name the drawing has.</summary>
         private static string ExportLayout(IDrawingBackend drawing, string layout) =>
-            string.IsNullOrWhiteSpace(layout) ? null : Layout(drawing, layout);
+            layout == null ? null : Layout(drawing, layout);
 
         /// <summary>
         /// Reads an export document (the JSON text) into what the answer holds: its members that are not lists, the rows of each list,

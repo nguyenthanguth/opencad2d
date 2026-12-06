@@ -2030,6 +2030,135 @@ namespace OpenCAD2D
             return found;
         }
 
+        /// <summary>
+        /// Counts how many items of <see cref="List"/> have a binning box intersecting <paramref name="box"/>, stopping once
+        /// <paramref name="limit"/> is reached. Returns the same count as <see cref="IndicesIn"/> capped at
+        /// <paramref name="limit"/>, with no heap allocation.
+        /// </summary>
+        internal int CountIn(DisplayBox box, int limit)
+        {
+            if (box.IsEmpty || limit <= 0)
+            {
+                return 0;
+            }
+
+            IReadOnlyList<DisplayItem2> items = _list.Items;
+            int itemCount = items.Count;
+
+            if (itemCount == 0)
+            {
+                return 0;
+            }
+
+            DisplayBox all = _list.Bounds;
+
+            if (_rays.Count == 0 && !all.IsEmpty && !all.Intersects(box))
+            {
+                return 0;
+            }
+
+            bool hasClipped = _hasClipped;
+            int count = 0;
+
+            if (box.Contains(all))
+            {
+                for (int i = 0; i < itemCount; i++)
+                {
+                    if ((hasClipped ? BinBox(items[i]) : items[i].Bounds).Intersects(box) && ++count >= limit)
+                    {
+                        return limit;
+                    }
+                }
+
+                return count;
+            }
+
+            bool unedited = _slotToIndex == null && _editedCells == null;
+
+            for (int k = 0; k < _large.Count; k++)
+            {
+                int i = unedited ? _large[k] : IndexOfSlot(_large[k]);
+
+                if ((hasClipped ? BinBox(items[i]) : items[i].Bounds).Intersects(box) && ++count >= limit)
+                {
+                    return limit;
+                }
+            }
+
+            for (int k = 0; k < _rays.Count; k++)
+            {
+                int i = unedited ? _rays[k] : IndexOfSlot(_rays[k]);
+
+                if ((hasClipped ? BinBox(items[i]) : items[i].Bounds).Intersects(box) && ++count >= limit)
+                {
+                    return limit;
+                }
+            }
+
+            CellRange(box, out int ix0, out int iy0, out int ix1, out int iy1);
+            bool singleCell = ix0 == ix1 && iy0 == iy1;
+            int[] cellStart = _cellStart;
+            int[] cellItems = _cellItems;
+            int n = _n;
+
+            for (int iy = iy0; iy <= iy1; iy++)
+            {
+                int row = iy * n;
+
+                for (int ix = ix0; ix <= ix1; ix++)
+                {
+                    int c = row + ix;
+
+                    if (!unedited && _editedCells != null && _editedCells.TryGetValue(c, out List<int> edited))
+                    {
+                        for (int k = 0; k < edited.Count; k++)
+                        {
+                            int i = IndexOfSlot(edited[k]);
+                            DisplayBox b = hasClipped ? BinBox(items[i]) : items[i].Bounds;
+
+                            if (
+                                b.Intersects(box)
+                                && (singleCell || IsFirstHitCell(b, ix0, iy0, ix, iy))
+                                && ++count >= limit
+                            )
+                            {
+                                return limit;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        int end = cellStart[c + 1];
+
+                        for (int k = cellStart[c]; k < end; k++)
+                        {
+                            int i = unedited ? cellItems[k] : IndexOfSlot(cellItems[k]);
+                            DisplayBox b = hasClipped ? BinBox(items[i]) : items[i].Bounds;
+
+                            if (
+                                b.Intersects(box)
+                                && (singleCell || IsFirstHitCell(b, ix0, iy0, ix, iy))
+                                && ++count >= limit
+                            )
+                            {
+                                return limit;
+                            }
+                        }
+                    }
+                }
+            }
+
+            return count;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private bool IsFirstHitCell(DisplayBox box, int ix0, int iy0, int ix, int iy)
+        {
+            int firstX = ClampCell((box.MinX - _x0) / _cellW);
+            int firstY = ClampCell((box.MinY - _y0) / _cellH);
+            return (firstX <= ix0 ? ix0 : firstX) == ix && (firstY <= iy0 ? iy0 : firstY) == iy;
+        }
+
         private void CollectSmallUnedited(
             IReadOnlyList<DisplayItem2> items,
             DisplayBox box,

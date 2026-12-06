@@ -1176,7 +1176,7 @@ namespace OpenCAD2D.UnitTest
             List<string> missLines = session.History.Skip(historyBeforeMiss).ToList();
             Assert.Contains("Nothing Selected.", missLines);
             Assert.Contains("*Invalid selection*", missLines);
-            Assert.Contains("Last", missLines);
+            Assert.Contains("Expects a point or Last", missLines);
             Assert.Contains("Selected object is not a polyline.", missLines);
             Assert.Equal(3, All<DxfPdfUnderlay>(document.ModelSpace).Single().GetClipBoundary().Count);
         }
