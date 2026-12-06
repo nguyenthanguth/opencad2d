@@ -219,7 +219,7 @@ namespace OpenCAD2D
             }
 
             string name = PartKey(key);
-            double k = Number(values, "Dimscale") > 0.0 ? Number(values, "Dimscale") : 1.0;
+            double k = CadCommands.PositiveScale(Number(values, "Dimscale"));
             SampleShape linear = sample.Shapes[0].Kind == SampleShapeKind.Linear ? sample.Shapes[0] : null;
             SampleShape radial = sample.Shapes.FirstOrDefault(s => s.Kind == SampleShapeKind.Radial);
             SampleShape jogged = sample.Shapes.FirstOrDefault(s => s.Kind == SampleShapeKind.Jogged);
@@ -268,7 +268,8 @@ namespace OpenCAD2D
                             new GeoVector2(1.0, 0.0),
                             Math.Abs(Number(values, "Dimcen")) * k,
                             values,
-                            "Dimcen"
+                            "Dimcen",
+                            Math.Abs(Number(values, "Dimcen"))
                         );
                 case "DIMCEN":
                     // Of no centre mark the ghost of the half mark it would be, DIMCEN's 2.5 where the style has none.
@@ -317,7 +318,8 @@ namespace OpenCAD2D
             GeoVector2 way,
             double length,
             IDictionary<string, object> values,
-            string variable = null
+            string variable = null,
+            double? shown = null
         ) =>
             new[]
             {
@@ -326,7 +328,7 @@ namespace OpenCAD2D
                     from,
                     from + way * length,
                     null,
-                    Label(key, FieldNumber(Number(values, variable ?? Property(key))))
+                    Label(key, FieldNumber(shown ?? Number(values, variable ?? Property(key))))
                 ),
             };
 
@@ -544,7 +546,7 @@ namespace OpenCAD2D
                     jogged.Back,
                     jogged.Back + radius * (0.7 * jog.Length),
                     angle,
-                    Label("DIMJOGANG", degrees.ToString("0.####", CultureInfo.InvariantCulture))
+                    Label("DIMJOGANG", CadStyleMeasure.FormatAngleDegrees(degrees))
                 ),
             };
         }
@@ -576,7 +578,8 @@ namespace OpenCAD2D
                     return number;
                 case int whole:
                     return whole;
-                case IConvertible convertible when !(value is string) && !(value is bool):
+                case IConvertible convertible
+                    when !(value is string) && !(value is bool) && !(value is char) && !(value is DateTime):
                     return convertible.ToDouble(CultureInfo.InvariantCulture);
                 default:
                     return 0.0;
@@ -587,7 +590,7 @@ namespace OpenCAD2D
             values.TryGetValue(name, out object value) && value is bool on && on;
 
         /// <summary>A number as the field of a dialog shows it: at least one decimal, up to four (1.25, 2.5, 3.75, 1.0).</summary>
-        private static string FieldNumber(double number) => number.ToString("0.0###", CultureInfo.InvariantCulture);
+        private static string FieldNumber(double number) => CadStyleMeasure.FormatFieldNumber(number);
 
         private static string Label(string key, string value) =>
             (key.EndsWith("#", StringComparison.Ordinal) ? key.Substring(0, key.Length - 1) : key) + " = " + value;

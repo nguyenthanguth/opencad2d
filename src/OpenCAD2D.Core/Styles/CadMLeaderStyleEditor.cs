@@ -185,7 +185,11 @@ namespace OpenCAD2D
             && SameColor(LeaderColor, other.LeaderColor)
             && string.Equals(LeaderLinetype, other.LeaderLinetype, StringComparison.OrdinalIgnoreCase)
             && LeaderLineweight == other.LeaderLineweight
-            && string.Equals(Arrowhead, other.Arrowhead, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(
+                string.IsNullOrEmpty(Arrowhead) ? CadArrowheads.ClosedFilled : Arrowhead,
+                string.IsNullOrEmpty(other.Arrowhead) ? CadArrowheads.ClosedFilled : other.Arrowhead,
+                StringComparison.OrdinalIgnoreCase
+            )
             && ArrowSize.Equals(other.ArrowSize)
             && BreakSize.Equals(other.BreakSize)
             && MaxLeaderPoints == other.MaxLeaderPoints
@@ -545,18 +549,18 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("The drawing has no multileader style \"" + name + "\".");
             }
 
-            string wrong = Check(document.Database, settings);
-
-            if (wrong != null)
-            {
-                return CadEditResult.Refuse(wrong);
-            }
-
             CadMLeaderStyleSettings old = CadMLeaderStyleSettings.Of(style);
 
             if (old.SameAs(settings))
             {
                 return CadEditResult.Done(Array.Empty<CadEditRecord>());
+            }
+
+            string wrong = Check(document.Database, settings);
+
+            if (wrong != null)
+            {
+                return CadEditResult.Refuse(wrong);
             }
 
             string set = style.Name;
@@ -784,6 +788,7 @@ namespace OpenCAD2D
                 settings.LandingGap = 0.09;
             }
 
+            settings.TextStyle = CadTextStyleEditor.DefaultOrCurrent(database);
             return settings;
         }
 
@@ -882,17 +887,20 @@ namespace OpenCAD2D
                 mleader.Scale = scale;
             }
 
+            mleader.EnableLanding = style.EnableLanding;
+            mleader.EnableDogleg = style.EnableDogleg;
             mleader.LandingGap = style.LandingGap;
             mleader.DoglegLength = style.DoglegLength;
             mleader.ArrowSize = style.ArrowSize;
 
             if (!string.IsNullOrEmpty(words))
             {
-                // The words stand past the dogleg and the gap, to the right of a landing on the right of the arrow and to the left
-                // (held at their right) of one on its left, as AutoCAD 2021 sets them (probe GHAQ): a landing at (150, 150) of a
-                // style with a dogleg of 0.36 and a gap of 0.09 has the words held at (150.45, 150.09). Land puts them there.
+                // The words stand past the dogleg (when enabled) and the gap, to the right of a landing on the right of the arrow
+                // and to the left (held at their right) of one on its left, as AutoCAD 2021 sets them (probe GHAQ): a landing at
+                // (150, 150) of a style with a dogleg of 0.36 and a gap of 0.09 has the words held at (150.45, 150.09). Land puts them there.
                 double side = landing.X >= arrow.X ? 1.0 : -1.0;
-                double back = (style.LandingGap + style.DoglegLength) * scale;
+                double dogleg = style.EnableDogleg ? style.DoglegLength : 0.0;
+                double back = (style.LandingGap + dogleg) * scale;
                 mleader.MText = new DxfMText
                 {
                     Contents = words,
@@ -964,7 +972,8 @@ namespace OpenCAD2D
             }
 
             double side = landing.X >= arrow.X ? 1.0 : -1.0;
-            double back = (mleader.LandingGap + mleader.DoglegLength) * mleader.Scale;
+            double dogleg = mleader.EnableDogleg ? mleader.DoglegLength : 0.0;
+            double back = (mleader.LandingGap + dogleg) * mleader.Scale;
             double rise = words.TextHeight;
             string font = string.IsNullOrEmpty(words.TextStyleName) ? "Standard" : words.TextStyleName;
 
@@ -1091,15 +1100,7 @@ namespace OpenCAD2D
 
             try
             {
-                if (source != null && source.TextStyleTable.Has(settings.TextStyle ?? string.Empty))
-                {
-                    DxfTextStyleTableRecord from = source.TextStyleTable[settings.TextStyle];
-                    DxfTextStyleTableRecord standard = database.TextStyleTable["Standard"];
-                    standard.FileName = from.FileName ?? string.Empty;
-                    standard.BigFontFileName = from.BigFontFileName ?? string.Empty;
-                    standard.XScale = from.XScale > 0.0 && !double.IsInfinity(from.XScale) ? from.XScale : 1.0;
-                    standard.Font = from.Font;
-                }
+                CadTextStyleEditor.CopyPreviewTextStyle(database, source, settings.TextStyle, "Standard");
 
                 var style = new DxfMLeaderStyle();
                 Dictionary(database).SetAt("Standard", style);
@@ -1309,6 +1310,16 @@ namespace OpenCAD2D
             DxfLeaderType type = mleader.LeaderLineType;
             DxfLineWeight weight = mleader.LeaderLineWeight;
             bool frame = mleader.EnableFrameText;
+            string textStyle = mleader.ContentType == DxfContentType.MTextContent ? mleader.MText?.TextStyleName : null;
+            DxfTextAngleType textAngle = mleader.TextAngleType;
+            DxfTextAttachmentDirection attachmentDirection = mleader.TextAttachmentDirection;
+            DxfTextAttachmentType leftAttachment = mleader.GetTextAttachmentType(DxfLeaderDirectionType.LeftLeader);
+            DxfTextAttachmentType rightAttachment = mleader.GetTextAttachmentType(DxfLeaderDirectionType.RightLeader);
+            DxfTextAttachmentType topAttachment = mleader.GetTextAttachmentType(DxfLeaderDirectionType.TopLeader);
+            DxfTextAttachmentType bottomAttachment = mleader.GetTextAttachmentType(DxfLeaderDirectionType.BottomLeader);
+            DxfColor blockColor = mleader.BlockColor;
+            GeoVector3 blockScale = mleader.BlockScale;
+            DxfBlockConnectionType blockConnection = mleader.BlockConnectionType;
 
             if (!mleader.SetFromStyle())
             {
@@ -1379,6 +1390,73 @@ namespace OpenCAD2D
             {
                 mleader.EnableFrameText = frame;
             }
+
+            if (
+                !string.IsNullOrEmpty(textStyle)
+                && !string.Equals(textStyle, old.TextStyle, StringComparison.OrdinalIgnoreCase)
+                && mleader.ContentType == DxfContentType.MTextContent
+                && mleader.MText != null
+            )
+            {
+                DxfMText words = mleader.MText;
+                words.TextStyleName = textStyle;
+                mleader.MText = words;
+            }
+
+            if (textAngle != old.TextAngle)
+            {
+                mleader.TextAngleType = textAngle;
+            }
+
+            if (attachmentDirection != old.AttachmentDirection)
+            {
+                mleader.TextAttachmentDirection = attachmentDirection;
+            }
+
+            if (leftAttachment != old.LeftAttachment)
+            {
+                mleader.SetTextAttachmentType(leftAttachment, DxfLeaderDirectionType.LeftLeader);
+            }
+
+            if (rightAttachment != old.RightAttachment)
+            {
+                mleader.SetTextAttachmentType(rightAttachment, DxfLeaderDirectionType.RightLeader);
+            }
+
+            if (topAttachment != old.TopAttachment)
+            {
+                mleader.SetTextAttachmentType(topAttachment, DxfLeaderDirectionType.TopLeader);
+            }
+
+            if (bottomAttachment != old.BottomAttachment)
+            {
+                mleader.SetTextAttachmentType(bottomAttachment, DxfLeaderDirectionType.BottomLeader);
+            }
+
+            if (!CadMLeaderStyleSettings.SameColor(blockColor, old.BlockColor))
+            {
+                mleader.BlockColor = blockColor;
+            }
+
+            if (
+                blockScale.IsValid
+                && blockScale.X != 0.0
+                && blockScale.Y != 0.0
+                && blockScale.Z != 0.0
+                && (
+                    !blockScale.X.Equals(old.BlockScale)
+                    || !blockScale.Y.Equals(old.BlockScale)
+                    || !blockScale.Z.Equals(old.BlockScale)
+                )
+            )
+            {
+                mleader.BlockScale = blockScale;
+            }
+
+            if (blockConnection != old.BlockConnection)
+            {
+                mleader.BlockConnectionType = blockConnection;
+            }
         }
 
         /// <summary>Writes settings into a style of a drawing: every value the dialog sets, the arrowhead's block made where the drawing has none.</summary>
@@ -1424,7 +1502,21 @@ namespace OpenCAD2D
             style.DefaultMText = string.IsNullOrEmpty(settings.DefaultText)
                 ? null
                 : new DxfMText { Contents = settings.DefaultText };
-            style.TextStyle = database.TextStyleTable[settings.TextStyle];
+            string textStyleName = settings.TextStyle ?? string.Empty;
+
+            if (database.TextStyleTable.Has(textStyleName))
+            {
+                style.TextStyle = database.TextStyleTable[textStyleName];
+            }
+            else
+            {
+                string fallback = CadTextStyleEditor.DefaultOrCurrent(database);
+
+                if (database.TextStyleTable.Has(fallback))
+                {
+                    style.TextStyle = database.TextStyleTable[fallback];
+                }
+            }
             style.TextAngleType = settings.TextAngle;
             style.TextColor = settings.TextColor ?? DxfColor.ByBlock;
             style.TextHeight = settings.TextHeight;

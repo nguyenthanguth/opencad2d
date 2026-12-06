@@ -513,6 +513,7 @@ namespace OpenCAD2D
                 when (exception is IOException
                     || exception is UnauthorizedAccessException
                     || exception is ArgumentException
+                    || exception is NotSupportedException
                 )
             {
                 return faces;
@@ -632,13 +633,17 @@ namespace OpenCAD2D
 
                 stream.Position = record;
                 int platform = ReadBig16(reader);
-                ReadBig16(reader);
+                int encoding = ReadBig16(reader);
                 int language = ReadBig16(reader);
                 int id = ReadBig16(reader);
                 int length = ReadBig16(reader);
                 int offset = ReadBig16(reader);
 
-                if (platform != 3 || (id != 1 && id != 2 && id != 16))
+                if (
+                    platform != 3
+                    || (encoding != 0 && encoding != 1 && encoding != 10)
+                    || (id != 1 && id != 2 && id != 16)
+                )
                 {
                     continue;
                 }
@@ -658,16 +663,21 @@ namespace OpenCAD2D
                 }
 
                 stream.Position = start;
-                string text = Encoding.BigEndianUnicode.GetString(reader.ReadBytes(length));
+                string text = Encoding.BigEndianUnicode.GetString(reader.ReadBytes(length)).Trim();
+
+                if (text.Length == 0)
+                {
+                    continue;
+                }
 
                 if (keep)
                 {
                     names[id] = text;
                 }
 
-                if (id != 2 && text.Trim().Length > 0)
+                if (id != 2)
                 {
-                    named.Add(new KeyValuePair<int, string>(language, text.Trim()));
+                    named.Add(new KeyValuePair<int, string>(language, text));
                 }
             }
 

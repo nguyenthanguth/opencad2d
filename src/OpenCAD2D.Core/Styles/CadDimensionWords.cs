@@ -67,7 +67,7 @@ namespace OpenCAD2D
             tall = 0.0;
             depth = 0.0;
 
-            if (style == null || string.IsNullOrWhiteSpace(words) || !(height > 0.0))
+            if (style == null || string.IsNullOrWhiteSpace(words) || !(height > 0.0) || double.IsInfinity(height))
             {
                 return false;
             }
@@ -214,6 +214,7 @@ namespace OpenCAD2D
             tall = 0.0;
             depth = 0.0;
             double factor = xscale > 0.0 && !double.IsInfinity(xscale) ? xscale : 1.0;
+            double safeOblique = !double.IsNaN(oblique) && !double.IsInfinity(oblique) ? oblique : 0.0;
 
             try
             {
@@ -257,7 +258,7 @@ namespace OpenCAD2D
                         : look.IsShx ? fonts.FaceOf(look.Font, null, null, folder)
                         : fonts.FaceOf(null, null, look.Font, folder),
                     factor,
-                    oblique
+                    safeOblique
                 );
                 double measured = layout.ActualWidth;
                 double high = layout.ActualHeight;

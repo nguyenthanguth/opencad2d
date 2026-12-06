@@ -631,10 +631,21 @@ namespace OpenCAD2D
         public static IReadOnlyList<CadLinetypeDefinition> Read(string path) =>
             Parse(ReadText(path ?? throw new ArgumentNullException(nameof(path))));
 
-        /// <summary>The text of a file of support: UTF-8 where its bytes are (a byte order mark skipped), else Latin-1.</summary>
+        /// <summary>The text of a file of support: UTF-16 where a BOM marks it, UTF-8 where its bytes are (a BOM skipped), else Latin-1.</summary>
         internal static string ReadText(string path)
         {
             byte[] bytes = File.ReadAllBytes(path);
+
+            if (bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE)
+            {
+                return Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
+            }
+
+            if (bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF)
+            {
+                return Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
+            }
+
             int skip = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0;
 
             try
@@ -725,6 +736,26 @@ namespace OpenCAD2D
                 fault = "The pattern of " + name + " has no element.";
             }
 
+            if (fault == null && elements[0].Length < 0.0)
+            {
+                fault = "The pattern of " + name + " cannot start with a gap.";
+            }
+
+            if (fault == null)
+            {
+                double total = 0.0;
+
+                foreach (CadLinetypeElement element in elements)
+                {
+                    total += Math.Abs(element.Length);
+                }
+
+                if (!(total > 0.0) || double.IsInfinity(total))
+                {
+                    fault = "The pattern of " + name + " must have a positive finite length.";
+                }
+            }
+
             if (fault == null && elements.Count > 12)
             {
                 fault =
@@ -811,8 +842,29 @@ namespace OpenCAD2D
             }
 
             string first = parts[0].Trim();
-            bool text = first.Length >= 2 && first[0] == '"' && first[first.Length - 1] == '"';
-            string value = text ? first.Substring(1, first.Length - 2) : first;
+            bool text = false;
+            string value;
+
+            if (first.IndexOf('"') >= 0)
+            {
+                if (
+                    first.Length < 2
+                    || first[0] != '"'
+                    || first[first.Length - 1] != '"'
+                    || first.IndexOf('"', 1, first.Length - 2) >= 0
+                )
+                {
+                    fault = "The text string in " + field + " has a misplaced quote.";
+                    return null;
+                }
+
+                text = true;
+                value = first.Substring(1, first.Length - 2);
+            }
+            else
+            {
+                value = first;
+            }
             string style = parts[1].Trim();
             double scale = 1.0;
             double rotation = 0.0;

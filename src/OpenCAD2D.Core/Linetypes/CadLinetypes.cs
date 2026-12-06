@@ -82,13 +82,11 @@ namespace OpenCAD2D
             var wanted = new List<CadLinetypeDefinition>();
             var present = new List<string>();
             var refused = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (CadLinetypeDefinition linetype in linetypes)
             {
-                if (
-                    linetype == null
-                    || wanted.Exists(w => string.Equals(w.Name, linetype.Name, StringComparison.OrdinalIgnoreCase))
-                )
+                if (linetype == null || !seen.Add(linetype.Name))
                 {
                     continue;
                 }
@@ -96,6 +94,10 @@ namespace OpenCAD2D
                 if (document.Database.LinetypeTable.Has(linetype.Name))
                 {
                     present.Add(linetype.Name);
+                }
+                else if (IsKept(linetype.Name))
+                {
+                    refused.Add("The linetype " + linetype.Name + " is reserved by AutoCAD.");
                 }
                 else if (linetype.Fault != null)
                 {
@@ -183,8 +185,9 @@ namespace OpenCAD2D
         /// <param name="linetype">The linetype.</param>
         /// <returns>The record added.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the drawing or the linetype is null.</exception>
-        /// <exception cref="ArgumentException">Thrown when the linetype could not be read, the drawing has one of its name, a
-        /// text names a style the drawing has not, or an element carries a shape, which is loaded from its file alone.</exception>
+        /// <exception cref="ArgumentException">Thrown when the linetype could not be read, its name is reserved by AutoCAD
+        /// (<c>ByLayer</c>, <c>ByBlock</c> or <c>Continuous</c>), the drawing has one of its name, a text names a style the
+        /// drawing has not, or an element carries a shape, which is loaded from its file alone.</exception>
         public static DxfLinetypeTableRecord Add(DxfDatabase database, CadLinetypeDefinition linetype)
         {
             if (database == null)
@@ -203,6 +206,14 @@ namespace OpenCAD2D
             }
 
             linetype = CadLinetypeFile.InUnitsOf(linetype, database);
+
+            if (IsKept(linetype.Name))
+            {
+                throw new ArgumentException(
+                    "The linetype " + linetype.Name + " is reserved by AutoCAD.",
+                    nameof(linetype)
+                );
+            }
 
             if (database.LinetypeTable.Has(linetype.Name))
             {
@@ -352,6 +363,11 @@ namespace OpenCAD2D
             if (!CadLayerEditor.IsLayerName(wanted))
             {
                 return CadEditResult.Refuse("Invalid linetype name.");
+            }
+
+            if (IsKept(wanted))
+            {
+                return CadEditResult.Refuse("Cannot rename linetype to \"" + wanted + "\".");
             }
 
             if (string.Equals(wanted, was, StringComparison.Ordinal))
