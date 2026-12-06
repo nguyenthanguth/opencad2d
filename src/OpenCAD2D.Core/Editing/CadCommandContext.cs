@@ -151,13 +151,18 @@ namespace OpenCAD2D
         {
             var handles = new List<string>();
 
-            foreach (string handle in _preSelected)
+            if (HasPreSelection)
             {
-                DxfEntity entity = Document.FindEntity(handle);
+                _preSelectionTaken = true;
 
-                if (entity != null && only(entity))
+                foreach (string handle in _preSelected)
                 {
-                    handles.Add(handle);
+                    DxfEntity entity = Document.FindEntity(handle);
+
+                    if (entity != null && only(entity))
+                    {
+                        handles.Add(handle);
+                    }
                 }
             }
 

@@ -203,7 +203,7 @@ namespace OpenCAD2D
 
                 radius = c.Input.Kind == CadInputKind.Number ? c.Input.Number : last;
 
-                if (radius <= 0.0)
+                if (!(radius > c.Session.Tolerance.EqualPoint) || !Guard.IsFinite(radius))
                 {
                     c.Write("Value must be positive and nonzero.");
                     yield break;
@@ -230,18 +230,21 @@ namespace OpenCAD2D
                 elevation = PointElevation(c);
                 yield return CadPrompt
                     .ForPoint("Specify second end point of circle's diameter", a)
-                    .Previewing(
-                        CadPreview.MakingOne(c, input =>
-                            (input.Point - a).Length > 0.0
-                                ? MakeCircle(
-                                    c,
-                                    new GeoPoint2((a.X + input.Point.X) / 2.0, (a.Y + input.Point.Y) / 2.0),
-                                    (input.Point - a).Length / 2.0,
-                                    elevation
-                                )
-                                : null
-                        )
-                    );
+                    .Previewing(CadPreview.MakingOne(c, input =>
+                        {
+                            var mid = new GeoPoint2(
+                                a.X + (input.Point.X - a.X) / 2.0,
+                                a.Y + (input.Point.Y - a.Y) / 2.0
+                            );
+                            double r = (input.Point - a).Length / 2.0;
+                            return
+                                Guard.IsFinite(mid.X)
+                                && Guard.IsFinite(mid.Y)
+                                && Guard.IsFinite(r)
+                                && r > c.Session.Tolerance.EqualPoint
+                                ? MakeCircle(c, mid, r, elevation)
+                                : null;
+                        }));
 
                 if (!c.Input.IsPoint)
                 {
@@ -249,7 +252,7 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 b = c.Input.Point;
-                center = new GeoPoint2((a.X + b.X) / 2.0, (a.Y + b.Y) / 2.0);
+                center = new GeoPoint2(a.X + (b.X - a.X) / 2.0, a.Y + (b.Y - a.Y) / 2.0);
                 radius = (b - a).Length / 2.0;
             }
             else if (c.Input.Is("3P"))
@@ -340,7 +343,7 @@ namespace OpenCAD2D
                                 "Specify diameter of circle",
                                 center,
                                 null,
-                                last > 0.0 ? Length(2.0 * last) : null
+                                last > 0.0 && Guard.IsFinite(2.0 * last) ? Length(2.0 * last) : null
                             )
                             .Refusing("Requires numeric distance or second point.")
                             .Previewing(
@@ -365,7 +368,12 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            if (radius <= 0.0)
+            if (
+                !(radius > c.Session.Tolerance.EqualPoint)
+                || !Guard.IsFinite(radius)
+                || !Guard.IsFinite(center.X)
+                || !Guard.IsFinite(center.Y)
+            )
             {
                 c.Write("Value must be positive and nonzero.");
                 yield break;
@@ -476,7 +484,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                center = new GeoPoint2((a.X + c.Input.Point.X) / 2.0, (a.Y + c.Input.Point.Y) / 2.0);
+                center = new GeoPoint2(a.X + (c.Input.Point.X - a.X) / 2.0, a.Y + (c.Input.Point.Y - a.Y) / 2.0);
                 half = c.Input.Point - center;
                 axis = a - center;
             }
@@ -485,7 +493,12 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            if (half.Length <= c.Session.Tolerance.EqualPoint)
+            if (
+                !Guard.IsFinite(center.X)
+                || !Guard.IsFinite(center.Y)
+                || !Guard.IsFinite(half.Length)
+                || half.Length <= c.Session.Tolerance.EqualPoint
+            )
             {
                 c.Write("*Invalid* The ends of the axis are one point.");
                 yield break;
@@ -504,7 +517,14 @@ namespace OpenCAD2D
 
             DxfEllipse Make(double length, double from, double to, bool part)
             {
-                if (!(length > c.Session.Tolerance.EqualPoint))
+                if (!(length > c.Session.Tolerance.EqualPoint) || !Guard.IsFinite(length))
+                {
+                    return null;
+                }
+
+                double ratio = RatioOf(length);
+
+                if (!(ratio > 0.0) || !Guard.IsFinite(ratio))
                 {
                     return null;
                 }
@@ -512,13 +532,18 @@ namespace OpenCAD2D
                 // The longer half is the major axis; the shorter lies square to it. The ellipse measures its parameters from it.
                 GeoVector2 major = MajorOf(length);
 
+                if (!Guard.IsFinite(major.X) || !Guard.IsFinite(major.Y))
+                {
+                    return null;
+                }
+
                 DxfEllipse made = Current(
                     c,
                     new DxfEllipse(
                         P3(middle, elevation),
                         new GeoVector3(0.0, 0.0, 1.0),
                         new GeoVector3(major.X, major.Y, 0.0),
-                        RatioOf(length),
+                        ratio,
                         0.0,
                         2.0 * Math.PI
                     )
@@ -675,7 +700,12 @@ namespace OpenCAD2D
                 if (c.Input.Is("Included angle"))
                 {
                     yield return CadPrompt
-                        .ForAngle("Specify included angle for arc", center, null, "180")
+                        .ForAngle(
+                            "Specify included angle for arc",
+                            center,
+                            null,
+                            CadUnits.Angle(Math.PI, c.Database.Aunits == 4 ? 1 : c.Database.Aunits, c.Database.Auprec)
+                        )
                         .Turning()
                         .Previewing(
                             CadPreview.MakingOne(
@@ -712,7 +742,15 @@ namespace OpenCAD2D
                 end = Past(begin, reached);
             }
 
-            c.Apply(null, s => s.Append(c.Space, Make(other, start, end, arc)));
+            DxfEllipse ellipse = Make(other, start, end, arc);
+
+            if (ellipse == null)
+            {
+                c.Write("*Invalid*");
+                yield break;
+            }
+
+            c.Apply(null, s => s.Append(c.Space, ellipse));
         }
 
         /// <summary>POINT: one point object where the point is given, drawn as the drawing's PDMODE says.</summary>
@@ -1049,7 +1087,7 @@ namespace OpenCAD2D
                 mleader.ContentType = DxfContentType.NoneContent;
             }
 
-            if (!scale.Equals(found.Scale))
+            if (Math.Abs(scale - found.Scale) > 1E-9)
             {
                 mleader.Scale = scale;
             }
@@ -1283,7 +1321,12 @@ namespace OpenCAD2D
                 return styles != null
                     && CadMLeaderStyleEditor.Find(database, CadMLeaderStyleEditor.Current(database)) != null;
             }
-            catch (Exception)
+            catch (Exception e)
+                when (e is InvalidOperationException
+                    || e is ArgumentException
+                    || e is KeyNotFoundException
+                    || e is NotSupportedException
+                )
             {
                 return false;
             }
@@ -1297,7 +1340,12 @@ namespace OpenCAD2D
             {
                 name = c.Database.Textstyle;
             }
-            catch (Exception)
+            catch (Exception e)
+                when (e is InvalidOperationException
+                    || e is ArgumentException
+                    || e is KeyNotFoundException
+                    || e is NotSupportedException
+                )
             {
                 return null;
             }
@@ -1319,7 +1367,12 @@ namespace OpenCAD2D
                 double size = c.Database.Textsize;
                 return size > 0.0 ? size : 2.5;
             }
-            catch (Exception)
+            catch (Exception e)
+                when (e is InvalidOperationException
+                    || e is ArgumentException
+                    || e is KeyNotFoundException
+                    || e is NotSupportedException
+                )
             {
                 return 2.5;
             }

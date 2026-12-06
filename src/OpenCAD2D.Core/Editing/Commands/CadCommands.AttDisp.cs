@@ -82,7 +82,7 @@ namespace OpenCAD2D
             if (visible)
             {
                 yield return CadPrompt.ForSelection("Select Attributes");
-                found = MatchingAttributes(c, c.Input.Handles, blocks, tags, values, true, true);
+                found = MatchingAttributes(c, c.Unlocked(c.Input.Handles), blocks, tags, values, true, true);
             }
             else
             {
@@ -152,10 +152,23 @@ namespace OpenCAD2D
         {
             var found = new List<KeyValuePair<string, string>>();
             int mode = c.Database.Attmode;
+            Func<string, bool> held = c.Document.RefEditLockTest();
 
             foreach (string handle in handles)
             {
-                if (c.Document.FindEntity(handle) is DxfBlockReference insert && blocks.IsMatch(insert.Name))
+                if (
+                    c.Document.FindEntity(handle) is DxfBlockReference insert
+                    && !CadLayerEditor.IsLocked(c.Database, insert.Layer)
+                    && (held == null || !held(insert.Handle))
+                    && (
+                        blocks.IsMatch(insert.Name)
+                        || (
+                            (insert.Name ?? string.Empty).StartsWith("*", StringComparison.Ordinal)
+                            && insert.AnonymousBlockTableRecord != null
+                            && blocks.IsMatch(insert.DynamicBlockTableRecord.Name)
+                        )
+                    )
+                )
                 {
                     // An INSERT a click picked gives the attribute clicked alone, as AutoCAD's; one a window took, those inside the
                     // window (or touched by a crossing box); one another option took whole, all of them.

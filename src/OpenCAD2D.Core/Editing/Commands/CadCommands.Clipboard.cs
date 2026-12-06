@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -59,9 +60,16 @@ namespace OpenCAD2D
                 return false;
             }
 
-            return clipboard is ICadClipboardSourceProbe probe
-                ? CameFromSource(probe.GetObjectsSource(), document)
-                : CameFrom(clipboard.GetData(), document);
+            try
+            {
+                return clipboard is ICadClipboardSourceProbe probe
+                    ? CameFromSource(probe.GetObjectsSource(), document)
+                    : CameFrom(clipboard.GetData(), document);
+            }
+            catch (Exception e) when (e is ExternalException || e is InvalidOperationException)
+            {
+                return false;
+            }
         }
 
         /// <summary>
@@ -345,7 +353,10 @@ namespace OpenCAD2D
             }
 
             GeoPoint3 basePoint = fragment.Insbase;
-            GeoPoint2 at = new GeoPoint2(basePoint.X, basePoint.Y);
+            double unitScale = mode == PasteMode.Original ? 1.0 : UnitFactor(fragment.Insunits, c.Database.Insunits);
+            bool scaled = Math.Abs(unitScale - 1.0) > 1E-9;
+            GeoPoint2 at = new GeoPoint2(basePoint.X * unitScale, basePoint.Y * unitScale);
+            double elevation = DrawingElevation(c);
 
             if (mode == PasteMode.Original)
             {
@@ -364,7 +375,14 @@ namespace OpenCAD2D
                         CadPreview.Bringing(
                             c,
                             fragment,
-                            input => Affine2.Translation(input.Point.X - basePoint.X, input.Point.Y - basePoint.Y),
+                            input => new Affine2(
+                                unitScale,
+                                0.0,
+                                0.0,
+                                unitScale,
+                                input.Point.X - basePoint.X * unitScale,
+                                input.Point.Y - basePoint.Y * unitScale
+                            ),
                             Held(fragment)
                         )
                     );
@@ -375,6 +393,7 @@ namespace OpenCAD2D
                 }
 
                 at = c.Input.Point;
+                elevation = PointElevation(c);
             }
 
             List<DxfEntity> held = Held(fragment);
@@ -403,12 +422,23 @@ namespace OpenCAD2D
                 {
                     string name = FreeBlockName(s.Database, data.Drawing);
                     DxfBlockTableRecord block = s.Database.Insert(name, fragment, true);
-                    s.Append(c.Space, Current(c, new DxfBlockReference(P3(at), block)));
+                    var insert = new DxfBlockReference(P3(at, elevation), block);
+                    Current(c, insert);
+
+                    if (scaled)
+                    {
+                        insert.ScaleFactors = new GeoVector3(unitScale, unitScale, unitScale);
+                    }
+
+                    s.Append(c.Space, insert);
                 });
                 yield break;
             }
 
-            var move = new GeoVector3(at.X - basePoint.X, at.Y - basePoint.Y, 0.0);
+            var move =
+                mode == PasteMode.Original
+                    ? new GeoVector3(0.0, 0.0, 0.0)
+                    : new GeoVector3(at.X - basePoint.X * unitScale, at.Y - basePoint.Y * unitScale, 0.0);
             c.Apply(null, s =>
             {
                 // A layout never shown has no viewport 1 for its sheet yet; AutoCAD gives it one before the first viewport it gets
@@ -425,7 +455,21 @@ namespace OpenCAD2D
                 }
 
                 IReadOnlyList<DxfEntity> copies = fragment.WblockCloneObjects(held, c.Space.Block);
-                GeoTransform3 transform = move.X == 0.0 && move.Y == 0.0 ? null : GeoTransform3.Translation(move);
+                bool moved = Math.Abs(move.X) > 1E-12 || Math.Abs(move.Y) > 1E-12;
+                GeoTransform3 transform = null;
+
+                if (scaled && moved)
+                {
+                    transform = GeoTransform3.Translation(move) * GeoTransform3.Scaling(GeoPoint3.Origin, unitScale);
+                }
+                else if (scaled)
+                {
+                    transform = GeoTransform3.Scaling(GeoPoint3.Origin, unitScale);
+                }
+                else if (moved)
+                {
+                    transform = GeoTransform3.Translation(move);
+                }
 
                 foreach (DxfEntity copy in copies)
                 {
@@ -478,7 +522,7 @@ namespace OpenCAD2D
             double height = record != null && record.TextSize > 0.0 ? record.TextSize : TextSize(c);
             string words = MTextOfPlain(text);
 
-            DxfEntity Made(GeoPoint2 at)
+            DxfEntity Made(GeoPoint2 at, double z)
             {
                 if (words.Length == 0)
                 {
@@ -487,7 +531,7 @@ namespace OpenCAD2D
 
                 var mtext = new DxfMText
                 {
-                    Location = P3(at),
+                    Location = P3(at, z),
                     TextHeight = height,
                     Width = 0.0,
                     Attachment = DxfAttachmentPoint.TopLeft,
@@ -504,14 +548,14 @@ namespace OpenCAD2D
 
             yield return CadPrompt
                 .ForPoint("Specify insertion point")
-                .Previewing(CadPreview.MakingOne(c, input => Made(input.Point)));
+                .Previewing(CadPreview.MakingOne(c, input => Made(input.Point, PointElevation(c, input))));
 
             if (!c.Input.IsPoint)
             {
                 yield break;
             }
 
-            DxfEntity made = Made(c.Input.Point);
+            DxfEntity made = Made(c.Input.Point, PointElevation(c));
 
             if (made == null)
             {

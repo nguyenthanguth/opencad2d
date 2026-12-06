@@ -172,7 +172,7 @@ namespace OpenCAD2D
                 picked = c.Input.Handles ?? Array.Empty<string>();
             }
 
-            handles.AddRange(AnnotativeAmong(c, picked));
+            handles.AddRange(AnnotativeAmong(c, c.Unlocked(picked)));
         }
 
         /// <summary>
@@ -302,11 +302,13 @@ namespace OpenCAD2D
             while (true)
             {
                 string offered = first ? ScaleOffered(c) : null;
-                yield return CadPrompt.ForKeywordOrText(
-                    "Enter named scale to " + (add ? "add" : "delete") + " or",
-                    new[] { "?" },
-                    offered
-                );
+                yield return CadPrompt
+                    .ForKeywordOrText(
+                        "Enter named scale to " + (add ? "add" : "delete") + " or",
+                        new[] { "?" },
+                        offered
+                    )
+                    .KeepingSpacesWhenTyped();
                 first = false;
                 string typed = c.Input.IsNone ? offered : (c.Input.Text ?? string.Empty).Trim();
 
@@ -354,7 +356,7 @@ namespace OpenCAD2D
                 picked = c.Input.Handles ?? Array.Empty<string>();
             }
 
-            List<string> handles = AnnotativeAmong(c, picked);
+            List<string> handles = AnnotativeAmong(c, c.Unlocked(picked));
 
             if (handles.Count == 0)
             {

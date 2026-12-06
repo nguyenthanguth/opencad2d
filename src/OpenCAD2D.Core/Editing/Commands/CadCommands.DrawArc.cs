@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -335,7 +336,7 @@ namespace OpenCAD2D
 
             double sweep = chord > 0.0 ? 2.0 * half : 2.0 * Math.PI - 2.0 * half;
 
-            if (sweep <= 0.0 || sweep >= 2.0 * Math.PI)
+            if (sweep <= AngleEpsilon || sweep >= 2.0 * Math.PI - AngleEpsilon)
             {
                 return double.NaN;
             }
@@ -515,7 +516,7 @@ namespace OpenCAD2D
 
             double sweep = radius > 0.0 ? 2.0 * half : 2.0 * Math.PI - 2.0 * half;
 
-            if (sweep <= 0.0 || sweep >= 2.0 * Math.PI)
+            if (sweep <= AngleEpsilon || sweep >= 2.0 * Math.PI - AngleEpsilon)
             {
                 return double.NaN;
             }
@@ -613,9 +614,7 @@ namespace OpenCAD2D
                 sweep = -sweep;
             }
 
-            return
-                Math.Abs(sweep) <= c.Session.Tolerance.EqualAngleRad
-                || Math.Abs(sweep) >= 2.0 * Math.PI - c.Session.Tolerance.EqualAngleRad
+            return Math.Abs(sweep) <= AngleEpsilon || Math.Abs(sweep) >= 2.0 * Math.PI - AngleEpsilon
                 ? double.NaN
                 : sweep;
         }
@@ -682,6 +681,20 @@ namespace OpenCAD2D
             GeoVector2 unit = way / way.Length;
             GeoVector2 across = turn > 0.0 ? new GeoVector2(-unit.Y, unit.X) : new GeoVector2(unit.Y, -unit.X);
             center = start + across * radius;
+
+            if (
+                !Guard.IsFinite(sweep)
+                || Math.Abs(sweep) <= AngleEpsilon
+                || Math.Abs(sweep) >= 2.0 * Math.PI - AngleEpsilon
+                || !Guard.IsFinite(radius)
+                || !(radius > c.Session.Tolerance.EqualPoint)
+                || !Guard.IsFinite(center.X)
+                || !Guard.IsFinite(center.Y)
+            )
+            {
+                return false;
+            }
+
             return true;
         }
 
@@ -699,13 +712,11 @@ namespace OpenCAD2D
         )
         {
             if (
-                double.IsNaN(sweep)
-                || double.IsNaN(radius)
-                || double.IsInfinity(radius)
-                || double.IsNaN(center.X)
-                || double.IsInfinity(center.X)
-                || double.IsNaN(center.Y)
-                || double.IsInfinity(center.Y)
+                !Guard.IsFinite(sweep)
+                || !Guard.IsFinite(radius)
+                || !(radius > c.Session.Tolerance.EqualPoint)
+                || !Guard.IsFinite(center.X)
+                || !Guard.IsFinite(center.Y)
             )
             {
                 return null;
@@ -713,8 +724,9 @@ namespace OpenCAD2D
 
             double a0 = Turn(sweep >= 0.0 ? from : from + sweep);
             double a1 = Turn(sweep >= 0.0 ? from + sweep : from);
+            double span = Turn(a1 - a0);
 
-            if (a0 == a1)
+            if (span <= 0.0 || span >= 2.0 * Math.PI)
             {
                 return null;
             }
@@ -735,9 +747,15 @@ namespace OpenCAD2D
             double elevation
         )
         {
-            string handle = AddedHandle(
-                c.Apply(null, s => s.Append(c.Space, MakeArc(c, center, radius, from, sweep, elevation)))
-            );
+            DxfArc made = MakeArc(c, center, radius, from, sweep, elevation);
+
+            if (made == null)
+            {
+                c.Write("*Invalid*");
+                return;
+            }
+
+            string handle = AddedHandle(c.Apply(null, s => s.Append(c.Space, made)));
 
             if (handle != null)
             {

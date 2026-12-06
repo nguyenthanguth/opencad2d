@@ -84,7 +84,16 @@ namespace OpenCAD2D
 
                     if (c.Input.Kind == CadInputKind.Selection)
                     {
-                        Marked(c, marks, () => AllCorners(c, c.Input.Handles[0], true, c.Database.Filletrad, 0.0));
+                        Marked(c, marks, () =>
+                            AllCorners(
+                                c,
+                                c.Input.Handles[0],
+                                true,
+                                c.Database.Filletrad,
+                                0.0,
+                                c.Remembered("trimmode", 1.0) != 0.0
+                            )
+                        );
                     }
 
                     if (multiple)
@@ -258,7 +267,17 @@ namespace OpenCAD2D
                     if (c.Input.Kind == CadInputKind.Selection)
                     {
                         ChamferDistances(c, out double d1, out double d2, out double angle);
-                        Marked(c, marks, () => AllCorners(c, c.Input.Handles[0], false, d1, d2, angle));
+                        Marked(c, marks, () =>
+                            AllCorners(
+                                c,
+                                c.Input.Handles[0],
+                                false,
+                                d1,
+                                d2,
+                                c.Remembered("trimmode", 1.0) != 0.0,
+                                angle
+                            )
+                        );
                     }
 
                     if (multiple)
@@ -805,6 +824,11 @@ namespace OpenCAD2D
                     end = swap;
                 }
 
+                if (Turn(end - start) <= AngleEpsilon)
+                {
+                    return false;
+                }
+
                 round = Current(
                     c,
                     new DxfArc(new GeoPoint3(centre.X, centre.Y, Height(a)), radius, Turn(start), Turn(end))
@@ -1119,6 +1143,11 @@ namespace OpenCAD2D
                             continue;
                         }
 
+                        if (radius > tolerance.EqualPoint && (f1 - f2).Length <= tolerance.EqualPoint)
+                        {
+                            continue;
+                        }
+
                         double score = (f1 - pickOne).Length + (f2 - pickTwo).Length;
 
                         if (
@@ -1392,6 +1421,7 @@ namespace OpenCAD2D
             bool fillet,
             double first,
             double second,
+            bool trim,
             double angle = double.NaN
         )
         {
@@ -1456,27 +1486,51 @@ namespace OpenCAD2D
                 done++;
             }
 
-            c.Write(
-                done.ToString(CultureInfo.InvariantCulture)
-                    + (done == 1 ? " line was " : " lines were ")
-                    + (fillet ? "filleted" : "chamfered")
-            );
-
-            if (tooShort > 0)
-            {
-                c.Write(
-                    tooShort.ToString(CultureInfo.InvariantCulture) + (tooShort == 1 ? " was" : " were") + " too short"
-                );
-            }
-
             if (corners.Count == 0)
             {
+                c.Write(
+                    done.ToString(CultureInfo.InvariantCulture)
+                        + (done == 1 ? " line was " : " lines were ")
+                        + (fillet ? "filleted" : "chamfered")
+                );
+
+                if (tooShort > 0)
+                {
+                    c.Write(
+                        tooShort.ToString(CultureInfo.InvariantCulture)
+                            + (tooShort == 1 ? " was" : " were")
+                            + " too short"
+                    );
+                }
+
                 return false;
             }
 
-            CadEditResult result = c.Apply(
-                new[] { new CadEditRecord(CadEditRecordKind.Reshaped, handle, c.Command.Name) },
-                s =>
+            CadEditResult result;
+
+            if (!trim)
+            {
+                var added = new List<DxfEntity>(corners.Count);
+
+                foreach (PolyCorner corner in corners)
+                {
+                    DxfEntity apart = fillet ? (DxfEntity)corner.ArcInWorld(polyline) : corner.LineInWorld(polyline);
+                    apart = Current(c, apart);
+                    apart.Layer = polyline.Layer;
+                    added.Add(apart);
+                }
+
+                result = c.Apply(null, s =>
+                {
+                    foreach (DxfEntity apart in added)
+                    {
+                        s.Append(c.Space, apart);
+                    }
+                });
+            }
+            else
+            {
+                result = c.Apply(new[] { new CadEditRecord(CadEditRecordKind.Reshaped, handle, c.Command.Name) }, s =>
                 {
                     var target = (DxfPolyline)s.Document.FindEntity(handle);
 
@@ -1485,8 +1539,26 @@ namespace OpenCAD2D
                     {
                         corners[n].Apply(target);
                     }
+                });
+            }
+
+            if (result.Succeeded)
+            {
+                c.Write(
+                    done.ToString(CultureInfo.InvariantCulture)
+                        + (done == 1 ? " line was " : " lines were ")
+                        + (fillet ? "filleted" : "chamfered")
+                );
+
+                if (tooShort > 0)
+                {
+                    c.Write(
+                        tooShort.ToString(CultureInfo.InvariantCulture)
+                            + (tooShort == 1 ? " was" : " were")
+                            + " too short"
+                    );
                 }
-            );
+            }
 
             return result.Succeeded;
         }
@@ -1542,7 +1614,7 @@ namespace OpenCAD2D
                 Fillet = fillet,
             };
 
-            if (between >= Math.PI - Tolerance.Default.EqualAngleRad || !(between > 0.0))
+            if (between >= Math.PI - AngleEpsilon || !(between > AngleEpsilon))
             {
                 made.Straight = true;
                 corner = made;
@@ -1915,7 +1987,15 @@ namespace OpenCAD2D
 
                 double t = Turn(Math.Atan2(at.Y - _point.Y, at.X - _point.X));
                 double p = Turn(Math.Atan2(pick.Y - _point.Y, pick.X - _point.X));
-                double least = 2.0 * Math.PI - tolerance.EqualAngleRad;
+                double origSweep = Turn(_end - _start);
+
+                // A pick slightly past either end within the pick box belongs to that end of the arc.
+                if (Turn(p - _start) > origSweep)
+                {
+                    p = Turn(p - _end) <= Turn(_start - p) ? _end : _start;
+                }
+
+                double least = 2.0 * Math.PI - AngleEpsilon;
                 Trimmed best = null;
 
                 // The run from the point to the end, keeping the end; or from the start to the point, keeping the start.
@@ -1925,7 +2005,7 @@ namespace OpenCAD2D
                     double a1 = keepEnd ? _end : t;
                     double sweep = Turn(a1 - a0);
 
-                    if (sweep <= tolerance.EqualAngleRad || sweep >= least || Turn(p - a0) > sweep)
+                    if (sweep <= AngleEpsilon || sweep >= least || Turn(p - a0) > sweep + AngleEpsilon)
                     {
                         continue;
                     }

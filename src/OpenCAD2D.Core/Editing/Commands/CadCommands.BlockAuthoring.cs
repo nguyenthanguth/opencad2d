@@ -1580,38 +1580,94 @@ namespace OpenCAD2D
             }
 
             double? rows = 0.0;
+            double? columns = null;
 
             if (pkind == DxfBlockElementKind.XY)
             {
                 rows = null;
 
-                foreach (
-                    CadPrompt prompt in AskPositiveDistance(
-                        c,
+                while (!rows.HasValue)
+                {
+                    yield return CadPrompt.ForPoint(
                         "Enter the distance between rows or specify unit cell (---)",
                         null,
-                        v => rows = v
+                        null,
+                        null,
+                        true
+                    );
+
+                    if (c.Input.IsPoint)
+                    {
+                        GeoPoint2 corner = c.Input.Point;
+                        yield return CadPrompt.ForPoint("Specify opposite corner", corner);
+
+                        if (!c.Input.IsPoint)
+                        {
+                            yield break;
+                        }
+
+                        GeoVector2 size = c.Session.Ucs.ToUcs(c.Input.Point - corner);
+                        double dx = Math.Abs(size.X);
+                        double dy = Math.Abs(size.Y);
+
+                        if (
+                            double.IsNaN(dx)
+                            || double.IsInfinity(dx)
+                            || double.IsNaN(dy)
+                            || double.IsInfinity(dy)
+                            || dx <= c.Session.Tolerance.EqualPoint
+                            || dy <= c.Session.Tolerance.EqualPoint
+                        )
+                        {
+                            c.Write("The value must be above the point tolerance.");
+                            continue;
+                        }
+
+                        columns = dx;
+                        rows = dy;
+                    }
+                    else if (c.Input.IsNone)
+                    {
+                        c.Write("Value must be positive and nonzero.");
+                    }
+                    else if (c.Input.Kind == CadInputKind.Text)
+                    {
+                        if (
+                            !CadUnits.TryLength(c.Input.Text, c.Database.Lunits, out double v)
+                            || double.IsNaN(v)
+                            || double.IsInfinity(v)
+                            || v <= 0.0
+                        )
+                        {
+                            c.Write("Value must be positive and nonzero.");
+                            continue;
+                        }
+
+                        if (v <= c.Session.Tolerance.EqualPoint)
+                        {
+                            c.Write("The value must be above the point tolerance.");
+                            continue;
+                        }
+
+                        rows = v;
+                    }
+                    else
+                    {
+                        yield break;
+                    }
+                }
+            }
+
+            if (!columns.HasValue)
+            {
+                foreach (
+                    CadPrompt prompt in AskPositiveDistance(c, "Enter the distance between columns (|||)", null, v =>
+                        columns = v
                     )
                 )
                 {
                     yield return prompt;
                 }
-
-                if (!rows.HasValue)
-                {
-                    yield break;
-                }
-            }
-
-            double? columns = null;
-
-            foreach (
-                CadPrompt prompt in AskPositiveDistance(c, "Enter the distance between columns (|||)", null, v =>
-                    columns = v
-                )
-            )
-            {
-                yield return prompt;
             }
 
             if (!columns.HasValue)
@@ -1783,11 +1839,9 @@ namespace OpenCAD2D
             {
                 while (true)
                 {
-                    yield return CadPrompt.ForKeywordOrText(
-                        "Enter visibility state name to make current or",
-                        new[] { "?" },
-                        null
-                    );
+                    yield return CadPrompt
+                        .ForKeywordOrText("Enter visibility state name to make current or", new[] { "?" }, null)
+                        .KeepingSpacesWhenTyped();
 
                     if (c.Input.Is("?"))
                     {

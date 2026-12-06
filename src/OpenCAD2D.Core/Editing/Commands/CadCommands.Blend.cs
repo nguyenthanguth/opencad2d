@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -218,7 +219,7 @@ namespace OpenCAD2D
             GeoVector3 way = from.Point.GetVectorTo(to.Point);
             double length = way.Length;
 
-            if (!(length > c.Session.Tolerance.EqualPoint))
+            if (!(length > c.Session.Tolerance.EqualPoint) || !Guard.IsFinite(length))
             {
                 return null;
             }
@@ -230,13 +231,15 @@ namespace OpenCAD2D
             if (smooth)
             {
                 double step = length / 5.0;
-                double bend = length * length / 20.0;
+                double bend = (length / 20.0) * length;
+                GeoVector3 fromBend = from.Bend.LengthSquared > 0.0 ? from.Bend * bend : new GeoVector3(0.0, 0.0, 0.0);
+                GeoVector3 toBend = to.Bend.LengthSquared > 0.0 ? to.Bend * bend : new GeoVector3(0.0, 0.0, 0.0);
                 GeoPoint3 p1 = from.Point + from.Outward * step;
                 GeoPoint3 p4 = to.Point + to.Outward * step;
                 points.Add(from.Point);
                 points.Add(p1);
-                points.Add(p1 + from.Outward * step + from.Bend * bend);
-                points.Add(p4 + to.Outward * step + to.Bend * bend);
+                points.Add(p1 + from.Outward * step + fromBend);
+                points.Add(p4 + to.Outward * step + toBend);
                 points.Add(p4);
                 points.Add(to.Point);
                 degree = 5;
@@ -251,6 +254,22 @@ namespace OpenCAD2D
                 points.Add(to.Point);
                 degree = 3;
                 knots.AddRange(new[] { 0.0, 0.0, 0.0, 0.0, length, length, length, length });
+            }
+
+            foreach (GeoPoint3 p in points)
+            {
+                if (!Guard.IsFinite(p.X) || !Guard.IsFinite(p.Y) || !Guard.IsFinite(p.Z))
+                {
+                    return null;
+                }
+            }
+
+            foreach (double knot in knots)
+            {
+                if (!Guard.IsFinite(knot))
+                {
+                    return null;
+                }
             }
 
             return Current(c, new DxfSpline(degree, false, false, false, points, knots, null, 1E-10, 1E-10));

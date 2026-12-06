@@ -60,17 +60,7 @@ namespace OpenCAD2D
         };
 
         /// <summary>The centre of the box of the objects selected, the base point an array takes where none is given.</summary>
-        private static GeoPoint3 CentreOf(CadCommandContext c)
-        {
-            GeoAabb3 box = Extents(c, c.Selected);
-            return box.IsEmpty
-                ? GeoPoint3.Origin
-                : new GeoPoint3(
-                    (box.Min.X + box.Max.X) / 2.0,
-                    (box.Min.Y + box.Max.Y) / 2.0,
-                    (box.Min.Z + box.Max.Z) / 2.0
-                );
-        }
+        private static GeoPoint3 CentreOf(CadCommandContext c) => CentreOfHandles(c, c.Selected);
 
         /// <summary>
         /// Makes the array the objects selected become, one undo step, as one associative array in the space of the first of
@@ -126,12 +116,32 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> ArrayEdit(CadCommandContext c)
         {
-            DxfBlockReference insert;
-            CadArrays.Record record;
-            CadAssocArray array;
-            List<CadArrayItem> items;
+            DxfBlockReference insert = null;
+            CadArrays.Record record = null;
+            CadAssocArray array = null;
+            List<CadArrayItem> items = null;
 
-            while (true)
+            // Consume any pickfirst selection so it cannot leak into later selection prompts such as REPlace.
+            IReadOnlyList<string> pre = c.TakePreSelection(null, false);
+
+            if (pre.Count == 1 && c.Unlocked(pre).Count == 1)
+            {
+                DxfEntity candidate = c.Document.FindEntity(pre[0]);
+                DxfBlockReference candidateInsert = candidate as DxfBlockReference;
+                CadArrays.Record candidateRecord =
+                    candidateInsert == null ? null : CadArrays.Find(c.Database, candidateInsert);
+                CadAssocArray candidateArray =
+                    candidateRecord == null ? null : CadArrays.ReadArray(c.Document, candidateRecord, out items);
+
+                if (candidateArray != null)
+                {
+                    insert = candidateInsert;
+                    record = candidateRecord;
+                    array = candidateArray;
+                }
+            }
+
+            while (array == null)
             {
                 yield return CadPrompt.ForEntity("Select array");
 
@@ -745,18 +755,22 @@ namespace OpenCAD2D
             Func<double> turnBefore
         )
         {
+            string pathHandle = record()?.PathHandle;
+
+            bool AllowedReplacement(string h) =>
+                !string.Equals(h, handle, StringComparison.OrdinalIgnoreCase)
+                && (pathHandle == null || !string.Equals(h, pathHandle, StringComparison.OrdinalIgnoreCase));
+
             foreach (
                 CadPrompt prompt in c.SelectObjectsOf("Select replacement objects", e =>
-                    e != null && !string.Equals(e.Handle, handle, StringComparison.OrdinalIgnoreCase)
+                    e != null && AllowedReplacement(e.Handle)
                 )
             )
             {
                 yield return prompt;
             }
 
-            List<string> chosen = c
-                .Selected.Where(h => !string.Equals(h, handle, StringComparison.OrdinalIgnoreCase))
-                .ToList();
+            List<string> chosen = c.Selected.Where(AllowedReplacement).ToList();
 
             if (chosen.Count == 0)
             {
