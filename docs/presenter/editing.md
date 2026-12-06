@@ -1116,7 +1116,7 @@ by up to the tolerance; the presenter's curve passes through them). The control-
 (lowered to the points less one where they are fewer, so that two points are a straight spline of degree 1); Close makes the
 periodic spline AutoCAD makes (4 points of degree 3 have 7 control points and the knots 0, 0, 0, 0, 1, 2, 3, 4, 4, 4, 4; 3
 points keep the degree 3 and have 6). Enter ends the command, and makes nothing of one point. The spline through the points
-and the cursor is drawn while the next point is asked. Object asks `Select spline-fit polyline:` and replaces each polyline
+and the cursor is drawn while the next point is asked. Object asks `Select polyline:` and replaces each polyline
 fitted with a spline (PEDIT Spline) by the spline on its frame, in the polyline's layer, colour and look, as AutoCAD does
 with its DELOBJ of 3; anything else is `Only spline fitted polylines can be converted to splines.` and `Unable to convert
 the selected object.`, and Enter with nothing picked `None found.`.
@@ -2508,8 +2508,7 @@ arrow block), lists it above `User Arrow...` and the sample shows it, drawn as a
 each arrow, as big as the arrow size and turned to point the way; Cancel leaves the arrow as it was. The name is saved
 with the drawing.
 MLEADER asks `Specify leader arrowhead location or [leader Landing first/Content first/Options]
-<Options>:` as AutoCAD 2021 does; a point starts the leader arrowhead first, and a keyword (or Enter, which takes Options)
-says that the other orders and the options are not offered yet and ends the command. MLEADER draws in the current style (CMLEADERSTYLE, else Standard): a
+<Options>:` and remembers the chosen placement order across runs: `leader Landing first` asks the landing before the arrowhead, `Content first` asks the text box corners (`Specify first corner of text` / `Specify opposite corner`) or block insertion point (`Specify insertion point for block`) before the arrowhead, and `Options` (or Enter) offers `Leader type` (`Straight`/`sPline`/`None`), `leader lAnding` (`Use landing` and fixed landing distance), `Content type` (`Block`/`Mtext`/`None`), `Maxpoints` (with `0` asking `Specify next point or [End] <End>:`), `First angle`, `Second angle` and `eXit options`. MLEADER draws in the current style (CMLEADERSTYLE, else Standard): a
 multileader of a style of words and arrows 4 high has words and arrows 4 high. The second point is where the leader lands, as in
 AutoCAD 2021: the leader line runs from the arrow to it, the dogleg goes on from it away from the arrow, and the words stand past the
 dogleg and the gap, held at their left for a landing on the right of the arrow and at their right for one on its left, their first

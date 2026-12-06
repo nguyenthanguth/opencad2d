@@ -78,10 +78,18 @@ namespace OpenCAD2D
             CadCommandContext c,
             string message,
             double offered,
-            Ref<double?> result
+            Ref<double?> result,
+            string refusal = null
         )
         {
-            yield return CadPrompt.ForDistance(message, null, null, Length(offered));
+            CadPrompt prompt = CadPrompt.ForDistance(message, null, null, Length(offered));
+
+            if (refusal != null)
+            {
+                prompt.Refusing(refusal);
+            }
+
+            yield return prompt;
 
             if (c.Input.IsNone)
             {
@@ -569,7 +577,8 @@ namespace OpenCAD2D
                         c,
                         "Enter area of rectangle in current units",
                         c.Remembered(RectangleAreaKey, 100.0),
-                        asked
+                        asked,
+                        "Requires numeric value."
                     )
                 )
                 {
@@ -621,7 +630,7 @@ namespace OpenCAD2D
                     yield return prompt;
                 }
 
-                if (!asked.Value.HasValue)
+                if (!asked.Value.HasValue || Math.Abs(asked.Value.Value) <= c.Session.Tolerance.EqualPoint)
                 {
                     yield break;
                 }

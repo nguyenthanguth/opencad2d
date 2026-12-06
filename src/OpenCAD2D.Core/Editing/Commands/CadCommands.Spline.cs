@@ -143,13 +143,20 @@ namespace OpenCAD2D
                         : count == 2 ? new[] { "end Tangency", "toLerance", "Undo" }
                         : new[] { "end Tangency", "toLerance", "Undo", "Close" }
                     );
-                yield return CadPrompt
+                CadPrompt nextPrompt = CadPrompt
                     .ForPoint("Enter next point", P2(points[count - 1]), words)
                     .Previewing(
                         CadPreview.MakingOne(c, input =>
                             Made(points.Concat(new[] { P3(input.Point, PointElevation(c, input)) }).ToList(), false)
                         )
                     );
+
+                if (cv && count == 1)
+                {
+                    nextPrompt.Refusing("Point or option keyword required.");
+                }
+
+                yield return nextPrompt;
 
                 if (c.Input.IsPoint)
                 {
@@ -174,7 +181,9 @@ namespace OpenCAD2D
                 {
                     while (true)
                     {
-                        yield return CadPrompt.ForDistance("Specify fit tolerance", null, null, Length(tolerance));
+                        yield return CadPrompt
+                            .ForDistance("Specify fit tolerance", P2(points[count - 1]), null, Length(tolerance))
+                            .Refusing("Requires numeric distance or second point.");
 
                         if (c.Input.Kind != CadInputKind.Number)
                         {
@@ -338,7 +347,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The Object option: "Select spline-fit polyline:" until Enter, each 2D polyline fitted with a spline (PEDIT Spline)
+        /// The Object option: "Select polyline:" until Enter, each 2D polyline fitted with a spline (PEDIT Spline)
         /// replaced by the spline on its frame, with the polyline's layer, colour and look, all in one undo step. What else was
         /// picked, a polyline that is not so fitted among it, is "Only spline fitted polylines can be converted to splines."
         /// and "Unable to convert the selected object." (or "Unable to convert 3 selected objects."); nothing picked is "None
@@ -346,7 +355,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> SplineObjects(CadCommandContext c)
         {
-            yield return CadPrompt.ForSelection("Select spline-fit polyline");
+            yield return CadPrompt.ForSelection("Select polyline");
             IReadOnlyList<string> picked =
                 c.Input.Kind == CadInputKind.Selection ? c.Input.Handles : Array.Empty<string>();
 
