@@ -173,9 +173,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(100.0, Assert.Single(found).Area, 6);
         }
 
-        // #4: Unclosed-but-meeting DxfPolyline handles flipped normal (0,0,-1) bulges, allows non-zero elevation (matching AutoCAD 2021), and rejects tilted normal
+        // #4: Unclosed-but-meeting DxfPolyline negates bulge for flipped normal (0,0,-1) and hatches elevated and tilted polylines in XY (matching AutoCAD 2021)
         [Fact]
-        public void Row04_ClosedByEndpointsPolylineNegatesBulgeForFlippedNormalAllowsElevationAndRejectsTilted()
+        public void Row04_ClosedByEndpointsPolylineNegatesBulgeForFlippedNormalAndHatchesElevatedAndTilted()
         {
             var db = new DxfDatabase("AC1027");
 
@@ -196,7 +196,7 @@ namespace OpenCAD2D.UnitTest
             elevated.AddVertexAt(3, new GeoPoint2(0, 0), 0.0, 0.0, 0.0);
             db.ModelSpace.AppendEntity(elevated);
 
-            // Tilted normal (not parallel to XY plane): refused
+            // Tilted normal: AutoCAD 2021 hatches it in the XY plane (normal (0, 0, 1))
             var tilted = new DxfPolyline { Closed = false, Normal = new GeoVector3(0, 0.70710678, 0.70710678) };
             tilted.AddVertexAt(0, new GeoPoint2(0, 0), 0.0, 0.0, 0.0);
             tilted.AddVertexAt(1, new GeoPoint2(10, 0), 0.0, 0.0, 0.0);
@@ -225,14 +225,25 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(0, passedElevated);
             Assert.Equal(50.0, Assert.Single(elevatedLoops).Area, 6);
 
+            // Pin that the tilted unclosed polyline produces a hatch loop in the XY plane (no area asserted)
             IReadOnlyList<CadBoundaryLoop> tiltedLoops = CadBoundaryFinder.FromObjects(
                 doc,
                 new[] { tilted.Handle },
                 Tolerance.Default,
                 out int passedTilted
             );
-            Assert.Empty(tiltedLoops);
-            Assert.Equal(1, passedTilted);
+            Assert.Equal(0, passedTilted);
+            CadBoundaryLoop tiltedLoop = Assert.Single(tiltedLoops);
+            Assert.Equal(3, tiltedLoop.Vertices.Count);
+            Assert.All(tiltedLoop.Vertices, v => Assert.True(!double.IsNaN(v.X) && !double.IsNaN(v.Y)));
+
+            // Also verify -HATCH creates a HATCH entity in the XY plane (Normal = (0,0,1))
+            var session = new CadCommandSession(doc);
+            EditingDrawings.Run(session, "-HATCH", "P", "S", "S", "L", "", "");
+            DxfHatch hatch = Assert.Single(doc.ModelSpace.Block.OfType<DxfHatch>());
+            Assert.Equal(0.0, hatch.Normal.X, 9);
+            Assert.Equal(0.0, hatch.Normal.Y, 9);
+            Assert.Equal(1.0, hatch.Normal.Z, 9);
         }
 
         // #49: Partially overlapping closed polylines both stay Depth 0 regardless of starting vertex
@@ -298,6 +309,33 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(0, passed2);
             Assert.Equal(2, loops2.Count);
             Assert.All(loops2, l => Assert.Equal(0, l.Depth));
+
+            // Degenerate 2-vertex double-backed polyline inside a square must not throw IndexOutOfRangeException
+            var db3 = new DxfDatabase("AC1027");
+            var box = new DxfPolyline { Closed = true };
+            box.AddVertexAt(0, new GeoPoint2(0, 0), 0, 0, 0);
+            box.AddVertexAt(1, new GeoPoint2(100, 0), 0, 0, 0);
+            box.AddVertexAt(2, new GeoPoint2(100, 100), 0, 0, 0);
+            box.AddVertexAt(3, new GeoPoint2(0, 100), 0, 0, 0);
+            db3.ModelSpace.AppendEntity(box);
+
+            var degen = new DxfPolyline { Closed = false };
+            degen.AddVertexAt(0, new GeoPoint2(10, 10), 0, 0, 0);
+            degen.AddVertexAt(1, new GeoPoint2(50, 10), 0, 0, 0);
+            degen.AddVertexAt(2, new GeoPoint2(10, 10), 0, 0, 0);
+            db3.ModelSpace.AppendEntity(degen);
+
+            CadDocument doc3 = CadDocument.From(db3, "degen.dxf");
+            IReadOnlyList<CadBoundaryLoop> loops3 = CadBoundaryFinder.FromObjects(
+                doc3,
+                new[] { box.Handle, degen.Handle },
+                Tolerance.Default,
+                out int passed3
+            );
+            Assert.Equal(0, passed3);
+            Assert.Equal(2, loops3.Count);
+            Assert.Equal(0, loops3[0].Depth);
+            Assert.Equal(1, loops3[1].Depth);
         }
 
         // #50: Gather ignores invisible entities (Visible == false / DXF group 60 = 1)

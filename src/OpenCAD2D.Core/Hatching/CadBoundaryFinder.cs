@@ -404,7 +404,7 @@ namespace OpenCAD2D
                 Points = points;
                 int n = points.Count;
 
-                if (n < 3)
+                if (n == 0)
                 {
                     _nodes = Array.Empty<Node>();
                     return;
@@ -452,6 +452,11 @@ namespace OpenCAD2D
 
             public bool BoxContains(OutlineIndex inner, double tol)
             {
+                if (_nodes.Length == 0 || inner._nodes.Length == 0)
+                {
+                    return false;
+                }
+
                 Node o = _nodes[0];
                 Node i = inner._nodes[0];
                 return i.MinX >= o.MinX - tol
@@ -564,6 +569,12 @@ namespace OpenCAD2D
             public bool CompareEdges(OutlineIndex inner, double tol, List<long> pairStack, out bool touched)
             {
                 touched = false;
+
+                if (_nodes.Length == 0 || inner._nodes.Length == 0)
+                {
+                    return true;
+                }
+
                 double tolSq = tol * tol;
                 Node[] oNodes = _nodes;
                 Node[] iNodes = inner._nodes;
@@ -866,22 +877,9 @@ namespace OpenCAD2D
 
         private static CadBoundaryLoop ClosedByEndpointsLoop(DxfPolyline polyline, string handle, Tolerance tolerance)
         {
-            // Allow any elevation in a plane parallel to XY (matching AutoCAD 2021), refuse tilted planes,
+            // Project through GetPoint3dAt onto XY (accepting elevated and tilted polylines as AutoCAD 2021 does),
             // and negate arc bulges when Normal points along -Z to match WCS X-axis reflection.
-            GeoVector3 normal = polyline.Normal;
-            double len = normal.Length;
-
-            if (
-                len > 0.0
-                && (
-                    Math.Abs(normal.X) > tolerance.EqualVector * len || Math.Abs(normal.Y) > tolerance.EqualVector * len
-                )
-            )
-            {
-                return null;
-            }
-
-            double sign = normal.Z < 0.0 ? -1.0 : 1.0;
+            double sign = polyline.Normal.Z < 0.0 ? -1.0 : 1.0;
             int total = polyline.NumberOfVertices;
             var pts = new GeoPoint2[total];
             var rawBulges = new double[total];
