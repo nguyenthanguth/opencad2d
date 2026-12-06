@@ -1133,6 +1133,23 @@ namespace OpenCAD2D
                     }
                 }
 
+                if (
+                    option == "Description"
+                    && listed.Exists(n =>
+                        c.Database.LayerTable.Has(n) && !string.IsNullOrEmpty(c.Database.LayerTable[n].Description)
+                    )
+                )
+                {
+                    yield return CadPrompt.ForKeyword("Replace existing description(s)?", new[] { "Yes", "No" }, "N");
+
+                    if (!c.Input.Is("Yes"))
+                    {
+                        listed.RemoveAll(n =>
+                            c.Database.LayerTable.Has(n) && !string.IsNullOrEmpty(c.Database.LayerTable[n].Description)
+                        );
+                    }
+                }
+
                 foreach (string name in listed)
                 {
                     CadEditResult result;

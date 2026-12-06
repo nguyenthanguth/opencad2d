@@ -66,12 +66,6 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            if (attribute.IsMTextAttribute)
-            {
-                c.Write("Multiline attributes cannot be edited with ATTIPEDIT.");
-                yield break;
-            }
-
             GeoPoint3 at =
                 attribute.Justify == DxfAttachmentPoint.BaseLeft ? attribute.Position : attribute.AlignmentPoint;
             string insertHandle = handle;

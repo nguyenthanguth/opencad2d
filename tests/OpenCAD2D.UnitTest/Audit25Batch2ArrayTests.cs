@@ -60,21 +60,53 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Select replacement objects", session.PromptText);
             Assert.NotNull(doc.FindEntity(other.Handle));
             session.Escape();
+
+            // Pre-selecting the array itself skips "Select array" and opens ARRAYEDIT options directly.
+            doc.Selection.Clear();
+            doc.Selection.Add(new[] { arrayInsert.Handle });
+            Run(session, "ARRAYEDIT");
+            Assert.DoesNotContain("Select array", session.PromptText);
+            Assert.Contains("Enter an option", session.PromptText);
+            session.Escape();
         }
 
         [Fact]
-        public void Row35_ArrayTypedPolar_NegativeStepWithNegativeFillOrAngdir1_RotatesInFillDirection()
+        public void Row35_ArrayTypedPolar_RefusesNonPositiveStepAfterAngdirAndAcceptsPositiveStep()
         {
-            CadDocument doc = Blank();
-            doc.Database.Angdir = true;
-            DxfLine seed = AddLine(doc, 10.0, 0.0, 20.0, 0.0);
-            CadCommandSession session = Start(doc);
+            // (1) ANGDIR=1, fill=180 (-180 deg CW): step 30 (-30 deg after ANGDIR) is refused and asked again; -30 succeeds CW.
+            CadDocument doc1 = Blank();
+            doc1.Database.Angdir = true;
+            DxfLine seed1 = AddLine(doc1, 10.0, 0.0, 20.0, 0.0);
+            CadCommandSession s1 = Start(doc1);
+            Run(s1, "-ARRAY", new[] { seed1.Handle }, Enter, "P", "0,0", Enter, "180", "30");
+            Assert.Contains("Value must be positive and nonzero.", s1.History);
+            Assert.StartsWith("Angle between items", s1.PromptText);
+            Assert.Empty(s1.Prompt.Preview.Items(P(10.0, 10.0)));
+            Run(s1, "-30", "Y");
+            var lines1 = All<DxfLine>(doc1.ModelSpace);
+            Assert.Equal(7, lines1.Count);
+            Assert.True(lines1[1].StartPoint.Y < 0.0, "Expected CW rotation (Y < 0), got Y=" + lines1[1].StartPoint.Y);
 
-            // ANGDIR=1: fill=180 means -180 deg (CW). Second item must be at -30 deg (y < 0), not +30 deg.
-            Run(session, "-ARRAY", new[] { seed.Handle }, Enter, "P", "0,0", Enter, "180", "30", "Y");
-            var lines = All<DxfLine>(doc.ModelSpace);
-            Assert.Equal(7, lines.Count);
-            Assert.True(lines[1].StartPoint.Y < 0.0, "Expected CW rotation (Y < 0), got Y=" + lines[1].StartPoint.Y);
+            // (2) ANGDIR=0, fill=180 (+180 deg CCW): step -30 is refused and asked again; 30 succeeds CCW.
+            CadDocument doc2 = Blank();
+            DxfLine seed2 = AddLine(doc2, 10.0, 0.0, 20.0, 0.0);
+            CadCommandSession s2 = Start(doc2);
+            Run(s2, "-ARRAY", new[] { seed2.Handle }, Enter, "P", "0,0", Enter, "180", "-30");
+            Assert.Contains("Value must be positive and nonzero.", s2.History);
+            Assert.StartsWith("Angle between items", s2.PromptText);
+            Run(s2, "30", "Y");
+            var lines2 = All<DxfLine>(doc2.ModelSpace);
+            Assert.Equal(7, lines2.Count);
+            Assert.True(lines2[1].StartPoint.Y > 0.0, "Expected CCW rotation (Y > 0), got Y=" + lines2[1].StartPoint.Y);
+
+            // (3) ANGDIR=0, fill=-180 (-180 deg CW), step 30: accepted and rotates CW.
+            CadDocument doc3 = Blank();
+            DxfLine seed3 = AddLine(doc3, 10.0, 0.0, 20.0, 0.0);
+            CadCommandSession s3 = Start(doc3);
+            Run(s3, "-ARRAY", new[] { seed3.Handle }, Enter, "P", "0,0", Enter, "-180", "30", "Y");
+            var lines3 = All<DxfLine>(doc3.ModelSpace);
+            Assert.Equal(7, lines3.Count);
+            Assert.True(lines3[1].StartPoint.Y < 0.0, "Expected CW rotation (Y < 0), got Y=" + lines3[1].StartPoint.Y);
         }
 
         [Fact]

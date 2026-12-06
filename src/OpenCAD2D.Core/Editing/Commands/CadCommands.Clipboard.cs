@@ -353,7 +353,7 @@ namespace OpenCAD2D
             }
 
             GeoPoint3 basePoint = fragment.Insbase;
-            double unitScale = UnitFactor(fragment.Insunits, c.Database.Insunits);
+            double unitScale = mode == PasteMode.Original ? 1.0 : UnitFactor(fragment.Insunits, c.Database.Insunits);
             bool scaled = Math.Abs(unitScale - 1.0) > 1E-9;
             GeoPoint2 at = new GeoPoint2(basePoint.X * unitScale, basePoint.Y * unitScale);
             double elevation = DrawingElevation(c);

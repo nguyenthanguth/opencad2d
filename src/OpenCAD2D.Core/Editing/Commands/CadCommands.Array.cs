@@ -790,46 +790,56 @@ namespace OpenCAD2D
 
                 if (items <= 0)
                 {
-                    yield return CadPrompt
-                        .ForAngle("Angle between items", centre)
-                        .Turning()
-                        .Previewing(
-                            CadPreview.Moving(
-                                c,
-                                c.Selected,
-                                input =>
-                                {
-                                    if (Math.Abs(input.Number) <= AngleEpsilon)
-                                    {
-                                        return null;
-                                    }
-
-                                    double between = Math.Abs(input.Number) * Math.Sign(fill == 0.0 ? 1.0 : fill);
-                                    int previewItems = Between(fill, between);
-
-                                    if (
-                                        previewItems < 2
-                                        || (long)(previewItems - 1) * c.Selected.Count > CadAssocArray.MostItems
-                                    )
-                                    {
-                                        return null;
-                                    }
-
-                                    return PolarMoves(centre, basePoint, previewItems, between, 1, 0.0, true)
-                                        .ConvertAll(CadPreview.Flat);
-                                },
-                                true
-                            )
-                        );
-
-                    if (c.Input.Kind != CadInputKind.Number || Math.Abs(c.Input.Number) <= AngleEpsilon)
+                    while (true)
                     {
-                        c.Write("Requires an angle between items other than nought.");
-                        yield break;
-                    }
+                        yield return CadPrompt
+                            .ForAngle("Angle between items", centre)
+                            .Turning()
+                            .Previewing(
+                                CadPreview.Moving(
+                                    c,
+                                    c.Selected,
+                                    input =>
+                                    {
+                                        if (input.Number <= AngleEpsilon)
+                                        {
+                                            return null;
+                                        }
 
-                    step = Math.Abs(c.Input.Number) * Math.Sign(fill == 0.0 ? 1.0 : fill);
-                    items = Between(fill, step);
+                                        double between = input.Number * Math.Sign(fill == 0.0 ? 1.0 : fill);
+                                        int previewItems = Between(fill, between);
+
+                                        if (
+                                            previewItems < 2
+                                            || (long)(previewItems - 1) * c.Selected.Count > CadAssocArray.MostItems
+                                        )
+                                        {
+                                            return null;
+                                        }
+
+                                        return PolarMoves(centre, basePoint, previewItems, between, 1, 0.0, true)
+                                            .ConvertAll(CadPreview.Flat);
+                                    },
+                                    true
+                                )
+                            );
+
+                        if (c.Input.Kind != CadInputKind.Number)
+                        {
+                            c.Write("One-element array, nothing to do.");
+                            yield break;
+                        }
+
+                        if (c.Input.Number <= AngleEpsilon)
+                        {
+                            c.Write("Value must be positive and nonzero.");
+                            continue;
+                        }
+
+                        step = c.Input.Number * Math.Sign(fill == 0.0 ? 1.0 : fill);
+                        items = Between(fill, step);
+                        break;
+                    }
                 }
                 else if (Math.Abs(fill) <= AngleEpsilon)
                 {

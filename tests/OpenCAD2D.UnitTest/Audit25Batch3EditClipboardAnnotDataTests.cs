@@ -196,15 +196,31 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row75_LayerTyped_DescriptionEnter_ClearsDescription()
+        public void Row75_LayerTyped_Description_PromptsBeforeReplacingExistingDescription()
         {
             CadDocument doc = Blank();
             doc.Database.LayerTable.Add(new DxfLayerTableRecord { Name = "A" });
+            doc.Database.LayerTable.Add(new DxfLayerTableRecord { Name = "B" });
             CadLayerEditor.SetDescription(doc, "A", "Walls");
             CadCommandSession session = Start(doc);
 
-            Run(session, "-LAYER", "D", Enter, "A", Enter);
+            // AutoCAD 2021: existing description asks "Replace existing description(s)? [Yes/No] <N>:" and Enter keeps it.
+            Run(session, "-LAYER", "D", Enter, "A");
+            Assert.Equal("Replace existing description(s)? [Yes/No] <N>:", session.PromptText);
+            Run(session, Enter, Enter);
+            Assert.Equal("Walls", doc.Database.LayerTable["A"].Description);
+
+            // New description + Enter also keeps the existing description.
+            Run(session, "-LAYER", "D", "Doors", "A", Enter, Enter);
+            Assert.Equal("Walls", doc.Database.LayerTable["A"].Description);
+
+            // Answering Yes with empty description clears it.
+            Run(session, "-LAYER", "D", Enter, "A", "Y", Enter);
             Assert.Equal(string.Empty, doc.Database.LayerTable["A"].Description ?? string.Empty);
+
+            // Layer with no existing description is updated directly without a Replace prompt.
+            Run(session, "-LAYER", "D", "Floor", "B", Enter);
+            Assert.Equal("Floor", doc.Database.LayerTable["B"].Description);
         }
 
         [Fact]
@@ -289,10 +305,10 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row95_And_Row96_Clipboard_UnitScalingElevationAndComExceptionSafety()
         {
-            // (1) Copy 10-inch line from Inches drawing and paste into Millimeters drawing -> 254 mm.
+            // (1) Copy 10-inch line at (10, 5)-(20, 5) from Inches drawing and paste at (50, 20) into Millimeters drawing.
             CadDocument inchDoc = Blank();
             inchDoc.Database.Insunits = DxfUnits.Inches;
-            DxfLine inchLine = AddLine(inchDoc, 0.0, 0.0, 10.0, 0.0);
+            DxfLine inchLine = AddLine(inchDoc, 10.0, 5.0, 20.0, 5.0);
 
             CadDocument mmDoc = Blank();
             mmDoc.Database.Insunits = DxfUnits.Millimeters;
@@ -305,14 +321,27 @@ namespace OpenCAD2D.UnitTest
 
             CadCommandSession sMm = Start(mmDoc);
             sMm.Clipboard = clipboard;
-            Run(sMm, "PASTECLIP", P(0.0, 0.0));
+            Run(sMm, "PASTECLIP", P(50.0, 20.0));
             DxfLine pasted = Assert.Single(All<DxfLine>(mmDoc.ModelSpace));
             Assert.Equal(254.0, pasted.Length, 4);
+            Near(new GeoPoint3(50.0, 20.0, 0.0), pasted.StartPoint, 1E-6);
+            Near(new GeoPoint3(304.0, 20.0, 0.0), pasted.EndPoint, 1E-6);
 
-            Run(sMm, "PASTEBLOCK", P(0.0, 100.0));
+            // PASTEBLOCK scales by 25.4 and honours current ELEVATION.
+            Run(sMm, "PASTEBLOCK", P(50.0, 100.0));
             DxfBlockReference blkRef = Assert.Single(All<DxfBlockReference>(mmDoc.ModelSpace));
             Assert.Equal(25.4, blkRef.ScaleFactors.X, 4);
-            Assert.Equal(10.0, blkRef.Position.Z, 4);
+            Near(new GeoPoint3(50.0, 100.0, 10.0), blkRef.Position, 1E-6);
+
+            // PASTEORIG keeps original coordinates unscaled (cross-INSUNITS PASTEORIG left unmeasured headless).
+            CadDocument mmOrig = Blank();
+            mmOrig.Database.Insunits = DxfUnits.Millimeters;
+            CadCommandSession sOrig = Start(mmOrig);
+            sOrig.Clipboard = clipboard;
+            Run(sOrig, "PASTEORIG");
+            DxfLine pastedOrig = Assert.Single(All<DxfLine>(mmOrig.ModelSpace));
+            Near(new GeoPoint3(10.0, 5.0, 0.0), pastedOrig.StartPoint, 1E-6);
+            Near(new GeoPoint3(20.0, 5.0, 0.0), pastedOrig.EndPoint, 1E-6);
 
             // (2) Clipboard throwing COMException must make CameFrom return false without throwing.
             Assert.False(CadCommands.CameFrom(new ThrowingClipboard(), mmDoc));

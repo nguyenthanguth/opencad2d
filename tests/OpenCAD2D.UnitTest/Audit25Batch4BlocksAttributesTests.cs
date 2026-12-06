@@ -215,7 +215,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row90_AttIpEdit_RespectsAttmodeAndRefusesMultilineAttribute()
+        public void Row90_AttIpEdit_RespectsAttmode()
         {
             CadDocument doc = Blank();
             DxfBlockReference visibleInsert = AddAttributedBlock(doc, "B90A", "T", "ABC");
@@ -228,30 +228,6 @@ namespace OpenCAD2D.UnitTest
                 invisible: true
             );
 
-            // Create a block with a multiline attribute.
-            var multiBlock = new DxfBlockTableRecord { Name = "B90M" };
-            doc.Database.BlockTable.Add(multiBlock);
-            var multiDef = new DxfAttributeDefinition
-            {
-                Tag = "M",
-                Prompt = "M",
-                TextString = "LINE1",
-                Position = GeoPoint3.Origin,
-                Height = 2.5,
-            };
-            multiBlock.AppendEntity(multiDef);
-            var multiInsert = new DxfBlockReference(new GeoPoint3(100.0, 0.0, 0.0), multiBlock);
-            doc.Database.ModelSpace.AppendEntity(multiInsert);
-            var multiAttr = new DxfAttributeReference
-            {
-                Tag = "M",
-                TextString = "LINE1",
-                Position = new GeoPoint3(100.0, 0.0, 0.0),
-                Height = 2.5,
-                IsMTextAttribute = true,
-            };
-            multiInsert.AttributeCollection.AppendAttribute(multiAttr);
-
             CadCommandSession session = Start(doc);
 
             // Under ATTMODE = 0 (ATTDISP OFF), visible attribute is not editable.
@@ -263,12 +239,6 @@ namespace OpenCAD2D.UnitTest
             doc.Database.Attmode = 2;
             Run(session, "ATTIPEDIT", new[] { hiddenInsert.Handle }, "SHOWN");
             Assert.Equal("SHOWN", hiddenInsert.AttributeCollection.First().TextString);
-
-            // Multiline attribute is refused by ATTIPEDIT.
-            doc.Database.Attmode = 1;
-            Run(session, "ATTIPEDIT", new[] { multiInsert.Handle });
-            Assert.False(session.IsRunning);
-            Assert.Contains(session.History, line => line.Contains("Multiline attributes cannot be edited"));
         }
 
         [Fact]
@@ -420,6 +390,13 @@ namespace OpenCAD2D.UnitTest
             // AutoCAD 2021: ELEVATION=10, BASE 5,5 -> INSBASE = (5, 5, 10).
             Run(session, "BASE", "5,5");
             Near(new GeoPoint3(5.0, 5.0, 10.0), doc.Database.Insbase, 1E-6);
+
+            // AutoCAD 2021: under UCS Z 90, BASE displays INSBASE in current UCS coordinates.
+            doc.Database.Insbase = new GeoPoint3(10.0, 0.0, 0.0);
+            Run(session, "UCS", "Z", "90", "BASE");
+            Assert.Contains("<0.0000,-10.0000,0.0000>", session.PromptText);
+            session.Escape();
+            Run(session, "UCS", "W");
 
             // -BLOCK with ELEVATION=10 places base point at Z=10 (so line at Z=10 lands at Z=0 inside block).
             var line = new DxfLine(new GeoPoint3(0.0, 0.0, 10.0), new GeoPoint3(10.0, 0.0, 10.0));
