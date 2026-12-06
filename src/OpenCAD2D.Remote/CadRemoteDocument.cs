@@ -80,6 +80,7 @@ namespace OpenCAD2D.Remote
         private readonly Queue<string> _ticketOrder = new Queue<string>();
         private DxfDatabase _batch;
         private int _ticketCount;
+        private int _highestEvictedTicket;
         private readonly SortedSet<string> _stubs = new SortedSet<string>(StringComparer.Ordinal);
         private volatile DocumentInfo _info = new DocumentInfo();
 
@@ -150,12 +151,40 @@ namespace OpenCAD2D.Remote
                 return handle;
             }
 
+            bool expired = false;
+
             lock (_stateGate)
             {
                 if (_tickets.TryGetValue(handle, out string real))
                 {
                     return real;
                 }
+
+                if (
+                    handle.Length > 1
+                    && int.TryParse(
+                        handle.Substring(1),
+                        NumberStyles.None,
+                        CultureInfo.InvariantCulture,
+                        out int ticketNumber
+                    )
+                    && ticketNumber > 0
+                    && ticketNumber <= _highestEvictedTicket
+                )
+                {
+                    expired = true;
+                }
+            }
+
+            if (expired)
+            {
+                throw new CadRemoteException(
+                    "The insert ticket "
+                        + handle
+                        + " has expired: only the last "
+                        + MaxKeptTickets
+                        + " committed tickets are kept; use the handle returned by CommitChanges."
+                );
             }
 
             throw new CadRemoteException(
@@ -600,7 +629,22 @@ namespace OpenCAD2D.Remote
 
                         while (_tickets.Count > limit && _ticketOrder.Count > 0)
                         {
-                            _tickets.Remove(_ticketOrder.Dequeue());
+                            string evicted = _ticketOrder.Dequeue();
+                            _tickets.Remove(evicted);
+
+                            if (
+                                evicted.Length > 1
+                                && int.TryParse(
+                                    evicted.Substring(1),
+                                    NumberStyles.None,
+                                    CultureInfo.InvariantCulture,
+                                    out int evictedNumber
+                                )
+                                && evictedNumber > _highestEvictedTicket
+                            )
+                            {
+                                _highestEvictedTicket = evictedNumber;
+                            }
                         }
 
                         if (real != null)

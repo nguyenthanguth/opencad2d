@@ -61,7 +61,8 @@ and `CommitChanges()` sends the lot:
   for the object in `Delete`, `GetObject` and `Select` once the commit is done (a ticket whose commit made no single object,
   such as an MTEXT inserted into an R12 drawing, returns `null` from `HandleOfTicket` and is refused by `Delete`, `GetObject`,
   `Select` and the other handle calls); `HandleOfTicket(ticket)` gives its handle
-  after a commit or an [edit call](#edits-in-one-call) with no request of its own.
+  after a commit or an [edit call](#edits-in-one-call) with no request of its own (the client keeps the last 65 536 committed
+  tickets; an older one fails as expired so long-running scripts should keep the handles returned by `CommitChanges`).
 
 A layer the drawing lacks is made when an object on it is inserted, white and continuous; `AddLayer` makes it the way the
 program wants. A dimension made in code is drawn by the app with the drawing's current dimension style, unless it names one.
@@ -688,8 +689,8 @@ The app's host makes the channel with `CadRemoteServer.ForTools`, gives each too
 
 ## Security
 
-The pipe is `OpenCAD2D.<process id>`, open to the Windows user who runs the app and to nobody else, and to this computer
-only: other users on the machine and other machines cannot connect, and on Windows the client checks the pipe's owner SID before sending the handshake or any tool token so another local user cannot spoof a pipe to intercept it. Any program that user runs can drive the app, as any
+The pipe is `OpenCAD2D.<process id>`, owned by and open to the Windows user who runs the app and to nobody else, and to this computer
+only: other users on the machine and other machines cannot connect, and on Windows the client checks the pipe's owner SID against the current user's SID (or `BUILTIN\Administrators` for older apps run as administrator) before sending the handshake or any tool token so another local user cannot spoof a pipe to intercept it. Any program that user runs can drive the app, as any
 program can drive the user's Tekla; turn the setting off where that is not wanted. The app announces itself in
 `%LocalAppData%\OpenCAD2D\Remote\<process id>.json` (process id, the time the process started, window title, time last activated) and deletes the file
 when it stops; discovery files with invalid pipe names or out-of-range process ids are ignored; the title is written again each time the window's title changes (the drawing the command line gave opens a moment

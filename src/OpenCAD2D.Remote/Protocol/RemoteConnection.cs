@@ -325,16 +325,23 @@ namespace OpenCAD2D.Remote
                     return answer;
                 }
                 catch (Exception ex)
-                    when (_disposed
-                        && (
-                            ex is IOException
-                            || ex is ObjectDisposedException
-                            || ex is OperationCanceledException
-                            || ex is InvalidOperationException
-                        )
+                    when (ex is IOException
+                        || ex is ObjectDisposedException
+                        || ex is OperationCanceledException
+                        || ex is InvalidOperationException
                     )
                 {
-                    throw Disposed();
+                    if (_disposed)
+                    {
+                        throw Disposed();
+                    }
+
+                    if (ex is IOException)
+                    {
+                        throw;
+                    }
+
+                    throw new IOException(ex.Message, ex);
                 }
             }
 
@@ -400,7 +407,12 @@ namespace OpenCAD2D.Remote
                         throw Disposed();
                     }
 
-                    throw;
+                    if (ex is IOException)
+                    {
+                        throw;
+                    }
+
+                    throw new IOException(ex.Message, ex);
                 }
                 finally
                 {

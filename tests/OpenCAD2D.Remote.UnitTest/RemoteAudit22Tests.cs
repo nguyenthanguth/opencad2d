@@ -118,21 +118,41 @@ namespace OpenCAD2D.Remote.UnitTest
             return new CadApplication(pipeName, "test-token");
         }
 
-        // Row 1: Client verifies named-pipe server owner SID before sending hello or tool token.
+        // Row 1: Client verifies named-pipe server owner SID before sending hello or tool token,
+        // accepting both current user SID and BUILTIN\Administrators (for older elevated apps) while refusing other users.
         [Fact]
         public async Task Row01_PipeOwnerSecurity_RejectsForeignOwnerWithoutSendingToken()
         {
-            Assert.True(
-                RemotePipeSecurity.IsAllowedOwnerSid("S-1-5-21-1-2-3-1001", "S-1-5-21-1-2-3-1001", "S-1-5-32-544")
-            );
-            Assert.True(RemotePipeSecurity.IsAllowedOwnerSid("S-1-5-32-544", "S-1-5-21-1-2-3-1001", "S-1-5-32-544"));
-            Assert.False(
-                RemotePipeSecurity.IsAllowedOwnerSid("S-1-5-21-0-0-0-9999", "S-1-5-21-1-2-3-1001", "S-1-5-32-544")
-            );
-            Assert.False(RemotePipeSecurity.IsAllowedOwnerSid(null, "S-1-5-21-1-2-3-1001", "S-1-5-32-544"));
-            Assert.False(RemotePipeSecurity.IsAllowedOwnerSid(string.Empty, "S-1-5-21-1-2-3-1001", "S-1-5-32-544"));
+            const string userSid = "S-1-5-21-1-2-3-1001";
+            const string adminSid = RemotePipeSecurity.BuiltinAdministratorsSid;
 
-            // Real pipe owned by current user passes default Win32 GetSecurityInfo owner check.
+            // Non-elevated client (TokenUser == TokenOwner == userSid): accepts own SID and BUILTIN\Administrators, refuses other users.
+            Assert.True(RemotePipeSecurity.IsAllowedOwnerSid(userSid, userSid, userSid));
+            Assert.True(RemotePipeSecurity.IsAllowedOwnerSid(adminSid, userSid, userSid));
+            Assert.False(RemotePipeSecurity.IsAllowedOwnerSid("S-1-5-21-0-0-0-9999", userSid, userSid));
+            Assert.False(RemotePipeSecurity.IsAllowedOwnerSid("S-1-5-32-545", userSid, userSid));
+
+            // Elevated client (TokenUser == userSid, TokenOwner == adminSid): accepts both, refuses other users.
+            Assert.True(RemotePipeSecurity.IsAllowedOwnerSid(userSid, userSid, adminSid));
+            Assert.True(RemotePipeSecurity.IsAllowedOwnerSid(adminSid, userSid, adminSid));
+            Assert.False(RemotePipeSecurity.IsAllowedOwnerSid("S-1-5-21-0-0-0-9999", userSid, adminSid));
+
+            // Fail-closed on null/empty pipe owner or missing current-token SIDs.
+            Assert.False(RemotePipeSecurity.IsAllowedOwnerSid(null, userSid, userSid));
+            Assert.False(RemotePipeSecurity.IsAllowedOwnerSid(string.Empty, userSid, userSid));
+            Assert.False(RemotePipeSecurity.IsAllowedOwnerSid(adminSid, null, null));
+
+            // Real server pipe created by CadRemotePipe (explicit O:<user SID>D:P(A;;GA;;;<user SID>)) passes client owner check.
+            using (var harness = new Harness())
+            {
+                var host = new TestHost();
+                host.Add(CadDocument.From(new DxfDatabase("AC1027"), "pipe-owner.dxf"));
+                harness.Serve(host);
+                CadApplication connected = harness.Connect();
+                Assert.Single(connected.Documents);
+            }
+
+            // Real scripted pipe owned by current user passes default Win32 GetSecurityInfo owner check.
             string ownPipe = UniquePipe("OpenCAD2D.a22r1own");
             using (
                 CadApplication app = ConnectScripted(
@@ -816,9 +836,9 @@ namespace OpenCAD2D.Remote.UnitTest
             }
         }
 
-        // Row 21: Concurrent Measure calls on one CadRemoteDocument are thread-safe.
+        // Row 21: Concurrent Insert and Measure calls on one CadRemoteDocument are thread-safe.
         [Fact]
-        public async Task Row21_ConcurrentMeasureCalls_DoNotCorruptAppHasDictionary()
+        public async Task Row21_ConcurrentDocumentOperations_AreThreadSafe()
         {
             var db = new DxfDatabase("AC1027");
             for (int i = 0; i < 4; i++)
@@ -826,7 +846,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 db.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = "S" + i, FileName = "romans.shx" });
             }
 
-            CadDocument document = CadDocument.From(db, "concurrent-measure.dxf");
+            CadDocument document = CadDocument.From(db, "concurrent-doc.dxf");
 
             using (var harness = new Harness())
             {
@@ -835,75 +855,109 @@ namespace OpenCAD2D.Remote.UnitTest
                 harness.Serve(host);
                 CadRemoteDocument remote = harness.Connect().Documents.Single();
 
+                const int insertWorkers = 4;
+                const int insertsPerWorker = 80;
                 var errors = new List<Exception>();
+                var tickets = new List<string>();
                 var gate = new object();
-                Task[] workers = Enumerable
-                    .Range(0, 4)
-                    .Select(worker =>
-                        Task.Run(() =>
-                        {
-                            try
-                            {
-                                for (int i = 0; i < 20; i++)
-                                {
-                                    var text = new DxfDBText
-                                    {
-                                        TextString = "W" + worker,
-                                        Position = GeoPoint3.Origin,
-                                        Height = 3.0,
-                                        TextStyleName = "S" + ((worker + i) % 4),
-                                    };
-                                    CadRemoteMeasurement m = remote.Measure(text);
-                                    Assert.Equal(4, m.Box.Length);
-                                }
-                            }
-                            catch (Exception ex)
-                            {
-                                lock (gate)
-                                {
-                                    errors.Add(ex);
-                                }
-                            }
-                        })
-                    )
-                    .ToArray();
 
-                await Task.WhenAll(workers);
+                using (var start = new Barrier(insertWorkers + 2))
+                {
+                    var tasks = new List<Task>();
+
+                    for (int w = 0; w < insertWorkers; w++)
+                    {
+                        int worker = w;
+                        tasks.Add(
+                            Task.Run(() =>
+                            {
+                                try
+                                {
+                                    start.SignalAndWait(5000);
+
+                                    for (int i = 0; i < insertsPerWorker; i++)
+                                    {
+                                        string ticket = remote.Insert(
+                                            new DxfLine(new GeoPoint3(worker, i, 0), new GeoPoint3(worker + 1, i, 0))
+                                        );
+                                        lock (gate)
+                                        {
+                                            tickets.Add(ticket);
+                                        }
+                                    }
+                                }
+                                catch (Exception ex)
+                                {
+                                    lock (gate)
+                                    {
+                                        errors.Add(ex);
+                                    }
+                                }
+                            })
+                        );
+                    }
+
+                    // Two concurrent Measure workers hitting text styles and linetypes while inserts run.
+                    for (int m = 0; m < 2; m++)
+                    {
+                        int worker = m;
+                        tasks.Add(
+                            Task.Run(() =>
+                            {
+                                try
+                                {
+                                    start.SignalAndWait(5000);
+
+                                    for (int i = 0; i < 20; i++)
+                                    {
+                                        var text = new DxfDBText
+                                        {
+                                            TextString = "W" + worker,
+                                            Position = GeoPoint3.Origin,
+                                            Height = 3.0,
+                                            TextStyleName = "S" + ((worker + i) % 4),
+                                        };
+                                        CadRemoteMeasurement measured = remote.Measure(text);
+                                        Assert.Equal(4, measured.Box.Length);
+                                    }
+                                }
+                                catch (Exception ex)
+                                {
+                                    lock (gate)
+                                    {
+                                        errors.Add(ex);
+                                    }
+                                }
+                            })
+                        );
+                    }
+
+                    await Task.WhenAll(tasks);
+                }
+
                 Assert.Empty(errors);
+                Assert.Equal(insertWorkers * insertsPerWorker, tickets.Distinct().Count());
+                IReadOnlyList<string> committed = remote.CommitChanges();
+                Assert.Equal(insertWorkers * insertsPerWorker, committed.Count);
             }
         }
 
-        // Row 22: If _batch.ToText() throws inside Send, the queue and batch are still cleared.
+        // Row 22: A failed commit clears the queue so subsequent commits succeed (tested via public behaviour, no GeometryHelper reflection).
         [Fact]
-        public void Row22_CommitChanges_ClearsQueueEvenIfBatchSerializationThrows()
+        public void Row22_CommitChanges_ClearsQueueAfterFailure()
         {
             using (var harness = new Harness())
             {
                 var host = new TestHost();
-                host.Add(CadDocument.From(new DxfDatabase("AC1027"), "poison.dxf"));
+                host.Add(CadDocument.From(new DxfDatabase("AC1027"), "queue-clear.dxf"));
                 harness.Serve(host);
                 CadRemoteDocument remote = harness.Connect().Documents.Single();
 
                 remote.Insert(new DxfLine(GeoPoint3.Origin, new GeoPoint3(5, 0, 0)));
+                remote.Delete("FFFFFF");
+                Assert.Throws<CadRemoteException>(() => remote.CommitChanges());
 
-                // Force _batch.ToText() to throw during Send (simulating a serialization failure).
-                FieldInfo batchField = typeof(CadRemoteDocument).GetField(
-                    "_batch",
-                    BindingFlags.Instance | BindingFlags.NonPublic
-                );
-                object batch = batchField.GetValue(remote);
-                PropertyInfo fileProp = batch
-                    .GetType()
-                    .GetProperty("File", BindingFlags.Instance | BindingFlags.NonPublic);
-                object dxfFile = fileProp.GetValue(batch);
-                FieldInfo bytesField = dxfFile
-                    .GetType()
-                    .GetField("_bytes", BindingFlags.Instance | BindingFlags.NonPublic);
-                bytesField.SetValue(dxfFile, null);
-
-                Assert.ThrowsAny<Exception>(() => remote.CommitChanges());
-
-                // Queue and batch must be cleared so subsequent commits succeed.
+                // Queue must be empty so a subsequent clean insert commits without replaying the bad delete.
                 remote.Insert(new DxfLine(GeoPoint3.Origin, new GeoPoint3(10, 0, 0)));
                 IReadOnlyList<string> handles = remote.CommitChanges();
                 Assert.Single(handles);
@@ -1118,12 +1172,30 @@ namespace OpenCAD2D.Remote.UnitTest
                     tickets.Add(t);
                 }
 
-                // Oldest 2 evicted, newest 3 retained.
-                Assert.Throws<CadRemoteException>(() => remote.HandleOfTicket(tickets[0]));
-                Assert.Throws<CadRemoteException>(() => remote.HandleOfTicket(tickets[1]));
+                // Oldest 2 evicted with clear "expired" message, newest 3 retained.
+                CadRemoteException expired0 = Assert.Throws<CadRemoteException>(() =>
+                    remote.HandleOfTicket(tickets[0])
+                );
+                Assert.Contains("expired", expired0.Message, StringComparison.OrdinalIgnoreCase);
+                Assert.Contains(tickets[0], expired0.Message, StringComparison.Ordinal);
+
+                CadRemoteException expired1 = Assert.Throws<CadRemoteException>(() =>
+                    remote.HandleOfTicket(tickets[1])
+                );
+                Assert.Contains("expired", expired1.Message, StringComparison.OrdinalIgnoreCase);
+                Assert.Contains(tickets[1], expired1.Message, StringComparison.Ordinal);
+
                 Assert.NotNull(remote.HandleOfTicket(tickets[2]));
                 Assert.NotNull(remote.HandleOfTicket(tickets[3]));
                 Assert.NotNull(remote.HandleOfTicket(tickets[4]));
+
+                // Uncommitted ticket still reports that it needs CommitChanges (not expired).
+                string pending = remote.Insert(new DxfLine(GeoPoint3.Origin, new GeoPoint3(1, 0, 0)));
+                CadRemoteException notCommitted = Assert.Throws<CadRemoteException>(() =>
+                    remote.HandleOfTicket(pending)
+                );
+                Assert.Contains("CommitChanges", notCommitted.Message, StringComparison.Ordinal);
+                Assert.DoesNotContain("expired", notCommitted.Message, StringComparison.OrdinalIgnoreCase);
             }
         }
     }
@@ -1137,8 +1209,8 @@ namespace OpenCAD2D.Remote.UnitTest
         [Trait("Category", "Timing")]
         public void Row03_RemoteJsonParse_LargeObject_CompletesInLinearTime()
         {
-            const int count = 30_000;
-            var sb = new StringBuilder(count * 12);
+            const int count = 120_000;
+            var sb = new StringBuilder(count * 14);
             sb.Append('{');
 
             for (int i = 0; i < count; i++)
@@ -1161,7 +1233,7 @@ namespace OpenCAD2D.Remote.UnitTest
             Assert.Equal(count, parsed.Members.Count);
             Assert.Equal(count - 1, parsed.GetLong("k" + (count - 1)));
             Assert.True(
-                watch.ElapsedMilliseconds < 1500,
+                watch.ElapsedMilliseconds < 3000,
                 "Parsing " + count + " keys took " + watch.ElapsedMilliseconds + " ms (O(N^2) regression)."
             );
         }

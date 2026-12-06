@@ -17,6 +17,9 @@ namespace OpenCAD2D.Remote
         private const int TokenUser = 1;
         private const int TokenOwner = 4;
 
+        /// <summary>The well-known SID for <c>BUILTIN\Administrators</c>, accepted for older elevated apps whose pipe did not set <c>O:</c> explicitly.</summary>
+        internal const string BuiltinAdministratorsSid = "S-1-5-32-544";
+
         [DllImport("advapi32.dll", SetLastError = false)]
         private static extern uint GetSecurityInfo(
             SafePipeHandle handle,
@@ -79,10 +82,17 @@ namespace OpenCAD2D.Remote
             }
         }
 
-        /// <summary>Gets whether a pipe's owner SID matches the current process's user or owner SID.</summary>
+        /// <summary>
+        /// Gets whether a pipe's owner SID is allowed: matches the current process's user SID, its default owner SID,
+        /// or <c>BUILTIN\Administrators</c> (<c>S-1-5-32-544</c>) so a normal client can still connect to an older app
+        /// run as administrator while rejecting any other local user's SID.
+        /// </summary>
         internal static bool IsAllowedOwnerSid(string pipeOwnerSid, string currentUserSid, string currentOwnerSid)
         {
-            if (string.IsNullOrEmpty(pipeOwnerSid))
+            if (
+                string.IsNullOrEmpty(pipeOwnerSid)
+                || (string.IsNullOrEmpty(currentUserSid) && string.IsNullOrEmpty(currentOwnerSid))
+            )
             {
                 return false;
             }
@@ -95,8 +105,15 @@ namespace OpenCAD2D.Remote
                 return true;
             }
 
-            return !string.IsNullOrEmpty(currentOwnerSid)
-                && string.Equals(pipeOwnerSid, currentOwnerSid, StringComparison.OrdinalIgnoreCase);
+            if (
+                !string.IsNullOrEmpty(currentOwnerSid)
+                && string.Equals(pipeOwnerSid, currentOwnerSid, StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                return true;
+            }
+
+            return string.Equals(pipeOwnerSid, BuiltinAdministratorsSid, StringComparison.OrdinalIgnoreCase);
         }
 
         private static string PipeOwnerSid(SafePipeHandle handle)
