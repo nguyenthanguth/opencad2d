@@ -23,12 +23,12 @@ namespace OpenCAD2D.Wpf.UnitTest
 
         public void Dispose() => _folder.Dispose();
 
-        private static readonly Encoding Latin1 = Encoding.GetEncoding(28591);
+        internal static readonly Encoding Latin1 = Encoding.GetEncoding(28591);
 
-        private static string FontFile(string name) =>
+        internal static string FontFile(string name) =>
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), name);
 
-        private static byte[] ZlibCompress(byte[] data)
+        internal static byte[] ZlibCompress(byte[] data)
         {
             using (var output = new MemoryStream())
             {
@@ -70,7 +70,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         /// <summary>Builds a minimal classic-xref PDF from numbered object bodies.</summary>
-        private static byte[] BuildPdf(IReadOnlyList<(int Number, byte[] Body)> objects, int rootObj)
+        internal static byte[] BuildPdf(IReadOnlyList<(int Number, byte[] Body)> objects, int rootObj)
         {
             using (var output = new MemoryStream())
             {
@@ -123,7 +123,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
         }
 
-        private static byte[] StreamObject(string dictEntries, byte[] payload)
+        internal static byte[] StreamObject(string dictEntries, byte[] payload)
         {
             byte[] head = Latin1.GetBytes("<< " + dictEntries + " >>\nstream\n");
             byte[] tail = Latin1.GetBytes("\nendstream");
@@ -135,7 +135,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         /// <summary>Reads the numGlyphs field (maxp offset 4) from a subsetted TrueType font inside a PDF's FontFile2 object.</summary>
-        private static int ReadMaxpGlyphCount(byte[] pdf, int fontFileObj)
+        internal static int ReadMaxpGlyphCount(byte[] pdf, int fontFileObj)
         {
             string text = Latin1.GetString(pdf);
             string marker = fontFileObj.ToString(CultureInfo.InvariantCulture) + " 0 obj";
@@ -231,7 +231,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             return BuildPdf(objects, 1);
         }
 
-        private static CadDocument SimpleLineDocument(string fileName = "plan.dxf")
+        internal static CadDocument SimpleLineDocument(string fileName = "plan.dxf")
         {
             var db = new DxfDatabase("AC1027");
             db.TextStyleTable["Standard"].Font = new DxfFontDescriptor("Arial", false, false, 0, 34);

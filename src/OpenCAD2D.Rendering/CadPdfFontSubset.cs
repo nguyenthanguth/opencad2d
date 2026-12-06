@@ -120,11 +120,60 @@ namespace OpenCAD2D.Wpf
                 return null;
             }
 
+            var cidUse = new Dictionary<int, int>();
+            var descUse = new Dictionary<int, int>();
+            var fileUse = new Dictionary<int, int>();
+
+            foreach (Face face in faces)
+            {
+                cidUse[face.CidFont] = cidUse.TryGetValue(face.CidFont, out int c) ? c + 1 : 1;
+                descUse[face.Descriptor] = descUse.TryGetValue(face.Descriptor, out int d) ? d + 1 : 1;
+                fileUse[face.File] = fileUse.TryGetValue(face.File, out int f) ? f + 1 : 1;
+            }
+
+            // Also detect a FontFile2 stream referenced by any other object (such as a non-Type0 FontDescriptor).
+            var fileRefs = new Dictionary<int, int>();
+
+            foreach (KeyValuePair<int, string> body in bodies)
+            {
+                int streamAt = CadPdfOutline.FindStreamKeyword(body.Value);
+                string dict = streamAt < 0 ? body.Value : body.Value.Substring(0, streamAt);
+
+                foreach (Match refMatch in Regex.Matches(dict, @"/FontFile2\s+(\d+)\s+0\s+R"))
+                {
+                    if (
+                        int.TryParse(
+                            refMatch.Groups[1].Value,
+                            NumberStyles.None,
+                            CultureInfo.InvariantCulture,
+                            out int fileObj
+                        )
+                    )
+                    {
+                        fileRefs[fileObj] = fileRefs.TryGetValue(fileObj, out int count) ? count + 1 : 1;
+                    }
+                }
+            }
+
             var replaced = new Dictionary<int, byte[]>();
             var tags = new HashSet<string>(StringComparer.Ordinal);
 
             foreach (Face face in faces)
             {
+                if (
+                    cidUse[face.CidFont] > 1
+                    || descUse[face.Descriptor] > 1
+                    || fileUse[face.File] > 1
+                    || (fileRefs.TryGetValue(face.File, out int refs) && refs > 1)
+                    || replaced.ContainsKey(face.Type0)
+                    || replaced.ContainsKey(face.CidFont)
+                    || replaced.ContainsKey(face.Descriptor)
+                    || replaced.ContainsKey(face.File)
+                )
+                {
+                    continue;
+                }
+
                 byte[] file = Stream(bodies, face.File, pdf, entries);
                 Match name = Regex.Match(bodies[face.Descriptor], @"/FontName\s+/([A-Z]{6})\+([^\s/<>\[\](){}%]+)");
 
@@ -403,42 +452,383 @@ namespace OpenCAD2D.Wpf
             return faces;
         }
 
-        /// <summary>The object each font resource name of the file stands for; null where one name stands for two objects.</summary>
+        private static bool IsPdfWhitespace(char ch) =>
+            ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' || ch == '\f' || ch == '\0';
+
+        private static bool IsPdfDelimiter(char ch) =>
+            ch == '('
+            || ch == ')'
+            || ch == '<'
+            || ch == '>'
+            || ch == '['
+            || ch == ']'
+            || ch == '{'
+            || ch == '}'
+            || ch == '/'
+            || ch == '%';
+
+        private static void SkipComment(string text, ref int i)
+        {
+            while (i < text.Length && text[i] != '\n' && text[i] != '\r')
+            {
+                i++;
+            }
+        }
+
+        private static void SkipWhitespaceAndComments(string text, ref int i)
+        {
+            while (i < text.Length)
+            {
+                if (IsPdfWhitespace(text[i]))
+                {
+                    i++;
+                }
+                else if (text[i] == '%')
+                {
+                    SkipComment(text, ref i);
+                }
+                else
+                {
+                    break;
+                }
+            }
+        }
+
+        private static void SkipLiteralString(string text, ref int i)
+        {
+            int parens = 1;
+            i++;
+
+            while (i < text.Length && parens > 0)
+            {
+                if (text[i] == '\\')
+                {
+                    i += 2;
+                    continue;
+                }
+
+                if (text[i] == '(')
+                {
+                    parens++;
+                }
+                else if (text[i] == ')')
+                {
+                    parens--;
+                }
+
+                i++;
+            }
+        }
+
+        private static void SkipHexString(string text, ref int i)
+        {
+            i++;
+
+            while (i < text.Length && text[i] != '>')
+            {
+                i++;
+            }
+
+            if (i < text.Length)
+            {
+                i++;
+            }
+        }
+
+        private static void SkipBalancedDictionary(string text, ref int i)
+        {
+            int depth = 1;
+            i += 2;
+
+            while (i < text.Length && depth > 0)
+            {
+                char ch = text[i];
+
+                if (ch == '(')
+                {
+                    SkipLiteralString(text, ref i);
+                }
+                else if (ch == '%')
+                {
+                    SkipComment(text, ref i);
+                }
+                else if (ch == '<' && i + 1 < text.Length && text[i + 1] == '<')
+                {
+                    depth++;
+                    i += 2;
+                }
+                else if (ch == '>' && i + 1 < text.Length && text[i + 1] == '>')
+                {
+                    depth--;
+                    i += 2;
+                }
+                else if (ch == '<')
+                {
+                    SkipHexString(text, ref i);
+                }
+                else
+                {
+                    i++;
+                }
+            }
+        }
+
+        private static string ReadPdfName(string text, ref int i)
+        {
+            i++;
+            int start = i;
+
+            while (i < text.Length && !IsPdfWhitespace(text[i]) && !IsPdfDelimiter(text[i]))
+            {
+                i++;
+            }
+
+            return text.Substring(start, i - start);
+        }
+
+        private static string ReadRegularToken(string text, ref int i)
+        {
+            int start = i;
+
+            while (i < text.Length && !IsPdfWhitespace(text[i]) && !IsPdfDelimiter(text[i]))
+            {
+                i++;
+            }
+
+            return text.Substring(start, i - start);
+        }
+
+        private static bool TryReadIndirectRef(string text, ref int i, out int number)
+        {
+            int saved = i;
+            number = 0;
+            SkipWhitespaceAndComments(text, ref i);
+
+            if (i >= text.Length || !char.IsDigit(text[i]))
+            {
+                i = saved;
+                return false;
+            }
+
+            string first = ReadRegularToken(text, ref i);
+            SkipWhitespaceAndComments(text, ref i);
+
+            if (i >= text.Length || !char.IsDigit(text[i]))
+            {
+                i = saved;
+                return false;
+            }
+
+            string generation = ReadRegularToken(text, ref i);
+            SkipWhitespaceAndComments(text, ref i);
+
+            if (
+                i >= text.Length
+                || text[i] != 'R'
+                || (i + 1 < text.Length && !IsPdfWhitespace(text[i + 1]) && !IsPdfDelimiter(text[i + 1]))
+                || generation != "0"
+                || !int.TryParse(first, NumberStyles.None, CultureInfo.InvariantCulture, out number)
+            )
+            {
+                i = saved;
+                return false;
+            }
+
+            i++;
+            return true;
+        }
+
+        /// <summary>Reads top-level <c>/Name N 0 R</c> entries from a balanced PDF <c>&lt;&lt; ... &gt;&gt;</c> font dictionary.</summary>
+        private static bool ReadFontDictionary(string text, ref int i, Dictionary<string, int> names)
+        {
+            if (i + 1 >= text.Length || text[i] != '<' || text[i + 1] != '<')
+            {
+                return false;
+            }
+
+            i += 2;
+
+            while (i < text.Length)
+            {
+                SkipWhitespaceAndComments(text, ref i);
+
+                if (i >= text.Length)
+                {
+                    return false;
+                }
+
+                if (text[i] == '>' && i + 1 < text.Length && text[i + 1] == '>')
+                {
+                    i += 2;
+                    return true;
+                }
+
+                if (text[i] != '/')
+                {
+                    return false;
+                }
+
+                string key = ReadPdfName(text, ref i);
+                SkipWhitespaceAndComments(text, ref i);
+
+                if (TryReadIndirectRef(text, ref i, out int number))
+                {
+                    if (names.TryGetValue(key, out int was) && was != number)
+                    {
+                        return false;
+                    }
+
+                    names[key] = number;
+                }
+                else if (i + 1 < text.Length && text[i] == '<' && text[i + 1] == '<')
+                {
+                    SkipBalancedDictionary(text, ref i);
+                }
+                else if (i < text.Length && text[i] == '(')
+                {
+                    SkipLiteralString(text, ref i);
+                }
+                else if (i < text.Length && text[i] == '<')
+                {
+                    SkipHexString(text, ref i);
+                }
+                else if (i < text.Length && text[i] == '[')
+                {
+                    int depth = 1;
+                    i++;
+
+                    while (i < text.Length && depth > 0)
+                    {
+                        if (text[i] == '(')
+                        {
+                            SkipLiteralString(text, ref i);
+                        }
+                        else if (text[i] == '%')
+                        {
+                            SkipComment(text, ref i);
+                        }
+                        else if (text[i] == '[')
+                        {
+                            depth++;
+                            i++;
+                        }
+                        else if (text[i] == ']')
+                        {
+                            depth--;
+                            i++;
+                        }
+                        else
+                        {
+                            i++;
+                        }
+                    }
+                }
+                else if (i < text.Length && text[i] == '/')
+                {
+                    ReadPdfName(text, ref i);
+                }
+                else if (i < text.Length)
+                {
+                    ReadRegularToken(text, ref i);
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>The object each font resource name of the file stands for; null where one name stands for two objects or an indirect font dictionary cannot be read.</summary>
         private static Dictionary<string, int> FontNames(Dictionary<int, string> bodies)
         {
             var names = new Dictionary<string, int>(StringComparer.Ordinal);
 
             foreach (KeyValuePair<int, string> body in bodies.OrderBy(b => b.Key))
             {
-                foreach (
-                    Match fonts in Regex.Matches(
-                        dictionaryOf(body.Value),
-                        @"/Font\s*<<(.*?)>>",
-                        RegexOptions.Singleline
-                    )
-                )
+                string dict = dictionaryOf(body.Value);
+                int i = 0;
+                bool afterType = false;
+
+                while (i < dict.Length)
                 {
-                    foreach (Match name in Regex.Matches(fonts.Groups[1].Value, @"/([^\s/<>\[\]()]+)\s+(\d+) 0 R"))
+                    SkipWhitespaceAndComments(dict, ref i);
+
+                    if (i >= dict.Length)
                     {
-                        if (
-                            !int.TryParse(
-                                name.Groups[2].Value,
-                                NumberStyles.None,
-                                CultureInfo.InvariantCulture,
-                                out int number
-                            )
-                        )
-                        {
-                            return null;
-                        }
-
-                        if (names.TryGetValue(name.Groups[1].Value, out int was) && was != number)
-                        {
-                            return null;
-                        }
-
-                        names[name.Groups[1].Value] = number;
+                        break;
                     }
+
+                    char ch = dict[i];
+
+                    if (ch == '(')
+                    {
+                        SkipLiteralString(dict, ref i);
+                        afterType = false;
+                        continue;
+                    }
+
+                    if (ch == '<')
+                    {
+                        if (i + 1 < dict.Length && dict[i + 1] == '<')
+                        {
+                            i += 2;
+                        }
+                        else
+                        {
+                            SkipHexString(dict, ref i);
+                        }
+
+                        afterType = false;
+                        continue;
+                    }
+
+                    if (ch == '/')
+                    {
+                        string key = ReadPdfName(dict, ref i);
+
+                        if (!afterType && key == "Font")
+                        {
+                            SkipWhitespaceAndComments(dict, ref i);
+
+                            if (i + 1 < dict.Length && dict[i] == '<' && dict[i + 1] == '<')
+                            {
+                                if (!ReadFontDictionary(dict, ref i, names))
+                                {
+                                    return null;
+                                }
+                            }
+                            else if (TryReadIndirectRef(dict, ref i, out int fontDictObj))
+                            {
+                                if (!bodies.TryGetValue(fontDictObj, out string refBody))
+                                {
+                                    return null;
+                                }
+
+                                string refDict = dictionaryOf(refBody);
+                                int dictAt = refDict.IndexOf("<<", StringComparison.Ordinal);
+
+                                if (dictAt < 0 || !ReadFontDictionary(refDict, ref dictAt, names))
+                                {
+                                    return null;
+                                }
+                            }
+
+                            afterType = false;
+                            continue;
+                        }
+
+                        afterType = key == "Type";
+                        continue;
+                    }
+
+                    if (IsPdfDelimiter(ch))
+                    {
+                        i++;
+                    }
+                    else
+                    {
+                        ReadRegularToken(dict, ref i);
+                    }
+
+                    afterType = false;
                 }
             }
 
@@ -451,10 +841,186 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        private enum TokenKind
+        {
+            Other,
+            Name,
+            Number,
+            Hex,
+            Literal,
+            Array,
+        }
+
+        private struct ContentOperand
+        {
+            public TokenKind Kind;
+            public string Text;
+            public List<string> HexStrings;
+            public bool HasLiteral;
+        }
+
+        private static bool IsPdfNumber(string token)
+        {
+            if (string.IsNullOrEmpty(token))
+            {
+                return false;
+            }
+
+            int start = token[0] == '+' || token[0] == '-' ? 1 : 0;
+
+            if (start >= token.Length)
+            {
+                return false;
+            }
+
+            bool hasDigit = false;
+            bool hasDot = false;
+
+            for (int i = start; i < token.Length; i++)
+            {
+                char ch = token[i];
+
+                if (ch >= '0' && ch <= '9')
+                {
+                    hasDigit = true;
+                }
+                else if (ch == '.' && !hasDot)
+                {
+                    hasDot = true;
+                }
+                else
+                {
+                    return false;
+                }
+            }
+
+            return hasDigit;
+        }
+
+        private static ContentOperand ReadArrayOperand(string content, ref int i)
+        {
+            var hexes = new List<string>();
+            bool hasLiteral = false;
+            int depth = 1;
+            i++;
+
+            while (i < content.Length && depth > 0)
+            {
+                char ch = content[i];
+
+                if (ch == '(')
+                {
+                    if (depth == 1)
+                    {
+                        hasLiteral = true;
+                    }
+
+                    SkipLiteralString(content, ref i);
+                }
+                else if (ch == '%')
+                {
+                    SkipComment(content, ref i);
+                }
+                else if (ch == '<')
+                {
+                    if (i + 1 < content.Length && content[i + 1] == '<')
+                    {
+                        SkipBalancedDictionary(content, ref i);
+                    }
+                    else
+                    {
+                        int start = i + 1;
+                        SkipHexString(content, ref i);
+                        int end = i > start && content[i - 1] == '>' ? i - 1 : i;
+
+                        if (depth == 1)
+                        {
+                            hexes.Add(content.Substring(start, end - start));
+                        }
+                    }
+                }
+                else if (ch == '[')
+                {
+                    depth++;
+                    i++;
+                }
+                else if (ch == ']')
+                {
+                    depth--;
+                    i++;
+                }
+                else
+                {
+                    i++;
+                }
+            }
+
+            return new ContentOperand
+            {
+                Kind = TokenKind.Array,
+                HexStrings = hexes,
+                HasLiteral = hasLiteral,
+            };
+        }
+
+        private static bool AddHexGlyphs(string hex, bool set, Face current, List<Face> faces)
+        {
+            var digits = new StringBuilder(hex.Length);
+
+            for (int i = 0; i < hex.Length; i++)
+            {
+                char ch = hex[i];
+
+                if (IsPdfWhitespace(ch))
+                {
+                    continue;
+                }
+
+                if ((ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'F') || (ch >= 'a' && ch <= 'f'))
+                {
+                    digits.Append(ch);
+                }
+                else
+                {
+                    return false;
+                }
+            }
+
+            if (digits.Length % 4 != 0)
+            {
+                return false;
+            }
+
+            string clean = digits.ToString();
+
+            for (int i = 0; i < clean.Length; i += 4)
+            {
+                int glyph = int.Parse(
+                    clean.Substring(i, 4),
+                    NumberStyles.AllowHexSpecifier,
+                    CultureInfo.InvariantCulture
+                );
+
+                if (!set)
+                {
+                    foreach (Face every in faces)
+                    {
+                        every.Glyphs.Add(glyph);
+                    }
+                }
+                else
+                {
+                    current.Glyphs.Add(glyph);
+                }
+            }
+
+            return true;
+        }
+
         /// <summary>
         /// Adds to each face the glyphs the content of the file shows in it: the strings of <c>Tj</c> and <c>TJ</c>, each of
         /// two-byte codes, shown in the font the last <c>Tf</c> before it sets. A string shown before any font is set is added to
-        /// every face. False where a stream cannot be read or a string is not of two-byte codes.
+        /// every face. False where a stream cannot be read, a font name is not resolved, or a string is not of two-byte codes.
         /// </summary>
         private static bool Shown(
             Dictionary<int, string> bodies,
@@ -465,10 +1031,6 @@ namespace OpenCAD2D.Wpf
         )
         {
             var byType0 = faces.ToDictionary(f => f.Type0);
-            var token = new Regex(
-                @"\((?:\\.|[^\\()])*\)|/([^\s/<>\[\]()]+)\s+[-+0-9.eE]+\s+Tf|<([0-9A-Fa-f\s]*)>\s*Tj|\[([^\]]*)\]\s*TJ|(?<![A-Za-z0-9_/.])(q|Q)(?![A-Za-z0-9_])",
-                RegexOptions.CultureInvariant
-            );
 
             foreach (Entry entry in entries)
             {
@@ -513,83 +1075,160 @@ namespace OpenCAD2D.Wpf
                 Face current = null;
                 bool set = false;
                 var saved = new Stack<(bool Set, Face Current)>();
+                var operands = new List<ContentOperand>(4);
+                int i = 0;
 
-                foreach (Match match in token.Matches(content))
+                while (i < content.Length)
                 {
-                    if (match.Groups[4].Success)
+                    SkipWhitespaceAndComments(content, ref i);
+
+                    if (i >= content.Length)
                     {
-                        if (match.Groups[4].Value == "q")
+                        break;
+                    }
+
+                    char ch = content[i];
+
+                    if (ch == '(')
+                    {
+                        SkipLiteralString(content, ref i);
+                        operands.Add(new ContentOperand { Kind = TokenKind.Literal });
+                        continue;
+                    }
+
+                    if (ch == '<')
+                    {
+                        if (i + 1 < content.Length && content[i + 1] == '<')
                         {
-                            saved.Push((set, current));
+                            SkipBalancedDictionary(content, ref i);
+                            operands.Add(new ContentOperand { Kind = TokenKind.Other });
                         }
-                        else if (saved.Count > 0)
+                        else
+                        {
+                            int start = i + 1;
+                            SkipHexString(content, ref i);
+                            int end = i > start && content[i - 1] == '>' ? i - 1 : i;
+                            operands.Add(
+                                new ContentOperand
+                                {
+                                    Kind = TokenKind.Hex,
+                                    Text = content.Substring(start, end - start),
+                                }
+                            );
+                        }
+
+                        continue;
+                    }
+
+                    if (ch == '[')
+                    {
+                        operands.Add(ReadArrayOperand(content, ref i));
+                        continue;
+                    }
+
+                    if (ch == '/')
+                    {
+                        operands.Add(new ContentOperand { Kind = TokenKind.Name, Text = ReadPdfName(content, ref i) });
+                        continue;
+                    }
+
+                    if (IsPdfDelimiter(ch))
+                    {
+                        i++;
+                        operands.Clear();
+                        continue;
+                    }
+
+                    string word = ReadRegularToken(content, ref i);
+
+                    if (IsPdfNumber(word))
+                    {
+                        operands.Add(new ContentOperand { Kind = TokenKind.Number, Text = word });
+                        continue;
+                    }
+
+                    if (word == "true" || word == "false" || word == "null")
+                    {
+                        operands.Add(new ContentOperand { Kind = TokenKind.Other });
+                        continue;
+                    }
+
+                    if (word == "q")
+                    {
+                        saved.Push((set, current));
+                    }
+                    else if (word == "Q")
+                    {
+                        if (saved.Count > 0)
                         {
                             (set, current) = saved.Pop();
                         }
-
-                        continue;
                     }
-
-                    if (match.Groups[1].Success)
+                    else if (word == "Tf")
                     {
-                        set = true;
-                        current =
-                            names.TryGetValue(match.Groups[1].Value, out int number)
-                            && byType0.TryGetValue(number, out Face face)
-                                ? face
-                                : null;
-                        continue;
-                    }
-
-                    if (!match.Groups[2].Success && !match.Groups[3].Success)
-                    {
-                        // A PDF literal string skipped so operators inside text are not misread.
-                        continue;
-                    }
-
-                    if (set && current == null)
-                    {
-                        // A non-Type0 font (e.g. Type3 with 1-byte codes) is not subsetted here.
-                        continue;
-                    }
-
-                    IEnumerable<string> strings = match.Groups[2].Success
-                        ? new[] { match.Groups[2].Value }
-                        : Regex
-                            .Matches(match.Groups[3].Value, @"<([0-9A-Fa-f\s]*)>")
-                            .Cast<Match>()
-                            .Select(m => m.Groups[1].Value);
-
-                    foreach (string hex in strings)
-                    {
-                        string digits = Regex.Replace(hex, @"\s+", string.Empty);
-
-                        if (digits.Length % 4 != 0)
+                        if (
+                            operands.Count < 2
+                            || operands[operands.Count - 2].Kind != TokenKind.Name
+                            || operands[operands.Count - 1].Kind != TokenKind.Number
+                        )
                         {
                             return false;
                         }
 
-                        for (int i = 0; i < digits.Length; i += 4)
-                        {
-                            int glyph = int.Parse(
-                                digits.Substring(i, 4),
-                                NumberStyles.AllowHexSpecifier,
-                                CultureInfo.InvariantCulture
-                            );
+                        string fontName = operands[operands.Count - 2].Text;
 
-                            if (!set)
+                        if (!names.TryGetValue(fontName, out int number))
+                        {
+                            return false;
+                        }
+
+                        set = true;
+                        current = byType0.TryGetValue(number, out Face face) ? face : null;
+                    }
+                    else if (word == "Tj" || word == "'" || word == "\"")
+                    {
+                        if (!(set && current == null) && operands.Count >= 1)
+                        {
+                            ContentOperand last = operands[operands.Count - 1];
+
+                            if (last.Kind == TokenKind.Hex)
                             {
-                                foreach (Face every in faces)
+                                if (!AddHexGlyphs(last.Text, set, current, faces))
                                 {
-                                    every.Glyphs.Add(glyph);
+                                    return false;
                                 }
                             }
-                            else
+                            else if (last.Kind == TokenKind.Literal)
                             {
-                                current.Glyphs.Add(glyph);
+                                return false;
                             }
                         }
                     }
+                    else if (word == "TJ")
+                    {
+                        if (!(set && current == null) && operands.Count >= 1)
+                        {
+                            ContentOperand last = operands[operands.Count - 1];
+
+                            if (last.Kind == TokenKind.Array)
+                            {
+                                if (last.HasLiteral)
+                                {
+                                    return false;
+                                }
+
+                                foreach (string hex in last.HexStrings)
+                                {
+                                    if (!AddHexGlyphs(hex, set, current, faces))
+                                    {
+                                        return false;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    operands.Clear();
                 }
             }
 

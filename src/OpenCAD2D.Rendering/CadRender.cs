@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Runtime.CompilerServices;
@@ -169,6 +170,135 @@ namespace OpenCAD2D
         internal static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
 
         /// <summary>
+        /// Normalizes <paramref name="path"/> to a full Windows path before adding the extended-length prefix
+        /// (<c>\\?\</c> or <c>\\?\UNC\</c>) when needed, so long paths with forward slashes, <c>..</c> segments or
+        /// relative roots work on both .NET Framework 4.8 and .NET 8.
+        /// </summary>
+        internal static string LongPath(string path, bool forDirectory = false)
+        {
+            if (string.IsNullOrEmpty(path) || path.StartsWith(@"\\?\", StringComparison.Ordinal))
+            {
+                return path;
+            }
+
+            string full;
+
+            try
+            {
+                full = Path.GetFullPath(path);
+            }
+            catch (PathTooLongException)
+            {
+                full = NormalizeLongPath(path);
+            }
+
+            string extended = CadSettingsFile.LongIfNeeded(full);
+
+            if (forDirectory && extended.Length >= 248 && !extended.StartsWith(@"\\?\", StringComparison.Ordinal))
+            {
+                return extended.StartsWith(@"\\", StringComparison.Ordinal)
+                    ? @"\\?\UNC\" + extended.Substring(2)
+                    : @"\\?\" + extended;
+            }
+
+            return extended;
+        }
+
+        private static string NormalizeLongPath(string path)
+        {
+            if (path.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
+            {
+                throw new ArgumentException("Illegal characters in path.", nameof(path));
+            }
+
+            string work = path.Replace('/', '\\');
+            string root;
+            string rest;
+
+            if (work.StartsWith(@"\\", StringComparison.Ordinal))
+            {
+                int serverEnd = work.IndexOf('\\', 2);
+
+                if (serverEnd < 0)
+                {
+                    return work;
+                }
+
+                int shareEnd = work.IndexOf('\\', serverEnd + 1);
+
+                if (shareEnd < 0)
+                {
+                    return work;
+                }
+
+                root = work.Substring(0, shareEnd + 1);
+                rest = work.Substring(shareEnd + 1);
+            }
+            else if (work.Length >= 3 && char.IsLetter(work[0]) && work[1] == ':' && work[2] == '\\')
+            {
+                root = work.Substring(0, 3);
+                rest = work.Substring(3);
+            }
+            else if (work.Length >= 1 && work[0] == '\\')
+            {
+                string cwd = Environment.CurrentDirectory;
+                root = Path.GetPathRoot(cwd) ?? "\\";
+
+                if (!root.EndsWith("\\", StringComparison.Ordinal))
+                {
+                    root += "\\";
+                }
+
+                rest = work.Substring(1);
+            }
+            else if (work.Length >= 2 && char.IsLetter(work[0]) && work[1] == ':')
+            {
+                string cwd = Environment.CurrentDirectory;
+
+                if (cwd.Length >= 3 && char.ToUpperInvariant(cwd[0]) == char.ToUpperInvariant(work[0]) && cwd[1] == ':')
+                {
+                    root = cwd.Substring(0, 3);
+                    rest = cwd.Substring(3).TrimEnd('\\') + "\\" + work.Substring(2);
+                }
+                else
+                {
+                    root = work.Substring(0, 2) + "\\";
+                    rest = work.Substring(2);
+                }
+            }
+            else
+            {
+                string cwd = Environment.CurrentDirectory.Replace('/', '\\');
+                string combined = cwd.EndsWith("\\", StringComparison.Ordinal) ? cwd + work : cwd + "\\" + work;
+                return NormalizeLongPath(combined);
+            }
+
+            var segments = new List<string>();
+
+            foreach (string part in rest.Split('\\'))
+            {
+                if (part.Length == 0 || part == ".")
+                {
+                    continue;
+                }
+
+                if (part == "..")
+                {
+                    if (segments.Count > 0)
+                    {
+                        segments.RemoveAt(segments.Count - 1);
+                    }
+                }
+                else
+                {
+                    segments.Add(part);
+                }
+            }
+
+            return root + string.Join("\\", segments);
+        }
+
+        /// <summary>
         /// Draws a space of a drawing in flat ids and gives, for every pixel, the class of what is drawn on it and the entity that
         /// draws it: the picture <see cref="Draw"/> makes for the same options, as labels for training a vision model. It is the
         /// renderer of the canvas, drawing each item in the colour that is its id with no antialiasing, in the order the drawing draws
@@ -228,10 +358,7 @@ namespace OpenCAD2D
 
             using (SKBitmap picture = CadRasterWriter.Draw(document, space, view, canvas, null))
             {
-                CadSettingsFile.ReplacingBytes(
-                    CadSettingsFile.LongIfNeeded(path),
-                    CadRasterWriter.Encode(picture, CadImageFormat.Png)
-                );
+                CadSettingsFile.ReplacingBytes(LongPath(path), CadRasterWriter.Encode(picture, CadImageFormat.Png));
             }
         }
 
@@ -307,7 +434,7 @@ namespace OpenCAD2D
 
             string box = " viewBox=\"0 0 " + width + " " + height + "\"";
             text = new Regex(@"(<svg[^>]*?\sheight=""[^""]*"")").Replace(text, "$1" + box, 1);
-            CadSettingsFile.ReplacingBytes(CadSettingsFile.LongIfNeeded(path), new UTF8Encoding(false).GetBytes(text));
+            CadSettingsFile.ReplacingBytes(LongPath(path), new UTF8Encoding(false).GetBytes(text));
         }
 
         /// <summary>

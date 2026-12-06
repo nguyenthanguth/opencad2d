@@ -61,7 +61,7 @@ namespace OpenCAD2D.Wpf
                 out CadPlotPage page,
                 out IReadOnlyList<string> stamped
             );
-            CadSettingsFile.ReplacingBytes(path, pdf);
+            CadSettingsFile.ReplacingBytes(CadRender.LongPath(path), pdf);
             LogStamp(settings.PlotStamp, stamped, path);
             GeometryHelperLog.Info(
                 "CadPdfWriter: "
@@ -121,8 +121,8 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                log = stamp.LogPath(plotFile);
-                string full = CadSettingsFile.LongIfNeeded(Path.GetFullPath(log));
+                log = stamp.LogPath(CadRender.LongPath(plotFile));
+                string full = CadRender.LongPath(log);
                 File.AppendAllText(full, CadPlotStamp.LogLine(stamped) + "\n");
             }
             catch (Exception exception)
@@ -149,7 +149,7 @@ namespace OpenCAD2D.Wpf
         /// <param name="pages">The plot of each page: its space, its settings and the display it was asked with.</param>
         /// <returns>The plots as they were laid on their sheets, in the order of the pages.</returns>
         /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
-        /// <exception cref="ArgumentException">Thrown when there is no page.</exception>
+        /// <exception cref="ArgumentException">Thrown when there is no page or a page is null.</exception>
         /// <exception cref="InvalidOperationException">Thrown when a page has nothing to plot.</exception>
         public static IReadOnlyList<CadPlotPage> WritePages(
             string path,
@@ -186,7 +186,7 @@ namespace OpenCAD2D.Wpf
         /// <param name="pages">The plot of each page: its space (of the drawing of the same place in <paramref name="documents"/>), its settings and the display it was asked with.</param>
         /// <returns>The plots as they were laid on their sheets, in the order of the pages.</returns>
         /// <exception cref="ArgumentNullException">Thrown when an argument is null.</exception>
-        /// <exception cref="ArgumentException">Thrown when there is no page, or the drawings are not as many as the pages.</exception>
+        /// <exception cref="ArgumentException">Thrown when there is no page, a page is null, or the drawings are not as many as the pages.</exception>
         /// <exception cref="InvalidOperationException">Thrown when a page has nothing to plot.</exception>
         public static IReadOnlyList<CadPlotPage> WritePages(
             string path,
@@ -207,7 +207,7 @@ namespace OpenCAD2D.Wpf
         /// <param name="beforePage">Called with the index of each page, from 0, before it is drawn; it may throw <see cref="OperationCanceledException"/> to stop, which writes no file. Null for none.</param>
         /// <returns>The plots as they were laid on their sheets, in the order of the pages.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the path, the drawings or the pages are null.</exception>
-        /// <exception cref="ArgumentException">Thrown when there is no page, the drawings are not as many as the pages, or a bookmark goes to a page the PDF has not.</exception>
+        /// <exception cref="ArgumentException">Thrown when there is no page, a page is null, the drawings are not as many as the pages, or a bookmark goes to a page the PDF has not.</exception>
         /// <exception cref="InvalidOperationException">Thrown when a page has nothing to plot.</exception>
         /// <exception cref="OperationCanceledException">Thrown when <paramref name="beforePage"/> stops the writing.</exception>
         public static IReadOnlyList<CadPlotPage> WritePages(
@@ -238,6 +238,11 @@ namespace OpenCAD2D.Wpf
                 throw new ArgumentException("A PDF has a page at least.", nameof(pages));
             }
 
+            if (pages.Any(p => p == null))
+            {
+                throw new ArgumentException("A page is null.", nameof(pages));
+            }
+
             if (documents.Count != pages.Count)
             {
                 throw new ArgumentException("Each page has a drawing.", nameof(documents));
@@ -251,7 +256,7 @@ namespace OpenCAD2D.Wpf
                 out IReadOnlyList<CadPlotPage> laid,
                 out var stamped
             );
-            CadSettingsFile.ReplacingBytes(path, pdf);
+            CadSettingsFile.ReplacingBytes(CadRender.LongPath(path), pdf);
 
             for (int i = 0; i < pages.Count; i++)
             {
@@ -324,6 +329,11 @@ namespace OpenCAD2D.Wpf
                 throw new ArgumentNullException(nameof(documents));
             }
 
+            if (jobs.Any(j => j == null))
+            {
+                throw new ArgumentException("A page is null.", nameof(jobs));
+            }
+
             // A viewport VPMAX has maximized is plotted as the layout was before it: the maximizing is a view.
             var holds = new List<IDisposable>();
 
@@ -389,59 +399,68 @@ namespace OpenCAD2D.Wpf
             stamped = lines;
             byte[] written;
 
-            // One PDF at a time: SkiaSharp's PDF writer shares the typefaces its font manager caches, and two pages written at
-            // once lost the map from their glyphs to letters in 3 to 6 of 64, their text no longer found.
-            lock (Writing)
-                using (var memory = new MemoryStream())
+            // One SkiaSharp PDF draw at a time: SkiaSharp's PDF writer shares the typefaces its font manager caches, and
+            // two pages drawn at once lost the map from their glyphs to letters in 3 to 6 of 64, their text no longer found.
+            // beforePage runs outside the lock so a UI-marshalling callback cannot deadlock against another PDF write.
+            using (var memory = new MemoryStream())
+            {
+                var metadata = new SKDocumentPdfMetadata(SKDocumentPdfMetadata.DefaultRasterDpi)
                 {
-                    var metadata = new SKDocumentPdfMetadata(SKDocumentPdfMetadata.DefaultRasterDpi)
-                    {
-                        Title = documents.All(d => ReferenceEquals(d, documents[0]))
-                            ? documents[0].Title + " - " + (jobs.Count == 1 ? jobs[0].Space.Name : "Layouts")
-                            : "Published sheets",
-                        Creator = CadPlotSettings.PdfDevice,
-                        Producer = CadPlotSettings.PdfDevice,
-                    };
+                    Title = documents.All(d => ReferenceEquals(d, documents[0]))
+                        ? documents[0].Title + " - " + (jobs.Count == 1 ? jobs[0].Space.Name : "Layouts")
+                        : "Published sheets",
+                    Creator = CadPlotSettings.PdfDevice,
+                    Producer = CadPlotSettings.PdfDevice,
+                };
 
-                    using (SKDocument pdf = SKDocument.CreatePdf(memory, metadata))
-                    using (var renderer = new SkiaCanvasRenderer())
-                    {
-                        var addresses = new Dictionary<CadDocument, Dictionary<string, string>>();
+                SKDocument pdf = null;
+                SkiaCanvasRenderer renderer = null;
+                var addresses = new Dictionary<CadDocument, Dictionary<string, string>>();
 
-                        for (int i = 0; i < jobs.Count; i++)
+                try
+                {
+                    for (int i = 0; i < jobs.Count; i++)
+                    {
+                        beforePage?.Invoke(i);
+                        CadDocument document = documents[i];
+                        CadPlotPage page = laid[i];
+                        CadPlotSettings settings = jobs[i].Settings;
+                        double width = page.SheetWidthPoints;
+                        double height = page.SheetHeightPoints;
+
+                        if (
+                            !CadRender.IsFinite(width)
+                            || !CadRender.IsFinite(height)
+                            || !(width > 0.0)
+                            || !(height > 0.0)
+                        )
                         {
-                            beforePage?.Invoke(i);
-                            CadDocument document = documents[i];
-                            CadPlotPage page = laid[i];
-                            CadPlotSettings settings = jobs[i].Settings;
-                            double width = page.SheetWidthPoints;
-                            double height = page.SheetHeightPoints;
+                            throw new InvalidOperationException("The PDF page size must be positive and finite.");
+                        }
 
-                            if (
-                                !CadRender.IsFinite(width)
-                                || !CadRender.IsFinite(height)
-                                || !(width > 0.0)
-                                || !(height > 0.0)
-                            )
+                        // SkiaSharp rounds a page to whole points and turns its Y over about the rounded height: the plot
+                        // is drawn that much lower, so that it stands where it should once the page is given its exact size.
+                        float roundedWidth = Rounded(width);
+                        float roundedHeight = Rounded(height);
+
+                        if (
+                            float.IsNaN(roundedWidth)
+                            || float.IsInfinity(roundedWidth)
+                            || float.IsNaN(roundedHeight)
+                            || float.IsInfinity(roundedHeight)
+                            || roundedWidth <= 0f
+                            || roundedHeight <= 0f
+                        )
+                        {
+                            throw new InvalidOperationException("The PDF page size is out of range.");
+                        }
+
+                        lock (Writing)
+                        {
+                            if (pdf == null)
                             {
-                                throw new InvalidOperationException("The PDF page size must be positive and finite.");
-                            }
-
-                            // SkiaSharp rounds a page to whole points and turns its Y over about the rounded height: the plot
-                            // is drawn that much lower, so that it stands where it should once the page is given its exact size.
-                            float roundedWidth = Rounded(width);
-                            float roundedHeight = Rounded(height);
-
-                            if (
-                                float.IsNaN(roundedWidth)
-                                || float.IsInfinity(roundedWidth)
-                                || float.IsNaN(roundedHeight)
-                                || float.IsInfinity(roundedHeight)
-                                || roundedWidth <= 0f
-                                || roundedHeight <= 0f
-                            )
-                            {
-                                throw new InvalidOperationException("The PDF page size is out of range.");
+                                pdf = SKDocument.CreatePdf(memory, metadata);
+                                renderer = new SkiaCanvasRenderer();
                             }
 
                             SKCanvas canvas = pdf.BeginPage(roundedWidth, roundedHeight);
@@ -490,12 +509,30 @@ namespace OpenCAD2D.Wpf
 
                             pdf.EndPage();
                         }
-
-                        pdf.Close();
                     }
 
-                    written = memory.ToArray();
+                    if (pdf != null)
+                    {
+                        lock (Writing)
+                        {
+                            pdf.Close();
+                        }
+                    }
                 }
+                finally
+                {
+                    if (renderer != null || pdf != null)
+                    {
+                        lock (Writing)
+                        {
+                            renderer?.Dispose();
+                            pdf?.Dispose();
+                        }
+                    }
+                }
+
+                written = memory.ToArray();
+            }
 
             // Each font cut to the glyphs the pages show, SkiaSharp having embedded it whole.
             written = CadPdfFontSubset.Apply(written);
