@@ -5194,7 +5194,7 @@ corner:` and `Specify opposite corner:`, the sides along the axes of the current
 point:` and `Specify next point or [Undo]:` until Enter (repeating the first point after three corners also closes the
 boundary, as AutoCAD 2021 accepts), refusing a point that makes a side of no length (`Invalid point,
 polygon segment is zero length.`) or strictly crosses another (`Invalid point, polygon segments cannot intersect.`);
-on Enter, fewer than three points or no area say `Boundaries with zero area are not acceptable.` and touching
+on Enter, fewer than three points or a boundary thinner than the scale-aware zero-area cutoff (accepting small shapes such as a `1e-5 x 1e-5` square and long thin slivers such as `1e6 x 5e-4`, and refusing `1e-7` squares and `1e8 x 1e-12` slivers) say `Boundaries with zero area are not acceptable.` and touching
 T-junctions or collinear fold-backs say `Self-intersecting clip boundaries are not acceptable.`, matching AutoCAD 2021. Select polyline takes the vertices of a polyline or a
 2D polyline, open or closed, its arcs left out, a rectangle of four corners square to the UCS kept as its two corners,
 refuses self-intersecting boundaries with `Self-intersecting clip boundaries are not acceptable.`, and

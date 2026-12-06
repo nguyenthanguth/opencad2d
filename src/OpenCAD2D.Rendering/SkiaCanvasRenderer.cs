@@ -3462,15 +3462,7 @@ namespace OpenCAD2D.Wpf
             double rotation = viewport.Twist;
             double cos = Math.Cos(-rotation);
             double sin = Math.Sin(-rotation);
-            double halfW = viewport.Width / 2.0 / viewport.Scale;
-            double halfH = viewport.Height / 2.0 / viewport.Scale;
-            double reach = Math.Sqrt(halfW * halfW + halfH * halfH);
-            var visible = new DisplayBox(
-                viewport.ViewCenterX - reach,
-                viewport.ViewCenterY - reach,
-                viewport.ViewCenterX + reach,
-                viewport.ViewCenterY + reach
-            );
+            DisplayBox visible = ViewportVisibleBox(viewport);
             DrawList(
                 canvas,
                 document,

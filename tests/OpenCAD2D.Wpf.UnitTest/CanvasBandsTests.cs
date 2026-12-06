@@ -427,6 +427,70 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void AStrayFarEntityDoesNotTurnAutomaticBandsOff()
+        {
+            // Labels in [0, 8000] x [0, 5000] plus one far line at (1e6, 1e6): extents area is blown up by 1e4x,
+            // yet the view over the labels still has thousands of items left after culling and must pick multiple bands.
+            var db = new DxfDatabase("AC1027");
+
+            for (int i = 0; i < 10000; i++)
+            {
+                db.ModelSpace.AppendEntity(
+                    new DxfDBText
+                    {
+                        TextString = "P" + i,
+                        Position = new GeoPoint3(i % 100 * 80.0, i / 100 * 50.0, 0.0),
+                        Height = 2.0,
+                    }
+                );
+            }
+
+            db.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(1e6, 1e6, 0.0), new GeoPoint3(1e6 + 100.0, 1e6, 0.0)));
+            CadDocument document = CadDocument.From(db, "labels-far1.dxf");
+            var view = new CadView(Width, Height);
+            int expected = Environment.ProcessorCount < 2 ? 1 : Math.Min(8, Environment.ProcessorCount);
+
+            using (var renderer = new SkiaCanvasRenderer())
+            {
+                // View on the labels' extents: 10 000 items remain after culling -> full band count.
+                view.ZoomTo(new DisplayBox(0.0, 0.0, 8000.0, 5000.0));
+                Assert.Equal(expected, renderer.BandsFor(document, document.ModelSpace, view, Height));
+
+                // View on empty space between the labels and the stray line: 0 items remain -> 1 band.
+                view.ZoomTo(new DisplayBox(400000.0, 400000.0, 410000.0, 410000.0));
+                Assert.Equal(1, renderer.BandsFor(document, document.ModelSpace, view, Height));
+
+                // Zoomed closely into a corner of the labels (< 100 items in view) -> 1 band.
+                view.ZoomTo(new DisplayBox(0.0, 0.0, 400.0, 250.0));
+                Assert.Equal(1, renderer.BandsFor(document, document.ModelSpace, view, Height));
+            }
+
+            // A layout viewport looking at the labels cluster (with the stray line in model space) also picks bands,
+            // while zooming onto an empty corner of the sheet outside the viewport picks 1 band.
+            CadSpace layout = document.Spaces.First(s => !s.IsModel);
+            var vp = new DxfViewport
+            {
+                CenterPoint = new GeoPoint3(100.0, 100.0, 0.0),
+                Width = 180.0,
+                Height = 120.0,
+                ViewCenter = new GeoPoint2(4000.0, 2500.0),
+                ViewHeight = 5000.0,
+                On = true,
+            };
+            layout.Block.AppendEntity(vp);
+            document.Regen();
+
+            using (var renderer = new SkiaCanvasRenderer())
+            {
+                view.ZoomTo(new DisplayBox(0.0, 0.0, 200.0, 200.0));
+                Assert.Equal(expected, renderer.BandsFor(document, layout, view, Height));
+
+                view.ZoomTo(new DisplayBox(500.0, 500.0, 600.0, 600.0));
+                Assert.Equal(1, renderer.BandsFor(document, layout, view, Height));
+            }
+        }
+
+        [Fact]
         public void ALayoutWithAViewportIsDrawnInBandsAsItIsInOne()
         {
             // The viewport draws model space through its own transform and frame: each band looks into it only as far as its rows.

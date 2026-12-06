@@ -471,7 +471,8 @@ is not in the undo step ([below](#going-below-the-calls)).
 
 Records come first. `text_styles.add(name, font, x_scale, height)` and `dimension_styles.add(name, text_style, scale, text_height,
 arrow_size, **variables)` queue a style (the dimension style starts from ISO-25's variables, as the Dimension Style Manager's New does,
-and `Dimdec=1` or any other variable of the library sets one more), and `linetypes.load(name, file=None)` queues a linetype of the
+and `Dimdec=1` or any other variable of the library sets one more; naming a text style, linetype or arrowhead block (`Dimblk`, `Dimblk1`,
+`Dimblk2`, `Dimldrblk`) that is neither built in nor in the drawing raises `ValueError`), and `linetypes.load(name, file=None)` queues a linetype of the
 built-in set (`OpenCAD2D.lin`: DASHED, HIDDEN, CENTER, PHANTOM, DOT, DASHDOT, DIVIDE, BORDER, each with its `2` and `X2`, GAS_LINE
 and the ISO ones) or of a `.lin` file of yours, in the units of the drawing. They are written first in the commit, so a layer or an
 object of the same commit can name them:

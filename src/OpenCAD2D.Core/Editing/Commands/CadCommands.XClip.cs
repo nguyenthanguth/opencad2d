@@ -453,7 +453,12 @@ namespace OpenCAD2D
                     }
 
                     boundary.AddRange(
-                        inverted ? picked : CadXClips.AsRectangle(picked, c.Session.Tolerance.EqualPoint)
+                        inverted
+                            ? picked
+                            : CadXClips.AsRectangle(
+                                picked,
+                                Math.Min(c.Session.Tolerance.EqualPoint, ClipIntersectionTolerance(ClipScale(picked)))
+                            )
                     );
                 }
                 else if (c.Input.Is("Polygonal"))
@@ -470,13 +475,13 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    if (HasZeroArea(points, c.Session.Tolerance.EqualPoint))
+                    if (HasZeroArea(points))
                     {
                         c.Write("Boundaries with zero area are not acceptable.");
                         yield break;
                     }
 
-                    if (IsSelfIntersecting(points, c.Session.Tolerance.EqualPoint))
+                    if (IsSelfIntersecting(points, ClipIntersectionTolerance(ClipScale(points))))
                     {
                         c.Write("Self-intersecting clip boundaries are not acceptable.");
                         yield break;
@@ -501,9 +506,11 @@ namespace OpenCAD2D
                         yield break;
                     }
 
+                    double minSide = ClipThicknessTolerance(ClipScale(corners));
+
                     if (
-                        Math.Abs(corners[1].X - corners[0].X) <= c.Session.Tolerance.EqualPoint
-                        || Math.Abs(corners[1].Y - corners[0].Y) <= c.Session.Tolerance.EqualPoint
+                        !(Math.Abs(corners[1].X - corners[0].X) > minSide)
+                        || !(Math.Abs(corners[1].Y - corners[0].Y) > minSide)
                     )
                     {
                         c.Write("Boundaries with zero area are not acceptable.");
@@ -614,8 +621,48 @@ namespace OpenCAD2D
             return sum / 2.0;
         }
 
-        /// <summary>Whether a clip boundary polygon has fewer than three corners or a thickness (twice area over longest side) within the point tolerance.</summary>
-        private static bool HasZeroArea(IReadOnlyList<GeoPoint2> points, double tolerance)
+        // AutoCAD 2021 XCLIP point-entry zero-length cutoff (~1e-8 at origin; 1e-7 accepted, 1e-8 refused).
+        private const double ClipSegmentEpsilon = 1E-8;
+
+        // AutoCAD 2021 XCLIP zero-area thickness cutoff (1e-6 square/triangle and 1e8 x 1e-6 sliver accepted;
+        // 1e-7 square, 1e6 x 1e-7 and 1e8 x 1e-12 slivers refused).
+        private const double ClipThicknessEpsilon = 5E-7;
+
+        private static double ClipSegmentTolerance(GeoPoint2 a, GeoPoint2 b)
+        {
+            double scale = Math.Max(
+                1.0,
+                Math.Max(Math.Max(Math.Abs(a.X), Math.Abs(a.Y)), Math.Max(Math.Abs(b.X), Math.Abs(b.Y)))
+            );
+            return Math.Max(ClipSegmentEpsilon, 1E-13 * scale);
+        }
+
+        private static double ClipScale(IReadOnlyList<GeoPoint2> points)
+        {
+            double scale = 1.0;
+
+            for (int i = 0; i < points.Count; i++)
+            {
+                double magnitude = Math.Max(Math.Abs(points[i].X), Math.Abs(points[i].Y));
+
+                if (magnitude > scale)
+                {
+                    scale = magnitude;
+                }
+            }
+
+            return scale;
+        }
+
+        private static double ClipScale(IReadOnlyList<GeoPoint2> points, GeoPoint2 extra) =>
+            Math.Max(ClipScale(points), Math.Max(Math.Abs(extra.X), Math.Abs(extra.Y)));
+
+        private static double ClipThicknessTolerance(double scale) => Math.Max(ClipThicknessEpsilon, 1E-15 * scale);
+
+        private static double ClipIntersectionTolerance(double scale) => Math.Max(1E-12, 1E-15 * scale);
+
+        /// <summary>Whether a clip boundary polygon has fewer than three corners or a thickness (twice area over longest side) within the scale-aware zero-area tolerance matching AutoCAD 2021.</summary>
+        private static bool HasZeroArea(IReadOnlyList<GeoPoint2> points)
         {
             if (points.Count < 3)
             {
@@ -634,12 +681,14 @@ namespace OpenCAD2D
                 }
             }
 
-            if (!(longestSide > tolerance))
+            double minThickness = ClipThicknessTolerance(ClipScale(points));
+
+            if (!(longestSide > minThickness))
             {
                 return true;
             }
 
-            return !(2.0 * Math.Abs(Area(points)) > tolerance * longestSide);
+            return !(2.0 * Math.Abs(Area(points)) > minThickness * longestSide);
         }
 
         /// <summary>Rectangular: "Specify first corner:", "Specify opposite corner:", the sides along the axes of the user coordinate system; the two corners in it, none where the command was given up.</summary>
@@ -735,21 +784,20 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 next = c.Input.Point;
-                double tolerance = c.Session.Tolerance.EqualPoint;
 
-                if ((next - last).Length <= tolerance)
+                if ((next - last).Length <= ClipSegmentTolerance(last, next))
                 {
                     c.Write("Invalid point, polygon segment is zero length.");
                     continue;
                 }
 
                 // Repeating the first point after at least three corners closes the polygon, as AutoCAD 2021 accepts.
-                if (points.Count >= 3 && (next - points[0]).Length <= tolerance)
+                if (points.Count >= 3 && (next - points[0]).Length <= ClipSegmentTolerance(points[0], next))
                 {
                     yield break;
                 }
 
-                if (Crosses(points, next, tolerance))
+                if (Crosses(points, next, ClipIntersectionTolerance(ClipScale(points, next))))
                 {
                     c.Write("Invalid point, polygon segments cannot intersect.");
                     continue;
@@ -890,7 +938,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Select polyline: "Select polyline:", a polyline or a 2D polyline of vertices, which is the boundary by its vertices in
         /// the user coordinate system (its arcs left out, as AutoCAD takes it); anything else "Selected object is not a polyline."
-        /// and asks again. A polyline of fewer than three vertices "Boundaries with zero area are not acceptable."
+        /// and asks again. A polyline of fewer than three distinct corners or thinner than the zero-area tolerance reports
+        /// "Boundaries with zero area are not acceptable."
         /// </summary>
         private static IEnumerable<CadPrompt> XClipPicked(CadCommandContext c, CadUcs ucs, List<GeoPoint2> picked)
         {
@@ -930,7 +979,6 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                double tolerance = c.Session.Tolerance.EqualPoint;
                 var points = new List<GeoPoint2>();
 
                 for (int i = 0; i < count; i++)
@@ -938,24 +986,32 @@ namespace OpenCAD2D
                     GeoPoint3 world = vertex(i);
                     GeoPoint2 point = ucs.ToUcs(new GeoPoint2(world.X, world.Y));
 
-                    if (points.Count == 0 || (point - points[points.Count - 1]).Length > tolerance)
+                    if (
+                        points.Count == 0
+                        || (point - points[points.Count - 1]).Length
+                            > ClipSegmentTolerance(points[points.Count - 1], point)
+                    )
                     {
                         points.Add(point);
                     }
                 }
 
-                if (points.Count > 1 && (points[points.Count - 1] - points[0]).Length <= tolerance)
+                if (
+                    points.Count > 1
+                    && (points[points.Count - 1] - points[0]).Length
+                        <= ClipSegmentTolerance(points[points.Count - 1], points[0])
+                )
                 {
                     points.RemoveAt(points.Count - 1);
                 }
 
-                if (HasZeroArea(points, tolerance))
+                if (HasZeroArea(points))
                 {
                     c.Write("Boundaries with zero area are not acceptable.");
                     yield break;
                 }
 
-                if (IsSelfIntersecting(points, tolerance))
+                if (IsSelfIntersecting(points, ClipIntersectionTolerance(ClipScale(points))))
                 {
                     c.Write("Self-intersecting clip boundaries are not acceptable.");
                     yield break;

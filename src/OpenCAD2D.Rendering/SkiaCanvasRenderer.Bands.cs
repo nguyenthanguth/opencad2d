@@ -53,9 +53,10 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// How many bands a frame is drawn in: one for a frame that shows few items, where the threads would cost more than they
-        /// save, and up to 8 (never more than the processors, nor one to each 48 rows) for one that shows many. What the frame
-        /// shows is guessed from the items of the space and the share of its box the view covers, so that the answer depends on
-        /// the drawing, the view and the machine, never on timing.
+        /// save, and up to 8 (never more than the processors, nor one to each 48 rows) for one that shows many. The choice is
+        /// based on the items left after view culling (through the pick index, stopping once the band cap is reached), so a
+        /// stray far-off entity cannot inflate extents and disable banding, and the answer depends only on the drawing, the view
+        /// and the machine, never on timing.
         /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="space">The space drawn.</param>
@@ -77,25 +78,149 @@ namespace OpenCAD2D.Wpf
             }
 
             DisplayList2 list = document.GetDisplay(space);
-            double items = list.Items.Count;
-
-            if (!space.IsModel)
-            {
-                // A layout's viewports draw model space.
-                items += document.GetDisplay(document.ModelSpace).Items.Count;
-            }
-
-            DisplayBox all = list.Bounds;
             DisplayBox seen = view.VisibleBox;
-
-            if (!all.IsEmpty && all.Width > 0.0 && all.Height > 0.0)
-            {
-                double w = Math.Max(0.0, Math.Min(all.MaxX, seen.MaxX) - Math.Max(all.MinX, seen.MinX));
-                double h = Math.Max(0.0, Math.Min(all.MaxY, seen.MaxY) - Math.Max(all.MinY, seen.MinY));
-                items *= w * h / (all.Width * all.Height);
-            }
+            int cap = (int)Math.Ceiling(most * ItemsPerBand);
+            int items = CountVisibleItems(document, space, list, seen, cap);
 
             return items < LeastBandedItems ? 1 : (int)Math.Max(1.0, Math.Min(most, Math.Floor(items / ItemsPerBand)));
+        }
+
+        /// <summary>The model-space box visible through a layout viewport (shared with <see cref="DrawViewport"/>).</summary>
+        private static DisplayBox ViewportVisibleBox(DisplayViewport2 viewport)
+        {
+            double halfW = viewport.Width / 2.0 / viewport.Scale;
+            double halfH = viewport.Height / 2.0 / viewport.Scale;
+            double reach = Math.Sqrt(halfW * halfW + halfH * halfH);
+            return new DisplayBox(
+                viewport.ViewCenterX - reach,
+                viewport.ViewCenterY - reach,
+                viewport.ViewCenterX + reach,
+                viewport.ViewCenterY + reach
+            );
+        }
+
+        /// <summary>
+        /// Counts the items left in <paramref name="seen"/> after culling, capped at <paramref name="cap"/>, including model
+        /// items shown through visible viewports when <paramref name="space"/> is a layout.
+        /// </summary>
+        private static int CountVisibleItems(
+            CadDocument document,
+            CadSpace space,
+            DisplayList2 list,
+            DisplayBox seen,
+            int cap
+        )
+        {
+            if (seen.IsEmpty || cap <= 0)
+            {
+                return 0;
+            }
+
+            if (space.IsModel)
+            {
+                if (list.Items.Count < LeastBandedItems)
+                {
+                    return list.Items.Count;
+                }
+
+                return document.GetPickIndex(space).CountIn(seen, cap);
+            }
+
+            int items = 0;
+            var viewports = new List<DisplayViewport2>();
+            IReadOnlyList<DisplayItem2> paper = list.Items;
+
+            if (paper.Count < LeastBandedItems)
+            {
+                for (int i = 0; i < paper.Count; i++)
+                {
+                    DisplayItem2 item = paper[i];
+                    DisplayBox box = item.BlockClip == null ? item.Bounds : item.VisibleBounds;
+
+                    if (!box.Intersects(seen))
+                    {
+                        continue;
+                    }
+
+                    if (item is DisplayViewport2 vp)
+                    {
+                        viewports.Add(vp);
+                    }
+
+                    if (++items >= cap)
+                    {
+                        return cap;
+                    }
+                }
+            }
+            else
+            {
+                PickIndex paperIndex = document.GetPickIndex(space);
+                items = paperIndex.CountIn(seen, cap);
+
+                if (items >= cap)
+                {
+                    return cap;
+                }
+
+                IReadOnlyList<int> visiblePaper = paperIndex.IndicesIn(seen);
+
+                for (int k = 0; k < visiblePaper.Count; k++)
+                {
+                    if (paper[visiblePaper[k]] is DisplayViewport2 vp)
+                    {
+                        viewports.Add(vp);
+                    }
+                }
+            }
+
+            if (viewports.Count == 0)
+            {
+                return items;
+            }
+
+            DisplayList2 modelDisplay = document.GetDisplay(document.ModelSpace);
+            PickIndex modelIndex = null;
+
+            for (int v = 0; v < viewports.Count && items < cap; v++)
+            {
+                DisplayViewport2 vp = viewports[v];
+                DisplayList2 vpModel = vp.Model;
+
+                if (vpModel == null || vpModel.Items.Count == 0)
+                {
+                    continue;
+                }
+
+                DisplayBox vpBox = ViewportVisibleBox(vp);
+
+                if (ReferenceEquals(vpModel, modelDisplay) && vpModel.Items.Count >= LeastBandedItems)
+                {
+                    if (modelIndex == null)
+                    {
+                        modelIndex = document.GetPickIndex(document.ModelSpace);
+                    }
+
+                    items += modelIndex.CountIn(vpBox, cap - items);
+                }
+                else
+                {
+                    IReadOnlyList<DisplayItem2> vpItems = vpModel.Items;
+
+                    for (int i = 0; i < vpItems.Count && items < cap; i++)
+                    {
+                        DisplayItem2 item = vpItems[i];
+                        DisplayBox box = item.BlockClip == null ? item.Bounds : item.VisibleBounds;
+
+                        if (box.Intersects(vpBox))
+                        {
+                            items++;
+                        }
+                    }
+                }
+            }
+
+            return items;
         }
 
         /// <summary>
