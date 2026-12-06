@@ -1974,7 +1974,11 @@ namespace OpenCAD2D
             }
 
             return Answer(
-                new CadInput(CadInputKind.Number, point, radians, text, null) { Control = control },
+                new CadInput(CadInputKind.Number, point, radians, text, null)
+                {
+                    Control = control,
+                    IsPickedAt = recentPoint.HasValue,
+                },
                 echo,
                 recentPoint
             );

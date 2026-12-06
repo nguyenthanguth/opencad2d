@@ -1144,9 +1144,7 @@ namespace OpenCAD2D
 
                     if (!c.Input.Is("Yes"))
                     {
-                        listed.RemoveAll(n =>
-                            c.Database.LayerTable.Has(n) && !string.IsNullOrEmpty(c.Database.LayerTable[n].Description)
-                        );
+                        listed.Clear();
                     }
                 }
 

@@ -73,7 +73,8 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row35_ArrayTypedPolar_RefusesNonPositiveStepAfterAngdirAndAcceptsPositiveStep()
         {
-            // (1) ANGDIR=1, fill=180 (-180 deg CW): step 30 (-30 deg after ANGDIR) is refused and asked again; -30 succeeds CW.
+            // (1) ANGDIR=1, fill=180 (-180 deg CW): step 30 (-30 deg after ANGDIR) is refused and asked again;
+            // Enter asks again with AutoCAD's refusal; preview Moves checks refused (0 deg / 315 deg) vs accepted (45 deg); -30 succeeds CW.
             CadDocument doc1 = Blank();
             doc1.Database.Angdir = true;
             DxfLine seed1 = AddLine(doc1, 10.0, 0.0, 20.0, 0.0);
@@ -81,7 +82,12 @@ namespace OpenCAD2D.UnitTest
             Run(s1, "-ARRAY", new[] { seed1.Handle }, Enter, "P", "0,0", Enter, "180", "30");
             Assert.Contains("Value must be positive and nonzero.", s1.History);
             Assert.StartsWith("Angle between items", s1.PromptText);
-            Assert.Empty(s1.Prompt.Preview.Items(P(10.0, 10.0)));
+            Assert.Empty(s1.Prompt.Preview.Moves(P(10.0, 0.0)));
+            Assert.Empty(s1.Prompt.Preview.Moves(P(10.0, -10.0)));
+            Assert.Equal(4, s1.Prompt.Preview.Moves(P(10.0, 10.0)).Count);
+            Run(s1, Enter);
+            Assert.Contains("Requires valid numeric angle or second point.", s1.History);
+            Assert.StartsWith("Angle between items", s1.PromptText);
             Run(s1, "-30", "Y");
             var lines1 = All<DxfLine>(doc1.ModelSpace);
             Assert.Equal(7, lines1.Count);
@@ -107,6 +113,19 @@ namespace OpenCAD2D.UnitTest
             var lines3 = All<DxfLine>(doc3.ModelSpace);
             Assert.Equal(7, lines3.Count);
             Assert.True(lines3[1].StartPoint.Y < 0.0, "Expected CW rotation (Y < 0), got Y=" + lines3[1].StartPoint.Y);
+
+            // (4) Picked point below X axis (10,-10) reads 315 deg CCW regardless of ANGDIR -> One-element array.
+            foreach (bool angdir in new[] { false, true })
+            {
+                CadDocument doc4 = Blank();
+                doc4.Database.Angdir = angdir;
+                DxfLine seed4 = AddLine(doc4, 10.0, 0.0, 20.0, 0.0);
+                CadCommandSession s4 = Start(doc4);
+                Run(s4, "-ARRAY", new[] { seed4.Handle }, Enter, "P", "0,0", Enter, "180", P(10.0, -10.0));
+                Assert.False(s4.IsRunning);
+                Assert.Contains("One-element array, nothing to do.", s4.History);
+                Assert.Single(All<DxfLine>(doc4.ModelSpace));
+            }
         }
 
         [Fact]

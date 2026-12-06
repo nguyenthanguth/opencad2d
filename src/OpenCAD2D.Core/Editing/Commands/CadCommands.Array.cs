@@ -801,12 +801,14 @@ namespace OpenCAD2D
                                     c.Selected,
                                     input =>
                                     {
-                                        if (input.Number <= AngleEpsilon)
+                                        double previewAngle = input.IsPickedAt ? Turn(input.Number) : input.Number;
+
+                                        if (previewAngle <= AngleEpsilon)
                                         {
                                             return null;
                                         }
 
-                                        double between = input.Number * Math.Sign(fill == 0.0 ? 1.0 : fill);
+                                        double between = previewAngle * Math.Sign(fill == 0.0 ? 1.0 : fill);
                                         int previewItems = Between(fill, between);
 
                                         if (
@@ -826,17 +828,19 @@ namespace OpenCAD2D
 
                         if (c.Input.Kind != CadInputKind.Number)
                         {
-                            c.Write("One-element array, nothing to do.");
-                            yield break;
+                            c.Write("Requires valid numeric angle or second point.");
+                            continue;
                         }
 
-                        if (c.Input.Number <= AngleEpsilon)
+                        double angle = c.Input.IsPickedAt ? Turn(c.Input.Number) : c.Input.Number;
+
+                        if (angle <= AngleEpsilon)
                         {
                             c.Write("Value must be positive and nonzero.");
                             continue;
                         }
 
-                        step = c.Input.Number * Math.Sign(fill == 0.0 ? 1.0 : fill);
+                        step = angle * Math.Sign(fill == 0.0 ? 1.0 : fill);
                         items = Between(fill, step);
                         break;
                     }

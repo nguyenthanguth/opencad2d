@@ -210,17 +210,26 @@ namespace OpenCAD2D.UnitTest
             Run(session, Enter, Enter);
             Assert.Equal("Walls", doc.Database.LayerTable["A"].Description);
 
-            // New description + Enter also keeps the existing description.
-            Run(session, "-LAYER", "D", "Doors", "A", Enter, Enter);
+            // Mixed list (A has "Walls", B has none): answering N leaves BOTH unchanged (matches AutoCAD 2021).
+            Run(session, "-LAYER", "D", "Doors", "A,B");
+            Assert.Equal("Replace existing description(s)? [Yes/No] <N>:", session.PromptText);
+            Run(session, "N", Enter);
             Assert.Equal("Walls", doc.Database.LayerTable["A"].Description);
+            Assert.Equal(string.Empty, doc.Database.LayerTable["B"].Description ?? string.Empty);
+
+            // Mixed list with Y replaces both A and B.
+            Run(session, "-LAYER", "D", "Roof", "A,B", "Y", Enter);
+            Assert.Equal("Roof", doc.Database.LayerTable["A"].Description);
+            Assert.Equal("Roof", doc.Database.LayerTable["B"].Description);
 
             // Answering Yes with empty description clears it.
             Run(session, "-LAYER", "D", Enter, "A", "Y", Enter);
             Assert.Equal(string.Empty, doc.Database.LayerTable["A"].Description ?? string.Empty);
 
             // Layer with no existing description is updated directly without a Replace prompt.
-            Run(session, "-LAYER", "D", "Floor", "B", Enter);
-            Assert.Equal("Floor", doc.Database.LayerTable["B"].Description);
+            doc.Database.LayerTable.Add(new DxfLayerTableRecord { Name = "C" });
+            Run(session, "-LAYER", "D", "Floor", "C", Enter);
+            Assert.Equal("Floor", doc.Database.LayerTable["C"].Description);
         }
 
         [Fact]
