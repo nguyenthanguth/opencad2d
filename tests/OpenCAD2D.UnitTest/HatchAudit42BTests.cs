@@ -269,5 +269,45 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal(20.0, line.BaseY, 9);
             }
         }
+
+        [Fact]
+        public void Row2_BuiltInPattern_RespectsMeasurementZeroVsOne_AndOriginMatches()
+        {
+            // AutoCAD 2021 (p2a-settings.txt:204-314): ANSI31 at scale 2, angle 30°
+            // MEASUREMENT = 0 (imperial): offset (-0.241481, 0.0647048) (spacing 0.125 * 2 = 0.25)
+            // MEASUREMENT = 1 (metric):   offset (-6.13363,  1.6435)    (spacing 3.175 * 2 = 6.35)
+            CadDocument imperial = SquareDoc(measurement: DxfMeasurementValue.English);
+            CadCommandSession impSession = Session(imperial);
+            impSession.Tolerance = Tolerance.Default;
+            Run(impSession, "-HATCH", "P", "ANSI31", "2", "30", P(50, 50), Enter);
+
+            DxfHatch impHatch = Assert.Single(imperial.ModelSpace.Block.OfType<DxfHatch>());
+            DxfPatternDefinition impLine = impHatch.GetPatternDefinitionAt(0);
+            Assert.Equal(-0.24148145657, impLine.OffsetX, 6);
+            Assert.Equal(0.06470476127, impLine.OffsetY, 6);
+
+            // HATCHSETORIGIN on an imperial ANSI32 hatch recovers its exact imperial origin (no 25.4x drift).
+            imperial.HatchSettings.PatternName = "ANSI32";
+            imperial.HatchSettings.Scale = 1.0;
+            imperial.HatchSettings.Angle = 0.0;
+            imperial.HatchSettings.OriginX = 4.0;
+            imperial.HatchSettings.OriginY = 3.0;
+            Run(impSession, "HATCH", P(50, 50), Enter);
+            DxfHatch impAnsi32 = imperial.ModelSpace.Block.OfType<DxfHatch>().Last();
+            Assert.Equal(4.0, CadHatchOrigin.Of(impAnsi32, imperial).X, 6);
+            Assert.Equal(3.0, CadHatchOrigin.Of(impAnsi32, imperial).Y, 6);
+            Assert.Equal(4.0 + 4.490128 / 25.4, impAnsi32.GetPatternDefinitionAt(1).BaseX, 5);
+
+            // Metric drawing keeps exact metric spacing.
+            CadDocument metric = SquareDoc(measurement: DxfMeasurementValue.Metric);
+            CadCommandSession metSession = Session(metric);
+            metSession.Tolerance = Tolerance.Default;
+            Run(metSession, "-HATCH", "P", "ANSI31", "2", "30", P(50, 50), Enter);
+
+            DxfHatch metHatch = Assert.Single(metric.ModelSpace.Block.OfType<DxfHatch>());
+            DxfPatternDefinition metLine = metHatch.GetPatternDefinitionAt(0);
+            Assert.Equal(-6.13362899694, metLine.OffsetX, 5);
+            Assert.Equal(1.64350093638, metLine.OffsetY, 5);
+        }
     }
 }

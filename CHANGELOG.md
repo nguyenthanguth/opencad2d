@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Built-in hatch patterns now respect `MEASUREMENT` (`0` Imperial vs `1` Metric), scaling non-ISO built-in patterns to inches (`1/25.4`) in imperial drawings (`ANSI31` spacing `0.125` instead of `3.175`) and recovering imperial origins in `HATCHSETORIGIN`, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
 - **FIXED.** `HPORIGINMODE` 1–5 (boundary extents corner/centre) combined with `Create separate hatches` (`HPSEPARATE` = 1) now computes the origin from the combined bounding box of all areas in the hatch operation rather than per separated hatch, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 
 - **FIXED.** User-defined hatches (`_U`) now apply and preserve the hatch origin (`HPORIGIN`, `-HATCH` `Origin`, `HATCHSETORIGIN`, `-HATCHEDIT` `Origin`, grip menu `Origin Point`, and Properties) on every line family (groups `43`/`44` and `ACAD` `1010` XData), matching AutoCAD 2021 (`docs/presenter/editing.md`).

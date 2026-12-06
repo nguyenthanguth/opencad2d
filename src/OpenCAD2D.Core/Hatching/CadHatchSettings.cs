@@ -509,8 +509,8 @@ namespace OpenCAD2D
 
             bool custom = pattern != null;
 
-            // Else the presenter's own set, the default; the user's support folders only for a name it has not.
-            pattern = pattern ?? CadPatternFile.FindBuiltIn(name);
+            // Else the presenter's own set, the default (scaled to inches when MEASUREMENT is 0); the user's support folders only for a name it has not.
+            pattern = pattern ?? CadPatternFile.InUnitsOf(CadPatternFile.FindBuiltIn(name), database);
             string path = own || pattern != null ? string.Empty : document.PatternSearchPath;
 
             if (!string.Equals(database.PatternSearchPath, path, StringComparison.Ordinal))

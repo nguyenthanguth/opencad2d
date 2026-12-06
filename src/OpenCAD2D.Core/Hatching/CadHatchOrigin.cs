@@ -105,13 +105,16 @@ namespace OpenCAD2D
                 return null;
             }
 
+            DxfDatabase database = document?.Database ?? (hatch.IsResident ? hatch.Item.File.Database : null);
+
             if (hatch.PatternType == DxfHatchPatternType.CustomDefined)
             {
                 CadHatchPattern custom = FindOnSupportPath(name, document);
-                return custom ?? CadPatternFile.FindBuiltIn(name);
+                return custom ?? CadPatternFile.InUnitsOf(CadPatternFile.FindBuiltIn(name), database);
             }
 
-            return CadPatternFile.FindBuiltIn(name) ?? FindOnSupportPath(name, document);
+            return CadPatternFile.InUnitsOf(CadPatternFile.FindBuiltIn(name), database)
+                ?? FindOnSupportPath(name, document);
         }
 
         internal static CadHatchPattern FindOnSupportPath(string name, CadDocument document)
