@@ -71,14 +71,18 @@ namespace OpenCAD2D.Mcp
             IDrawingBackend drawing,
             string full,
             bool overwrite,
-            IReadOnlyList<CadRemotePlotRequest> sheets
+            IReadOnlyList<CadRemotePlotRequest> sheets,
+            string defaultPlotStyle = null
         )
         {
             if (
                 drawing is RemoteBackend app
                 && app.TryInApp(
-                    Needs(RemoteOps.PublishPdf, sheets.Any(sheet => sheet.PlotStyle != null)),
-                    d => d.PublishPdf(full, overwrite, sheets),
+                    Needs(
+                        RemoteOps.PublishPdf,
+                        defaultPlotStyle != null || sheets.Any(sheet => sheet.PlotStyle != null)
+                    ),
+                    d => d.PublishPdfWithDefaultStyle(full, overwrite, sheets, defaultPlotStyle),
                     out CadRemotePlotResult done
                 )
             )
@@ -179,7 +183,7 @@ namespace OpenCAD2D.Mcp
                         )
                     )
                     {
-                        return McpKit.Prepared(CadDocument.Open(temporary));
+                        return McpKit.Prepared(CadDocument.OpenSnapshot(temporary, app.Path, app.Name));
                     }
                 }
                 finally

@@ -113,6 +113,7 @@ namespace OpenCAD2D
                 );
             }
 
+            StyleOf(document, TextMember(request, "plotStyle"), null);
             var sheets = new List<CadRemotePlotRequest>();
 
             for (int i = 0; i < given.Count; i++)

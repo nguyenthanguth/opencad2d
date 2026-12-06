@@ -506,21 +506,35 @@ namespace OpenCAD2D.Mcp.UnitTest
                 Assert.Equal("UnlockedTarget", (string)vpDetail["layer"]);
                 Assert.Equal("LockedCurrent", (string)(await attached.CallAsync("info"))["currentLayer"]);
 
-                // 5c. Post-creation edit targeting a locked layer (different locked layer or colour on locked current) -> refused, zero orphans left.
-                await attached.FailAsync(
+                // 5c. insert_block_with_attributes now sets layer and colour at creation time (like add_insert and AutoCAD),
+                //     so placing onto another locked layer or with a colour on a locked current layer succeeds cleanly.
+                JsonNode insOnLockedOther = await attached.CallAsync(
                     "insert_block_with_attributes",
                     ("name", "ATTBLK"),
                     ("at", new[] { 20.0, 20.0 }),
                     ("layer", "LockedOther")
                 );
-                await attached.FailAsync(
+                Assert.Equal(
+                    "LockedOther",
+                    (string)
+                        (await attached.CallAsync("get_entity", ("handle", (string)insOnLockedOther["handle"])))[
+                            "layer"
+                        ]
+                );
+                JsonNode insColorOnLockedCurrent = await attached.CallAsync(
                     "insert_block_with_attributes",
                     ("name", "ATTBLK"),
                     ("at", new[] { 30.0, 30.0 }),
                     ("color", 2)
                 );
+                JsonNode insColorDetail = await attached.CallAsync(
+                    "get_entity",
+                    ("handle", (string)insColorOnLockedCurrent["handle"])
+                );
+                Assert.Equal("LockedCurrent", (string)insColorDetail["layer"]);
+                Assert.Equal("2", (string)insColorDetail["color"]);
                 Assert.Equal(
-                    2,
+                    4,
                     (int)(await attached.CallAsync("query_entities", ("kinds", new[] { "INSERT" })))["total"]
                 );
 

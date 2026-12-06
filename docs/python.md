@@ -692,7 +692,7 @@ abs(hits.boxes[0][0] - across) < 1e-9                        # True: the part of
 
 A pair is one row, however many of the parts of the two meet, with the box of all the places they do. Where both objects are words
 the one drawn first is `words`. `kinds` names the DXF types whose words are looked at (`"TEXT"`, `"MTEXT"`, `"DIMENSION"`,
-`"MULTILEADER"`, which are the default; the words of an INSERT, its attributes and the text of its block, are of the kind `"INSERT"`),
+`"ARC_DIMENSION"`, `"LARGE_RADIAL_DIMENSION"`, `"MULTILEADER"`, which are the default; the words of an INSERT, its attributes and the text of its block, are of the kind `"INSERT"`),
 `over` the types they are looked at against (every kind where None, words included). `of` limits the answer to the pairs in which
 one of those objects stands on either side, which is what a program that has moved one text wants and costs a few milliseconds:
 

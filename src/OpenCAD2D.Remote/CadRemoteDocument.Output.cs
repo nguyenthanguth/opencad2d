@@ -77,7 +77,15 @@ namespace OpenCAD2D.Remote
         /// <returns>The file written and its pages.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the path or the sheets are null.</exception>
         /// <exception cref="CadRemoteException">Thrown as <see cref="PlotPdf"/> is, and when no sheet is given or more than 100.</exception>
-        public CadRemotePlotResult PublishPdf(string path, bool overwrite, IEnumerable<CadRemotePlotRequest> sheets)
+        public CadRemotePlotResult PublishPdf(string path, bool overwrite, IEnumerable<CadRemotePlotRequest> sheets) =>
+            PublishPdfWithDefaultStyle(path, overwrite, sheets, null);
+
+        internal CadRemotePlotResult PublishPdfWithDefaultStyle(
+            string path,
+            bool overwrite,
+            IEnumerable<CadRemotePlotRequest> sheets,
+            string defaultPlotStyle
+        )
         {
             if (sheets == null)
             {
@@ -92,10 +100,16 @@ namespace OpenCAD2D.Remote
             }
 
             JsonObject answer = Ask(RemoteOps.PublishPdf, r =>
+            {
                 r.Set("path", path ?? throw new ArgumentNullException(nameof(path)))
                     .Set("overwrite", overwrite)
-                    .Set("sheets", list)
-            );
+                    .Set("sheets", list);
+
+                if (defaultPlotStyle != null)
+                {
+                    r.Set("plotStyle", defaultPlotStyle);
+                }
+            });
             return PlotResultOf(answer);
         }
 

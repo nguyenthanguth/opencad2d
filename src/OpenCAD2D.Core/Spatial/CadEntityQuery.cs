@@ -614,6 +614,7 @@ namespace OpenCAD2D
                     .Select(t =>
                         t.Trim().EndsWith("Dimension", StringComparison.OrdinalIgnoreCase)
                         || t.Trim().EndsWith("Dimension2", StringComparison.OrdinalIgnoreCase)
+                        || t.Trim().EndsWith("DimensionLarge", StringComparison.OrdinalIgnoreCase)
                             ? t.Trim()
                             : t.Trim() + "Dimension"
                     )
