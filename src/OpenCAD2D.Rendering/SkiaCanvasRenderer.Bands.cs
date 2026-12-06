@@ -85,6 +85,15 @@ namespace OpenCAD2D.Wpf
             return items < LeastBandedItems ? 1 : (int)Math.Max(1.0, Math.Min(most, Math.Floor(items / ItemsPerBand)));
         }
 
+        /// <summary>Whether a viewport has a finite positive scale and paper size so its model contents are drawn (shared with <see cref="DrawViewport"/>).</summary>
+        private static bool HasDrawableViewportSize(DisplayViewport2 viewport) =>
+            CadRender.IsFinite(viewport.Scale)
+            && viewport.Scale > 0.0
+            && CadRender.IsFinite(viewport.Width)
+            && viewport.Width > 0.0
+            && CadRender.IsFinite(viewport.Height)
+            && viewport.Height > 0.0;
+
         /// <summary>The model-space box visible through a layout viewport (shared with <see cref="DrawViewport"/>).</summary>
         private static DisplayBox ViewportVisibleBox(DisplayViewport2 viewport)
         {
@@ -187,7 +196,7 @@ namespace OpenCAD2D.Wpf
                 DisplayViewport2 vp = viewports[v];
                 DisplayList2 vpModel = vp.Model;
 
-                if (vpModel == null || vpModel.Items.Count == 0)
+                if (vpModel == null || vpModel.Items.Count == 0 || !HasDrawableViewportSize(vp))
                 {
                     continue;
                 }
@@ -439,7 +448,7 @@ namespace OpenCAD2D.Wpf
         {
             double det = m.Determinant;
 
-            if (det == 0.0 || double.IsNaN(det) || double.IsInfinity(det))
+            if (!CadRender.IsFinite(det) || Math.Abs(det) <= 1e-300)
             {
                 return visible;
             }

@@ -418,14 +418,20 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     dropped, a23ui #8 test without a window and 29b race, fu3 row 5 dropped). F3INT26: build, unit 20469/20470, wpf
     4891/4894 (TextWindowSpeedTests under load, 2/2 alone), plugins 170+135, remote 482, pystubs 77, mcp 810, python
     1862 (both), csharpier green. MERGED to main.
-  - (running, 2026-12-06 afternoon) int27 next: fu4 (approved), acan (approved r3; at merge the faded viewport is
-    blanked at 2 px: clean pictures over speed). Packages from audit31 (40 command prompt/message differences from
-    AutoCAD) and audit32 (20 system-variable differences): a31draw, a31mod, a32var, from main after int26.
-    GeometryHelper packages (audit29 DXF, audit30 DWG/2D geometry): ghdw2 approved; ghgeo2 r3, ghcore2 r2, ghdx2a r2
-    running; ghdx2b, ghdx2c in review; cross-branch rules set by the lead (a NaN line's offset is the NaN segment, a
-    face with a non-finite corner meets on its finite sides both ways, a NaN bulge is refused); then GH ghint2, the
-    full GH suite, Lib update. Follow-ups: fast and clean viewport fade; Dimblk unknown name ignored in Python;
-    a21sty IsUsed walk per unused style; XCLIP tiny squares AutoCAD accepts.
+  - fix3/int27 (from main 587fb9a6): fu4 (duplicated path/bounds/undo helpers), acan (canvas rows of audit10 and
+    audit24 after R1; CHANGELOG softened b07df17a: a faded viewport can keep a faint trace of thin lines, fixed by
+    fadefix next). F3INT27: build, unit 20476/20477, wpf first run cut at its 40 min limit while the machine was out of
+    memory (a taskhostw at 14 GB, stopped at the maintainer's word), rerun 4909/4912 (StylePreview speed under load,
+    26/26 twice alone; GrRead 15/15 three times alone), plugins 170+135, remote 482, pystubs 77, mcp 810, python 1862
+    (both), csharpier green. MERGED to main.
+  - (running, 2026-12-06 evening) int28 next: a31mod (approved r2), fadefix (r3 running), a31draw, fu5, fu6, a32var
+    (in rounds/review). Gemini: a34lisp (audit34: 33 AutoLISP differences from AutoCAD), a35io (audit35: safe saves and
+    file errors, 7 HIGH), p33core (audit33 speed rows in Display/Spatial/PickIndex/Remote/MCP), audit36 (Python local vs
+    remote backends). Later: p33ren (audit33 canvas rows, after fadefix), p33lisp (audit33 LISP rows, after a34lisp).
+    GeometryHelper ghint2 (ghdw2, ghdx2a, ghdx2b, ghgeo2, ghdx2c, ghcore2 + lead fixes): full GH suite 20166/20170, one
+    red test (a layer name cut at 255 before or after escaping) waiting on an AutoCAD measurement; then GH main, Lib
+    update. ghfu1 (GH follow-ups) running. Waiting on the maintainer: a viewport 2 on a layout's first visit
+    (LAYOUTCREATEVIEWPORT) vs MCP/API-built sheets.
   - (running) Read-only audits 2026-12-06 (from main 4638eba5), each turned into fix packages after: audit9 draw/modify
     commands in Editing/Commands (other1), audit10 Rendering + Mcp (G3; G1 quota), audit11 Wpf + Remote client (G3; G2, G4 quota), audit12 Core top-level files, Plugins/Pythons/Lisps/Spatial/Standards/
     ToolPalettes/Owners/DrawingTemplates/Hatches and src/python (other1); audit13 docs/ guides and CHANGELOG against

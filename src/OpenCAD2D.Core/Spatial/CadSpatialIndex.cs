@@ -445,20 +445,7 @@ namespace OpenCAD2D
                 return item.Bounds;
             }
 
-            DisplayBox box = item.Bounds;
-            DisplayBox c = effective.Bounds;
-
-            if (box.IsEmpty || c.IsEmpty)
-            {
-                return DisplayBox.Empty;
-            }
-
-            var clipped = new DisplayBox(
-                Math.Max(box.MinX, c.MinX),
-                Math.Max(box.MinY, c.MinY),
-                Math.Min(box.MaxX, c.MaxX),
-                Math.Min(box.MaxY, c.MaxY)
-            );
+            DisplayBox clipped = item.VisibleBoundsIn(effective);
             return clipped.IsEmpty || !effective.Meets(clipped) ? DisplayBox.Empty : clipped;
         }
 

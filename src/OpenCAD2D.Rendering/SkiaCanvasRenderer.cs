@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using SkiaSharp;
@@ -169,6 +168,15 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>The rules of the plot being drawn; null on the screen.</summary>
         private PlotRules _plot;
+
+        /// <summary>The colour filter <see cref="RenderFaded"/> sets on its blanking pass; null outside that pass.</summary>
+        private SKColorFilter _blankFilter;
+
+        /// <summary>Whether <see cref="RenderFaded"/> is running (blanking or drawing the faded copy).</summary>
+        private bool _fading;
+
+        /// <summary>The most points kept in the thread-static polyline buffer after a frame finishes; larger ones are released.</summary>
+        private const int MaxKeptChainPoints = 16384;
 
         /// <summary>The passes of this renderer's drawing in the cache of pictures: its pictures are its own scene, kept while it lives.</summary>
         private readonly CadImageCache.Scene _scene = new CadImageCache.Scene();
@@ -369,7 +377,7 @@ namespace OpenCAD2D.Wpf
             double zoom = m.Scale;
             int background = options.BackgroundOf(space);
 
-            if (zoom <= 0.0)
+            if (!(zoom > 0.0) || double.IsInfinity(zoom))
             {
                 return;
             }
@@ -386,30 +394,37 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            using (var stroke = NewStroke())
-            using (var fill = NewFill())
-            using (var dots = new Dots(new ClipRun(canvas, m, options.IdOf == null)))
-            using (var dashes = new DashCache(stroke))
+            try
             {
-                foreach (DisplayItem2 item in items)
+                using (var stroke = NewStroke())
+                using (var fill = NewFill())
+                using (var dots = new Dots(new ClipRun(canvas, m, options.IdOf == null)))
+                using (var dashes = new DashCache(stroke))
                 {
-                    DrawHighlighted(
-                        canvas,
-                        document,
-                        item,
-                        m,
-                        zoom,
-                        options,
-                        stroke,
-                        fill,
-                        dots,
-                        hover,
-                        background,
-                        dashes
-                    );
-                }
+                    foreach (DisplayItem2 item in items)
+                    {
+                        DrawHighlighted(
+                            canvas,
+                            document,
+                            item,
+                            m,
+                            zoom,
+                            options,
+                            stroke,
+                            fill,
+                            dots,
+                            hover,
+                            background,
+                            dashes
+                        );
+                    }
 
-                dots.Flush(canvas);
+                    dots.Flush(canvas);
+                }
+            }
+            finally
+            {
+                TrimChainPath();
             }
         }
 
@@ -444,54 +459,97 @@ namespace OpenCAD2D.Wpf
             double zoom = m.Scale;
             int background = options.BackgroundOf(space);
 
-            if (zoom <= 0.0)
+            if (!(zoom > 0.0) || double.IsInfinity(zoom))
             {
                 return;
             }
 
+            double clampedShare = double.IsNaN(share) ? 0.0 : Math.Max(0.0, Math.Min(1.0, share));
             List<DisplayItem2> items = VisibleItems(document, space, view, handles);
 
-            using (var blank = SKColorFilter.CreateBlendMode(Color(background, 255), SKBlendMode.SrcIn))
-            using (var stroke = NewStroke())
-            using (var fill = NewFill())
-            using (var dashes = new DashCache(stroke))
+            _fading = true;
+
+            try
             {
-                // Drawn as selected, at least two pixels wide, in the background's colour: the objects blanked out.
-                stroke.ColorFilter = blank;
-                fill.ColorFilter = blank;
-
-                foreach (DisplayItem2 item in items)
+                using (var blank = SKColorFilter.CreateBlendMode(Color(background, 255), SKBlendMode.SrcIn))
+                using (var stroke = NewStroke())
+                using (var fill = NewFill())
+                using (var dashes = new DashCache(stroke))
                 {
-                    DrawItem(canvas, document, item, m, zoom, options, stroke, fill, true, false, background, dashes);
-                }
+                    // Drawn as selected, at least two pixels wide, in the background's colour: the objects blanked out.
+                    // ColorOf returns Color(background, 255) directly while _blankFilter is set, avoiding a per-pixel
+                    // SKColorFilter pass on solid strokes and fills; _blankFilter is used on transparent images.
+                    _blankFilter = blank;
 
-                stroke.ColorFilter = null;
-                fill.ColorFilter = null;
-
-                using (var layer = new SKPaint { Color = new SKColor(0, 0, 0, (byte)Math.Round(255.0 * share)) })
-                {
-                    canvas.SaveLayer(layer);
-
-                    foreach (DisplayItem2 item in items)
+                    try
                     {
-                        DrawItem(
-                            canvas,
-                            document,
-                            item,
-                            m,
-                            zoom,
-                            options,
-                            stroke,
-                            fill,
-                            false,
-                            false,
-                            background,
-                            dashes
-                        );
+                        foreach (DisplayItem2 item in items)
+                        {
+                            DrawItem(
+                                canvas,
+                                document,
+                                item,
+                                m,
+                                zoom,
+                                options,
+                                stroke,
+                                fill,
+                                true,
+                                false,
+                                background,
+                                dashes
+                            );
+                        }
+                    }
+                    finally
+                    {
+                        _blankFilter = null;
                     }
 
-                    canvas.Restore();
+                    if (clampedShare > 0.0)
+                    {
+                        using (
+                            var layer = new SKPaint
+                            {
+                                Color = new SKColor(0, 0, 0, (byte)Math.Round(255.0 * clampedShare)),
+                            }
+                        )
+                        {
+                            canvas.SaveLayer(layer);
+
+                            try
+                            {
+                                foreach (DisplayItem2 item in items)
+                                {
+                                    DrawItem(
+                                        canvas,
+                                        document,
+                                        item,
+                                        m,
+                                        zoom,
+                                        options,
+                                        stroke,
+                                        fill,
+                                        false,
+                                        false,
+                                        background,
+                                        dashes
+                                    );
+                                }
+                            }
+                            finally
+                            {
+                                canvas.Restore();
+                            }
+                        }
+                    }
                 }
+            }
+            finally
+            {
+                _fading = false;
+                _blankFilter = null;
+                TrimChainPath();
             }
         }
 
@@ -517,21 +575,41 @@ namespace OpenCAD2D.Wpf
             Affine2 m = view.DrawingToScreen;
             double zoom = m.Scale;
 
-            if (zoom <= 0.0 || items.Count == 0)
+            if (!(zoom > 0.0) || double.IsInfinity(zoom) || items.Count == 0)
             {
                 return;
             }
 
             int background = options.BackgroundOf(space);
 
-            using (var stroke = NewStroke())
-            using (var fill = NewFill())
-            using (var dashes = new DashCache(stroke))
+            try
             {
-                foreach (DisplayItem2 item in items)
+                using (var stroke = NewStroke())
+                using (var fill = NewFill())
+                using (var dashes = new DashCache(stroke))
                 {
-                    DrawItem(canvas, document, item, m, zoom, options, stroke, fill, false, false, background, dashes);
+                    foreach (DisplayItem2 item in items)
+                    {
+                        DrawItem(
+                            canvas,
+                            document,
+                            item,
+                            m,
+                            zoom,
+                            options,
+                            stroke,
+                            fill,
+                            false,
+                            false,
+                            background,
+                            dashes
+                        );
+                    }
                 }
+            }
+            finally
+            {
+                TrimChainPath();
             }
         }
 
@@ -666,9 +744,10 @@ namespace OpenCAD2D.Wpf
         private static SKPaint NewFill() => new SKPaint { IsStroke = false, IsAntialias = true };
 
         /// <summary>
-        /// One item drawn highlighted: a viewport by its frame and a wipeout by its outline, one under half a pixel as a dot of the
-        /// highlight's colour, anything else as selected or hovered, under the clip of its block where it has one. The clip is put
-        /// on by the run of <paramref name="dots"/>, once for the items that follow with the same.
+        /// One item drawn highlighted: a viewport by its frame, a wipeout by its outline, and a picture by its frame or clip,
+        /// one under half a pixel as a dot of the highlight's colour, anything else as selected or hovered, under the clip of
+        /// its block where it has one. The clip is put on by the run of <paramref name="dots"/>, once for the items that
+        /// follow with the same.
         /// </summary>
         private void DrawHighlighted(
             SKCanvas canvas,
@@ -693,14 +772,15 @@ namespace OpenCAD2D.Wpf
 
             dots.Flush(canvas);
 
-            if (item is DisplayViewport2 || (item is DisplayFill2 area && area.IsMask))
+            if (item is DisplayViewport2 || (item is DisplayFill2 area && area.IsMask) || item is DisplayImage2)
             {
-                dots.Clip.Enter(null);
+                dots.Clip.Enter(item.BlockClip);
                 dashes.Clear();
                 stroke.Color = ColorOf(item, options, !hover, hover, background);
-                stroke.StrokeWidth = 2f;
+                stroke.StrokeWidth = Math.Max(options.MinimumLineWidth, options.SelectedLineWidth);
                 IReadOnlyList<double[]> rings =
                     item is DisplayFill2 mask ? mask.Rings
+                    : item is DisplayImage2 picture ? PictureOutline(picture)
                     : item is DisplayViewport2 clipped && clipped.Clip != null
                         ? clipped.Clip.FlattenAll(OutlineTolerance / zoom)
                     : new[] { Frame(item.Bounds) };
@@ -747,6 +827,16 @@ namespace OpenCAD2D.Wpf
                 int background
             )
             {
+                if (
+                    pixels.Width <= 0
+                    || pixels.Height <= 0
+                    || pixels.RowBytes <= 0
+                    || pixels.GetPixels() == IntPtr.Zero
+                )
+                {
+                    return false;
+                }
+
                 SKRectI device = canvas.DeviceClipBounds;
 
                 if (
@@ -761,6 +851,16 @@ namespace OpenCAD2D.Wpf
                     return false;
                 }
 
+                var probeInfo = new SKImageInfo(pixels.Width, pixels.Height, pixels.ColorType, pixels.AlphaType);
+
+                using (SKSurface probe = SKSurface.Create(probeInfo, pixels.GetPixels(), pixels.RowBytes))
+                {
+                    if (probe == null)
+                    {
+                        return false;
+                    }
+                }
+
                 int n = items.Count;
 
                 // Each item's box in pixels; nought for an item that draws nothing, NaN for one that cannot be bounded.
@@ -773,7 +873,18 @@ namespace OpenCAD2D.Wpf
                         continue;
                     }
 
-                    if (PixelBox(items[i], m, options, out double x0, out double y0, out double x1, out double y1))
+                    if (
+                        PixelBox(
+                            items[i],
+                            m,
+                            options,
+                            hover,
+                            out double x0,
+                            out double y0,
+                            out double x1,
+                            out double y1
+                        )
+                    )
                     {
                         boxes[4 * i] = x0;
                         boxes[4 * i + 1] = y0;
@@ -878,62 +989,71 @@ namespace OpenCAD2D.Wpf
                         try
                         {
                             using (SKSurface surface = SKSurface.Create(info, address, rowBytes))
-                            using (SKPaint stroke = NewStroke())
-                            using (SKPaint fill = NewFill())
-                            using (var dots = new Dots(new ClipRun(surface.Canvas, m, options.IdOf == null)))
-                            using (var dashes = new DashCache(stroke))
                             {
-                                foreach (int i in queue)
+                                if (surface == null)
                                 {
-                                    // What this thread has put off is drawn before another may draw an item they share.
-                                    bool shared = (masks[i] & (masks[i] - 1)) != 0;
-
-                                    if (shared)
-                                    {
-                                        dots.Flush(surface.Canvas);
-                                    }
-
-                                    if (Interlocked.Decrement(ref waiting[i]) > 0)
-                                    {
-                                        // Another of its tiles draws it, once that one gets there.
-                                        while (Volatile.Read(ref drawn[i]) == 0)
-                                        {
-                                            if (Volatile.Read(ref failure) != null)
-                                            {
-                                                return;
-                                            }
-
-                                            Thread.Yield();
-                                        }
-
-                                        continue;
-                                    }
-
-                                    renderer.DrawHighlighted(
-                                        surface.Canvas,
-                                        document,
-                                        items[i],
-                                        m,
-                                        zoom,
-                                        options,
-                                        stroke,
-                                        fill,
-                                        dots,
-                                        hover,
-                                        background,
-                                        dashes
+                                    throw new InvalidOperationException(
+                                        "Could not create a tile surface for highlight rendering."
                                     );
-
-                                    if (shared)
-                                    {
-                                        dots.Flush(surface.Canvas);
-                                    }
-
-                                    Volatile.Write(ref drawn[i], 1);
                                 }
 
-                                dots.Flush(surface.Canvas);
-                                surface.Canvas.Flush();
+                                using (SKPaint stroke = NewStroke())
+                                using (SKPaint fill = NewFill())
+                                using (var dots = new Dots(new ClipRun(surface.Canvas, m, options.IdOf == null)))
+                                using (var dashes = new DashCache(stroke))
+                                {
+                                    foreach (int i in queue)
+                                    {
+                                        // What this thread has put off is drawn before another may draw an item they share.
+                                        bool shared = (masks[i] & (masks[i] - 1)) != 0;
+
+                                        if (shared)
+                                        {
+                                            dots.Flush(surface.Canvas);
+                                        }
+
+                                        if (Interlocked.Decrement(ref waiting[i]) > 0)
+                                        {
+                                            // Another of its tiles draws it, once that one gets there.
+                                            while (Volatile.Read(ref drawn[i]) == 0)
+                                            {
+                                                if (Volatile.Read(ref failure) != null)
+                                                {
+                                                    return;
+                                                }
+
+                                                Thread.Yield();
+                                            }
+
+                                            continue;
+                                        }
+
+                                        renderer.DrawHighlighted(
+                                            surface.Canvas,
+                                            document,
+                                            items[i],
+                                            m,
+                                            zoom,
+                                            options,
+                                            stroke,
+                                            fill,
+                                            dots,
+                                            hover,
+                                            background,
+                                            dashes
+                                        );
+
+                                        if (shared)
+                                        {
+                                            dots.Flush(surface.Canvas);
+                                        }
+
+                                        Volatile.Write(ref drawn[i], 1);
+                                    }
+
+                                    dots.Flush(surface.Canvas);
+                                    surface.Canvas.Flush();
+                                }
                             }
                         }
                         catch (Exception ex)
@@ -962,10 +1082,13 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
-            private static int Clamp(int tile, int tiles) =>
-                tile < 0 ? 0
-                : tile >= tiles ? tiles - 1
-                : tile;
+            private static int TileIndex(double coordinate, double tileSize, int tiles)
+            {
+                double tile = Math.Floor(coordinate / tileSize);
+                return tile <= 0.0 ? 0
+                    : tile >= tiles - 1 ? tiles - 1
+                    : (int)tile;
+            }
 
             /// <summary>
             /// The tiles of each item for tiles laid <paramref name="columns"/> by <paramref name="rows"/> over the canvas, every
@@ -996,10 +1119,10 @@ namespace OpenCAD2D.Wpf
 
                     if (!double.IsNaN(boxes[4 * i]))
                     {
-                        c0 = Clamp((int)Math.Floor(boxes[4 * i] / tileWidth), columns);
-                        r0 = Clamp((int)Math.Floor(boxes[4 * i + 1] / tileHeight), rows);
-                        c1 = Clamp((int)Math.Floor(boxes[4 * i + 2] / tileWidth), columns);
-                        r1 = Clamp((int)Math.Floor(boxes[4 * i + 3] / tileHeight), rows);
+                        c0 = TileIndex(boxes[4 * i], tileWidth, columns);
+                        r0 = TileIndex(boxes[4 * i + 1], tileHeight, rows);
+                        c1 = TileIndex(boxes[4 * i + 2], tileWidth, columns);
+                        r1 = TileIndex(boxes[4 * i + 3], tileHeight, rows);
                     }
 
                     int mask = 0,
@@ -1046,6 +1169,7 @@ namespace OpenCAD2D.Wpf
                 && !options.SmallTextAsBars
                 && item is DisplayText2 text
                 && text.Parts == null
+                && !text.IsQuick
                 && text.Height * zoom < options.EffectiveSmallTextPixels(LeastTextPixels);
 
             /// <summary>Whether an item is a text of one look the screen draws as a bar, which lies in its box.</summary>
@@ -1067,6 +1191,7 @@ namespace OpenCAD2D.Wpf
                 DisplayItem2 item,
                 Affine2 m,
                 CanvasOptions options,
+                bool hover,
                 out double x0,
                 out double y0,
                 out double x1,
@@ -1088,20 +1213,22 @@ namespace OpenCAD2D.Wpf
                     return false;
                 }
 
-                DisplayBox b = item.Bounds;
-                double ax = m.X(b.MinX, b.MinY),
-                    ay = m.Y(b.MinX, b.MinY);
-                double bx = m.X(b.MaxX, b.MinY),
-                    by = m.Y(b.MaxX, b.MinY);
-                double cx = m.X(b.MaxX, b.MaxY),
-                    cy = m.Y(b.MaxX, b.MaxY);
-                double dx = m.X(b.MinX, b.MaxY),
-                    dy = m.Y(b.MinX, b.MaxY);
-                x0 = Math.Min(Math.Min(ax, bx), Math.Min(cx, dx));
-                y0 = Math.Min(Math.Min(ay, by), Math.Min(cy, dy));
-                x1 = Math.Max(Math.Max(ax, bx), Math.Max(cx, dx));
-                y1 = Math.Max(Math.Max(ay, by), Math.Max(cy, dy));
-                double reach = StrokeReach(item.Style.LineWeight, options, 2.0);
+                DisplayBox screen = m.Transform(item.Bounds);
+                x0 = screen.MinX;
+                y0 = screen.MinY;
+                x1 = screen.MaxX;
+                y1 = screen.MaxY;
+                double baseWidth = Math.Max(
+                    options.MinimumLineWidth,
+                    options.ShowLineWeights
+                        ? Math.Max(1.0, item.Style.LineWeight * 96.0 / 25.4 * options.LineweightScale)
+                        : 1.0
+                );
+                double width =
+                    hover && options.PlotPreview == null && options.IdOf == null
+                        ? Math.Max(baseWidth + 1.0, options.SelectedLineWidth)
+                        : Math.Max(baseWidth, options.SelectedLineWidth);
+                double reach = 2.0 * width + 3.0;
                 x0 -= reach;
                 y0 -= reach;
                 x1 += reach;
@@ -1133,7 +1260,14 @@ namespace OpenCAD2D.Wpf
             }
 
             CadImageCache.BeginPass(_scene);
-            canvas.Clear(Color(space.IsBlockEditor ? options.BlockEditorBackground : options.Background, 255));
+            canvas.Clear(
+                Color(
+                    options.IdOf != null
+                        ? 0
+                        : (space.IsBlockEditor ? options.BlockEditorBackground : options.Background),
+                    255
+                )
+            );
             DisplayList2 list = document.GetDisplay(space);
             Affine2 m = view.DrawingToScreen;
 
@@ -1183,6 +1317,7 @@ namespace OpenCAD2D.Wpf
             }
 
             _faces.Clear();
+            ReleaseChainPath();
         }
 
         private static SKColor Color(int rgb, byte alpha) =>
@@ -1215,6 +1350,12 @@ namespace OpenCAD2D.Wpf
             return rgb;
         }
 
+        private static bool IsAxisAligned(Affine2 m)
+        {
+            double eps = 1e-12 * Math.Max(1.0, m.Scale);
+            return Math.Abs(m.B) <= eps && Math.Abs(m.C) <= eps;
+        }
+
         private void DrawPaper(SKCanvas canvas, DisplayBox sheet, Affine2 m, CanvasOptions options)
         {
             if (sheet.IsEmpty)
@@ -1222,18 +1363,38 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            float x0 = (float)m.X(sheet.MinX, sheet.MaxY);
-            float y0 = (float)m.Y(sheet.MinX, sheet.MaxY);
-            float x1 = (float)m.X(sheet.MaxX, sheet.MinY);
-            float y1 = (float)m.Y(sheet.MaxX, sheet.MinY);
-            using (var shadow = new SKPaint { Color = new SKColor(0, 0, 0, 90), IsAntialias = true })
+            if (IsAxisAligned(m))
             {
-                canvas.DrawRect(x0 + 4, y0 + 4, x1 - x0, y1 - y0, shadow);
+                DisplayBox screen = m.Transform(sheet);
+                float left = (float)screen.MinX;
+                float top = (float)screen.MinY;
+                float width = (float)(screen.MaxX - screen.MinX);
+                float height = (float)(screen.MaxY - screen.MinY);
+
+                using (var shadow = new SKPaint { Color = new SKColor(0, 0, 0, 90), IsAntialias = true })
+                {
+                    canvas.DrawRect(left + 4f, top + 4f, width, height, shadow);
+                }
+
+                using (var paper = new SKPaint { Color = Color(options.Paper, 255) })
+                {
+                    canvas.DrawRect(left, top, width, height, paper);
+                }
+
+                return;
             }
 
-            using (var paper = new SKPaint { Color = Color(options.Paper, 255) })
+            double[][] ring = { Frame(sheet) };
+            var shifted = new Affine2(m.A, m.B, m.C, m.D, m.E + 4.0, m.F + 4.0);
+
+            using (var shadow = new SKPaint { Color = new SKColor(0, 0, 0, 90), IsAntialias = true })
             {
-                canvas.DrawRect(x0, y0, x1 - x0, y1 - y0, paper);
+                canvas.DrawPath(RingsPath(ring, shifted), shadow);
+            }
+
+            using (var paper = new SKPaint { Color = Color(options.Paper, 255), IsAntialias = true })
+            {
+                canvas.DrawPath(RingsPath(ring, m), paper);
             }
         }
 
@@ -1261,7 +1422,7 @@ namespace OpenCAD2D.Wpf
         {
             double zoom = m.Scale;
 
-            if (zoom <= 0.0)
+            if (!(zoom > 0.0) || double.IsInfinity(zoom))
             {
                 return;
             }
@@ -1290,84 +1451,93 @@ namespace OpenCAD2D.Wpf
             // In id mode nothing is antialiased: a pixel holds the id of one item or none.
             bool smooth = options.IdOf == null;
 
-            using (
-                var stroke = new SKPaint
-                {
-                    IsStroke = true,
-                    IsAntialias = smooth,
-                    StrokeCap = SKStrokeCap.Butt,
-                    StrokeJoin = SKStrokeJoin.Miter,
-                }
-            )
-            using (var fill = new SKPaint { IsStroke = false, IsAntialias = smooth })
-            using (var dots = new Dots(new ClipRun(canvas, m, smooth)))
-            using (var dashes = new DashCache(stroke))
+            try
             {
-                for (int k = 0; k < count; k++)
+                using (
+                    var stroke = new SKPaint
+                    {
+                        IsStroke = true,
+                        IsAntialias = smooth,
+                        StrokeCap = SKStrokeCap.Butt,
+                        StrokeJoin = SKStrokeJoin.Miter,
+                    }
+                )
+                using (var fill = new SKPaint { IsStroke = false, IsAntialias = smooth })
+                using (var dots = new Dots(new ClipRun(canvas, m, smooth)))
+                using (var dashes = new DashCache(stroke))
                 {
-                    DisplayItem2 item = items[shown == null ? k : shown[k]];
+                    bool blanking = _blankFilter != null;
 
-                    // What is shown of a clipped item is within its clip's box: one clipped right off the view is left out.
-                    if ((shown == null || item.BlockClip != null) && !item.VisibleBounds.Intersects(visible))
+                    for (int k = 0; k < count; k++)
                     {
-                        continue;
-                    }
+                        DisplayItem2 item = items[shown == null ? k : shown[k]];
 
-                    if (only != null && (item.Handle == null || !only.Contains(item.Handle)))
-                    {
-                        continue;
-                    }
-
-                    if (frozen != null && frozen.Contains(item.Layer ?? string.Empty))
-                    {
-                        continue;
-                    }
-
-                    // The frame of a clip boundary is plotted only where XCLIPFRAME is 1.
-                    if ((_plot != null || options.PlotPreview != null) && item.IsNotPlotted)
-                    {
-                        continue;
-                    }
-
-                    bool isSelected = selected != null && item.Handle != null && selected.Contains(item.Handle);
-                    bool isHover =
-                        (hover != null && string.Equals(item.Handle, hover, StringComparison.OrdinalIgnoreCase))
-                        || (preview != null && item.Handle != null && preview.Contains(item.Handle));
-
-                    if (!isSelected && !isHover && IsDot(item, options, zoom))
-                    {
-                        if (!banded || DotReachesRows(item, m, rows))
+                        // What is shown of a clipped item is within its clip's box: one clipped right off the view is left out.
+                        if ((shown == null || item.BlockClip != null) && !item.VisibleBounds.Intersects(visible))
                         {
-                            AddDot(dots, canvas, item, m, options, false, false, background);
+                            continue;
                         }
 
-                        continue;
-                    }
+                        if (only != null && (item.Handle == null || !only.Contains(item.Handle)))
+                        {
+                            continue;
+                        }
 
-                    if (banded && !ReachesRows(item, m, options, rows))
-                    {
-                        continue;
+                        if (frozen != null && frozen.Contains(item.Layer ?? string.Empty))
+                        {
+                            continue;
+                        }
+
+                        // The frame of a clip boundary is plotted only where XCLIPFRAME is 1.
+                        if ((_plot != null || options.PlotPreview != null) && item.IsNotPlotted)
+                        {
+                            continue;
+                        }
+
+                        bool isSelected = selected != null && item.Handle != null && selected.Contains(item.Handle);
+                        bool isHover =
+                            (hover != null && string.Equals(item.Handle, hover, StringComparison.OrdinalIgnoreCase))
+                            || (preview != null && item.Handle != null && preview.Contains(item.Handle));
+
+                        if (!isSelected && !isHover && IsDot(item, options, zoom))
+                        {
+                            if (!banded || DotReachesRows(item, m, rows))
+                            {
+                                AddDot(dots, canvas, item, m, options, false, false, background);
+                            }
+
+                            continue;
+                        }
+
+                        if (banded && !ReachesRows(item, m, options, rows))
+                        {
+                            continue;
+                        }
+
+                        dots.Flush(canvas);
+                        dots.Clip.Enter(item.BlockClip);
+                        DrawWhole(
+                            canvas,
+                            document,
+                            item,
+                            m,
+                            zoom,
+                            options,
+                            stroke,
+                            fill,
+                            isSelected,
+                            isHover,
+                            background,
+                            dashes
+                        );
                     }
 
                     dots.Flush(canvas);
-                    dots.Clip.Enter(item.BlockClip);
-                    DrawWhole(
-                        canvas,
-                        document,
-                        item,
-                        m,
-                        zoom,
-                        options,
-                        stroke,
-                        fill,
-                        isSelected,
-                        isHover,
-                        background,
-                        dashes
-                    );
                 }
-
-                dots.Flush(canvas);
+            }
+            finally
+            {
+                TrimChainPath();
             }
         }
 
@@ -1470,6 +1640,11 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private SKColor ColorOf(DisplayItem2 item, CanvasOptions options, bool isSelected, bool isHover, int background)
         {
+            if (_blankFilter != null)
+            {
+                return Color(background, 255);
+            }
+
             if (options.IdOf != null && _plot == null)
             {
                 int id = options.IdOf(item);
@@ -1623,9 +1798,8 @@ namespace OpenCAD2D.Wpf
             {
                 // What the plot style of the item sets: its own linetype, in millimetres of the sheet, kept outside the
                 // per-render dash cache and disposed after this item.
-                dashCache.Clear();
                 ownedEffect = pen.Dashes == null ? null : DashEffect(pen.Dashes, _plot.PerMillimetre, 0.0);
-                stroke.PathEffect = ownedEffect;
+                dashCache.Bind(ownedEffect);
             }
             else
             {
@@ -1655,78 +1829,97 @@ namespace OpenCAD2D.Wpf
                     : SKStrokeJoin.Miter;
             }
 
-            switch (item)
+            try
             {
-                case DisplayPolyline2 chain:
-                    DrawChain(canvas, chain, m, stroke, fill, color);
-                    break;
-                case DisplaySegments2 segments:
-                    DrawSegments(canvas, segments, m, zoom, stroke, fill, color, _plot != null);
-                    break;
-                case DisplayRay2 ray:
-                    DrawRay(canvas, ray, m, stroke);
-                    break;
-                case DisplayArc2 arc:
-                    DrawArc(canvas, arc, m, zoom, stroke, _plot != null ? PlotArcTolerance : 0.3);
-                    break;
-                case DisplayFill2 area:
-                    DrawFill(canvas, area, m, fill, options, background, item.Style.Rgb, isSelected || isHover, color);
-                    break;
-                case DisplayText2 text when text.IsQuick:
-                    // QTEXTMODE 1: the box of the text in the colour of its line, not its letters.
-                    dashCache.Clear();
-                    DrawQuickText(canvas, text, m, stroke);
-                    break;
-                case DisplayText2 text when text.Parts != null:
-                    if (options.IdOf == null)
-                    {
-                        DrawFieldGround(canvas, text, m);
-                    }
-
-                    // An MTEXT of several looks: its runs and their lines, each in its own colour, all in the selection's when selected.
-                    foreach (DisplayItem2 part in text.Parts)
-                    {
-                        DrawItem(
+                switch (item)
+                {
+                    case DisplayPolyline2 chain:
+                        DrawChain(canvas, chain, m, stroke, fill, color);
+                        break;
+                    case DisplaySegments2 segments:
+                        DrawSegments(
                             canvas,
-                            document,
-                            part,
+                            segments,
                             m,
                             zoom,
-                            options,
                             stroke,
                             fill,
-                            isSelected,
-                            isHover,
-                            background,
-                            dashCache
+                            color,
+                            _plot != null,
+                            _blankFilter != null
                         );
-                    }
+                        break;
+                    case DisplayRay2 ray:
+                        DrawRay(canvas, ray, m, stroke);
+                        break;
+                    case DisplayArc2 arc:
+                        DrawArc(canvas, arc, m, zoom, stroke, _plot != null ? PlotArcTolerance : 0.3);
+                        break;
+                    case DisplayFill2 area:
+                        DrawFill(
+                            canvas,
+                            area,
+                            m,
+                            fill,
+                            options,
+                            background,
+                            item.Style.Rgb,
+                            isSelected || isHover,
+                            color
+                        );
+                        break;
+                    case DisplayText2 text when text.IsQuick:
+                        // QTEXTMODE 1: the box of the text in the colour of its line, not its letters.
+                        dashCache.Clear();
+                        DrawQuickText(canvas, text, m, stroke);
+                        break;
+                    case DisplayText2 text when text.Parts != null:
+                        if (options.IdOf == null)
+                        {
+                            DrawFieldGround(canvas, text, m);
+                        }
 
-                    break;
-                case DisplayText2 text:
-                    if (options.IdOf == null)
-                    {
-                        DrawFieldGround(canvas, text, m);
-                    }
+                        // An MTEXT of several looks: its runs and their lines, each in its own colour, all in the selection's when selected.
+                        foreach (DisplayItem2 part in text.Parts)
+                        {
+                            DrawItem(
+                                canvas,
+                                document,
+                                part,
+                                m,
+                                zoom,
+                                options,
+                                stroke,
+                                fill,
+                                isSelected,
+                                isHover,
+                                background,
+                                dashCache
+                            );
+                        }
 
-                    DrawText(canvas, text, m, zoom, stroke, fill, color, options, dashCache);
-                    break;
-                case DisplayViewport2 viewport:
-                    DrawViewport(canvas, document, viewport, m, options, stroke, background, isSelected, isHover);
-                    break;
-                case DisplayImage2 _ when options.IdOf != null:
-                    // A picture has no id to hold: its pixels are its own colours.
-                    break;
-                case DisplayImage2 picture:
-                    DrawPicture(canvas, picture, m, stroke, background, isSelected || isHover);
-                    break;
+                        break;
+                    case DisplayText2 text:
+                        DrawText(canvas, text, m, zoom, stroke, fill, color, options, background, dashCache);
+                        break;
+                    case DisplayViewport2 viewport:
+                        DrawViewport(canvas, document, viewport, m, options, stroke, background, isSelected, isHover);
+                        break;
+                    case DisplayImage2 _ when options.IdOf != null:
+                        // A picture has no id to hold: its pixels are its own colours.
+                        break;
+                    case DisplayImage2 picture:
+                        DrawPicture(canvas, picture, m, stroke, background, isSelected || isHover);
+                        break;
+                }
             }
-
-            if (ownedEffect != null)
+            finally
             {
-                dashCache.Clear();
-                stroke.PathEffect = null;
-                ownedEffect.Dispose();
+                if (ownedEffect != null)
+                {
+                    dashCache.Clear();
+                    ownedEffect.Dispose();
+                }
             }
         }
 
@@ -1737,26 +1930,8 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         internal bool LazyImages { get; set; }
 
-        /// <summary>
-        /// The picture of an image laid on its parallelogram, clipped by its boundary (outside it where inverted), over the
-        /// background where its transparency is off, its brightness, contrast and fade applied; highlighted, its outline alone.
-        /// </summary>
-        private void DrawPicture(
-            SKCanvas canvas,
-            DisplayImage2 picture,
-            Affine2 m,
-            SKPaint stroke,
-            int background,
-            bool highlighted
-        )
-        {
-            double x0 = m.X(picture.X, picture.Y);
-            double y0 = m.Y(picture.X, picture.Y);
-            double ux = m.X(picture.X + picture.Ux, picture.Y + picture.Uy) - x0;
-            double uy = m.Y(picture.X + picture.Ux, picture.Y + picture.Uy) - y0;
-            double vx = m.X(picture.X + picture.Vx, picture.Y + picture.Vy) - x0;
-            double vy = m.Y(picture.X + picture.Vx, picture.Y + picture.Vy) - y0;
-            double[] frame =
+        private static double[] PictureFrame(DisplayImage2 picture) =>
+            new[]
             {
                 picture.X,
                 picture.Y,
@@ -1768,90 +1943,156 @@ namespace OpenCAD2D.Wpf
                 picture.Y + picture.Vy,
             };
 
-            if (highlighted)
+        private static IReadOnlyList<double[]> PictureOutline(DisplayImage2 picture) =>
+            picture.Clip != null && !picture.IsClipInverted ? picture.Clip : new[] { PictureFrame(picture) };
+
+        /// <summary>
+        /// The picture of an image laid on its parallelogram, clipped by its boundary (outside it where inverted), over the
+        /// background where its transparency is off, its brightness, contrast and fade applied; highlighted, its outline drawn over it.
+        /// </summary>
+        private void DrawPicture(
+            SKCanvas canvas,
+            DisplayImage2 picture,
+            Affine2 m,
+            SKPaint stroke,
+            int background,
+            bool highlighted
+        )
+        {
+            double[] frame = PictureFrame(picture);
+            bool blanking = _blankFilter != null;
+            bool drewImage = false;
+
+            if (picture.FilePath != null || picture.Picture != null)
             {
-                canvas.DrawPath(
-                    RingsPath(picture.Clip != null && !picture.IsClipInverted ? picture.Clip : new[] { frame }, m),
-                    stroke
-                );
+                bool wait = _plot != null || !LazyImages;
+                SKImage image =
+                    picture.Picture != null
+                        ? CadImageCache.Get(picture.PictureKey, picture.Picture, wait, _scene)
+                        : CadImageCache.Get(picture.FilePath, picture.FileStamp, wait, _scene);
 
-                return;
-            }
-
-            if (picture.FilePath == null && picture.Picture == null)
-            {
-                return;
-            }
-
-            bool wait = _plot != null || !LazyImages;
-            SKImage image =
-                picture.Picture != null
-                    ? CadImageCache.Get(picture.PictureKey, picture.Picture, wait, _scene)
-                    : CadImageCache.Get(picture.FilePath, picture.FileStamp, wait, _scene);
-
-            if (image == null || image.Width <= 0 || image.Height <= 0)
-            {
-                return;
-            }
-
-            double w = image.Width;
-            double h = image.Height;
-            var matrix = new SKMatrix(
-                (float)(ux / w),
-                (float)(-vx / h),
-                (float)(x0 + vx),
-                (float)(uy / w),
-                (float)(-vy / h),
-                (float)(y0 + vy),
-                0f,
-                0f,
-                1f
-            );
-            canvas.Save();
-
-            try
-            {
-                canvas.ClipPath(RingsPath(new[] { frame }, m), SKClipOperation.Intersect, true);
-
-                if (picture.Clip != null)
+                if (image != null && image.Width > 0 && image.Height > 0)
                 {
-                    canvas.ClipPath(
-                        RingsPath(picture.Clip, m),
-                        picture.IsClipInverted ? SKClipOperation.Difference : SKClipOperation.Intersect,
-                        true
+                    drewImage = true;
+                    double x0 = m.X(picture.X, picture.Y);
+                    double y0 = m.Y(picture.X, picture.Y);
+                    double ux = m.X(picture.X + picture.Ux, picture.Y + picture.Uy) - x0;
+                    double uy = m.Y(picture.X + picture.Ux, picture.Y + picture.Uy) - y0;
+                    double vx = m.X(picture.X + picture.Vx, picture.Y + picture.Vy) - x0;
+                    double vy = m.Y(picture.X + picture.Vx, picture.Y + picture.Vy) - y0;
+                    double w = image.Width;
+                    double h = image.Height;
+                    var matrix = new SKMatrix(
+                        (float)(ux / w),
+                        (float)(-vx / h),
+                        (float)(x0 + vx),
+                        (float)(uy / w),
+                        (float)(-vy / h),
+                        (float)(y0 + vy),
+                        0f,
+                        0f,
+                        1f
                     );
-                }
+                    canvas.Save();
 
-                canvas.Concat(in matrix);
-
-                using (var paint = new SKPaint { IsAntialias = true })
-                {
-                    if (!picture.IsTransparent)
+                    try
                     {
-                        paint.Color = Color(background, 255);
-                        canvas.DrawRect(SKRect.Create((float)w, (float)h), paint);
-                        paint.Color = SKColors.Black;
-                    }
+                        canvas.ClipPath(RingsPath(new[] { frame }, m), SKClipOperation.Intersect, true);
 
-                    paint.ColorFilter =
-                        _plot != null && picture.IsMonochrome ? Monochrome()
-                        : picture.IsBitonal ? Bitonal(stroke.Color)
-                        : Adjustments(picture, background);
-                    canvas.DrawImage(
-                        image,
-                        SKRect.Create((float)w, (float)h),
-                        SKRect.Create((float)w, (float)h),
-                        picture.IsDraft
-                            ? new SKSamplingOptions(SKFilterMode.Nearest, SKMipmapMode.None)
-                            : new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear),
-                        paint
-                    );
-                    paint.ColorFilter?.Dispose();
+                        if (picture.Clip != null)
+                        {
+                            canvas.ClipPath(
+                                RingsPath(picture.Clip, m),
+                                picture.IsClipInverted ? SKClipOperation.Difference : SKClipOperation.Intersect,
+                                true
+                            );
+                        }
+
+                        canvas.Concat(in matrix);
+
+                        using (var paint = new SKPaint { IsAntialias = true })
+                        {
+                            if (!picture.IsTransparent)
+                            {
+                                paint.Color = Color(background, 255);
+                                canvas.DrawRect(SKRect.Create((float)w, (float)h), paint);
+                                paint.Color = SKColors.Black;
+                            }
+
+                            if (!blanking || picture.IsTransparent)
+                            {
+                                SKSamplingOptions sampling = picture.IsDraft
+                                    ? new SKSamplingOptions(SKFilterMode.Nearest, SKMipmapMode.None)
+                                    : new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear);
+
+                                if (blanking)
+                                {
+                                    // Transparent image: SrcIn in the background colour blanks only opaque pixels,
+                                    // leaving non-faded geometry under clear pixels untouched.
+                                    if (picture.IsBitonal)
+                                    {
+                                        using (SKColorFilter bitonal = Bitonal(stroke.Color))
+                                        using (
+                                            SKColorFilter composed = SKColorFilter.CreateCompose(_blankFilter, bitonal)
+                                        )
+                                        {
+                                            paint.ColorFilter = composed;
+                                            canvas.DrawImage(
+                                                image,
+                                                SKRect.Create((float)w, (float)h),
+                                                SKRect.Create((float)w, (float)h),
+                                                sampling,
+                                                paint
+                                            );
+                                            paint.ColorFilter = null;
+                                        }
+                                    }
+                                    else
+                                    {
+                                        paint.ColorFilter = _blankFilter;
+                                        canvas.DrawImage(
+                                            image,
+                                            SKRect.Create((float)w, (float)h),
+                                            SKRect.Create((float)w, (float)h),
+                                            sampling,
+                                            paint
+                                        );
+                                        paint.ColorFilter = null;
+                                    }
+                                }
+                                else
+                                {
+                                    using (
+                                        SKColorFilter filter =
+                                            _plot != null && picture.IsMonochrome ? Monochrome()
+                                            : picture.IsBitonal ? Bitonal(stroke.Color)
+                                            : Adjustments(picture, background)
+                                    )
+                                    {
+                                        paint.ColorFilter = filter;
+                                        canvas.DrawImage(
+                                            image,
+                                            SKRect.Create((float)w, (float)h),
+                                            SKRect.Create((float)w, (float)h),
+                                            sampling,
+                                            paint
+                                        );
+                                        paint.ColorFilter = null;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    finally
+                    {
+                        canvas.Restore();
+                    }
                 }
             }
-            finally
+
+            if (highlighted && (!blanking || (!picture.IsTransparent && drewImage)))
             {
-                canvas.Restore();
+                canvas.DrawPath(RingsPath(PictureOutline(picture), m), stroke);
             }
         }
 
@@ -1952,17 +2193,42 @@ namespace OpenCAD2D.Wpf
 
         private static SKPathEffect DashEffect(double[] dashes, double zoom, double phase)
         {
+            if (!CadRender.IsFinite(zoom) || !(zoom > 0.0))
+            {
+                return null;
+            }
+
             var intervals = new float[dashes.Length % 2 == 0 ? dashes.Length : dashes.Length * 2];
             double total = 0.0;
 
             for (int i = 0; i < intervals.Length; i++)
             {
                 double length = dashes[i % dashes.Length] * zoom;
-                intervals[i] = (float)Math.Max(length, i % 2 == 0 ? 0.5 : 1.0);
-                total += intervals[i];
+
+                if (!CadRender.IsFinite(length))
+                {
+                    return null;
+                }
+
+                float interval = (float)Math.Max(length, i % 2 == 0 ? 0.5 : 1.0);
+
+                if (float.IsNaN(interval) || float.IsInfinity(interval))
+                {
+                    return null;
+                }
+
+                intervals[i] = interval;
+                total += interval;
             }
 
-            return total < 3.0 ? null : SKPathEffect.CreateDash(intervals, (float)(phase * zoom % total));
+            if (!CadRender.IsFinite(total) || total < 3.0)
+            {
+                return null;
+            }
+
+            double offset = CadRender.IsFinite(phase) ? phase * zoom % total : 0.0;
+            float shift = CadRender.IsFinite(offset) ? (float)offset : 0f;
+            return SKPathEffect.CreateDash(intervals, shift);
         }
 
         /// <summary>
@@ -2029,8 +2295,7 @@ namespace OpenCAD2D.Wpf
                     else if (_map.Count >= MaxEntries)
                     {
                         ownedEffect = DashEffect(dashes, zoom, phase);
-                        _stroke.PathEffect = ownedEffect;
-                        _bound = null;
+                        Bind(ownedEffect);
                         return;
                     }
                     else
@@ -2044,6 +2309,11 @@ namespace OpenCAD2D.Wpf
                     }
                 }
 
+                Bind(effect);
+            }
+
+            public void Bind(SKPathEffect effect)
+            {
                 if (!ReferenceEquals(_bound, effect))
                 {
                     _stroke.PathEffect = effect;
@@ -2223,12 +2493,21 @@ namespace OpenCAD2D.Wpf
             return path;
         }
 
-        /// <summary>Lets go of the path a worker thread drew through, before the thread ends.</summary>
+        /// <summary>Lets go of the path a worker thread drew through, before the thread ends, or when the renderer is disposed.</summary>
         private static void ReleaseChainPath()
         {
             _chainPath?.Dispose();
             _chainPath = null;
             _chainPoints = null;
+        }
+
+        /// <summary>Lets go of an unusually large thread-static polyline buffer once a frame finishes so a single huge entity does not stay pinned.</summary>
+        private static void TrimChainPath()
+        {
+            if (_chainPoints != null && _chainPoints.Length > MaxKeptChainPoints)
+            {
+                ReleaseChainPath();
+            }
         }
 
         /// <summary>
@@ -2282,7 +2561,7 @@ namespace OpenCAD2D.Wpf
         {
             double det = m.Determinant;
 
-            if (det == 0.0)
+            if (!CadRender.IsFinite(det) || Math.Abs(det) <= 1e-300)
             {
                 return;
             }
@@ -2297,7 +2576,14 @@ namespace OpenCAD2D.Wpf
                 clip.Bottom + margin
             );
 
-            if (!ray.TryClip(box, out double x0, out double y0, out double x1, out double y1))
+            if (
+                box.IsEmpty
+                || !CadRender.IsFinite(box.MinX)
+                || !CadRender.IsFinite(box.MinY)
+                || !CadRender.IsFinite(box.MaxX)
+                || !CadRender.IsFinite(box.MaxY)
+                || !ray.TryClip(box, out double x0, out double y0, out double x1, out double y1)
+            )
             {
                 return;
             }
@@ -2346,7 +2632,8 @@ namespace OpenCAD2D.Wpf
             SKPaint stroke,
             SKPaint fill,
             SKColor color,
-            bool plot
+            bool plot,
+            bool blanking
         )
         {
             PatternSpacings pattern = !plot && segments.Rings.Count > 0 ? Spacings(segments) : null;
@@ -2373,8 +2660,11 @@ namespace OpenCAD2D.Wpf
 
             if (widest > 0.0 && widest < DenseHatchPixels)
             {
-                // A tint is a share of the colour: in id mode (no antialiasing) the area is the hatch's, whole.
-                fill.Color = stroke.IsAntialias ? color.WithAlpha((byte)Math.Round(color.Alpha * (1.0 - bare))) : color;
+                // A tint is a share of the colour: in id mode (no antialiasing) or blanking the area is whole.
+                fill.Color =
+                    stroke.IsAntialias && !blanking
+                        ? color.WithAlpha((byte)Math.Round(color.Alpha * (1.0 - bare)))
+                        : color;
                 canvas.DrawPath(RingsPath(segments.Rings, m), fill);
                 return;
             }
@@ -2437,6 +2727,11 @@ namespace OpenCAD2D.Wpf
                         return;
                     }
 
+                    if (!CadRender.IsFinite(arc.Start) || !CadRender.IsFinite(arc.Sweep))
+                    {
+                        return;
+                    }
+
                     double cos = Math.Cos(arc.Start);
                     double sin = Math.Sin(arc.Start);
                     double dx0 = m.A * cos + m.C * sin;
@@ -2447,6 +2742,15 @@ namespace OpenCAD2D.Wpf
                     canvas.DrawArc(oval, startDeg, sweepDeg, false, stroke);
                     return;
                 }
+            }
+
+            if (
+                !CadRender.IsFinite(arc.Radius)
+                || !(arc.Radius > 0.0)
+                || (!arc.IsCircle && (!CadRender.IsFinite(arc.Start) || !CadRender.IsFinite(arc.Sweep)))
+            )
+            {
+                return;
             }
 
             double tolerance = pixels / zoom;
@@ -2558,35 +2862,14 @@ namespace OpenCAD2D.Wpf
 
                 for (int j = 0; j < rings.Count; j++)
                 {
-                    depth += j != i && rings[j].Length >= 6 && Inside(rings[j], ring[0], ring[1]) ? 1 : 0;
+                    depth +=
+                        j != i && rings[j].Length >= 6 && DisplayItem2.PointInRing(rings[j], ring[0], ring[1]) ? 1 : 0;
                 }
 
                 area += (depth % 2 == 0 ? 0.5 : -0.5) * Math.Abs(twice);
             }
 
             return Math.Max(area, 0.0);
-        }
-
-        /// <summary>Whether a point lies inside a ring, by the crossings of a ray to the right.</summary>
-        private static bool Inside(double[] ring, double x, double y)
-        {
-            bool inside = false;
-            int n = ring.Length / 2;
-
-            for (int k = 0, prev = n - 1; k < n; prev = k++)
-            {
-                double xk = ring[2 * k];
-                double yk = ring[2 * k + 1];
-                double xp = ring[2 * prev];
-                double yp = ring[2 * prev + 1];
-
-                if ((yk > y) != (yp > y) && x < (xp - xk) * (y - yk) / (yp - yk) + xk)
-                {
-                    inside = !inside;
-                }
-            }
-
-            return inside;
         }
 
         /// <summary>
@@ -2629,7 +2912,7 @@ namespace OpenCAD2D.Wpf
             return path;
         }
 
-        private static void DrawFill(
+        private void DrawFill(
             SKCanvas canvas,
             DisplayFill2 area,
             Affine2 m,
@@ -2642,8 +2925,12 @@ namespace OpenCAD2D.Wpf
         )
         {
             fill.Color = area.IsMask
-                ? Color(options.Paper == 0 ? background : background, 255)
-                : (isSelected ? new SKColor(color.Red, color.Green, color.Blue, options.SelectedFillAlpha) : color);
+                ? (options.IdOf != null && _plot == null ? Color(0, 255) : Color(background, 255))
+                : (
+                    isSelected && _blankFilter == null
+                        ? new SKColor(color.Red, color.Green, color.Blue, options.SelectedFillAlpha)
+                        : color
+                );
             canvas.DrawPath(RingsPath(area.Rings, m), fill);
         }
 
@@ -2696,18 +2983,7 @@ namespace OpenCAD2D.Wpf
             {
                 if (!Measured.TryGetValue(key, out face))
                 {
-                    string name =
-                        string.IsNullOrEmpty(family) ? "Arial"
-                        : Path.HasExtension(family) ? Path.GetFileNameWithoutExtension(family)
-                        : family;
-                    face = SKFontManager.Default.MatchFamily(
-                        name,
-                        new SKFontStyle(
-                            bold ? SKFontStyleWeight.Bold : SKFontStyleWeight.Normal,
-                            SKFontStyleWidth.Normal,
-                            italic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright
-                        )
-                    ) ?? SKTypeface.Default;
+                    face = ResolveFace(family, "Arial", bold, italic);
                     Measured[key] = face;
                 }
             }
@@ -2725,6 +3001,57 @@ namespace OpenCAD2D.Wpf
             }
 
             return width / 100.0;
+        }
+
+        private static SKTypeface ResolveFace(string name, string fallback, bool bold, bool italic)
+        {
+            string fallbackFamily = string.IsNullOrWhiteSpace(fallback) ? "Arial" : fallback.Trim();
+            var style = new SKFontStyle(
+                bold ? SKFontStyleWeight.Bold : SKFontStyleWeight.Normal,
+                SKFontStyleWidth.Normal,
+                italic ? SKFontStyleSlant.Italic : SKFontStyleSlant.Upright
+            );
+
+            SKTypeface FallbackFace() =>
+                SKFontManager.Default.MatchFamily(fallbackFamily, style)
+                ?? SKTypeface.FromFamilyName(fallbackFamily)
+                ?? SKTypeface.Default;
+
+            string trimmed = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+            string extension = CadTrueTypeFonts.SafeExtension(trimmed);
+
+            if (trimmed == null || extension == ".shx")
+            {
+                return FallbackFace();
+            }
+
+            if (CadTrueTypeFonts.IsTrueTypeExtension(extension))
+            {
+                string path = CadTrueTypeFonts.PathOf(trimmed, bold, italic);
+                SKTypeface fromFile = path != null ? SKTypeface.FromFile(path) : null;
+
+                if (fromFile != null)
+                {
+                    if (fromFile.IsBold != bold || fromFile.IsItalic != italic)
+                    {
+                        SKTypeface styled = SKFontManager.Default.MatchFamily(fromFile.FamilyName, style);
+
+                        if (styled != null)
+                        {
+                            fromFile.Dispose();
+                            return styled;
+                        }
+                    }
+
+                    return fromFile;
+                }
+
+                string stem = CadTrueTypeFonts.SafeFileNameWithoutExtension(trimmed);
+                SKTypeface matched = string.IsNullOrEmpty(stem) ? null : SKFontManager.Default.MatchFamily(stem, style);
+                return matched ?? FallbackFace();
+            }
+
+            return SKFontManager.Default.MatchFamily(trimmed, style) ?? FallbackFace();
         }
 
         /// <summary>The typeface a display text is drawn in (shared by on-screen display, previews, raster and PDF): its font face styled bold or italic where asked.</summary>
@@ -2762,9 +3089,9 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// The typeface of a text: the family a TrueType style names; the file a style names, at the full path the fonts found
-        /// it at, else from the Fonts folder of Windows, else the family of its name; the canvas's own for an SHX font not
-        /// drawn by its strokes, and for none.
+        /// The typeface of a text: the family a TrueType style names; the file a style names, at its full path or in the Fonts
+        /// folders of Windows and the user (<see cref="CadTrueTypeFonts.PathOf"/>), else the family of its name; the canvas's
+        /// own for an SHX font not drawn by its strokes, and for none.
         /// </summary>
         private SKTypeface Face(string name, string fallback)
         {
@@ -2772,75 +3099,133 @@ namespace OpenCAD2D.Wpf
 
             if (!_faces.TryGetValue(key, out SKTypeface face))
             {
-                string extension = name == null ? string.Empty : Path.GetExtension(name).ToLowerInvariant();
-
-                if (
-                    name == null
-                    || extension == ".shx"
-                    || (extension.Length > 0 && extension != ".ttf" && extension != ".ttc" && extension != ".otf")
-                )
-                {
-                    face = SKTypeface.FromFamilyName(fallback);
-                }
-                else if (extension.Length > 0)
-                {
-                    string path = Path.IsPathRooted(name)
-                        ? name
-                        : Path.Combine(
-                            Environment.GetFolderPath(Environment.SpecialFolder.Fonts),
-                            Path.GetFileName(name)
-                        );
-                    face = (File.Exists(path) ? SKTypeface.FromFile(path) : null)
-                        ?? SKFontManager.Default.MatchFamily(Path.GetFileNameWithoutExtension(name))
-                        ?? SKTypeface.FromFamilyName(fallback);
-                }
-                else
-                {
-                    face = SKFontManager.Default.MatchFamily(name) ?? SKTypeface.FromFamilyName(fallback);
-                }
-
-                face = face ?? SKTypeface.Default;
+                face = ResolveFace(name, fallback, false, false);
                 _faces[key] = face;
             }
 
             return face;
         }
 
+        private static double[] TextCorners(DisplayText2 text)
+        {
+            double cos = Math.Cos(text.Rotation);
+            double sin = Math.Sin(text.Rotation);
+
+            if (text.Parts != null)
+            {
+                double ox = text.X;
+                double oy = text.Y;
+                double minU = double.MaxValue,
+                    minV = double.MaxValue,
+                    maxU = double.MinValue,
+                    maxV = double.MinValue;
+                bool any = false;
+
+                void Project(double wx, double wy)
+                {
+                    double dx = wx - ox;
+                    double dy = wy - oy;
+                    double u = dx * cos + dy * sin;
+                    double v = -dx * sin + dy * cos;
+
+                    if (u < minU)
+                    {
+                        minU = u;
+                    }
+
+                    if (u > maxU)
+                    {
+                        maxU = u;
+                    }
+
+                    if (v < minV)
+                    {
+                        minV = v;
+                    }
+
+                    if (v > maxV)
+                    {
+                        maxV = v;
+                    }
+
+                    any = true;
+                }
+
+                void ProjectPoints(IReadOnlyList<double> pts)
+                {
+                    for (int i = 0; i + 1 < pts.Count; i += 2)
+                    {
+                        Project(pts[i], pts[i + 1]);
+                    }
+                }
+
+                foreach (DisplayItem2 part in text.Parts)
+                {
+                    if (part is DisplayText2 run)
+                    {
+                        ProjectPoints(TextCorners(run));
+                    }
+                    else if (part is DisplayPolyline2 chain)
+                    {
+                        ProjectPoints(chain.Xy);
+                    }
+                    else if (part is DisplayFill2 area)
+                    {
+                        foreach (double[] ring in area.Rings)
+                        {
+                            ProjectPoints(ring);
+                        }
+                    }
+                    else if (!part.Bounds.IsEmpty)
+                    {
+                        ProjectPoints(Frame(part.Bounds));
+                    }
+                }
+
+                if (!any)
+                {
+                    return Frame(text.Bounds);
+                }
+
+                return new[]
+                {
+                    ox + minU * cos - minV * sin,
+                    oy + minU * sin + minV * cos,
+                    ox + maxU * cos - minV * sin,
+                    oy + maxU * sin + minV * cos,
+                    ox + maxU * cos - maxV * sin,
+                    oy + maxU * sin + maxV * cos,
+                    ox + minU * cos - maxV * sin,
+                    oy + minU * sin + maxV * cos,
+                };
+            }
+
+            text.GetFrame(out double x0, out double y0, out double x1, out double y1);
+            return new[]
+            {
+                text.X + x0 * cos - y0 * sin,
+                text.Y + x0 * sin + y0 * cos,
+                text.X + x1 * cos - y0 * sin,
+                text.Y + x1 * sin + y0 * cos,
+                text.X + x1 * cos - y1 * sin,
+                text.Y + x1 * sin + y1 * cos,
+                text.X + x0 * cos - y1 * sin,
+                text.Y + x0 * sin + y1 * cos,
+            };
+        }
+
         /// <summary>
         /// The grey ground behind the words of a field (FIELDDISPLAY 1): the box of the text, a light grey that lets the drawing show
-        /// through; never plotted.
+        /// through; never plotted, and omitted during <see cref="RenderFaded"/> so it neither brightens nor erases objects behind it.
         /// </summary>
         private void DrawFieldGround(SKCanvas canvas, DisplayText2 text, Affine2 m)
         {
-            if (!text.IsField || _plot != null)
+            if (!text.IsField || _plot != null || _fading)
             {
                 return;
             }
 
-            double[] corners;
-
-            if (text.Parts != null)
-            {
-                DisplayBox box = text.Bounds;
-                corners = new[] { box.MinX, box.MinY, box.MaxX, box.MinY, box.MaxX, box.MaxY, box.MinX, box.MaxY };
-            }
-            else
-            {
-                text.GetFrame(out double x0, out double y0, out double x1, out double y1);
-                double cos = Math.Cos(text.Rotation);
-                double sin = Math.Sin(text.Rotation);
-                corners = new[]
-                {
-                    text.X + x0 * cos - y0 * sin,
-                    text.Y + x0 * sin + y0 * cos,
-                    text.X + x1 * cos - y0 * sin,
-                    text.Y + x1 * sin + y0 * cos,
-                    text.X + x1 * cos - y1 * sin,
-                    text.Y + x1 * sin + y1 * cos,
-                    text.X + x0 * cos - y1 * sin,
-                    text.Y + x0 * sin + y1 * cos,
-                };
-            }
+            double[] corners = TextCorners(text);
 
             using (var builder = new SKPathBuilder())
             {
@@ -2867,33 +3252,12 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// A text shown as its box (QTEXTMODE 1): the rectangle that holds its lines, turned with the text; for an MTEXT, the box
-        /// of its parts.
+        /// A text shown as its box (QTEXTMODE 1): the rectangle that holds its lines, turned with the text; for an MTEXT, the
+        /// rotated rectangle of its parts.
         /// </summary>
         private static void DrawQuickText(SKCanvas canvas, DisplayText2 text, Affine2 m, SKPaint stroke)
         {
-            double[] corners;
-
-            if (text.Parts != null)
-            {
-                DisplayBox box = text.Bounds;
-                corners = new[] { box.MinX, box.MinY, box.MaxX, box.MinY, box.MaxX, box.MaxY, box.MinX, box.MaxY };
-            }
-            else
-            {
-                text.GetFrame(out double x0, out double y0, out double x1, out double y1);
-                double cos = Math.Cos(text.Rotation);
-                double sin = Math.Sin(text.Rotation);
-                double[] local = { x0, y0, x1, y0, x1, y1, x0, y1 };
-                corners = new double[8];
-
-                for (int i = 0; i < 8; i += 2)
-                {
-                    corners[i] = text.X + local[i] * cos - local[i + 1] * sin;
-                    corners[i + 1] = text.Y + local[i] * sin + local[i + 1] * cos;
-                }
-            }
-
+            double[] corners = TextCorners(text);
             stroke.PathEffect = null;
 
             using (var builder = new SKPathBuilder())
@@ -3085,6 +3449,17 @@ namespace OpenCAD2D.Wpf
             py = (float)m.Y(wx, wy);
         }
 
+        private static float SafeSkewX(double oblique)
+        {
+            if (!CadRender.IsFinite(oblique))
+            {
+                return 0f;
+            }
+
+            double clamped = Math.Max(-MostOblique, Math.Min(MostOblique, oblique));
+            return (float)-Math.Tan(clamped);
+        }
+
         private void DrawText(
             SKCanvas canvas,
             DisplayText2 text,
@@ -3094,6 +3469,7 @@ namespace OpenCAD2D.Wpf
             SKPaint fill,
             SKColor color,
             CanvasOptions options,
+            int background,
             DashCache dashCache
         )
         {
@@ -3102,14 +3478,19 @@ namespace OpenCAD2D.Wpf
                 options.SmallTextAsBars ? BarTextPixels : LeastTextPixels
             );
 
-            if (_plot == null && options.SmallTextAsBars && heightPx < threshold)
+            if (_plot == null && !options.SmallTextAsBars && heightPx < threshold)
             {
-                DrawTextBar(canvas, text, m, zoom, fill, color);
                 return;
             }
 
-            if (_plot == null && heightPx < threshold)
+            if (options.IdOf == null)
             {
+                DrawFieldGround(canvas, text, m);
+            }
+
+            if (_plot == null && options.SmallTextAsBars && heightPx < threshold)
+            {
+                DrawTextBar(canvas, text, m, zoom, fill, color);
                 return;
             }
 
@@ -3127,6 +3508,11 @@ namespace OpenCAD2D.Wpf
                 {
                     foreach (double[] xy in text.Strokes)
                     {
+                        if (xy == null || xy.Length < 2)
+                        {
+                            continue;
+                        }
+
                         builder.MoveTo((float)m.X(xy[0], xy[1]), (float)m.Y(xy[0], xy[1]));
 
                         for (int i = 2; i + 1 < xy.Length; i += 2)
@@ -3177,7 +3563,7 @@ namespace OpenCAD2D.Wpf
             using (var font = new SKFont(typeface, (float)(heightPx / 0.72)))
             {
                 font.ScaleX = (float)text.WidthFactor;
-                font.SkewX = (float)-Math.Tan(text.Oblique);
+                font.SkewX = SafeSkewX(text.Oblique);
 
                 if (!fill.IsAntialias)
                 {
@@ -3196,20 +3582,20 @@ namespace OpenCAD2D.Wpf
                     : text.Vertical == 2 ? -(top + bottom) / 2.0
                     : -top;
 
-                canvas.Save();
-                canvas.Translate(px, py);
-                canvas.RotateRadians((float)angle);
-
-                if (text.IsBackward)
-                {
-                    canvas.Scale(-1f, 1f);
-                }
-
                 // The fonts a letter the face lacks is drawn in, each at the size, width and slant of the face's own.
                 var others = new Dictionary<SKTypeface, SKFont>();
+                canvas.Save();
 
                 try
                 {
+                    canvas.Translate(px, py);
+                    canvas.RotateRadians((float)angle);
+
+                    if (text.IsBackward)
+                    {
+                        canvas.Scale(-1f, 1f);
+                    }
+
                     for (int i = 0; i < n; i++)
                     {
                         List<KeyValuePair<string, SKTypeface>> runs = CadGlyphFallback.Runs(typeface, lines[i]);
@@ -3251,13 +3637,13 @@ namespace OpenCAD2D.Wpf
                 }
                 finally
                 {
+                    canvas.Restore();
+
                     foreach (SKFont other in others.Values)
                     {
                         other.Dispose();
                     }
                 }
-
-                canvas.Restore();
             }
         }
 
@@ -3274,6 +3660,12 @@ namespace OpenCAD2D.Wpf
         {
             var rings = new List<double[]>();
             double height = text.Height;
+
+            if (!CadRender.IsFinite(height) || !(height > 0.0))
+            {
+                return rings;
+            }
+
             double cos = Math.Cos(text.Rotation);
             double sin = Math.Sin(text.Rotation);
             SKTypeface typeface = TypefaceOf(text, options);
@@ -3287,6 +3679,7 @@ namespace OpenCAD2D.Wpf
                 : text.Vertical == 2 ? -(height + bottom) / 2.0
                 : -height;
             var fonts = new Dictionary<SKTypeface, SKFont>();
+            float skewX = SafeSkewX(text.Oblique);
 
             try
             {
@@ -3303,7 +3696,7 @@ namespace OpenCAD2D.Wpf
                             drawn[r] = new SKFont(runs[r].Value, (float)(height / 0.72))
                             {
                                 ScaleX = (float)text.WidthFactor,
-                                SkewX = (float)-Math.Tan(text.Oblique),
+                                SkewX = skewX,
                             };
                             fonts[runs[r].Value] = drawn[r];
                         }
@@ -3437,50 +3830,77 @@ namespace OpenCAD2D.Wpf
             bool isHover
         )
         {
-            float x0 = (float)m.X(viewport.Bounds.MinX, viewport.Bounds.MaxY);
-            float y0 = (float)m.Y(viewport.Bounds.MinX, viewport.Bounds.MaxY);
-            float x1 = (float)m.X(viewport.Bounds.MaxX, viewport.Bounds.MinY);
-            float y1 = (float)m.Y(viewport.Bounds.MaxX, viewport.Bounds.MinY);
-            Affine2 inner = viewport.ModelToPaper.Then(m);
-            canvas.Save();
+            double zoom = m.Scale;
 
-            // A viewport clipped by an entity shows model space through the entity's outline, arcs kept to a tenth of a pixel.
-            if (viewport.Clip != null)
+            if (!(zoom > 0.0) || double.IsInfinity(zoom))
             {
-                canvas.ClipPath(
-                    RingsPath(viewport.Clip.FlattenAll(OutlineTolerance / m.Scale), m),
-                    SKClipOperation.Intersect,
-                    options.IdOf == null
-                );
+                return;
             }
-            else
+
+            bool axisAligned = IsAxisAligned(m);
+            SKRect rect = default;
+
+            if (axisAligned)
             {
-                canvas.ClipRect(new SKRect(x0, y0, x1, y1));
+                DisplayBox screen = m.Transform(viewport.Bounds);
+                rect = new SKRect((float)screen.MinX, (float)screen.MinY, (float)screen.MaxX, (float)screen.MaxY);
             }
 
             int paperBackground = options.Paper;
-            double rotation = viewport.Twist;
-            double cos = Math.Cos(-rotation);
-            double sin = Math.Sin(-rotation);
-            DisplayBox visible = ViewportVisibleBox(viewport);
-            DrawList(
-                canvas,
-                document,
-                document?.ModelSpace,
-                viewport.Model,
-                inner,
-                visible,
-                options,
-                null,
-                null,
-                null,
-                null,
-                viewport.FrozenLayers,
-                paperBackground
-            );
-            canvas.Restore();
 
-            if ((cos == 0.0 && sin == 0.0) || options.IdOf != null)
+            if (HasDrawableViewportSize(viewport))
+            {
+                Affine2 inner = viewport.ModelToPaper.Then(m);
+                canvas.Save();
+
+                try
+                {
+                    // A viewport clipped by an entity shows model space through the entity's outline, arcs kept to a tenth of a pixel.
+                    if (viewport.Clip != null)
+                    {
+                        canvas.ClipPath(
+                            RingsPath(viewport.Clip.FlattenAll(OutlineTolerance / zoom), m),
+                            SKClipOperation.Intersect,
+                            options.IdOf == null
+                        );
+                    }
+                    else if (axisAligned)
+                    {
+                        canvas.ClipRect(rect);
+                    }
+                    else
+                    {
+                        canvas.ClipPath(
+                            RingsPath(new[] { Frame(viewport.Bounds) }, m),
+                            SKClipOperation.Intersect,
+                            options.IdOf == null
+                        );
+                    }
+
+                    DisplayBox visible = ViewportVisibleBox(viewport);
+                    DrawList(
+                        canvas,
+                        document,
+                        document?.ModelSpace,
+                        viewport.Model,
+                        inner,
+                        visible,
+                        options,
+                        null,
+                        null,
+                        null,
+                        null,
+                        viewport.FrozenLayers,
+                        paperBackground
+                    );
+                }
+                finally
+                {
+                    canvas.Restore();
+                }
+            }
+
+            if (options.IdOf != null)
             {
                 return;
             }
@@ -3489,16 +3909,17 @@ namespace OpenCAD2D.Wpf
                 isHover && !isSelected && _plot == null && options.PlotPreview == null && options.IdOf == null;
 
             // The border of a clipped viewport is its boundary entity, which the drawing draws as itself; only a selected
-            // or previewed viewport outlines the boundary here.
+            // or previewed viewport outlines the boundary here (not during RenderFaded blanking, where erasing it would
+            // wipe out a non-faded boundary entity).
             if (viewport.Clip != null)
             {
-                if (isSelected || previewing)
+                if (_blankFilter == null && (isSelected || previewing))
                 {
                     stroke.Color = isSelected
                         ? Color(options.SelectionColor, 255)
                         : ColorOf(viewport, options, false, true, paperBackground);
-                    stroke.StrokeWidth = 2f;
-                    canvas.DrawPath(RingsPath(viewport.Clip.FlattenAll(OutlineTolerance / m.Scale), m), stroke);
+                    stroke.StrokeWidth = Math.Max(stroke.StrokeWidth, options.SelectedLineWidth);
+                    canvas.DrawPath(RingsPath(viewport.Clip.FlattenAll(OutlineTolerance / zoom), m), stroke);
                 }
 
                 return;
@@ -3512,16 +3933,20 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            stroke.Color =
-                isSelected ? Color(options.SelectionColor, 255)
-                : previewing ? ColorOf(viewport, options, false, true, paperBackground)
-                : framed != null ? Color(framed.PlottedColor(0x808080), 255)
-                : Color(Visible(0x808080, paperBackground), 255);
-            stroke.StrokeWidth =
-                isSelected || previewing ? 2f
-                : _plot != null ? 0f
-                : 1f;
-            canvas.DrawRect(x0, y0, x1 - x0, y1 - y0, stroke);
+            // Use the viewport entity's resolved colour, plot style and lineweight already set on stroke by DrawWhole.
+            if (background != paperBackground)
+            {
+                stroke.Color = ColorOf(viewport, options, isSelected, isHover, paperBackground);
+            }
+
+            if (axisAligned)
+            {
+                canvas.DrawRect(rect, stroke);
+            }
+            else
+            {
+                canvas.DrawPath(RingsPath(new[] { Frame(viewport.Bounds) }, m), stroke);
+            }
         }
 
         /// <summary>The rules a plot is drawn by: the table its colours go through, the units of the canvas a millimetre of lineweight is, nought for the thinnest line, and whether the text of an SHX font is also written for a reader to find.</summary>

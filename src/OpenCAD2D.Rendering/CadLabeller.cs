@@ -82,6 +82,7 @@ namespace OpenCAD2D
             bool blocks = wanted[CadLabelClass.Blocks];
             canvas.Background = 0;
             canvas.Paper = 0;
+            canvas.BlockEditorBackground = 0;
             canvas.IdOf = item =>
             {
                 // An item with no entity of the space draws nothing: a transparent colour.
