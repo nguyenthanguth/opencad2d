@@ -935,7 +935,7 @@ same questions as -HATCH's, taking the loops of the objects selected out of the 
 settings the next hatch is made with), which the Hatch Creation tab starts. Select objects takes the closed objects and
 goes back to the point prompt, as AutoCAD does, Enter making the hatch (it ended the command before). The Options that -HATCH keeps
 are HATCH's too: island detection off keeps the outer loop of each area alone, Create separate hatches makes one hatch of
-each area picked, Retain Boundary Objects keeps a polyline of each derived (picked) boundary found and associates the hatch with it without duplicating objects chosen by Select objects (the variable HPBOUNDRETAIN, 0 or 1), and the
+each area picked, Retain Boundary Objects keeps a polyline (or a `REGION` for picked ellipse/elliptic-arc boundaries, matching AutoCAD 2021, and a `SPLINE` where ACIS spline surfaces are unsupported) of each derived (picked) boundary found and associates the hatch with it without duplicating objects chosen by Select objects (the variable HPBOUNDRETAIN, 0 or 1), and the
 draw order is the one -HATCH's DRaw order set. HPDLGMODE (0 to 2, 2 at the start, as AutoCAD) says how HATCH shows its settings:
 2 the Hatch Creation tab of the window, 1 the Hatch dialog first (shown where a window shows it, nothing where there is none),
 0 the command line alone.
@@ -948,10 +948,7 @@ left as it is; one undo step. A hatch not flat to the plan is passed over with
 `1 loop of ellipses, splines or a tilted hatch cannot be made a boundary and was passed over.`
 
 HATCHSETBOUNDARY asks `Select hatch object:`, `Select objects to be used for the new boundary:` and `Erase selected linework?
-[Yes/No] <N>:` (the three prompts AutoCAD 2021 asks), takes the hatch's loops and seed points out and makes them anew from the closed objects
-selected, keeping every outer loop and nested island regardless of the hatch's island style (the style decides which areas fill). The hatch follows the new objects where it followed the old
-(probed: it stayed associative), and where the answer is Yes the unlocked objects are erased (reporting any on locked layers
-without erasing them) and it follows nothing. A square 100 by 60
+[Yes/No] <N>:` (the three prompts AutoCAD 2021 asks). When given a single closed boundary (one closed object or open curves chained into one loop), it replaces the hatch's loops and seed points (`(0, 0)`), follows the new objects where the hatch was associative, and erases unlocked objects when answered Yes (reporting any on locked layers without erasing them, and disassociating the hatch). When given multiple nested or disjoint closed boundaries, it answers `Unable to hatch the boundary.` and leaves the hatch unchanged, matching AutoCAD 2021. A square 100 by 60
 hatched round a circle of radius 10 and given a closed polyline 100 by 60 elsewhere fills 6 000 square units after, one loop.
 Objects that are not closed are counted, `1 object is not closed and cannot be a hatch boundary.`, and where none is closed `Valid
 hatch boundary not found.` and nothing is changed.
@@ -963,7 +960,7 @@ every hatch selected, except ADd boundaries, Remove boundaries and ASsociate, wh
 boundary associativity removed.` Style asks Ignore, Outer or Normal. Properties asks the pattern, scale and angle as -HATCH's
 Properties does and lays them on each hatch, which keeps its own origin, association, island style and annotative state. DRaw order asks the five
 orders of -HATCH. ADd boundaries asks `Specify internal point or [Select objects]:` until Enter and adds each area found, or the
-loops of the closed objects selected, along with their seed points, to the hatch, which follows their objects too where it followed those it had. Remove
+loops of the closed objects selected (prepending their seed points ahead of existing seeds, matching AutoCAD 2021), to the hatch, which follows their objects too where it followed those it had. Remove
 boundaries asks `Select objects:` and takes out the loops made of the objects selected (for a hatch that follows none, the loop
 with the same corners), an outer loop taking its nested islands with it while selecting one island leaves sibling islands alone. recreate Boundary asks `Enter type of boundary object
 [Region/Polyline] <Polyline>:` and `Reassociate hatch with new boundary? [Yes/No] <N>:`, and makes on the current layer a closed

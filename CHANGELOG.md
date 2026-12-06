@@ -4,21 +4,21 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** `HATCH` / `-HATCH` (`Pick internal point` and `Select objects`) now detects `TEXT` and `MTEXT` inside hatched areas as padded `Textbox` / `TextIsland` islands (associated with the text entity) and extracts boundary geometry from `BLOCK` (`INSERT`) references (`docs/presenter/editing.md`).
+- **FIXED.** `HATCH` / `-HATCH` (`Pick internal point` and `Select objects`) now detects `TEXT` and `MTEXT` inside hatched areas as padded `Textbox` / `TextIsland` islands (measured with the drawing's font metrics and associated with the text entity) and extracts boundary geometry from `BLOCK` (`INSERT` and `MINSERT`) references (`docs/presenter/editing.md`).
 
-- **FIXED.** `HATCH` / `-HATCH` `Pick internal point` now preserves exact analytic `ELLIPSE` and `SPLINE` edges (including composite line/arc/ellipse/spline boundaries) instead of approximating them as 64-segment polylines (`docs/presenter/editing.md`).
+- **FIXED.** `HATCH` / `-HATCH` `Pick internal point` now preserves exact analytic `ELLIPSE` (including `72 = 3` elliptic arc edges for whole ellipses cut by other curves and open elliptic arcs) and `SPLINE` edges with exact curve intersections instead of approximating them as 64-segment polylines (`docs/presenter/editing.md`).
 
 - **FIXED.** `HATCH` / `-HATCH` `Select objects` (and `HATCHSETBOUNDARY` / `-HATCHEDIT` `ADd boundaries`) now chains separate open objects (such as lines, arcs, open polylines, elliptic arcs and splines) whose endpoints meet into closed hatch loops, and accepts standalone open polylines as `NotClosed` loops (`docs/presenter/editing.md`).
 
-- **FIXED.** `BOUNDARY` and `-BOUNDARY` now read and write the `HPBOUND` system variable (`1` polyline, `0` region), `-BOUNDARY` `Advanced options` includes `Boundary set` (`[New/Everything]`), and `Region` mode creates regions for whole ellipses and elliptic-arc loops (`docs/presenter/editing.md`).
+- **FIXED.** `BOUNDARY` and `-BOUNDARY` now read and write the `HPBOUND` system variable (`1` polyline, `0` region), `-BOUNDARY` `Advanced options` includes `Boundary set` (`[New/Everything]`), and `Region` mode creates exact regions for whole ellipses, cut ellipses and elliptic-arc loops (`docs/presenter/editing.md`).
 
-- **FIXED.** `HATCHGENERATEBOUNDARY` and `-HATCHEDIT` `recreate Boundary` now generate `ELLIPSE` and `SPLINE` entities (and composite polyline + curve entities, plus `REGION` for ellipse loops) instead of skipping ellipse and spline hatch loops (`docs/presenter/editing.md`).
+- **FIXED.** `HATCHGENERATEBOUNDARY` and `-HATCHEDIT` `recreate Boundary` now generate `ELLIPSE` (whole and partial elliptic arcs) and `SPLINE` entities (and composite polyline + curve entities, plus `REGION` for ellipse and elliptic-arc loops) instead of skipping ellipse and spline hatch loops (`docs/presenter/editing.md`).
 
-- **FIXED.** `HATCH` / `-HATCH` with `HPBOUNDRETAIN = 1` no longer duplicates boundaries chosen with `Select objects`, and associates hatches picked by internal point with the newly retained polyline rather than the original boundary (`docs/presenter/editing.md`).
+- **FIXED.** `HATCH` / `-HATCH` with `HPBOUNDRETAIN = 1` no longer duplicates boundaries chosen with `Select objects`, retains derived polylines (or `REGION` for picked ellipse/elliptic-arc boundaries, matching AutoCAD 2021, and `SPLINE` fallback where ACIS spline surfaces are unsupported), and associates the hatch with the newly retained boundary (`docs/presenter/editing.md`).
 
-- **FIXED.** `HATCHSETBOUNDARY` now keeps all selected island loops regardless of the hatch's island style (`Outer`, `Ignore`, `Normal`) and replaces the old seed points with those of the new boundary (`docs/presenter/editing.md`).
+- **FIXED.** `HATCHSETBOUNDARY` now refuses multiple nested or disjoint boundaries with `Unable to hatch the boundary.` leaving the hatch unchanged (matching AutoCAD 2021), while replacing the old seed points with `(0, 0)` when given a single closed boundary (`docs/presenter/editing.md`).
 
-- **FIXED.** `-HATCHEDIT` `ADd boundaries` now appends seed points for each newly picked or selected area (`docs/presenter/editing.md`).
+- **FIXED.** `-HATCHEDIT` `ADd boundaries` now prepends seed points for each newly picked or selected area ahead of existing seeds, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 
 - **FIXED.** `REGION` leaves out a `LINE` whose ends meet, as AutoCAD 2021 does, and still makes the region of the other lines: a square of four lines with a line of no length at one corner extracts 1 loop (it extracted 0, the corner being a meeting of four ends), and its region measures area 100 and perimeter 40 in `MASSPROP`, as AutoCAD's console gives it. `Audit8Batch1Tests.MassProperties_ZeroLengthLineInLoop_ReturnsValidArea` (red before).
 - **NEW.** Remote: a `dryRun` request (`action` `begin` or `end`, feature `dryRun`) makes the app refuse every write of the drawing's file while a program tries out a plan; the MCP server uses it for its dry runs.
