@@ -1,0 +1,1038 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
+using SkiaSharp;
+using Xunit;
+
+namespace OpenCAD2D.Wpf.UnitTest
+{
+    /// <summary>
+    /// Regression tests for the canvas rendering findings from audit10 and audit24 (after R1 bands).
+    /// </summary>
+    public class AuditCanvasFixesTests
+    {
+        private static SKBitmap RenderToBitmap(int width, int height, Action<SKCanvas, SkiaCanvasRenderer> draw)
+        {
+            var bitmap = new SKBitmap(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul));
+
+            using (var canvas = new SKCanvas(bitmap))
+            using (var renderer = new SkiaCanvasRenderer())
+            {
+                draw(canvas, renderer);
+                canvas.Flush();
+            }
+
+            return bitmap;
+        }
+
+        private static string WriteSolidPng(TestFolder folder, string name, SKColor color, int size = 32)
+        {
+            string path = Path.Combine(folder.FullPath, name);
+
+            using (var bmp = new SKBitmap(size, size, SKColorType.Bgra8888, SKAlphaType.Premul))
+            {
+                bmp.Erase(color);
+
+                using (SKImage img = SKImage.FromBitmap(bmp))
+                using (SKData data = img.Encode(SKEncodedImageFormat.Png, 100))
+                using (FileStream fs = File.Create(path))
+                {
+                    data.SaveTo(fs);
+                }
+            }
+
+            return path;
+        }
+
+        [Fact]
+        public void H3_DrawViewport_UpsideDownPlotAndRotatedView_KeepModelGeometryVisible()
+        {
+            DxfDatabase db = CadTemplate.CreateMetric();
+            var redLine = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 100, 0))
+            {
+                Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 1),
+                LineWeight = DxfLineWeight.LineWeight200,
+            };
+            db.ModelSpace.AppendEntity(redLine);
+            CadDocument doc = CadDocument.From(db, "h3.dxf");
+            string layout = "Layout1";
+            CadSpace space = doc.Spaces.Single(s => s.Name == layout);
+            CadLayouts.AddViewport(doc, layout, new[] { 20.0, 20.0, 180.0, 140.0 }, "1:1", new[] { 50.0, 50.0 }, null);
+            doc.Regen();
+
+            CadPlotSettings settings = CadPlotSettings.Read(doc, space);
+            settings.Area = CadPlotArea.Layout;
+            settings.StyleTable = CadPlotStyleTable.None;
+            settings.UpsideDown = true;
+            CadPlotPage page = CadPlotPage.Compute(doc, space, settings, DisplayBox.Empty);
+
+            int width = 840;
+            int height = 600;
+            double scale = Math.Min(width / page.SheetWidth, height / page.SheetHeight);
+            var sheetToCanvas = new Affine2(scale, 0, 0, -scale, 0, page.SheetHeight * scale);
+
+            using (SKBitmap bmp = RenderToBitmap(width, height, (canvas, renderer) =>
+                {
+                    canvas.Clear(SKColors.White);
+                    renderer.RenderPlot(canvas, doc, space, page, settings, sheetToCanvas);
+                }))
+            {
+                int redPixels = 0;
+
+                for (int y = 0; y < height; y++)
+                {
+                    for (int x = 0; x < width; x++)
+                    {
+                        SKColor c = bmp.GetPixel(x, y);
+
+                        if (c.Red > 200 && c.Green < 50 && c.Blue < 50)
+                        {
+                            redPixels++;
+                        }
+                    }
+                }
+
+                Assert.True(
+                    redPixels > 20,
+                    "Upside-down plot must draw red model line inside the unclipped viewport, got "
+                        + redPixels
+                        + " red pixels."
+                );
+            }
+
+            // Also verify rotated layout view (Twist = 45 deg) draws model geometry inside the rotated unclipped viewport.
+            var twistedView = new CadView(300, 300);
+            twistedView.Set(100.0, 80.0, 1.0, Math.PI / 4.0);
+
+            using (SKBitmap bmp = RenderToBitmap(300, 300, (canvas, renderer) => renderer.RenderScene(
+                        canvas,
+                        doc,
+                        space,
+                        twistedView,
+                        new CanvasOptions
+                        {
+                            Background = 0x202020,
+                            Paper = 0xFFFFFF,
+                            ShowLineWeights = true,
+                        }
+                    )))
+            {
+                int redPixels = 0;
+
+                for (int y = 0; y < 300; y++)
+                {
+                    for (int x = 0; x < 300; x++)
+                    {
+                        SKColor c = bmp.GetPixel(x, y);
+
+                        if (c.Red > 200 && c.Green < 50 && c.Blue < 50)
+                        {
+                            redPixels++;
+                        }
+                    }
+                }
+
+                Assert.True(redPixels > 20, "Twisted layout view must draw red model line inside unclipped viewport.");
+            }
+        }
+
+        [Fact]
+        public void H4_HighlightTiles_HugeScreenCoordinates_DoesNotOverflowTileIndex()
+        {
+            var db = new DxfDatabase("AC1027");
+            var handles = new List<string>(4001);
+
+            for (int i = 0; i < 4000; i++)
+            {
+                double x = (i % 100) * 10.0;
+                double y = (i / 100) * 1.0;
+                var line = new DxfLine(new GeoPoint3(x, y, 0), new GeoPoint3(x + 5.0, y, 0));
+                db.ModelSpace.AppendEntity(line);
+                handles.Add(line.Handle);
+            }
+
+            // Polyline whose screen x0 = 500, x1 = 1e13 (so x1 / tileWidth overflows Int32.MaxValue).
+            var huge = new DxfLine(new GeoPoint3(500.0, 50.0, 0), new GeoPoint3(1e13, 50.0, 0));
+            db.ModelSpace.AppendEntity(huge);
+            handles.Add(huge.Handle);
+
+            CadDocument doc = CadDocument.From(db, "h4.dxf");
+            var view = new CadView(1600, 100);
+            view.ZoomTo(new DisplayBox(0, 0, 1600, 100));
+            var options = new CanvasOptions { SelectionColor = 0xFF0000 };
+
+            byte[] single;
+            byte[] tiled;
+
+            using (var bmp1 = new SKBitmap(1600, 100, SKColorType.Bgra8888, SKAlphaType.Premul))
+            using (var c1 = new SKCanvas(bmp1))
+            using (var bmp2 = new SKBitmap(1600, 100, SKColorType.Bgra8888, SKAlphaType.Premul))
+            using (var c2 = new SKCanvas(bmp2))
+            using (SKPixmap pix2 = bmp2.PeekPixels())
+            using (var renderer = new SkiaCanvasRenderer())
+            {
+                c1.Clear(SKColors.Black);
+                renderer.RenderHighlight(c1, doc, doc.ModelSpace, view, options, handles, false, null);
+                c1.Flush();
+                single = bmp1.Bytes;
+
+                c2.Clear(SKColors.Black);
+                renderer.RenderHighlight(c2, doc, doc.ModelSpace, view, options, handles, false, pix2);
+                c2.Flush();
+                tiled = bmp2.Bytes;
+
+                int redTiled = 0;
+
+                for (int y = 0; y < 100; y++)
+                {
+                    SKColor p = bmp2.GetPixel(1200, y);
+
+                    if (p.Red > 200 && p.Green < 50 && p.Blue < 50)
+                    {
+                        redTiled++;
+                    }
+                }
+
+                Assert.True(redTiled > 0, "Huge-coordinate line was dropped in tiled highlight due to Int32 overflow.");
+            }
+
+            Assert.Equal(single, tiled);
+        }
+
+        [Fact]
+        public void H5_SmallFieldTextWhenBarsOff_DrawsNoFieldGround_AndQuickTextNotMarkedDrawsNothing()
+        {
+            var db = new DxfDatabase("AC1027");
+            var t = new DxfDBText
+            {
+                TextString = "FIELD TEXT",
+                Position = new GeoPoint3(100, 50, 0),
+                Height = 2.0,
+            };
+            db.ModelSpace.AppendEntity(t);
+            CadDocument doc = CadDocument.From(db, "h5.dxf");
+            DisplayList2 list = doc.GetDisplay(doc.ModelSpace);
+            DisplayText2 item = list.Items.OfType<DisplayText2>().Single();
+            item.IsField = true;
+
+            var view = new CadView(400, 200);
+            view.ZoomTo(new DisplayBox(0, 0, 400, 200));
+            var options = new CanvasOptions { Background = 0x000000, SmallTextAsBars = false };
+
+            // Height * zoom < 3.0 -> text is omitted, so field ground must also be omitted.
+            using (
+                SKBitmap bmp = RenderToBitmap(400, 200, (canvas, renderer) =>
+                    renderer.RenderScene(canvas, doc, doc.ModelSpace, view, options)
+                )
+            )
+            {
+                int nonBlack = 0;
+
+                for (int y = 0; y < 200; y++)
+                {
+                    for (int x = 0; x < 400; x++)
+                    {
+                        SKColor c = bmp.GetPixel(x, y);
+
+                        if (c.Red != 0 || c.Green != 0 || c.Blue != 0)
+                        {
+                            nonBlack++;
+                        }
+                    }
+                }
+
+                Assert.Equal(0, nonBlack);
+            }
+
+            // Also verify HighlightTiles.DrawsNothing returns false for IsQuick text under threshold.
+            Type tilesType = typeof(SkiaCanvasRenderer).GetNestedType("HighlightTiles", BindingFlags.NonPublic);
+            MethodInfo drawsNothing = tilesType.GetMethod("DrawsNothing", BindingFlags.Static | BindingFlags.NonPublic);
+            item.IsQuick = true;
+
+            using (var renderer = new SkiaCanvasRenderer())
+            {
+                bool result = (bool)drawsNothing.Invoke(null, new object[] { item, 1.0, renderer, options });
+                Assert.False(result, "DrawsNothing must return false for QTEXTMODE (IsQuick) text.");
+            }
+        }
+
+        [Fact]
+        public void H6_DrawWhole_MTextParts_DoNotInheritOuterOwnedPlotDashEffect()
+        {
+            using (var folder = new TestFolder())
+            {
+                var db = new DxfDatabase("AC1027");
+                var mtext = new DxfMText
+                {
+                    Location = new GeoPoint3(10, 50, 0),
+                    TextHeight = 10.0,
+                    Width = 200.0,
+                    Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 1),
+                    Contents = @"{\C2;\LMMMMMMMMMM}",
+                };
+                db.ModelSpace.AppendEntity(mtext);
+                CadDocument doc = CadDocument.From(db, "h6.dxf");
+                doc.PlotStyleFolder = folder.FullPath;
+
+                // Custom CTB: ACI 1 gets a coarse dashed linetype override; ACI 2 uses object linetype (solid) and plots blue.
+                CadPlotStyleSheet sheet = CadPlotStyleSheet.NewColorDependent();
+                CadPlotStyle s1 = sheet.StyleForColorIndex(1);
+                s1.Linetype = 1; // Dashed
+                s1.Rgb = 0xFF0000;
+                CadPlotStyle s2 = sheet.StyleForColorIndex(2);
+                s2.Linetype = 31; // Use object linetype (Continuous)
+                s2.Rgb = 0x0000FF;
+                s2.LineWeightIndex = sheet.LineWeightIndexOf(2.00);
+                sheet.Save(Path.Combine(folder.FullPath, "h6.ctb"));
+
+                var settings = new CadPlotSettings
+                {
+                    Area = CadPlotArea.Window,
+                    Window = new DisplayBox(0, 0, 150, 100),
+                    FitToPaper = true,
+                    StyleSheet = "h6.ctb",
+                    PlotLineweights = true,
+                };
+                CadPlotPage page = CadPlotPage.Compute(doc, doc.ModelSpace, settings, DisplayBox.Empty);
+
+                int width = 600;
+                int height = 400;
+                double scale = Math.Min(width / page.SheetWidth, height / page.SheetHeight);
+                var sheetToCanvas = new Affine2(scale, 0, 0, -scale, 0, page.SheetHeight * scale);
+
+                using (SKBitmap bmp = RenderToBitmap(width, height, (canvas, renderer) =>
+                    {
+                        canvas.Clear(SKColors.White);
+                        renderer.RenderPlot(canvas, doc, doc.ModelSpace, page, settings, sheetToCanvas);
+                    }))
+                {
+                    int underlineY = -1;
+
+                    for (int y = height - 1; y >= 0; y--)
+                    {
+                        int blue = 0;
+
+                        for (int x = 0; x < width; x++)
+                        {
+                            SKColor c = bmp.GetPixel(x, y);
+
+                            if (c.Blue > 150 && c.Red < 100)
+                            {
+                                blue++;
+                            }
+                        }
+
+                        if (blue > 10)
+                        {
+                            underlineY = y;
+                            break;
+                        }
+                    }
+
+                    Assert.True(underlineY >= 0, "Expected to find blue underline pixels.");
+
+                    int firstX = -1,
+                        lastX = -1;
+
+                    for (int x = 0; x < width; x++)
+                    {
+                        SKColor c = bmp.GetPixel(x, underlineY);
+
+                        if (c.Blue > 150 && c.Red < 100)
+                        {
+                            if (firstX < 0)
+                            {
+                                firstX = x;
+                            }
+
+                            lastX = x;
+                        }
+                    }
+
+                    Assert.True(lastX - firstX > 50, "Expected underline span wider than 50 px.");
+                    int gaps = 0;
+
+                    for (int x = firstX; x <= lastX; x++)
+                    {
+                        SKColor c = bmp.GetPixel(x, underlineY);
+
+                        if (c.Red > 200 && c.Green > 200 && c.Blue > 200)
+                        {
+                            gaps++;
+                        }
+                    }
+
+                    Assert.Equal(0, gaps);
+                }
+            }
+        }
+
+        [Fact]
+        public void H7_RenderFaded_ZeroShare_FullyBlanksSolidFillAndFieldAndViewport()
+        {
+            var db = new DxfDatabase("AC1027");
+            var solid = new DxfSolid(
+                new GeoPoint3(20, 20, 0),
+                new GeoPoint3(80, 20, 0),
+                new GeoPoint3(20, 80, 0),
+                new GeoPoint3(80, 80, 0)
+            )
+            {
+                Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 7),
+            };
+            db.ModelSpace.AppendEntity(solid);
+            var text = new DxfDBText
+            {
+                TextString = "FIELD",
+                Position = new GeoPoint3(120, 40, 0),
+                Height = 20,
+            };
+            db.ModelSpace.AppendEntity(text);
+            CadDocument doc = CadDocument.From(db, "h7.dxf");
+            DisplayText2 fieldItem = doc.GetDisplay(doc.ModelSpace).Items.OfType<DisplayText2>().Single();
+            fieldItem.IsField = true;
+
+            var view = new CadView(300, 150);
+            view.ZoomTo(new DisplayBox(0, 0, 300, 150));
+            var options = new CanvasOptions { Background = 0x000000 };
+
+            using (SKBitmap bmp = RenderToBitmap(300, 150, (canvas, renderer) =>
+                {
+                    renderer.RenderScene(canvas, doc, doc.ModelSpace, view, options);
+                    renderer.RenderFaded(
+                        canvas,
+                        doc,
+                        doc.ModelSpace,
+                        view,
+                        options,
+                        new[] { solid.Handle, text.Handle },
+                        0.0
+                    );
+                }))
+            {
+                int solidX = (int)Math.Round(view.DrawingToScreen.X(50, 50));
+                int solidY = (int)Math.Round(view.DrawingToScreen.Y(50, 50));
+                Assert.Equal(new SKColor(0, 0, 0, 255), bmp.GetPixel(solidX, solidY));
+
+                int fieldX = (int)Math.Round(view.DrawingToScreen.X(140, 50));
+                int fieldY = (int)Math.Round(view.DrawingToScreen.Y(140, 50));
+                Assert.Equal(new SKColor(0, 0, 0, 255), bmp.GetPixel(fieldX, fieldY));
+            }
+
+            // Part 2: VIEWPORT in Layout space on white paper.
+            var vpDb = new DxfDatabase("AC1027");
+            vpDb.ModelSpace.AppendEntity(
+                new DxfLine(new GeoPoint3(0, 50, 0), new GeoPoint3(100, 50, 0))
+                {
+                    Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 1),
+                }
+            );
+            CadDocument vpDoc = CadDocument.From(vpDb, "h7-vp.dxf");
+            CadSpace layout = vpDoc.Spaces.Single(s => s.Name == "Layout1");
+            string vpHandle = CadLayouts.AddViewport(
+                vpDoc,
+                "Layout1",
+                new[] { 10.0, 10.0, 110.0, 110.0 },
+                "1:1",
+                new[] { 50.0, 50.0 },
+                null
+            );
+            vpDoc.Regen();
+            var vpView = new CadView(200, 200);
+            vpView.ZoomTo(new DisplayBox(0, 0, 120, 120));
+            var vpOptions = new CanvasOptions { Background = 0x202020, Paper = 0xFFFFFF };
+
+            using (SKBitmap bmp = RenderToBitmap(200, 200, (canvas, renderer) =>
+                {
+                    renderer.RenderScene(canvas, vpDoc, layout, vpView, vpOptions);
+                    renderer.RenderFaded(canvas, vpDoc, layout, vpView, vpOptions, new[] { vpHandle }, 0.0);
+                }))
+            {
+                int redPixels = 0;
+
+                for (int y = 0; y < 200; y++)
+                {
+                    for (int x = 0; x < 200; x++)
+                    {
+                        SKColor c = bmp.GetPixel(x, y);
+
+                        if (c.Red > 200 && c.Green < 50 && c.Blue < 50)
+                        {
+                            redPixels++;
+                        }
+                    }
+                }
+
+                Assert.Equal(0, redPixels);
+            }
+        }
+
+        [Fact]
+        public void M1_Render_SelectedImage_KeepsPictureVisibleWithHighlightFrame_AndRenderFadedBlanksIt()
+        {
+            using (var folder = new TestFolder())
+            {
+                string png = WriteSolidPng(folder, "green.png", new SKColor(0, 200, 0, 255));
+                var db = new DxfDatabase("AC1027");
+                DxfDBDictionary dict = DxfRasterImageDef.CreateImageDictionary(db);
+                var def = new DxfRasterImageDef(png, new GeoVector2(32, 32));
+                dict.SetAt("green", def);
+                var img = new DxfRasterImage(def);
+                img.SetOrientation(new GeoPoint3(10, 10, 0), new GeoVector3(80, 0, 0), new GeoVector3(0, 80, 0));
+                db.ModelSpace.AppendEntity(img);
+                CadDocument doc = CadDocument.From(db, Path.Combine(folder.FullPath, "m1.dxf"));
+                var view = new CadView(200, 200);
+                view.ZoomTo(new DisplayBox(0, 0, 100, 100));
+                int cx = (int)Math.Round(view.DrawingToScreen.X(50, 50));
+                int cy = (int)Math.Round(view.DrawingToScreen.Y(50, 50));
+
+                using (
+                    SKBitmap bmp = RenderToBitmap(200, 200, (canvas, renderer) =>
+                        renderer.Render(
+                            canvas,
+                            doc,
+                            doc.ModelSpace,
+                            view,
+                            new CanvasOptions { Background = 0x000000, Selected = new[] { img.Handle } }
+                        )
+                    )
+                )
+                {
+                    SKColor center = bmp.GetPixel(cx, cy);
+                    Assert.True(
+                        center.Green > 150,
+                        "Selected image must remain visible in single-pass Render, got " + center
+                    );
+                }
+
+                using (SKBitmap bmp = RenderToBitmap(200, 200, (canvas, renderer) =>
+                    {
+                        var opts = new CanvasOptions { Background = 0x000000 };
+                        renderer.RenderScene(canvas, doc, doc.ModelSpace, view, opts);
+                        renderer.RenderFaded(canvas, doc, doc.ModelSpace, view, opts, new[] { img.Handle }, 0.0);
+                    }))
+                {
+                    Assert.Equal(new SKColor(0, 0, 0, 255), bmp.GetPixel(cx, cy));
+                }
+            }
+        }
+
+        [Fact]
+        public void M2_RenderHighlight_XClippedWipeout_ClipsOutlineToBlockClip()
+        {
+            CadDocument doc = CadDocument.From(new DxfDatabase("AC1027"), "m2.dxf");
+            RenderDrawings.Run(new CadCommandSession(doc), "WIPEOUTFRAME;0;WIPEOUT;0,0;100,0;100,100;0,100;;");
+            DisplayList2 list = doc.GetDisplay(doc.ModelSpace);
+            DisplayFill2 mask = list.Items.OfType<DisplayFill2>().Single(f => f.IsMask);
+            mask.BlockClip = new DisplayClipRegion(
+                new DisplayClip2(new[] { 0.0, 0.0, 50.0, 0.0, 50.0, 100.0, 0.0, 100.0 }, new double[4]),
+                null
+            );
+
+            var view = new CadView(200, 200);
+            view.ZoomTo(new DisplayBox(-10, -10, 110, 110));
+            var options = new CanvasOptions { Background = 0x000000, SelectionColor = 0xFF0000 };
+
+            using (SKBitmap bmp = RenderToBitmap(200, 200, (canvas, renderer) =>
+                {
+                    canvas.Clear(SKColors.Black);
+                    renderer.RenderHighlight(canvas, doc, doc.ModelSpace, view, options, new[] { mask.Handle }, false);
+                }))
+            {
+                int outsideX = (int)Math.Round(view.DrawingToScreen.X(100, 50));
+                int midY = (int)Math.Round(view.DrawingToScreen.Y(100, 50));
+                int redOutside = 0;
+
+                for (int dx = -3; dx <= 3; dx++)
+                {
+                    SKColor p = bmp.GetPixel(outsideX + dx, midY);
+
+                    if (p.Red > 150)
+                    {
+                        redOutside++;
+                    }
+                }
+
+                Assert.Equal(0, redOutside);
+            }
+        }
+
+        [Fact]
+        public void M3_FontResolution_InvalidPathCharsAndFontFileMeasureWidth()
+        {
+            double w = SkiaCanvasRenderer.MeasureWidth("bad|font<name>", false, false, "ABC");
+            Assert.True(w > 0.0);
+
+            var db = new DxfDatabase("AC1027");
+            var style = new DxfTextStyleTableRecord { Name = "BADSTYLE", FileName = "bad|font<name>" };
+            db.TextStyleTable.Add(style);
+            db.ModelSpace.AppendEntity(
+                new DxfDBText
+                {
+                    TextString = "SAFE",
+                    TextStyleName = "BADSTYLE",
+                    Position = new GeoPoint3(0, 0, 0),
+                    Height = 10,
+                }
+            );
+            CadDocument doc = CadDocument.From(db, "m3.dxf");
+            var view = new CadView(100, 100);
+            view.ZoomTo(new DisplayBox(0, 0, 50, 20));
+
+            using (
+                SKBitmap bmp = RenderToBitmap(100, 100, (canvas, renderer) =>
+                    renderer.Render(canvas, doc, doc.ModelSpace, view, new CanvasOptions())
+                )
+            )
+            {
+                Assert.NotNull(bmp);
+            }
+
+            string courPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "cour.ttf");
+
+            if (File.Exists(courPath))
+            {
+                double fromFile = SkiaCanvasRenderer.MeasureWidth("cour.ttf", false, false, "IIII");
+                double fromFamily = SkiaCanvasRenderer.MeasureWidth("Courier New", false, false, "IIII");
+                Assert.Equal(fromFamily, fromFile, 4);
+            }
+
+            double missingBold = SkiaCanvasRenderer.MeasureWidth("NoSuchFont_Audit24_XYZ", true, false, "MMMM");
+            double arialBold = SkiaCanvasRenderer.MeasureWidth("Arial", true, false, "MMMM");
+            Assert.Equal(arialBold, missingBold, 4);
+        }
+
+        [Fact]
+        public void M5_NonFiniteInputs_DoNotThrowOrProduceNaNCoordinates()
+        {
+            var style = new DisplayStyle(0xFFFFFF, 0.25, new[] { 5.0, 2.5 });
+            var items = new DisplayItem2[]
+            {
+                new DisplayArc2(50, 50, 20, double.NaN, 1.0, style, "1", "0"),
+                new DisplayArc2(50, 50, 20, 0.0, double.NaN, style, "2", "0"),
+                new DisplayRay2(0, 0, 1, 0, true, style, "3", "0"),
+                new DisplayText2("A", 10, 10, 10, 0, 1, 0, 0, style, "4", "0", "Arial", Math.PI / 2.0, false),
+            };
+
+            var db = new DxfDatabase("AC1027");
+            CadDocument doc = CadDocument.From(db, "m5.dxf");
+            var view = new CadView(200, 200);
+            view.ZoomTo(new DisplayBox(0, 0, 100, 100));
+
+            using (var bmp = new SKBitmap(200, 200, SKColorType.Bgra8888, SKAlphaType.Premul))
+            using (var canvas = new SKCanvas(bmp))
+            using (var renderer = new SkiaCanvasRenderer())
+            {
+                renderer.RenderItems(canvas, doc, doc.ModelSpace, view, new CanvasOptions(), items);
+
+                IReadOnlyList<double[]> rings = renderer.LetterRings((DisplayText2)items[3], new CanvasOptions());
+                Assert.NotEmpty(rings);
+
+                foreach (double[] ring in rings)
+                {
+                    foreach (double coord in ring)
+                    {
+                        Assert.True(
+                            !double.IsNaN(coord) && !double.IsInfinity(coord) && Math.Abs(coord) < 1e4,
+                            "Coordinate out of range: " + coord
+                        );
+                    }
+                }
+            }
+        }
+
+        [Fact]
+        public void M6_HighlightTiles_EmptyPixmap_FallsBackToSingleThreadWithoutThrowing()
+        {
+            var db = new DxfDatabase("AC1027");
+            var handles = new List<string>(4000);
+
+            for (int i = 0; i < 4000; i++)
+            {
+                var line = new DxfLine(new GeoPoint3(i % 100, i / 100, 0), new GeoPoint3(i % 100 + 0.5, i / 100, 0));
+                db.ModelSpace.AppendEntity(line);
+                handles.Add(line.Handle);
+            }
+
+            CadDocument doc = CadDocument.From(db, "m6.dxf");
+            var view = new CadView(200, 200);
+            view.ZoomTo(new DisplayBox(0, 0, 100, 50));
+
+            using (var bmp = new SKBitmap(200, 200, SKColorType.Bgra8888, SKAlphaType.Premul))
+            using (var canvas = new SKCanvas(bmp))
+            using (var emptyPixmap = new SKPixmap())
+            using (var renderer = new SkiaCanvasRenderer())
+            {
+                canvas.Clear(SKColors.Black);
+                renderer.RenderHighlight(
+                    canvas,
+                    doc,
+                    doc.ModelSpace,
+                    view,
+                    new CanvasOptions(),
+                    handles,
+                    false,
+                    emptyPixmap
+                );
+            }
+
+            Type tilesType = typeof(SkiaCanvasRenderer).GetNestedType("HighlightTiles", BindingFlags.NonPublic);
+            MethodInfo pixelBox = tilesType.GetMethod("PixelBox", BindingFlags.Static | BindingFlags.NonPublic);
+            var lineItem = new DisplayPolyline2(
+                new[] { 10.0, 10.0, 20.0, 10.0 },
+                false,
+                new DisplayStyle(0xFFFFFF, 0.25, null),
+                "1",
+                "0"
+            );
+            var opts = new CanvasOptions { SelectedLineWidth = 10f };
+            var args = new object[] { lineItem, Affine2.Identity, opts, true, 0.0, 0.0, 0.0, 0.0 };
+            bool ok = (bool)pixelBox.Invoke(null, args);
+            Assert.True(ok);
+            double x0 = (double)args[4];
+            Assert.True(x0 <= -13.0, "PixelBox ignored SelectedLineWidth=10f: x0=" + x0);
+        }
+
+        [Fact]
+        public void M7_DrawViewport_UsesEntityColorAndPlotStyle()
+        {
+            using (var folder = new TestFolder())
+            {
+                DxfDatabase db = CadTemplate.CreateMetric();
+                CadDocument doc = CadDocument.From(db, "m7.dxf");
+                doc.PlotStyleFolder = folder.FullPath;
+                CadSpace layout = doc.Spaces.Single(s => s.Name == "Layout1");
+                string vpHandle = CadLayouts.AddViewport(
+                    doc,
+                    "Layout1",
+                    new[] { 20.0, 20.0, 120.0, 120.0 },
+                    "1:1",
+                    new[] { 0.0, 0.0 },
+                    null
+                );
+                var vp = (DxfViewport)doc.FindEntity(vpHandle);
+                vp.Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 1);
+                vp.LineWeight = DxfLineWeight.LineWeight050;
+                doc.Regen();
+
+                var view = new CadView(200, 200);
+                view.ZoomTo(new DisplayBox(0, 0, 140, 140));
+                var options = new CanvasOptions
+                {
+                    Background = 0x202020,
+                    Paper = 0xFFFFFF,
+                    ShowLineWeights = true,
+                };
+
+                using (
+                    SKBitmap bmp = RenderToBitmap(200, 200, (canvas, renderer) =>
+                        renderer.RenderScene(canvas, doc, layout, view, options)
+                    )
+                )
+                {
+                    int redPixels = 0;
+
+                    for (int y = 0; y < 200; y++)
+                    {
+                        for (int x = 0; x < 200; x++)
+                        {
+                            SKColor c = bmp.GetPixel(x, y);
+
+                            if (c.Red > 200 && c.Green < 50 && c.Blue < 50)
+                            {
+                                redPixels++;
+                            }
+                        }
+                    }
+
+                    Assert.True(
+                        redPixels > 50,
+                        "Red viewport frame must render red (not hardcoded grey 0x808080), got "
+                            + redPixels
+                            + " red pixels."
+                    );
+                }
+
+                // Plot with CTB mapping ACI 1 -> blue (0x0000FF): frame must plot blue, not grey.
+                CadPlotStyleSheet sheet = CadPlotStyleSheet.NewColorDependent();
+                CadPlotStyle s1 = sheet.StyleForColorIndex(1);
+                s1.Rgb = 0x0000FF;
+                s1.LineWeightIndex = sheet.LineWeightIndexOf(2.00);
+                sheet.Save(Path.Combine(folder.FullPath, "m7.ctb"));
+
+                CadPlotSettings plotSettings = CadPlotSettings.Read(doc, layout);
+                plotSettings.Area = CadPlotArea.Layout;
+                plotSettings.StyleSheet = "m7.ctb";
+                plotSettings.PlotLineweights = true;
+                CadPlotPage page = CadPlotPage.Compute(doc, layout, plotSettings, DisplayBox.Empty);
+                double scale = Math.Min(600.0 / page.SheetWidth, 600.0 / page.SheetHeight);
+                var toCanvas = new Affine2(scale, 0, 0, -scale, 0, page.SheetHeight * scale);
+
+                using (SKBitmap bmp = RenderToBitmap(600, 600, (canvas, renderer) =>
+                    {
+                        canvas.Clear(SKColors.White);
+                        renderer.RenderPlot(canvas, doc, layout, page, plotSettings, toCanvas);
+                    }))
+                {
+                    int bluePixels = 0;
+
+                    for (int y = 0; y < 600; y++)
+                    {
+                        for (int x = 0; x < 600; x++)
+                        {
+                            SKColor c = bmp.GetPixel(x, y);
+
+                            if (c.Blue > 200 && c.Red < 50 && c.Green < 50)
+                            {
+                                bluePixels++;
+                            }
+                        }
+                    }
+
+                    Assert.True(bluePixels > 50, "CTB-mapped viewport frame must plot blue, got " + bluePixels);
+                }
+            }
+        }
+
+        [Fact]
+        public void M8_CadLabeller_BlockEditorAndWipeout_UseZeroGround()
+        {
+            var db = new DxfDatabase("AC1027");
+            var block = new DxfBlockTableRecord { Name = "B1" };
+            db.BlockTable.Add(block);
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(50, 0, 0)));
+            CadDocument doc = CadDocument.From(db, "m8.dxf");
+            Assert.True(doc.OpenBlockEditor("B1").Succeeded);
+
+            var options = new CanvasOptions
+            {
+                Background = 0x123456,
+                BlockEditorBackground = 0x3B4049,
+                IdOf = _ => 9,
+            };
+            var view = new CadView(100, 100);
+            view.ZoomTo(new DisplayBox(-10, -10, 60, 60));
+
+            using (
+                SKBitmap bmp = RenderToBitmap(100, 100, (canvas, renderer) =>
+                    renderer.Render(canvas, doc, doc.BlockEditor.Space, view, options)
+                )
+            )
+            {
+                Assert.Equal(new SKColor(0, 0, 0, 255), bmp.GetPixel(0, 0));
+            }
+
+            CadDocument wDoc = CadDocument.From(new DxfDatabase("AC1027"), "m8-w.dxf");
+            RenderDrawings.Run(new CadCommandSession(wDoc), "WIPEOUT;0,0;100,0;100,100;0,100;;");
+            var wView = new CadView(100, 100);
+            wView.ZoomTo(new DisplayBox(0, 0, 100, 100));
+
+            using (
+                SKBitmap bmp = RenderToBitmap(100, 100, (canvas, renderer) =>
+                    renderer.Render(
+                        canvas,
+                        wDoc,
+                        wDoc.ModelSpace,
+                        wView,
+                        new CanvasOptions { Background = 0x123456, IdOf = _ => 11 }
+                    )
+                )
+            )
+            {
+                Assert.Equal(new SKColor(0, 0, 0, 255), bmp.GetPixel(50, 50));
+            }
+        }
+
+        [Fact]
+        public void M9_Dispose_ReleasesThreadStaticChainBuffers()
+        {
+            var db = new DxfDatabase("AC1027");
+            var poly = new DxfPolyline();
+
+            for (int i = 0; i < 20000; i++)
+            {
+                poly.AddVertexAt(i, new GeoPoint2(i, i % 10), 0, 0, 0);
+            }
+
+            db.ModelSpace.AppendEntity(poly);
+            CadDocument doc = CadDocument.From(db, "m9.dxf");
+            var view = new CadView(200, 100);
+            view.ZoomTo(new DisplayBox(0, 0, 20000, 10));
+
+            using (var bmp = new SKBitmap(200, 100, SKColorType.Bgra8888, SKAlphaType.Premul))
+            using (var canvas = new SKCanvas(bmp))
+            using (var renderer = new SkiaCanvasRenderer())
+            {
+                renderer.Render(canvas, doc, doc.ModelSpace, view, new CanvasOptions());
+            }
+
+            FieldInfo pathField = typeof(SkiaCanvasRenderer).GetField(
+                "_chainPath",
+                BindingFlags.Static | BindingFlags.NonPublic
+            );
+            FieldInfo pointsField = typeof(SkiaCanvasRenderer).GetField(
+                "_chainPoints",
+                BindingFlags.Static | BindingFlags.NonPublic
+            );
+            Assert.Null(pathField.GetValue(null));
+            Assert.Null(pointsField.GetValue(null));
+        }
+
+        [Fact]
+        public void L1_DrawPaper_TwistedLayoutView_DrawsRotatedPaperRectangle()
+        {
+            var db = new DxfDatabase("AC1027");
+            CadDocument doc = CadDocument.From(db, "l1.dxf");
+            CadSpace layout = doc.Spaces.Single(s => s.Name == "Layout1");
+            DisplayBox paper = layout.PaperBounds;
+            double cx = (paper.MinX + paper.MaxX) / 2.0;
+            double cy = (paper.MinY + paper.MaxY) / 2.0;
+            var view = new CadView(300, 300);
+            double zoom = 200.0 / Math.Max(paper.Width, paper.Height);
+            view.Set(cx, cy, zoom, Math.PI);
+
+            using (SKBitmap bmp = RenderToBitmap(300, 300, (canvas, renderer) => renderer.RenderScene(
+                        canvas,
+                        doc,
+                        layout,
+                        view,
+                        new CanvasOptions
+                        {
+                            Background = 0x202020,
+                            Paper = 0xFFFFFF,
+                            ShowLineWeights = true,
+                        }
+                    )))
+            {
+                Assert.Equal(new SKColor(255, 255, 255, 255), bmp.GetPixel(150, 150));
+            }
+
+            view.Set(cx, cy, zoom * 0.7, Math.PI / 4.0);
+
+            using (SKBitmap bmp = RenderToBitmap(300, 300, (canvas, renderer) => renderer.RenderScene(
+                        canvas,
+                        doc,
+                        layout,
+                        view,
+                        new CanvasOptions
+                        {
+                            Background = 0x202020,
+                            Paper = 0xFFFFFF,
+                            ShowLineWeights = true,
+                        }
+                    )))
+            {
+                int px = (int)
+                    Math.Round(view.DrawingToScreen.X(paper.MinX + paper.Width * 0.1, paper.MinY + paper.Height * 0.1));
+                int py = (int)
+                    Math.Round(view.DrawingToScreen.Y(paper.MinX + paper.Width * 0.1, paper.MinY + paper.Height * 0.1));
+                Assert.Equal(new SKColor(255, 255, 255, 255), bmp.GetPixel(px, py));
+            }
+        }
+
+        [Fact]
+        public void L2_RotatedMultiPartMText_QuickTextUsesRotatedBox_AndEmptyShxStrokeSafe()
+        {
+            var db = new DxfDatabase("AC1027") { Qtextmode = true };
+            var mtext = new DxfMText
+            {
+                Location = new GeoPoint3(0, 0, 0),
+                Direction = new GeoVector3(Math.Cos(Math.PI / 4.0), Math.Sin(Math.PI / 4.0), 0),
+                TextHeight = 10.0,
+                Width = 300.0,
+                Contents = @"{\C1;AAAAAAAAAA} {\C2;BBBBBBBBBB}",
+            };
+            db.ModelSpace.AppendEntity(mtext);
+            CadDocument doc = CadDocument.From(db, "l2.dxf");
+            DisplayText2 item = doc.GetDisplay(doc.ModelSpace).Items.OfType<DisplayText2>().Single();
+            Assert.NotNull(item.Parts);
+
+            var view = new CadView(400, 400);
+            view.ZoomTo(item.Bounds.Inflate(20));
+
+            using (
+                SKBitmap bmp = RenderToBitmap(400, 400, (canvas, renderer) =>
+                    renderer.RenderScene(canvas, doc, doc.ModelSpace, view, new CanvasOptions { Background = 0x000000 })
+                )
+            )
+            {
+                int cornerX = (int)Math.Round(view.DrawingToScreen.X(item.Bounds.MinX, item.Bounds.MaxY));
+                int cornerY = (int)Math.Round(view.DrawingToScreen.Y(item.Bounds.MinX, item.Bounds.MaxY));
+                int lit = 0;
+
+                for (int dy = -2; dy <= 2; dy++)
+                {
+                    for (int dx = -2; dx <= 2; dx++)
+                    {
+                        SKColor c = bmp.GetPixel(cornerX + dx, cornerY + dy);
+
+                        if (c.Red > 50 || c.Green > 50 || c.Blue > 50)
+                        {
+                            lit++;
+                        }
+                    }
+                }
+
+                Assert.Equal(0, lit);
+            }
+
+            var shx = new DisplayText2(
+                "X",
+                0,
+                0,
+                10,
+                0,
+                1,
+                0,
+                0,
+                new DisplayStyle(0xFFFFFF, 0.25, null),
+                "1",
+                "0",
+                "txt.shx",
+                0.0,
+                false,
+                new[] { Array.Empty<double>(), new[] { 0.0, 0.0, 10.0, 0.0 } },
+                10.0,
+                0.0
+            );
+
+            using (var bmp = new SKBitmap(100, 100, SKColorType.Bgra8888, SKAlphaType.Premul))
+            using (var canvas = new SKCanvas(bmp))
+            using (var renderer = new SkiaCanvasRenderer())
+            {
+                renderer.RenderItems(
+                    canvas,
+                    doc,
+                    doc.ModelSpace,
+                    view,
+                    new CanvasOptions(),
+                    new DisplayItem2[] { shx }
+                );
+            }
+        }
+
+        [Fact]
+        public void L3_GlyphFallback_KeepsMatchedCharacterFaceWhenStyledFamilyLacksGlyph()
+        {
+            // Arial Italic lacks Arabic Ain (U+0639); MatchCharacter finds a face that has it, whereas re-matching by
+            // FamilyName + Italic drops back to Arial Italic which lacks U+0639.
+            SKTypeface arialItalic = SKFontManager.Default.MatchFamily("Arial", SKFontStyle.Italic);
+            Assert.NotNull(arialItalic);
+
+            List<KeyValuePair<string, SKTypeface>> runs = CadGlyphFallback.Runs(arialItalic, "\u0639");
+            KeyValuePair<string, SKTypeface> run = Assert.Single(runs);
+
+            using (var font = new SKFont(run.Value))
+            {
+                Assert.True(
+                    font.ContainsGlyph(0x0639),
+                    "Fallback face " + run.Value.FamilyName + " must contain glyph U+0639."
+                );
+            }
+        }
+    }
+}
