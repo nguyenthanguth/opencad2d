@@ -253,7 +253,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal(expectedA3Cx, metricModel.View.CenterX, 6);
                 Assert.Equal(131.5, metricModel.View.CenterY, 6);
 
-                // Shipped OpenCAD2D-mm.dwt opens A3 framing the full A3 sheet.
+                // Shipped OpenCAD2D-mm.dwt opens A3 framing the full A3 sheet (ISO A3 5/17 mm margins -> center Y 131.5).
                 string shippedSample = Path.Combine(
                     CadSupportFolders.Default.FolderOf(CadSupportKind.DrawingTemplates),
                     CadTemplate.SampleFileName
@@ -264,7 +264,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 sampleModel.SelectSpace(sampleModel.Document.Spaces.Single(s => s.Name == "A3"));
                 Assert.Equal(297.0, ViewSize(sampleModel), 6);
                 Assert.Equal(expectedA3Cx, sampleModel.View.CenterX, 6);
-                Assert.Equal(143.5, sampleModel.View.CenterY, 6);
+                Assert.Equal(131.5, sampleModel.View.CenterY, 6);
 
                 // Unconfigured imperial layout: first visit -> SaveAs DXF -> reopen preserves 8.993 @ (5.25, 4.0).
                 string blankPath = folder.Write("blank-roundtrip.dxf", new DxfDatabase("AC1027"));

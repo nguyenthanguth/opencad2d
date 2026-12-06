@@ -56,8 +56,10 @@ The page setups of the drawing's ACAD_PLOTSETTINGS are listed by
 ## The sheet
 
 [`CadPaper.Standard`](xref:OpenCAD2D.CadPaper) lists the 94 sheets of OpenCAD2D PDF: first the 5 landscape ISO sheets
-(ISO A0 to A4, with AutoCAD 2021 `DWG To PDF.pc3` margins of 5 mm at the sides and 17 mm above and below, keeping `ISO A3`
-as `CadPaper.Default`), followed by the remaining 89 media of AutoCAD 2021's `DWG To PDF.pc3` in AutoCAD's order — ISO,
+(ISO A0 with 17 mm side and 5 mm top/bottom margins — matching AutoCAD 2021's portrait ISO A0 turned 90° — and ISO A1 to A4
+with AutoCAD 2021 `DWG To PDF.pc3` margins of 5 mm at the sides and 17 mm above and below, keeping `ISO A3` as
+`CadPaper.Default`; drawings saved earlier keep the margins they were saved with, while new drawings and the shipped `.dwt`
+templates use the new margins), followed by the remaining 89 media of AutoCAD 2021's `DWG To PDF.pc3` in AutoCAD's order — ISO,
 ARCH and ANSI full bleed with 0 mm margins (such as `ISO full bleed B5 (250.00 x 176.00 MM)` and `ARCH full bleed D (36.00 x 24.00 Inches)`),
 ISO, ARCH and ANSI expand with 5 mm side and 10 mm top/bottom margins, and portrait ISO plus ARCH and ANSI standard sheets
 (including landscape and portrait ANSI A to E in inches) with 5 mm side and 17 mm top/bottom margins (all writing AutoCAD's
@@ -129,7 +131,8 @@ and the end and join of the line are applied in a PDF, an image and a printout a
 
 A colour-dependent table (`.ctb`) applies only to AutoCAD Color Index (ACI 1 to 255) objects: a true-colour (24-bit RGB)
 object bypasses the `.ctb` completely, keeping its own RGB colour, lineweight, linetype and Object end/join styles as
-AutoCAD 2021 does. A named table (`.stb`) gives an object the style its entity names (group 380 of 3 and 390, the entry of
+AutoCAD 2021 does, and a PDF underlay likewise keeps its own colours under `.ctb` tables while still obeying its own
+monochrome, fade and contrast settings. A named table (`.stb`) gives an object the style its entity names (group 380 of 3 and 390, the entry of
 the drawing's ACAD_PLOTSTYLENAME), else its layer's (group 390 of the layer), else Normal, matching a style's internal name
 first and then its localized name (so AutoCAD's `"Style 1"` and `"30% Screen"` match `Style_1` and `30%_Screen`); ByBlock
 is taken as Normal, and a block reference given a style gives it to everything it draws.

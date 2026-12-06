@@ -14,14 +14,22 @@ namespace OpenCAD2D.UnitTest
         {
             IReadOnlyList<CadPaper> list = CadPaper.Standard;
 
-            // Landscape ISO A0..A4 kept first at indices 0..4 with AutoCAD 2021 DWG To PDF.pc3 margins (5/17/5/17).
-            var original = new (string Name, double Width, double Height, string Canonical)[]
+            // Landscape ISO A0..A4 kept first at indices 0..4: ISO A0 is AutoCAD's portrait ISO A0 turned 90°
+            // (17/5/17/5), while ISO A1..A4 are native landscape media (5/17/5/17).
+            var original = new (
+                string Name,
+                double Width,
+                double Height,
+                double MarginX,
+                double MarginY,
+                string Canonical
+            )[]
             {
-                ("ISO A0", 1189.0, 841.0, "ISO_A0_(1189.00_x_841.00_MM)"),
-                ("ISO A1", 841.0, 594.0, "ISO_A1_(841.00_x_594.00_MM)"),
-                ("ISO A2", 594.0, 420.0, "ISO_A2_(594.00_x_420.00_MM)"),
-                ("ISO A3", 420.0, 297.0, "ISO_A3_(420.00_x_297.00_MM)"),
-                ("ISO A4", 297.0, 210.0, "ISO_A4_(297.00_x_210.00_MM)"),
+                ("ISO A0", 1189.0, 841.0, 17.0, 5.0, "ISO_A0_(1189.00_x_841.00_MM)"),
+                ("ISO A1", 841.0, 594.0, 5.0, 17.0, "ISO_A1_(841.00_x_594.00_MM)"),
+                ("ISO A2", 594.0, 420.0, 5.0, 17.0, "ISO_A2_(594.00_x_420.00_MM)"),
+                ("ISO A3", 420.0, 297.0, 5.0, 17.0, "ISO_A3_(420.00_x_297.00_MM)"),
+                ("ISO A4", 297.0, 210.0, 5.0, 17.0, "ISO_A4_(297.00_x_210.00_MM)"),
             };
 
             for (int i = 0; i < original.Length; i++)
@@ -30,10 +38,10 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal(original[i].Name, sheet.Name);
                 Assert.Equal(original[i].Width, sheet.Width, 6);
                 Assert.Equal(original[i].Height, sheet.Height, 6);
-                Assert.Equal(5.0, sheet.MarginLeft, 6);
-                Assert.Equal(17.0, sheet.MarginBottom, 6);
-                Assert.Equal(5.0, sheet.MarginRight, 6);
-                Assert.Equal(17.0, sheet.MarginTop, 6);
+                Assert.Equal(original[i].MarginX, sheet.MarginLeft, 6);
+                Assert.Equal(original[i].MarginY, sheet.MarginBottom, 6);
+                Assert.Equal(original[i].MarginX, sheet.MarginRight, 6);
+                Assert.Equal(original[i].MarginY, sheet.MarginTop, 6);
                 Assert.Equal(original[i].Canonical, sheet.CanonicalName);
             }
 

@@ -1235,7 +1235,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(297.0, ViewSize(reopenedSession), 6);
             AssertCenter(expectedA3Cx, 131.5, reopenedSession);
 
-            // 3. Shipped OpenCAD2D-mm.dwt opens A3 with the whole A3 sheet in view.
+            // 3. Shipped OpenCAD2D-mm.dwt opens A3 with the whole A3 sheet in view (ISO A3 5/17 mm margins -> center Y 131.5).
             string samplePath = Path.Combine(
                 CadSupportFolders.Default.FolderOf(CadSupportKind.DrawingTemplates),
                 CadTemplate.SampleFileName
@@ -1244,15 +1244,15 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession sampleSession = Session(sampleDoc);
             Run(sampleSession, "-LAYOUT", "S", "A3");
             Assert.Equal(297.0, ViewSize(sampleSession), 6);
-            AssertCenter(expectedA3Cx, 143.5, sampleSession);
+            AssertCenter(expectedA3Cx, 131.5, sampleSession);
 
-            // 4. Shipped OpenCAD2D-sheets-mm.dwt opens "A1 sheet" with the whole A1 sheet in view.
+            // 4. Shipped OpenCAD2D-sheets-mm.dwt opens "A1 sheet" with the whole A1 sheet in view (ISO A1 5/17 mm margins -> center Y 280.0).
             string sheetsPath = Path.Combine(CadSheetSetExamples.ShippedFolder, CadSheetSetExamples.TemplateFileName);
             CadDocument sheetsDoc = CadDocument.Open(sheetsPath);
             CadCommandSession sheetsSession = Session(sheetsDoc);
             Run(sheetsSession, "-LAYOUT", "S", CadSheetSetExamples.TemplateLayout);
             Assert.Equal(594.0, ViewSize(sheetsSession), 6);
-            AssertCenter(-5.0 + 594.0 * consoleAspect / 2.0, 292.0, sheetsSession);
+            AssertCenter(-5.0 + 594.0 * consoleAspect / 2.0, 280.0, sheetsSession);
 
             // 5. New metric drawing with LIMITS ON accepts LINE 100,100 in Layout1 (inside A3 sheet).
             CadCommandSession limCheck = Session(CadDocument.From(CadTemplate.CreateMetric(), "limcheck.dxf"));

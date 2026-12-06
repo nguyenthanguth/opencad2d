@@ -201,10 +201,7 @@ namespace OpenCAD2D
             {
                 if (!_legacyPens.TryGetValue(cacheKey, out CadPlotPen legacy))
                 {
-                    int mapped =
-                        _legacy == CadPlotStyleTable.Monochrome || invertWhite ? 0x000000
-                        : _legacy == CadPlotStyleTable.Grayscale ? CadPlotStyles.Gray(rgb)
-                        : rgb;
+                    int mapped = CadPlotStyles.MapColor(_legacy, rgb, invertWhite);
                     legacy = new CadPlotPen(
                         mapped,
                         false,

@@ -899,9 +899,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private static int PdfRotation(CadPlotSettings settings)
         {
-            CadPaper paper = settings.Paper;
-            bool turned = settings.Landscape != (paper.Width >= paper.Height);
-            int rot73 = (turned ? 1 : 0) + (settings.UpsideDown ? 2 : 0);
+            int rot73 = (CadPlotPage.IsTurned(settings) ? 1 : 0) + (settings.UpsideDown ? 2 : 0);
             return (360 - rot73 * 90) % 360;
         }
 

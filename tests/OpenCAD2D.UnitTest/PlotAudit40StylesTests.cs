@@ -4,6 +4,7 @@ using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
+using static OpenCAD2D.UnitTest.EditingDrawings;
 
 namespace OpenCAD2D.UnitTest
 {
@@ -112,6 +113,73 @@ namespace OpenCAD2D.UnitTest
             Assert.True(aciPen.HasLinetype);
             Assert.Equal(CadPlotLineEnd.Butt, aciPen.LineEnd);
             Assert.Equal(CadPlotLineJoin.Miter, aciPen.LineJoin);
+        }
+
+        [Fact]
+        public void Row2_PdfUnderlayThroughMonochromeCtb_KeepsOwnColours_MatchingAutoCad2021()
+        {
+            string folder = Fresh("pdf-underlay-mono");
+            var pdf = new PdfTestFile();
+            int pages = pdf.Reserve();
+            int content = pdf.AddStream(string.Empty, "1 0 0 rg 10 10 80 40 re f 0 0 1 RG 2 w 10 10 m 90 50 l S");
+            int page = pdf.Add(
+                "<< /Type /Page /Parent " + pages + " 0 R /MediaBox [0 0 100 60] /Contents " + content + " 0 R >>"
+            );
+            pdf.Set(pages, "<< /Type /Pages /Count 1 /Kids [" + page + " 0 R] >>");
+            int root = pdf.Add("<< /Type /Catalog /Pages " + pages + " 0 R >>");
+            string pdfPath = Path.Combine(folder, "colour.pdf");
+            File.WriteAllBytes(pdfPath, pdf.Build(root));
+
+            DxfDatabase db = CadTemplate.CreateMetric();
+            var aciRed = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(50, 0, 0)) { ColorIndex = 1 };
+            var tcGreen = new DxfLine(new GeoPoint3(0, 10, 0), new GeoPoint3(50, 10, 0))
+            {
+                Color = DxfColor.FromRgb(0, 200, 0),
+            };
+            db.ModelSpace.AppendEntity(aciRed);
+            db.ModelSpace.AppendEntity(tcGreen);
+            string dxfPath = Path.Combine(folder, "host.dxf");
+            db.Save(dxfPath);
+
+            CadPdfCache.Clear();
+            CadDocument doc = CadDocument.Open(dxfPath);
+            CadCommandSession session = Session(doc);
+            Run(session, "-PDFATTACH", pdfPath, Enter, "0,0", "25.4", Enter);
+
+            DxfPdfUnderlay underlay = Assert.Single(All<DxfPdfUnderlay>(doc.ModelSpace));
+            DisplayItem2[] underlayItems = doc.GetDisplay(doc.ModelSpace)
+                .Items.Where(i => i.Handle == underlay.Handle && i.Style != null && i.Style.Rgb != 0xFFFFFF)
+                .ToArray();
+            Assert.Contains(underlayItems, i => i.Style.Rgb == 0xFF0000);
+            Assert.Contains(underlayItems, i => i.Style.Rgb == 0x0000FF);
+
+            CadPlotStyleResolver mono = CadPlotStyleResolver.Create(doc, "monochrome.ctb");
+
+            // Measured in AutoCAD 2021 (underlay2_mono.pdf): ACI 1 turns black under monochrome.ctb,
+            // while both TrueColor entities and PDF underlay strokes/fills keep their own colours.
+            Assert.Equal(0x000000, mono.PenFor(ItemOf(doc, aciRed.Handle)).Rgb);
+            Assert.Equal(0x00C800, mono.PenFor(ItemOf(doc, tcGreen.Handle)).Rgb);
+
+            foreach (DisplayItem2 item in underlayItems.Where(i => i.Style.Rgb == 0xFF0000 || i.Style.Rgb == 0x0000FF))
+            {
+                Assert.Equal(0, item.Style.ColorIndex);
+                int pen = mono.PenFor(item).Rgb;
+                Assert.Equal(item.Style.Rgb, pen);
+                int plotted = item.Style.Underlay == null ? pen : item.Style.Underlay.Apply(pen, 0xFFFFFF);
+                Assert.Equal(item.Style.Rgb, plotted);
+            }
+
+            // Turning on the underlay's own Monochrome flag still greys its items via DisplayUnderlayLook.
+            Run(session, "PDFADJUST", new[] { underlay.Handle }, Enter, "Monochrome", "Yes");
+            Assert.True(underlay.Monochrome);
+            DisplayItem2 redFill = doc.GetDisplay(doc.ModelSpace)
+                .Items.First(i => i.Handle == underlay.Handle && i.Style != null && i.Style.Rgb == 0xFF0000);
+            Assert.NotNull(redFill.Style.Underlay);
+            int penRgb = mono.PenFor(redFill).Rgb;
+            Assert.Equal(0xFF0000, penRgb);
+            int plottedRgb = redFill.Style.Underlay.Apply(penRgb, 0xFFFFFF);
+            Assert.Equal((plottedRgb >> 16) & 0xFF, (plottedRgb >> 8) & 0xFF);
+            Assert.Equal((plottedRgb >> 8) & 0xFF, plottedRgb & 0xFF);
         }
 
         // ---- Row 4: STB StyleNamed matches name first, then localized_name; built-in monochrome.stb leaves Normal object colour

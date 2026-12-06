@@ -77,11 +77,11 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Sets up the layouts of a drawing: a sheet of ISO A3 on its side, 420 by 297 millimetres with margins of 5
-        /// (<see cref="CadPaper.Default"/>, the presenter's own choice of sheet), the paper in millimetres, and a layout as the plot
-        /// area. Model gets the same sheet, and plots as the Model of AutoCAD's acadiso.dwt does (whose own sheet is another): the
-        /// display scaled to fit, with lineweights and plot styles plotted. A room 4000 by 3000 millimetres
-        /// plots at 0.0957 (287 for 3000) rather than at 25.4 millimetres to the unit. The library's new drawing leaves a
+        /// Sets up the layouts of a drawing: a sheet of ISO A3 on its side, 420 by 297 millimetres with margins of 5 at the sides
+        /// and 17 above and below (<see cref="CadPaper.Default"/>, the presenter's own choice of sheet), the paper in millimetres,
+        /// and a layout as the plot area. Model gets the same sheet, and plots as the Model of AutoCAD's acadiso.dwt does (whose
+        /// own sheet is another): the display scaled to fit, with lineweights and plot styles plotted. A room 4000 by 3000 millimetres
+        /// plots at 0.0877 (263 for 3000) rather than at 25.4 millimetres to the unit. The library's new drawing leaves a
         /// layout with the paper in inches and no sheet (0 by 0), which reads as 25.4 millimetres to the unit and has nothing
         /// to plot on. The names of the layouts are left alone; so is a drawing read from a file, which is not given to this
         /// method.
@@ -95,8 +95,8 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(database));
             }
 
-            // The sheet is the one a plot has when nothing else is given, ISO A3 with margins of 5, so that a layout set up here
-            // plots as a space that has no sheet is fitted to (CadPaper.Default).
+            // The sheet is the one a plot has when nothing else is given, ISO A3 with margins of 5 at the sides and 17 above and
+            // below, so that a layout set up here plots as a space that has no sheet is fitted to (CadPaper.Default).
             CadPaper paper = CadPaper.Default;
 
             foreach (DxfLayout layout in database.Layouts)
@@ -195,8 +195,8 @@ namespace OpenCAD2D
         /// text 2.5 in Standard above the line and aligned with it, extension lines 1.5 off the object and 1.5 past the line,
         /// no decimal places, millimetres (DIMLUNIT 2) and every colour and lineweight by layer; OpenCAD2D-Annotative is OpenCAD2D
         /// made annotative. The multileader style OpenCAD2D, current, has text and arrowheads 2.5 and Standard beside it. The layouts are
-        /// Model and A3, both set up by <see cref="UseMillimetreSheet"/>: a sheet of 420 by 297 on its side in millimetres with 5 mm margins
-        /// and no plotter, with Model plotting the display scaled to fit with lineweights and plot styles.
+        /// Model and A3, both set up by <see cref="UseMillimetreSheet"/>: a sheet of 420 by 297 on its side in millimetres with 5 mm
+        /// side and 17 mm top/bottom margins and no plotter, with Model plotting the display scaled to fit with lineweights and plot styles.
         /// </para>
         /// <para>
         /// AutoCAD's own ISO-25 dimension style and its Annotative text style are not kept: the sample holds what it lists.
@@ -400,7 +400,7 @@ namespace OpenCAD2D
 
         private static void SetUpSampleLayout(DxfDatabase database)
         {
-            // Model and paper sheets match CreateMetric (ISO A3 in millimetres with 5 mm margins); Layout1 becomes A3.
+            // Model and paper sheets match CreateMetric (ISO A3 in millimetres with 5 mm side and 17 mm top/bottom margins); Layout1 becomes A3.
             UseMillimetreSheet(database);
             database.Layouts[1].LayoutName = "A3";
         }

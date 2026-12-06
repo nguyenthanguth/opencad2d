@@ -250,18 +250,21 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets the sheets the built-in PDF plotter offers, in the order of the list: first the 5 landscape ISO sheets —
-        /// ISO A0 to A4 (1 189 by 841 to 297 by 210, with <c>DWG To PDF.pc3</c>'s margins of 5 at the sides and 17 above and
-        /// below) — followed by the remaining 89 media of AutoCAD 2021's <c>DWG To PDF.pc3</c> in AutoCAD's order
-        /// (ISO, ARCH and ANSI full bleed with 0 margins; ISO, ARCH and ANSI expand with 5/10/5/10 mm margins; and portrait ISO,
-        /// ARCH and ANSI standard sheets with 5/17/5/17 mm margins).
+        /// ISO A0 (1 189 by 841, AutoCAD's portrait ISO A0 turned 90° so margins are 17 at the sides and 5 above and
+        /// below) and ISO A1 to A4 (841 by 594 to 297 by 210, with <c>DWG To PDF.pc3</c>'s margins of 5 at the sides and
+        /// 17 above and below) — followed by the remaining 89 media of AutoCAD 2021's <c>DWG To PDF.pc3</c> in AutoCAD's
+        /// order (ISO, ARCH and ANSI full bleed with 0 margins; ISO, ARCH and ANSI expand with 5/10/5/10 mm margins; and
+        /// portrait ISO, ARCH and ANSI standard sheets with 5/17/5/17 mm margins).
         /// </summary>
         public static IReadOnlyList<CadPaper> Standard { get; } =
             Array.AsReadOnly(
                 new[]
                 {
-                    // Landscape ISO A0..A4 kept first (indices 0..4, ISO A3 Default at index 3) with AutoCAD 2021
-                    // DWG To PDF.pc3 margins (5 mm left/right, 17 mm bottom/top).
-                    MmSheet("ISO A0", 1189.0, 841.0, 5.0, 17.0),
+                    // Landscape ISO A0..A4 kept first (indices 0..4, ISO A3 Default at index 3). AutoCAD 2021's
+                    // DWG To PDF.pc3 only defines portrait ISO A0 (841 x 1189, margins 5/17/5/17); turned landscape
+                    // its margins are 17 mm left/right and 5 mm bottom/top. ISO A1..A4 are native landscape media
+                    // with 5 mm left/right and 17 mm bottom/top.
+                    MmSheet("ISO A0", 1189.0, 841.0, 17.0, 5.0),
                     MmSheet("ISO A1", 841.0, 594.0, 5.0, 17.0),
                     MmSheet("ISO A2", 594.0, 420.0, 5.0, 17.0),
                     MmSheet("ISO A3", 420.0, 297.0, 5.0, 17.0),

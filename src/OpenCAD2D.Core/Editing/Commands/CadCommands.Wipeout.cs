@@ -69,20 +69,54 @@ namespace OpenCAD2D
                 return 1;
             }
 
+            return TryReadDictionaryWipeoutFrame(database, out int dictValue)
+                ? dictValue
+                : WipeoutVarsFrameOf(database);
+        }
+
+        /// <summary>WIPEOUTFRAME as the drawing keeps it, with the session fallback for drawings that cannot store DICTIONARYVAR.</summary>
+        internal static int WipeoutFrameOf(CadCommandSession session)
+        {
+            DxfDatabase database = session.Document.Database;
+
+            if (TryReadDictionaryWipeoutFrame(database, out int dictValue))
+            {
+                return dictValue;
+            }
+
+            int fallback = WipeoutVarsFrameOf(database);
+
+            if (fallback == 0 || fallback == 2)
+            {
+                return fallback;
+            }
+
+            return session.Remembered.TryGetValue(WipeoutFrameKey, out double kept) && kept == 2.0 ? 2 : 1;
+        }
+
+        private static bool TryReadDictionaryWipeoutFrame(DxfDatabase database, out int value)
+        {
             if (
                 int.TryParse(
                     database.Variable("WIPEOUTFRAME"),
                     NumberStyles.Integer,
                     CultureInfo.InvariantCulture,
-                    out int dictValue
+                    out int parsed
                 )
-                && dictValue >= 0
-                && dictValue <= 2
+                && parsed >= 0
+                && parsed <= 2
             )
             {
-                return dictValue;
+                value = parsed;
+                return true;
             }
 
+            value = 1;
+            return false;
+        }
+
+        private static int WipeoutVarsFrameOf(DxfDatabase database)
+        {
             DxfDBDictionary root = database.NamedObjectsDictionary;
 
             if (
@@ -112,35 +146,6 @@ namespace OpenCAD2D
             }
 
             return 1;
-        }
-
-        /// <summary>WIPEOUTFRAME as the drawing keeps it, with the session fallback for drawings that cannot store DICTIONARYVAR.</summary>
-        internal static int WipeoutFrameOf(CadCommandSession session)
-        {
-            DxfDatabase database = session.Document.Database;
-
-            if (
-                int.TryParse(
-                    database.Variable("WIPEOUTFRAME"),
-                    NumberStyles.Integer,
-                    CultureInfo.InvariantCulture,
-                    out int dictValue
-                )
-                && dictValue >= 0
-                && dictValue <= 2
-            )
-            {
-                return dictValue;
-            }
-
-            int fallback = WipeoutFrameOf(database);
-
-            if (fallback == 0 || fallback == 2)
-            {
-                return fallback;
-            }
-
-            return session.Remembered.TryGetValue(WipeoutFrameKey, out double kept) && kept == 2.0 ? 2 : 1;
         }
 
         private static void SetWipeoutFrame(CadCommandContext c, int value)
