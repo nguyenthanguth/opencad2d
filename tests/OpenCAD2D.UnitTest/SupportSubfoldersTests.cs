@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using GeometryHelper.Dxf;
 using GeometryHelper.UnitTest.Dxf;
 using OpenCAD2D.Lisp;
@@ -82,9 +83,21 @@ namespace OpenCAD2D.UnitTest
 
                 using (Process process = Process.Start(start))
                 {
-                    process.StandardOutput.ReadToEnd();
-                    process.StandardError.ReadToEnd();
-                    process.WaitForExit();
+                    Task<string> stdout = process.StandardOutput.ReadToEndAsync();
+                    Task<string> stderr = process.StandardError.ReadToEndAsync();
+
+                    if (!process.WaitForExit(30000))
+                    {
+                        try
+                        {
+                            process.Kill();
+                        }
+                        catch { }
+
+                        return false;
+                    }
+
+                    Task.WaitAll(new Task[] { stdout, stderr }, 15000);
                     return process.ExitCode == 0 && Directory.Exists(link);
                 }
             }

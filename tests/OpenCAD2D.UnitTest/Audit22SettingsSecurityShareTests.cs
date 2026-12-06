@@ -19,6 +19,7 @@ namespace OpenCAD2D.UnitTest
     /// Regression tests for audit22 findings in Settings, Security and Share
     /// (rows #4, #5, #24, #25, #26, #27, #28, #29, #30, #31, #41, #42, #43, #44).
     /// </summary>
+    [Collection(ViewerSpeedCollection.Name)]
     public sealed class Audit22SettingsSecurityShareTests : IDisposable
     {
         private readonly string _root = Path.Combine(Path.GetTempPath(), "oc2d-a22set-" + Guid.NewGuid().ToString("N"));
@@ -532,81 +533,136 @@ namespace OpenCAD2D.UnitTest
             string lockPath = path + ".lock";
 
             // Create lockPath with DeleteOnClose while holding a FILE_SHARE_DELETE handle, then close the
-            // DeleteOnClose handle so lockPath enters Windows delete-pending state for ~250 ms.
+            // DeleteOnClose handle so lockPath enters Windows delete-pending state until releaseAvHandle fires.
             using (var deletePendingReady = new ManualResetEventSlim(false))
-            using (var bEnteredWork = new ManualResetEventSlim(false))
+            using (var releaseAvHandle = new ManualResetEventSlim(false))
+            using (var avHandleClosed = new ManualResetEventSlim(false))
             using (var releaseB = new ManualResetEventSlim(false))
+            using (var cStarting = new ManualResetEventSlim(false))
+            using (var cEnteredWork = new ManualResetEventSlim(false))
             {
+                var bEnteredWork = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 int inWork = 0;
                 int maxConcurrent = 0;
+                int denialCalls = 0;
 
                 Task holder = Task.Run(() =>
                 {
-                    FileStream creator = new FileStream(
-                        lockPath,
-                        FileMode.OpenOrCreate,
-                        FileAccess.ReadWrite,
-                        FileShare.ReadWrite | FileShare.Delete,
-                        1,
-                        FileOptions.DeleteOnClose
-                    );
-                    using (
-                        var avHandle = new FileStream(
-                            lockPath,
-                            FileMode.Open,
-                            FileAccess.Read,
-                            FileShare.ReadWrite | FileShare.Delete
-                        )
-                    )
+                    try
                     {
-                        creator.Dispose(); // lockPath is now delete-pending until avHandle closes!
-                        deletePendingReady.Set();
-                        Thread.Sleep(250);
+                        FileStream creator = new FileStream(
+                            lockPath,
+                            FileMode.OpenOrCreate,
+                            FileAccess.ReadWrite,
+                            FileShare.ReadWrite | FileShare.Delete,
+                            1,
+                            FileOptions.DeleteOnClose
+                        );
+                        using (
+                            var avHandle = new FileStream(
+                                lockPath,
+                                FileMode.Open,
+                                FileAccess.Read,
+                                FileShare.ReadWrite | FileShare.Delete
+                            )
+                        )
+                        {
+                            creator.Dispose(); // lockPath is now delete-pending until avHandle closes!
+                            deletePendingReady.Set();
+                            Assert.True(releaseAvHandle.Wait(30000));
+                        }
+                    }
+                    finally
+                    {
+                        avHandleClosed.Set();
                     }
                 });
 
-                deletePendingReady.Wait();
+                Assert.True(deletePendingReady.Wait(30000));
 
                 Task taskB = Task.Run(() =>
                 {
-                    CadSettingsFile.WithLock(path, () =>
-                    {
-                        int cur = Interlocked.Increment(ref inWork);
-                        if (cur > Volatile.Read(ref maxConcurrent))
+                    CadSettingsFile.WithLockCore(
+                        path,
+                        () =>
                         {
-                            Interlocked.Exchange(ref maxConcurrent, cur);
-                        }
+                            int cur = Interlocked.Increment(ref inWork);
+                            if (cur > Volatile.Read(ref maxConcurrent))
+                            {
+                                Interlocked.Exchange(ref maxConcurrent, cur);
+                            }
 
-                        bEnteredWork.Set();
-                        releaseB.Wait(2000);
-                        Interlocked.Decrement(ref inWork);
-                    });
+                            bEnteredWork.TrySetResult(true);
+                            Assert.True(releaseB.Wait(30000));
+                            Interlocked.Decrement(ref inWork);
+                        },
+                        openLock: null,
+                        elapsedMilliseconds: () =>
+                        {
+                            int call = Interlocked.Increment(ref denialCalls);
+
+                            if (call == 1)
+                            {
+                                return 0;
+                            }
+
+                            if (call == 2)
+                            {
+                                // Past the 150 ms short retry window: WithLockCore must probe CanCreateSiblingFile and
+                                // keep retrying lockPath instead of falling back to WithNamedMutex.
+                                return 200;
+                            }
+
+                            // Reached only when WithLockCore retried past 150 ms; release the delete-pending handle now.
+                            releaseAvHandle.Set();
+                            Assert.True(avHandleClosed.Wait(30000));
+                            return 210;
+                        }
+                    );
                 });
 
-                // Wait until delete-pending has cleared (holder done) and start C while B is inside work (if B fell back early)
-                // or right after B acquires .lock.
-                await holder;
-                bEnteredWork.Wait(2000);
-
-                Task taskC = Task.Run(() =>
+                try
                 {
-                    CadSettingsFile.WithLock(path, () =>
+                    // If WithLockCore wrongly fell back to WithNamedMutex on denial #2, taskB enters work() before
+                    // releaseAvHandle is set, so unblock holder once B is inside work() so C can race for .lock.
+                    Task enteredOrFailed = await Task.WhenAny(bEnteredWork.Task, taskB, Task.Delay(30000));
+                    if (enteredOrFailed == taskB)
                     {
-                        int cur = Interlocked.Increment(ref inWork);
-                        if (cur > Volatile.Read(ref maxConcurrent))
+                        await taskB;
+                    }
+
+                    Assert.Same(bEnteredWork.Task, enteredOrFailed);
+                    releaseAvHandle.Set();
+                    await holder;
+
+                    Task taskC = Task.Run(() =>
+                    {
+                        cStarting.Set();
+                        CadSettingsFile.WithLock(path, () =>
                         {
-                            Interlocked.Exchange(ref maxConcurrent, cur);
-                        }
+                            int cur = Interlocked.Increment(ref inWork);
+                            if (cur > Volatile.Read(ref maxConcurrent))
+                            {
+                                Interlocked.Exchange(ref maxConcurrent, cur);
+                            }
 
-                        Thread.Sleep(20);
-                        Interlocked.Decrement(ref inWork);
+                            cEnteredWork.Set();
+                            Interlocked.Decrement(ref inWork);
+                        });
                     });
-                });
 
-                // Give C a brief chance to enter concurrently if B was only holding the named mutex.
-                await Task.Delay(100);
-                releaseB.Set();
-                await Task.WhenAll(taskB, taskC);
+                    Assert.True(cStarting.Wait(30000));
+
+                    // Give C a brief chance to enter concurrently if B only held the named mutex instead of .lock.
+                    cEnteredWork.Wait(100);
+                    releaseB.Set();
+                    await Task.WhenAll(taskB, taskC);
+                }
+                finally
+                {
+                    releaseAvHandle.Set();
+                    releaseB.Set();
+                }
 
                 Assert.Equal(1, maxConcurrent);
             }
@@ -797,24 +853,19 @@ namespace OpenCAD2D.UnitTest
             string inTemplates = Path.Combine(templates, uniqueName + ".dwt");
             File.WriteAllText(inTemplates, "from-templates");
 
-            string cwdCopy = Path.Combine(Directory.GetCurrentDirectory(), uniqueName + ".dwt");
-            bool createdCwdCopy = !File.Exists(cwdCopy);
+            string cwdDir = Path.Combine(_root, "cwd");
+            Directory.CreateDirectory(cwdDir);
+            File.WriteAllText(Path.Combine(cwdDir, uniqueName + ".dwt"), "from-cwd");
+            string prevCwd = Environment.CurrentDirectory;
 
             try
             {
-                if (createdCwdCopy)
-                {
-                    File.WriteAllText(cwdCopy, "from-cwd");
-                }
-
+                Environment.CurrentDirectory = cwdDir;
                 Assert.Equal(inTemplates, CadTemplate.Find(uniqueName, templates));
             }
             finally
             {
-                if (createdCwdCopy && File.Exists(cwdCopy))
-                {
-                    File.Delete(cwdCopy);
-                }
+                Environment.CurrentDirectory = prevCwd;
             }
         }
 

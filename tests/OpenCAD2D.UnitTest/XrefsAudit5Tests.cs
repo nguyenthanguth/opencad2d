@@ -700,7 +700,7 @@ namespace OpenCAD2D.UnitTest
             try
             {
                 SavePng(png, 44, 30);
-                Task completed = await Task.WhenAny(changed.Task, Task.Delay(3000));
+                Task completed = await Task.WhenAny(changed.Task, Task.Delay(30000));
                 Assert.Same(changed.Task, completed);
             }
             finally

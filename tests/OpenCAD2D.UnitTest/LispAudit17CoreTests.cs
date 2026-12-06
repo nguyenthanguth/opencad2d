@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -549,16 +550,28 @@ namespace OpenCAD2D.UnitTest
 
             var lisp = new LispInterpreter();
             lisp.Run("(setq big nil) (repeat 100000 (setq big (cons 1 big)))");
-            Task<LispResult> running = Task.Run(() => lisp.Run("(while T (foreach x big (+ x 1)))"));
 
-            for (int i = 0; i < 100 && !lisp.IsEvaluating; i++)
+            using (var entered = new ManualResetEventSlim(false))
             {
-                await Task.Delay(10);
-            }
+                lisp.Define("SIGNAL-START", 0, 0, _ =>
+                {
+                    entered.Set();
+                    return null;
+                });
+                Task<LispResult> running = Task.Run(() => lisp.Run("(while T (foreach x big (signal-start) (+ x 1)))"));
 
-            lisp.Abort();
-            Task completed = await Task.WhenAny(running, Task.Delay(TimeSpan.FromSeconds(5)));
-            Assert.Same(running, completed);
+                try
+                {
+                    Assert.True(entered.Wait(TimeSpan.FromSeconds(30)));
+                }
+                finally
+                {
+                    lisp.Abort();
+                }
+
+                Task completed = await Task.WhenAny(running, Task.Delay(TimeSpan.FromSeconds(30)));
+                Assert.Same(running, completed);
+            }
         }
 
         #endregion

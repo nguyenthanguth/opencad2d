@@ -9,14 +9,34 @@ namespace OpenCAD2D.PyStubs.UnitTest
     /// <summary>One run of the generator on a folder of assemblies, with the stubs it wrote under the test output folder.</summary>
     public sealed class StubRun
     {
+        private static readonly string RunRoot = CreateRunRoot();
+
         private StubRun(string lib, string name)
         {
-            Output = Path.Combine(AppContext.BaseDirectory, "stubs-out", name);
+            Output = Path.Combine(RunRoot, name);
             Report = StubGenerator.Generate(
                 Path.Combine(AppContext.BaseDirectory, lib),
                 Output,
                 Path.Combine(AppContext.BaseDirectory, "netstandard")
             );
+        }
+
+        private static string CreateRunRoot()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "opencad2d-pystubs-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+            {
+                try
+                {
+                    if (Directory.Exists(root))
+                    {
+                        Directory.Delete(root, true);
+                    }
+                }
+                catch { }
+            };
+            return root;
         }
 
         /// <summary>Runs the generator on the hand-made assembly of the tests.</summary>

@@ -130,29 +130,24 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public async Task Replace_RetriesWhenTargetBrieflyHeldByReader()
+        public void Replace_RetriesWhenTargetBrieflyHeldByReader()
         {
             string target = Path.Combine(_root, "settings.json");
             string temp = CadSettingsFile.TempName(target);
             File.WriteAllText(target, "{\"a\":1}");
             File.WriteAllText(temp, "{\"a\":2}");
 
-            using (var opened = new ManualResetEventSlim(false))
+            int retries = 0;
+            using (var reader = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
-                Task reader = Task.Run(() =>
+                CadSettingsFile.Replace(temp, target, () =>
                 {
-                    using (new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read))
-                    {
-                        opened.Set();
-                        Thread.Sleep(60);
-                    }
+                    retries++;
+                    reader.Dispose();
                 });
-
-                opened.Wait();
-                CadSettingsFile.Replace(temp, target);
-                await reader;
             }
 
+            Assert.Equal(1, retries);
             Assert.Equal("{\"a\":2}", File.ReadAllText(target));
         }
 
@@ -214,29 +209,25 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public async Task PeekMainWindow_RetriesWhenBrieflyLocked()
+        public void PeekMainWindow_RetriesWhenBrieflyLocked()
         {
             string path = Path.Combine(_root, "peek.json");
             var settings = new GlobalSettings { MainWindow = new CadWindowPlacement(10, 20, 800, 600, false, 1.0) };
             settings.Save(path);
 
             CadWindowPlacement peeked;
-            using (var opened = new ManualResetEventSlim(false))
-            {
-                Task locker = Task.Run(() =>
-                {
-                    using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-                    {
-                        opened.Set();
-                        Thread.Sleep(60);
-                    }
-                });
+            int retries = 0;
 
-                opened.Wait();
-                peeked = GlobalSettings.PeekMainWindow(path);
-                await locker;
+            using (var locker = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                peeked = GlobalSettings.PeekMainWindow(path, () =>
+                {
+                    retries++;
+                    locker.Dispose();
+                });
             }
 
+            Assert.Equal(1, retries);
             Assert.NotNull(peeked);
             Assert.Equal(800, peeked.Width);
         }

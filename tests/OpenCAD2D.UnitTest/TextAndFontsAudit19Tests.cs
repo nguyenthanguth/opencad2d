@@ -8,6 +8,7 @@ using Xunit;
 namespace OpenCAD2D.UnitTest
 {
     /// <summary>Regression tests for audit 19 findings in Text and Fonts.</summary>
+    [Collection(ViewerSpeedCollection.Name)]
     public sealed class TextAndFontsAudit19Tests : IDisposable
     {
         private readonly FontFolder _folder = new FontFolder();

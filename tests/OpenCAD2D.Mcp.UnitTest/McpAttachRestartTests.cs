@@ -116,31 +116,37 @@ namespace OpenCAD2D.Mcp.UnitTest
             {
                 try
                 {
-                    picker.Session.Application.ActiveDocument.PickPoint("Pick:", null, TimeSpan.FromSeconds(8));
+                    picker.Session.Application.ActiveDocument.PickPoint("Pick:", null, TimeSpan.FromSeconds(30));
                 }
                 catch (Remote.CadRemoteException) { }
             });
 
-            // The pick reaches the app through another process, so ask until the app says it is busy; the pick ends by
-            // itself after its 8 seconds, and a pick that is over before the app said busy fails the test.
+            // The pick reaches the app through another process, so ask until the app says it is busy, then cancel the
+            // pick via Escape so the test finishes immediately without waiting for the 30-second timeout.
             string busy = null;
 
-            while (busy == null)
+            try
             {
-                Assert.False(pick.IsCompleted, "The pick ended before the app answered that it was busy.");
-                CallToolResult result = await harness.CallRawAsync("info");
+                while (busy == null)
+                {
+                    Assert.False(pick.IsCompleted, "The pick ended before the app answered that it was busy.");
+                    CallToolResult result = await harness.CallRawAsync("info");
 
-                if (result.IsError == true)
-                {
-                    busy = string.Join("\n", result.Content.OfType<TextContentBlock>().Select(t => t.Text));
-                }
-                else
-                {
-                    await Task.Delay(50);
+                    if (result.IsError == true)
+                    {
+                        busy = string.Join("\n", result.Content.OfType<TextContentBlock>().Select(t => t.Text));
+                    }
+                    else
+                    {
+                        await Task.Delay(50);
+                    }
                 }
             }
-
-            await pick;
+            finally
+            {
+                app.Tell("escape");
+                await pick;
+            }
 
             Assert.Contains("busy", busy);
             Assert.Equal(chosen, (string)(await harness.CallAsync("info"))["path"]);
