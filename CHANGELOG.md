@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `AREA` -> `Object` (and `Add area` / `Subtract area`) now measures hatches (`DxfHatch`), reporting filled area and active loop perimeter according to the hatch's island detection style (`Normal`, `Outer` or `Ignore`) and updating the `AREA` and `PERIMETER` variables.
+
 - **FIXED.** `REGION` leaves out a `LINE` whose ends meet, as AutoCAD 2021 does, and still makes the region of the other lines: a square of four lines with a line of no length at one corner extracts 1 loop (it extracted 0, the corner being a meeting of four ends), and its region measures area 100 and perimeter 40 in `MASSPROP`, as AutoCAD's console gives it. `Audit8Batch1Tests.MassProperties_ZeroLengthLineInLoop_ReturnsValidArea` (red before).
 - **NEW.** Remote: a `dryRun` request (`action` `begin` or `end`, feature `dryRun`) makes the app refuse every write of the drawing's file while a program tries out a plan; the MCP server uses it for its dry runs.
 - **FIXED.** `STRETCH` now supports the standard `Select objects:` options (except `Group`, matching AutoCAD 2021) and lists them on invalid input while keeping crossing-window and crossing-polygon stretching and first-pick semantics (`docs/presenter/editing.md`).
