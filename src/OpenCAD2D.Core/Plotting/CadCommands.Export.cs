@@ -515,9 +515,16 @@ namespace OpenCAD2D
                 return null;
             }
 
-            if (!c.Session.Request("-PLOT", c.Document, new CadPlotBook(pages, file)))
+            var book = new CadPlotBook(pages, file);
+
+            if (!c.Session.Request("-PLOT", c.Document, book))
             {
                 c.Write("Exporting a PDF needs the window's PDF writer: nothing was written.");
+                return null;
+            }
+
+            if (book.Failed)
+            {
                 return null;
             }
 
@@ -627,9 +634,16 @@ namespace OpenCAD2D
                 return null;
             }
 
-            if (!c.Session.Request("-PLOT", c.Document, new CadPlotJob(space, settings, display, file)))
+            var exportJob = new CadPlotJob(space, settings, display, file);
+
+            if (!c.Session.Request("-PLOT", c.Document, exportJob))
             {
                 c.Write("Exporting a PDF needs the window's PDF writer: nothing was written.");
+                return null;
+            }
+
+            if (exportJob.Failed)
+            {
                 return null;
             }
 

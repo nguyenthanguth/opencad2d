@@ -89,33 +89,6 @@ namespace OpenCAD2D.Share
             ".md",
         };
 
-        // What Windows takes for a device wherever it stands in a name, with any extension: CON.txt is CON.
-        private static readonly string[] ReservedNames =
-        {
-            "CON",
-            "PRN",
-            "AUX",
-            "NUL",
-            "COM1",
-            "COM2",
-            "COM3",
-            "COM4",
-            "COM5",
-            "COM6",
-            "COM7",
-            "COM8",
-            "COM9",
-            "LPT1",
-            "LPT2",
-            "LPT3",
-            "LPT4",
-            "LPT5",
-            "LPT6",
-            "LPT7",
-            "LPT8",
-            "LPT9",
-        };
-
         /// <summary>
         /// Gets the folder a tool is saved in. Where it is to be loaded (<paramref name="autoLoad"/>), its slug under the folder
         /// the app loads that kind from, <c>Lisps</c> for AutoLISP, <c>Pythons</c> for a Python tool and <c>Plugins</c> for C#
@@ -242,18 +215,35 @@ namespace OpenCAD2D.Share
                 }
             }
 
-            string folder = NormalizeFolder(toolFolder);
+            string folder;
+            string root;
 
-            if (string.IsNullOrEmpty(Path.GetDirectoryName(folder)))
+            try
+            {
+                folder = NormalizeFolder(toolFolder);
+
+                if (string.IsNullOrEmpty(CadSettingsFile.DirectoryOf(folder)))
+                {
+                    throw new ShareException(
+                        "The tool cannot be installed directly into the root folder \""
+                            + folder
+                            + "\", so it was not installed."
+                    );
+                }
+
+                root = StageOn(folder, stagingRoot);
+            }
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is PathTooLongException
+                )
             {
                 throw new ShareException(
-                    "The tool cannot be installed directly into the root folder \""
-                        + folder
-                        + "\", so it was not installed."
+                    "The install folder \"" + toolFolder + "\" is not a valid path, so the tool was not installed.",
+                    exception
                 );
             }
-
-            string root = StageOn(folder, stagingRoot);
             string work = Path.Combine(root, Guid.NewGuid().ToString("N"));
             FileStream activeLock = null;
 
@@ -477,7 +467,12 @@ namespace OpenCAD2D.Share
         {
             string canonical = CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.ResolveLink(folder));
             string key = CadSettingsFile.Sha256Hex(Encoding.UTF8.GetBytes(canonical.ToUpperInvariant()));
-            string lockPath = Path.Combine(Path.GetTempPath(), "OpenCAD2D.Share." + key + ".lock");
+            string parent = CadSettingsFile.DirectoryOf(canonical);
+            string lockDir =
+                !string.IsNullOrEmpty(parent) && Directory.Exists(CadSettingsFile.LongDirectoryIfNeeded(parent))
+                    ? parent
+                    : Path.GetTempPath();
+            string lockPath = CadSettingsFile.LongIfNeeded(lockDir.TrimEnd('\\', '/') + "\\.share-" + key + ".lock");
             var watch = System.Diagnostics.Stopwatch.StartNew();
             int pause = 10;
 
@@ -498,6 +493,25 @@ namespace OpenCAD2D.Share
                 }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
                 {
+                    // Only wait on sharing/lock contention or transient delete-pending Access Denied when the lock file exists.
+                    int code = e.HResult & 0xFFFF;
+                    bool contention =
+                        code == 32 // ERROR_SHARING_VIOLATION
+                        || code == 33 // ERROR_LOCK_VIOLATION
+                        || (e is UnauthorizedAccessException && File.Exists(lockPath));
+
+                    if (!contention)
+                    {
+                        throw new ShareException(
+                            "Could not create the install lock for \""
+                                + folder
+                                + "\" ("
+                                + e.Message
+                                + "), so the tool was not installed.",
+                            e
+                        );
+                    }
+
                     if (watch.ElapsedMilliseconds >= timeoutMilliseconds)
                     {
                         throw new ShareException(
@@ -841,12 +855,7 @@ namespace OpenCAD2D.Share
         }
 
         // A part of a path that Windows opens as a device: the name before its first dot, whatever follows.
-        internal static bool IsReserved(string part)
-        {
-            int dot = part.IndexOf('.');
-            string stem = (dot < 0 ? part : part.Substring(0, dot)).TrimEnd(' ');
-            return ReservedNames.Contains(stem, StringComparer.OrdinalIgnoreCase);
-        }
+        internal static bool IsReserved(string part) => CadPaths.IsReservedDeviceName(part);
 
         /// <summary>
         /// Unpacks a zip into a folder, entry by entry: every entry's path and total entry count are checked first, so that one

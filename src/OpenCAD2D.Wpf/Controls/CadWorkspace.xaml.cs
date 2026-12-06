@@ -298,9 +298,11 @@ namespace OpenCAD2D.Wpf
                 Multiselect = true,
             };
 
-            if (_model.Document?.FileName != null && Path.IsPathRooted(_model.Document.FileName))
+            string openFolder = CadGetFileDialog.SafeExistingDirectory(_model.Document?.FileName);
+
+            if (!string.IsNullOrEmpty(openFolder))
             {
-                dialog.InitialDirectory = Path.GetDirectoryName(_model.Document.FileName);
+                dialog.InitialDirectory = openFolder;
             }
 
             if (dialog.ShowDialog(Window.GetWindow(this)) == true)
@@ -1251,7 +1253,7 @@ namespace OpenCAD2D.Wpf
         private string AskPlotFile(string folder, string name)
         {
             // Of the type of the name offered: a PDF, or for OpenCAD2D PNG and JPG an image.
-            string extension = Path.GetExtension(name).ToLowerInvariant();
+            string extension = CadGetFileDialog.SafeExtension(name);
             string filter =
                 extension == ".png" ? "PNG files (*.png)|*.png"
                 : extension == ".jpg" ? "JPEG files (*.jpg)|*.jpg"
@@ -1260,9 +1262,9 @@ namespace OpenCAD2D.Wpf
             {
                 Filter = filter,
                 Title = "Browse for Plot File",
-                FileName = name,
                 DefaultExt = extension.Length > 0 ? extension : ".pdf",
             };
+            CadGetFileDialog.ApplyInitialPath(dialog, name);
 
             if (folder != null && Directory.Exists(folder))
             {
@@ -1275,7 +1277,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Create Raster File: where PNGOUT, JPGOUT or BMPOUT writes, of the type of the name offered; null where it is cancelled.</summary>
         private string AskImageFile(string folder, string name)
         {
-            string extension = Path.GetExtension(name).ToLowerInvariant();
+            string extension = CadGetFileDialog.SafeExtension(name);
             string filter =
                 extension == ".jpg" ? "JPEG files (*.jpg)|*.jpg"
                 : extension == ".bmp" ? "Bitmap files (*.bmp)|*.bmp"
@@ -1284,9 +1286,9 @@ namespace OpenCAD2D.Wpf
             {
                 Filter = filter,
                 Title = "Create Raster File",
-                FileName = name,
                 DefaultExt = extension,
             };
+            CadGetFileDialog.ApplyInitialPath(dialog, name);
 
             if (folder != null && Directory.Exists(folder))
             {
@@ -1305,19 +1307,13 @@ namespace OpenCAD2D.Wpf
         {
             string Filter(string type) =>
                 type + "|" + string.Join(";", CadExportJob.ExtensionsOf(type).Select(e => "*" + e));
-            string folder = job.FileName == null ? null : Path.GetDirectoryName(job.FileName);
             FileDialog dialog = job.Opens
                 ? new OpenFileDialog { CheckFileExists = true }
                 : (FileDialog)new SaveFileDialog();
             dialog.Title = job.Title;
             dialog.Filter = string.Join("|", job.FileTypes.Select(Filter));
             dialog.FilterIndex = job.FileTypes.ToList().IndexOf(job.FileType) + 1;
-            dialog.FileName = job.FileName == null ? string.Empty : Path.GetFileName(job.FileName);
-
-            if (folder != null && Directory.Exists(folder))
-            {
-                dialog.InitialDirectory = folder;
-            }
+            CadGetFileDialog.ApplyInitialPath(dialog, job.FileName, setDirectory: true);
 
             if (dialog.ShowDialog(Window.GetWindow(this)) == true)
             {

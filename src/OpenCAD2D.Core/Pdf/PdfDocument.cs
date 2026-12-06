@@ -97,10 +97,32 @@ namespace OpenCAD2D
             return document;
         }
 
-        /// <summary>Opens a PDF file.</summary>
+        /// <summary>Opens a PDF file (allowing other processes to hold write/delete sharing and supporting long paths).</summary>
         /// <exception cref="PdfException">Thrown when the file cannot be read as a PDF.</exception>
         /// <exception cref="IOException">Thrown when the file cannot be read.</exception>
-        public static PdfDocument OpenFile(string path) => Open(System.IO.File.ReadAllBytes(path));
+        public static PdfDocument OpenFile(string path)
+        {
+            if (path == null)
+            {
+                throw new ArgumentNullException(nameof(path));
+            }
+
+            CadPaths.ThrowIfReservedDeviceName(path);
+
+            using (
+                var stream = new System.IO.FileStream(
+                    CadSettingsFile.LongIfNeeded(path),
+                    System.IO.FileMode.Open,
+                    System.IO.FileAccess.Read,
+                    System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete
+                )
+            )
+            using (var copy = new System.IO.MemoryStream())
+            {
+                stream.CopyTo(copy);
+                return Open(copy.ToArray());
+            }
+        }
 
         /// <summary>Gives the scene of a page, interpreted on the first call.</summary>
         /// <param name="number">The page's number from 1.</param>
@@ -120,7 +142,7 @@ namespace OpenCAD2D
                     {
                         scene = new PdfInterpreter(this, Pages[number - 1]).Run();
                     }
-                    catch (Exception exception)
+                    catch (Exception exception) when (!(exception is OutOfMemoryException))
                     {
                         // A page the interpreter cannot run (a damaged file takes many forms) is an empty page, not a fault of the drawing.
                         GeometryHelperLog.Warn("PdfDocument: page " + number + " could not be read.", exception);

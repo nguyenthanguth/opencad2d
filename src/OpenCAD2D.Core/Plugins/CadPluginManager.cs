@@ -1497,7 +1497,9 @@ namespace OpenCAD2D.Plugins
 
         private void ReadSettings()
         {
-            if (!File.Exists(SettingsPath))
+            string settingsPath = CadSettingsFile.LongIfNeeded(SettingsPath);
+
+            if (!File.Exists(settingsPath))
             {
                 return;
             }
@@ -1506,7 +1508,7 @@ namespace OpenCAD2D.Plugins
             {
                 Settings settings;
 
-                byte[] bytes = CadSettingsFile.ReadWithRetry(() => File.ReadAllBytes(SettingsPath));
+                byte[] bytes = CadSettingsFile.ReadWithRetry(() => File.ReadAllBytes(settingsPath));
 
                 if (!CadSettingsFile.IsWhole(bytes))
                 {
@@ -1584,18 +1586,23 @@ namespace OpenCAD2D.Plugins
                         new DataContractJsonSerializer(typeof(Settings)).WriteObject(writer, settings);
                     }
 
-                    CadSettingsFile.Write(
-                        SettingsPath,
-                        Encoding.UTF8.GetString(stream.ToArray()).Replace("\\/", "/").Replace("\r\n", "\n") + "\n",
-                        new UTF8Encoding(false)
+                    string json =
+                        Encoding.UTF8.GetString(stream.ToArray()).Replace("\\/", "/").Replace("\r\n", "\n") + "\n";
+                    CadSettingsFile.WithLock(SettingsPath, () =>
+                        CadSettingsFile.Write(SettingsPath, json, new UTF8Encoding(false))
                     );
                     _notRead = null;
                 }
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
             {
-                GeometryHelperLog.Warn(
-                    "CadPluginManager: the plugin settings " + SettingsPath + " cannot be written.",
+                Record(
+                    CadPluginAction.Load,
+                    "Plugin settings",
+                    SettingsPath,
+                    trusted: true,
+                    succeeded: false,
+                    "Plugin settings could not be saved: " + exception.Message,
                     exception
                 );
             }

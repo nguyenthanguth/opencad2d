@@ -21,9 +21,9 @@ namespace OpenCAD2D.Wpf
                 var dialog = new SaveFileDialog
                 {
                     Filter = "Log files (*.log)|*.log|All files (*.*)|*.*",
-                    FileName = name,
                     OverwritePrompt = false,
                 };
+                CadGetFileDialog.ApplyInitialPath(dialog, name, setDirectory: true);
                 return dialog.ShowDialog(this) == true ? dialog.FileName : null;
             };
         }
@@ -66,7 +66,8 @@ namespace OpenCAD2D.Wpf
 
         private void OnLoadParameters(object sender, RoutedEventArgs e)
         {
-            var dialog = new OpenFileDialog { Filter = ParameterFilter, FileName = Model.ParameterFile };
+            var dialog = new OpenFileDialog { Filter = ParameterFilter };
+            CadGetFileDialog.ApplyInitialPath(dialog, Model.ParameterFile, setDirectory: true);
 
             if (dialog.ShowDialog(this) == true)
             {
@@ -76,12 +77,8 @@ namespace OpenCAD2D.Wpf
 
         private void OnSaveParameters(object sender, RoutedEventArgs e)
         {
-            var dialog = new SaveFileDialog
-            {
-                Filter = ParameterFilter,
-                FileName = Model.ParameterFile,
-                DefaultExt = ".pss",
-            };
+            var dialog = new SaveFileDialog { Filter = ParameterFilter, DefaultExt = ".pss" };
+            CadGetFileDialog.ApplyInitialPath(dialog, Model.ParameterFile, setDirectory: true);
 
             if (dialog.ShowDialog(this) == true)
             {

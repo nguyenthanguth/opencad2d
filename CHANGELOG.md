@@ -4,6 +4,14 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Saving drawings and external references (`QSAVE`, `SAVEAS`, `DXFOUT`, `REFCLOSE Save`) now preserves the finished temporary file when a copy-over fallback fails mid-write without a `.bak` backup, writes Xref edits atomically, restores saved timestamps and `SaveDate` fields if saving fails, reports read-only or locked save failures cleanly in `QSAVE`, and supports paths longer than 260 characters and directory junctions (`docs/presenter/app.md`).
+
+- **FIXED.** Opening, saving and exporting drawings (`OPEN`, `SAVEAS`, `DXFOUT`, `SVGOUT`, `WMFOUT`, `PSOUT`, `TABLEEXPORT`, `ATTEXT`, `MASSPROP`, `PNGOUT`, `JPGOUT`, `BMPOUT`, Remote export and eTransmit) now reject Windows reserved device names (`CON`, `NUL`, `PRN`, `AUX`, `COM1`–`COM9`, `LPT1`–`LPT9`) before touching disk, replace output files atomically, allow eTransmit to package files open for writing in other programs without leaving empty output folders on failure, and validate output paths cleanly in `TABLEEXPORT`.
+
+- **FIXED.** Opening and saving drawings in the window now detect hardlinks, junctions, 8.3 short names and UNC aliases of already-open files; Recent Documents keeps pinned and temporarily inaccessible network files and shows `unavailable` instead of `not found` when a share is offline; Autosave falls back to the autosave folder when a drawing's folder is read-only and keeps crash-recovery markers while network shares are offline; and `-PLOT` / `EXPORTPDF` write failures no longer print a contradictory missing PDF writer message (`docs/presenter/app.md`).
+
+- **FIXED.** External references, PDF underlays and bitonal images now recover cleanly once a temporary file lock is released instead of staying cached as failed or non-bitonal; drag-and-drop handles invalid paths and folders named `*.dwg`/`*.lsp` safely; file dialogs guard invalid paths and missing folders; cancelling a background open releases Xref folder watchers; `RECOVER` hides internal error details and reads files in one open; the Drawings list filters strictly to `.dwg`/`.dxf`; and settings, plugin and Share installs reject NUL-filled JSON files, flush before replacing, avoid overwriting unread settings files and report plugin settings write failures.
+
 - **FIXED.** MCP `edit_text` changing the justification of a single-line text now updates its alignment point so the words stay in place (matching AutoCAD 2021) instead of jumping to `(0, 0)`, and rejects locked layers and unknown justification names.
 - **FIXED.** MCP `add_dimension_style` now creates `"ISO-25"` cleanly on drawings that do not already have it in both file and attached modes.
 - **FIXED.** MCP `add_insert` now trims block names and refuses anonymous or special `*` blocks (such as `*Model_Space` and `*D1`).

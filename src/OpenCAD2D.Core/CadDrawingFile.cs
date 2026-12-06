@@ -35,18 +35,34 @@ namespace OpenCAD2D
         /// <param name="path">The path of the file.</param>
         /// <returns>Whether the file is a DWG; false for a file shorter than six bytes.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the path is null.</exception>
+        /// <exception cref="ArgumentException">Thrown when the path uses a Windows reserved device name.</exception>
         /// <exception cref="IOException">Thrown when the file cannot be read.</exception>
-        public static bool IsDwg(string path)
+        public static bool IsDwg(string path) => ReadDwgHeader(path) != null;
+
+        /// <summary>
+        /// Reads the first six bytes of a file in one open (supporting paths over 260 characters and rejecting Windows
+        /// reserved device names) and returns the six-character DWG header (such as <c>"AC1032"</c>) when valid, or null.
+        /// </summary>
+        internal static string ReadDwgHeader(string path)
         {
             if (path == null)
             {
                 throw new ArgumentNullException(nameof(path));
             }
 
+            CadPaths.ThrowIfReservedDeviceName(path);
+
             var start = new byte[6];
             int read = 0;
 
-            using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (
+                var stream = new FileStream(
+                    CadSettingsFile.LongIfNeeded(path),
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete
+                )
+            )
             {
                 while (read < start.Length)
                 {
@@ -54,19 +70,35 @@ namespace OpenCAD2D
 
                     if (got == 0)
                     {
-                        return false;
+                        return null;
                     }
 
                     read += got;
                 }
             }
 
-            return start[0] == 'A'
+            if (
+                start[0] == 'A'
                 && start[1] == 'C'
                 && start[2] == '1'
                 && char.IsDigit((char)start[3])
                 && char.IsDigit((char)start[4])
-                && char.IsDigit((char)start[5]);
+                && char.IsDigit((char)start[5])
+            )
+            {
+                return Encoding.ASCII.GetString(start, 0, start.Length);
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Reads a file's DWG version tag in one open when it is a DWG version the writer supports, or null otherwise.
+        /// </summary>
+        internal static string ReadDwgVersion(string path)
+        {
+            string header = ReadDwgHeader(path);
+            return header != null && IsDwgVersion(header) ? header : null;
         }
 
         /// <summary>
@@ -116,15 +148,52 @@ namespace OpenCAD2D
         )
         {
             isDwg = IsDwg(path);
+            string openPath = CadSettingsFile.LongIfNeeded(path);
+            bool extended = openPath.StartsWith(@"\\?\", StringComparison.Ordinal);
 
             if (isDwg)
             {
                 stop.ThrowIfCancellationRequested();
-                return DwgReader.Open(path, null, progress, stop);
+
+                if (extended)
+                {
+                    progress?.Report(0.0);
+                    DxfDatabase dwg;
+
+                    using (
+                        var stream = new FileStream(
+                            openPath,
+                            FileMode.Open,
+                            FileAccess.Read,
+                            FileShare.ReadWrite | FileShare.Delete
+                        )
+                    )
+                    {
+                        dwg = DwgReader.Open(stream);
+                    }
+
+                    dwg.Filename = CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(path));
+                    progress?.Report(1.0);
+                    return dwg;
+                }
+
+                return DwgReader.Open(openPath, null, progress, stop);
             }
 
             progress?.Report(0.0);
-            DxfDatabase database = DxfDatabase.Open(path, stop);
+            DxfDatabase database;
+
+            if (extended)
+            {
+                byte[] bytes = File.ReadAllBytes(openPath);
+                database = DxfDatabase.Open(bytes, bytes.Length, stop);
+                database.Filename = CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(path));
+            }
+            else
+            {
+                database = DxfDatabase.Open(openPath, stop);
+            }
+
             progress?.Report(1.0);
             return database;
         }
@@ -197,6 +266,7 @@ namespace OpenCAD2D
             bool keepBackup
         )
         {
+            CadPaths.ThrowIfReservedDeviceName(path);
             progress?.Report(0.0);
 
             if (!IsDwgName(path) && !IsTemplateName(path) && !IsStandardsName(path))
@@ -343,10 +413,13 @@ namespace OpenCAD2D
             Action<string, string> replace
         )
         {
-            string target = CadSettingsFile.ResolveLink(Path.GetFullPath(path));
-            string temporary = CadSettingsFile.TempName(target);
+            CadPaths.ThrowIfReservedDeviceName(path);
+            string resolved = CadSettingsFile.ResolveLink(CadSettingsFile.FullPath(path));
+            string target = CadSettingsFile.LongIfNeeded(resolved);
+            string temporary = CadSettingsFile.TempName(resolved);
             bool existed = File.Exists(target);
             bool finished = false;
+            bool keepTemporary = false;
 
             if (existed && CadSettingsFile.IsReadOnly(target))
             {
@@ -365,18 +438,20 @@ namespace OpenCAD2D
                 }
 
                 finished = true;
-                PutInPlace(temporary, target, keepBackup, replace);
+                PutInPlace(temporary, target, keepBackup, replace, ref keepTemporary);
 
                 // Explorer can miss the notices of the replace and show the old names until it is refreshed.
-                ShellNotice.FolderChanged(Path.GetDirectoryName(target));
+                ShellNotice.FolderChanged(CadSettingsFile.DirectoryOf(target));
             }
             catch (Exception exception)
                 when ((exception is IOException || exception is UnauthorizedAccessException)
                     && existed
                     && finished
+                    && !keepTemporary
                     && !File.Exists(target)
                 )
             {
+                keepTemporary = true;
                 throw new IOException(
                     exception.Message + " The old file is gone and the finished one is kept as " + temporary + ".",
                     exception
@@ -384,8 +459,8 @@ namespace OpenCAD2D
             }
             finally
             {
-                // Never while the old file is gone and the new one is not in its place: that copy is all there is of the save.
-                if (!(existed && finished && !File.Exists(target)))
+                // Never while the old file is gone or damaged and the new one is not in its place: that copy is all there is of the save.
+                if (!keepTemporary && !(existed && finished && !File.Exists(target)))
                 {
                     CadSettingsFile.Discard(temporary);
                 }
@@ -393,9 +468,15 @@ namespace OpenCAD2D
         }
 
         /// <summary>Puts a finished temporary file in the place of the file at the target, the old one kept as the .bak where asked and possible.</summary>
-        private static void PutInPlace(string temporary, string target, bool keepBackup, Action<string, string> replace)
+        private static void PutInPlace(
+            string temporary,
+            string target,
+            bool keepBackup,
+            Action<string, string> replace,
+            ref bool keepTemporary
+        )
         {
-            string backup = keepBackup ? Path.ChangeExtension(target, ".bak") : null;
+            string backup = keepBackup ? CadSettingsFile.ChangeExtension(target, ".bak") : null;
 
             if (string.Equals(backup, target, StringComparison.OrdinalIgnoreCase) || !File.Exists(target))
             {
@@ -452,11 +533,30 @@ namespace OpenCAD2D
                     return;
                 }
 
+                // Fast path when no backup is kept and using default replace: try atomic File.Replace once so normal
+                // saves pay no hashing overhead before falling back to retry/copy-over.
+                if (backup == null && replace == (Action<string, string>)CadSettingsFile.Replace)
+                {
+                    try
+                    {
+                        File.Replace(temporary, target, null);
+                        return;
+                    }
+                    catch (Exception exception)
+                        when (exception is IOException || exception is UnauthorizedAccessException)
+                    {
+                        // Fall through to staged/fingerprinted copy-over fallback below.
+                    }
+                }
+
                 // Stage a copy-over backup only when the target can be opened for writing with write sharing.
                 if (backup != null && CanWrite(target, FileShare.ReadWrite))
                 {
                     stagedBackup = StageCopy(target, backup);
                 }
+
+                string beforeHash =
+                    stagedBackup == null && CanWrite(target, FileShare.ReadWrite) ? TrySha256(target) : null;
 
                 try
                 {
@@ -473,6 +573,30 @@ namespace OpenCAD2D
                     keepStagedBackup = true;
                     throw new IOException(
                         exception.Message + " The previous file is kept as " + stagedBackup + ".",
+                        exception
+                    );
+                }
+                catch (Exception exception)
+                    when ((exception is IOException || exception is UnauthorizedAccessException)
+                        && stagedBackup == null
+                        && File.Exists(temporary)
+                        && (
+                            !File.Exists(target)
+                            || (
+                                beforeHash != null
+                                && !string.Equals(TrySha256(target), beforeHash, StringComparison.Ordinal)
+                            )
+                        )
+                    )
+                {
+                    // Copy-over truncated or corrupted the target without a staged copy: keep the finished temporary file
+                    // so neither the old file nor the new save is lost.
+                    keepTemporary = true;
+                    throw new IOException(
+                        exception.Message
+                            + " The target file may be damaged and the finished save is kept as "
+                            + temporary
+                            + ".",
                         exception
                     );
                 }
@@ -500,6 +624,30 @@ namespace OpenCAD2D
                 {
                     CadSettingsFile.Discard(stagedBackup);
                 }
+            }
+        }
+
+        /// <summary>Computes the SHA-256 digest of a file opened with write sharing, or null when it cannot be read.</summary>
+        private static string TrySha256(string path)
+        {
+            try
+            {
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                using (
+                    var stream = new FileStream(
+                        CadSettingsFile.LongIfNeeded(path),
+                        FileMode.Open,
+                        FileAccess.Read,
+                        FileShare.ReadWrite | FileShare.Delete
+                    )
+                )
+                {
+                    return CadSettingsFile.ToLowerHex(sha.ComputeHash(stream));
+                }
+            }
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            {
+                return null;
             }
         }
 

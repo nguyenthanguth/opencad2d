@@ -1199,6 +1199,104 @@ namespace OpenCAD2D
             }
         }
 
+        private static readonly string[] SaveHeaderVariables =
+        {
+            "$LASTSAVEDBY",
+            "$TDUPDATE",
+            "$TDUUPDATE",
+            "$TDINDWG",
+            "$TDUSRTIMER",
+            "$USRTIMER",
+        };
+
+        private static List<(string Name, DxfTypedValue[] Values)> CaptureSaveHeaders(DxfDatabase database)
+        {
+            var captured = new List<(string Name, DxfTypedValue[] Values)>(SaveHeaderVariables.Length);
+
+            foreach (string name in SaveHeaderVariables)
+            {
+                IReadOnlyList<DxfTypedValue> existing = database.GetHeader(name);
+
+                if (existing != null && existing.Count > 0)
+                {
+                    captured.Add((name, existing.ToArray()));
+                }
+            }
+
+            return captured;
+        }
+
+        private static void RestoreSaveHeaders(
+            DxfDatabase database,
+            List<(string Name, DxfTypedValue[] Values)> captured
+        )
+        {
+            foreach ((string name, DxfTypedValue[] values) in captured)
+            {
+                try
+                {
+                    database.SetHeader(name, values);
+                }
+                catch (InvalidOperationException) { }
+            }
+        }
+
+        private static List<(DxfEntity Entity, string Text)> CaptureFieldTexts(DxfDatabase database)
+        {
+            var captured = new List<(DxfEntity Entity, string Text)>();
+
+            foreach (DxfBlockTableRecord block in database.BlockTable)
+            {
+                foreach (DxfEntity entity in block)
+                {
+                    if (entity is DxfMText mtext)
+                    {
+                        captured.Add((mtext, mtext.Contents));
+                    }
+                    else if (entity is DxfDBText dbText)
+                    {
+                        captured.Add((dbText, dbText.TextString));
+                    }
+                    else if (entity is DxfAttributeDefinition attDef)
+                    {
+                        captured.Add((attDef, attDef.TextString));
+                    }
+                    else if (entity is DxfBlockReference insert)
+                    {
+                        foreach (DxfAttributeReference att in insert.Attributes())
+                        {
+                            captured.Add((att, att.TextString));
+                        }
+                    }
+                }
+            }
+
+            return captured;
+        }
+
+        private static void RestoreFieldTexts(List<(DxfEntity Entity, string Text)> captured)
+        {
+            foreach ((DxfEntity entity, string text) in captured)
+            {
+                if (entity is DxfMText mtext && mtext.Contents != text)
+                {
+                    mtext.Contents = text;
+                }
+                else if (entity is DxfDBText dbText && dbText.TextString != text)
+                {
+                    dbText.TextString = text;
+                }
+                else if (entity is DxfAttributeDefinition attDef && attDef.TextString != text)
+                {
+                    attDef.TextString = text;
+                }
+                else if (entity is DxfAttributeReference att && att.TextString != text)
+                {
+                    att.TextString = text;
+                }
+            }
+        }
+
         /// <summary>Saves the drawing to the file it was opened from or last saved as.</summary>
         /// <exception cref="InvalidOperationException">Thrown when the drawing has no file yet (it was opened from a stream or
         /// given in memory) or a group of edits is open; use <see cref="SaveAs(string)"/>.</exception>
@@ -1347,11 +1445,14 @@ namespace OpenCAD2D
                 throw new InvalidOperationException("A command is running: end it before saving.");
             }
 
-            string full = Path.GetFullPath(path);
+            string full = CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(path));
             Saving?.Invoke(this, full);
             _shownState = null;
             _ucs?.WriteTo(Database);
             _tiles?.WriteTo(Database);
+            CadDocumentTimes.SaveSnapshot timeSnapshot = Times.CaptureSnapshot();
+            var headerSnapshot = CaptureSaveHeaders(Database);
+            var fieldSnapshot = CaptureFieldTexts(Database);
             StampSaved(Database);
             Times.StampSaved();
             var said = new List<string>();
@@ -1373,6 +1474,13 @@ namespace OpenCAD2D
                         keepBackup
                     );
                 }
+            }
+            catch
+            {
+                RestoreSaveHeaders(Database, headerSnapshot);
+                Times.RestoreSnapshot(timeSnapshot);
+                RestoreFieldTexts(fieldSnapshot);
+                throw;
             }
             finally
             {

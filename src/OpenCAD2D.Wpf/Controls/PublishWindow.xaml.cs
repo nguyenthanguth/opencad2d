@@ -101,14 +101,8 @@ namespace OpenCAD2D.Wpf
             {
                 Title = "Save List As",
                 Filter = "Drawing Set Descriptions (*.dsd)|*.dsd",
-                FileName = System.IO.Path.GetFileName(offered),
             };
-            string folder = System.IO.Path.GetDirectoryName(offered);
-
-            if (!string.IsNullOrEmpty(folder) && System.IO.Directory.Exists(folder))
-            {
-                dialog.InitialDirectory = folder;
-            }
+            CadGetFileDialog.ApplyInitialPath(dialog, offered, setDirectory: true);
 
             return dialog.ShowDialog(owner) == true ? dialog.FileName : null;
         }

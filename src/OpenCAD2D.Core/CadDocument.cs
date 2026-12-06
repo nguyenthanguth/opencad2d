@@ -553,7 +553,13 @@ namespace OpenCAD2D
                 database.File.ReadDrawingAhead(cancellationToken);
             }
 
-            return new CadDocument(WithHandles(database), Path.GetFullPath(path)) { _hasPath = true };
+            return new CadDocument(
+                WithHandles(database),
+                CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(path))
+            )
+            {
+                _hasPath = true,
+            };
         }
 
         /// <summary>Opens a DXF from a stream, reading the header values it leaves out as <see cref="Open(string)"/> does.</summary>

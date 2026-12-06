@@ -1,0 +1,267 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
+using OpenCAD2D.Plugins;
+using OpenCAD2D.Share;
+using OpenCAD2D.SheetSets;
+using Xunit;
+
+namespace OpenCAD2D.UnitTest
+{
+    /// <summary>
+    /// Regression tests for audit35 MEDIUM Core findings (#20, #21, #22, #23, #24, #25).
+    /// </summary>
+    public sealed class Audit35MediumCoreIoTests2 : IDisposable
+    {
+        private readonly string _root = Path.Combine(
+            Path.GetTempPath(),
+            "oc2d-a35med2-" + Guid.NewGuid().ToString("N")
+        );
+
+        public Audit35MediumCoreIoTests2()
+        {
+            Directory.CreateDirectory(_root);
+        }
+
+        public void Dispose()
+        {
+            try
+            {
+                foreach (string file in Directory.GetFiles(_root, "*", SearchOption.AllDirectories))
+                {
+                    try
+                    {
+                        File.SetAttributes(file, FileAttributes.Normal);
+                    }
+                    catch { }
+                }
+
+                Directory.Delete(_root, true);
+            }
+            catch { }
+        }
+
+        private sealed class NullPluginLoader : CadPluginLoader
+        {
+            public override bool CanUnload => false;
+
+            public override IReadOnlyList<System.Reflection.Assembly> Load(
+                string name,
+                IReadOnlyList<string> files,
+                string probeFolder
+            ) => Array.Empty<System.Reflection.Assembly>();
+
+            public override void Unload(IReadOnlyList<System.Reflection.Assembly> assemblies) { }
+        }
+
+        // Row #20
+        [Fact]
+        public void Row20_SaveAs_failure_restores_TDUPDATE_and_SaveDate_field()
+        {
+            string folder = Path.Combine(_root, "row20");
+            Directory.CreateDirectory(folder);
+            string path = Path.Combine(folder, "fields.dxf");
+
+            DxfDatabase db = CadTemplate.CreateMetric();
+            var mtext = new DxfMText
+            {
+                Location = new GeoPoint3(0, 0, 0),
+                TextHeight = 2.5,
+                Contents = "x",
+            };
+            db.ModelSpace.AppendEntity(mtext);
+            CadDocument doc = CadDocument.From(db);
+            doc.SaveAs(path);
+
+            // Set an older $TDUPDATE and attach a SaveDate field evaluated with an older date.
+            const string oldJulian = "2450000.25";
+            doc.Database.SetHeader("$TDUPDATE", new DxfTypedValue(40, oldJulian));
+            var ctx = new CadFieldContext(doc)
+            {
+                Now = new DateTime(1995, 10, 9, 12, 0, 0),
+                Culture = CultureInfo.InvariantCulture,
+            };
+            Assert.True(CadFields.Set(mtext, "%<\\AcVar SaveDate \\f \"yyyy-MM-dd\">%", ctx));
+            string beforeUpdate = doc.Database.GetHeader("$TDUPDATE")[0].Value?.ToString();
+            string beforeField = mtext.Contents;
+
+            File.SetAttributes(path, FileAttributes.ReadOnly);
+
+            try
+            {
+                Assert.Throws<UnauthorizedAccessException>(() => doc.SaveAs(path));
+
+                Assert.Equal(beforeUpdate, doc.Database.GetHeader("$TDUPDATE")[0].Value?.ToString());
+                Assert.Equal(beforeField, mtext.Contents);
+            }
+            finally
+            {
+                File.SetAttributes(path, FileAttributes.Normal);
+            }
+        }
+
+        // Row #21
+        [Fact]
+        public void Row21_GlobalSettings_SaveChanged_does_not_overwrite_when_on_disk_file_cannot_be_read()
+        {
+            string folder = Path.Combine(_root, "row21");
+            Directory.CreateDirectory(folder);
+            string path = Path.Combine(folder, "settings.json");
+
+            var initial = new GlobalSettings { AutosaveMinutes = 5, AutoComplete = true };
+            initial.Save(path);
+
+            GlobalSettings session = GlobalSettings.Load(path);
+            session.AutosaveMinutes = 12;
+
+            // Another process updates settings.json on disk, then holds a write-share-only handle
+            // (so Load fails to read it while a blind File.Copy overwrite would succeed and clobber AutoComplete=false).
+            var other = GlobalSettings.Load(path);
+            other.AutoComplete = false;
+            other.Save(path);
+
+            using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Write))
+            {
+                Assert.Throws<IOException>(() => session.SaveChanged(path));
+            }
+
+            GlobalSettings after = GlobalSettings.Load(path);
+            Assert.False(
+                after.AutoComplete,
+                "Other process's setting must not be clobbered when on-disk file was unreadable."
+            );
+        }
+
+        // Row #22
+        [Fact]
+        public void Row22_CadToolPalettes_Load_handles_invalid_path_and_roundtrips_xml_control_chars()
+        {
+            // 1. Invalid path characters must not throw from Load (which promises never throwing).
+            CadToolPalettes fromBad = CadToolPalettes.Load(@"C:\bad|path\palettes.json");
+            Assert.NotNull(fromBad);
+
+            // 2. XML 1.0 control characters (\u0001) saved by ToJson must load back without tripping XmlException / .bad.
+            string folder = Path.Combine(_root, "row22");
+            Directory.CreateDirectory(folder);
+            string path = Path.Combine(folder, "tool-palettes.json");
+
+            var palettes = new CadToolPalettes();
+            var palette = new CadToolPalette("Custom");
+            CadTool tool = CadTool.ForCommand("MyLine", "LINE");
+            tool.Description = "Desc\u0001WithControl";
+            palette.Add(tool);
+            palettes.Add(palette);
+            palettes.Save(path);
+
+            CadToolPalettes loaded = CadToolPalettes.Load(path);
+            Assert.Single(loaded.Palettes);
+            Assert.Equal("Desc\u0001WithControl", loaded.Palettes[0].Tools[0].Description);
+            Assert.False(File.Exists(path + ".bad"));
+        }
+
+        // Row #23
+        [Fact]
+        public async Task Row23_ShareInstaller_InstallAsync_wraps_invalid_folder_in_ShareException()
+        {
+            string sha = new string('a', 64);
+            string json =
+                "{\"slug\":\"demo\",\"name\":\"Demo\",\"kind\":\"lisp\",\"version\":{\"number\":\"1.0.0\"},"
+                + "\"files\":[{\"name\":\"a.lsp\",\"size\":4,\"sha256\":\""
+                + sha
+                + "\",\"url\":\"https://opencad2d.com/api/files/a.lsp\"}]}";
+            ShareTool tool = ShareTool.Parse(json, ShareLink.Site, "demo");
+
+            using (var http = new System.Net.Http.HttpClient())
+            {
+                var client = new ShareClient(http, ShareLink.Site);
+                await Assert.ThrowsAsync<ShareException>(() =>
+                    ShareInstaller.InstallAsync(client, tool, @"C:\bad|folder\demo", null, CancellationToken.None)
+                );
+            }
+        }
+
+        // Row #24
+        [Fact]
+        public void Row24_CadTransmittal_Write_allows_source_open_for_writing_and_leaves_no_empty_folder_on_failure()
+        {
+            string folder = Path.Combine(_root, "row24");
+            Directory.CreateDirectory(folder);
+            string drawing = Path.Combine(folder, "sheet.dxf");
+            CadDocument.From(CadTemplate.CreateMetric()).SaveAs(drawing);
+            string attach = Path.Combine(folder, "schedule.txt");
+            File.WriteAllText(attach, "DATA");
+
+            var transmittal = new CadTransmittal(drawing, null, null);
+            IReadOnlyList<CadTransmittalFile> files = transmittal.Gather(null);
+            string zipOk = Path.Combine(folder, "out", "pkg.zip");
+
+            // 1. Source drawing held open with write access and ReadWrite | Delete sharing must still transmit.
+            using (new FileStream(drawing, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete))
+            {
+                CadTransmittalResult result = transmittal.Write(files, zipOk);
+                Assert.True(File.Exists(zipOk));
+                Assert.True(result.ZipSize > 0);
+            }
+
+            // 2. When a source file is deleted after Collect, writing into a new output folder must not leave an empty folder behind.
+            File.Delete(drawing);
+            string newOutDir = Path.Combine(folder, "should-not-remain");
+            string zipFail = Path.Combine(newOutDir, "fail.zip");
+
+            Assert.ThrowsAny<IOException>(() =>
+            {
+                transmittal.Write(files, zipFail);
+            });
+            Assert.False(Directory.Exists(newOutDir), "Output folder should not be left empty when transmittal fails.");
+        }
+
+        // Row #25
+        [Fact]
+        public void Row25_CadPluginManager_reports_error_in_Log_when_plugins_json_cannot_be_written()
+        {
+            string folder = Path.Combine(_root, "row25");
+            Directory.CreateDirectory(folder);
+            string pluginsDir = Path.Combine(folder, "Plugins");
+            Directory.CreateDirectory(pluginsDir);
+            string settingsPath = Path.Combine(folder, "plugins.json");
+            File.WriteAllText(settingsPath, "{\"startup\":[],\"trusted\":[]}\n");
+            File.SetAttributes(settingsPath, FileAttributes.ReadOnly);
+
+            try
+            {
+                using (
+                    var manager = new CadPluginManager(
+                        new NullPluginLoader(),
+                        pluginsDir,
+                        settingsPath,
+                        Path.Combine(folder, "shadow")
+                    )
+                )
+                {
+                    string trustedDir = Path.Combine(folder, "trusted-sub");
+                    Directory.CreateDirectory(trustedDir);
+
+                    manager.AddTrustedFolder(trustedDir);
+
+                    Assert.Contains(manager.Log, entry =>
+                        !entry.Succeeded
+                        && (
+                            entry.Result.IndexOf("cannot be written", StringComparison.OrdinalIgnoreCase) >= 0
+                            || entry.Result.IndexOf("could not be saved", StringComparison.OrdinalIgnoreCase) >= 0
+                        )
+                    );
+                }
+            }
+            finally
+            {
+                File.SetAttributes(settingsPath, FileAttributes.Normal);
+            }
+        }
+    }
+}

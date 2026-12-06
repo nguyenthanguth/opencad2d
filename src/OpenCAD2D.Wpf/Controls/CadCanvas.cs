@@ -2651,7 +2651,7 @@ namespace OpenCAD2D.Wpf
                         DrawGrid(picture, view, PixelScale, Document.Ucs.WorkingOf(job.Space), job.Space, null);
                     }
 
-                    File.WriteAllBytes(job.FileName, CadRasterWriter.Encode(picture, job.Format));
+                    CadSettingsFile.ReplacingBytes(job.FileName, CadRasterWriter.Encode(picture, job.Format));
                 }
             }
             catch (Exception exception)

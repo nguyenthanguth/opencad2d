@@ -36,21 +36,57 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
+            CadPaths.ThrowIfReservedDeviceName(path);
             DxfDatabase database;
 
-            if (CadDrawingFile.IsDwg(path))
+            using (
+                var stream = new FileStream(
+                    CadSettingsFile.LongIfNeeded(path),
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete
+                )
+            )
             {
-                database = CadDrawingFile.Open(path);
-                report = database.Audit(true);
-            }
-            else
-            {
-                database = DxfDatabase.Recover(path, out report);
+                var start = new byte[6];
+                int read = 0;
+
+                while (read < start.Length)
+                {
+                    int got = stream.Read(start, read, start.Length - read);
+
+                    if (got == 0)
+                    {
+                        break;
+                    }
+
+                    read += got;
+                }
+
+                bool isDwg =
+                    read == 6
+                    && start[0] == 'A'
+                    && start[1] == 'C'
+                    && start[2] == '1'
+                    && char.IsDigit((char)start[3])
+                    && char.IsDigit((char)start[4])
+                    && char.IsDigit((char)start[5]);
+                stream.Position = 0;
+
+                if (isDwg)
+                {
+                    database = GeometryHelper.Dwg.DwgReader.Open(stream);
+                    report = database.Audit(true);
+                }
+                else
+                {
+                    database = DxfDatabase.Recover(stream, out report);
+                }
             }
 
             // As a file opened is: a drawing of R2007 or later with no list of scales is given the default list.
             CadAnnotationScale.EnsureList(database);
-            return CadDocument.From(database, Path.GetFileName(path) + " (recovered)");
+            return CadDocument.From(database, CadSettingsFile.FileNameOf(path) + " (recovered)");
         }
 
         /// <summary>

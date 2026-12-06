@@ -60,7 +60,7 @@ namespace OpenCAD2D
         )
         {
             string full = ResolveLink(FullPath(path));
-            EnsureDirectory(Path.GetDirectoryName(full));
+            EnsureDirectory(DirectoryOf(full));
 
             string lockPath = LongIfNeeded(full + ".lock");
             string fullTarget = LongIfNeeded(full);
@@ -320,7 +320,7 @@ namespace OpenCAD2D
         /// <exception cref="UnauthorizedAccessException">Thrown when the file may not be written; the old file is as it was.</exception>
         internal static void Write(string path, string text, Encoding encoding)
         {
-            EnsureDirectory(Path.GetDirectoryName(ResolveLink(FullPath(path))));
+            EnsureDirectory(DirectoryOf(ResolveLink(FullPath(path))));
             ReplacingText(path, text, encoding);
         }
 
@@ -339,6 +339,7 @@ namespace OpenCAD2D
         /// <exception cref="UnauthorizedAccessException">Thrown when the file may not be written; the old file is as it was.</exception>
         internal static void Replacing(string path, Action<string> fill)
         {
+            CadPaths.ThrowIfReservedDeviceName(path);
             string full = ResolveLink(FullPath(path));
             string target = LongIfNeeded(full);
             string temp = TempName(full);
@@ -363,6 +364,17 @@ namespace OpenCAD2D
                     try
                     {
                         fill(elsewhere);
+
+                        if (File.Exists(elsewhere))
+                        {
+                            using (
+                                var written = new FileStream(elsewhere, FileMode.Open, FileAccess.Write, FileShare.None)
+                            )
+                            {
+                                written.Flush(true);
+                            }
+                        }
+
                         File.Copy(elsewhere, target, true);
                     }
                     finally
@@ -371,6 +383,14 @@ namespace OpenCAD2D
                     }
 
                     return;
+                }
+
+                if (File.Exists(temp))
+                {
+                    using (var written = new FileStream(temp, FileMode.Open, FileAccess.Write, FileShare.None))
+                    {
+                        written.Flush(true);
+                    }
                 }
 
                 Replace(temp, target);
@@ -431,6 +451,94 @@ namespace OpenCAD2D
             {
                 Directory.CreateDirectory(LongDirectoryIfNeeded(folder));
             }
+        }
+
+        /// <summary>
+        /// Returns the parent directory of <paramref name="path"/> without throwing on <c>\\?\</c> extended prefixes
+        /// or paths over 260 characters on .NET Framework 4.8.
+        /// </summary>
+        internal static string DirectoryOf(string path)
+        {
+            if (string.IsNullOrEmpty(path))
+            {
+                return null;
+            }
+
+            string plain = CadLoadSecurity.StripExtendedPrefix(path);
+            int length = plain.Length;
+
+            while (length > 0 && (plain[length - 1] == '\\' || plain[length - 1] == '/'))
+            {
+                if (length == 3 && plain[1] == ':' && CadLoadSecurity.IsAsciiLetter(plain[0]))
+                {
+                    return null;
+                }
+
+                length--;
+            }
+
+            int slash = plain.LastIndexOfAny(new[] { '\\', '/' }, length - 1);
+
+            if (slash < 0)
+            {
+                return string.Empty;
+            }
+
+            if (slash == 2 && plain[1] == ':' && CadLoadSecurity.IsAsciiLetter(plain[0]))
+            {
+                return plain.Substring(0, 3);
+            }
+
+            if (plain.StartsWith(@"\\", StringComparison.Ordinal) || plain.StartsWith("//", StringComparison.Ordinal))
+            {
+                int serverEnd = plain.IndexOfAny(new[] { '\\', '/' }, 2);
+
+                if (serverEnd < 0 || slash <= serverEnd)
+                {
+                    return null;
+                }
+            }
+
+            return plain.Substring(0, slash);
+        }
+
+        /// <summary>
+        /// Replaces the file extension of <paramref name="path"/> with <paramref name="extension"/> without throwing
+        /// on <c>\\?\</c> extended prefixes or paths over 260 characters on .NET Framework 4.8, reapplying the extended
+        /// prefix when needed.
+        /// </summary>
+        internal static string ChangeExtension(string path, string extension)
+        {
+            if (string.IsNullOrEmpty(path))
+            {
+                return path;
+            }
+
+            bool wasExtended = path.StartsWith(@"\\?\", StringComparison.Ordinal);
+            string plain = CadLoadSecurity.StripExtendedPrefix(path);
+            int slash = plain.LastIndexOfAny(new[] { '\\', '/' });
+            int dot = plain.LastIndexOf('.');
+            string stem = dot > slash ? plain.Substring(0, dot) : plain;
+            string changed = string.IsNullOrEmpty(extension)
+                ? stem
+                : stem + (extension[0] == '.' ? extension : "." + extension);
+            return wasExtended || changed.Length >= MaxPlainPath ? CadPaths.ToExtendedPath(changed) : changed;
+        }
+
+        /// <summary>
+        /// Returns the file name portion of <paramref name="path"/> without throwing on invalid characters or paths over
+        /// 260 characters on .NET Framework 4.8.
+        /// </summary>
+        internal static string FileNameOf(string path)
+        {
+            if (string.IsNullOrEmpty(path))
+            {
+                return string.Empty;
+            }
+
+            string plain = CadLoadSecurity.StripExtendedPrefix(path);
+            int slash = plain.LastIndexOfAny(new[] { '\\', '/' });
+            return slash >= 0 ? plain.Substring(slash + 1) : plain;
         }
 
         /// <summary>Returns the full path without throwing <see cref="PathTooLongException"/> on .NET Framework for paths at or above <see cref="MaxPlainPath"/>.</summary>
@@ -755,7 +863,7 @@ namespace OpenCAD2D
                 }
             }
 
-            return depth == 0 && !inString;
+            return depth == 0 && !inString && closedRoot;
         }
 
         /// <summary>
@@ -966,7 +1074,11 @@ namespace OpenCAD2D
                 return File.Exists(target) && (File.GetAttributes(target) & FileAttributes.ReadOnly) != 0;
             }
             catch (Exception exception)
-                when (exception is FileNotFoundException || exception is DirectoryNotFoundException)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                )
             {
                 return false;
             }

@@ -479,13 +479,20 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            if (!c.Session.Request("-PLOT", c.Document, new CadPlotJob(space, settings, display, file)))
+            var plotJob = new CadPlotJob(space, settings, display, file);
+
+            if (!c.Session.Request("-PLOT", c.Document, plotJob))
             {
                 c.Write(
                     "Plotting to a file needs the window's "
                         + (settings.IsRaster ? "image" : "PDF")
                         + " writer: nothing was written."
                 );
+                yield break;
+            }
+
+            if (plotJob.Failed)
+            {
                 yield break;
             }
 

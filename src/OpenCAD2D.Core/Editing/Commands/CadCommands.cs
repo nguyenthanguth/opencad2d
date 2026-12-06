@@ -291,7 +291,21 @@ namespace OpenCAD2D
         {
             if (c.Document.HasFile)
             {
-                c.Document.SavingInGroup(() => c.Document.Save(KeepsBackup(c), VariableLookup(c.Session)));
+                try
+                {
+                    c.Document.SavingInGroup(() => c.Document.Save(KeepsBackup(c), VariableLookup(c.Session)));
+                }
+                catch (Exception exception)
+                    when (exception is IOException
+                        || exception is UnauthorizedAccessException
+                        || exception is ArgumentException
+                        || exception is NotSupportedException
+                    )
+                {
+                    c.Write("Cannot save " + c.Document.FileName + ": " + exception.Message);
+                    yield break;
+                }
+
                 c.Write("Saved " + c.Document.FileName + ".");
                 SayLeftOut(c);
                 yield break;

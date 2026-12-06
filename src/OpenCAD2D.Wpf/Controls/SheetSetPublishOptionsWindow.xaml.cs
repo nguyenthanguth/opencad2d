@@ -46,15 +46,9 @@ namespace OpenCAD2D.Wpf
                 Title = "Publish to PDF",
                 Filter = "PDF files (*.pdf)|*.pdf",
                 DefaultExt = ".pdf",
-                FileName = System.IO.Path.GetFileName(path),
                 OverwritePrompt = true,
             };
-            string folder = System.IO.Path.GetDirectoryName(path);
-
-            if (!string.IsNullOrEmpty(folder) && System.IO.Directory.Exists(folder))
-            {
-                dialog.InitialDirectory = folder;
-            }
+            CadGetFileDialog.ApplyInitialPath(dialog, path, setDirectory: true);
 
             return dialog.ShowDialog(owner) == true ? dialog.FileName : null;
         }

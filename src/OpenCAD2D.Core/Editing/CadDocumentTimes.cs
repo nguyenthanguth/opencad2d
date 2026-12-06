@@ -83,6 +83,32 @@ namespace OpenCAD2D
         /// second save does not count it twice. A drawing with 2 hours of editing in its file, worked on for 1 hour and saved, has
         /// 3 hours in it, and TIME shows 3 hours at the moment of the save.
         /// </summary>
+        internal readonly struct SaveSnapshot
+        {
+            internal readonly TimeSpan EditedBefore;
+            internal readonly TimeSpan TimerBase;
+            internal readonly DateTime TimerSince;
+            internal readonly DateTime OpenedAt;
+
+            internal SaveSnapshot(TimeSpan editedBefore, TimeSpan timerBase, DateTime timerSince, DateTime openedAt)
+            {
+                EditedBefore = editedBefore;
+                TimerBase = timerBase;
+                TimerSince = timerSince;
+                OpenedAt = openedAt;
+            }
+        }
+
+        internal SaveSnapshot CaptureSnapshot() => new SaveSnapshot(_editedBefore, _timerBase, _timerSince, _openedAt);
+
+        internal void RestoreSnapshot(SaveSnapshot snapshot)
+        {
+            _editedBefore = snapshot.EditedBefore;
+            _timerBase = snapshot.TimerBase;
+            _timerSince = snapshot.TimerSince;
+            _openedAt = snapshot.OpenedAt;
+        }
+
         internal void StampSaved()
         {
             DateTime now = Clock();

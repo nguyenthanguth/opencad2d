@@ -163,11 +163,11 @@ opens [that section](lisp.md#trusted-folders-and-secureload). The same window as
 
 Every minute the window looks at the clock, and where `AutosaveMinutes` have passed (10 by default, 0 for never) it saves a
 copy of each open drawing with changes not saved. For a drawing with a file, the copy lies beside the file: `plan.autosave.dxf` for `plan.dxf` and
-`plan.dwg.autosave.dxf` for `plan.dwg`, so that the two open from one folder keep copies of their own. For an untitled drawing
+`plan.dwg.autosave.dxf` for `plan.dwg`, so that the two open from one folder keep copies of their own; if the drawing's folder is read-only or unavailable, autosave falls back to the autosave folder instead of failing silently. For an untitled drawing
 (`Drawing1.dwg`, `Drawing2.dwg`, never saved), the copy goes to the autosave folder (`GlobalSettings.AutosaveFolder`, `%LocalAppData%\OpenCAD2D\Autosave`
 by default; a relative or malformed value falls back to the default) with the drawing's title and a per-drawing tag (such as `Drawing1.dwg_a1b2c3d4.autosave.dxf`), so two untitled drawings
 and two running instances of the app never clash. Each running session that autosaves holds a lock marker (`session-<guid>.lock`)
-in the autosave folder recording the copies it wrote, and deletes that marker on a normal exit. There is one copy of
+in the autosave folder recording the copies it wrote, and deletes that marker on a normal exit; on startup after a crash, entries on temporarily unreachable network shares are kept in the marker until the share can be reached again. There is one copy of
 a drawing, written over at each autosave; there are no numbered copies and no setting for how many are kept (Global
 settings had Backups kept, which is gone; a settings file that still has `backupsKept` is read as before and the value
 dropped). `AutosaveFormat` (Global settings, Save and export, Saving, **Autosave format**) is DXF by default, or DWG: the copy

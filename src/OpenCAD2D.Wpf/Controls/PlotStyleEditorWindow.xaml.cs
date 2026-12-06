@@ -26,13 +26,12 @@ namespace OpenCAD2D.Wpf
                 var dialog = new SaveFileDialog
                 {
                     Title = "Save plot style table as",
-                    InitialDirectory = Path.GetDirectoryName(suggested),
-                    FileName = Path.GetFileName(suggested),
                     Filter = model.IsNamed
                         ? "Named plot style tables (*.stb)|*.stb"
                         : "Plot style tables (*.ctb)|*.ctb",
                     OverwritePrompt = true,
                 };
+                CadGetFileDialog.ApplyInitialPath(dialog, suggested, setDirectory: true);
                 return dialog.ShowDialog(this) == true ? dialog.FileName : null;
             };
         }

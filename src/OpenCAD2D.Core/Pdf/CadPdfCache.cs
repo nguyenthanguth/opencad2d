@@ -74,6 +74,7 @@ namespace OpenCAD2D
             }
 
             var entry = new Entry();
+            bool transient = false;
 
             try
             {
@@ -83,7 +84,17 @@ namespace OpenCAD2D
             {
                 entry.Error = exception.Message;
             }
-            catch (Exception exception)
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            {
+                // Transient sharing lock or offline share: report the error now, but do not cache it permanently.
+                GeometryHelper.GeometryHelperLog.Warn(
+                    "CadPdfCache: the PDF " + path + " could not be read.",
+                    exception
+                );
+                entry.Error = "The file cannot be read.";
+                transient = true;
+            }
+            catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
                 // A file of another form than any the reader expects, or one that is no file: the underlay is drawn as its frame.
                 GeometryHelper.GeometryHelperLog.Warn(
@@ -93,26 +104,29 @@ namespace OpenCAD2D
                 entry.Error = "The file cannot be read.";
             }
 
-            lock (Lock)
+            if (!transient)
             {
-                entry.Used = ++_tick;
-                Entries[key] = entry;
-
-                while (Entries.Count > Kept)
+                lock (Lock)
                 {
-                    string oldest = null;
-                    long least = long.MaxValue;
+                    entry.Used = ++_tick;
+                    Entries[key] = entry;
 
-                    foreach (KeyValuePair<string, Entry> pair in Entries)
+                    while (Entries.Count > Kept)
                     {
-                        if (pair.Value.Used < least)
-                        {
-                            least = pair.Value.Used;
-                            oldest = pair.Key;
-                        }
-                    }
+                        string oldest = null;
+                        long least = long.MaxValue;
 
-                    Entries.Remove(oldest);
+                        foreach (KeyValuePair<string, Entry> pair in Entries)
+                        {
+                            if (pair.Value.Used < least)
+                            {
+                                least = pair.Value.Used;
+                                oldest = pair.Key;
+                            }
+                        }
+
+                        Entries.Remove(oldest);
+                    }
                 }
             }
 

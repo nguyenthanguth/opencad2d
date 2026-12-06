@@ -47,7 +47,7 @@ namespace OpenCAD2D.Wpf
         public string Path { get; }
 
         /// <summary>Gets the name of the file, as plan-level2.dxf.</summary>
-        public string Name => System.IO.Path.GetFileName(Path);
+        public string Name => CadSettingsFile.FileNameOf(Path);
 
         /// <summary>Gets whether the file is pinned.</summary>
         public bool IsPinned { get; }
@@ -157,9 +157,21 @@ namespace OpenCAD2D.Wpf
 
         private static (string Modified, string Size) ReadDetails(string path)
         {
+            CadFileProbe probe = CadPaths.ProbeFile(path);
+
+            if (probe == CadFileProbe.Inaccessible)
+            {
+                return ("unavailable", string.Empty);
+            }
+
+            if (probe == CadFileProbe.Missing)
+            {
+                return ("not found", string.Empty);
+            }
+
             try
             {
-                var info = new FileInfo(path);
+                var info = new FileInfo(CadSettingsFile.LongIfNeeded(path));
 
                 if (!info.Exists)
                 {
@@ -185,7 +197,7 @@ namespace OpenCAD2D.Wpf
                 GeometryHelperLog.Debug(
                     "RecentDocumentViewModel: the details of " + path + " could not be read: " + exception.Message
                 );
-                return ("not found", string.Empty);
+                return ("unavailable", string.Empty);
             }
         }
 
@@ -199,20 +211,23 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        private long _retryAfterTicks;
+
         private void Read()
         {
-            if (_reading != null)
+            if (_reading != null && (_retryAfterTicks == 0 || DateTime.UtcNow.Ticks < _retryAfterTicks))
             {
                 return;
             }
 
             lock (_readLock)
             {
-                if (_reading != null)
+                if (_reading != null && (_retryAfterTicks == 0 || DateTime.UtcNow.Ticks < _retryAfterTicks))
                 {
                     return;
                 }
 
+                _retryAfterTicks = 0;
                 _reading = Task.Run(() =>
                 {
                     (string modifiedText, string sizeText) = DetailsReader(Path);
@@ -247,6 +262,12 @@ namespace OpenCAD2D.Wpf
                     _modifiedText = modifiedText;
                     _sizeText = sizeText;
                     _thumbnail = thumbnail;
+
+                    if (string.Equals(modifiedText, "unavailable", StringComparison.Ordinal))
+                    {
+                        _retryAfterTicks = DateTime.UtcNow.AddSeconds(5).Ticks;
+                    }
+
                     Raise(nameof(VersionText));
                     Raise(nameof(ModifiedText));
                     Raise(nameof(SizeText));
@@ -928,17 +949,34 @@ namespace OpenCAD2D.Wpf
                 f.Document != null && (SamePath(f.Path, document.Path) || SamePath(f.Document.FileName, document.Path))
             );
 
-            if (!open && !System.IO.File.Exists(document.Path))
+            if (!open)
             {
-                Say("Cannot find " + document.Path + ": it is taken off the recent files.");
+                CadFileProbe probe = CadPaths.ProbeFile(document.Path);
 
-                if (_settings.RemoveRecentFile(document.Path))
+                if (probe == CadFileProbe.Inaccessible)
                 {
-                    RebuildRecent();
-                    SettingsChanged?.Invoke(this, EventArgs.Empty);
+                    Say("Cannot access " + document.Path + ".");
+                    return false;
                 }
 
-                return false;
+                if (probe == CadFileProbe.Missing)
+                {
+                    if (document.IsPinned)
+                    {
+                        Say("Cannot find " + document.Path + ".");
+                        return false;
+                    }
+
+                    Say("Cannot find " + document.Path + ": it is taken off the recent files.");
+
+                    if (_settings.RemoveRecentFile(document.Path))
+                    {
+                        RebuildRecent();
+                        SettingsChanged?.Invoke(this, EventArgs.Empty);
+                    }
+
+                    return false;
+                }
             }
 
             return Open(document.Path);
