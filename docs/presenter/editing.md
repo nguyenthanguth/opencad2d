@@ -3001,7 +3001,7 @@ four INSERTs each, one of them turned and scaled by 2, a circle added and then l
 Block Editor drops out of the action, which goes on with the rest and keeps every value of the INSERTs: the bottom of a panel
 whose Width moves it and the right edge, erased, leaves the right edge moved to 150 in the *U block of the INSERT set to 150
 and no bottom; an action left holding nothing does nothing. An array that loses a line is not worked out: AutoCAD 2021 drew no
-copies of the rest, and for a panel of that one action reset its Width to 100, and the *U blocks stay as they were. BSAVEAS copies the content to a new block
+copies of the rest, and for a panel of that one action reset its Width to 100, and the *U blocks stay as they were. BSAVEAS copies the content (including dynamic block parameters, actions, visibility states and annotative flags) to a new block
 and goes on with it, the one opened left as it was. BCLOSE (BC) asks `Save changes to DOOR? [Save/Discard/Cancel]
 <Save>:` of a block with changes not saved; Discard reads the drawing back as it stood when the block was opened or last
 saved, so a new block never saved is not made. A door of one line given a second and saved shows both in every INSERT,
@@ -3243,7 +3243,7 @@ listed in the network of the space): moving the circle moves the mark, scaling i
 with the sizes it was made with; a mark moved on its own is no longer tied (its action is taken out), and erasing it takes
 the action and the networks out. A circle erased leaves its mark. What is no circle or arc says `Object selected is not a
 circle or arc.`. CENTERLINE asks `Select first line:` and `Select second line:` (a line or a straight segment of a
-polyline; `Object selected is not a line.`, and `Invalid. Select another line.` for the same line twice) and draws the
+polyline, using world coordinates on mirrored entities too; `Object selected is not a line.`, and `Invalid. Select another line.` for the same line twice) and draws the
 centre line between them, an INSERT of an anonymous block holding one line in the linetype of CENTERLTYPE: along the
 bisector of their directions, from where it meets the line through their two start points to where it meets the one
 through their two end points, CENTEREXE longer at each end, so that lines of 100 and 120 starting 30 apart give a line of
@@ -5567,7 +5567,7 @@ layers, and nothing else: on or off, frozen, locked, plot, colour, linetype, lin
 Repeated, it goes back one set at a time. A set is what one command does (LAYISO turning off nine layers and moving the
 current one is one set), one edit made in the modeless Layer Properties Manager palette (or one change applied to several
 selected rows at once), or one change made on its own, as the layer box makes one. A layer added, renamed or deleted is not a setting: it stays, and a layer renamed or
-deleted since is left out. The words are AutoCAD 2021's: `Restored previous layer status.`, then where they apply `*Warning*
+deleted since is left out. A previously current layer frozen while LAYERPMODE was off is thawed so it can become current again (leaving its other properties as they are), as AutoCAD 2021 does. The words are AutoCAD 2021's: `Restored previous layer status.`, then where they apply `*Warning*
 The current layer is turned off.`, `*Note* The previously current layer was not set because it no longer exists.` and `*Note*
 The linetype of one or more layers could not be restored because the linetype is no longer loaded.`; with nothing kept
 `*No previous layer status*`. LAYERP is one undo step, so U after it brings the change back, and the next LAYERP takes it

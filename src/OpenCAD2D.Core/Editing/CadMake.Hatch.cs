@@ -46,6 +46,12 @@ namespace OpenCAD2D
             );
 
             string layer = args.Text("layer");
+
+            if (!string.IsNullOrEmpty(layer) && !CadLayerEditor.IsLayerName(layer))
+            {
+                throw new ArgumentException("\"" + layer + "\" is an invalid layer name.");
+            }
+
             string targetLayer = string.IsNullOrEmpty(layer) ? document.Database.Clayer : layer;
 
             if (!string.IsNullOrEmpty(targetLayer))
@@ -57,9 +63,15 @@ namespace OpenCAD2D
             {
                 double color = args.Number("color").Value;
 
-                if (double.IsNaN(color) || double.IsInfinity(color) || color < 0.0 || color > 256.0)
+                if (
+                    double.IsNaN(color)
+                    || double.IsInfinity(color)
+                    || color < 0.0
+                    || color > 256.0
+                    || color != Math.Floor(color)
+                )
                 {
-                    throw new ArgumentException("The colour index is a number from 0 to 256.");
+                    throw new ArgumentException("The colour index is a whole number from 0 to 256.");
                 }
 
                 hatch.ColorIndex = (int)color;

@@ -68,6 +68,11 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(name));
             }
 
+            if (_groupFailed)
+            {
+                return CadEditResult.Refuse("The command was taken back after an edit of it failed.");
+            }
+
             DisplayBox after = view.VisibleBox;
 
             if (before.IsEmpty || SameBox(before, after))

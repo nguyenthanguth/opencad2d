@@ -481,8 +481,8 @@ namespace OpenCAD2D
         /// <summary>Puts a mark's INSERT where it is drawn: at the centre, upright and unscaled, in the plane of the circle.</summary>
         private static void Place(DxfBlockReference insert, GeoPoint3 position, GeoVector3 normal)
         {
-            insert.Position = position;
             insert.Normal = normal;
+            insert.Position = position;
             insert.ScaleFactors = new GeoVector3(1.0, 1.0, 1.0);
             insert.Rotation = 0.0;
         }
@@ -531,14 +531,9 @@ namespace OpenCAD2D
                 return false;
             }
 
-            GeoPoint2 a = polyline.GetPoint2dAt(marker);
-            GeoPoint2 b = polyline.GetPoint2dAt((marker + 1) % count);
-            segment = new Segment(
-                entity,
-                new GeoPoint3(a.X, a.Y, polyline.Elevation),
-                new GeoPoint3(b.X, b.Y, polyline.Elevation),
-                marker
-            );
+            GeoPoint3 a = polyline.GetPoint3dAt(marker);
+            GeoPoint3 b = polyline.GetPoint3dAt((marker + 1) % count);
+            segment = new Segment(entity, a, b, marker);
             return true;
         }
 

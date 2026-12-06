@@ -653,10 +653,15 @@ namespace OpenCAD2D
         private void Restore(PackedDrawing savepoint, int kept)
         {
             Reload(savepoint, null);
+            RestoreRolledBackLayerUsed(kept);
+            SyncLayerFilter();
 
             if (_groupRecords != null && _groupRecords.Count > kept)
             {
-                MoveUcs(_groupRecords.GetRange(kept, _groupRecords.Count - kept), true);
+                List<CadEditRecord> dropped = _groupRecords.GetRange(kept, _groupRecords.Count - kept);
+                MoveUcs(dropped, true);
+                MoveSpaceAndViewport(dropped, true);
+                MoveViews(dropped, true);
                 _groupRecords.RemoveRange(kept, _groupRecords.Count - kept);
             }
 
@@ -849,16 +854,16 @@ namespace OpenCAD2D
 
                 if (shared)
                 {
-                    MoveViews(records, true);
                     MoveSettings(records, true);
+                    MoveViews(records, true);
                 }
                 else
                 {
                     Reload(_states[_position].Bytes, null);
                     ReplaySettings();
-                    MoveViews(records, true);
                     MoveUcs(records, true);
-                    BackToPaper(records);
+                    MoveSpaceAndViewport(records, true);
+                    MoveViews(records, true);
                 }
 
                 Changed?.Invoke(
@@ -1082,6 +1087,8 @@ namespace OpenCAD2D
 
             foreach (CadUndoStep step in steps)
             {
+                // On U/REDO, MoveViews runs before CTAB space switches so landing in a layout clears paper-space
+                // ZOOM Previous history, matching AutoCAD 2021 (view-restore-redo-l2.out).
                 MoveViews(step.Records, undo);
                 MoveLayerSets(step, undo);
                 MoveLayoutNames(step, undo);
@@ -1093,48 +1100,26 @@ namespace OpenCAD2D
                 else
                 {
                     MoveUcs(step.Records, undo);
-                    MoveSpaceSwitch(step.Records, undo);
-
-                    if (undo)
-                    {
-                        BackToPaper(step.Records);
-                    }
+                    MoveSpaceAndViewport(step.Records, undo);
                 }
             }
         }
 
         /// <summary>
-        /// Replays <c>CTAB</c> space switches carried by a step that also edited the drawing (for example a cross-space
-        /// <c>-VIEW Restore</c> that restored a layer snapshot): reloading the drawing leaves <see cref="CurrentSpace"/>
-        /// unchanged.
+        /// Replays <c>CTAB</c> space switches and <c>CVPORT</c> viewport-activation changes carried by a step that also
+        /// edited the drawing in chronological order (forward on redo, reverse on undo) so viewport activation always runs
+        /// against the layout that owned it.
         /// </summary>
-        private void MoveSpaceSwitch(IReadOnlyList<CadEditRecord> records, bool undo)
+        private void MoveSpaceAndViewport(IReadOnlyList<CadEditRecord> records, bool undo)
         {
             for (int k = 0; k < records.Count; k++)
             {
                 CadEditRecord record = records[undo ? records.Count - 1 - k : k];
 
-                if (record.Replay != null && record.Property == "CTAB")
+                if (record.Replay != null && (record.Property == "CTAB" || record.Property == "CVPORT"))
                 {
                     _shownState = null;
                     record.Replay(this, !undo);
-                }
-            }
-        }
-
-        /// <summary>
-        /// Puts the viewport worked through back to what a step found, where the step changed the drawing as well (-VIEW Restore
-        /// of a view of model space into a viewport edits the viewport and works through it): the drawing read again keeps what
-        /// is worked through, which is no part of it.
-        /// </summary>
-        private void BackToPaper(IReadOnlyList<CadEditRecord> records)
-        {
-            for (int k = records.Count - 1; k >= 0; k--)
-            {
-                if (records[k].Replay != null && records[k].Property == "CVPORT")
-                {
-                    _shownState = null;
-                    records[k].Replay(this, false);
                 }
             }
         }
@@ -1820,6 +1805,8 @@ namespace OpenCAD2D
 
             if (_groupDepth > 0)
             {
+                MoveSpaceAndViewport(_groupRecords, true);
+                MoveViews(_groupRecords, true);
                 _groupFailed = true;
                 _groupRecords.Clear();
             }
@@ -2525,11 +2512,22 @@ namespace OpenCAD2D
                     {
                         kept.ShownView = sameLayout.ShownView;
                         ViewHistory.MoveSpace(sameLayout, kept);
+
+                        if (ReferenceEquals(_lastPaperSpace, sameLayout))
+                        {
+                            _lastPaperSpace = kept;
+                        }
                     }
                 }
                 else
                 {
+                    bool wasInitialized = kept.InitializedDefaultPageSetup;
                     kept.Rebind(layout.BlockTableRecord, layout);
+
+                    if (!wasInitialized)
+                    {
+                        kept.InitializedDefaultPageSetup = false;
+                    }
                 }
 
                 RememberSheetView(kept);
@@ -2645,6 +2643,11 @@ namespace OpenCAD2D
                     _displays.Remove(space);
                     _indexes.Remove(space);
                     _stale.Remove(space);
+
+                    if (ReferenceEquals(_lastPaperSpace, space))
+                    {
+                        _lastPaperSpace = replaced;
+                    }
 
                     if (CurrentSpace == space)
                     {
