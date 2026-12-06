@@ -162,7 +162,7 @@ namespace OpenCAD2D
                             false,
                             false,
                             (d, v) =>
-                                d.TextRotation = Turn(
+                                d.TextRotation = CadPropertyEditor.Turn(
                                     CadUnits.ToDirection(v * Math.PI / 180.0, db.Angbase, db.Angdir) * 180.0 / Math.PI
                                 ),
                             out w,
@@ -662,13 +662,6 @@ namespace OpenCAD2D
                 }
             };
             return places >= 0 && places <= 8 ? null : "Precision is 0 to 8 places, as 0.00.";
-        }
-
-        private static double Turn(double degrees)
-        {
-            double radians = degrees * Math.PI / 180.0;
-            radians -= Math.Floor(radians / (2.0 * Math.PI)) * 2.0 * Math.PI;
-            return radians >= 2.0 * Math.PI ? 0.0 : radians;
         }
     }
 }

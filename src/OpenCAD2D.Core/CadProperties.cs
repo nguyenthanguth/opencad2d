@@ -2117,7 +2117,11 @@ namespace OpenCAD2D
             "Name",
             "Arrow 1",
             "Arrow 2",
-            "Arrow leader",
+            "Arrow",
+            "Arrowhead",
+            "Leader linetype",
+            "Source block",
+            "Plot style",
             "Dim line linetype",
             "Ext line 1 linetype",
             "Ext line 2 linetype",
@@ -2759,11 +2763,13 @@ namespace OpenCAD2D
                 );
 
             /// <summary>An angle that is no direction, in radians, written in degrees to the places of AUPREC with its sign: -15 for a text leaning 15 degrees the other way.</summary>
-            public string Degrees(double radians) =>
-                (Math.Abs(radians) < 5E-12 ? 0.0 : radians * 180.0 / Math.PI).ToString(
-                    _angle,
-                    CultureInfo.InvariantCulture
-                );
+            public string Degrees(double radians)
+            {
+                double degrees = Math.Abs(radians) < 5E-12 ? 0.0 : radians * 180.0 / Math.PI;
+                string text = degrees.ToString(_angle, CultureInfo.InvariantCulture);
+                string zero = 0.0.ToString(_angle, CultureInfo.InvariantCulture);
+                return text == "-" + zero ? zero : text;
+            }
 
             /// <summary>An angle in radians written in degrees from 0 up to 360.</summary>
             public string Plain(double radians)

@@ -752,13 +752,7 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(viewport));
             }
 
-            if (
-                box.IsEmpty
-                || !Guard.IsFinite(box.MinX)
-                || !Guard.IsFinite(box.MinY)
-                || !Guard.IsFinite(box.MaxX)
-                || !Guard.IsFinite(box.MaxY)
-            )
+            if (!box.IsFinite)
             {
                 viewCenter = viewport.ViewCenter;
                 viewHeight =
@@ -775,7 +769,7 @@ namespace OpenCAD2D
                 CadView.RotatedBounds(width, height, twist, out width, out height);
             }
 
-            viewCenter = ToView(viewport, new GeoPoint2((box.MinX + box.MaxX) / 2.0, (box.MinY + box.MaxY) / 2.0));
+            GeoPoint2 nextCenter = ToView(viewport, new GeoPoint2(box.MidX, box.MidY));
             double ratio =
                 Guard.IsFinite(viewport.Width)
                 && viewport.Width > 0.0
@@ -783,7 +777,18 @@ namespace OpenCAD2D
                 && viewport.Height > 0.0
                     ? viewport.Height / viewport.Width
                     : 1.0;
-            viewHeight = Math.Max(Math.Max(height, width * ratio), 1E-9);
+            double nextHeight = Math.Max(Math.Max(height, width * ratio), 1E-9);
+
+            if (!Guard.IsFinite(nextCenter.X) || !Guard.IsFinite(nextCenter.Y) || !Guard.IsFinite(nextHeight))
+            {
+                viewCenter = viewport.ViewCenter;
+                viewHeight =
+                    Guard.IsFinite(viewport.ViewHeight) && viewport.ViewHeight > 0.0 ? viewport.ViewHeight : 1.0;
+                return;
+            }
+
+            viewCenter = nextCenter;
+            viewHeight = nextHeight;
         }
 
         /// <summary>

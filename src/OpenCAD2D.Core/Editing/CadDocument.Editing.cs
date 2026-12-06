@@ -2518,6 +2518,18 @@ namespace OpenCAD2D
                             _lastPaperSpace = kept;
                         }
                     }
+                    else if (
+                        _lastPaperSpace != null
+                        && !string.IsNullOrEmpty(layout.Handle)
+                        && string.Equals(
+                            _lastPaperSpace.Layout?.Handle,
+                            layout.Handle,
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                    )
+                    {
+                        _lastPaperSpace = kept;
+                    }
                 }
                 else
                 {

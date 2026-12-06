@@ -540,7 +540,7 @@ namespace OpenCAD2D
 
                 if (File.Exists(target) && (File.GetAttributes(target) & FileAttributes.ReparsePoint) != 0)
                 {
-                    using (SafeFileHandle handle = CreateFile(target, 0, 7, IntPtr.Zero, 3, 0, IntPtr.Zero))
+                    using (SafeFileHandle handle = CadPaths.OpenExistingHandle(target))
                     {
                         return FinalPath(handle, path, reserveTempSuffix: true);
                     }
@@ -613,14 +613,9 @@ namespace OpenCAD2D
             try
             {
                 using (
-                    SafeFileHandle handle = CreateFile(
+                    SafeFileHandle handle = CadPaths.OpenExistingHandle(
                         LongDirectoryIfNeeded(folder),
-                        0,
-                        7,
-                        IntPtr.Zero,
-                        3,
-                        FileFlagBackupSemantics,
-                        IntPtr.Zero
+                        FileFlagBackupSemantics
                     )
                 )
                 {
@@ -670,17 +665,6 @@ namespace OpenCAD2D
             int margin = reserveTempSuffix ? MaxTempSuffix : 0;
             return plain.Length + margin < MaxPlainPath ? plain : final;
         }
-
-        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern SafeFileHandle CreateFile(
-            string fileName,
-            uint access,
-            uint share,
-            IntPtr security,
-            uint disposition,
-            uint flags,
-            IntPtr template
-        );
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern uint GetFinalPathNameByHandle(

@@ -77,19 +77,8 @@ namespace OpenCAD2D
             return Math.Max(maxX - minX, maxY - minY);
         }
 
-        /// <summary>Gets this ring flattened for region clipping: exact vertices when straight, or scale-relative chords when curved.</summary>
-        internal double[] RegionRing()
-        {
-            for (int i = 0; i < _bulges.Length; i++)
-            {
-                if (Math.Abs(_bulges[i]) >= 1E-12 && !double.IsInfinity(_bulges[i]))
-                {
-                    return Flatten(Math.Max(Span() * 1E-4, 1E-9));
-                }
-            }
-
-            return _fine;
-        }
+        /// <summary>Gets this ring flattened for region clipping, matching the exact polygon used by <see cref="Contains"/> and <see cref="DistanceToEdge"/>.</summary>
+        internal double[] RegionRing() => _fine;
 
         /// <summary>
         /// Gets the outline carried by a transformation that turns, mirrors and scales alike: each vertex placed, and the bulges
