@@ -44,6 +44,13 @@ namespace OpenCAD2D
             : variable.Name == "DimfxlenOn" ? "DIMFXLON"
             : variable.Name.ToUpperInvariant();
 
+        /// <summary>
+        /// Resolves a whole dimension variable value before storing it: AutoCAD 2021 converts <c>DIMADEC = -1</c>
+        /// immediately to the drawing's current <c>DIMDEC</c> (so later <c>DIMDEC</c> changes do not alter <c>DIMADEC</c>).
+        /// </summary>
+        private static int ResolveDimWhole(DxfDatabase database, DxfDimVariable variable, int value) =>
+            value == -1 && string.Equals(variable.Name, "Dimadec", StringComparison.Ordinal) ? database.Dimdec : value;
+
         private static CadSystemVariable DimVariable(DxfDimVariable variable)
         {
             string name = DimVariableName(variable);
@@ -92,7 +99,7 @@ namespace OpenCAD2D
                         limits[0],
                         limits[1],
                         s => (int)DimValue(s, variable),
-                        (c, v) => DimSet(c.Database, variable, v),
+                        (c, v) => DimSet(c.Database, variable, ResolveDimWhole(c.Database, variable, v)),
                         null,
                         (c, v) => DimRefused(name, variable, v)
                     );

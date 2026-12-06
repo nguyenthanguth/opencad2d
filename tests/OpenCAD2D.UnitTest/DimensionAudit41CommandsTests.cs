@@ -465,5 +465,35 @@ namespace OpenCAD2D.UnitTest
             Run(s, "DIMORDINATE", P(10, 20), P(10, 30));
             Assert.DoesNotContain("Non-associative dimension created.", s.History.Skip(before));
         }
+
+        [Fact]
+        public void Row13_SetvarAndDimOverride_DimadecMinusOne_ResolvesImmediatelyToCurrentDimdec()
+        {
+            CadDocument doc = Blank();
+            doc.Database.DimStyleTable["Standard"].Dimazin = 0;
+            doc.Database.DimStyleTable["Standard"].Dimzin = 0;
+            StandardCurrent(doc.Database);
+            CadCommandSession s = Start(doc);
+
+            // 1. SETVAR / direct command: DIMDEC=3 then DIMADEC=-1 resolves immediately to 3; changing DIMDEC=1 keeps 3.
+            Run(s, "DIMDEC", "3", "DIMADEC", "-1");
+            Assert.Equal(3, doc.Database.Dimadec);
+            Run(s, "DIMDEC", "1");
+            Assert.Equal(3, doc.Database.Dimadec);
+
+            Run(s, "DIMANGULAR", Enter, P(0, 0), P(10, 0), P(10, 10), P(12, 5));
+            DxfPoint3AngularDimension ang = Assert.Single(All<DxfPoint3AngularDimension>(doc.ModelSpace));
+            Assert.Equal("45.000°", ang.DimBlock.OfType<DxfMText>().Single().Contents);
+
+            // 2. LISP SetFromLisp also resolves -1 immediately to current DIMDEC (1).
+            CadSystemVariable dimadec = s.Registry.FindVariable("DIMADEC");
+            Assert.True(dimadec.SetFromLisp(s, -1));
+            s.CloseGroup();
+            Assert.Equal(1, doc.Database.Dimadec);
+
+            // 3. DIMOVERRIDE DIMADEC -1 resolves immediately to current DIMDEC (3).
+            Run(s, "DIMDEC", "3", "DIMOVERRIDE", "DIMADEC", "-1", Enter, new[] { ang.Handle }, Enter);
+            Assert.Equal(3, Entity<DxfPoint3AngularDimension>(doc, ang.Handle).Dimadec);
+        }
     }
 }

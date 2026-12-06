@@ -3944,7 +3944,7 @@ to override:" after the first, Enter, and "Select objects:". The current value i
 does not know says `Variable "XYZ" not found.`, and so do the variables of R2007 and after (DIMJOGANG, DIMLTYPE, DIMLTEX1,
 DIMLTEX2, DIMFXL, DIMFXLON, DIMTFILL, DIMTFILLCLR, DIMARCSYM); a whole number out of its range says `Requires an integer
 between 0 and 4.` (DIMTAD 7), a strictly positive size (`DIMTXT`, `DIMTFAC`, `DIMALTF`) at or below nought `Value must be positive and nonzero.`, `DIMLFAC` at nought `Value must be nonzero.`, a non-negative size (`DIMSCALE`, `DIMASZ`, `DIMEXO`, `DIMEXE`, `DIMDLE`, `DIMDLI`, `DIMTSZ`, `DIMRND`, `DIMALTRND`) below nought `Value must be positive.`, a flag that is neither On nor Off `Invalid option
-keyword.`, and each asks again (while typing those real dimension variables at `SETVAR` or directly refuses out-of-range values with `Cannot set <NAME> to that value.`). The values are written one at a time in the order of their groups as overrides of the dimension
+keyword.`, and each asks again (while typing those real dimension variables at `SETVAR` or directly refuses out-of-range values with `Cannot set <NAME> to that value.`, and setting `DIMADEC` to `-1` resolves immediately to the drawing's current `DIMDEC`). The values are written one at a time in the order of their groups as overrides of the dimension
 style on the dimensions, leaders and feature control frames selected, each dimension drawn anew, one undo step: DIMTAD 0 and
 DIMSCALE 2 typed in that order give a linear dimension of the overrides `40 77`, and its words 5 high where they were 2.5.
 Clear overrides takes every override of the objects selected away, as `SetFromStyle` does; objects of another kind are left

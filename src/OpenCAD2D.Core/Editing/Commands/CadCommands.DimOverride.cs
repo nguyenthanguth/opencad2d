@@ -291,7 +291,7 @@ namespace OpenCAD2D
                             }
                             else
                             {
-                                made(d => value);
+                                made(d => ResolveDimWhole(d, variable, value));
                             }
                         }
                         else

@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Setting `DIMADEC` to `-1` via `SETVAR`, direct command, AutoLISP `setvar` or `DIMOVERRIDE` now resolves immediately to the drawing's current `DIMDEC` value so later changes to `DIMDEC` do not alter `DIMADEC`, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
 - **FIXED.** `DIMORDINATE` now refuses invalid text at both its feature-location and leader-endpoint prompts with `Invalid point input.` and writes `Non-associative dimension created.` under `DIMASSOC 2` when the feature point is not snapped to an object, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 
 - **FIXED.** `QDIM` `Staggered` now alternates `DIMJUST` overrides (`2`, `1`, `2`, ...) on nested dimensions outside the innermost centred dimension (including in live preview) so their text labels stagger instead of stacking in the middle, matching AutoCAD 2021 (`docs/presenter/editing.md`).
