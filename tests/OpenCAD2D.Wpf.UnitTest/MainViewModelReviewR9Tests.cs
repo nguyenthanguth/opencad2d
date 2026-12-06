@@ -258,8 +258,11 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.True(model.Open(a));
                 var host = new CadAppRemoteHost(model, () => "test", Dispatcher.CurrentDispatcher);
                 bool ran = false;
-                Task sent = Task.Run(() => host.Invoke(() => ran = true));
-                Thread.Sleep(300);
+                Task sent = null;
+                WpfTestSync.WaitForBackgroundPost(
+                    () => sent = Task.Run(() => host.Invoke(() => ran = true)),
+                    "Remote host Invoke during SaveAs"
+                );
 
                 Assert.True(model.SaveAs(Path.Combine(_folder.FullPath, "a2.dxf")));
 

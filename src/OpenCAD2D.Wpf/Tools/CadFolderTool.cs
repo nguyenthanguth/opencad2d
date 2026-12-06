@@ -109,6 +109,18 @@ namespace OpenCAD2D.Wpf
         /// <summary>Optional test hook run inside <see cref="Make"/> while holding <c>_startLock</c>, before starting the process.</summary>
         internal Action OnMakeStarting { get; set; }
 
+        /// <summary>Gets whether a background quiet start (<see cref="EnsureStartedQuietly"/>) is still in flight.</summary>
+        internal bool IsStartingQuietly
+        {
+            get
+            {
+                lock (_startLock)
+                {
+                    return _quietBusy;
+                }
+            }
+        }
+
         /// <summary>The state of one process of the tool.</summary>
         private sealed class Live
         {

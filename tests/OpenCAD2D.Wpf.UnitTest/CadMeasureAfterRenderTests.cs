@@ -39,27 +39,45 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void AnMTextInAnShxStyle_OfAPreparedDrawing_IsTheSameWidthWhetherOrNotAPictureWasDrawnBefore()
         {
-            CadTrueTypeFonts.MeasureWidth = null;
-            double first = WidthPrepared();
+            Func<string, bool, bool, string, double> previous = CadTrueTypeFonts.MeasureWidth;
 
-            CadDocument other = NoteDrawing();
-            other.Database.ModelSpace.AppendEntity(Words());
-            CadRender.Prepare(other);
+            try
+            {
+                CadTrueTypeFonts.MeasureWidth = null;
+                double first = WidthPrepared();
 
-            double later = WidthPrepared();
+                CadDocument other = NoteDrawing();
+                other.Database.ModelSpace.AppendEntity(Words());
+                CadRender.Prepare(other);
 
-            Assert.Equal(45.8, first, 6);
-            Assert.Equal(first, later, 9);
+                double later = WidthPrepared();
+
+                Assert.Equal(45.8, first, 6);
+                Assert.Equal(first, later, 9);
+            }
+            finally
+            {
+                CadTrueTypeFonts.MeasureWidth = previous;
+            }
         }
 
         [Fact]
         public void AnMTextInAnShxStyle_OfADrawingNotPrepared_IsNotTheAppsWidth_SoThatAReaderOfBoxesPreparesItFirst()
         {
-            CadTrueTypeFonts.MeasureWidth = null;
-            double guessed = CadMeasure.Of(NoteDrawing(), Words()).Box.Width;
+            Func<string, bool, bool, string, double> previous = CadTrueTypeFonts.MeasureWidth;
 
-            Assert.Equal(45.6, guessed, 6);
-            Assert.NotEqual(WidthPrepared(), guessed, 3);
+            try
+            {
+                CadTrueTypeFonts.MeasureWidth = null;
+                double guessed = CadMeasure.Of(NoteDrawing(), Words()).Box.Width;
+
+                Assert.Equal(45.6, guessed, 6);
+                Assert.NotEqual(WidthPrepared(), guessed, 3);
+            }
+            finally
+            {
+                CadTrueTypeFonts.MeasureWidth = previous;
+            }
         }
     }
 }

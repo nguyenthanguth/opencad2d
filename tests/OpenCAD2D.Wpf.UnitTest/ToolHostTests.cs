@@ -850,11 +850,16 @@ def bye():
                 CadFolderTool tool = scene.Add(_python, "Ask", source, "ASK");
                 scene.App.OnApp(() => scene.Session.Start("ASK"));
                 scene.WaitUntil(
-                    () => tool.IsRunning && scene.App.OnApp(() => scene.Session.IsRunning),
+                    () =>
+                        tool.IsRunning
+                        && scene.App.OnApp(() =>
+                            scene.Session.IsRunning
+                            && scene.Session.Prompt != null
+                            && scene.Session.Prompt.Text.StartsWith("Where", StringComparison.Ordinal)
+                        ),
                     60,
-                    "The command never began."
+                    "The command never reached the prompt."
                 );
-                Thread.Sleep(1500);
 
                 var watch = Stopwatch.StartNew();
                 scene.Dispose();

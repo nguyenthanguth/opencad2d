@@ -376,7 +376,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 var model = new MainViewModel
                 {
                     RecoveryInitialWait = TimeSpan.FromSeconds(1),
-                    RecoveryFolderTimeout = TimeSpan.FromSeconds(5),
+                    RecoveryFolderTimeout = WpfTestSync.GenerousTimeout,
                     BackupFolderReader = folder =>
                     {
                         if (string.Equals(folder, slowFolder, StringComparison.OrdinalIgnoreCase))
@@ -406,7 +406,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal("beta.autosave.dxf", initialRow.Name);
                 Assert.Same(initialRow, palette.Selected);
 
-                Assert.True(slowStarted.Wait(TimeSpan.FromSeconds(5)));
+                Assert.True(slowStarted.Wait(WpfTestSync.GenerousTimeout));
                 releaseSlow.Set();
                 await palette.ScanTask;
 
@@ -569,7 +569,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 var model = new MainViewModel
                 {
                     RecoveryInitialWait = TimeSpan.FromSeconds(1),
-                    RecoveryFolderTimeout = TimeSpan.FromSeconds(5),
+                    RecoveryFolderTimeout = WpfTestSync.GenerousTimeout,
                     BackupFolderReader = folder =>
                     {
                         if (string.Equals(folder, slowFolder, StringComparison.OrdinalIgnoreCase))

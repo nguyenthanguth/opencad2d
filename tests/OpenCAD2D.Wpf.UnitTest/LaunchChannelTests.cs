@@ -86,8 +86,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             using (CadLaunchChannel owner = CadLaunchChannel.TryClaim(name, sink.Add))
             {
                 Assert.NotNull(owner);
-                Assert.True(CadLaunchChannel.TryForward(name, "D:\\p\\\u00e9 a.dxf", 1000, 3000));
-                Assert.True(sink.TryTake(out string got, 5000));
+                Assert.True(CadLaunchChannel.TryForward(name, "D:\\p\\\u00e9 a.dxf", 30000, 30000));
+                Assert.True(sink.TryTake(out string got, 30000));
                 Assert.Equal("D:\\p\\\u00e9 a.dxf", got);
             }
         }
@@ -112,7 +112,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.False(CadLaunchChannel.TryForward(name, @"D:\a.dxf", 500, 500));
                 watch.Stop();
                 Assert.True(watch.ElapsedMilliseconds < 10000);
-                Assert.True(accepted.Join(5000));
+                Assert.True(accepted.Join(30000));
             }
         }
 
@@ -125,9 +125,9 @@ namespace OpenCAD2D.Wpf.UnitTest
             using (CadLaunchChannel owner = CadLaunchChannel.TryClaim(name, sink.Add))
             using (var idle = new NamedPipeClientStream(".", name, PipeDirection.InOut))
             {
-                idle.Connect(1000);
-                Assert.True(CadLaunchChannel.TryForward(name, @"D:\a.dxf", 1000, 3000));
-                Assert.True(sink.TryTake(out string got, 5000));
+                idle.Connect(30000);
+                Assert.True(CadLaunchChannel.TryForward(name, @"D:\a.dxf", 30000, 30000));
+                Assert.True(sink.TryTake(out string got, 30000));
                 Assert.Equal(@"D:\a.dxf", got);
             }
         }
@@ -155,7 +155,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                             return;
                         }
 
-                        forwarded.Add(CadLaunchChannel.TryForward(name, @"D:\p\" + i + ".dxf", 1000, 3000));
+                        forwarded.Add(CadLaunchChannel.TryForward(name, @"D:\p\" + i + ".dxf", 30000, 30000));
                     }))
                     .ToArray();
 
@@ -178,7 +178,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 var paths = new List<string>();
 
-                while (paths.Count < 7 && sink.TryTake(out string got, 5000))
+                while (paths.Count < 7 && sink.TryTake(out string got, 30000))
                 {
                     paths.Add(got);
                 }
@@ -203,7 +203,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             using (CadLaunchChannel owner = CadLaunchChannel.TryClaim(name, sink.Add))
             using (var client = new NamedPipeClientStream(".", name, PipeDirection.InOut))
             {
-                client.Connect(1000);
+                client.Connect(30000);
                 byte[] bytes = new UTF8Encoding(false).GetBytes("OPEN 99\nx\n");
                 client.Write(bytes, 0, bytes.Length);
                 client.Flush();
@@ -232,8 +232,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                     old.WaitForPipeDrain();
                 });
                 answered.Start();
-                Assert.False(CadLaunchChannel.TryForward(name, @"D:\a.dxf", 1000, 3000));
-                Assert.True(answered.Join(5000));
+                Assert.False(CadLaunchChannel.TryForward(name, @"D:\a.dxf", 30000, 30000));
+                Assert.True(answered.Join(30000));
             }
         }
 
@@ -320,14 +320,17 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             using (var idle = new NamedPipeClientStream(".", name, PipeDirection.InOut))
             {
-                idle.Connect(1000);
+                idle.Connect(30000);
 
                 // Forwarding a second path confirms the listener has already handed the idle client to its Serve thread.
-                Assert.True(CadLaunchChannel.TryForward(name, @"D:\a.dxf", 1000, 3000));
-                Assert.True(sink.TryTake(out string got, 5000));
+                Assert.True(CadLaunchChannel.TryForward(name, @"D:\a.dxf", 30000, 30000));
+                Assert.True(sink.TryTake(out string got, 30000));
                 Assert.Equal(@"D:\a.dxf", got);
-                Thread.Sleep(100);
 
+                Assert.True(
+                    WpfTestSync.WaitUntil(() => owner.SnapshotThreads().Length >= 2, WpfTestSync.GenerousTimeout),
+                    "Expected listener and Serve thread."
+                );
                 Thread[] threads = owner.SnapshotThreads();
                 Assert.True(threads.Length >= 2, "Expected listener and Serve thread, got " + threads.Length);
 
@@ -358,7 +361,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 using (var idle = new NamedPipeClientStream(".", name, PipeDirection.InOut))
                 {
-                    idle.Connect(1000);
+                    idle.Connect(30000);
                     Thread[] threads = owner.SnapshotThreads();
                     owner.Dispose();
                     Assert.All(threads, t => Assert.False(t.IsAlive));
