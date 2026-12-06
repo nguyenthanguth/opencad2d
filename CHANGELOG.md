@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `HPORIGINMODE` 1–5 (boundary extents corner/centre) combined with `Create separate hatches` (`HPSEPARATE` = 1) now computes the origin from the combined bounding box of all areas in the hatch operation rather than per separated hatch, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
 - **FIXED.** User-defined hatches (`_U`) now apply and preserve the hatch origin (`HPORIGIN`, `-HATCH` `Origin`, `HATCHSETORIGIN`, `-HATCHEDIT` `Origin`, grip menu `Origin Point`, and Properties) on every line family (groups `43`/`44` and `ACAD` `1010` XData), matching AutoCAD 2021 (`docs/presenter/editing.md`).
 
 - **FIXED.** `SOLID` hatches now keep `HPBACKGROUNDCOLOR` in `HATCHBACKGROUNDCOLOR` extended data, and creating a hatch or running `HATCHSETORIGIN` now writes the hatch origin into `ACAD` extended data (`1010`), matching AutoCAD 2021 (`docs/presenter/editing.md`).

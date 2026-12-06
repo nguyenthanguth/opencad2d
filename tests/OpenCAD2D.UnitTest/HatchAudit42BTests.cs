@@ -220,5 +220,54 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(10.0, undone.GetPatternDefinitionAt(0).BaseX, 9);
             Assert.Equal(5.0, undone.GetPatternDefinitionAt(0).BaseY, 9);
         }
+
+        [Fact]
+        public void Row16_OriginModeWithSeparateHatches_UsesCombinedBoundingBoxOfAllLoops()
+        {
+            var database = new DxfDatabase("AC1027");
+            var r1 = new DxfPolyline { Closed = true };
+            r1.AddVertexAt(0, new GeoPoint2(10, 20), 0.0, 0.0, 0.0);
+            r1.AddVertexAt(1, new GeoPoint2(50, 20), 0.0, 0.0, 0.0);
+            r1.AddVertexAt(2, new GeoPoint2(50, 60), 0.0, 0.0, 0.0);
+            r1.AddVertexAt(3, new GeoPoint2(10, 60), 0.0, 0.0, 0.0);
+            database.ModelSpace.AppendEntity(r1);
+            var r2 = new DxfPolyline { Closed = true };
+            r2.AddVertexAt(0, new GeoPoint2(70, 20), 0.0, 0.0, 0.0);
+            r2.AddVertexAt(1, new GeoPoint2(110, 20), 0.0, 0.0, 0.0);
+            r2.AddVertexAt(2, new GeoPoint2(110, 80), 0.0, 0.0, 0.0);
+            r2.AddVertexAt(3, new GeoPoint2(70, 80), 0.0, 0.0, 0.0);
+            database.ModelSpace.AppendEntity(r2);
+            CadDocument doc = CadDocument.From(database, "sep-origin.dxf");
+            CadCommandSession session = Session(doc);
+            session.Tolerance = Tolerance.Default;
+
+            // Combined bounding box is [10..110, 20..80], whose centre (HPORIGINMODE = 5) is (60, 50).
+            Run(session, "SETVAR", "HPORIGINMODE", "5");
+            Run(session, "-HATCH", "A", "H", "Y", Enter, P(30, 40), P(90, 40), Enter);
+
+            List<DxfHatch> hatches = doc.ModelSpace.Block.OfType<DxfHatch>().ToList();
+            Assert.Equal(2, hatches.Count);
+
+            foreach (DxfHatch hatch in hatches)
+            {
+                DxfPatternDefinition line = hatch.GetPatternDefinitionAt(0);
+                Assert.Equal(60.0, line.BaseX, 9);
+                Assert.Equal(50.0, line.BaseY, 9);
+            }
+
+            // Select objects with HPORIGINMODE = 1 (BottomLeft) and HPSEPARATE = 1 also uses combined [10..110, 20..80] -> (10, 20).
+            doc.Undo();
+            Run(session, "SETVAR", "HPORIGINMODE", "1");
+            Run(session, "-HATCH", "S", new[] { r1.Handle, r2.Handle }, Enter, Enter);
+            List<DxfHatch> selectedHatches = doc.ModelSpace.Block.OfType<DxfHatch>().ToList();
+            Assert.Equal(2, selectedHatches.Count);
+
+            foreach (DxfHatch hatch in selectedHatches)
+            {
+                DxfPatternDefinition line = hatch.GetPatternDefinitionAt(0);
+                Assert.Equal(10.0, line.BaseX, 9);
+                Assert.Equal(20.0, line.BaseY, 9);
+            }
+        }
     }
 }

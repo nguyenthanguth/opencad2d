@@ -650,6 +650,9 @@ namespace OpenCAD2D
                 groups.Add(picks);
             }
 
+            // AutoCAD 2021 computes HPORIGINMODE 1..5 from the combined extents of all loops in the run,
+            // even when Create separate hatches (HPSEPARATE = 1) splits them into separate hatch entities.
+            CadHatchSettings resolved = WithOrigin(settings, KeptLoops(picks), run.OriginOnce);
             string fault = null;
             CadEditResult result = c.Apply(null, s =>
             {
@@ -664,16 +667,7 @@ namespace OpenCAD2D
                         run,
                         group.SelectMany(p => p)
                     );
-                    DxfHatch hatch = AppendHatch(
-                        c,
-                        s,
-                        loops,
-                        settings,
-                        run.OriginOnce,
-                        run,
-                        polylines,
-                        out string made
-                    );
+                    DxfHatch hatch = AppendHatch(c, s, loops, resolved, null, run, polylines, out string made);
                     fault = fault ?? made;
 
                     // The polylines of the loops derived are kept where asked.

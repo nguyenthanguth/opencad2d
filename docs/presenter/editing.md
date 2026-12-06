@@ -1052,7 +1052,7 @@ and not 4.8), and the longer no further than twice the gap and a pixel; two ends
 by a straight edge of no object where they stand no further apart than the gap and half a pixel (two lines 4 apart close at 3.9 and not
 3). A drawing with no view, as a test, has no pixel. A square 100 by 100 with a gap of 2 in one side is hatched at a gap of 1 where there
 is no pixel (HATCH takes the same value),
-and separate Hatches makes one hatch of each pick. DRaw order asks `Enter draw order [do Not assign/send to Back/bring to
+and separate Hatches makes one hatch of each pick (with `HPORIGINMODE` 1 to 5 computing the corner or centre from the combined extents of all loops in the run, matching AutoCAD 2021). DRaw order asks `Enter draw order [do Not assign/send to Back/bring to
 Front/send beHind boundary/bring in front of bounDary] <send beHind boundary>:`, as AutoCAD starts (HPDRAWORDER 3): the hatch
 is put under the lowest object of its boundary, and -HATCH and HATCH share the choice. HATCH draws the hatch behind its
 boundary now too, as AutoCAD 2021's does: a square of four lines hatched by HATCH has the hatch first in the draw order. A
