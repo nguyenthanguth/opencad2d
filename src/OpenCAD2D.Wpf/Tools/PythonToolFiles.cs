@@ -93,7 +93,7 @@ namespace OpenCAD2D.Wpf
             internal string Folder;
             internal string Name;
             internal CadFolderTool Tool;
-            internal PythonToolState State = PythonToolState.Ready;
+            internal volatile PythonToolState State = PythonToolState.Ready;
             internal IReadOnlyList<CadPluginSetting> Settings = Array.Empty<CadPluginSetting>();
             internal readonly List<KeyValuePair<string, string>> Aliases = new List<KeyValuePair<string, string>>();
             internal CadPluginHost Host;
@@ -336,6 +336,11 @@ namespace OpenCAD2D.Wpf
                     || exception is ArgumentException
                 )
             {
+                if (hadAdditions)
+                {
+                    PluginHostsChanged?.Invoke(this, EventArgs.Empty);
+                }
+
                 session.Write(name + " was not loaded: " + exception.Message);
                 return false;
             }
@@ -417,8 +422,24 @@ namespace OpenCAD2D.Wpf
                 }
 
                 var here = new List<string>();
+                string[] children;
 
-                foreach (string child in Directory.GetDirectories(folder))
+                try
+                {
+                    children = Directory.GetDirectories(folder);
+                }
+                catch (Exception exception)
+                    when (exception is UnauthorizedAccessException
+                        || exception is IOException
+                        || exception is ArgumentException
+                        || exception is System.Security.SecurityException
+                    )
+                {
+                    GeometryHelperLog.Warn("PythonToolFiles: could not list " + folder + ".", exception);
+                    continue;
+                }
+
+                foreach (string child in children)
                 {
                     if (PythonToolFolder.Resolve(child) != null)
                     {
@@ -812,13 +833,23 @@ namespace OpenCAD2D.Wpf
             CadRemoteToolRun run = _asking;
             string folder = _askingFolder;
 
+            if (_disposed || (run != null && run.IsEnded))
+            {
+                return false;
+            }
+
             if (dialog == null || run == null || folder == null)
             {
                 return AskOnCommandLine(tool, packages);
             }
 
             bool dialogs = false;
-            _host.Dispatcher.Invoke(() => dialogs = run.Session.FileDialogs);
+            _host.Dispatcher.Invoke(() => dialogs = !_disposed && !run.IsEnded && run.Session.FileDialogs);
+
+            if (_disposed || run.IsEnded)
+            {
+                return false;
+            }
 
             if (!dialogs)
             {
@@ -831,7 +862,13 @@ namespace OpenCAD2D.Wpf
                 packages
             );
             bool answer = false;
-            _host.Dispatcher.Invoke(() => answer = dialog(question));
+            _host.Dispatcher.Invoke(() =>
+            {
+                if (!_disposed && !run.IsEnded)
+                {
+                    answer = dialog(question);
+                }
+            });
             return answer;
         }
 

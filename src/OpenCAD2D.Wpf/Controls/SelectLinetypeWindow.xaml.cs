@@ -43,7 +43,25 @@ namespace OpenCAD2D.Wpf
 
         private void OnOk(object sender, RoutedEventArgs e) => DialogResult = true;
 
-        private void OnDoubleClick(object sender, MouseButtonEventArgs e) => DialogResult = Model.Linetype != null;
+        private void OnDoubleClick(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ChangedButton != MouseButton.Left || Model.Linetype == null)
+            {
+                return;
+            }
+
+            DependencyObject source = e.OriginalSource as DependencyObject;
+
+            while (source != null && !(source is System.Windows.Controls.ListBoxItem))
+            {
+                source = System.Windows.Media.VisualTreeHelper.GetParent(source);
+            }
+
+            if (source is System.Windows.Controls.ListBoxItem)
+            {
+                DialogResult = true;
+            }
+        }
 
         private void OnCancel(object sender, RoutedEventArgs e) => DialogResult = false;
     }

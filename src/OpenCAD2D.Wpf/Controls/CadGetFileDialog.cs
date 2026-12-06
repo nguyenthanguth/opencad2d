@@ -108,6 +108,53 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>Returns <see cref="Path.GetDirectoryName(string)"/> when it exists on disk, or null when <paramref name="path"/> is empty, invalid, or does not exist.</summary>
+        internal static string SafeExistingDirectory(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return null;
+            }
+
+            try
+            {
+                string folder = Path.GetDirectoryName(path);
+                return !string.IsNullOrEmpty(folder) && Directory.Exists(folder) ? folder : null;
+            }
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is PathTooLongException
+                )
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Sets <see cref="FileDialog.FileName"/> (and optionally <c>InitialDirectory</c>) from a
+        /// user-typed path without throwing on invalid path characters or overly long paths on .NET Framework 4.8.
+        /// </summary>
+        internal static void ApplyInitialPath(FileDialog dialog, string path, bool setDirectory = false)
+        {
+            if (dialog == null)
+            {
+                return;
+            }
+
+            dialog.FileName = CadTrueTypeFonts.SafeFileName(path) ?? string.Empty;
+
+            if (setDirectory)
+            {
+                string folder = SafeExistingDirectory(path);
+
+                if (!string.IsNullOrEmpty(folder))
+                {
+                    dialog.InitialDirectory = folder;
+                }
+            }
+        }
+
         /// <summary>
         /// The extensions named, without dots or stars, in the order given, none twice. They part at <c>;</c>, as AutoCAD's list does, and at
         /// <c>|</c>, which the dialog's own filter would take for its separator and refuse.

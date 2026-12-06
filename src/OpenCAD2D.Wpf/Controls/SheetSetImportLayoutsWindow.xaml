@@ -92,9 +92,9 @@
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <CheckBox
+                                            x:Name="LayoutCheck"
                                             Style="{StaticResource GhCheckBox}"
                                             IsChecked="{Binding IsChecked}"
-                                            IsEnabled="{Binding IsRefused, Converter={StaticResource SheetSetHidden}}"
                                             VerticalAlignment="Center"
                                         />
                                         <TextBlock
@@ -117,6 +117,7 @@
                                     </Grid>
                                     <DataTemplate.Triggers>
                                         <DataTrigger Binding="{Binding IsRefused}" Value="True">
+                                            <Setter TargetName="LayoutCheck" Property="IsEnabled" Value="False" />
                                             <Setter
                                                 TargetName="DrawingText"
                                                 Property="Foreground"

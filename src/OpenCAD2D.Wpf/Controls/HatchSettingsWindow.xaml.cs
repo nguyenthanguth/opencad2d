@@ -68,8 +68,12 @@ namespace OpenCAD2D.Wpf
 
         private void OnOk(object sender, RoutedEventArgs e)
         {
-            (Keyboard.FocusedElement as TextBox)?.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
-            DialogResult = true;
+            CommitOnEnter.FlushFocusedText(this);
+
+            if (string.IsNullOrEmpty(Model.Message))
+            {
+                DialogResult = true;
+            }
         }
 
         private void OnCancel(object sender, RoutedEventArgs e) => DialogResult = false;

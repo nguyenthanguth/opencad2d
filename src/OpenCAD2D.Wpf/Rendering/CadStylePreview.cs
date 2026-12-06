@@ -226,7 +226,7 @@ namespace OpenCAD2D.Wpf
         {
             try
             {
-                return CadArrowheads.Names.Contains(name)
+                return CadArrowheads.Names.Contains(name, StringComparer.OrdinalIgnoreCase)
                     ? Arrowhead(null, name, 22, 12)
                     : Arrowhead(copy(), name, 22, 12);
             }

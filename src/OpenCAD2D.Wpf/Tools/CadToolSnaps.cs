@@ -197,6 +197,7 @@ namespace OpenCAD2D.Wpf
             string key = keyword + "|" + request.Handle + "|" + string.Join("/", request.BlockReferences);
             Entry entry;
             bool asked = false;
+            bool flushNow = false;
             int epoch;
 
             lock (_gate)
@@ -234,19 +235,21 @@ namespace OpenCAD2D.Wpf
                         }
                     );
                     asked = true;
+                    flushNow = request.IsTyped;
+                }
+                else if (request.IsTyped && entry.State == State.Queued)
+                {
+                    flushNow = true;
                 }
             }
 
-            if (asked)
+            if (flushNow)
             {
-                if (request.IsTyped)
-                {
-                    Flush();
-                }
-                else
-                {
-                    Post();
-                }
+                Flush();
+            }
+            else if (asked)
+            {
+                Post();
             }
 
             if (request.IsTyped)

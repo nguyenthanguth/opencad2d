@@ -707,27 +707,49 @@ namespace OpenCAD2D.Wpf
                 Letters = Letters,
             };
 
+        /// <summary>
+        /// Copies a polyline's coordinates and appends its start point when <see cref="DisplayPolyline2.Closed"/> is set;
+        /// returns null when empty (fewer than one point) so an empty closed polyline never injects a phantom (0, 0) vertex
+        /// while one-point dots (such as dimension definition points) are preserved.
+        /// </summary>
+        internal static double[] PolylineCoordinates(DisplayPolyline2 chain)
+        {
+            IReadOnlyList<double> chainXy = chain.Xy;
+
+            if (chainXy.Count < 2)
+            {
+                return null;
+            }
+
+            var xy = new double[chain.Closed ? chainXy.Count + 2 : chainXy.Count];
+
+            for (int i = 0; i < chainXy.Count; i++)
+            {
+                xy[i] = chainXy[i];
+            }
+
+            if (chain.Closed)
+            {
+                xy[xy.Length - 2] = chainXy[0];
+                xy[xy.Length - 1] = chainXy[1];
+            }
+
+            return xy;
+        }
+
         /// <summary>The runs of X and Y of one display item added to the paths; an XLINE or a RAY added to the rays.</summary>
         private static void Shape(DisplayItem2 item, double tolerance, List<double[]> paths, List<DisplayRay2> rays)
         {
             switch (item)
             {
                 case DisplayPolyline2 chain:
-                    IReadOnlyList<double> chainXy = chain.Xy;
-                    var xy = new double[chain.Closed ? chainXy.Count + 2 : chainXy.Count];
+                    double[] xy = PolylineCoordinates(chain);
 
-                    for (int i = 0; i < chainXy.Count; i++)
+                    if (xy != null)
                     {
-                        xy[i] = chainXy[i];
+                        paths.Add(xy);
                     }
 
-                    if (chain.Closed && chainXy.Count >= 2)
-                    {
-                        xy[xy.Length - 2] = chainXy[0];
-                        xy[xy.Length - 1] = chainXy[1];
-                    }
-
-                    paths.Add(xy);
                     break;
                 case DisplaySegments2 segments:
                     for (int i = 0; i + 3 < segments.Xy.Count; i += 4)

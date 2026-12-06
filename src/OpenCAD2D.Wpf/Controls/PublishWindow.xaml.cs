@@ -163,6 +163,8 @@ namespace OpenCAD2D.Wpf
 
         private void OnPublish(object sender, RoutedEventArgs e)
         {
+            CommitOnEnter.FlushFocusedText(this);
+
             if (Model.Accept())
             {
                 DialogResult = true;

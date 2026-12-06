@@ -58,6 +58,26 @@ namespace OpenCAD2D.Wpf
         public static void RemoveFinishedHandler(DependencyObject element, RoutedEventHandler handler) =>
             (element as UIElement)?.RemoveHandler(FinishedEvent, handler);
 
+        /// <summary>
+        /// Flushes any pending <c>LostFocus</c> text binding on the currently focused <see cref="TextBox"/> (falling back to
+        /// the logical focus element within <paramref name="scope"/> when the window is not active), so pressing Enter on a
+        /// default button never discards an uncommitted edit.
+        /// </summary>
+        internal static void FlushFocusedText(DependencyObject scope = null)
+        {
+            TextBox box = Keyboard.FocusedElement as TextBox;
+
+            if (box == null && scope != null)
+            {
+                box = FocusManager.GetFocusedElement(scope) as TextBox;
+            }
+
+            if (box != null && !box.AcceptsReturn)
+            {
+                box.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+            }
+        }
+
         private static void OnEnabledChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)
         {
             if (sender is TextBox box)

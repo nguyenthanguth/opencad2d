@@ -455,9 +455,17 @@ namespace OpenCAD2D.Wpf.Plugins
                 {
                     var chosen = new Dictionary<string, NuGetVersion>(StringComparer.OrdinalIgnoreCase);
                     Dictionary<string, List<Need>> needs = null;
+                    int initialErrors = _errors.Count;
 
                     for (int pass = 0; pass < MaxPasses; pass++)
                     {
+                        // Discard errors from earlier passes whose versions may be upgraded on this pass.
+                        if (_errors.Count > initialErrors)
+                        {
+                            _errors.RemoveRange(initialErrors, _errors.Count - initialErrors);
+                        }
+
+                        _reported.Clear();
                         needs = await Collect(direct, chosen).ConfigureAwait(false);
                         var next = new Dictionary<string, NuGetVersion>(StringComparer.OrdinalIgnoreCase);
 

@@ -460,12 +460,15 @@ namespace OpenCAD2D.Wpf.Plugins
             {
                 foreach (KeyValuePair<string, string> folder in Folders)
                 {
+                    string prefix =
+                        folder.Key.EndsWith("\\", StringComparison.Ordinal)
+                        || folder.Key.EndsWith("/", StringComparison.Ordinal)
+                            ? folder.Key
+                            : folder.Key + Path.DirectorySeparatorChar;
+
                     if (
                         !string.IsNullOrEmpty(location)
-                        && location.StartsWith(
-                            folder.Key + Path.DirectorySeparatorChar,
-                            StringComparison.OrdinalIgnoreCase
-                        )
+                        && location.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
                     )
                     {
                         return true;

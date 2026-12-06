@@ -125,7 +125,13 @@ namespace OpenCAD2D.Wpf
                 _tip = _ruler?.TipOf(_hover, _hoverIndex, NaturalHeight);
                 InvalidateVisual();
             };
-            Unloaded += (s, e) => _tipTimer.Stop();
+            Unloaded += (s, e) =>
+            {
+                _tipTimer.Stop();
+                _selecting = false;
+                _ruler?.Cancel();
+                _oldOutline = Rect.Empty;
+            };
         }
 
         /// <summary>Gets the ruler's logic, for a test to press and drag it as the mouse does; null without a model.</summary>
@@ -472,6 +478,19 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <inheritdoc/>
+        protected override void OnLostMouseCapture(MouseEventArgs e)
+        {
+            base.OnLostMouseCapture(e);
+            _selecting = false;
+
+            if (_ruler != null && _ruler.Cancel())
+            {
+                _oldOutline = Rect.Empty;
+                InvalidateVisual();
+            }
+        }
+
+        /// <inheritdoc/>
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
@@ -486,6 +505,15 @@ namespace OpenCAD2D.Wpf
 
             if (_ruler != null && _ruler.Dragging != MTextRulerPart.None)
             {
+                if (e.LeftButton != MouseButtonState.Pressed)
+                {
+                    _ruler.Cancel();
+                    _oldOutline = Rect.Empty;
+                    ReleaseMouseCapture();
+                    InvalidateVisual();
+                    return;
+                }
+
                 _ruler.Move(at);
                 InvalidateVisual();
                 return;
@@ -904,14 +932,29 @@ namespace OpenCAD2D.Wpf
                     );
                 }
 
-                for (int i = 0; minor > 0.5 && i * minor <= segment + 1E-6; i++)
+                if (minor > 0.5 && segment > 0.0 && !double.IsInfinity(segment))
                 {
-                    double x = Math.Floor(zero + (i * minor)) + 0.5;
-                    dc.DrawLine(
-                        Tick,
-                        new Point(x, RulerHeight - (i % 5 == 0 ? 9.0 : 5.0)),
-                        new Point(x, RulerHeight - 1.0)
-                    );
+                    double viewLeft = -minor;
+                    double viewRight = ActualWidth > 0.0 ? ActualWidth + minor : segment + minor;
+                    int firstTick = Math.Max(0, (int)Math.Floor((viewLeft - zero) / minor));
+                    double maxBySegment = Math.Floor((segment + 1E-6) / minor);
+                    double maxByView = Math.Ceiling((viewRight - zero) / minor);
+                    double lastDouble = Math.Min(maxBySegment, maxByView);
+
+                    if (lastDouble >= firstTick && lastDouble - firstTick <= 100000.0)
+                    {
+                        int lastTick = (int)lastDouble;
+
+                        for (int i = firstTick; i <= lastTick; i++)
+                        {
+                            double x = Math.Floor(zero + (i * minor)) + 0.5;
+                            dc.DrawLine(
+                                Tick,
+                                new Point(x, RulerHeight - (i % 5 == 0 ? 9.0 : 5.0)),
+                                new Point(x, RulerHeight - 1.0)
+                            );
+                        }
+                    }
                 }
             }
 
@@ -987,7 +1030,7 @@ namespace OpenCAD2D.Wpf
             if (ruler.Dragging == MTextRulerPart.Tab && ruler.IsOff)
             {
                 dc.PushOpacity(0.4);
-                Glyph(dc, 'l', _pointer.X, Brushes.White, 2.0, _pointer.Y - 4.0, _pointer.Y + 4.0);
+                Glyph(dc, ruler.DraggedTabKind, _pointer.X, Brushes.White, 2.0, _pointer.Y - 4.0, _pointer.Y + 4.0);
                 dc.Pop();
             }
         }
@@ -1179,7 +1222,13 @@ namespace OpenCAD2D.Wpf
                         x1 = PixelX(_layout.RightOf(q));
                     }
 
-                    Squiggle(dc, x0, x1, PixelY(_layout.BottomOf(line)) - 1.0);
+                    double clipWidth = ActualWidth > 0.0 ? ActualWidth : 10000.0;
+                    Squiggle(
+                        dc,
+                        Math.Max(-4.0, x0),
+                        Math.Min(clipWidth + 4.0, x1),
+                        PixelY(_layout.BottomOf(line)) - 1.0
+                    );
                     q++;
                 }
             }
@@ -1188,11 +1237,14 @@ namespace OpenCAD2D.Wpf
         /// <summary>A wavy line from one x to another, 4 pixels to a wave and 3 high, its lowest point on y.</summary>
         private static void Squiggle(DrawingContext dc, double x0, double x1, double y)
         {
-            if (!(x1 - x0 >= 1.0))
+            double span = x1 - x0;
+
+            if (!(span >= 1.0) || double.IsInfinity(span) || double.IsNaN(x0) || double.IsNaN(x1) || double.IsNaN(y))
             {
                 return;
             }
 
+            int steps = (int)Math.Min(50000.0, Math.Ceiling(span / 2.0));
             var geometry = new StreamGeometry();
 
             using (StreamGeometryContext g = geometry.Open())
@@ -1200,9 +1252,10 @@ namespace OpenCAD2D.Wpf
                 g.BeginFigure(new Point(x0, y), false, false);
                 bool up = true;
 
-                for (double x = x0 + 2.0; x < x1 + 2.0; x += 2.0)
+                for (int i = 1; i <= steps; i++)
                 {
-                    g.LineTo(new Point(Math.Min(x, x1), up ? y - 3.0 : y), true, false);
+                    double x = Math.Min(x0 + i * 2.0, x1);
+                    g.LineTo(new Point(x, up ? y - 3.0 : y), true, false);
                     up = !up;
                 }
             }
@@ -1284,7 +1337,8 @@ namespace OpenCAD2D.Wpf
             // The runs of the lines a key did not change are drawn from the letters set for the last frame.
             string family =
                 text.FontName == null ? "Arial"
-                : System.IO.Path.HasExtension(text.FontName) ? System.IO.Path.GetFileNameWithoutExtension(text.FontName)
+                : !string.IsNullOrEmpty(CadTrueTypeFonts.SafeExtension(text.FontName))
+                    ? CadTrueTypeFonts.SafeFileNameWithoutExtension(text.FontName)
                 : text.FontName;
             string key = string.Join(
                 "\u0001",
