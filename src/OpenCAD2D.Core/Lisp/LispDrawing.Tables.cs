@@ -354,7 +354,7 @@ namespace OpenCAD2D.Lisp
         )
         {
             string[] kind = Array.Find(RecordMarkers, m => m[0] == type);
-            string name = given.Find(p => p.Key == 2).Value as string;
+            string name = given.FindLast(p => p.Key == 2).Value as string;
 
             if (
                 kind == null
@@ -406,7 +406,7 @@ namespace OpenCAD2D.Lisp
             }
 
             DxfDatabase database = document.Database;
-            int flags = given.Find(p => p.Key == 70).Value is int own ? own : 0;
+            int flags = given.FindLast(p => p.Key == 70).Value is int own ? own : 0;
             var rest = given.FindAll(p =>
                 p.Key >= 0
                 && p.Key != 0
@@ -425,7 +425,7 @@ namespace OpenCAD2D.Lisp
                 switch (type)
                 {
                     case "LAYER":
-                        string linetype = rest.Find(p => p.Key == 6).Value as string ?? "Continuous";
+                        string linetype = rest.FindLast(p => p.Key == 6).Value as string ?? "Continuous";
 
                         if (!database.LinetypeTable.Has(linetype))
                         {
@@ -489,13 +489,8 @@ namespace OpenCAD2D.Lisp
                 && string.Equals(text, marker, StringComparison.OrdinalIgnoreCase)
             );
 
-        private static double RealOf(List<KeyValuePair<int, object>> groups, int code, double otherwise)
-        {
-            object found = groups.Find(p => p.Key == code).Value;
-            return found is double real ? real
-                : found is int whole ? whole
-                : otherwise;
-        }
+        private static double RealOf(List<KeyValuePair<int, object>> groups, int code, double otherwise) =>
+            TryReal(LastOf(groups, code), out double real) ? real : otherwise;
 
         /// <summary>Splits a layer's DXF group 62 colour into its ACI index (1 to 255) and off flag; false for out-of-range values including <see cref="int.MinValue"/>.</summary>
         private static bool TryLayerColour(int colour, out int index, out bool isOff)
@@ -523,9 +518,7 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>Whether a DXF group 370 value is a valid lineweight for a layer (excludes ByLayer -1 and ByBlock -2).</summary>
         private static bool IsLayerLineWeight(int weight) =>
-            weight != (int)DxfLineWeight.ByLayer
-            && weight != (int)DxfLineWeight.ByBlock
-            && Enum.IsDefined(typeof(DxfLineWeight), weight);
+            weight != (int)DxfLineWeight.ByLayer && weight != (int)DxfLineWeight.ByBlock && IsEntityLineWeight(weight);
 
         private static DxfItem FindTableRecord(CadDocument document, string type, string name)
         {
@@ -542,7 +535,7 @@ namespace OpenCAD2D.Lisp
             List<KeyValuePair<int, object>> rest
         )
         {
-            int colour = rest.Find(p => p.Key == 62).Value is int given ? given : 7;
+            int colour = rest.FindLast(p => p.Key == 62).Value is int given ? given : 7;
 
             if (!TryLayerColour(colour, out int colourIndex, out bool isOff))
             {
@@ -561,7 +554,7 @@ namespace OpenCAD2D.Lisp
                 IsLocked = (flags & 4) != 0,
             };
 
-            if (rest.Find(p => p.Key == 370).Value is int weight)
+            if (rest.FindLast(p => p.Key == 370).Value is int weight)
             {
                 if (!IsLayerLineWeight(weight))
                 {
@@ -573,7 +566,7 @@ namespace OpenCAD2D.Lisp
                 layer.LineWeight = (DxfLineWeight)weight;
             }
 
-            if (rest.Find(p => p.Key == 290).Value is int plotted)
+            if (rest.FindLast(p => p.Key == 290).Value is int plotted)
             {
                 layer.IsPlottable = plotted != 0;
             }
@@ -612,18 +605,26 @@ namespace OpenCAD2D.Lisp
                 throw new ArgumentException("A shape-file text style cannot be created via entmake.");
             }
 
+            string fileName = rest.FindLast(p => p.Key == 3).Value as string ?? "txt";
+            string bigFont = rest.FindLast(p => p.Key == 4).Value as string ?? string.Empty;
+
+            if (!LispEntityData.IsStorable("STYLE", 3, fileName) || !LispEntityData.IsStorable("STYLE", 4, bigFont))
+            {
+                throw new ArgumentException("A text style font file name cannot hold a control character.");
+            }
+
             var style = new DxfTextStyleTableRecord
             {
                 Name = name,
-                FileName = rest.Find(p => p.Key == 3).Value as string ?? "txt",
-                BigFontFileName = rest.Find(p => p.Key == 4).Value as string ?? string.Empty,
+                FileName = fileName,
+                BigFontFileName = bigFont,
                 TextSize = RealOf(rest, 40, 0.0),
                 XScale = RealOf(rest, 41, 1.0),
                 ObliquingAngle = WrapObliqueAngle(RealOf(rest, 50, 0.0)),
                 IsVertical = (flags & 4) != 0,
             };
 
-            if (rest.Find(p => p.Key == 71).Value is int generation)
+            if (rest.FindLast(p => p.Key == 71).Value is int generation)
             {
                 style.FlagBits = (byte)generation;
             }
@@ -637,7 +638,13 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         private static Action<CadEditScope> Linetype(string name, int flags, List<KeyValuePair<int, object>> rest)
         {
-            string description = rest.Find(p => p.Key == 3).Value as string ?? string.Empty;
+            string description = rest.FindLast(p => p.Key == 3).Value as string ?? string.Empty;
+
+            if (!LispEntityData.IsStorable("LTYPE", 3, description))
+            {
+                return null;
+            }
+
             List<KeyValuePair<int, object>> pattern = rest.FindAll(p =>
                 p.Key != 3 && p.Key != 72 && p.Key != 73 && p.Key != 40
             );
@@ -653,7 +660,7 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
-            int count = rest.Find(p => p.Key == 73).Value is int dashes
+            int count = rest.FindLast(p => p.Key == 73).Value is int dashes
                 ? dashes
                 : withKinds.FindAll(p => p.Key == 49).Count;
             double length = 0.0;
@@ -672,7 +679,7 @@ namespace OpenCAD2D.Lisp
 
             length = RealOf(rest, 40, length);
 
-            if (!LispEntityData.CanWrite("LTYPE", withKinds))
+            if (!LispEntityData.IsStorable("LTYPE", 40, length) || !LispEntityData.CanWrite("LTYPE", withKinds))
             {
                 return null;
             }
@@ -704,19 +711,12 @@ namespace OpenCAD2D.Lisp
 
             foreach (KeyValuePair<int, object> pair in rest)
             {
-                if (table == "DIMSTYLE" && (pair.Key == 5 || pair.Key == 6 || pair.Key == 7))
+                if (table == "DIMSTYLE" && IsDimStyleArrowBlockCode(pair.Key))
                 {
                     continue;
                 }
 
-                int code =
-                    table == "DIMSTYLE"
-                        ? (
-                            pair.Key == 270 ? 277
-                            : pair.Key == 287 ? 289
-                            : pair.Key
-                        )
-                        : pair.Key;
+                int code = table == "DIMSTYLE" ? DimStyleFileCode(pair.Key) : pair.Key;
                 groups.Add(LispEntityData.Pair(code, pair.Value));
             }
 
@@ -821,11 +821,7 @@ namespace OpenCAD2D.Lisp
                     // AutoCAD 2021 (l2p p3): the obliquing is in radians (0.261799 for 15 degrees), the file has it in degrees.
                     foreach (KeyValuePair<int, object> pair in Kept(item, c => true))
                     {
-                        pairs.Add(
-                            pair.Key == 50 && pair.Value is double degrees
-                                ? LispEntityData.Pair(50, degrees * Math.PI / 180.0)
-                                : pair
-                        );
+                        pairs.Add(StyleSlantToRadians(pair));
                     }
 
                     break;
@@ -1007,12 +1003,7 @@ namespace OpenCAD2D.Lisp
                         );
                         break;
                     default:
-                        DxfDimVariable variable = DxfDimVariable.OfCode(
-                            code == 270 ? 277
-                                : code == 287 ? 289
-                                : code,
-                            false
-                        );
+                        DxfDimVariable variable = DxfDimVariable.OfCode(DimStyleFileCode(code), false);
                         groups.Add(LispEntityData.Pair(code, DimstyleValue(record, variable)));
                         break;
                 }
@@ -1076,6 +1067,16 @@ namespace OpenCAD2D.Lisp
                         : 0;
             }
         }
+
+        private static bool IsDimStyleArrowBlockCode(int code) => code == 5 || code == 6 || code == 7;
+
+        private static int DimStyleFileCode(int code) =>
+            code == 270 ? 277
+            : code == 287 ? 289
+            : code;
+
+        private static KeyValuePair<int, object> StyleSlantToRadians(KeyValuePair<int, object> pair) =>
+            pair.Key == 50 && pair.Value is double degrees ? LispEntityData.Pair(50, degrees * Math.PI / 180.0) : pair;
 
         #endregion
     }

@@ -108,8 +108,15 @@ namespace OpenCAD2D
             }
 
             c.OpenUndoStep();
+            CadGroupMark mark = c.Document.MarkGroup();
             ThawInViewports(c, chosen);
             CadEditResult result = CadLayerEditor.Merge(c.Document, chosen, target);
+
+            if (!result.Succeeded)
+            {
+                c.Document.BackTo(mark);
+            }
+
             WriteDeleted(c, result, chosen);
         }
 
@@ -155,8 +162,15 @@ namespace OpenCAD2D
             }
 
             c.OpenUndoStep();
+            CadGroupMark mark = c.Document.MarkGroup();
             ThawInViewports(c, chosen);
             CadEditResult result = CadLayerEditor.DeleteWithObjects(c.Document, chosen);
+
+            if (!result.Succeeded)
+            {
+                c.Document.BackTo(mark);
+            }
+
             WriteDeleted(c, result, chosen);
         }
 

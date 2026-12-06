@@ -234,6 +234,7 @@ namespace OpenCAD2D
             double angle = settings.AutoAngle * Math.PI / 180.0;
             CadSolveResult last = null;
             int applied = 0;
+            var addedBars = new List<CadGeoConstraint>();
 
             foreach (CadConstraintType type in types)
             {
@@ -268,7 +269,7 @@ namespace OpenCAD2D
 
                     last = result;
                     applied++;
-                    c.Document.ConstraintBars.Added(candidate);
+                    addedBars.Add(candidate);
                 }
             }
 
@@ -328,7 +329,19 @@ namespace OpenCAD2D
             fresh.Set.Dimensional.AddRange(work.Set.Dimensional);
             fresh.Set.Parameters.Clear();
             fresh.Set.Parameters.AddRange(work.Set.Parameters);
-            c.Apply(planned, s => CadConstraints.Commit(fresh, solved));
+            CadEditResult committed = c.Apply(planned, s => CadConstraints.Commit(fresh, solved));
+
+            if (!committed.Succeeded)
+            {
+                c.Write(committed.Message);
+                return;
+            }
+
+            foreach (CadGeoConstraint item in addedBars)
+            {
+                c.Document.ConstraintBars.Added(item);
+            }
+
             c.Write(applied.ToString(CultureInfo.InvariantCulture) + " constraint(s) applied.");
         }
 
@@ -610,8 +623,14 @@ namespace OpenCAD2D
         {
             CadShape shape = work.Shapes[a.Handle];
             int n = shape.Segments;
-            bool following = pa == CadPart.End && pb == CadPart.Start && (a.Segment + 1) % n == b.Segment;
-            bool preceding = pa == CadPart.Start && pb == CadPart.End && (b.Segment + 1) % n == a.Segment;
+            bool following =
+                pa == CadPart.End
+                && pb == CadPart.Start
+                && (a.Segment + 1 == b.Segment || (shape.Closed && a.Segment == n - 1 && b.Segment == 0));
+            bool preceding =
+                pa == CadPart.Start
+                && pb == CadPart.End
+                && (b.Segment + 1 == a.Segment || (shape.Closed && b.Segment == n - 1 && a.Segment == 0));
             return following || preceding;
         }
 
@@ -733,7 +752,7 @@ namespace OpenCAD2D
             }
 
             int removed = 0;
-            var erased = new List<CadEditRecord>();
+            var dimsToErase = new List<CadDimConstraint>();
 
             foreach (string handle in c.Selected)
             {
@@ -757,7 +776,7 @@ namespace OpenCAD2D
                     if (dim.Refs.Exists(r => string.Equals(r.Handle, handle, StringComparison.OrdinalIgnoreCase)))
                     {
                         work.Set.Dimensional.RemoveAt(i);
-                        CadConstraints.EraseDimension(work, dim, erased);
+                        dimsToErase.Add(dim);
                         CadConstraints.DropParameter(work, dim.Name);
                         removed++;
                     }
@@ -775,7 +794,34 @@ namespace OpenCAD2D
                     );
                 }
 
-                c.Apply(planned, s => CadConstraints.Write(work));
+                foreach (CadDimConstraint dim in dimsToErase)
+                {
+                    if (dim.DimensionHandle != null && work.Entity(dim.DimensionHandle) != null)
+                    {
+                        planned.Add(
+                            new CadEditRecord(CadEditRecordKind.Erased, dim.DimensionHandle) { Space = work.Space.Name }
+                        );
+                    }
+                }
+
+                CadEditResult applied = c.Apply(planned, s =>
+                {
+                    foreach (CadDimConstraint dim in dimsToErase)
+                    {
+                        if (dim.DimensionHandle != null && !s.IsHandled(dim.DimensionHandle))
+                        {
+                            CadConstraints.EraseDimension(work, dim, null);
+                        }
+                    }
+
+                    CadConstraints.Write(work);
+                });
+
+                if (!applied.Succeeded)
+                {
+                    c.Write(applied.Message);
+                    yield break;
+                }
             }
 
             c.Write(removed.ToString(CultureInfo.InvariantCulture) + " constraint(s) removed");

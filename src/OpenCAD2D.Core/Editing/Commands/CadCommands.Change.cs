@@ -338,7 +338,7 @@ namespace OpenCAD2D
                 }
             }
 
-            GeoPoint2 anchor = Flat(held);
+            GeoPoint2 anchor = place ?? Flat(held);
 
             while (true)
             {
@@ -361,7 +361,12 @@ namespace OpenCAD2D
                 break;
             }
 
-            yield return CadPrompt.ForAngle("Specify new rotation angle", anchor, null, Counted(c, text.Rotation));
+            yield return CadPrompt.ForAngle(
+                "Specify new rotation angle",
+                anchor,
+                null,
+                Counted(c, c.Session.Ucs.AngleToUcs(text.Rotation))
+            );
 
             if (c.Input.Kind == CadInputKind.Number)
             {
@@ -447,9 +452,9 @@ namespace OpenCAD2D
 
             yield return CadPrompt.ForAngle(
                 "Specify new block rotation angle",
-                Flat(block.Position),
+                place ?? Flat(block.Position),
                 null,
-                Counted(c, block.Rotation)
+                Counted(c, c.Session.Ucs.AngleToUcs(block.Rotation))
             );
             double? rotation = null;
 

@@ -1012,7 +1012,7 @@ namespace OpenCAD2D
 
         private static string ParameterLine(CadCommandContext c, CadParameterRow row) =>
             "Parameter: "
-            + row.Name.PadRight(12)
+            + row.Name.PadRight(13)
             + "Expression: "
             + (row.Expression ?? string.Empty).PadRight(22)
             + "Value: "

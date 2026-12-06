@@ -551,7 +551,7 @@ namespace OpenCAD2D
                     )
                     .OrderBy(l =>
                         string.Equals(
-                            l.BlockTableRecord.Name,
+                            l.BlockTableRecord?.Name,
                             DxfBlockTableRecord.PaperSpace,
                             StringComparison.OrdinalIgnoreCase
                         )

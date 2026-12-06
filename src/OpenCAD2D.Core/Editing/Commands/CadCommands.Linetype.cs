@@ -225,7 +225,9 @@ namespace OpenCAD2D
 
             foreach (string pattern in names.Split(',').Select(n => n.Trim()).Where(n => n.Length > 0))
             {
-                List<CadLinetypeDefinition> matched = linetypes.Where(l => WildcardMatches(l.Name, pattern)).ToList();
+                List<CadLinetypeDefinition> matched = linetypes
+                    .Where(l => CadWildcard.IsMatch(l.Name, pattern, true))
+                    .ToList();
 
                 if (matched.Count == 0)
                 {
@@ -406,21 +408,6 @@ namespace OpenCAD2D
             {
                 c.Write(load.Result.Message);
             }
-        }
-
-        /// <summary>Whether a name matches a pattern of AutoCAD's wildcards, * any run of letters and ? one, letters of either case the same.</summary>
-        private static bool WildcardMatches(string name, string pattern)
-        {
-            var regex =
-                "^"
-                + System.Text.RegularExpressions.Regex.Escape(pattern).Replace("\\*", ".*").Replace("\\?", ".")
-                + "$";
-            return System.Text.RegularExpressions.Regex.IsMatch(
-                name,
-                regex,
-                System.Text.RegularExpressions.RegexOptions.IgnoreCase
-                    | System.Text.RegularExpressions.RegexOptions.CultureInvariant
-            );
         }
 
         private static string Count(int count, string one, string many) =>

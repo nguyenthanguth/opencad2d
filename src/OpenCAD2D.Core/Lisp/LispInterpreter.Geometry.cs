@@ -1,6 +1,4 @@
 using System;
-using GeometryHelper;
-using GeometryHelper.Geometry;
 
 namespace OpenCAD2D.Lisp
 {
@@ -154,11 +152,17 @@ namespace OpenCAD2D.Lisp
             return ListOfNumbers(from.X + distance * cosine, from.Y + distance * sine, from.Z, from.Is3D);
         }
 
+        // AutoCAD 2021 tolerances (accoreconsole): parallel sine <= 1e-8 (nil at 1e-9 across scales, crossing at 5e-8/5e-6),
+        // segment parameter slack < 1e-12 (point at 5e-13, nil at 1e-12), 3D skew gap < 1e-6 (point at 9.99e-7, nil at 1e-6).
+        private const double ParallelSineTolerance = 1e-8;
+        private const double SegmentParameterTolerance = 1e-12;
+        private const double SkewDistanceTolerance = 1e-6;
+
         /// <summary>
         /// The point where the line through the first two points crosses the line through the second two: on both segments,
         /// or anywhere on the lines when <paramref name="onSegments"/> is false. Nil for lines that are parallel (the sine of
-        /// the angle between them within the vector tolerance), and, for four points that all have a Z, for lines that pass
-        /// further apart than the point tolerance. A point with no Z makes all four points flat.
+        /// the angle between them within the parallel tolerance), and, for four points that all have a Z, for lines that pass
+        /// further apart than the skew tolerance. A point with no Z makes all four points flat.
         /// </summary>
         private static object Intersection(Pt a, Pt b, Pt c, Pt d, bool onSegments)
         {
@@ -169,55 +173,92 @@ namespace OpenCAD2D.Lisp
             double sx = d.X - c.X;
             double sy = d.Y - c.Y;
             double sz = space ? d.Z - c.Z : 0.0;
-            double wx = a.X - c.X;
-            double wy = a.Y - c.Y;
-            double wz = space ? a.Z - c.Z : 0.0;
+            double qx = c.X - a.X;
+            double qy = c.Y - a.Y;
+            double qz = space ? c.Z - a.Z : 0.0;
             double rr = rx * rx + ry * ry + rz * rz;
             double ss = sx * sx + sy * sy + sz * sz;
-            double rs = rx * sx + ry * sy + rz * sz;
-            double rw = rx * wx + ry * wy + rz * wz;
-            double sw = sx * wx + sy * wy + sz * wz;
-            double sine = Tolerance.Default.EqualVector;
-            double apart = rr * ss - rs * rs;
+            double sine = ParallelSineTolerance;
+            double t;
+            double u;
+
+            if (!space)
+            {
+                // Cancellation-free 2D cross-product form avoids losing precision near the 1e-8 parallel limit.
+                double cross = rx * sy - ry * sx;
+
+                if (!(rr > 0.0) || !(ss > 0.0) || !(cross * cross > sine * sine * rr * ss))
+                {
+                    return null;
+                }
+
+                t = (qx * sy - qy * sx) / cross;
+                u = (qx * ry - qy * rx) / cross;
+
+                if (
+                    onSegments
+                    && (
+                        t <= -SegmentParameterTolerance
+                        || t >= 1.0 + SegmentParameterTolerance
+                        || u <= -SegmentParameterTolerance
+                        || u >= 1.0 + SegmentParameterTolerance
+                    )
+                )
+                {
+                    return null;
+                }
+
+                // Step from the closer endpoint of segment a-b to avoid subtracting nearly equal large coordinates.
+                if (Math.Abs(t) <= Math.Abs(1.0 - t))
+                {
+                    return ListOfNumbers(a.X + t * rx, a.Y + t * ry, 0.0, false);
+                }
+
+                double tb = ((c.X - b.X) * sy - (c.Y - b.Y) * sx) / cross;
+                return ListOfNumbers(b.X + tb * rx, b.Y + tb * ry, 0.0, false);
+            }
+
+            // 3D cross-product form: |r x s|^2 = rr * ss * sin^2(theta), avoiding cancellation in rr * ss - rs * rs.
+            double nx = ry * sz - rz * sy;
+            double ny = rz * sx - rx * sz;
+            double nz = rx * sy - ry * sx;
+            double apart = nx * nx + ny * ny + nz * nz;
 
             // A line with no length, or two that run the same way, has no single crossing.
-            if (!(rr > 0.0) || !(ss > 0.0) || apart <= sine * sine * rr * ss)
+            if (!(rr > 0.0) || !(ss > 0.0) || !(apart > sine * sine * rr * ss))
             {
                 return null;
             }
 
-            double t = (rs * sw - ss * rw) / apart;
-            double u = (rr * sw - rs * rw) / apart;
+            t = ((qy * sz - qz * sy) * nx + (qz * sx - qx * sz) * ny + (qx * sy - qy * sx) * nz) / apart;
+            u = ((qy * rz - qz * ry) * nx + (qz * rx - qx * rz) * ny + (qx * ry - qy * rx) * nz) / apart;
 
-            if (onSegments)
+            if (
+                onSegments
+                && (
+                    t <= -SegmentParameterTolerance
+                    || t >= 1.0 + SegmentParameterTolerance
+                    || u <= -SegmentParameterTolerance
+                    || u >= 1.0 + SegmentParameterTolerance
+                )
+            )
             {
-                double near = Tolerance.Default.EqualPoint;
-                double beyondR = near / Math.Sqrt(rr);
-                double beyondS = near / Math.Sqrt(ss);
-
-                if (t < -beyondR || t > 1.0 + beyondR || u < -beyondS || u > 1.0 + beyondS)
-                {
-                    return null;
-                }
+                return null;
             }
 
             double px = a.X + t * rx;
             double py = a.Y + t * ry;
-            double pz = space ? a.Z + t * rz : 0.0;
+            double pz = a.Z + t * rz;
+            double gx = px - (c.X + u * sx);
+            double gy = py - (c.Y + u * sy);
+            double gz = pz - (c.Z + u * sz);
 
-            if (space)
+            if (Math.Sqrt(gx * gx + gy * gy + gz * gz) >= SkewDistanceTolerance)
             {
-                double gx = px - (c.X + u * sx);
-                double gy = py - (c.Y + u * sy);
-                double gz = pz - (c.Z + u * sz);
-
-                if (Math.Sqrt(gx * gx + gy * gy + gz * gz) > Tolerance.Default.EqualPoint)
-                {
-                    return null;
-                }
+                return null;
             }
 
-            return ListOfNumbers(px, py, pz, space);
+            return ListOfNumbers(px, py, pz, true);
         }
 
         /// <summary>
