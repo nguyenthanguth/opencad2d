@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using GeometryHelper;
 
 namespace OpenCAD2D
 {
@@ -254,7 +255,8 @@ namespace OpenCAD2D
                 }
 
                 double[] decode = file.Numbers(file.Get(d, "Decode"));
-                bool reversed = decode != null && decode.Length >= 2 && decode[0] > decode[1];
+                double d0 = decode != null && decode.Length >= 2 && Guard.IsFinite(decode[0]) ? decode[0] : 0.0;
+                double d1 = decode != null && decode.Length >= 2 && Guard.IsFinite(decode[1]) ? decode[1] : 1.0;
                 long rowBytes = ((long)mw * bits + 7) / 8;
                 double max = Math.Pow(2.0, bits) - 1.0;
 
@@ -266,12 +268,8 @@ namespace OpenCAD2D
                     {
                         int mx = (int)Math.Min(mw - 1, (long)x * mw / width);
                         int raw = BitAt(bytes, my * rowBytes, mx, bits);
-                        double v = raw / max;
-
-                        if (reversed)
-                        {
-                            v = 1.0 - v;
-                        }
+                        double v = d0 + raw / max * (d1 - d0);
+                        v = double.IsNaN(v) ? 0.0 : Math.Max(0.0, Math.Min(1.0, v));
 
                         // A stencil: 1 masks the sample out (transparent), 0 keeps it. A soft mask is the alpha itself.
                         double alpha = soft != null ? v : 1.0 - v;
@@ -296,29 +294,7 @@ namespace OpenCAD2D
                 Buffer.BlockCopy(rgba, y * width * 4, raw, y * (width * 4 + 1) + 1, width * 4);
             }
 
-            var zlib = new MemoryStream();
-            zlib.WriteByte(0x78);
-            zlib.WriteByte(0x01);
-
-            using (var deflate = new DeflateStream(zlib, CompressionLevel.Fastest, true))
-            {
-                deflate.Write(raw, 0, raw.Length);
-            }
-
-            uint a = 1;
-            uint b = 0;
-
-            foreach (byte v in raw)
-            {
-                a = (a + v) % 65521;
-                b = (b + a) % 65521;
-            }
-
-            uint adler = (b << 16) | a;
-            zlib.WriteByte((byte)(adler >> 24));
-            zlib.WriteByte((byte)(adler >> 16));
-            zlib.WriteByte((byte)(adler >> 8));
-            zlib.WriteByte((byte)adler);
+            byte[] zlib = CadPlotStyleSheet.Zlib(raw, CompressionLevel.Fastest);
 
             var png = new MemoryStream();
             png.Write(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, 0, 8);
@@ -328,7 +304,7 @@ namespace OpenCAD2D
             header[8] = 8;
             header[9] = 6;
             Chunk(png, "IHDR", header);
-            Chunk(png, "IDAT", zlib.ToArray());
+            Chunk(png, "IDAT", zlib);
             Chunk(png, "IEND", new byte[0]);
             return png.ToArray();
         }

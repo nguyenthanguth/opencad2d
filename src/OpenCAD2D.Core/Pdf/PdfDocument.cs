@@ -211,42 +211,52 @@ namespace OpenCAD2D
             List<object> kids = File.Array(File.Get(node, "Kids"));
             string type = File.Name(File.Get(node, "Type"));
 
-            if (kids != null && type != "Page")
+            if (type == "Pages" || (kids != null && type != "Page"))
             {
-                foreach (object kid in kids)
+                if (kids != null)
                 {
-                    Walk(File.Dict(kid), here, seen, depth + 1);
+                    foreach (object kid in kids)
+                    {
+                        Walk(File.Dict(kid), here, seen, depth + 1);
+                    }
                 }
 
                 return;
             }
 
             double[] media = File.Numbers(here.MediaBox);
-
-            if (media == null || media.Length < 4)
-            {
-                media = new[] { 0.0, 0.0, 612.0, 792.0 };
-            }
-
-            double[] box = Normal(media);
+            double[] box = FiniteBox(media) ?? new[] { 0.0, 0.0, 612.0, 792.0 };
             double[] crop = File.Numbers(here.CropBox);
+            double[] cropped = FiniteBox(crop);
 
-            if (crop != null && crop.Length >= 4)
+            if (cropped != null)
             {
-                double[] c = Normal(crop);
-                double x0 = Math.Max(box[0], c[0]);
-                double y0 = Math.Max(box[1], c[1]);
-                double x1 = Math.Min(box[2], c[2]);
-                double y1 = Math.Min(box[3], c[3]);
+                double x0 = Math.Max(box[0], cropped[0]);
+                double y0 = Math.Max(box[1], cropped[1]);
+                double x1 = Math.Min(box[2], cropped[2]);
+                double y1 = Math.Min(box[3], cropped[3]);
 
-                if (x1 > x0 && y1 > y0)
+                if (x1 > x0 && y1 > y0 && Guard.IsFinite(x1 - x0) && Guard.IsFinite(y1 - y0))
                 {
                     box = new[] { x0, y0, x1, y1 };
                 }
             }
 
-            int rotate = (((int)File.Number(here.Rotate) % 360) + 360) % 360;
+            double rotateNumber = File.Number(here.Rotate);
+            int rotate = Guard.IsFinite(rotateNumber) ? (((int)(rotateNumber % 360.0) % 360) + 360) % 360 : 0;
             double unit = File.Number(here.UserUnit, 1.0);
+            double width = box[2] - box[0];
+            double height = box[3] - box[1];
+
+            if (
+                !Guard.IsFinite(unit)
+                || unit <= 0.0
+                || !Guard.IsFinite(width * unit / 72.0)
+                || !Guard.IsFinite(height * unit / 72.0)
+            )
+            {
+                unit = 1.0;
+            }
 
             Pages.Add(
                 new PdfPage
@@ -259,9 +269,27 @@ namespace OpenCAD2D
                     X1 = box[2],
                     Y1 = box[3],
                     Rotate = rotate - rotate % 90,
-                    UserUnit = unit > 0.0 ? unit : 1.0,
+                    UserUnit = unit,
                 }
             );
+        }
+
+        private static double[] FiniteBox(double[] b)
+        {
+            if (
+                b == null
+                || b.Length < 4
+                || !Guard.IsFinite(b[0])
+                || !Guard.IsFinite(b[1])
+                || !Guard.IsFinite(b[2])
+                || !Guard.IsFinite(b[3])
+            )
+            {
+                return null;
+            }
+
+            double[] n = Normal(b);
+            return Guard.IsFinite(n[2] - n[0]) && Guard.IsFinite(n[3] - n[1]) ? n : null;
         }
 
         private static double[] Normal(double[] b) =>
