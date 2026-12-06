@@ -70,7 +70,7 @@ namespace OpenCAD2D.Mcp
                                 );
                             }
 
-                            CadMake.Run(Document, step.What, step.Args);
+                            Make(step.What, step.Args);
                             fresh = true;
                             break;
                     }
@@ -277,9 +277,10 @@ namespace OpenCAD2D.Mcp
             }
 
             string name = was.Name;
+            DxfLayerTableRecord record = Document.Database.LayerTable[name];
             Group(() =>
             {
-                if (was.Color != look.Color)
+                if (was.Color != look.Color || (look.ColorExplicit && record.TrueColor.HasValue))
                 {
                     Check(CadLayerEditor.SetColor(Document, name, look.Color));
                 }

@@ -4,6 +4,20 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** MCP `run_plan` now parses `run_command` input the way the command line tokenizes it, refusing `QSAVE`, `SAVEAS`, `OPEN`, `UNDO`, `U` and other history/file commands hidden behind `!(...)` AutoLISP forms, leading `;` tokens, padded or prefixed aliases (`" _QSAVE"`, `_DXFIN`), zero-prompt aliases (`RE`, `R`), `nil` or whitespace-only arguments inside `(command ...)`, or mixed AutoLISP and command tokens on the same line (such as `(setq x 1) QSAVE`, `REGEN (command "QSAVE")` and `() ) (command "QSAVE")`).
+
+- **FIXED.** MCP attached mode (`--attach`) now discards pending queued inserts, deletes and layer edits when a multi-item operation fails before committing (for example `erase` failing on an invalid second handle no longer deletes the first handle on the next tool call).
+
+- **FIXED.** MCP attached mode (`--attach`) and Remote layer edits now match file mode and AutoCAD 2021: `add_layer` and `set_layer` refuse `ByLayer` and `ByBlock` as a layer linetype, `set_layer` allows overriding properties on Xref-dependent layers (such as `grid|WALL`) while preserving Xref override tracking, and explicitly setting a layer's colour to an ACI index replaces a TrueColor even when the TrueColor's fallback index matches (while changing other layer properties without `color` still preserves TrueColor).
+
+- **FIXED.** MCP file mode now records per-layout zoom deltas on undo/redo so undoing a `run_plan` or `rename_layout` no longer clears later zooms on unrelated layouts, and `run_command` now moves or prunes saved layout views when commands rename or delete layouts.
+
+- **FIXED.** MCP file mode now resolves attribute text styles and linetypes on inserted block references and validates dimension styles when adding entities, matching attached mode.
+
+- **FIXED.** MCP `last_errors` now records the actual tool name for tools that run without an open drawing or replace the open drawing (`app_screenshot`, `measure_distance`, `measure_area`, `open_drawing`, `new_drawing`, `release_snapshot`, `server_status`), and `server_status` now prunes stale snapshots from closed tabs or restarted apps before listing them.
+
+- **FIXED.** MCP tool calls and plans now refuse unknown arguments passed as `null` (such as `layerr: null`), `--pid 0` is refused on the MCP command line, reading paper-space entities while attached no longer fails when the user has a command running, `DIMSTYLE` is consistently reported as read-only in MCP system variable metadata, and non-finite coordinates or numbers passed to internal command scripts are rejected.
+
 - **FIXED.** Polar `Angle between` in `ARRAYEDIT` and `ARRAYPOLAR` now handles `[EXpression]` (`Enter expression<default>:`) and accepts small positive angles such as `0.5°` (while refusing typed values `≤ 0` with `Value must be positive and nonzero.` and expressions `≤ 0` with `The parameter cannot be set to 0 or negative value.  Enter a positive number or expression.`), matching AutoCAD 2021.
 - **FIXED.** Polar `Fill angle` in `ARRAYEDIT` and `ARRAYPOLAR` now handles `[EXpression]` (`Enter expression<default>:`), accepts small angles such as `0.5°`, takes typed negative angles such as `-180°` (clockwise) while normalising negative `EXpression` angles modulo `360°` into `(0, 360]`, refuses a typed `0` with `The parameter cannot be set to 0.  Enter a non-zero number or expression.`, and keeps the current fill silently when `EXpression` evaluates to `0`, matching AutoCAD 2021.
 - **FIXED.** `-PDFATTACH` now prompts `Enter page number or [?] <1>:` instead of printing a doubled `or` (`Enter page number or or [?] <1>:`).

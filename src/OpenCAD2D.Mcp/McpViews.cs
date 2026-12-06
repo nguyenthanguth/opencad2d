@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using GeometryHelper;
+using GeometryHelper.Dxf;
 
 namespace OpenCAD2D.Mcp
 {
@@ -14,8 +16,8 @@ namespace OpenCAD2D.Mcp
     {
         private sealed class StepViews
         {
-            public Dictionary<string, double[]> Before;
-            public Dictionary<string, double[]> After;
+            public Dictionary<string, double[]> Undo;
+            public Dictionary<string, double[]> Redo;
         }
 
         private static readonly ConditionalWeakTable<CadDocument, Dictionary<string, double[]>> Views =
@@ -168,7 +170,60 @@ namespace OpenCAD2D.Mcp
             }
         }
 
-        /// <summary>Records the before/after views of a layout-changing undo step so undo and redo keep views aligned.</summary>
+        /// <summary>
+        /// Remaps kept views after a free command may have renamed or deleted layouts (matched by each layout's underlying
+        /// block record so swaps and multi-renames stay exact), then prunes layouts that no longer exist.
+        /// </summary>
+        public static void SyncLayouts(CadDocument document, Dictionary<DxfBlockTableRecord, string> beforeLayouts)
+        {
+            if (document == null)
+            {
+                return;
+            }
+
+            if (
+                beforeLayouts != null
+                && Views.TryGetValue(document, out Dictionary<string, double[]> kept)
+                && kept.Count > 0
+            )
+            {
+                var moved = new List<(string OldKey, string NewKey, double[] Box)>();
+
+                foreach (CadSpace space in document.Spaces.Where(s => !s.IsBlockEditor))
+                {
+                    if (
+                        beforeLayouts.TryGetValue(space.Block, out string oldName)
+                        && !string.Equals(oldName, space.Name, StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        string oldKey = Key(oldName);
+                        string newKey = Key(space.Name);
+
+                        if (kept.TryGetValue(oldKey, out double[] box))
+                        {
+                            moved.Add((oldKey, newKey, box));
+                        }
+                    }
+                }
+
+                if (moved.Count > 0)
+                {
+                    foreach ((string oldKey, _, _) in moved)
+                    {
+                        kept.Remove(oldKey);
+                    }
+
+                    foreach ((_, string newKey, double[] box) in moved)
+                    {
+                        kept[newKey] = box;
+                    }
+                }
+            }
+
+            Prune(document);
+        }
+
+        /// <summary>Records only the per-layout view changes of a step so undo and redo leave unrelated layouts untouched.</summary>
         public static void RecordStep(
             CadUndoStep step,
             Dictionary<string, double[]> before,
@@ -180,19 +235,87 @@ namespace OpenCAD2D.Mcp
                 return;
             }
 
+            var undo = new Dictionary<string, double[]>(StringComparer.Ordinal);
+            var redo = new Dictionary<string, double[]>(StringComparer.Ordinal);
+            var keys = new SortedSet<string>(StringComparer.Ordinal);
+
+            if (before != null)
+            {
+                keys.UnionWith(before.Keys);
+            }
+
+            if (after != null)
+            {
+                keys.UnionWith(after.Keys);
+            }
+
+            foreach (string key in keys)
+            {
+                double[] oldBox = before != null && before.TryGetValue(key, out double[] b) ? b : null;
+                double[] newBox = after != null && after.TryGetValue(key, out double[] a) ? a : null;
+
+                if (!SameBox(oldBox, newBox))
+                {
+                    undo[key] = oldBox == null ? null : (double[])oldBox.Clone();
+                    redo[key] = newBox == null ? null : (double[])newBox.Clone();
+                }
+            }
+
             Steps.Remove(step);
-            Steps.Add(step, new StepViews { Before = before, After = after });
+
+            if (undo.Count > 0)
+            {
+                Steps.Add(step, new StepViews { Undo = undo, Redo = redo });
+            }
         }
 
-        /// <summary>Applies the recorded view state for an undone or redone step, and prunes removed layouts.</summary>
+        /// <summary>Applies only the recorded per-layout view delta for an undone or redone step, and prunes removed layouts.</summary>
         public static void ApplyStep(CadDocument document, CadUndoStep step, bool undo)
         {
-            if (step != null && Steps.TryGetValue(step, out StepViews recorded))
+            if (document != null && step != null && Steps.TryGetValue(step, out StepViews recorded))
             {
-                Restore(document, undo ? recorded.Before : recorded.After);
+                Dictionary<string, double[]> delta = undo ? recorded.Undo : recorded.Redo;
+                Dictionary<string, double[]> kept = Views.GetOrCreateValue(document);
+
+                foreach (KeyValuePair<string, double[]> entry in delta)
+                {
+                    if (entry.Value == null)
+                    {
+                        kept.Remove(entry.Key);
+                    }
+                    else
+                    {
+                        kept[entry.Key] = (double[])entry.Value.Clone();
+                    }
+                }
             }
 
             Prune(document);
+        }
+
+        private static bool SameBox(double[] first, double[] second)
+        {
+            if (ReferenceEquals(first, second))
+            {
+                return true;
+            }
+
+            if (first == null || second == null || first.Length != second.Length)
+            {
+                return false;
+            }
+
+            double tol = Tolerance.Default.EqualPoint;
+
+            for (int i = 0; i < first.Length; i++)
+            {
+                if (Math.Abs(first[i] - second[i]) > tol)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
     }
 }

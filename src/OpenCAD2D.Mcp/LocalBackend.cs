@@ -104,7 +104,7 @@ namespace OpenCAD2D.Mcp
                         IsLocked = layer.IsLocked,
                         IsPlottable = layer.IsPlottable,
                         Description = layer.Description,
-                    }
+                    }.AsRead()
                 );
             }
 
@@ -425,6 +425,40 @@ namespace OpenCAD2D.Mcp
                 {
                     batch.BlockTable.Add(new DxfBlockTableRecord { Name = insert.Name });
                 }
+
+                // Attributes carried by an INSERT are text entities with their own text styles and linetypes.
+                foreach (DxfAttributeReference attribute in insert.AttributeCollection)
+                {
+                    ProvideFor(batch, attribute, records);
+                }
+            }
+
+            if (entity is DxfDimension dimension)
+            {
+                string dimStyle = dimension.DimensionStyleName;
+
+                if (
+                    !string.IsNullOrEmpty(dimStyle)
+                    && !string.Equals(dimStyle, "Standard", StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    if (
+                        !database.DimStyleTable.Has(dimStyle)
+                        && !(records != null && records.DimStyleTable.Has(dimStyle))
+                    )
+                    {
+                        throw new ArgumentException(
+                            "The drawing has no dimension style "
+                                + dimStyle
+                                + ": list_dimension_styles shows the ones it has."
+                        );
+                    }
+
+                    if (!batch.DimStyleTable.Has(dimStyle))
+                    {
+                        batch.DimStyleTable.Add(new DxfDimStyleTableRecord { Name = dimStyle });
+                    }
+                }
             }
         }
 
@@ -621,23 +655,44 @@ namespace OpenCAD2D.Mcp
         {
             CadCommandSession session = Session;
             int mark = session.History.Count;
+            Dictionary<DxfBlockTableRecord, string> beforeLayouts = Document
+                .Spaces.Where(s => !s.IsBlockEditor && s.Block != null)
+                .ToDictionary(s => s.Block, s => s.Name);
+            Dictionary<string, double[]> beforeViews = McpViews.Capture(Document);
+            CadUndoStep beforeStep = Document.NextUndo;
 
             // As the app takes it: a line a time, the empty one a text ends with dropped, an empty line before it Enter.
             string[] lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
             int count = lines[lines.Length - 1].Length == 0 ? lines.Length - 1 : lines.Length;
-
-            foreach (string line in lines.Take(count))
-            {
-                // The words one at a time, but a prompt that takes spaces (TEXT, -TEXT, -MTEXT, an attribute value) takes the rest of the line whole.
-                session.FeedLine(line);
-            }
-
             string waiting = null;
 
-            if (session.IsRunning)
+            try
             {
-                waiting = session.PromptText;
-                session.Escape();
+                foreach (string line in lines.Take(count))
+                {
+                    // The words one at a time, but a prompt that takes spaces (TEXT, -TEXT, -MTEXT, an attribute value) takes the rest of the line whole.
+                    session.FeedLine(line);
+                }
+
+                if (session.IsRunning)
+                {
+                    waiting = session.PromptText;
+                    session.Escape();
+                }
+            }
+            finally
+            {
+                McpViews.SyncLayouts(Document, beforeLayouts);
+
+                if (
+                    !Document.IsInGroup
+                    && !Document.CanRedo
+                    && Document.NextUndo != null
+                    && !ReferenceEquals(Document.NextUndo, beforeStep)
+                )
+                {
+                    McpViews.RecordStep(Document.NextUndo, beforeViews, McpViews.Capture(Document));
+                }
             }
 
             var output = new List<string>();

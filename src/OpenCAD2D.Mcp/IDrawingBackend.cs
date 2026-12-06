@@ -74,10 +74,30 @@ namespace OpenCAD2D.Mcp
     /// <summary>A layer of the drawing as the tools list it.</summary>
     internal sealed class LayerRow
     {
+        private int _color;
+
         public string Name { get; set; }
 
         /// <summary>Gets or sets the AutoCAD colour index, 1 to 255 (7 is white or black by the ground).</summary>
-        public int Color { get; set; }
+        public int Color
+        {
+            get => _color;
+            set
+            {
+                _color = value;
+                ColorExplicit = true;
+            }
+        }
+
+        /// <summary>Gets whether <see cref="Color"/> was explicitly assigned after the row was read from a drawing.</summary>
+        internal bool ColorExplicit { get; private set; }
+
+        /// <summary>Marks a row read from a drawing as having its initial colour untouched.</summary>
+        internal LayerRow AsRead()
+        {
+            ColorExplicit = false;
+            return this;
+        }
 
         public string Linetype { get; set; }
 

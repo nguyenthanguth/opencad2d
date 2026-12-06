@@ -14,7 +14,12 @@ namespace OpenCAD2D
 
         private JsonObject Make(CadDocument document, JsonObject request)
         {
-            RefuseIfBusy(document, _host.SessionOf(document), "Nothing was changed.");
+            string what = request.GetString("what");
+
+            if (!string.Equals(what, "handles", StringComparison.Ordinal))
+            {
+                RefuseIfBusy(document, _host.SessionOf(document), "Nothing was changed.");
+            }
 
             var args = new CadMakeArgs();
             JsonObject given = request.GetObject("args");
@@ -29,7 +34,7 @@ namespace OpenCAD2D
 
             try
             {
-                IReadOnlyList<string> results = CadMake.Run(document, request.GetString("what"), args);
+                IReadOnlyList<string> results = CadMake.Run(document, what, args);
                 return new JsonObject().Set("results", new JsonArray(results.Cast<object>()));
             }
             catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)

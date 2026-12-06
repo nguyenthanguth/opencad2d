@@ -422,6 +422,15 @@ namespace OpenCAD2D.Remote
             }
         }
 
+        /// <summary>Discards queued uncommitted operations and their scratch state after a queueing error.</summary>
+        internal void DiscardPending()
+        {
+            _queue.Clear();
+            _batch = null;
+            _appHas.Clear();
+            _stubs.Clear();
+        }
+
         /// <summary>
         /// Sends the queued inserts, modifies, deletes and layers and has the app apply them as one undo step, the canvas drawn
         /// again. Nothing queued is no request.

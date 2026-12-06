@@ -138,13 +138,6 @@ namespace OpenCAD2D
 
             DxfLayerTableRecord layer = document.Database.LayerTable[name];
 
-            if (layer.IsDependent)
-            {
-                throw new Refusal(
-                    "The layer " + layer.Name + " comes from an external reference, and is changed in its own drawing."
-                );
-            }
-
             if (
                 look.GetBool("frozen")
                 && !layer.IsFrozen
@@ -170,7 +163,16 @@ namespace OpenCAD2D
         /// </summary>
         private static void CheckLook(CadDocument document, JsonObject look, HashSet<string> linetypesAdded)
         {
-            string linetype = look.GetString("linetype") ?? "Continuous";
+            string linetype = (look.GetString("linetype") ?? "Continuous").Trim();
+
+            if (
+                linetype.Length == 0
+                || string.Equals(linetype, "ByLayer", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(linetype, "ByBlock", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                throw new Refusal("A layer's linetype is one of the drawing's linetypes, not ByLayer or ByBlock.");
+            }
 
             if (!document.Database.LinetypeTable.Has(linetype) && !linetypesAdded.Contains(linetype))
             {
@@ -187,7 +189,7 @@ namespace OpenCAD2D
             {
                 // A layer made in code takes its look before it is added.
                 var layer = new DxfLayerTableRecord { Name = name };
-                WriteLook(layer, look);
+                WriteLook(document.Database, layer, look, markOverrides: false);
                 document.Database.LayerTable.Add(layer);
                 layer.Description = look.GetString("description") ?? string.Empty;
                 scope.Record(
@@ -200,28 +202,119 @@ namespace OpenCAD2D
             }
 
             DxfLayerTableRecord existing = document.Database.LayerTable[name];
-            WriteLook(existing, look);
-            existing.Description = look.GetString("description") ?? string.Empty;
+            WriteLook(document.Database, existing, look, markOverrides: true);
+            string description = look.GetString("description") ?? string.Empty;
+
+            if (!string.Equals(existing.Description ?? string.Empty, description, StringComparison.Ordinal))
+            {
+                existing.Description = description;
+                CadXrefLayers.Mark(existing, CadXrefLayers.Description);
+            }
         }
 
-        private static void WriteLook(DxfLayerTableRecord layer, JsonObject look)
+        private static void WriteLook(
+            DxfDatabase database,
+            DxfLayerTableRecord layer,
+            JsonObject look,
+            bool markOverrides
+        )
         {
+            DxfColor nextColor;
+
             if (look.Get("trueColor") != null)
             {
                 int rgb = (int)look.GetLong("trueColor");
-                layer.Color = DxfColor.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+                nextColor = DxfColor.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
             }
             else
             {
-                layer.Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)look.GetLong("colorIndex", 7));
+                nextColor = DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)look.GetLong("colorIndex", 7));
             }
 
-            layer.LinetypeName = look.GetString("linetype") ?? "Continuous";
-            layer.LineWeight = (DxfLineWeight)look.GetLong("lineWeight", (long)DxfLineWeight.ByLineWeightDefault);
-            layer.IsOff = !look.GetBool("on", true);
-            layer.IsFrozen = look.GetBool("frozen");
-            layer.IsLocked = look.GetBool("locked");
-            layer.IsPlottable = look.GetBool("plottable", true);
+            if (!markOverrides || layer.Color.ToString() != nextColor.ToString())
+            {
+                layer.Color = nextColor;
+
+                if (markOverrides)
+                {
+                    CadXrefLayers.Mark(layer, CadXrefLayers.Color);
+                }
+            }
+
+            string rawLinetype = (look.GetString("linetype") ?? "Continuous").Trim();
+            string nextLinetype = database.LinetypeTable.Has(rawLinetype)
+                ? database.LinetypeTable[rawLinetype].Name
+                : rawLinetype;
+
+            if (!markOverrides || !string.Equals(layer.LinetypeName, nextLinetype, StringComparison.OrdinalIgnoreCase))
+            {
+                layer.LinetypeName = nextLinetype;
+
+                if (markOverrides)
+                {
+                    CadXrefLayers.Mark(layer, CadXrefLayers.Linetype);
+                }
+            }
+
+            var nextWeight = (DxfLineWeight)look.GetLong("lineWeight", (long)DxfLineWeight.ByLineWeightDefault);
+
+            if (!markOverrides || layer.LineWeight != nextWeight)
+            {
+                layer.LineWeight = nextWeight;
+
+                if (markOverrides)
+                {
+                    CadXrefLayers.Mark(layer, CadXrefLayers.LineWeight);
+                }
+            }
+
+            bool nextOff = !look.GetBool("on", true);
+
+            if (!markOverrides || layer.IsOff != nextOff)
+            {
+                layer.IsOff = nextOff;
+
+                if (markOverrides)
+                {
+                    CadXrefLayers.Mark(layer, CadXrefLayers.Off);
+                }
+            }
+
+            bool nextFrozen = look.GetBool("frozen");
+
+            if (!markOverrides || layer.IsFrozen != nextFrozen)
+            {
+                layer.IsFrozen = nextFrozen;
+
+                if (markOverrides)
+                {
+                    CadXrefLayers.Mark(layer, CadXrefLayers.Frozen);
+                }
+            }
+
+            bool nextLocked = look.GetBool("locked");
+
+            if (!markOverrides || layer.IsLocked != nextLocked)
+            {
+                layer.IsLocked = nextLocked;
+
+                if (markOverrides)
+                {
+                    CadXrefLayers.Mark(layer, CadXrefLayers.Locked);
+                }
+            }
+
+            bool nextPlottable = look.GetBool("plottable", true);
+
+            if (!markOverrides || layer.IsPlottable != nextPlottable)
+            {
+                layer.IsPlottable = nextPlottable;
+
+                if (markOverrides)
+                {
+                    CadXrefLayers.Mark(layer, CadXrefLayers.Plot);
+                }
+            }
         }
     }
 }

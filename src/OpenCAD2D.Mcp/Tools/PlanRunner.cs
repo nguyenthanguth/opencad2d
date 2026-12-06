@@ -533,21 +533,29 @@ namespace OpenCAD2D.Mcp
 
             string raw = leaf.GetValue<string>();
             string[] lines = raw.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+            int lineCount = lines.Length > 0 && lines[lines.Length - 1].Length == 0 ? lines.Length - 1 : lines.Length;
             bool commandStart = true;
+            System.Text.StringBuilder openLisp = null;
 
-            for (int lineIndex = 0; lineIndex < lines.Length; lineIndex++)
+            for (int lineIndex = 0; lineIndex < lineCount; lineIndex++)
             {
-                string trimmed = lines[lineIndex].Trim();
+                string line = lines[lineIndex];
+                int at = 0;
 
-                if (trimmed.Length == 0 || trimmed[0] == ';')
+                if (openLisp != null)
                 {
-                    continue;
-                }
+                    int close = FindLispClose(openLisp + "\n", line);
 
-                if (trimmed[0] == '(')
-                {
-                    string lispBlock = CollectLisp(lines, ref lineIndex);
-                    string lisp = RefusedInLisp(lispBlock, out bool runsCommand);
+                    if (close < 0)
+                    {
+                        openLisp.Append('\n').Append(line);
+                        continue;
+                    }
+
+                    openLisp.Append('\n').Append(line, 0, close);
+                    string finished = openLisp.ToString();
+                    openLisp = null;
+                    string lisp = RefusedInLisp(StripLispBang(finished), out bool runsCommand);
 
                     if (lisp != null)
                     {
@@ -556,90 +564,203 @@ namespace OpenCAD2D.Mcp
 
                     if (runsCommand)
                     {
-                        // An AutoLISP block that runs a command (such as (command "-LAYER")) may leave prompts waiting on the next line.
                         commandStart = false;
                     }
 
-                    continue;
+                    at = close;
                 }
-
-                if (!commandStart)
+                else if (string.IsNullOrWhiteSpace(line))
                 {
                     continue;
                 }
 
-                string[] words = trimmed.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-                string first = CanonicalCommand(words[0]);
-
-                if (first != null)
+                while (at < line.Length)
                 {
-                    return first;
-                }
-
-                string head = words[0].TrimStart('\'', '_', '.').ToUpperInvariant();
-
-                if (ZeroPromptCommands.Contains(head))
-                {
-                    for (int w = 1; w < words.Length; w++)
+                    while (at < line.Length && (line[at] == ' ' || line[at] == '\t'))
                     {
-                        string next = CanonicalCommand(words[w]);
+                        at++;
+                    }
 
-                        if (next != null)
+                    if (at >= line.Length)
+                    {
+                        break;
+                    }
+
+                    string rest = line.Substring(at);
+
+                    if (
+                        rest.StartsWith("(", StringComparison.Ordinal)
+                        || rest.StartsWith("!(", StringComparison.Ordinal)
+                    )
+                    {
+                        int close = FindLispClose(string.Empty, rest);
+
+                        if (close < 0)
                         {
-                            return next;
-                        }
-
-                        string nextHead = words[w].TrimStart('\'', '_', '.').ToUpperInvariant();
-
-                        if (!ZeroPromptCommands.Contains(nextHead))
-                        {
-                            commandStart = false;
+                            openLisp = new System.Text.StringBuilder(rest);
                             break;
                         }
+
+                        string lispToken = rest.Substring(0, close);
+                        string lisp = RefusedInLisp(StripLispBang(lispToken), out bool runsCommand);
+
+                        if (lisp != null)
+                        {
+                            return lisp;
+                        }
+
+                        if (runsCommand)
+                        {
+                            // An AutoLISP block that runs a command (such as (command "-LAYER")) may leave prompts waiting on the next line.
+                            commandStart = false;
+                        }
+
+                        at += close;
+                        continue;
+                    }
+
+                    int length = WordLength(rest);
+                    string word = rest.Substring(0, length);
+                    at += length;
+
+                    if (word[0] == '!')
+                    {
+                        // !symbol reads an AutoLISP value without starting a command.
+                        continue;
+                    }
+
+                    if (!commandStart)
+                    {
+                        continue;
+                    }
+
+                    string resolved = ResolveCommand(word, out bool isKnown);
+
+                    if (resolved != null && RefusedCommands.Contains(resolved))
+                    {
+                        return resolved;
+                    }
+
+                    if (isKnown && !ZeroPromptCommands.Contains(resolved))
+                    {
+                        commandStart = false;
                     }
                 }
-                else
+            }
+
+            if (openLisp != null)
+            {
+                string tail = RefusedInLisp(StripLispBang(openLisp.ToString()), out _);
+
+                if (tail != null)
                 {
-                    commandStart = false;
+                    return tail;
                 }
             }
 
             return null;
         }
 
-        private static string CollectLisp(string[] lines, ref int index)
+        private static string StripLispBang(string source) =>
+            source.Length > 0 && source[0] == '!' ? source.Substring(1) : source;
+
+        /// <summary>
+        /// Mirrors <c>CadCommandSession.ScriptWordLength</c> for parenthesized AutoLISP forms: returns the 1-based end index
+        /// in <paramref name="rest"/> where the form closes, or <c>-1</c> if it stays open onto the next line.
+        /// </summary>
+        private static int FindLispClose(string prefix, string rest)
         {
-            var block = new System.Text.StringBuilder(lines[index]);
-
-            while (LispInterpreter.OpenParens(block.ToString(), out bool inString) > 0 || inString)
+            for (int i = 0; i < rest.Length; i++)
             {
-                if (index + 1 >= lines.Length)
+                if (
+                    rest[i] == ')'
+                    && LispInterpreter.OpenParens(prefix + rest.Substring(0, i + 1), out bool inString) == 0
+                    && !inString
+                )
                 {
-                    break;
+                    return i + 1;
                 }
-
-                index++;
-                block.Append('\n').Append(lines[index]);
             }
 
-            return block.ToString();
+            return -1;
         }
 
-        private static string CanonicalCommand(string token)
+        /// <summary>Mirrors <c>CadCommandSession.ScriptWordLength</c> for a non-LISP token: a double-quoted token or up to the next space or tab.</summary>
+        private static int WordLength(string rest)
         {
-            if (string.IsNullOrEmpty(token))
+            if (rest[0] == '"')
+            {
+                int close = rest.IndexOf('"', 1);
+
+                if (close > 0)
+                {
+                    int after = rest.IndexOfAny(new[] { ' ', '\t' }, close + 1);
+                    return after < 0 ? rest.Length : after;
+                }
+            }
+
+            int end = rest.IndexOfAny(new[] { ' ', '\t' });
+            return end < 0 ? rest.Length : end;
+        }
+
+        /// <summary>
+        /// Resolves a typed command token or AutoLISP command string to its canonical uppercase command name (without leading
+        /// <c>'</c>, <c>_</c>, <c>.</c> or <c>-</c>), resolving aliases and system variables via <see cref="RemoteBackend.Commands"/>.
+        /// Sets <paramref name="isKnown"/> to true when the token matches a registered command, alias, system variable or refused command.
+        /// </summary>
+        private static string ResolveCommand(string token, out bool isKnown)
+        {
+            isKnown = false;
+
+            if (string.IsNullOrWhiteSpace(token))
             {
                 return null;
             }
 
-            string stripped = token.TrimStart('\'', '_', '.', '-').ToUpperInvariant();
+            string stripped = token.Trim().TrimStart('\'', '_', '.');
 
-            if (RefusedCommands.Contains(stripped))
+            if (stripped.Length == 0)
             {
-                return stripped;
+                return null;
             }
 
-            string resolved = RemoteBackend.Commands.Value.Find(token.TrimStart('\''))?.Name;
+            string bare = stripped.TrimStart('-').ToUpperInvariant();
+            CadCommandRegistry registry = RemoteBackend.Commands.Value;
+            CadCommand found = registry.Find(stripped) ?? registry.Find(bare);
+
+            if (found != null)
+            {
+                isKnown = true;
+                return found.Name.TrimStart('-').ToUpperInvariant();
+            }
+
+            if (
+                registry.Shortcuts.Aliases.TryGetValue(stripped, out string alias)
+                || registry.Shortcuts.Aliases.TryGetValue(bare, out alias)
+            )
+            {
+                isKnown = true;
+                return alias.TrimStart('-').ToUpperInvariant();
+            }
+
+            if (registry.FindVariable(stripped) != null)
+            {
+                isKnown = true;
+                return stripped.ToUpperInvariant();
+            }
+
+            if (RefusedCommands.Contains(bare))
+            {
+                isKnown = true;
+                return bare;
+            }
+
+            return bare;
+        }
+
+        private static string CanonicalCommand(string token)
+        {
+            string resolved = ResolveCommand(token, out _);
             return resolved != null && RefusedCommands.Contains(resolved) ? resolved : null;
         }
 
@@ -735,24 +856,22 @@ namespace OpenCAD2D.Mcp
 
                 if (item is string literal)
                 {
-                    if (literal.Length == 0)
+                    if (string.IsNullOrWhiteSpace(literal))
                     {
-                        // "" can accept a prompt default (e.g. (command "TEXT" "0,0" "2.5" "" "Open")), so do not treat it as a new command.
-                        atCommandStart = false;
+                        // At Command:, "" or " " does not enter a prompting command; inside prompts, "" accepts a default (e.g. (command "TEXT" "0,0" "2.5" "" "Open")).
                         continue;
                     }
 
                     if (atCommandStart)
                     {
-                        string cmd = CanonicalCommand(literal);
+                        string resolved = ResolveCommand(literal, out bool isKnown);
 
-                        if (cmd != null)
+                        if (resolved != null && RefusedCommands.Contains(resolved))
                         {
-                            return cmd;
+                            return resolved;
                         }
 
-                        string head = literal.TrimStart('\'', '_', '.').ToUpperInvariant();
-                        atCommandStart = ZeroPromptCommands.Contains(head);
+                        atCommandStart = !isKnown || ZeroPromptCommands.Contains(resolved);
                     }
 
                     continue;
@@ -760,7 +879,8 @@ namespace OpenCAD2D.Mcp
 
                 if (item == null)
                 {
-                    atCommandStart = false;
+                    // nil cancels any running command and returns to Command:.
+                    atCommandStart = true;
                     continue;
                 }
 
