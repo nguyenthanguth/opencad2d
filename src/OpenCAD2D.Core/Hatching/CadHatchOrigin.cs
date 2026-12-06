@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using GeometryHelper;
@@ -152,13 +153,96 @@ namespace OpenCAD2D
         /// <returns>False, nothing moved, for a hatch with no lines of its own (<see cref="HasLines"/>) or whose pattern definition was not found.</returns>
         internal static bool MoveTo(DxfHatch hatch, GeoPoint2 origin, CadHatchPattern pattern)
         {
+            if (hatch.IsSolidFill || hatch.IsGradient)
+            {
+                if (hatch.IsResident)
+                {
+                    WriteOriginXData(hatch, origin);
+                }
+
+                return true;
+            }
+
             if (!TryOf(hatch, pattern, out GeoPoint2 was))
             {
+                if (hatch.IsResident)
+                {
+                    WriteOriginXData(hatch, origin);
+                }
+
                 return false;
             }
 
             ShiftLines(hatch, origin.X - was.X, origin.Y - was.Y);
+
+            if (hatch.IsResident)
+            {
+                WriteOriginXData(hatch, origin);
+            }
+
             return true;
+        }
+
+        /// <summary>
+        /// Writes the hatch origin into the <c>ACAD</c> extended data (<c>1010/1020/1030</c>), matching AutoCAD 2021, while
+        /// preserving any other <c>ACAD</c> extended data groups already on the hatch.
+        /// </summary>
+        internal static void WriteOriginXData(DxfHatch hatch, GeoPoint2 origin)
+        {
+            if (hatch == null || hatch.IsErased)
+            {
+                return;
+            }
+
+            var x = new DxfTypedValue(1010, origin.X.ToString("R", CultureInfo.InvariantCulture));
+            var y = new DxfTypedValue(1020, origin.Y.ToString("R", CultureInfo.InvariantCulture));
+            var z = new DxfTypedValue(1030, "0");
+            IReadOnlyList<DxfTypedValue> existing = hatch.GetXDataForApplication("ACAD");
+
+            if (existing == null || existing.Count == 0)
+            {
+                hatch.XData = new[] { new DxfTypedValue(1001, "ACAD"), x, y, z };
+                return;
+            }
+
+            var updated = new List<DxfTypedValue>(existing.Count + 3);
+            bool replaced = false;
+
+            for (int i = 0; i < existing.Count; i++)
+            {
+                if (!replaced && existing[i].TypeCode == 1010)
+                {
+                    updated.Add(x);
+
+                    if (i + 1 < existing.Count && existing[i + 1].TypeCode == 1020)
+                    {
+                        i++;
+                    }
+
+                    updated.Add(y);
+
+                    if (i + 1 < existing.Count && existing[i + 1].TypeCode == 1030)
+                    {
+                        i++;
+                    }
+
+                    updated.Add(z);
+                    replaced = true;
+                }
+                else
+                {
+                    updated.Add(existing[i]);
+                }
+            }
+
+            if (!replaced)
+            {
+                updated.Add(x);
+                updated.Add(y);
+                updated.Add(z);
+            }
+
+            hatch.XData = updated;
         }
 
         /// <summary>Shifts every pattern line's base point by <paramref name="dx"/> and <paramref name="dy"/>.</summary>

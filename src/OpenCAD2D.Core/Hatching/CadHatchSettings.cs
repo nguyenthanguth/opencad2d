@@ -411,9 +411,14 @@ namespace OpenCAD2D
                 hatch.Transparency = Transparency.Value;
             }
 
-            if (BackgroundColor != null && (Type == CadHatchType.Pattern || Type == CadHatchType.UserDefined))
+            if (BackgroundColor != null && Type != CadHatchType.Gradient)
             {
                 hatch.BackgroundColor = BackgroundColor;
+            }
+
+            if (hatch.IsResident)
+            {
+                CadHatchOrigin.WriteOriginXData(hatch, new GeoPoint2(OriginX, OriginY));
             }
 
             switch (Type)
