@@ -318,8 +318,8 @@ folder, a `<ProjectReference>`, a `<PackageReference>` with no version, a `<Refe
 one whose .dll is missing is `error CS0006: Metadata file 'libs\x.dll' could not be found`. A file that is not an
 SDK-style project (`<Project Sdk="...">`) is refused too.
 
-**What the source can use.** The .NET 8 runtime the app runs on, WPF, `GeometryHelper`, `OpenCAD2D.Core`, `OpenCAD2D.Rendering` and
-`OpenCAD2D.Wpf` (plus `OpenCAD2D.Remote` when present alongside the app), as a .dll plugin can, the libraries the `.csproj` names and the NuGet packages it asks for.
+**What the source can use.** The .NET 8 runtime the app runs on, WPF, `GeometryHelper`, `OpenCAD2D.Core`, `OpenCAD2D.Remote`,
+`OpenCAD2D.Rendering` and `OpenCAD2D.Wpf`, as a .dll plugin can, the libraries the `.csproj` names and the NuGet packages it asks for.
 
 **NuGet packages.** A `<PackageReference Include="Foo" Version="1.2.0" />` that is not the app's own is a package of nuget.org. The app restores
 it with no .NET SDK, as `dotnet restore` does, and compiles and runs the plugin against it.

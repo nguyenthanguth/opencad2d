@@ -55,11 +55,11 @@ python -m venv .venv
 .venv\Scripts\python -m pip install "artifacts\python\opencad2d-2.4.1-py3-none-win_amd64.whl[numpy]"
 ```
 
-The wheel is 16 404 573 bytes. It holds the three assemblies (`GeometryHelper.dll`, `OpenCAD2D.Core.dll` and
+The wheel is 17 085 437 bytes. It holds the three assemblies (`GeometryHelper.dll`, `OpenCAD2D.Core.dll` and
 `OpenCAD2D.Remote.dll`) and the seven files that draw with no window ([Rendering without a window](#rendering-without-a-window):
 `OpenCAD2D.Rendering.dll`, `SkiaSharp.dll`, the native `libSkiaSharp.dll` and four `System.*` libraries for .NET Framework), with the
-`Fonts`, `Hatches` and `Linetypes` folders the presenter finds beside them (16 files, 30 256 970 bytes unpacked), the Python module
-(16 files, 389 930 bytes), and the stubs (14 files, 3 478 850 bytes for `GeometryHelper`, 5 files, 1 192 157 bytes for `OpenCAD2D`,
+`Fonts`, `Hatches` and `Linetypes` folders the presenter finds beside them (16 files, 31 597 898 bytes unpacked), the Python module
+(16 files, 399 496 bytes), and the stubs (14 files, 3 481 905 bytes for `GeometryHelper`, 5 files, 1 375 027 bytes for `OpenCAD2D`,
 8 files, 9 162 bytes for `System`). It holds no XML documentation and no PDB: the XML is read once, when the stubs are written.
 
 `bash tools/python/verify-python.sh` does all of it, then makes a fresh virtual environment, installs the wheel there and
@@ -1309,7 +1309,7 @@ takes one copy for both. One picture is drawn at a time in a process; the render
 
 `import opencad2d` does not load the renderer. The first render call loads `OpenCAD2D.Rendering`, SkiaSharp and, by its full
 path, the native `libSkiaSharp.dll` (13 MB) from the `lib` folder of the wheel, on .NET 8 and on .NET Framework 4.8 alike; on
-.NET Framework it also loads the `System.Memory` family from there. They add 5 851 400 bytes zipped to the wheel (16 404 573 bytes in all) and 13 932 296 unpacked to its `lib` folder (16 324 162 to 30 256 970). A `lib` folder without `libSkiaSharp.dll` raises `ImportError` naming it. A script that never renders
+.NET Framework it also loads the `System.Memory` family from there. They add 5 870 465 bytes zipped to the wheel (17 085 437 bytes in all) and 13 971 208 unpacked to its `lib` folder (17 626 690 to 31 597 898). A `lib` folder without `libSkiaSharp.dll` raises `ImportError` naming it. A script that never renders
 does not pay for any of it.
 
 ### What it costs

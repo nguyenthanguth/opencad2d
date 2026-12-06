@@ -829,8 +829,9 @@ meet, with the box of all the places. A frame from (0, 0) to (20, 5) and a line 
 from (10, 0.001) to (10, 4.999) at a tolerance of 0.001. The words of an INSERT, its attributes and the text
 of its block, are of the kind `INSERT`: the display list gives an attribute the handle of its INSERT.
 
-The rows come in the order the space draws the entities, the word's first; where two entities of words meet each other the one
-drawn first is the word. Nothing in the answer follows the order of a table: it is the same on every run.
+The rows come in the order the space draws the entities, the word's first; where two entities of words meet each other, the one
+drawn first is the word when both match `Words` and `Over` (a symmetric filter), whereas with an asymmetric filter (such as
+`Words` `["TEXT"]` and `Over` `["MTEXT"]`), the entity matching `Words` always stands in `Word` even if drawn later. Nothing in the answer follows the order of a table: it is the same on every run.
 
 The answers are made from an index kept for each display list (an STR-packed R-tree over the boxes of its pieces, the pieces
 being the words, the chains, the segments, the arcs and the fills), and an edit makes a new list, so a program that asks again after
@@ -923,7 +924,9 @@ millimetres of one model unit: 0.01 for 1:100 in millimetres), model space on it
 list of an annotative object is drawn at the annotation scale of its viewport (CANNOSCALE in model space), so its paper height is the
 size it was made at. A gap is the exact distance between the frame of a word and a line, an arc, the edge of a hatch or another
 frame, found through the same R-tree as `CadSpatial.Overlaps` with each frame's box stretched by the gap, and a distance under the
-gap by more than the tolerance (`Tolerance.EqualPoint`, in millimetres on paper) is a violation; two parts of one entity are never
+gap by more than the tolerance (`Tolerance.EqualPoint`, in millimetres on paper) is a violation — and when the configured gap is at
+most the tolerance (for example `wordLine: 0`), a line or word cutting through the interior of a word's frame is still reported as a
+violation while one merely touching its edge is not; two parts of one entity are never
 compared. Dimensions in a chain are rotated and aligned dimensions of one direction (within 0.1 degrees) whose extension-line
 origins meet end to end, within the tolerance of the standard, and whose dimension lines are less than `reach` apart sideways: the
 chain's line is the lower median of their offsets and one further from it than the tolerance is a violation, naming the dimension
