@@ -215,7 +215,7 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>Whether the table of applications has a name, letters of either case the same.</summary>
         private static bool IsRegistered(CadDocument document, string name) =>
-            IndexOfRecord(RecordsOf(document, "APPID"), name) >= 0;
+            FindTableRecord(document, "APPID", name) != null;
 
         private static bool IsHex(string text)
         {

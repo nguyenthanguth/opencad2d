@@ -94,10 +94,31 @@ namespace OpenCAD2D.Lisp
             internal Dictionary<string, int> Next { get; } = new Dictionary<string, int>(StringComparer.Ordinal);
         }
 
+        private sealed class TableSnapshot
+        {
+            internal int EditCount { get; set; }
+
+            internal List<DxfItem> All { get; set; }
+
+            internal List<DxfItem> Walk { get; set; }
+
+            internal Dictionary<string, int> AllIndex { get; set; }
+
+            internal Dictionary<string, int> WalkIndex { get; set; }
+        }
+
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<
             LispInterpreter,
             TableState
         > TableStates = new System.Runtime.CompilerServices.ConditionalWeakTable<LispInterpreter, TableState>();
+
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<
+            DxfFile,
+            Dictionary<string, TableSnapshot>
+        > TableCaches = new System.Runtime.CompilerServices.ConditionalWeakTable<
+            DxfFile,
+            Dictionary<string, TableSnapshot>
+        >();
 
         static partial void RegisterTables(LispInterpreter lisp, CadCommandSession session)
         {
@@ -183,16 +204,36 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
-        /// The records of a table, in the order of the table: the blocks of model space and paper space are not among them, and
-        /// for <c>tblnext</c> (<paramref name="walking"/>) neither are the linetypes ByBlock and ByLayer, which AutoCAD 2021's
-        /// walk of the linetypes leaves out (the dump of every routine run lists Continuous alone).
+        /// Cached snapshot of a table's live records and name-to-index maps for the current <see cref="DxfFile.EditCount"/>,
+        /// avoiding O(T^2) repeated scans across <c>tblnext</c> and <c>tblsearch</c>.
         /// </summary>
-        private static List<DxfItem> RecordsOf(CadDocument document, string table, bool walking = false)
+        private static TableSnapshot SnapshotOf(CadDocument document, string table)
         {
-            var records = new List<DxfItem>();
+            DxfFile file = document.Database.File;
+            int editCount = file.EditCount;
+            Dictionary<string, TableSnapshot> perTable = TableCaches.GetValue(file, _ => new Dictionary<
+                string,
+                TableSnapshot
+            >(StringComparer.Ordinal));
 
-            foreach (DxfItem item in document.Database.File.TableItems(FileNameOf(table)))
+            if (perTable.TryGetValue(table, out TableSnapshot cached) && cached.EditCount == editCount)
             {
+                return cached;
+            }
+
+            List<DxfItem> raw = file.TableItems(FileNameOf(table));
+            var all = new List<DxfItem>(raw.Count);
+            var allIndex = new Dictionary<string, int>(raw.Count, StringComparer.OrdinalIgnoreCase);
+            bool splitWalk = table == "LTYPE";
+            List<DxfItem> walk = splitWalk ? new List<DxfItem>(raw.Count) : all;
+            Dictionary<string, int> walkIndex = splitWalk
+                ? new Dictionary<string, int>(raw.Count, StringComparer.OrdinalIgnoreCase)
+                : allIndex;
+
+            for (int i = 0; i < raw.Count; i++)
+            {
+                DxfItem item = raw[i];
+
                 if (item.IsRemoved)
                 {
                     continue;
@@ -211,22 +252,55 @@ namespace OpenCAD2D.Lisp
                     continue;
                 }
 
-                if (
-                    walking
-                    && table == "LTYPE"
-                    && (
+                int atAll = all.Count;
+                all.Add(item);
+
+                if (!allIndex.ContainsKey(name))
+                {
+                    allIndex.Add(name, atAll);
+                }
+
+                if (splitWalk)
+                {
+                    if (
                         string.Equals(name, "ByBlock", StringComparison.OrdinalIgnoreCase)
                         || string.Equals(name, "ByLayer", StringComparison.OrdinalIgnoreCase)
                     )
-                )
-                {
-                    continue;
-                }
+                    {
+                        continue;
+                    }
 
-                records.Add(item);
+                    int atWalk = walk.Count;
+                    walk.Add(item);
+
+                    if (!walkIndex.ContainsKey(name))
+                    {
+                        walkIndex.Add(name, atWalk);
+                    }
+                }
             }
 
-            return records;
+            var made = new TableSnapshot
+            {
+                EditCount = editCount,
+                All = all,
+                Walk = walk,
+                AllIndex = allIndex,
+                WalkIndex = walkIndex,
+            };
+            perTable[table] = made;
+            return made;
+        }
+
+        /// <summary>
+        /// The records of a table, in the order of the table: the blocks of model space and paper space are not among them, and
+        /// for <c>tblnext</c> (<paramref name="walking"/>) neither are the linetypes ByBlock and ByLayer, which AutoCAD 2021's
+        /// walk of the linetypes leaves out (the dump of every routine run lists Continuous alone).
+        /// </summary>
+        private static List<DxfItem> RecordsOf(CadDocument document, string table, bool walking = false)
+        {
+            TableSnapshot snapshot = SnapshotOf(document, table);
+            return walking ? snapshot.Walk : snapshot.All;
         }
 
         internal static string NameOfRecord(DxfItem item)
@@ -244,9 +318,11 @@ namespace OpenCAD2D.Lisp
 
         private static int IndexOfRecord(List<DxfItem> records, string name)
         {
+            string trimmed = name.Trim();
+
             for (int i = 0; i < records.Count; i++)
             {
-                if (string.Equals(NameOfRecord(records[i]), name.Trim(), StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(NameOfRecord(records[i]), trimmed, StringComparison.OrdinalIgnoreCase))
                 {
                     return i;
                 }
@@ -264,10 +340,10 @@ namespace OpenCAD2D.Lisp
             bool setNext
         )
         {
-            List<DxfItem> records = RecordsOf(session.Document, table);
-            int at = IndexOfRecord(records, name);
+            TableSnapshot snapshot = SnapshotOf(session.Document, table);
+            string trimmed = name.Trim();
 
-            if (at < 0)
+            if (!snapshot.AllIndex.TryGetValue(trimmed, out int at))
             {
                 return null;
             }
@@ -275,10 +351,10 @@ namespace OpenCAD2D.Lisp
             if (setNext)
             {
                 // The next record is the one after it in the walk of the table.
-                walk.Next[table] = IndexOfRecord(RecordsOf(session.Document, table, walking: true), name) + 1;
+                walk.Next[table] = snapshot.WalkIndex.TryGetValue(trimmed, out int walkAt) ? walkAt + 1 : 0;
             }
 
-            return RecordList(session.Document, table, records[at]);
+            return RecordList(session.Document, table, snapshot.All[at]);
         }
 
         private static object TableNext(
@@ -294,7 +370,7 @@ namespace OpenCAD2D.Lisp
                 walk.Next[table] = 0;
             }
 
-            List<DxfItem> records = RecordsOf(session.Document, table, walking: true);
+            List<DxfItem> records = SnapshotOf(session.Document, table).Walk;
             walk.Next.TryGetValue(table, out int next);
 
             if (next >= records.Count)
@@ -308,13 +384,15 @@ namespace OpenCAD2D.Lisp
 
         private static object TableObject(CadCommandSession session, object[] arguments, string table, string name)
         {
-            List<DxfItem> records = RecordsOf(session.Document, table);
-            int at = IndexOfRecord(records, name);
+            TableSnapshot snapshot = SnapshotOf(session.Document, table);
+            string trimmed = name.Trim();
 
-            if (at < 0)
+            if (!snapshot.AllIndex.TryGetValue(trimmed, out int at))
             {
                 return null;
             }
+
+            List<DxfItem> records = snapshot.All;
 
             // A block gives the name of its BLOCK entity, whose entget is the list of the block's beginning (AutoCAD 2021, console,
             // l2p pa), not that of its record.
@@ -400,7 +478,7 @@ namespace OpenCAD2D.Lisp
 
             CadDocument document = session.Document;
 
-            if (IndexOfRecord(RecordsOf(document, type), name) >= 0)
+            if (FindTableRecord(document, type, name) != null)
             {
                 return null;
             }
@@ -540,9 +618,8 @@ namespace OpenCAD2D.Lisp
 
         private static DxfItem FindTableRecord(CadDocument document, string type, string name)
         {
-            List<DxfItem> records = RecordsOf(document, type);
-            int index = IndexOfRecord(records, name);
-            return index >= 0 ? records[index] : null;
+            TableSnapshot snapshot = SnapshotOf(document, type);
+            return snapshot.AllIndex.TryGetValue(name.Trim(), out int index) ? snapshot.All[index] : null;
         }
 
         /// <summary>A layer of a list: its colour (a negative one is turned off), flags 1 (frozen) and 4 (locked), lineweight and whether it is plotted; the colour 7 and plotted where the list gives none.</summary>

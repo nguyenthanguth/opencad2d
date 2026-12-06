@@ -183,6 +183,13 @@ default line. `vl-exit-with-error` and `vl-exit-with-value` end the evaluation q
 A loop of a million steps, `(repeat 1000000 (setq i (1+ i)))`, takes 48 ms here and 157 ms in AutoCAD 2021, both measured on
 one machine, the presenter's a Release build.
 
+Drawing operations stay linear on large drawings (Release build, medians of 3 runs on 20 000 entities): adding, checking and
+removing 20 000 entities with `ssadd`/`ssmemb`/`ssdel` takes 46 ms; 1 000 `XRECORD` `entget` calls take 23 ms and 1 000
+missing `handent` calls take 15 ms; creating 1 000 lines with `-3` XDATA via `entmakex` and checking `entlast` takes 137 ms;
+500 `entmod` + `entupd` edits take 328 ms; walking 6 000 entities with a multi-column `MTEXT` via `entnext` takes 22 ms;
+walking 2 000 layers with `tblnext` takes 14 ms; and `(ssget "X" '((0 . "LINE") (8 . "WALLS")))` over 20 000 entities
+(including ~2 857 MTEXTs) takes 41 ms.
+
 ## Typing at the command line
 
 A line that starts with `(` or `!` is AutoLISP, at the Command prompt and at any prompt that does not ask for text. `!p`

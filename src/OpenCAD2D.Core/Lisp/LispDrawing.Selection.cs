@@ -73,15 +73,7 @@ namespace OpenCAD2D.Lisp
                 return resolved;
             }
 
-            foreach (string held in set.Handles)
-            {
-                if (string.Equals(state.Resolve(held, document), resolved, StringComparison.OrdinalIgnoreCase))
-                {
-                    return held;
-                }
-            }
-
-            return null;
+            return state.FindAliasIn(set, resolved, document);
         }
 
         /// <summary>The set an argument has to be: <c>bad argument type: lselsetp nil</c> for anything else (q4).</summary>
@@ -688,30 +680,44 @@ namespace OpenCAD2D.Lisp
                 return false;
             }
 
-            if (filter.OnlyType)
+            string fastLayer = item.Parent == null && item.Space != null ? item.Layer ?? "0" : null;
+            bool? quick = filter.PreAccepts(item.Type, fastLayer);
+
+            if (quick.HasValue)
             {
-                return filter.Accepts(new[] { LispEntityData.Pair(0, item.Type) }, new string[0]);
+                return quick.Value;
             }
 
-            List<KeyValuePair<int, object>> groups = GroupsOf(session.Document, item);
-            var applications = new List<string>();
+            List<KeyValuePair<int, object>> groups = GroupsOf(session.Document, item, filter.NeedsMTextMetrics);
+            IReadOnlyCollection<string> applications = Array.Empty<string>();
 
-            foreach (var application in LispEntityData.ReadExtended(item.Groups))
+            if (filter.NeedsExtendedData)
             {
-                applications.Add(application.Key);
+                var foundApps = new List<string>();
+
+                foreach (var application in LispEntityData.ReadExtended(item.Groups))
+                {
+                    foundApps.Add(application.Key);
+                }
+
+                applications = foundApps;
             }
 
             return filter.Accepts(groups, applications);
         }
 
         /// <summary>The groups of an object as <c>entget</c> gives them without its name: <c>(0 . type)</c> first.</summary>
-        internal static List<KeyValuePair<int, object>> GroupsOf(CadDocument document, DxfItem item)
+        internal static List<KeyValuePair<int, object>> GroupsOf(
+            CadDocument document,
+            DxfItem item,
+            bool measureMText = true
+        )
         {
             List<KeyValuePair<int, object>> pairs = LispEntityData.Read(item.Groups, item.Type);
 
             if (item.Parent == null && item.Space != null)
             {
-                pairs = Listed(document, item, pairs);
+                pairs = Listed(document, item, pairs, measureMText);
             }
 
             pairs.Insert(0, LispEntityData.Pair(0, item.Type));
@@ -759,7 +765,8 @@ namespace OpenCAD2D.Lisp
         internal static List<KeyValuePair<int, object>> Listed(
             CadDocument document,
             DxfItem item,
-            List<KeyValuePair<int, object>> pairs
+            List<KeyValuePair<int, object>> pairs,
+            bool measureMText = true
         )
         {
             DxfItem top = item.Parent ?? item;
@@ -769,11 +776,14 @@ namespace OpenCAD2D.Lisp
 
             if (item.Type == "MTEXT" && DxfEntity.Of(item) is DxfMText text)
             {
-                // AutoCAD works the extents out of the words each time and ignores a 42 and a 43 a list gives (console, l2p2 pf: 99 and
-                // 88 given, 24.1667 and 3.33333 listed); where no font measures the words they are the record's own.
-                MeasureWords(document, text, out double wide, out double high);
-                SetOrAdd(pairs, 42, wide);
-                SetOrAdd(pairs, 43, high);
+                if (measureMText)
+                {
+                    // AutoCAD works the extents out of the words each time and ignores a 42 and a 43 a list gives (console, l2p2 pf: 99 and
+                    // 88 given, 24.1667 and 3.33333 listed); where no font measures the words they are the record's own.
+                    MeasureWords(document, text, out double wide, out double high);
+                    SetOrAdd(pairs, 42, wide);
+                    SetOrAdd(pairs, 43, high);
+                }
 
                 if (!pairs.Exists(p => p.Key == 11))
                 {

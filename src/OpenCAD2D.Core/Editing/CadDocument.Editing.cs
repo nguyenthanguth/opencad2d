@@ -1557,6 +1557,67 @@ namespace OpenCAD2D
             );
         }
 
+        /// <summary>
+        /// Marks a single entity stale in the display of its space, as <c>(entupd)</c> does, keeping the document's handle
+        /// index and the rest of its display lists intact. Falls back to <see cref="Regen"/> when the entity lives in a
+        /// block definition rather than a space, so references to that block redraw.
+        /// </summary>
+        /// <param name="handle">The handle of the top-level entity to refresh.</param>
+        internal void RefreshEntity(string handle)
+        {
+            CadSpace space = FindSpace(handle);
+
+            if (space == null)
+            {
+                Regen();
+                return;
+            }
+
+            _indexes.Remove(space);
+
+            if (_displays.TryGetValue(space, out DisplayList2 list))
+            {
+                _displays.Remove(space);
+                _stale[space] = new StaleDisplay(list);
+            }
+
+            if (_stale.TryGetValue(space, out StaleDisplay stale))
+            {
+                stale.Handles.Add(handle);
+            }
+
+            CadSpace[] touched;
+
+            if (space.IsModel && _spaces.Count > 1)
+            {
+                var spaces = new List<CadSpace>(_spaces.Count) { space };
+
+                for (int i = 0; i < _spaces.Count; i++)
+                {
+                    CadSpace other = _spaces[i];
+
+                    if (!other.IsModel)
+                    {
+                        _indexes.Remove(other);
+                        _displays.Remove(other);
+                        _stale.Remove(other);
+                        spaces.Add(other);
+                    }
+                }
+
+                touched = spaces.ToArray();
+            }
+            else
+            {
+                touched = new[] { space };
+            }
+
+            Changed?.Invoke(
+                this,
+                new CadDocumentChangedEventArgs(CadChangeKind.Regen, null, new[] { handle }, touched, false)
+            );
+        }
+
         /// <summary>The name of an entity's kind for a message: LINE, CIRCLE.</summary>
         internal static string KindName(DxfEntity entity)
         {
