@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from opencad2d.cad import LABEL_CLASSES, Drawing, RenderMasks, new_file
+from opencad2d.cad._drawing import class_numbers
 
 SHEET = "Plate A3"
 """The name of the layout of every drawing."""
@@ -246,11 +247,7 @@ def generate(
     """
     if isinstance(width, bool) or not isinstance(width, int) or width < 1:  # pyright: ignore[reportUnnecessaryIsInstance]
         raise ValueError(f"width is a whole number of pixels above nought, not {width!r}.")
-    if isinstance(classes, str) or not classes:  # pyright: ignore[reportUnnecessaryIsInstance]
-        raise ValueError(f"classes is a list of names of {list(LABEL_CLASSES)}, not {classes!r}.")
-    for name in classes:
-        if name not in LABEL_CLASSES:
-            raise ValueError(f"A class is one of {list(LABEL_CLASSES)}, not {name!r}.")
+    class_numbers(classes)
     drawing = make_drawing(seed, crowding)
     if layout is not None and layout not in drawing.layouts:
         raise ValueError(f"The drawing has no layout named {layout}.")

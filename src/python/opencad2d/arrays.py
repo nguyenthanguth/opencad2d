@@ -94,10 +94,11 @@ def to_numpy(values: IEnumerable[Any]) -> NDArray[Any]:
 
 def _to_net(array: _Numbers, element: Any, width: int, function: str) -> Any:
     """Copy a numpy array of shape (n,) or (n, width) into a new .NET array of ``element``."""
-    block = np.ascontiguousarray(array, dtype=np.float64)
+    raw = np.asarray(array, dtype=np.float64)
     expected = "(n,)" if width == 1 else f"(n, {width})"
-    if block.ndim != (1 if width == 1 else 2) or (width > 1 and block.shape[1] != width):
-        raise ValueError(f"{function} expects shape {expected}, got {block.shape}.")
+    if raw.ndim != (1 if width == 1 else 2) or (width > 1 and raw.shape[1] != width):
+        raise ValueError(f"{function} expects shape {expected}, got {raw.shape}.")
+    block = np.ascontiguousarray(raw, dtype=np.float64)
     count = block.shape[0]
     net_array = _system.Array[element](count)
     if count:

@@ -1741,7 +1741,7 @@ to a command-line check; an editor's language server reads them once. The packag
 with no error in pyright's strict mode, and `py.typed` says its annotations are for use.
 
 A script that imports `opencad2d` freezes with PyInstaller as it is, `pyinstaller script.py`: the package brings a hook
-(the `pyinstaller40` entry point, `opencad2d._pyinstaller`) that names pythonnet and clr_loader, which the package imports by
+(the `pyinstaller40` entry point, `opencad2d._pyinstaller`) that names `pythonnet`, `clr_loader` and `opencad2d.cad`, which the package imports by
 name when it runs, and takes the .NET libraries and `opencad2d.runtimeconfig.json` into the frozen folder (40 MB for a script that
 prints a point's X). The frozen program needs the .NET 8 runtime (or .NET Framework 4.8, with `OPENCAD2D_RUNTIME=netfx`) on the
 machine, as the script does.

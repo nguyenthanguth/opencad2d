@@ -20,7 +20,7 @@ import traceback
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any, cast
 
-from ._drawing import Documents, Drawing, Entity, point3
+from ._drawing import Documents, Drawing, Entity, drawing_by_id, point3
 from ._remote import _RemoteBackend, tool_channel  # pyright: ignore[reportPrivateUsage]
 
 _net: Any = importlib.import_module("System")
@@ -52,9 +52,8 @@ class _ToolBackend(_RemoteBackend):
         return (entity.handle, entity.net, None)
 
     def pick_objects(self, message: str) -> list[tuple[str, Any, Any]]:
-        from . import get_selection  # pyright: ignore[reportAttributeAccessIssue]
-
-        chosen: list[Any] = get_selection()
+        answer = ask("pick_objects", "Selection", message, None, None, None)
+        chosen = [entity_of(str(handle)) for handle in answer.Handles]
         return [(e.handle, e.net, None) for e in chosen]
 
 
@@ -112,8 +111,8 @@ class Runtime:
                 for rest in queued[index + 1 :]:
                     rest._discard()  # pyright: ignore[reportPrivateUsage]
                 raise
-        run, self.run = self.run, None
-        run.End()
+        self.run.End()
+        self.run = None
 
     def abandon(self) -> None:
         """Forgets the run and what its drawings queued; the app has ended it, or the tool failed it."""
@@ -125,12 +124,7 @@ class Runtime:
 
     def drawing_of(self, document: Any) -> Drawing:
         """The ``Drawing`` of a ``CadRemoteDocument``: one for each, for the whole run."""
-        key = int(document.Id)
-        drawing = self._drawings.get(key)
-        if drawing is None:
-            drawing = Drawing(_ToolBackend(self.app, document), self._remember)
-            self._drawings[key] = drawing
-        return drawing
+        return drawing_by_id(self._drawings, document, lambda doc: Drawing(_ToolBackend(self.app, doc), self._remember))
 
     def _remember(self, drawing: Drawing) -> None:
         if not any(drawing is queued for queued in self._queued):
@@ -222,6 +216,8 @@ def write(text: str) -> None:
 def cmd(answers: Any) -> None:
     """Runs a command inside the run, with the answers ``cmd`` turned into what the channel takes."""
     run = _run("cmd")
+    if not answers:
+        raise ValueError("cmd needs a command name as its first argument.")
     _call(run.RunCommand, answers[0], _net.Array[_net.Object](list(answers[1:])))
 
 
@@ -302,7 +298,10 @@ def put_setting(name: str, value: object) -> None:
     if isinstance(value, bool):
         wire = _net.Boolean(value)
     elif isinstance(value, int):
-        wire = _net.Int64(value)
+        try:
+            wire = _net.Int64(value)
+        except OverflowError:
+            raise ValueError(f"The setting {name} is out of range: {value!r}.") from None
     elif isinstance(value, float):
         wire = _net.Double(value)
     elif isinstance(value, str):

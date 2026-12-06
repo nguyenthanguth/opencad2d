@@ -213,7 +213,12 @@ def get_string(message: str = "Enter text", default: str | None = None, spaces: 
     if _kind(answer) != "Text":
         return default
     text = str(answer.Text)
-    return text if spaces or not text.strip() else text.split(None, 1)[0]
+    if spaces:
+        return text
+    for index, character in enumerate(text):
+        if character.isspace():
+            return text[:index]
+    return text
 
 
 def get_keyword(message: str, keywords: Sequence[str], default: str | None = None) -> str | None:
@@ -286,17 +291,29 @@ def _answer(value: object) -> Any:
     if isinstance(value, float):
         return _number_text(value)
     if isinstance(value, tuple):
-        numbers: tuple[float, ...] = tuple(value)  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
+        numbers: tuple[Any, ...] = tuple(value)  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
+        if len(numbers) not in (2, 3):
+            raise ValueError("A point is (x, y) or (x, y, z).")
+        for number in numbers:
+            if isinstance(number, bool):
+                raise TypeError("cmd takes text, numbers, points and lists of handles, not a bool.")
+        x_text = _number_text(numbers[0])
+        y_text = _number_text(numbers[1])
         if len(numbers) == 2:
             return _geo.GeoPoint2(float(numbers[0]), float(numbers[1]))
-        if len(numbers) == 3:
-            return f"{_number_text(numbers[0])},{_number_text(numbers[1])}"
-        raise ValueError("A point is (x, y) or (x, y, z).")
+        _number_text(numbers[2])
+        return f"{x_text},{y_text}"
     if isinstance(value, list):
         handles = cast(list[Any], value)
         return _net.Array[_net.String]([str(getattr(handle, "handle", handle)) for handle in handles])
+    if isinstance(value, _geo.GeoPoint2):
+        point2: Any = value
+        _number_text(point2.X)
+        _number_text(point2.Y)
+        return point2
     if isinstance(value, _geo.GeoPoint3):
         point: Any = value
+        _number_text(point.Z)
         return f"{_number_text(point.X)},{_number_text(point.Y)}"
     return value
 
@@ -317,6 +334,8 @@ def cmd(*answers: object) -> None:
         cmd("CIRCLE", PAUSE, 50)              # the user picks the centre; the radius is 50
     """
     _need("cmd")
+    if not answers:
+        raise ValueError("cmd needs a command name as its first argument.")
     _tool.cmd([_answer(answer) for answer in answers])
 
 

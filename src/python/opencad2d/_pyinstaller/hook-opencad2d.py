@@ -10,7 +10,7 @@ from pathlib import Path
 
 _PACKAGE = Path(__file__).resolve().parents[1]
 
-hiddenimports: list[str] = ["pythonnet", "clr_loader", "clr"]
+hiddenimports: list[str] = ["pythonnet", "clr_loader", "clr", "opencad2d.cad"]
 
 datas: list[tuple[str, str]] = [
     (str(path), str(Path("opencad2d") / path.relative_to(_PACKAGE).parent))
