@@ -4,6 +4,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Closing the app or opening a drawing while a Python tool process was ending no longer risks a race error in the tool host.
 - **FIXED.** Polar `Angle between` in `ARRAYEDIT` and `ARRAYPOLAR` now handles `[EXpression]` (`Enter expression<default>:`) and accepts small positive angles such as `0.5°` (while refusing typed values `≤ 0` with `Value must be positive and nonzero.` and expressions `≤ 0` with `The parameter cannot be set to 0 or negative value.  Enter a positive number or expression.`), matching AutoCAD 2021.
 - **FIXED.** Polar `Fill angle` in `ARRAYEDIT` and `ARRAYPOLAR` now handles `[EXpression]` (`Enter expression<default>:`), accepts small angles such as `0.5°`, takes typed negative angles such as `-180°` (clockwise) while normalising negative `EXpression` angles modulo `360°` into `(0, 360]`, refuses a typed `0` with `The parameter cannot be set to 0.  Enter a non-zero number or expression.`, and keeps the current fill silently when `EXpression` evaluates to `0`, matching AutoCAD 2021.
 - **FIXED.** `-PDFATTACH` now prompts `Enter page number or [?] <1>:` instead of printing a doubled `or` (`Enter page number or or [?] <1>:`).
