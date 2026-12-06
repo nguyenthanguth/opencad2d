@@ -339,6 +339,54 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void Row29_ImageCache_Large20MpJpeg_DecodesIdenticalToMain()
+        {
+            string jpegPath = Path.Combine(_folder.FullPath, "big20mp-" + Guid.NewGuid().ToString("N") + ".jpg");
+
+            using (var huge = new SKBitmap(new SKImageInfo(5000, 4000, SKColorType.Rgba8888, SKAlphaType.Unpremul)))
+            {
+                IntPtr px = huge.GetPixels();
+                var row = new byte[5000 * 4];
+
+                for (int y = 0; y < 4000; y++)
+                {
+                    for (int x = 0; x < 5000; x++)
+                    {
+                        row[x * 4] = (byte)(x * 7 + y);
+                        row[x * 4 + 1] = (byte)(y * 3);
+                        row[x * 4 + 2] = (byte)((x ^ y) & 255);
+                        row[x * 4 + 3] = (byte)(64 + (x & 127));
+                    }
+
+                    System.Runtime.InteropServices.Marshal.Copy(row, 0, px + y * huge.RowBytes, row.Length);
+                }
+
+                using (SKImage source = SKImage.FromBitmap(huge))
+                using (SKData jpeg = source.Encode(SKEncodedImageFormat.Jpeg, 90))
+                {
+                    File.WriteAllBytes(jpegPath, jpeg.ToArray());
+                }
+            }
+
+            SKImage decoded = CadImageCache.Get(jpegPath, 906, true);
+
+            Assert.NotNull(decoded);
+            Assert.Equal(4472, decoded.Width);
+            Assert.Equal(3577, decoded.Height);
+            Assert.Equal(SKAlphaType.Premul, decoded.AlphaType);
+
+            using (SKBitmap actual = SKBitmap.FromImage(decoded))
+            using (SHA256 sha = SHA256.Create())
+            {
+                string prefix = BitConverter
+                    .ToString(sha.ComputeHash(actual.Bytes))
+                    .Replace("-", string.Empty)
+                    .Substring(0, 16);
+                Assert.Equal("8EAA3C37DD304940", prefix);
+            }
+        }
+
+        [Fact]
         public async Task Row29_ImageCache_ConcurrentDecodesAndFailures_DoNotThrowInTrim()
         {
             string good = WriteTinyPng(Path.Combine(_folder.FullPath, "ok-" + Guid.NewGuid().ToString("N") + ".png"));
@@ -431,17 +479,147 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
         }
 
-        [Fact]
-        public void Row29_ImageCache_Large40000x40000Png_ShrinksViaScanlinesWithoutFullAllocation()
+        private static byte[] Make1BitStripedPng(int width, int height, int whiteStartRow, int whiteEndRow)
         {
-            byte[] large = MakePngWithDimensions(40000, 40000);
-            string path = Path.Combine(_folder.FullPath, "large-40000.png");
-            File.WriteAllBytes(path, large);
+            int rowBytes = (width + 7) / 8;
+            var blackRow = new byte[1 + rowBytes];
+            var whiteRow = new byte[1 + rowBytes];
+
+            for (int i = 1; i < whiteRow.Length; i++)
+            {
+                whiteRow[i] = 0xFF;
+            }
+
+            byte[] idat;
+
+            using (var zlib = new MemoryStream())
+            {
+                zlib.WriteByte(0x78);
+                zlib.WriteByte(0x01);
+                uint a = 1;
+                uint b = 0;
+
+                void UpdateAdler(byte[] buf)
+                {
+                    for (int i = 0; i < buf.Length; i++)
+                    {
+                        a = (a + buf[i]) % 65521;
+                        b = (b + a) % 65521;
+                    }
+                }
+
+                using (
+                    var deflate = new System.IO.Compression.DeflateStream(
+                        zlib,
+                        System.IO.Compression.CompressionLevel.Fastest,
+                        leaveOpen: true
+                    )
+                )
+                {
+                    for (int y = 0; y < height; y++)
+                    {
+                        byte[] row = y >= whiteStartRow && y < whiteEndRow ? whiteRow : blackRow;
+                        deflate.Write(row, 0, row.Length);
+                        UpdateAdler(row);
+                    }
+                }
+
+                uint adler = (b << 16) | a;
+                zlib.WriteByte((byte)(adler >> 24));
+                zlib.WriteByte((byte)(adler >> 16));
+                zlib.WriteByte((byte)(adler >> 8));
+                zlib.WriteByte((byte)adler);
+                idat = zlib.ToArray();
+            }
+
+            using (var ms = new MemoryStream())
+            {
+                ms.Write(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }, 0, 8);
+
+                void WriteChunk(string type, byte[] data)
+                {
+                    byte[] len =
+                    {
+                        (byte)(data.Length >> 24),
+                        (byte)(data.Length >> 16),
+                        (byte)(data.Length >> 8),
+                        (byte)data.Length,
+                    };
+                    byte[] typeBytes = Encoding.ASCII.GetBytes(type);
+                    ms.Write(len, 0, 4);
+                    ms.Write(typeBytes, 0, 4);
+                    ms.Write(data, 0, data.Length);
+                    uint crc = 0xFFFFFFFFu;
+
+                    void Feed(byte[] buf)
+                    {
+                        foreach (byte v in buf)
+                        {
+                            crc ^= v;
+
+                            for (int bit = 0; bit < 8; bit++)
+                            {
+                                crc = (crc & 1) != 0 ? (crc >> 1) ^ 0xEDB88320u : crc >> 1;
+                            }
+                        }
+                    }
+
+                    Feed(typeBytes);
+                    Feed(data);
+                    crc ^= 0xFFFFFFFFu;
+                    ms.Write(new[] { (byte)(crc >> 24), (byte)(crc >> 16), (byte)(crc >> 8), (byte)crc }, 0, 4);
+                }
+
+                byte[] ihdr =
+                {
+                    (byte)(width >> 24),
+                    (byte)(width >> 16),
+                    (byte)(width >> 8),
+                    (byte)width,
+                    (byte)(height >> 24),
+                    (byte)(height >> 16),
+                    (byte)(height >> 8),
+                    (byte)height,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                };
+                WriteChunk("IHDR", ihdr);
+                WriteChunk("IDAT", idat);
+                WriteChunk("IEND", Array.Empty<byte>());
+                return ms.ToArray();
+            }
+        }
+
+        [Fact]
+        public void Row29_ImageCache_Real320MpPng_StreamsScanlinesIntoCadRasterSink()
+        {
+            // 20 000 x 16 000 = 320 MP (> MostRawPixels = 300 MP), 1-bit grayscale (~50 KB on disk).
+            byte[] largePng = Make1BitStripedPng(20000, 16000, 6000, 10000);
+            Assert.True(largePng.Length < 512 * 1024);
+            string path = Path.Combine(_folder.FullPath, "large-320mp.png");
+            File.WriteAllBytes(path, largePng);
 
             SKImage shrunk = CadImageCache.Get(path, 905, true);
 
             Assert.NotNull(shrunk);
-            Assert.True((double)shrunk.Width * shrunk.Height <= CadRasterSink.MostPixels);
+            // CadRasterSink reduction = ceil(sqrt(320e6 / 16e6)) = 5 -> 4000 x 3200 (proves streaming scanlines ran, not 4472 x 3577 Skia resize).
+            Assert.Equal(4000, shrunk.Width);
+            Assert.Equal(3200, shrunk.Height);
+
+            using (SKBitmap actual = SKBitmap.FromImage(shrunk))
+            {
+                SKColor topBlack = actual.GetPixel(100, 100);
+                SKColor middleWhite = actual.GetPixel(100, 1600);
+                Assert.Equal(0, topBlack.Red);
+                Assert.Equal(0, topBlack.Green);
+                Assert.Equal(0, topBlack.Blue);
+                Assert.Equal(255, middleWhite.Red);
+                Assert.Equal(255, middleWhite.Green);
+                Assert.Equal(255, middleWhite.Blue);
+            }
         }
 
         [Fact]
