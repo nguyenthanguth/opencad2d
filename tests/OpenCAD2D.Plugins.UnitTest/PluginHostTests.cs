@@ -432,9 +432,9 @@ namespace OpenCAD2D.Plugins.UnitTest
         // ---- the version of the plugin API ----
 
         [Fact]
-        public void ThePluginApiThisPresenterHasIsOnePointFive()
+        public void ThePluginApiThisPresenterHasIsOnePointSix()
         {
-            Assert.Equal(new Version(1, 5), CadPlugin.ApiVersion);
+            Assert.Equal(new Version(1, 6), CadPlugin.ApiVersion);
         }
 
         [Theory]
