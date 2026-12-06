@@ -306,7 +306,7 @@ namespace OpenCAD2D.UnitTest
             DxfUnknownEntity unknown = layout.Block.OfType<DxfUnknownEntity>().Single();
 
             string undoBefore = doc.NextUndo?.Name;
-            Run(session, "CHSPACE", new[] { unknown.Handle }, Enter, Enter);
+            Run(session, "CHSPACE", new[] { unknown.Handle }, Enter);
             Assert.NotNull(doc.FindEntity(unknown.Handle));
             Assert.Equal(undoBefore, doc.NextUndo?.Name);
         }

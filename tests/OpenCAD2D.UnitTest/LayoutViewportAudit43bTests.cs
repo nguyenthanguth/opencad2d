@@ -246,5 +246,58 @@ namespace OpenCAD2D.UnitTest
                 }
             }
         }
+
+        [Fact]
+        public void Chspace_SingleViewportSkipsPrompt_PreservesHandle_AndUndoRestoresActiveViewport()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            document.CurrentSpace = document.Spaces[1];
+            Run(session, "MV", P(10, 10), P(210, 110));
+            string vp1 = All<DxfViewport>(document.CurrentSpace).Single(v => v.Number != 1).Handle;
+            Assert.True(document.SetViewportView(vp1, P(1000, 500), 1000.0, "ZOOM").Succeeded);
+
+            Run(session, "LINE", P(20, 20), P(70, 40), Enter);
+            string handle = All<DxfLine>(document.CurrentSpace).Single().Handle;
+
+            // Single viewport: CHSPACE finishes right after selection with no TARGET viewport prompt.
+            Run(session, "CHSPACE", "L", Enter);
+            Assert.False(session.IsRunning);
+            DxfLine inModel = Assert.Single(All<DxfLine>(document.ModelSpace));
+            Assert.Equal(handle, inModel.Handle);
+            Assert.Same(document.ModelSpace, document.FindSpace(handle));
+            Assert.Equal(vp1, document.ActiveViewport?.Handle);
+
+            // UNDO restores both the entity to Paper space and ActiveViewport to null.
+            Assert.True(document.Undo());
+            Assert.Null(document.ActiveViewport);
+            DxfLine backInPaper = Assert.Single(All<DxfLine>(document.CurrentSpace));
+            Assert.Equal(handle, backInPaper.Handle);
+            Assert.Same(document.CurrentSpace, document.FindSpace(handle));
+
+            // REDO moves it back to Model space and re-enters vp1.
+            Assert.True(document.Redo());
+            Assert.Equal(vp1, document.ActiveViewport?.Handle);
+            Assert.Equal(handle, All<DxfLine>(document.ModelSpace).Single().Handle);
+
+            // Single viewport M->P: skips prompt, preserves handle, ends in paper space, undo returns to MSPACE.
+            Run(session, "CHSPACE", "L", Enter);
+            Assert.False(session.IsRunning);
+            Assert.Null(document.ActiveViewport);
+            Assert.Equal(handle, All<DxfLine>(document.CurrentSpace).Single().Handle);
+            Assert.True(document.Undo());
+            Assert.Equal(vp1, document.ActiveViewport?.Handle);
+            Assert.Equal(handle, All<DxfLine>(document.ModelSpace).Single().Handle);
+
+            // With two viewports, CHSPACE prompts for the SOURCE/TARGET viewport.
+            document.LeaveViewport();
+            Run(session, "MV", P(10, 130), P(210, 230));
+            Run(session, "LINE", P(20, 20), P(70, 40), Enter);
+            Run(session, "CHSPACE", "L", Enter);
+            Assert.True(session.IsRunning);
+            Assert.Equal("Set the TARGET viewport active and press ENTER to continue.:", session.PromptText);
+            Run(session, Enter);
+            Assert.False(session.IsRunning);
+        }
     }
 }

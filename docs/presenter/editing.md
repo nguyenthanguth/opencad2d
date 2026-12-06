@@ -3334,15 +3334,15 @@ as the dialog's boxes are. A material or a plot style is a handle of the drawing
 CHSPACE moves objects between the paper and the model space a viewport shows, scaled to look the same, as AutoCAD 2021's
 does. On the Model tab it says `** Command not allowed in Model Tab **`; on a layout with no viewport to work through,
 `There are no active Model space viewports`. Through a viewport (MSPACE) it asks `Select objects:` for objects of model
-space, then `Set the SOURCE viewport active and press ENTER to continue.:`; on the paper it asks for objects of the paper
-(`Ignoring 3 selected viewport(s)` for the viewports among them) and `Set the TARGET viewport active and press ENTER to
+space, then (when the layout has two or more active viewports; skipped when only one exists) `Set the SOURCE viewport active and press ENTER to continue.:`; on the paper it asks for objects of the paper
+(`Ignoring 3 selected viewport(s)` for the viewports among them) and (with two or more viewports) `Set the TARGET viewport active and press ENTER to
 continue.:`. Enter takes the viewport worked through, the one last worked through, or the first of the layout; a point
-picked inside another viewport takes that one. With a viewport 200 by 100 showing model space at 1:10 about (1 000, 500),
+picked inside another viewport takes that one. Objects are moved in place keeping their original handles. With a viewport 200 by 100 showing model space at 1:10 about (1 000, 500),
 the paper circle of radius 10 about the middle of the frame becomes the model circle of radius 100 about (1 000, 500),
 `1 object(s) changed from PAPER space to MODEL space.` and `Objects were scaled by a factor of 10 to maintain visual
 appearance.`; the other way a model line from (100, 100) to (600, 300) is the paper line from (20, 20) to (70, 40). A
 twisted viewport turns the objects with its view. The command ends where the objects went: on the paper after a move to
-the paper, in the viewport after a move into model space. One undo step.
+the paper, in the viewport after a move into model space, all in one undo step that also restores MSPACE/PSPACE on UNDO.
 
 BURST (Express Tools) asks `Select objects:` for block references and explodes each as EXPLODE does, but its attributes
 come out as TEXTs of the values they show (an attribute of several lines as an MTEXT), placed, styled and on the layer they

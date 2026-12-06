@@ -503,11 +503,8 @@ namespace OpenCAD2D
                             && string.Equals(entity.Handle, record.Handle, StringComparison.OrdinalIgnoreCase)
                         )
                         {
-                            if (!_byHandle.ContainsKey(record.Handle))
-                            {
-                                _byHandle[record.Handle] = entity.Item;
-                                _blockByHandle[record.Handle] = space.Block;
-                            }
+                            _byHandle[record.Handle] = entity.Item;
+                            _blockByHandle[record.Handle] = space.Block;
 
                             continue;
                         }

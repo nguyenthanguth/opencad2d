@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `CHSPACE` now skips the `Set the SOURCE/TARGET viewport active` prompt when the layout has only one active viewport, moves objects in place keeping their original entity handles (instead of erasing and cloning with new handles), and records the space switch inside the undo step so `UNDO` restores both the objects and `MSPACE`/`PSPACE`, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
 - **FIXED.** `TILEMODE 0` and the default layout offered by `LAYOUT` (`Set`, `Delete`, `Copy`, `Rename`, `SAveas`) from the Model tab now return to the last active paper-space layout rather than always jumping back to `Layout1`, switching tabs keeps `$TILEMODE` updated in the drawing header, and opening a drawing saved with `$TILEMODE = 0` now opens directly on its paper-space layout, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 
 - **FIXED.** Registered the `MAXACTVP` (2–64, saved in `$MAXACTVP`), `LAYOUTREGENCTL` (0–2) and `CVPORT` (1 on paper space, 2+ for the active tiled or floating viewport, switching viewports on valid IDs and refusing invalid ones with `Cannot set CVPORT to that value.`) system variables on the command line, in `SETVAR`/`SYSVDLG` and in AutoLISP `getvar`/`setvar`, matching AutoCAD 2021 (`docs/presenter/editing.md`).
