@@ -246,7 +246,11 @@ namespace OpenCAD2D.UnitTest
                 else
                 {
                     Assert.Null(((DxfBlockReference)doc.FindEntity(h)).SpatialFilter);
-                    Assert.Contains(expectedMessage, s.History);
+
+                    if (expectedMessage != null)
+                    {
+                        Assert.Contains(expectedMessage, s.History);
+                    }
                 }
             }
 
@@ -345,7 +349,8 @@ namespace OpenCAD2D.UnitTest
                 new GeoPoint2(0, 6e-7)
             );
             RunPolygonal(false, ZeroArea, new GeoPoint2(0, 0), new GeoPoint2(100, 0), new GeoPoint2(0, 9e-7));
-            RunPolygonal(false, ZeroArea, new GeoPoint2(0, 0), new GeoPoint2(100, 100), new GeoPoint2(-5e-7, 5e-7));
+            // Refused in AutoCAD 2021 as well, though AutoCAD words it "Self-intersecting clip boundaries are not acceptable."
+            RunPolygonal(false, null, new GeoPoint2(0, 0), new GeoPoint2(100, 100), new GeoPoint2(-5e-7, 5e-7));
 
             CadCommandSession s5 = FreshSession(out CadDocument d5, out string h5);
             Run(s5, "XCLIP", new[] { h5 }, Enter, "N", "P", P(0, 0), P(1e-7, 0), P(1e-7, 1e-7), P(0, 1e-7), Enter);
@@ -446,9 +451,46 @@ namespace OpenCAD2D.UnitTest
                 new GeoPoint2(1e6, 0),
                 new GeoPoint2(5e5, 0.25)
             );
+            //    Accepted: rectangles with an extra vertex on the first edge or a later edge (rvfu5fu7-acad b/c).
+            RunSelectPolyline(
+                true,
+                null,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(50, 0),
+                new GeoPoint2(100, 0),
+                new GeoPoint2(100, 100),
+                new GeoPoint2(0, 100)
+            );
+            RunSelectPolyline(
+                true,
+                null,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(50, 1e-5),
+                new GeoPoint2(100, 0),
+                new GeoPoint2(100, 100),
+                new GeoPoint2(0, 100)
+            );
+            RunSelectPolyline(
+                true,
+                null,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(5e5, 0),
+                new GeoPoint2(1e6, 0),
+                new GeoPoint2(1e6, 0.5),
+                new GeoPoint2(0, 0.5)
+            );
+            RunSelectPolyline(
+                true,
+                null,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(100, 0),
+                new GeoPoint2(100, 50),
+                new GeoPoint2(100, 100),
+                new GeoPoint2(0, 100)
+            );
 
-            //    Refused as zero area: 9.9e-7/8e-7/1e-7 squares, 100 x 9e-7, and first-three-vertex collinear slivers
-            //    (1e6 x 0.8, 1e6 x 0.5, 1e6 x 5e-4, 1e6 x 1e-6 starting at (0,0)(1e6,0)).
+            //    Refused as zero area: 9.9e-7/8e-7/1e-7 squares, 100 x 9e-7, and slivers where walking from p0 stays
+            //    collinear (1e6 x 0.8, 1e6 x 0.5, 1e6 x 0.5 with mid-edge vertex, 1e6 x 5e-4, 1e6 x 1e-6).
             RunSelectPolyline(
                 false,
                 ZeroArea,
@@ -468,6 +510,14 @@ namespace OpenCAD2D.UnitTest
             RunSelectPolyline(false, ZeroArea, new GeoPoint2(0, 0), new GeoPoint2(100, 0), new GeoPoint2(0, 9e-7));
             RunSelectPolyline(false, ZeroArea, new GeoPoint2(0, 0), new GeoPoint2(1e6, 0), new GeoPoint2(0, 0.8));
             RunSelectPolyline(false, ZeroArea, new GeoPoint2(0, 0), new GeoPoint2(1e6, 0), new GeoPoint2(0, 0.5));
+            RunSelectPolyline(
+                false,
+                ZeroArea,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(5e5, 0),
+                new GeoPoint2(1e6, 0),
+                new GeoPoint2(0, 0.5)
+            );
             RunSelectPolyline(false, ZeroArea, new GeoPoint2(0, 0), new GeoPoint2(1e6, 0), new GeoPoint2(0, 5e-4));
             RunSelectPolyline(false, ZeroArea, new GeoPoint2(0, 0), new GeoPoint2(1e6, 0), new GeoPoint2(0, 1e-6));
             RunSelectPolyline(

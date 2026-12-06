@@ -632,8 +632,8 @@ namespace OpenCAD2D
         // boundaries refused; 1e-6 right triangle, 1e-6 square and 100 x 1e-6 rectangle accepted (probe_r2, rvfu5r2-acad p).
         private const double ClipExtentEpsilon = 9.95E-7;
 
-        // AutoCAD 2021 XCLIP Select-polyline opening-corner collinearity cutoff on the first three distinct vertices:
-        // sine <= 8e-7 refused (1e6 x 0.8 triangle) and >= 1e-6 accepted (1e6 x 1 triangle, 1e6 x 0.5 diamond; rvfu5r2-acad p/r).
+        // AutoCAD 2021 XCLIP Select-polyline collinear walk cutoff from p0:
+        // sine <= 8e-7 stays collinear (1e6 x 0.8 triangle refused) and >= 1e-6 leaves the line (1e6 x 1 triangle, 1e6 x 0.5 diamond accepted; rvfu5r2-acad p/r, rvfu5fu7-acad b/c).
         private const double SelectPolylineCollinearSine = 9E-7;
 
         private static double ClipSegmentTolerance(GeoPoint2 a, GeoPoint2 b)
@@ -733,28 +733,39 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Whether the first three distinct vertices of a picked polyline are nearly collinear:
-        /// <c>|cross(p1 - p0, p2 - p1)| &lt;= k * |p1 - p0| * |p2 - p1|</c> with <c>k = 9e-7</c>, matching AutoCAD 2021
-        /// Select polyline (sine 8e-7 refused, 1e-6 accepted).
+        /// Whether walking forward from the first vertex of a picked polyline never leaves a collinear line within
+        /// <c>|cross(p1 - p0, p2 - p1)| &lt;= k * |p1 - p0| * |p2 - p1|</c> (<c>k = 9e-7</c>): keeping <c>p0</c>, while
+        /// <c>(p0, p1, p2)</c> are collinear within sine <c>9e-7</c>, advance <c>p1</c> to <c>p2</c> and <c>p2</c> to
+        /// the next vertex; refuse when the vertices run out. Matches AutoCAD 2021 Select polyline (accepting
+        /// rectangles with an extra vertex on the first edge while refusing a <c>1e6 x 0.8</c> triangle and a
+        /// <c>1e6 x 0.5</c> triangle with a mid-edge vertex on its long side).
         /// </summary>
-        private static bool HasCollinearOpeningCorner(IReadOnlyList<GeoPoint2> points)
+        private static bool HasCollinearOpeningWalk(IReadOnlyList<GeoPoint2> points)
         {
             if (points.Count < 3)
             {
                 return true;
             }
 
-            GeoVector2 u = points[1] - points[0];
-            GeoVector2 v = points[2] - points[1];
-            double product = u.Length * v.Length;
+            GeoPoint2 p0 = points[0];
+            GeoPoint2 p1 = points[1];
 
-            if (!(product > 0.0))
+            for (int j = 2; j < points.Count; j++)
             {
-                return true;
+                GeoPoint2 p2 = points[j];
+                GeoVector2 u = p1 - p0;
+                GeoVector2 v = p2 - p1;
+                double product = u.Length * v.Length;
+
+                if (product > 0.0 && Math.Abs(u.X * v.Y - u.Y * v.X) > SelectPolylineCollinearSine * product)
+                {
+                    return false;
+                }
+
+                p1 = p2;
             }
 
-            double cross = Math.Abs(u.X * v.Y - u.Y * v.X);
-            return !(cross > SelectPolylineCollinearSine * product);
+            return true;
         }
 
         /// <summary>Rectangular: "Specify first corner:", "Specify opposite corner:", the sides along the axes of the user coordinate system; the two corners in it, none where the command was given up.</summary>
@@ -1071,7 +1082,7 @@ namespace OpenCAD2D
                     points.RemoveAt(points.Count - 1);
                 }
 
-                if (HasZeroArea(points) || HasCollinearOpeningCorner(points))
+                if (HasZeroArea(points) || HasCollinearOpeningWalk(points))
                 {
                     c.Write("Boundaries with zero area are not acceptable.");
                     yield break;
