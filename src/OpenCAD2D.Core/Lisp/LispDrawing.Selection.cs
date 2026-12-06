@@ -434,6 +434,7 @@ namespace OpenCAD2D.Lisp
                 {
                     // AutoCAD point-mode combinations such as "+.", "+.:E:S", "+.:E:S:L": real AutoCAD modes this presenter does not implement yet (give nil as before).
                     string suffix = mode.Substring(2);
+                    ValidateColonPointMode(mode, suffix, a);
 
                     if (suffix.Length == 0 || suffix == ":?" || IsValidColonMode(suffix))
                     {
@@ -462,6 +463,8 @@ namespace OpenCAD2D.Lisp
                     {
                         throw new LispException("too few arguments");
                     }
+
+                    ValidateColonPointMode(mode, mode.Substring(1), a);
 
                     if (!IsValidColonMode(mode))
                     {
@@ -514,12 +517,17 @@ namespace OpenCAD2D.Lisp
                     case "WP":
                     case "CP":
                     case "F":
-                        if (a.Length < 2 || !TryPoints(a[1], out List<GeoPoint2> ring))
+                        if (a.Length < 2 || a[1] == null)
                         {
-                            return false;
+                            throw new LispException("bad list of points");
                         }
 
-                        request.Points = ring;
+                        if (a.Length > 3)
+                        {
+                            throw new LispException("too many arguments");
+                        }
+
+                        request.Points = ReadPoints(a[1]);
                         filter = a.Length > 2 ? a[2] : null;
                         break;
                     case "M":
@@ -609,28 +617,94 @@ namespace OpenCAD2D.Lisp
             return point.HasValue ? new GeoPoint2(point.Value.X, point.Value.Y) : (GeoPoint2?)null;
         }
 
-        private static bool TryPoints(object list, out List<GeoPoint2> points)
+        private static readonly char[] ColonModesOverridingFence = { 'X', 'L', 'P', 'I' };
+
+        /// <summary>
+        /// Checks AutoCAD 2021's C/W/F argument rules on any <c>:</c> or <c>+.</c> mode string whose tail contains
+        /// those letters: <c>C</c>/<c>W</c> require two points (<c>bad point argument</c>, then <c>bad ssget mode string</c>,
+        /// leaving the selecting <c>:C</c>/<c>:C:S</c>/<c>:S:C</c> cases as <c>bad point argument</c>); otherwise <c>F</c>
+        /// (when not overridden by <c>X</c>/<c>L</c>/<c>P</c>/<c>I</c>) validates its point list via <see cref="ReadPoints"/>
+        /// before raising <c>bad ssget mode string</c>.
+        /// </summary>
+        private static void ValidateColonPointMode(string mode, string tail, object[] a)
         {
-            points = new List<GeoPoint2>();
+            bool hasC = tail.IndexOf('C') >= 0;
+            bool hasW = tail.IndexOf('W') >= 0;
+
+            if (hasC || hasW)
+            {
+                bool hasTwoPoints = a.Length >= 3 && Point2(a[1]) != null && Point2(a[2]) != null;
+
+                if (!hasTwoPoints)
+                {
+                    throw new LispException("bad point argument");
+                }
+
+                // AutoCAD 2021 accepts :C, :C:S and :S:C with two points as a crossing selection (left unimplemented as bad point argument).
+                if (!hasW && (mode == ":C" || mode == ":C:S" || mode == ":S:C"))
+                {
+                    throw new LispException("bad point argument");
+                }
+
+                throw new LispException("bad ssget mode string");
+            }
+
+            if (tail.IndexOf('F') >= 0 && tail.IndexOfAny(ColonModesOverridingFence) < 0)
+            {
+                ReadPoints(a.Length >= 2 ? a[1] : null);
+                throw new LispException("bad ssget mode string");
+            }
+        }
+
+        private static List<GeoPoint2> ReadPoints(object list)
+        {
+            if (list == null)
+            {
+                throw new LispException("bad list of points");
+            }
 
             if (!(list is LispCons))
             {
-                return false;
+                throw new LispException("bad point argument");
             }
 
-            foreach (object item in LispInterpreter.ItemsOf(list))
+            if (Point2(list).HasValue)
             {
-                GeoPoint2? point = Point2(item);
+                throw new LispException("bad list of points");
+            }
+
+            var points = new List<GeoPoint2>();
+            object cell = list;
+
+            while (cell is LispCons cons)
+            {
+                if (cons.Car == null)
+                {
+                    throw new LispException("bad list of points");
+                }
+
+                if (!(cons.Car is LispCons))
+                {
+                    throw new LispException("bad point argument");
+                }
+
+                GeoPoint2? point = Point2(cons.Car);
 
                 if (!point.HasValue)
                 {
-                    return false;
+                    throw new LispException("bad list of points");
                 }
 
                 points.Add(point.Value);
+                cell = cons.Cdr;
             }
 
-            return true;
+            if (cell != null)
+            {
+                throw LispInterpreter.TypeError("consp", cell);
+            }
+
+            return points;
         }
 
         /// <summary>The set an <c>ssget</c> gives for the handles it found: nil for none, else the set, which is the Previous selection from now on.</summary>

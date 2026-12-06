@@ -910,9 +910,14 @@ so `(ssget ":L" '((0 . "LINE")))` says `2 found` for the two lines of the three;
 and `1 was on a locked layer.` and keeps nothing; and a pick after it says `1 found, 1 total`, the locked pick counting as
 the first. `Previous` is left the same way. When nothing is left the answer is `nil`. With `":S"` no `found` line is written
 and the pick or `ALL` ends the selection at once: only the locked message comes, and a pick of a locked object alone gives `nil`.
-`(ssget "X:L")`, `(ssget ":SL")`, `(ssget "::S")` and `(ssget ":S:")` are `; error: bad ssget mode string`, invalid point lists such
-as `(ssget '(1))` and `(ssget '(1 2 3 4))` are `; error: bad point argument` (while non-finite points return `nil`), and malformed
-filter lists raise `; error: bad point argument`, `; error: bad SSGET list`, `; error: bad SSGET list value` or
+`(ssget "X:L")`, `(ssget ":SL")`, `(ssget "::S")` and `(ssget ":S:")` are `; error: bad ssget mode string`; any `:` or `+.` mode
+carrying `C` or `W` requires two points (`; error: bad point argument`, then `; error: bad ssget mode string`, with `:C`, `:C:S`
+and `:S:C` keeping `; error: bad point argument` even with two points where AutoCAD selects); otherwise one carrying `F` (without
+`X`, `L`, `P` or `I`) checks its point list like plain `"F"`, `"WP"` and `"CP"` (missing, `nil`, a single 2D/3D point such as
+`(ssget "F" '(0 0))` or a list holding a bad point list raises `; error: bad list of points`, a non-list or non-list element
+raises `; error: bad point argument`, and a valid list in a `:`/`+.` mode raises `; error: bad ssget mode string`). Invalid pick
+point lists such as `(ssget '(1))` and `(ssget '(1 2 3 4))` are `; error: bad point argument` (while non-finite points return `nil`),
+and malformed filter lists raise `; error: bad point argument`, `; error: bad SSGET list`, `; error: bad SSGET list value` or
 `; error: bad argument type: consp` matching AutoCAD 2021 (while invalid `-4` logical groupings return `nil`). A selection with no
 `:L` keeps the locked objects, as before.
 
