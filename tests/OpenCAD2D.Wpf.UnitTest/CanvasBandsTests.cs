@@ -487,6 +487,13 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 view.ZoomTo(new DisplayBox(500.0, 500.0, 600.0, 600.0));
                 Assert.Equal(1, renderer.BandsFor(document, layout, view, Height));
+
+                // A viewport whose Scale underflows to 0 is skipped by DrawViewport and CountVisibleItems alike.
+                vp.Height = 1e-100;
+                vp.ViewHeight = 1e300;
+                document.Regen();
+                view.ZoomTo(new DisplayBox(0.0, 0.0, 200.0, 200.0));
+                Assert.Equal(1, renderer.BandsFor(document, layout, view, Height));
             }
         }
 

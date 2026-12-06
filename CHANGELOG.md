@@ -5,13 +5,9 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 ## Unreleased
 
 - **FIXED.** Opening or refreshing the Text Style dialog with the "Styles in use" filter on a drawing with many unused styles now builds the drawing's style-use index once instead of rescanning the whole drawing for each unused style.
-
 - **FIXED.** Python `dimension_styles.add()` now raises `ValueError` when `Dimblk`, `Dimblk1`, `Dimblk2` or `Dimldrblk` names a block that is neither a built-in arrowhead nor a non-layout block in the drawing, matching missing text styles and linetypes.
-
-- **FIXED.** `XCLIP` now accepts small clip boundaries (such as a `1e-5 x 1e-5` square or `1e-6` square) and thin slivers (such as a `1e6 x 5e-4` triangle) while still rejecting sub-micron zero-area shapes and `1e-8` zero-length segments, matching AutoCAD 2021.
-
+- **FIXED.** `XCLIP` Polygonal and Rectangular now accept small boundaries down to `1e-6` wide/thick (such as a `1e-5 x 1e-5` square) and thin slivers down to `1e-6` thick (such as `1e6 x 5e-4`), while refusing `8e-7` squares, `100 x 9e-7` slivers and `1e-8` segments; `XCLIP` Select polyline accepts small squares down to `1e-6` and refuses slivers thinner than `7.5e-7` of their longest side (such as `1e6 x 5e-4` and `1e6 x 0.5`), and near-touching boundaries accept a `1e-10` gap while refusing `1e-12`, matching AutoCAD 2021.
 - **FIXED.** Automatic multi-band canvas drawing now bases its band count on the items left after view culling instead of the view's share of total drawing extents, so a stray far-off entity no longer forces busy views back to a single thread.
-
 - **FIXED.** MCP `edit_text` changing the justification of a single-line text now updates its alignment point so the words stay in place (matching AutoCAD 2021) instead of jumping to `(0, 0)`, and rejects locked layers and unknown justification names.
 - **FIXED.** MCP `add_dimension_style` now creates `"ISO-25"` cleanly on drawings that do not already have it in both file and attached modes.
 - **FIXED.** MCP `add_insert` now trims block names and refuses anonymous or special `*` blocks (such as `*Model_Space` and `*D1`).

@@ -621,12 +621,16 @@ namespace OpenCAD2D
             return sum / 2.0;
         }
 
-        // AutoCAD 2021 XCLIP point-entry zero-length cutoff (~1e-8 at origin; 1e-7 accepted, 1e-8 refused).
-        private const double ClipSegmentEpsilon = 1E-8;
+        // AutoCAD 2021 XCLIP point-entry zero-length cutoff: 1e-8 refused, 1e-7 accepted at origin (probe_xclip2).
+        private const double ClipSegmentEpsilon = 3E-8;
 
-        // AutoCAD 2021 XCLIP zero-area thickness cutoff (1e-6 square/triangle and 1e8 x 1e-6 sliver accepted;
-        // 1e-7 square, 1e6 x 1e-7 and 1e8 x 1e-12 slivers refused).
-        private const double ClipThicknessEpsilon = 5E-7;
+        // AutoCAD 2021 XCLIP absolute zero-area cutoff: 8e-7/9e-7 squares and 100 x 9e-7 slivers refused,
+        // 1e-6 squares and 100 x 1e-6 / 1e8 x 1e-6 slivers accepted (probe_xclip3/4, probe_r2).
+        private const double ClipThicknessEpsilon = 9.5E-7;
+
+        // AutoCAD 2021 XCLIP Select-polyline relative sliver cutoff: thickness <= 5e-7 * longestSide refused
+        // (1e6 x 0.5, 1e3 x 5e-4, 100 x 1e-5) and >= 1e-6 * longestSide accepted (1e6 x 1, 1e3 x 1e-3, 100 x 1e-4; probe_r2).
+        private const double SelectPolylineSliverRatio = 7.5E-7;
 
         private static double ClipSegmentTolerance(GeoPoint2 a, GeoPoint2 b)
         {
@@ -659,10 +663,15 @@ namespace OpenCAD2D
 
         private static double ClipThicknessTolerance(double scale) => Math.Max(ClipThicknessEpsilon, 1E-15 * scale);
 
-        private static double ClipIntersectionTolerance(double scale) => Math.Max(1E-12, 1E-15 * scale);
+        // AutoCAD 2021 XCLIP near-touching self-intersection cutoff: 1e-12 gap refused, 1e-10 gap accepted (probe_r2).
+        private static double ClipIntersectionTolerance(double scale) => Math.Max(1E-11, 1E-15 * scale);
 
-        /// <summary>Whether a clip boundary polygon has fewer than three corners or a thickness (twice area over longest side) within the scale-aware zero-area tolerance matching AutoCAD 2021.</summary>
-        private static bool HasZeroArea(IReadOnlyList<GeoPoint2> points)
+        /// <summary>
+        /// Whether a clip boundary polygon has fewer than three corners or a thickness (twice area over longest side) within the
+        /// scale-aware zero-area tolerance matching AutoCAD 2021 (with <paramref name="relativeSliverRatio"/> enforcing the extra
+        /// sliver cutoff AutoCAD applies to Select polyline).
+        /// </summary>
+        private static bool HasZeroArea(IReadOnlyList<GeoPoint2> points, double relativeSliverRatio = 0.0)
         {
             if (points.Count < 3)
             {
@@ -681,13 +690,14 @@ namespace OpenCAD2D
                 }
             }
 
-            double minThickness = ClipThicknessTolerance(ClipScale(points));
+            double absThickness = ClipThicknessTolerance(ClipScale(points));
 
-            if (!(longestSide > minThickness))
+            if (!(longestSide > absThickness))
             {
                 return true;
             }
 
+            double minThickness = Math.Max(absThickness, relativeSliverRatio * longestSide);
             return !(2.0 * Math.Abs(Area(points)) > minThickness * longestSide);
         }
 
@@ -1005,7 +1015,7 @@ namespace OpenCAD2D
                     points.RemoveAt(points.Count - 1);
                 }
 
-                if (HasZeroArea(points))
+                if (HasZeroArea(points, SelectPolylineSliverRatio))
                 {
                     c.Write("Boundaries with zero area are not acceptable.");
                     yield break;

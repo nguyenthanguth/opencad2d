@@ -199,9 +199,13 @@ namespace OpenCAD2D.UnitTest
             Assert.DoesNotContain("Self-intersecting clip boundaries are not acceptable.", session.History);
         }
 
-        // Follow-up (a25pz REVIEW-3 / probe7 + fu5-acad): XCLIP accepts 1e-5 x 1e-5 squares/triangles and 1e6 x 5e-4
-        // boundaries (Polygonal, Rectangular and Select polyline), while rejecting 1e-7 squares and 1e8 x 1e-12 slivers
-        // as zero area and 1e-8 segments as zero length at point entry, matching AutoCAD 2021.
+        // Follow-up (a25pz REVIEW-3 / probe7 + fu5-acad probe_xclip2..6, probe_r2 + rva31d3fu5-acad sel):
+        // XCLIP matches AutoCAD 2021's measured cutoffs across Polygonal, Rectangular and Select polyline:
+        // - Polygonal/Rectangular accept squares down to 1e-6 and thin slivers down to 1e-6 thick (1e6 x 5e-4, 1e8 x 1e-6),
+        //   while rejecting 8e-7 squares, 100 x 9e-7 and 1e6 x 1e-7 slivers as zero area and 1e-8 segments as zero length.
+        // - Select polyline accepts squares down to 1e-6 and slivers thicker than ~7.5e-7 * longestSide (1e6 x 1, 1e3 x 1e-3,
+        //   100 x 1e-4), while rejecting 8e-7 squares, 100 x 9e-7, 1e6 x 0.5, 1e6 x 5e-4 and 1e6 x 1e-6 as zero area.
+        // - Near-touching boundaries accept a 1e-10 gap and refuse a 1e-12 gap as self-intersecting.
         [Fact]
         public void XClip_TinyAndSliverBoundaries_MatchAutoCadRelativeTolerance()
         {
@@ -216,6 +220,31 @@ namespace OpenCAD2D.UnitTest
                 doc = CadDocument.From(db, "xclip-rel.dxf");
                 insertHandle = ins.Handle;
                 return Session(doc);
+            }
+
+            void RunSelectPolyline(bool expectAccepted, string expectedMessage, params GeoPoint2[] vertices)
+            {
+                CadCommandSession sp = FreshSession(out CadDocument dp, out string hp);
+                var pl = new DxfPolyline { Closed = true };
+
+                for (int i = 0; i < vertices.Length; i++)
+                {
+                    pl.AddVertexAt(i, vertices[i], 0, 0, 0);
+                }
+
+                dp.Database.ModelSpace.AppendEntity(pl);
+                dp.Regen();
+                Run(sp, "XCLIP", new[] { hp }, Enter, "N", "S", new[] { pl.Handle });
+
+                if (expectAccepted)
+                {
+                    Assert.NotNull(((DxfBlockReference)dp.FindEntity(hp)).SpatialFilter);
+                }
+                else
+                {
+                    Assert.Null(((DxfBlockReference)dp.FindEntity(hp)).SpatialFilter);
+                    Assert.Contains(expectedMessage, sp.History);
+                }
             }
 
             // 1. Polygonal 1e-5 x 1e-5 square and triangle (probe7 / probe_xclip2): accepted.
@@ -239,16 +268,30 @@ namespace OpenCAD2D.UnitTest
             Assert.DoesNotContain("Boundaries with zero area are not acceptable.", s2.History);
             Assert.DoesNotContain("Self-intersecting clip boundaries are not acceptable.", s2.History);
 
-            // 3. Polygonal 1e-6 x 1e-6 square and 1e8 x 1e-6 sliver (probe_xclip3): accepted.
+            // 3. Polygonal 1e-6 x 1e-6 square, 100 x 1e-6 and 1e8 x 1e-6 slivers (probe_xclip3/4): accepted.
             CadCommandSession s3 = FreshSession(out CadDocument d3, out string h3);
             Run(s3, "XCLIP", new[] { h3 }, Enter, "N", "P", P(0, 0), P(1e-6, 0), P(1e-6, 1e-6), P(0, 1e-6), Enter);
             Assert.NotNull(((DxfBlockReference)d3.FindEntity(h3)).SpatialFilter);
+
+            CadCommandSession s3b = FreshSession(out CadDocument d3b, out string h3b);
+            Run(s3b, "XCLIP", new[] { h3b }, Enter, "N", "P", P(0, 0), P(100, 0), P(0, 1e-6), Enter);
+            Assert.NotNull(((DxfBlockReference)d3b.FindEntity(h3b)).SpatialFilter);
 
             CadCommandSession s4 = FreshSession(out CadDocument d4, out string h4);
             Run(s4, "XCLIP", new[] { h4 }, Enter, "N", "P", P(0, 0), P(1e8, 0), P(0, 1e-6), Enter);
             Assert.NotNull(((DxfBlockReference)d4.FindEntity(h4)).SpatialFilter);
 
-            // 4. Polygonal 1e-7 x 1e-7 square (probe_xclip2): accepted at entry, refused on Enter as zero area.
+            // 4. Polygonal 8e-7 square, 100 x 9e-7 sliver and 1e-7 square (probe_xclip2/3/4): refused as zero area.
+            CadCommandSession s5a = FreshSession(out CadDocument d5a, out string h5a);
+            Run(s5a, "XCLIP", new[] { h5a }, Enter, "N", "P", P(0, 0), P(8e-7, 0), P(8e-7, 8e-7), P(0, 8e-7), Enter);
+            Assert.Null(((DxfBlockReference)d5a.FindEntity(h5a)).SpatialFilter);
+            Assert.Contains("Boundaries with zero area are not acceptable.", s5a.History);
+
+            CadCommandSession s5b = FreshSession(out CadDocument d5b, out string h5b);
+            Run(s5b, "XCLIP", new[] { h5b }, Enter, "N", "P", P(0, 0), P(100, 0), P(0, 9e-7), Enter);
+            Assert.Null(((DxfBlockReference)d5b.FindEntity(h5b)).SpatialFilter);
+            Assert.Contains("Boundaries with zero area are not acceptable.", s5b.History);
+
             CadCommandSession s5 = FreshSession(out CadDocument d5, out string h5);
             Run(s5, "XCLIP", new[] { h5 }, Enter, "N", "P", P(0, 0), P(1e-7, 0), P(1e-7, 1e-7), P(0, 1e-7), Enter);
             Assert.Null(((DxfBlockReference)d5.FindEntity(h5)).SpatialFilter);
@@ -261,43 +304,128 @@ namespace OpenCAD2D.UnitTest
             Assert.Null(((DxfBlockReference)d6.FindEntity(h6)).SpatialFilter);
             Assert.Contains("Invalid point, polygon segment is zero length.", s6.History);
 
-            // 6. Rectangular 1e-5 x 1e-5 and 1e6 x 5e-4 accepted; 1e-7 x 1e-7 and 1e8 x 1e-12 refused as zero area.
+            // 6. Rectangular 1e-5 x 1e-5, 1e-6 x 1e-6 and 1e6 x 5e-4 accepted; 8e-7 x 8e-7 and 1e-7 x 1e-7 refused as zero area.
             CadCommandSession sr1 = FreshSession(out CadDocument dr1, out string hr1);
             Run(sr1, "XCLIP", new[] { hr1 }, Enter, "N", "R", P(0, 0), P(1e-5, 1e-5));
             Assert.NotNull(((DxfBlockReference)dr1.FindEntity(hr1)).SpatialFilter);
 
+            CadCommandSession sr1b = FreshSession(out CadDocument dr1b, out string hr1b);
+            Run(sr1b, "XCLIP", new[] { hr1b }, Enter, "N", "R", P(0, 0), P(1e-6, 1e-6));
+            Assert.NotNull(((DxfBlockReference)dr1b.FindEntity(hr1b)).SpatialFilter);
+
             CadCommandSession sr2 = FreshSession(out CadDocument dr2, out string hr2);
             Run(sr2, "XCLIP", new[] { hr2 }, Enter, "N", "R", P(0, 0), P(1e6, 5e-4));
             Assert.NotNull(((DxfBlockReference)dr2.FindEntity(hr2)).SpatialFilter);
+
+            CadCommandSession sr3a = FreshSession(out CadDocument dr3a, out string hr3a);
+            Run(sr3a, "XCLIP", new[] { hr3a }, Enter, "N", "R", P(0, 0), P(8e-7, 8e-7));
+            Assert.Null(((DxfBlockReference)dr3a.FindEntity(hr3a)).SpatialFilter);
+            Assert.Contains("Boundaries with zero area are not acceptable.", sr3a.History);
 
             CadCommandSession sr3 = FreshSession(out CadDocument dr3, out string hr3);
             Run(sr3, "XCLIP", new[] { hr3 }, Enter, "N", "R", P(0, 0), P(1e-7, 1e-7));
             Assert.Null(((DxfBlockReference)dr3.FindEntity(hr3)).SpatialFilter);
             Assert.Contains("Boundaries with zero area are not acceptable.", sr3.History);
 
-            // 7. Select polyline 1e-5 x 1e-5 square accepted; 1e-7 x 1e-7 square refused as zero area.
-            CadCommandSession sp1 = FreshSession(out CadDocument dp1, out string hp1);
-            var tinyPl = new DxfPolyline { Closed = true };
-            tinyPl.AddVertexAt(0, new GeoPoint2(0, 0), 0, 0, 0);
-            tinyPl.AddVertexAt(1, new GeoPoint2(1e-5, 0), 0, 0, 0);
-            tinyPl.AddVertexAt(2, new GeoPoint2(1e-5, 1e-5), 0, 0, 0);
-            tinyPl.AddVertexAt(3, new GeoPoint2(0, 1e-5), 0, 0, 0);
-            dp1.Database.ModelSpace.AppendEntity(tinyPl);
-            dp1.Regen();
-            Run(sp1, "XCLIP", new[] { hp1 }, Enter, "N", "S", new[] { tinyPl.Handle });
-            Assert.NotNull(((DxfBlockReference)dp1.FindEntity(hp1)).SpatialFilter);
+            // 7. Select polyline (sel.out.txt + probe_r2.out.txt): accepts 1e-5/1e-6 squares and 1e-6-ratio slivers
+            //    (1e6 x 1, 1e3 x 1e-3, 100 x 1e-4); refuses 8e-7 square, 100 x 9e-7, 1e6 x 0.5, 1e6 x 5e-4, 1e6 x 1e-6 and 1e-7 square.
+            const string ZeroArea = "Boundaries with zero area are not acceptable.";
+            RunSelectPolyline(
+                true,
+                null,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(1e-5, 0),
+                new GeoPoint2(1e-5, 1e-5),
+                new GeoPoint2(0, 1e-5)
+            );
+            RunSelectPolyline(
+                true,
+                null,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(1e-6, 0),
+                new GeoPoint2(1e-6, 1e-6),
+                new GeoPoint2(0, 1e-6)
+            );
+            RunSelectPolyline(true, null, new GeoPoint2(0, 0), new GeoPoint2(1e6, 0), new GeoPoint2(0, 1.0));
+            RunSelectPolyline(true, null, new GeoPoint2(0, 0), new GeoPoint2(1e3, 0), new GeoPoint2(0, 1e-3));
+            RunSelectPolyline(true, null, new GeoPoint2(0, 0), new GeoPoint2(100, 0), new GeoPoint2(0, 1e-4));
 
-            CadCommandSession sp2 = FreshSession(out CadDocument dp2, out string hp2);
-            var zeroPl = new DxfPolyline { Closed = true };
-            zeroPl.AddVertexAt(0, new GeoPoint2(0, 0), 0, 0, 0);
-            zeroPl.AddVertexAt(1, new GeoPoint2(1e-7, 0), 0, 0, 0);
-            zeroPl.AddVertexAt(2, new GeoPoint2(1e-7, 1e-7), 0, 0, 0);
-            zeroPl.AddVertexAt(3, new GeoPoint2(0, 1e-7), 0, 0, 0);
-            dp2.Database.ModelSpace.AppendEntity(zeroPl);
-            dp2.Regen();
-            Run(sp2, "XCLIP", new[] { hp2 }, Enter, "N", "S", new[] { zeroPl.Handle });
-            Assert.Null(((DxfBlockReference)dp2.FindEntity(hp2)).SpatialFilter);
-            Assert.Contains("Boundaries with zero area are not acceptable.", sp2.History);
+            RunSelectPolyline(
+                false,
+                ZeroArea,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(8e-7, 0),
+                new GeoPoint2(8e-7, 8e-7),
+                new GeoPoint2(0, 8e-7)
+            );
+            RunSelectPolyline(false, ZeroArea, new GeoPoint2(0, 0), new GeoPoint2(100, 0), new GeoPoint2(0, 9e-7));
+            RunSelectPolyline(false, ZeroArea, new GeoPoint2(0, 0), new GeoPoint2(1e6, 0), new GeoPoint2(0, 0.5));
+            RunSelectPolyline(false, ZeroArea, new GeoPoint2(0, 0), new GeoPoint2(1e6, 0), new GeoPoint2(0, 5e-4));
+            RunSelectPolyline(false, ZeroArea, new GeoPoint2(0, 0), new GeoPoint2(1e6, 0), new GeoPoint2(0, 1e-6));
+            RunSelectPolyline(
+                false,
+                ZeroArea,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(1e-7, 0),
+                new GeoPoint2(1e-7, 1e-7),
+                new GeoPoint2(0, 1e-7)
+            );
+
+            // 8. Near-touching self-intersection cutoff (probe_r2.out.txt): 1e-10 gap accepted, 1e-12 gap refused (Polygonal & Select polyline).
+            const string SelfInt = "Self-intersecting clip boundaries are not acceptable.";
+            CadCommandSession sg1 = FreshSession(out CadDocument dg1, out string hg1);
+            Run(
+                sg1,
+                "XCLIP",
+                new[] { hg1 },
+                Enter,
+                "N",
+                "P",
+                P(0, 0),
+                P(10, 0),
+                P(10, 10),
+                P(5, 1e-10),
+                P(0, 10),
+                Enter
+            );
+            Assert.NotNull(((DxfBlockReference)dg1.FindEntity(hg1)).SpatialFilter);
+
+            CadCommandSession sg2 = FreshSession(out CadDocument dg2, out string hg2);
+            Run(
+                sg2,
+                "XCLIP",
+                new[] { hg2 },
+                Enter,
+                "N",
+                "P",
+                P(0, 0),
+                P(10, 0),
+                P(10, 10),
+                P(5, 1e-12),
+                P(0, 10),
+                Enter
+            );
+            Assert.Null(((DxfBlockReference)dg2.FindEntity(hg2)).SpatialFilter);
+            Assert.Contains(SelfInt, sg2.History);
+
+            RunSelectPolyline(
+                true,
+                null,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(10, 0),
+                new GeoPoint2(10, 10),
+                new GeoPoint2(5, 1e-10),
+                new GeoPoint2(0, 10)
+            );
+            RunSelectPolyline(
+                false,
+                SelfInt,
+                new GeoPoint2(0, 0),
+                new GeoPoint2(10, 0),
+                new GeoPoint2(10, 10),
+                new GeoPoint2(5, 1e-12),
+                new GeoPoint2(0, 10)
+            );
         }
 
         // #98: Deleting a non-primary layout (Layout2) strips the dangling group 330 layout handle from ADSK_XREC_VTRVIEWINFO on its saved views.

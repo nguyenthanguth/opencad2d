@@ -606,17 +606,12 @@ class Staging:
         upper = name.upper()
         if upper in _BUILTIN_ARROWHEADS:
             return
-        if upper == "*MODEL_SPACE" or upper.startswith("*PAPER_SPACE"):
-            raise ValueError(
-                f'The arrowhead block "{name}" is not a built-in arrowhead or in the drawing: add it with blocks.add first.'
-            )
-        if self.database.BlockTable.Has(name):
-            if self.database.BlockTable[name].IsLayout:
-                raise ValueError(
-                    f'The arrowhead block "{name}" is not a built-in arrowhead or in the drawing: add it with blocks.add first.'
-                )
-            return
-        if not self.has("BLOCK", name):
+        is_layout = upper == "*MODEL_SPACE" or upper.startswith("*PAPER_SPACE")
+        if not is_layout and self.database.BlockTable.Has(name):
+            if not self.database.BlockTable[name].IsLayout:
+                return
+            is_layout = True
+        if is_layout or not self.has("BLOCK", name):
             raise ValueError(
                 f'The arrowhead block "{name}" is not a built-in arrowhead or in the drawing: add it with blocks.add first.'
             )
