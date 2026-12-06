@@ -24,6 +24,9 @@ namespace OpenCAD2D.Remote
                 throw new ArgumentNullException(nameof(standard));
             }
 
+            Finite(nameof(modelScale), modelScale);
+            Finite(nameof(tolerance), tolerance);
+
             JsonObject answer = Ask(RemoteOps.CheckStandard, request =>
                 request.Set("standard", standard).Set("modelScale", modelScale).Set("tolerance", tolerance)
             );
@@ -40,8 +43,8 @@ namespace OpenCAD2D.Remote
                     new CadRemoteRuleScore(
                         rule.GetString("rule"),
                         rule.GetDouble("score"),
-                        (int)rule.GetLong("subjects"),
-                        (int)rule.GetLong("offenders"),
+                        rule.GetInt("subjects"),
+                        rule.GetInt("offenders"),
                         rule.GetDouble("weight")
                     )
                 );

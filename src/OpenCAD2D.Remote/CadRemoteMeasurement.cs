@@ -10,6 +10,16 @@ namespace OpenCAD2D.Remote
     {
         internal CadRemoteMeasurement(double[] box, double[] frames)
         {
+            if (box == null || (box.Length != 0 && box.Length != 4))
+            {
+                throw new CadRemoteException("The app sent a malformed measurement box answer.");
+            }
+
+            if (frames == null || frames.Length % 5 != 0)
+            {
+                throw new CadRemoteException("The app sent a malformed measurement frames answer.");
+            }
+
             Box = box;
             Frames = frames;
         }

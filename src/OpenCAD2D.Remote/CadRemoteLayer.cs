@@ -131,7 +131,19 @@ namespace OpenCAD2D.Remote
 
         internal static CadRemoteLayer FromJson(JsonObject json)
         {
-            var layer = new CadRemoteLayer(json.GetString("name") ?? "0")
+            if (json == null)
+            {
+                throw new CadRemoteException("The app sent an incomplete layer answer.");
+            }
+
+            string name = json.GetString("name");
+
+            if (name != null && name.Trim().Length == 0)
+            {
+                throw new CadRemoteException("The app sent a layer with an empty name.");
+            }
+
+            var layer = new CadRemoteLayer(name ?? "0")
             {
                 IsOn = json.GetBool("on", true),
                 IsFrozen = json.GetBool("frozen"),

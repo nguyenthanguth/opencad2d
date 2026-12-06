@@ -154,12 +154,15 @@ namespace OpenCAD2D.Remote
                 return null;
             }
 
-            DxfDatabase fragment = DxfDatabase.Parse(answer.GetString("fragment"));
-            return new CadRemoteBlockPage(
-                fragment.BlockTable[answer.GetString("name")],
-                (int)answer.GetLong("total"),
-                skip
-            );
+            DxfDatabase fragment = ParseFragment(answer);
+            string blockName = RequireString(answer.Get("name"), "block name");
+
+            if (!fragment.BlockTable.Has(blockName))
+            {
+                throw new CadRemoteException("The app's fragment does not contain block '" + blockName + "'.");
+            }
+
+            return new CadRemoteBlockPage(fragment.BlockTable[blockName], answer.GetInt("total"), skip, fragment);
         }
     }
 }

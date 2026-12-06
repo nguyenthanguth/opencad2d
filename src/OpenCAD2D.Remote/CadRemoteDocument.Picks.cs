@@ -26,6 +26,11 @@ namespace OpenCAD2D.Remote
         /// </exception>
         public GeoPoint3 PickPoint(string prompt, GeoPoint3? basePoint = null, TimeSpan? timeout = null)
         {
+            if (basePoint.HasValue)
+            {
+                Finite(nameof(basePoint), basePoint.Value.X, basePoint.Value.Y, basePoint.Value.Z);
+            }
+
             JsonObject answer = Pick("point", prompt, timeout, request =>
             {
                 if (basePoint.HasValue)

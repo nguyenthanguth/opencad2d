@@ -99,10 +99,14 @@ namespace OpenCAD2D.Remote
 
             if (basePoint.HasValue)
             {
-                request.Set(
-                    "base",
-                    new JsonObject().Set("x", basePoint.Value.X).Set("y", basePoint.Value.Y).Set("z", basePoint.Value.Z)
-                );
+                GeoPoint3 pt = basePoint.Value;
+
+                if (!IsFinite(pt.X) || !IsFinite(pt.Y) || !IsFinite(pt.Z))
+                {
+                    throw new ArgumentException("A base point has to have finite coordinates.", nameof(basePoint));
+                }
+
+                request.Set("base", new JsonObject().Set("x", pt.X).Set("y", pt.Y).Set("z", pt.Z));
             }
 
             if (keywords != null && keywords.Count > 0)
@@ -117,7 +121,7 @@ namespace OpenCAD2D.Remote
                 request.Set("keywords", list);
             }
 
-            return CadRemoteAnswer.Read(_app, _app.Connection.Request(request));
+            return CadRemoteAnswer.Read(_app, Request(request));
         }
 
         /// <summary>Writes a line on the command line of the drawing the run works in, as a command's own messages are written.</summary>
@@ -131,7 +135,7 @@ namespace OpenCAD2D.Remote
                 throw new ArgumentNullException(nameof(text));
             }
 
-            _app.Connection.Request(new JsonObject().Set("op", RemoteOps.Write).Set("text", text));
+            Request(new JsonObject().Set("op", RemoteOps.Write).Set("text", text));
         }
 
         /// <summary>
@@ -187,6 +191,14 @@ namespace OpenCAD2D.Remote
                         list.Add(RemoteJson.Number(number));
                         break;
                     case GeoPoint2 point:
+                        if (!IsFinite(point.X) || !IsFinite(point.Y))
+                        {
+                            throw new ArgumentException(
+                                "A point fed to a command has to have finite coordinates.",
+                                nameof(answers)
+                            );
+                        }
+
                         list.Add(new JsonObject().Set("x", point.X).Set("y", point.Y));
                         break;
                     case IEnumerable<string> handles:
@@ -200,7 +212,8 @@ namespace OpenCAD2D.Remote
                 }
             }
 
-            _app.Connection.Request(new JsonObject().Set("op", RemoteOps.Feed).Set("answers", list));
+            _app.ClearDocumentCaches();
+            Request(new JsonObject().Set("op", RemoteOps.Feed).Set("answers", list));
         }
 
         /// <summary>Ends the run well: the changes it committed stay, as one undo step named after the command. The connection leaves the run.</summary>
@@ -209,14 +222,11 @@ namespace OpenCAD2D.Remote
         {
             try
             {
-                _app.Connection.Request(new JsonObject().Set("op", RemoteOps.End));
+                _app.Connection.Request(new JsonObject().Set("op", RemoteOps.End).Set("run", (long)Id));
             }
             finally
             {
-                if (_app.Connection.RunId == Id)
-                {
-                    _app.Connection.RunId = 0;
-                }
+                _app.Connection.ClearRunIdIf(Id);
             }
         }
 
@@ -233,15 +243,31 @@ namespace OpenCAD2D.Remote
 
             try
             {
-                _app.Connection.Request(new JsonObject().Set("op", RemoteOps.Fail).Set("message", message));
+                _app.Connection.Request(
+                    new JsonObject().Set("op", RemoteOps.Fail).Set("run", (long)Id).Set("message", message)
+                );
             }
             finally
             {
-                if (_app.Connection.RunId == Id)
-                {
-                    _app.Connection.RunId = 0;
-                }
+                _app.Connection.ClearRunIdIf(Id);
             }
         }
+
+        private JsonObject Request(JsonObject request)
+        {
+            request.Set("run", (long)Id);
+
+            try
+            {
+                return _app.Connection.Request(request);
+            }
+            catch (CadRemoteException ex) when (ex.IsCancelled)
+            {
+                _app.Connection.ClearRunIdIf(Id);
+                throw;
+            }
+        }
+
+        private static bool IsFinite(double number) => !double.IsNaN(number) && !double.IsInfinity(number);
     }
 }
