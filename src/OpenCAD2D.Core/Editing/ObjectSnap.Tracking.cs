@@ -403,7 +403,7 @@ namespace OpenCAD2D
                 offered.Add(
                     new Candidate(
                         CadSnapKind.ExtendedApparentIntersection,
-                        offer.NearestTo(cursor),
+                        offer.NearestTo(cursor, Tolerance),
                         offer.Handle,
                         offer.Reach,
                         source: offer

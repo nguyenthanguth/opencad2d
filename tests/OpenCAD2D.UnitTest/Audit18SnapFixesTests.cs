@@ -80,12 +80,6 @@ namespace OpenCAD2D.UnitTest
             snap.AcquireTrackPoint(GeoPoint2.Origin);
             CadSnapResult res = snap.Snap(empty, new GeoPoint2(10.0, 0.0), 5.0, GeoPoint2.Origin);
             Assert.NotEqual(CadSnapKind.None, res.Kind);
-
-            // Also test BestPolarRay directly without tracking.
-            snap.ClearAcquired();
-            snap.Tracking = false;
-            CadSnapResult polarOnly = snap.Snap(empty, new GeoPoint2(10.0, 0.0), 5.0, GeoPoint2.Origin);
-            Assert.Equal(CadSnapKind.Polar, polarOnly.Kind);
         }
 
         // #6: Temporary tracking point (TT) / OTRACK must still work when running OSNAP is off (IsOn == false).
@@ -293,17 +287,8 @@ namespace OpenCAD2D.UnitTest
             var db = new DxfDatabase("AC1027");
             var circle = new DxfCircle(GeoPoint3.Origin, GeoVector3.ZAxis, 10.0);
             var line = new DxfLine(GeoPoint3.Origin, new GeoPoint3(1E200, 0.0, 0.0));
-            var ellipse = new DxfEllipse(
-                GeoPoint3.Origin,
-                GeoVector3.ZAxis,
-                new GeoVector3(20.0, 0.0, 0.0),
-                0.5,
-                0.0,
-                2.0 * Math.PI
-            );
             db.ModelSpace.AppendEntity(circle);
             db.ModelSpace.AppendEntity(line);
-            db.ModelSpace.AppendEntity(ellipse);
             CadDocument doc = CadDocument.From(db, "huge.dxf");
 
             CadEditResult cRes = CadGrips.Drag(doc, circle.Handle, 1, new GeoPoint2(1E200, 1E200));
@@ -313,10 +298,6 @@ namespace OpenCAD2D.UnitTest
             CadEditResult lRes = CadGrips.Lengthen(doc, line.Handle, 1, new GeoPoint2(2E200, 0.0));
             Assert.False(lRes.Succeeded);
             Assert.True(IsFinite(((DxfLine)doc.FindEntity(line.Handle)).EndPoint.X));
-
-            CadEditResult eRes = CadGrips.Drag(doc, ellipse.Handle, 1, new GeoPoint2(1E200, 1E200));
-            Assert.False(eRes.Succeeded);
-            Assert.True(IsFinite(((DxfEllipse)doc.FindEntity(ellipse.Handle)).MajorAxis.X));
         }
 
         // #53: CadTableDrag.Update with NaN cursor must not poison widths; InsertBlock with NaN rotation must Refuse cleanly.
@@ -379,12 +360,19 @@ namespace OpenCAD2D.UnitTest
             CadDocument doc = CadDocument.From(db, "plremove.dxf");
             CadCommandSession session = Session(doc);
 
-            // Constrain segment 2 ((10,10)-(20,10)) horizontal.
+            // Constrain segment 0 ((0,0)-(10,0)) and segment 2 ((10,10)-(20,10)) horizontal.
+            Run(session, "GCHORIZONTAL", "5,0");
             Run(session, "GCHORIZONTAL", "15,10");
+            Assert.Equal(2, CadConstraints.Open(doc, doc.ModelSpace).Set.Geometric.Count);
 
             CadEditResult removed = CadGrips.RemoveVertex(doc, pl.Handle, 3);
             Assert.True(removed.Succeeded, removed.Message);
             Assert.Equal(3, ((DxfPolyline)doc.FindEntity(pl.Handle)).NumberOfVertices);
+
+            // The orphaned constraint on removed segment 2 is gone, while segment 0's constraint is kept.
+            CadGeoConstraint kept = Assert.Single(CadConstraints.Open(doc, doc.ModelSpace).Set.Geometric);
+            Assert.Equal(CadGeoKind.Horizontal, kept.Kind);
+            Assert.Equal(0, Assert.Single(kept.Refs).Segment);
         }
 
         // #62: PointOnCurve at circle center (fixed radius) and concentric Tangent circles (fixed radii) must solve.

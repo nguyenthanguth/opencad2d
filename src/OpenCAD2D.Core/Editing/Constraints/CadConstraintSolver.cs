@@ -1390,7 +1390,7 @@ namespace OpenCAD2D
                 for (int k = 0; k < row.Vars.Length; k++)
                 {
                     int v = row.Vars[k];
-                    double deriv = Derivative(row, x, v);
+                    double deriv = Derivative(row, x, v, true);
                     j[p, local[v]] = deriv;
 
                     if (k < cuspCount)
@@ -1410,7 +1410,7 @@ namespace OpenCAD2D
 
                     foreach (int v in row.Vars)
                     {
-                        j[p, local[v]] = Derivative(row, x, v);
+                        j[p, local[v]] = Derivative(row, x, v, true);
                     }
 
                     x[seed] = seedOld;
@@ -1420,7 +1420,7 @@ namespace OpenCAD2D
             return j;
         }
 
-        private static double Derivative(Row row, double[] x, int v)
+        private static double Derivative(Row row, double[] x, int v, bool unwrapAngle)
         {
             double old = x[v];
             double h = 1E-6 * Math.Max(1.0, Math.Abs(old));
@@ -1431,7 +1431,7 @@ namespace OpenCAD2D
             x[v] = old;
             double delta = up - down;
 
-            if (row.IsAngle)
+            if (unwrapAngle && row.IsAngle)
             {
                 if (delta > Math.PI)
                 {
@@ -1536,7 +1536,7 @@ namespace OpenCAD2D
 
                 foreach (int v in row.Vars)
                 {
-                    d[v] = Derivative(row, x, v);
+                    d[v] = Derivative(row, x, v, false);
                 }
 
                 double length = Norm(d);

@@ -80,6 +80,7 @@ namespace OpenCAD2D
             {
                 return CadEditResult.Refuse("An OLE object needs a finite width and height.");
             }
+
             double left = Math.Min(kept.X, x);
             double right = Math.Max(kept.X, x);
             double bottom = Math.Min(kept.Y, y);

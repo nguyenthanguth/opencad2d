@@ -615,7 +615,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Whether the snap is turned by <see cref="SnapAngle"/>: off a whole turn.</summary>
-        private bool IsTurned() => Math.Abs(Math.IEEERemainder(SnapAngle, 2.0 * Math.PI)) > 1E-12;
+        private bool IsTurned() => Guard.IsFinite(SnapAngle) && Math.IEEERemainder(SnapAngle, 2.0 * Math.PI) != 0.0;
 
         /// <summary>A point of the UCS on the snap grid turned by <see cref="SnapAngle"/> about <see cref="GridOrigin"/>: the nearest corner.</summary>
         private GeoPoint2 OnTurnedGrid(GeoPoint2 point)
@@ -2291,7 +2291,7 @@ namespace OpenCAD2D
 
             double span = a1 - a0;
 
-            if (span <= 1E-12 || arc.Radius <= 0.0)
+            if (!(span > 0.0) || !Guard.IsFinite(span) || !(arc.Radius > 0.0) || !Guard.IsFinite(arc.Radius))
             {
                 return false;
             }
@@ -3352,7 +3352,7 @@ namespace OpenCAD2D
                     double a0 = angles[i];
                     double a1 = angles[i + 1];
 
-                    if (a1 - a0 > 1E-12)
+                    if (a1 - a0 > 0.0)
                     {
                         arc.PointAt((a0 + a1) * 0.5, out double mx, out double my);
 
@@ -3706,8 +3706,8 @@ namespace OpenCAD2D
                 };
 
             /// <summary>The point of the curve nearest a point: the foot on a segment, on an arc the point at its angle, else the nearer end.</summary>
-            public GeoPoint2 NearestTo(GeoPoint2 cursor) =>
-                _arc == null ? Foot : NearestOnArc(_arc, cursor, Tolerance.Default);
+            public GeoPoint2 NearestTo(GeoPoint2 cursor, Tolerance tolerance) =>
+                _arc == null ? Foot : NearestOnArc(_arc, cursor, tolerance);
 
             public bool Covers(GeoPoint2 point, Tolerance tolerance) =>
                 _arc == null || ArcCoversPoint(_arc, point.X, point.Y, tolerance);

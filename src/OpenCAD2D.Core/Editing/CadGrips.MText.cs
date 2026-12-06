@@ -102,6 +102,7 @@ namespace OpenCAD2D
             {
                 return CadEditResult.Refuse("The grip point is not finite.");
             }
+
             double least = text.TextHeight;
             CadMTextFrame frame = CadMTextFrame.Of(text);
             bool fixedCount = frame.ColumnType == DxfColumnType.StaticColumns;
