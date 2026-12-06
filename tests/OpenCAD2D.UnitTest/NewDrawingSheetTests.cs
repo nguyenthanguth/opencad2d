@@ -156,8 +156,8 @@ namespace OpenCAD2D.UnitTest
                 new DisplayBox(0, 0, 4000, 3000)
             );
 
-            // The printable area is 410 by 287 inside the margins of 5; a view 4000 by 3000 is held by its height.
-            Assert.Equal(287.0 / 3000.0, page.Scale, 9);
+            // The printable area is 410 by 263 inside DWG To PDF's 5/17 margins; a view 4000 by 3000 is held by its height.
+            Assert.Equal(263.0 / 3000.0, page.Scale, 9);
             Assert.False(page.IsEmpty);
         }
 

@@ -18,7 +18,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 new CadPlotJob(document.ModelSpace, modelSettings, DisplayBox.Empty, null)
             );
             Assert.Equal(CadPaper.Standard.Count, plotDialog.Papers.Count);
-            Assert.Equal(99, plotDialog.Papers.Count);
+            Assert.Equal(94, plotDialog.Papers.Count);
             Assert.Same(CadPaper.Default, plotDialog.Paper);
             Assert.Equal("ISO A3 (420.00 x 297.00 MM)", plotDialog.Paper.Label);
             Assert.Contains(plotDialog.Papers, p => p.CanonicalName == "ISO_full_bleed_B5_(250.00_x_176.00_MM)");
@@ -29,7 +29,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             // Page Setup dialog
             var pageSetupJob = new CadPlotJob(document.ModelSpace, modelSettings, DisplayBox.Empty, null);
             var pageSetupDialog = new PlotDialogViewModel(document, pageSetupJob, isPageSetup: true);
-            Assert.Equal(99, pageSetupDialog.Papers.Count);
+            Assert.Equal(94, pageSetupDialog.Papers.Count);
             Assert.Same(CadPaper.Default, pageSetupDialog.Paper);
 
             CadPaper archD = pageSetupDialog.Papers.Single(p =>
@@ -45,7 +45,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             // Page Setup Override dialog
             var overrideDialog = new PageSetupOverrideViewModel(new CadPlotSettings());
-            Assert.Equal(99, overrideDialog.Papers.Count);
+            Assert.Equal(94, overrideDialog.Papers.Count);
             Assert.Equal("ISO A3 (420.00 x 297.00 MM)", overrideDialog.Paper);
             Assert.Contains("ISO full bleed B5 (250.00 x 176.00 MM)", overrideDialog.Papers);
             Assert.Contains("ARCH full bleed D (36.00 x 24.00 Inches)", overrideDialog.Papers);

@@ -641,14 +641,14 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = TwoLines();
             CadPlotPage page = PageAtOneToTwenty(document, out _);
 
-            // ISO A3 on its side: 420 by 297, printable from (5, 5) to (415, 292). A block 40 by 15 mm, 0.1 inch (2.54 mm) in.
+            // ISO A3 on its side: 420 by 297, printable from (5, 17) to (415, 280). A block 40 by 15 mm, 0.1 inch (2.54 mm) in.
             var stamp = new CadPlotStamp();
             DisplayBox box = stamp.Footprint(page, 40.0, 15.0);
-            Assert.Equal(new[] { 7.54, 7.54, 47.54, 22.54 }, new[] { box.MinX, box.MinY, box.MaxX, box.MaxY });
+            Assert.Equal(new[] { 7.54, 19.54, 47.54, 34.54 }, new[] { box.MinX, box.MinY, box.MaxX, box.MaxY });
 
             stamp.Location = CadPlotStampCorner.TopRight;
             box = stamp.Footprint(page, 40.0, 15.0);
-            Assert.Equal(new[] { 372.46, 274.46, 412.46, 289.46 }, new[] { box.MinX, box.MinY, box.MaxX, box.MaxY });
+            Assert.Equal(new[] { 372.46, 262.46, 412.46, 277.46 }, new[] { box.MinX, box.MinY, box.MaxX, box.MaxY });
 
             // A stamp that reads up the sheet has its width and height changed over.
             stamp.Vertical = true;

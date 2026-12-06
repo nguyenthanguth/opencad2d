@@ -104,7 +104,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(dialog.Centered);
             Assert.False(dialog.IsOffsetEnabled);
             Assert.Equal("17.50", dialog.OffsetXText);
-            Assert.Equal("11.00", dialog.OffsetYText);
+            Assert.Equal("-1.00", dialog.OffsetYText);
             Assert.Equal(CadPlotStyleTable.Monochrome, dialog.StyleTable);
             Assert.True(dialog.Landscape);
             Assert.Equal(0.0, dialog.OrientationAngle);
@@ -113,8 +113,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             dialog.FitToPaper = true;
             Assert.False(dialog.IsScaleEnabled);
             Assert.Equal("Custom", dialog.ScaleName);
-            Assert.Equal("18.47", dialog.DrawingUnitsText);
-            Assert.Equal("1.93", dialog.OffsetXText);
+            Assert.Equal("20.15", dialog.DrawingUnitsText);
+            Assert.Equal("18.92", dialog.OffsetXText);
             dialog.FitToPaper = false;
 
             dialog.ScaleName = "1:50";

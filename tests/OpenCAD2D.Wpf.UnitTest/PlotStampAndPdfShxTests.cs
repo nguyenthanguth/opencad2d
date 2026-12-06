@@ -143,17 +143,17 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void TheStampIsDrawnInItsCorner_InByTheOffset()
         {
-            // Three lines of 5.08 mm letters: a block about 17.8 mm high, its lower left at (7.54, 7.54), the descenders under it.
+            // Three lines of 5.08 mm letters: a block about 17.8 mm high, its lower left at (7.54, 19.54), the descenders under it.
             DisplayBox ink = Inked(new CadPlotStamp(), out CadPlotPage page);
             Assert.False(ink.IsEmpty);
             Assert.InRange(ink.MinX, 7.0, 9.0);
-            Assert.InRange(ink.MinY, 5.0, 8.0);
-            Assert.InRange(ink.MaxY, 24.0, 27.0);
+            Assert.InRange(ink.MinY, 17.0, 20.0);
+            Assert.InRange(ink.MaxY, 36.0, 39.0);
             Assert.InRange(ink.MaxX, 20.0, page.SheetWidth / 2.0);
 
             ink = Inked(new CadPlotStamp { Location = CadPlotStampCorner.TopRight }, out page);
             Assert.InRange(ink.MaxX, 410.0, 413.5);
-            Assert.InRange(ink.MaxY, 287.0, 290.5);
+            Assert.InRange(ink.MaxY, 275.0, 278.5);
             Assert.True(ink.MinX > page.SheetWidth / 2.0);
         }
 

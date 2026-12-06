@@ -251,7 +251,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 metricModel.SelectSpace(metricModel.Document.Spaces.Single(s => s.Name == "Layout1"));
                 Assert.Equal(297.0, ViewSize(metricModel), 6);
                 Assert.Equal(expectedA3Cx, metricModel.View.CenterX, 6);
-                Assert.Equal(143.5, metricModel.View.CenterY, 6);
+                Assert.Equal(131.5, metricModel.View.CenterY, 6);
 
                 // Shipped OpenCAD2D-mm.dwt opens A3 framing the full A3 sheet.
                 string shippedSample = Path.Combine(

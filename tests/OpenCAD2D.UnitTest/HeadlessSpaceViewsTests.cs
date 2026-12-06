@@ -119,13 +119,13 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(sizeBefore, ViewSize(ucsiconFirst), 6);
             AssertCenter(ctrBefore[0], ctrBefore[1], ucsiconFirst);
 
-            // OpenCAD2D's metric template configures Layout1 as ISO A3 (420 x 297, 5 mm margins -> (-5,-5)..(415,292))
+            // OpenCAD2D's metric template configures Layout1 as ISO A3 (420 x 297, 5/17 mm margins -> (-5,-17)..(415,280))
             // and keeps $PLIMMIN/$PLIMMAX in step with the sheet, so its first view frames the full A3 sheet
-            // (VIEWSIZE 297.0, VIEWCTR (-5 + 297 * 941/533 / 2, 143.5), matching AutoCAD's ly_plim_a3 limits fit).
+            // (VIEWSIZE 297.0, VIEWCTR (-5 + 297 * 941/533 / 2, 131.5), matching AutoCAD's limits fit).
             CadCommandSession metric = Session(CadDocument.From(CadTemplate.CreateMetric(), "metric.dxf"));
             Run(metric, "TILEMODE", "0");
             Assert.Equal(297.0, ViewSize(metric), 6);
-            AssertCenter(-5.0 + 297.0 * (941.0 / 533.0) / 2.0, 143.5, metric);
+            AssertCenter(-5.0 + 297.0 * (941.0 / 533.0) / 2.0, 131.5, metric);
 
             // Saved paper-space viewport 1 restores its saved ViewHeight and ViewCenter.
             var savedDb = new DxfDatabase("AC1027");
@@ -1217,13 +1217,13 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession metric = Session(metricDoc);
             Run(metric, "TILEMODE", "0");
             Assert.Equal(297.0, ViewSize(metric), 6);
-            AssertCenter(expectedA3Cx, 143.5, metric);
+            AssertCenter(expectedA3Cx, 131.5, metric);
             double[] limMin = Assert.IsType<double[]>(metric.Editor.GetVariable("LIMMIN"));
             double[] limMax = Assert.IsType<double[]>(metric.Editor.GetVariable("LIMMAX"));
             Assert.Equal(-5.0, limMin[0], 6);
-            Assert.Equal(-5.0, limMin[1], 6);
+            Assert.Equal(-17.0, limMin[1], 6);
             Assert.Equal(415.0, limMax[0], 6);
-            Assert.Equal(292.0, limMax[1], 6);
+            Assert.Equal(280.0, limMax[1], 6);
 
             // 2. SaveAs DXF and reopen of CadTemplate.CreateMetric() keeps the full A3 sheet in view.
             CadDocument reopenedMetric = CadDocument.From(
@@ -1233,7 +1233,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession reopenedSession = Session(reopenedMetric);
             Run(reopenedSession, "TILEMODE", "0");
             Assert.Equal(297.0, ViewSize(reopenedSession), 6);
-            AssertCenter(expectedA3Cx, 143.5, reopenedSession);
+            AssertCenter(expectedA3Cx, 131.5, reopenedSession);
 
             // 3. Shipped OpenCAD2D-mm.dwt opens A3 with the whole A3 sheet in view.
             string samplePath = Path.Combine(
