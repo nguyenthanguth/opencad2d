@@ -1638,6 +1638,28 @@ namespace OpenCAD2D
                     // A block clipped (XCLIP) is as big as what is shown of it: its items outside the boundary count for nothing.
                     if (item.BlockClip != null)
                     {
+                        if (anyVisible && box.Contains(item.Bounds))
+                        {
+                            continue;
+                        }
+
+                        DisplayBox shown = item.VisibleBounds;
+
+                        if (shown.IsEmpty)
+                        {
+                            continue;
+                        }
+
+                        if (box.Contains(shown))
+                        {
+                            if (!anyVisible)
+                            {
+                                anyVisible = HasVisibleGeometry(item, item.BlockClip);
+                            }
+
+                            continue;
+                        }
+
                         if (!ClippedIsInside(item, box, out bool visible))
                         {
                             all = false;
@@ -1670,6 +1692,28 @@ namespace OpenCAD2D
 
                         if (frame.BlockClip != null)
                         {
+                            if (anyVisible && box.Contains(frame.Bounds))
+                            {
+                                continue;
+                            }
+
+                            DisplayBox shown = frame.VisibleBounds;
+
+                            if (shown.IsEmpty)
+                            {
+                                continue;
+                            }
+
+                            if (box.Contains(shown))
+                            {
+                                if (!anyVisible)
+                                {
+                                    anyVisible = HasVisibleGeometry(frame, frame.BlockClip);
+                                }
+
+                                continue;
+                            }
+
                             if (!ClippedIsInside(frame, box, out bool visible))
                             {
                                 all = false;

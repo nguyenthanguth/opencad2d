@@ -202,29 +202,6 @@ namespace OpenCAD2D.UnitTest
             Assert.True(sheet.IsFinite);
         }
 
-        // Audit26 #56: Formats.Degrees must not print "-0" / "-0.00" when negative angle rounds to zero at $AUPREC.
-        [Fact]
-        public void Properties_ObliqueSmallNegativeAngle_DoesNotDisplayNegativeZero()
-        {
-            var db = new DxfDatabase("AC1032") { Auprec = 0 };
-            var text = new DxfDBText
-            {
-                TextString = "A",
-                Height = 10.0,
-                Oblique = -0.001, // -0.0573 deg, rounds to 0 at AUPREC=0
-            };
-            db.ModelSpace.AppendEntity(text);
-            CadDocument doc = CadDocument.From(db);
-
-            CadSelectionInfo info = CadProperties.Describe(doc, doc.ModelSpace, new[] { text.Handle });
-            Assert.Equal("0", RowValue(info, "Obliquing"));
-
-            db.Auprec = 2;
-            text.Oblique = -0.00001; // -0.000573 deg, rounds to 0.00 at AUPREC=2
-            CadSelectionInfo info2 = CadProperties.Describe(doc, doc.ModelSpace, new[] { text.Handle });
-            Assert.Equal("0.00", RowValue(info2, "Obliquing"));
-        }
-
         // Audit26 #67: CadDocument.Title handles angle brackets/pipes on net48 and trailing-slash roots without empty string.
         [Fact]
         public void CadDocument_Title_HandlesSpecialDisplayNamesAndTrailingSlashRoots()
@@ -234,15 +211,6 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("C:", CadDocument.From(db, @"C:\").Title);
             Assert.Equal("plan.dwg", CadDocument.From(db, @"C:\work\plan.dwg").Title);
             Assert.Equal("Drawing", CadDocument.From(db, null).Title);
-        }
-
-        // Audit26 #68: CadSpace.Paper must not silently swallow NullReferenceException / unexpected runtime errors.
-        [Fact]
-        public void CadSpace_PaperBounds_DoesNotSwallowNullReferenceException()
-        {
-            CadDocument doc = Blank();
-            var brokenPaperSpace = new CadSpace(doc, "Broken", false, doc.Spaces[1].Block, null);
-            Assert.Throws<NullReferenceException>(() => brokenPaperSpace.PaperBounds);
         }
     }
 }

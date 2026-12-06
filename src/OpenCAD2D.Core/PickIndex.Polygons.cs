@@ -776,6 +776,66 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Whether an item carrying a <see cref="DisplayItem2.BlockClip"/> has any visible geometry inside
+        /// <paramref name="clip"/>, with zero-allocation vertex checks before falling back to segment clipping.
+        /// </summary>
+        internal static bool HasVisibleGeometry(DisplayItem2 item, DisplayClipRegion clip)
+        {
+            if (clip == null)
+            {
+                return !item.Bounds.IsEmpty;
+            }
+
+            if (BoundsForClip(item, clip).IsEmpty)
+            {
+                return false;
+            }
+
+            if (item is DisplayPolyline2 poly)
+            {
+                int count = poly.Count;
+
+                for (int k = 0; k < count; k++)
+                {
+                    if (clip.Contains(poly.VertexX(k), poly.VertexY(k)))
+                    {
+                        return true;
+                    }
+                }
+            }
+            else if (item is DisplaySegments2 segs)
+            {
+                IReadOnlyList<double> xy = segs.Xy;
+
+                for (int k = 0; k + 1 < xy.Count; k += 2)
+                {
+                    if (clip.Contains(xy[k], xy[k + 1]))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            bool found = false;
+            VisitVisible(
+                item,
+                clip,
+                DisplayBox.Empty,
+                (ax, ay, bx, by) =>
+                {
+                    found = true;
+                    return false;
+                },
+                (px, py) =>
+                {
+                    found = true;
+                    return false;
+                }
+            );
+            return found;
+        }
+
+        /// <summary>
         /// Whether every visible (clipped) part of an item carrying a <see cref="DisplayItem2.BlockClip"/> lies inside
         /// <paramref name="box"/>, and whether the item has any visible geometry at all.
         /// </summary>
@@ -795,10 +855,35 @@ namespace OpenCAD2D
                 return item.IsInside(box);
             }
 
-            if (BoundsForClip(item, clip).IsEmpty)
+            DisplayBox shown = BoundsForClip(item, clip);
+
+            if (shown.IsEmpty)
             {
                 hasVisible = false;
                 return true;
+            }
+
+            if (box.Contains(shown))
+            {
+                hasVisible = HasVisibleGeometry(item, clip);
+                return true;
+            }
+
+            if (item is DisplayPolyline2 poly)
+            {
+                int count = poly.Count;
+
+                for (int k = 0; k < count; k++)
+                {
+                    double vx = poly.VertexX(k);
+                    double vy = poly.VertexY(k);
+
+                    if (!box.Contains(vx, vy) && clip.Contains(vx, vy))
+                    {
+                        hasVisible = true;
+                        return false;
+                    }
+                }
             }
 
             bool all = true;
@@ -915,6 +1000,53 @@ namespace OpenCAD2D
                         return false;
                     }
                 }
+            }
+
+            if (item is DisplayPolyline2 poly)
+            {
+                int n = poly.Count;
+
+                if (n == 1)
+                {
+                    double px = poly.VertexX(0);
+                    double py = poly.VertexY(0);
+
+                    if (clip == null || PointInClip(clip, px, py))
+                    {
+                        return onPoint(px, py);
+                    }
+
+                    return true;
+                }
+
+                for (int k = 0; k + 1 < n || (poly.Closed && n > 2 && k < n); k++)
+                {
+                    int next = k + 1 < n ? k + 1 : 0;
+                    double ax = poly.VertexX(k);
+                    double ay = poly.VertexY(k);
+                    double bx = poly.VertexX(next);
+                    double by = poly.VertexY(next);
+
+                    if (clip != null)
+                    {
+                        clipped.Clear();
+                        ClipSegmentToRegion(clip, ax, ay, bx, by, clipped);
+
+                        for (int p = 0; p + 3 < clipped.Count; p += 4)
+                        {
+                            if (!onSegment(clipped[p], clipped[p + 1], clipped[p + 2], clipped[p + 3]))
+                            {
+                                return false;
+                            }
+                        }
+                    }
+                    else if (!onSegment(ax, ay, bx, by))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
             }
 
             foreach (KeyValuePair<double[], bool> chain in Chains(item))
