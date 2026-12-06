@@ -609,8 +609,9 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="document">The drawing.</param>
         /// <param name="entity">The entity.</param>
+        /// <param name="checkLockedLayer">True to refuse entities on a locked layer.</param>
         /// <returns>The words, or null.</returns>
-        public static string Unfit(CadDocument document, DxfEntity entity)
+        public static string Unfit(CadDocument document, DxfEntity entity, bool checkLockedLayer = true)
         {
             string handle = entity.Handle;
 
@@ -633,7 +634,7 @@ namespace OpenCAD2D
                     + ".";
             }
 
-            return CadLayerEditor.IsLocked(document.Database, entity.Layer)
+            return checkLockedLayer && CadLayerEditor.IsLocked(document.Database, entity.Layer)
                 ? "The object " + handle + " is on the locked layer " + entity.Layer + "."
                 : null;
         }

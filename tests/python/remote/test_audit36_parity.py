@@ -149,6 +149,57 @@ def test_row02_edit_respects_queued_ops_and_undo_group_on_both_backends(cad_app:
     assert not remote_d.layers["Steel"].is_locked
 
 
+def test_row02_refused_offset_and_mirror_after_queued_unlock_leave_nothing_in_undo_group(cad_app: Any) -> None:
+    """Round 2 (Must fix 1 & Should fix 2): a refused offset or mirror after a queued layer unlock applies nothing on
+    either backend, including inside ``undo_group``, and uses the core's mirror threshold and wording."""
+    from opencad2d import undo_group
+    from opencad2d.cad import new_file
+
+    def make_locked_line(d: Any) -> Any:
+        d.layers.add("Steel", color=1)
+        d.commit()
+        d.add_line((0, 0), (100, 0), layer="Steel")
+        d.commit()
+        d.layers["Steel"].is_locked = True
+        d.commit()
+        return d.entities(DxfLine)[0]
+
+    # Probe P1: queued add_circle + unlock Steel + refused offset (side point on line) inside undo_group.
+    local_d = new_file()
+    local_line = make_locked_line(local_d)
+    with undo_group(local_d.net, "G"):
+        local_d.add_circle((20, 20), 5)
+        local_d.layers["Steel"].is_locked = False
+        with pytest.raises(ValueError, match="side point lies on the curve"):
+            local_d.offset(local_line, 5.0, (50, 0))
+    local_after = (len(local_d.entities()), local_d.layers["Steel"].is_locked)
+
+    remote_d = cad_app.new()
+    remote_line = make_locked_line(remote_d)
+    remote_d.add_circle((20, 20), 5)
+    remote_d.layers["Steel"].is_locked = False
+    with pytest.raises(CadRemoteException, match="side point lies on the curve"):
+        remote_d.offset(remote_line, 5.0, (50, 0))
+    remote_after = (len(remote_d.entities()), remote_d.layers["Steel"].is_locked)
+
+    assert local_after == remote_after == (1, True)
+
+    # Probe P2: mirror with points 1.5e-5 apart after a queued unlock uses the core's threshold and exact message.
+    local_m = new_file()
+    local_ml = make_locked_line(local_m)
+    local_m.layers["Steel"].is_locked = False
+    with pytest.raises(ValueError, match="The mirror line needs two points apart."):
+        local_m.mirror([local_ml], (0, 0), (1.5e-5, 0))
+    assert local_m.layers["Steel"].is_locked
+
+    remote_m = cad_app.new()
+    remote_ml = make_locked_line(remote_m)
+    remote_m.layers["Steel"].is_locked = False
+    with pytest.raises(CadRemoteException, match="The mirror line needs two points apart."):
+        remote_m.mirror([remote_ml], (0, 0), (1.5e-5, 0))
+    assert remote_m.layers["Steel"].is_locked
+
+
 # ---- Row #3 (HIGH): Failed enqueue does not leak queued ops into next commit -----------------------------------------
 
 
@@ -458,13 +509,20 @@ def test_row09_entity_inside_block_raises_key_error_on_both_backends(cad_app: An
 
 
 def test_row10_export_over_64mib_succeeds_on_both_backends(cad_app: Any, tmp_path: Path) -> None:
+    from GeometryHelper.Dxf import DxfLayerTableRecord
     from opencad2d.cad import open_file
 
-    # 1 400 TEXT entities x 50 000 ASCII chars > 70 MiB UTF-8 JSON (exceeds the 64 MiB pipe reply cap).
+    # 1 400 TEXT entities x 50 000 ASCII chars on a frozen layer > 67 MiB UTF-8 JSON (exceeds the 64 MiB pipe cap)
+    # while skipping glyph layout in DisplayBuilder so the test fits comfortably under a 4 GB heap.
     db = DxfDatabase("AC1027")
+    frozen = DxfLayerTableRecord()
+    frozen.Name = "Hidden"
+    frozen.IsFrozen = True
+    db.LayerTable.Add(frozen)
     payload = "A" * 50_000
     for i in range(1400):
         txt = DxfDBText()
+        txt.Layer = "Hidden"
         txt.TextString = payload
         txt.Position = GeoPoint3(0.0, float(i) * 10.0, 0.0)
         txt.Height = 2.5

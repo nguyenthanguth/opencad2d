@@ -108,17 +108,30 @@ namespace OpenCAD2D
         {
             string name = look?.GetString("name")?.Trim();
 
-            if (!CadLayerEditor.IsLayerName(name))
-            {
-                throw new Refusal("\"" + name + "\" is an invalid layer name.");
-            }
-
-            if (document.Database.LayerTable.Has(name) || !added.Add(name))
+            if (!string.IsNullOrEmpty(name) && added.Contains(name))
             {
                 throw new Refusal("Layer \"" + name + "\" already exists.");
             }
 
-            CheckLook(document, look, linetypesAdded);
+            DxfColor color = ParseLayerColor(look);
+            DxfLineWeight lineWeight = ParseLayerLineWeight(look, DxfLineWeight.ByLineWeightDefault);
+            string refused = CadTableRecords.CheckLayer(
+                document,
+                add: true,
+                name,
+                color,
+                look?.GetString("linetype"),
+                lineWeight,
+                look != null && look.GetBool("frozen"),
+                linetypesAdded
+            );
+
+            if (refused != null)
+            {
+                throw new Refusal(refused);
+            }
+
+            added.Add(name);
             return new Step { Kind = StepKind.AddLayer, Layer = look };
         }
 
@@ -130,26 +143,33 @@ namespace OpenCAD2D
         )
         {
             string name = look?.GetString("name")?.Trim();
+            DxfLayerTableRecord existing =
+                !string.IsNullOrEmpty(name) && document.Database.LayerTable.Has(name)
+                    ? document.Database.LayerTable[name]
+                    : null;
+            DxfColor color = ParseLayerColor(look);
+            DxfLineWeight lineWeight = ParseLayerLineWeight(
+                look,
+                existing != null ? existing.LineWeight : DxfLineWeight.ByLineWeightDefault
+            );
+            string refused = CadTableRecords.CheckLayer(
+                document,
+                add: false,
+                name,
+                color,
+                look?.GetString("linetype"),
+                lineWeight,
+                look != null && look.GetBool("frozen"),
+                linetypesAdded
+            );
 
-            if (string.IsNullOrEmpty(name) || !document.Database.LayerTable.Has(name))
+            if (refused != null)
             {
-                throw new Refusal("The drawing " + document.Title + " has no layer \"" + name + "\".");
+                throw new Refusal(refused);
             }
 
-            DxfLayerTableRecord layer = document.Database.LayerTable[name];
-
-            if (
-                look.GetBool("frozen")
-                && !layer.IsFrozen
-                && string.Equals(layer.Name, document.Database.Clayer, StringComparison.OrdinalIgnoreCase)
-            )
-            {
-                throw new Refusal("Cannot freeze layer \"" + layer.Name + "\".  It is the CURRENT layer.");
-            }
-
-            CheckLook(document, look, linetypesAdded, layer);
             planned.Add(
-                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer " + layer.Name, null, "Modified")
+                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer " + existing.Name, null, "Modified")
                 {
                     IsLayerLook = true,
                 }
@@ -157,34 +177,10 @@ namespace OpenCAD2D
             return new Step { Kind = StepKind.ModifyLayer, Layer = look };
         }
 
-        /// <summary>
-        /// Refuses a look the drawing cannot give a layer, in words, before anything is applied: its linetype is one the drawing has
-        /// or the same commit adds, and its colour and lineweight are valid for a layer in this drawing's version.
-        /// </summary>
-        private static void CheckLook(
-            CadDocument document,
-            JsonObject look,
-            HashSet<string> linetypesAdded,
-            DxfLayerTableRecord existing = null
-        )
+        /// <summary>Parses and bounds-checks the JSON colour fields of a layer request before handing them to <see cref="CadTableRecords.CheckLayer"/>.</summary>
+        private static DxfColor ParseLayerColor(JsonObject look)
         {
-            string linetype = (look.GetString("linetype") ?? "Continuous").Trim();
-
-            if (
-                linetype.Length == 0
-                || string.Equals(linetype, "ByLayer", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(linetype, "ByBlock", StringComparison.OrdinalIgnoreCase)
-            )
-            {
-                throw new Refusal("A layer's linetype is one of the drawing's linetypes, not ByLayer or ByBlock.");
-            }
-
-            if (!document.Database.LinetypeTable.Has(linetype) && !linetypesAdded.Contains(linetype))
-            {
-                throw new Refusal("The linetype " + linetype + " is not in the drawing " + document.Title + ".");
-            }
-
-            object rawTrueColor = look.Get("trueColor");
+            object rawTrueColor = look?.Get("trueColor");
 
             if (rawTrueColor != null)
             {
@@ -193,76 +189,50 @@ namespace OpenCAD2D
                     throw new Refusal("A layer's true colour is a 24-bit RGB integer from 0 to 16777215.");
                 }
 
-                if (string.CompareOrdinal(document.Database.Version, "AC1018") < 0)
-                {
-                    throw new Refusal(
-                        "A drawing older than AutoCAD 2004 has no true colours: pick a colour of the index."
-                    );
-                }
+                return DxfColor.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
             }
-            else
+
+            object rawColorIndex = look?.Get("colorIndex");
+
+            if (rawColorIndex != null && (!(rawColorIndex is long index) || index < 1 || index > 255))
             {
-                object rawColorIndex = look.Get("colorIndex");
-
-                if (rawColorIndex != null && (!(rawColorIndex is long index) || index < 1 || index > 255))
-                {
-                    throw new Refusal("A layer's colour is 1 to 255.");
-                }
+                throw new Refusal("A layer's colour is 1 to 255.");
             }
 
-            object rawLineWeight = look.Get("lineWeight");
+            return DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)(look?.GetLong("colorIndex", 7) ?? 7));
+        }
 
-            if (rawLineWeight != null)
+        /// <summary>Parses and bounds-checks the JSON lineweight field of a layer request before handing it to <see cref="CadTableRecords.CheckLayer"/>.</summary>
+        private static DxfLineWeight ParseLayerLineWeight(JsonObject look, DxfLineWeight fallback)
+        {
+            object rawLineWeight = look?.Get("lineWeight");
+
+            if (rawLineWeight == null)
             {
-                if (!(rawLineWeight is long weight) || weight < int.MinValue || weight > int.MaxValue)
-                {
-                    throw new Refusal(
-                        "A layer's lineweight is Default or one of AutoCAD's widths, not ByLayer or ByBlock."
-                    );
-                }
-
-                var lineWeight = (DxfLineWeight)(int)weight;
-
-                if (
-                    (existing == null || lineWeight != existing.LineWeight)
-                    && (
-                        lineWeight == DxfLineWeight.ByLayer
-                        || lineWeight == DxfLineWeight.ByBlock
-                        || lineWeight == DxfLineWeight.ByDIPs
-                        || !Enum.IsDefined(typeof(DxfLineWeight), lineWeight)
-                    )
-                )
-                {
-                    throw new Refusal(
-                        "A layer's lineweight is Default or one of AutoCAD's widths, not ByLayer or ByBlock."
-                    );
-                }
+                return fallback;
             }
+
+            if (!(rawLineWeight is long weight) || weight < int.MinValue || weight > int.MaxValue)
+            {
+                throw new Refusal(
+                    "A layer's lineweight is Default or one of AutoCAD's widths, not ByLayer or ByBlock."
+                );
+            }
+
+            return (DxfLineWeight)(int)weight;
         }
 
         private static void WriteLayer(CadDocument document, CadEditScope scope, Step step)
         {
             JsonObject look = step.Layer;
-            DxfColor nextColor;
-
-            if (look.Get("trueColor") != null)
-            {
-                int rgb = (int)look.GetLong("trueColor");
-                nextColor = DxfColor.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
-            }
-            else
-            {
-                nextColor = DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)look.GetLong("colorIndex", 7));
-            }
-
             CadTableRecords.WriteLayer(
                 document,
                 scope,
                 step.Kind == StepKind.AddLayer,
                 look.GetString("name"),
-                nextColor,
+                ParseLayerColor(look),
                 look.GetString("linetype") ?? "Continuous",
-                (DxfLineWeight)look.GetLong("lineWeight", (long)DxfLineWeight.ByLineWeightDefault),
+                ParseLayerLineWeight(look, DxfLineWeight.ByLineWeightDefault),
                 look.GetBool("on", true),
                 look.GetBool("frozen"),
                 look.GetBool("locked"),

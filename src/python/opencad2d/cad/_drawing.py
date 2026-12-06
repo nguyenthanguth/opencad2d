@@ -2831,8 +2831,9 @@ class Drawing:
     # ---- the user -------------------------------------------------------------------------------------------------
 
     def pick_point(self, message: str, base: Any = None) -> Any:
-        """Ask the user for a point, a ``GeoPoint3``, or None where the user gave none: the prompt of the command line in the app, a wait on the app from
-        outside; ``RuntimeError`` on a drawing of a file. ``base`` draws a rubber band from that point.
+        """Ask the user for a point, a ``GeoPoint3``, or None when the user presses Enter: the prompt of the command line in the
+        app, a wait on the app from outside; pressing Esc raises ``Cancelled`` (both in a tool and over ``connect()``), and a
+        drawing of a file raises ``RuntimeError``. ``base`` draws a rubber band from that point.
 
         Example:
             centre = drawing.pick_point("Pick the centre")                  # in the app, the user picks (120, 80): GeoPoint3, Z 0
@@ -2841,16 +2842,18 @@ class Drawing:
         return self._backend.pick_point(message, None if base is None else point3(base))
 
     def pick_object(self, message: str) -> Entity | None:
-        """Ask the user for one object and return it, or None where the user gave none; ``RuntimeError`` on a file.
+        """Ask the user for one object and return it, or None when the user presses Enter; pressing Esc raises ``Cancelled``
+        (both in a tool and over ``connect()``), and a drawing of a file raises ``RuntimeError``.
 
         Example:
-            line = drawing.pick_object("Pick a line")     # an Entity; None where the user gave none
+            line = drawing.pick_object("Pick a line")     # an Entity; None when the user presses Enter
         """
         found = self._backend.pick_object(message)
         return None if found is None else Entity(self, found[0], found[1], found[2])
 
     def pick_objects(self, message: str) -> list[Entity]:
-        """Ask the user for a selection and return its objects; ``RuntimeError`` on a drawing of a file.
+        """Ask the user for a selection and return its objects (an empty list when the user presses Enter with nothing picked);
+        pressing Esc raises ``Cancelled`` (both in a tool and over ``connect()``), and a drawing of a file raises ``RuntimeError``.
 
         Example:
             entities = drawing.pick_objects("Select objects")   # the objects selected, as a list of Entity

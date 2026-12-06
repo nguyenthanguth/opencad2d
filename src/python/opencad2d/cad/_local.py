@@ -256,29 +256,6 @@ class _LocalBackend:
                 "make the INSERT from a block of your own that holds objects."
             )
 
-    def _bring_block(self, batch: Any, source: Any, has: Callable[[str, str], bool]) -> None:
-        """Copies a caller-defined block with entities into ``batch``, as ``CadRemoteDocument.Bring`` does."""
-        name = str(source.Name or "")
-        if not name or batch.BlockTable.Has(name):
-            return
-        made = _dxf.DxfBlockTableRecord()
-        made.Name = name
-        made.Origin = source.Origin
-        batch.BlockTable.Add(made)
-        for inside in source:
-            if inside.IsErased:
-                continue
-            copy = inside.Clone()
-            if isinstance(copy, _dxf.DxfDimension) and copy.DimBlock is None:
-                picture = _dxf.DxfBlockTableRecord()
-                picture.Name = "*D"
-                batch.BlockTable.Add(picture)
-                copy.DimBlock = picture
-            if isinstance(inside, _dxf.DxfBlockReference) and _block_holds(inside.BlockTableRecord):
-                self._bring_block(batch, inside.BlockTableRecord, has)
-            provide(batch, needs(copy), has)
-            made.AppendEntity(copy)
-
     def _plan_commit(self, ops: list[Op]) -> tuple[Any, list[Op], list[Op], Any, Any, list[Any]]:
         """Validates every queued operation before entering ``ApplyEdit`` so a refusal changes nothing and never rolls back
         earlier edits inside an open ``undo_group``."""
@@ -336,10 +313,6 @@ class _LocalBackend:
                     picture.Name = "*D"
                     batch.BlockTable.Add(picture)
                     copy.DimBlock = picture
-                if isinstance(copy, _dxf.DxfBlockReference) and not has("BLOCK", str(copy.Name or "")) and _block_holds(
-                    copy.BlockTableRecord
-                ):
-                    self._bring_block(batch, copy.BlockTableRecord, has)
                 # The styles, linetype and block the object names are the drawing's, or the commit's own records.
                 provide(batch, op.needs, has)
                 batch.ModelSpace.AppendEntity(copy)
@@ -470,11 +443,12 @@ class _LocalBackend:
             for op in ops
             if op.kind == "modify" and op.entity is not None
         }
-        layer_locks = {
-            op.layer._look.name.strip().upper(): op.layer._look.is_locked  # pyright: ignore[reportPrivateUsage]
-            for op in ops
-            if op.kind in ("add_layer", "modify_layer") and op.layer is not None
-        }
+        layer_locks: Any = _net.Collections.Generic.Dictionary[_net.String, _net.Boolean](
+            _net.StringComparer.OrdinalIgnoreCase
+        )
+        for op in ops:
+            if op.kind in ("add_layer", "modify_layer") and op.layer is not None:
+                layer_locks[op.layer._look.name.strip()] = op.layer._look.is_locked  # pyright: ignore[reportPrivateUsage]
         entities: list[Any] = []
         any_currently_locked = False
         for handle in handles:
@@ -483,10 +457,10 @@ class _LocalBackend:
             if key in erased:
                 raise RuntimeError(f"The object {handle} is erased by the same commit.")
             effective_layer = str(modified_entities[key].Layer) if key in modified_entities else str(entity.Layer)
-            layer_key = effective_layer.strip().upper()
+            trimmed_layer = effective_layer.strip()
             effective_locked = (
-                layer_locks[layer_key]
-                if layer_key in layer_locks
+                bool(layer_locks[trimmed_layer])
+                if layer_locks.ContainsKey(trimmed_layer)
                 else bool(_cad.CadLayerEditor.IsLocked(document.Database, effective_layer))
             )
             if effective_locked:
@@ -500,17 +474,7 @@ class _LocalBackend:
                 f"The object {handles[0]} is changed earlier in the same commit and cannot be offset until that change is committed."
             )
         plan = self._plan_commit(ops) if ops else None
-        if not any_currently_locked:
-            self._check(how, entities, args)
-        elif how == "mirror":
-            tol = float(self._session.Tolerance.EqualPoint) if self._session is not None else 1e-6
-            dx = float(args[1].X) - float(args[0].X)
-            dy = float(args[1].Y) - float(args[0].Y)
-            if (dx * dx + dy * dy) ** 0.5 <= max(tol, 2e-5):
-                raise ValueError("The two points of the mirror line are the same.")
-        elif how == "offset" and entities:
-            if not isinstance(entities[0], _dxf.DxfCurve):
-                raise ValueError("Cannot offset that object.")
+        self._check(how, entities, args, ignore_locked_layers=any_currently_locked)
         own = not document.IsInGroup
         if own:
             document.BeginGroup("PYTHON")
@@ -533,7 +497,7 @@ class _LocalBackend:
             raise RuntimeError(f"The drawing {self.name} has no object {handle}.")
         return entity
 
-    def _check(self, how: str, entities: list[Any], args: tuple[Any, ...]) -> None:
+    def _check(self, how: str, entities: list[Any], args: tuple[Any, ...], ignore_locked_layers: bool = False) -> None:
         """Runs the edit through ``CadEditor.Check``, which makes every check the call makes and writes nothing, and raises what
         the call would raise. The exception is caught inside the editor's callback and raised here, so that none crosses it."""
         refused: list[Exception] = []
@@ -544,7 +508,7 @@ class _LocalBackend:
             except (ValueError, RuntimeError) as error:
                 refused.append(error)
 
-        self._editor.Check(_net.Action[_cad.CadEditor](probe))
+        self._editor.Check(_net.Action[_cad.CadEditor](probe), ignore_locked_layers)
         if refused:
             raise refused[0]
 
