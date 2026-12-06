@@ -1232,7 +1232,15 @@ namespace OpenCAD2D
                         true
                     );
                 case DxfEllipse ellipse when !ellipse.Closed:
-                    if (!TryFlatEllipse(ellipse, out GeoEllipse3 flatEll, out double pStart, out double pEnd, out bool ccw))
+                    if (
+                        !TryFlatEllipse(
+                            ellipse,
+                            out GeoEllipse3 flatEll,
+                            out double pStart,
+                            out double pEnd,
+                            out bool ccw
+                        )
+                    )
                     {
                         return null;
                     }
@@ -2331,7 +2339,9 @@ namespace OpenCAD2D
                 }
             }
 
-            var entry = any ? new BlockBoxEntry(1, new DisplayBox(minX, minY, maxX, maxY)) : new BlockBoxEntry(0, DisplayBox.Empty);
+            var entry = any
+                ? new BlockBoxEntry(1, new DisplayBox(minX, minY, maxX, maxY))
+                : new BlockBoxEntry(0, DisplayBox.Empty);
             cache[block] = entry;
             return entry;
         }
@@ -2381,7 +2391,11 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (hasWithin && entity is DxfBlockReference cullInsert && !InsertMayOverlapBox(cullInsert, within.Value, tol, blockBoxCache))
+                if (
+                    hasWithin
+                    && entity is DxfBlockReference cullInsert
+                    && !InsertMayOverlapBox(cullInsert, within.Value, tol, blockBoxCache)
+                )
                 {
                     continue;
                 }
@@ -2629,12 +2643,7 @@ namespace OpenCAD2D
         /// curve-vs-curve intersection parameter into the sample list so every crossing vertex lands on the exact
         /// analytic curve without post-hoc endpoint snapping.
         /// </summary>
-        private static void EmitCurveRaws(
-            List<CurveSource> curves,
-            List<Raw> raws,
-            Tolerance tolerance,
-            double tol
-        )
+        private static void EmitCurveRaws(List<CurveSource> curves, List<Raw> raws, Tolerance tolerance, double tol)
         {
             int plainCount = raws.Count;
 
@@ -2895,10 +2904,9 @@ namespace OpenCAD2D
             {
                 try
                 {
-                    IReadOnlyList<GeoPoint2> hits =
-                        Ellipse2 is GeoEllipse2 e2
-                            ? e2.GetIntersections(edge, tolerance)
-                            : Spline2.GetIntersections(edge, tolerance);
+                    IReadOnlyList<GeoPoint2> hits = Ellipse2 is GeoEllipse2 e2
+                        ? e2.GetIntersections(edge, tolerance)
+                        : Spline2.GetIntersections(edge, tolerance);
 
                     if (hits != null)
                     {
@@ -2919,17 +2927,15 @@ namespace OpenCAD2D
 
                     if (Ellipse2 is GeoEllipse2 e2)
                     {
-                        hits =
-                            other.Ellipse2 is GeoEllipse2 oe2
-                                ? e2.GetIntersections(oe2, tolerance)
-                                : other.Spline2.GetIntersections(e2, tolerance);
+                        hits = other.Ellipse2 is GeoEllipse2 oe2
+                            ? e2.GetIntersections(oe2, tolerance)
+                            : other.Spline2.GetIntersections(e2, tolerance);
                     }
                     else
                     {
-                        hits =
-                            other.Ellipse2 is GeoEllipse2 oe2
-                                ? Spline2.GetIntersections(oe2, tolerance)
-                                : Spline2.GetIntersections(other.Spline2, tolerance);
+                        hits = other.Ellipse2 is GeoEllipse2 oe2
+                            ? Spline2.GetIntersections(oe2, tolerance)
+                            : Spline2.GetIntersections(other.Spline2, tolerance);
                     }
 
                     if (hits != null)
@@ -3411,13 +3417,7 @@ namespace OpenCAD2D
                 }
             }
 
-            private static void AddSubSplines(
-                GeoSpline3 full,
-                double u0,
-                double u1,
-                bool forward,
-                List<object> edges
-            )
+            private static void AddSubSplines(GeoSpline3 full, double u0, double u1, bool forward, List<object> edges)
             {
                 double lo = Math.Min(u0, u1);
                 double hi = Math.Max(u0, u1);

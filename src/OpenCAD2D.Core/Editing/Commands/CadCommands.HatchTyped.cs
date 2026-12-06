@@ -723,16 +723,7 @@ namespace OpenCAD2D
                         }
                     }
 
-                    DxfHatch hatch = AppendHatch(
-                        c,
-                        s,
-                        loops,
-                        settings,
-                        run.OriginOnce,
-                        run,
-                        retained,
-                        out string made
-                    );
+                    DxfHatch hatch = AppendHatch(c, s, loops, settings, run.OriginOnce, run, retained, out string made);
                     fault = fault ?? made;
 
                     PlaceHatch(c, s, hatch, loops, order);

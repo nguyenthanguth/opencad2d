@@ -112,6 +112,7 @@ namespace OpenCAD2D
 
         private static string NumStr(double value) => value.ToString("G17", CultureInfo.InvariantCulture);
     }
+
     /// <summary>
     /// The boundaries of a hatch read back as shapes and made into objects, for HATCHGENERATEBOUNDARY, the Recreate of
     /// -HATCHEDIT and the Hatch Editor tab. A loop of a polyline, or of lines and arcs that run end to end, is a closed chain

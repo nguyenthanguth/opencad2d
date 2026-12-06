@@ -114,10 +114,7 @@ namespace OpenCAD2D
                         {
                             DxfRegionShape check = DxfRegionShape.Create(curves, null, c.Session.Tolerance);
 
-                            if (
-                                loop.Area > 0.0
-                                && Math.Abs(check.Area - loop.Area) > Math.Max(1E-2, loop.Area * 1E-3)
-                            )
+                            if (loop.Area > 0.0 && Math.Abs(check.Area - loop.Area) > Math.Max(1E-2, loop.Area * 1E-3))
                             {
                                 unsupported = true;
                                 break;
@@ -227,7 +224,9 @@ namespace OpenCAD2D
 
             if (
                 loop.Vertices.Count == 0
-                || loop.Sources.Any(h => c.Document.FindEntity(h) is DxfSpline || c.Document.FindEntity(h) is DxfEllipse)
+                || loop.Sources.Any(h =>
+                    c.Document.FindEntity(h) is DxfSpline || c.Document.FindEntity(h) is DxfEllipse
+                )
             )
             {
                 return null;

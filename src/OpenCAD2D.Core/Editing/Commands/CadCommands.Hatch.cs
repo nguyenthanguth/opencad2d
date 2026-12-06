@@ -478,7 +478,9 @@ namespace OpenCAD2D
                 {
                     // A loop drawn or retained under HPBOUNDRETAIN follows the retained boundary entity(ies), where present.
                     objects.Add(
-                        retained != null && retained.TryGetValue(loop, out IReadOnlyList<DxfEntity> kept) && kept.Count > 0
+                        retained != null
+                        && retained.TryGetValue(loop, out IReadOnlyList<DxfEntity> kept)
+                        && kept.Count > 0
                             ? kept
                             : loop.Sources.Select(h => s.Document.FindEntity(h)).Where(e => e != null).ToList()
                     );

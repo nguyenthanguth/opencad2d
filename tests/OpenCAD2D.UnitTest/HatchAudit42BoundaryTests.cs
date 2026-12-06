@@ -316,9 +316,8 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession sEll = Fresh(docEll);
             Run(sEll, "HPBOUND", "0", "-BOUNDARY", P(50, 50), Enter);
             Assert.Contains("BOUNDARY created 1 region", sEll.History);
-            DxfUnknownEntity ellReg = Assert.Single(
-                docEll.ModelSpace.Block.OfType<DxfUnknownEntity>(),
-                e => e.DxfName == "REGION"
+            DxfUnknownEntity ellReg = Assert.Single(docEll.ModelSpace.Block.OfType<DxfUnknownEntity>(), e =>
+                e.DxfName == "REGION"
             );
             Assert.Equal(Math.PI * 40.0 * 20.0, ellReg.GetRegionShape().Area, 3);
 
@@ -338,9 +337,8 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession sArc = Fresh(docArc);
             Run(sArc, "HPBOUND", "0", "-BOUNDARY", P(50, 10), Enter);
             Assert.Contains("BOUNDARY created 1 region", sArc.History);
-            DxfUnknownEntity arcReg = Assert.Single(
-                docArc.ModelSpace.Block.OfType<DxfUnknownEntity>(),
-                e => e.DxfName == "REGION"
+            DxfUnknownEntity arcReg = Assert.Single(docArc.ModelSpace.Block.OfType<DxfUnknownEntity>(), e =>
+                e.DxfName == "REGION"
             );
             Assert.Equal(Math.PI * 50.0 * 25.0 / 2.0, arcReg.GetRegionShape().Area, 3);
         }
@@ -356,9 +354,8 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "HPBOUND", "0", "-BOUNDARY", P(75, 50), Enter);
             Assert.Contains("BOUNDARY created 1 region", session.History);
-            DxfUnknownEntity reg = Assert.Single(
-                doc.ModelSpace.Block.OfType<DxfUnknownEntity>(),
-                e => e.DxfName == "REGION"
+            DxfUnknownEntity reg = Assert.Single(doc.ModelSpace.Block.OfType<DxfUnknownEntity>(), e =>
+                e.DxfName == "REGION"
             );
             DxfRegionShape shape = reg.GetRegionShape();
             Assert.Equal(Math.PI * 50.0 * 25.0 / 2.0, shape.Area, 3);
@@ -387,9 +384,8 @@ namespace OpenCAD2D.UnitTest
             DxfHatch hatch = Assert.Single(All<DxfHatch>(doc.ModelSpace));
             Run(session, "-HATCHEDIT", new[] { hatch.Handle }, Enter, "B", "R", "N");
             Assert.Contains("Created 1 region.", session.History);
-            DxfUnknownEntity reg = Assert.Single(
-                doc.ModelSpace.Block.OfType<DxfUnknownEntity>(),
-                e => e.DxfName == "REGION"
+            DxfUnknownEntity reg = Assert.Single(doc.ModelSpace.Block.OfType<DxfUnknownEntity>(), e =>
+                e.DxfName == "REGION"
             );
             Assert.Equal(Math.PI * 50.0 * 25.0 / 2.0, reg.GetRegionShape().Area, 3);
         }
@@ -403,9 +399,8 @@ namespace OpenCAD2D.UnitTest
             CadDocument docE = CadDocument.From(dbE, "r14-ret-ell.dxf");
             CadCommandSession sE = Fresh(docE);
             Run(sE, "HPBOUNDRETAIN", "1", "-HATCH", P(50, 50), Enter);
-            DxfUnknownEntity regE = Assert.Single(
-                docE.ModelSpace.Block.OfType<DxfUnknownEntity>(),
-                e => e.DxfName == "REGION"
+            DxfUnknownEntity regE = Assert.Single(docE.ModelSpace.Block.OfType<DxfUnknownEntity>(), e =>
+                e.DxfName == "REGION"
             );
             Assert.Equal(Math.PI * 50.0 * 25.0, regE.GetRegionShape().Area, 3);
             DxfHatch hE = Assert.Single(All<DxfHatch>(docE.ModelSpace));
@@ -427,9 +422,8 @@ namespace OpenCAD2D.UnitTest
             CadDocument docEA = CadDocument.From(dbEA, "r14-ret-ellarc.dxf");
             CadCommandSession sEA = Fresh(docEA);
             Run(sEA, "HPBOUNDRETAIN", "1", "-HATCH", P(50, 10), Enter);
-            DxfUnknownEntity regEA = Assert.Single(
-                docEA.ModelSpace.Block.OfType<DxfUnknownEntity>(),
-                e => e.DxfName == "REGION"
+            DxfUnknownEntity regEA = Assert.Single(docEA.ModelSpace.Block.OfType<DxfUnknownEntity>(), e =>
+                e.DxfName == "REGION"
             );
             Assert.Equal(Math.PI * 50.0 * 25.0 / 2.0, regEA.GetRegionShape().Area, 3);
             DxfHatch hEA = Assert.Single(All<DxfHatch>(docEA.ModelSpace));
@@ -912,8 +906,12 @@ namespace OpenCAD2D.UnitTest
 
             for (int i = 0; i <= 120; i++)
             {
-                dbBench.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(i * 100, 0, 0), new GeoPoint3(i * 100, 12000, 0)));
-                dbBench.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, i * 100, 0), new GeoPoint3(12000, i * 100, 0)));
+                dbBench.ModelSpace.AppendEntity(
+                    new DxfLine(new GeoPoint3(i * 100, 0, 0), new GeoPoint3(i * 100, 12000, 0))
+                );
+                dbBench.ModelSpace.AppendEntity(
+                    new DxfLine(new GeoPoint3(0, i * 100, 0), new GeoPoint3(12000, i * 100, 0))
+                );
             }
 
             for (int i = 0; i < 3000; i++)
@@ -958,7 +956,10 @@ namespace OpenCAD2D.UnitTest
             Assert.NotNull(cell);
             Assert.Single(cell);
             Assert.Equal(10000.0, cell[0].Area, 2);
-            Assert.True(sw.ElapsedMilliseconds < 500, "Viewport gather with 2000 INSERTs + 2000 TEXTs took " + sw.ElapsedMilliseconds + " ms");
+            Assert.True(
+                sw.ElapsedMilliseconds < 500,
+                "Viewport gather with 2000 INSERTs + 2000 TEXTs took " + sw.ElapsedMilliseconds + " ms"
+            );
         }
 
         [Fact]

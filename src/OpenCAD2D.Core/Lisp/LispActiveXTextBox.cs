@@ -200,11 +200,7 @@ namespace OpenCAD2D.Lisp
                     if (Math.Abs(angle) > 1E-12)
                     {
                         copy.TransformBy(
-                            GeoTransform3.RotationAxis(
-                                new GeoPoint3(pivot.X, pivot.Y, 0.0),
-                                GeoVector3.ZAxis,
-                                -angle
-                            )
+                            GeoTransform3.RotationAxis(new GeoPoint3(pivot.X, pivot.Y, 0.0), GeoVector3.ZAxis, -angle)
                         );
                     }
                 }
@@ -230,8 +226,7 @@ namespace OpenCAD2D.Lisp
                     return false;
                 }
             }
-            catch (Exception exception)
-                when (exception is InvalidOperationException || exception is ArgumentException)
+            catch (Exception exception) when (exception is InvalidOperationException || exception is ArgumentException)
             {
                 return false;
             }
