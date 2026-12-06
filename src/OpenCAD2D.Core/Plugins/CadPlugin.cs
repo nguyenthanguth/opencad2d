@@ -40,7 +40,7 @@ namespace OpenCAD2D.Plugins
         /// <see cref="ICadPluginApplication"/> and <see cref="CadPluginHost"/> give the window; 1.2 added the slide-outs and
         /// dialog launchers of <see cref="CadRibbonPanel"/> and the macro buttons of <see cref="CadRibbonButton"/>; 1.3 added the
         /// <see cref="CadEditor"/> of <see cref="CadCommandContext.Editor"/> and <see cref="CadPluginContext.Editor"/>; 1.4 added
-        /// the <see cref="CadDocuments"/> of <see cref="CadCommandContext.Documents"/> and <see cref="CadPluginContext.Documents"/>; 1.5 added <see cref="CadEditor.Check"/>.
+        /// the <see cref="CadDocuments"/> of <see cref="CadCommandContext.Documents"/> and <see cref="CadPluginContext.Documents"/>; 1.5 added <see cref="CadEditor.Check(Action{CadEditor})"/>.
         /// A plugin that uses the first states <c>[assembly: CadPluginApi("1.1")]</c>, one that uses the second <c>"1.2"</c>, one
         /// that uses the third <c>"1.3"</c>, one that uses the fourth <c>"1.4"</c>, one that uses the fifth <c>"1.5"</c>.
         /// </summary>

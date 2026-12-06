@@ -674,6 +674,7 @@ namespace OpenCAD2D
 
             JsonArray output = null;
             bool running = false;
+            JsonObject documentEntry = null;
             Dispatch(() =>
             {
                 if (target != null && target.IsDryRun && target.LastDryRunRefusal != null)
@@ -690,9 +691,21 @@ namespace OpenCAD2D
 
                 running = session.IsRunning;
                 output = OutputSince(session, before, running);
+
+                if (target != null && _host.Documents.Contains(target))
+                {
+                    documentEntry = Info(target);
+                }
+
                 return 0;
             });
             JsonObject answer = new JsonObject().Set("completed", !running).Set("output", output);
+
+            if (documentEntry != null)
+            {
+                answer.Set("document", documentEntry);
+            }
+
             return skipped == 0 ? answer : answer.Set("skipped", (long)skipped);
         }
 

@@ -15,11 +15,24 @@ from __future__ import annotations
 import importlib
 import json
 import os
+import tempfile
 from collections.abc import Callable
 from types import TracebackType
 from typing import Any
 
-from ._drawing import Backend, Box, Documents, Drawing, Entity, Look, Op, RenderOptions, boxes_of, look_color
+from ._drawing import (
+    Backend,
+    Box,
+    Documents,
+    Drawing,
+    Entity,
+    Look,
+    Op,
+    RenderOptions,
+    boxes_of,
+    look_color,
+    refused as _refused,
+)
 
 _net: Any = importlib.import_module("System")
 _dxf: Any = importlib.import_module("GeometryHelper.Dxf")
@@ -57,10 +70,12 @@ class _RemoteBackend:
 
     @property
     def name(self) -> str:
+        self._refresh()
         return str(self._document.Name)
 
     @property
     def path(self) -> str | None:
+        self._refresh()
         path = str(self._document.Path)
         return path if path else None
 
@@ -84,13 +99,18 @@ class _RemoteBackend:
     def read(
         self, dxf_type: str | None, layer: str | None, layout: str | None, kind: Any = None
     ) -> list[tuple[str, Any, Any]]:
-        if layer is None and layout is None and kind is None:
-            return self._pairs(self._document.GetObjects())
-        selector = _remote.CadObjectFilter()
-        selector.Kind = kind  # the app finds the class and its subclasses, as isinstance does
-        selector.Layer = layer
-        selector.Layout = layout
-        return self._pairs(self._document.GetObjects(selector))
+        try:
+            if layer is None and layout is None and kind is None:
+                return self._pairs(self._document.GetObjects())
+            selector = _remote.CadObjectFilter()
+            selector.Kind = kind  # the app finds the class and its subclasses, as isinstance does
+            selector.Layer = layer
+            selector.Layout = layout
+            return self._pairs(self._document.GetObjects(selector))
+        except _remote.CadRemoteException as error:
+            if "has no layout" in str(error.Message):
+                raise ValueError(str(error.Message)) from None
+            raise
 
     def read_one(self, handle: str) -> tuple[str, Any, Any] | None:
         found = self._document.GetObject(handle)
@@ -100,7 +120,12 @@ class _RemoteBackend:
         return self._pairs(self._document.GetSelectedObjects())
 
     def select(self, handles: list[str]) -> None:
-        self._document.Select(_net.Array[_net.String](handles))
+        try:
+            self._document.Select(_net.Array[_net.String](handles))
+        except _remote.CadRemoteException as error:
+            if "has no object" in str(error.Message):
+                raise ValueError(str(error.Message)) from None
+            raise
 
     def _live_items(self, items: list[Entity]) -> list[Any]:
         """The ``DxfEntity`` copies registered with ``CadRemoteDocument`` for ``items``, fetching any orphan handles in one batch."""
@@ -146,8 +171,12 @@ class _RemoteBackend:
         return tickets
 
     def commit(self, ops: list[Op]) -> list[str | None]:
-        tickets = self._enqueue(ops)
-        self._document.CommitChanges()
+        try:
+            tickets = self._enqueue(ops)
+            self._document.CommitChanges()
+        except BaseException:
+            self._document.DiscardPending()
+            raise
         return [self._made(ticket) for ticket in tickets]
 
     def edit(
@@ -156,21 +185,25 @@ class _RemoteBackend:
         """What is queued and an edit call of the document as one commit: one undo step for the app (REMOTE, or the run's own).
         The handles of the inserts are read from their tickets, which the commit's answer filled: no request is made for them."""
         document = self._document
-        tickets = self._enqueue(ops)
-        live_items = self._live_items(items)
-        given: Any = _net.Array[_dxf.DxfEntity](live_items)
-        if how == "move":
-            found = document.Move[_dxf.DxfEntity](given, args[0])
-        elif how == "copy":
-            found = document.Copy[_dxf.DxfEntity](given, args[0])
-        elif how == "rotate":
-            found = document.Rotate[_dxf.DxfEntity](given, args[0], args[1])
-        elif how == "scale":
-            found = document.Scale[_dxf.DxfEntity](given, args[0], args[1])
-        elif how == "mirror":
-            found = document.Mirror[_dxf.DxfEntity](given, args[0], args[1], args[2])
-        else:
-            found = document.Offset(live_items[0], args[0], args[1])
+        try:
+            live_items = self._live_items(items)
+            tickets = self._enqueue(ops)
+            given: Any = _net.Array[_dxf.DxfEntity](live_items)
+            if how == "move":
+                found = document.Move[_dxf.DxfEntity](given, args[0])
+            elif how == "copy":
+                found = document.Copy[_dxf.DxfEntity](given, args[0])
+            elif how == "rotate":
+                found = document.Rotate[_dxf.DxfEntity](given, args[0], args[1])
+            elif how == "scale":
+                found = document.Scale[_dxf.DxfEntity](given, args[0], args[1])
+            elif how == "mirror":
+                found = document.Mirror[_dxf.DxfEntity](given, args[0], args[1], args[2])
+            else:
+                found = document.Offset(live_items[0], args[0], args[1])
+        except BaseException:
+            document.DiscardPending()
+            raise
         return [self._made(ticket) for ticket in tickets], self._pairs(found)
 
     def _made(self, ticket: str) -> str | None:
@@ -204,7 +237,10 @@ class _RemoteBackend:
 
     @current_layer.setter
     def current_layer(self, value: str) -> None:
-        self._document.CurrentLayer = value
+        try:
+            self._document.CurrentLayer = value
+        except _remote.CadRemoteException as error:
+            raise RuntimeError(str(error.Message)) from None
 
     @property
     def current_dim_style(self) -> str:
@@ -212,7 +248,10 @@ class _RemoteBackend:
 
     @current_dim_style.setter
     def current_dim_style(self, value: str) -> None:
-        self._document.CurrentDimensionStyle = value
+        try:
+            self._document.CurrentDimensionStyle = value
+        except _remote.CadRemoteException as error:
+            raise RuntimeError(str(error.Message)) from None
 
     def names(self, kind: str) -> list[str]:
         if kind == "LTYPE":
@@ -234,7 +273,13 @@ class _RemoteBackend:
 
     @current_layout.setter
     def current_layout(self, value: str) -> None:
-        self._document.CurrentLayout = value
+        try:
+            self._document.CurrentLayout = value
+        except _remote.CadRemoteException as error:
+            msg = str(error.Message)
+            if "has no layout" in msg:
+                raise ValueError(msg) from None
+            raise RuntimeError(msg) from None
 
     @property
     def text_styles(self) -> list[Any]:
@@ -253,7 +298,11 @@ class _RemoteBackend:
             return self._document.PickPoint(message, base)
         except _remote.CadRemoteException as error:
             if bool(error.IsCancelled):
-                return None
+                if "pressed Enter" in str(error.Message):
+                    return None
+                from . import Cancelled
+
+                raise Cancelled("Function cancelled") from None
             raise
 
     def pick_object(self, message: str) -> tuple[str, Any, Any] | None:
@@ -261,18 +310,45 @@ class _RemoteBackend:
             entity = self._document.PickObject(message)
         except _remote.CadRemoteException as error:
             if bool(error.IsCancelled):
-                return None
+                if "pressed Enter" in str(error.Message):
+                    return None
+                from . import Cancelled
+
+                raise Cancelled("Function cancelled") from None
             raise
         return str(self._document.HandleOf(entity)), entity, None
 
     def pick_objects(self, message: str) -> list[tuple[str, Any, Any]]:
-        return self._pairs(self._document.PickObjects(message))
+        try:
+            return self._pairs(self._document.PickObjects(message))
+        except _remote.CadRemoteException as error:
+            if bool(error.IsCancelled):
+                from . import Cancelled
+
+                raise Cancelled("Function cancelled") from None
+            raise
 
     def save(self) -> None:
-        self._document.Save()
+        try:
+            self._document.Save()
+        except _remote.CadRemoteException as error:
+            raise RuntimeError(str(error.Message)) from None
 
     def save_as(self, path: str, version: str | None) -> None:
-        self._document.SaveAs(path, version)
+        try:
+            self._document.SaveAs(path, version)
+        except _remote.CadRemoteException as error:
+            msg = str(error.Message)
+            low = msg.lower()
+            if (
+                "version" in low
+                or "not supported" in low
+                or "unknown" in low
+                or "saveas needs" in low
+                or "not a dxf" in low
+            ):
+                raise ValueError(msg) from None
+            raise RuntimeError(msg) from None
 
     def close(self, discard: bool) -> None:
         self._document.Close(discard)
@@ -350,11 +426,9 @@ class _RemoteBackend:
         app's file is never written and the app is only read. ``to_coco`` asks twice (the labels, then the picture): the document
         the labels were drawn from is kept for the picture that follows, so the two are of one moment. A call that names no layout
         draws the tab the app shows."""
-        from ._local import _LocalBackend  # pyright: ignore[reportPrivateUsage]
-
         local, self._snapshot = self._snapshot, None
         if local is None or kind != "png":
-            local = _LocalBackend(_cad.CadDocument.From(self._document.GetDatabase(), self.name))
+            local = self._copy()
             # The database does not say which tab the app shows; the picture is of that space where no layout is named.
             shown = self.current_layout
             if shown != local.current_layout:
@@ -367,10 +441,15 @@ class _RemoteBackend:
     # ---- where things are drawn (PW6.2) -----------------------------------------------------------------------------
 
     def bounds(self, layout: str | None, handles: list[str] | None) -> tuple[list[str], Any]:
-        if handles is not None:
-            table = self._document.GetBoundsOf(_net.Array[_net.String](handles))
-        else:
-            table = self._document.GetBounds(layout)
+        try:
+            if handles is not None:
+                table = self._document.GetBoundsOf(_net.Array[_net.String](handles))
+            else:
+                table = self._document.GetBounds(layout)
+        except _remote.CadRemoteException as error:
+            if "has no layout" in str(error.Message):
+                raise ValueError(str(error.Message)) from None
+            raise
         return [str(handle) for handle in table.Handles], table.Boxes
 
     def overlaps(
@@ -384,7 +463,12 @@ class _RemoteBackend:
         def names(items: list[str] | None) -> Any:
             return None if items is None else _net.Array[_net.String](items)
 
-        table = self._document.GetOverlaps(layout, names(words), names(over), names(handles), tolerance)
+        try:
+            table = self._document.GetOverlaps(layout, names(words), names(over), names(handles), tolerance)
+        except _remote.CadRemoteException as error:
+            if "has no layout" in str(error.Message):
+                raise ValueError(str(error.Message)) from None
+            raise
         return [str(w) for w in table.Words], [str(o) for o in table.Others], table.Boxes
 
     # ---- a drawing against a company standard (PW7.2) --------------------------------------------------------------
@@ -393,17 +477,32 @@ class _RemoteBackend:
         self, standard: str, model_scale: float, tolerance: float
     ) -> Any:
         """The scores and violations of the app's check of the drawing against the standard (its JSON text)."""
-        return self._document.CheckStandard(standard, model_scale, tolerance)
+        try:
+            return self._document.CheckStandard(standard, model_scale, tolerance)
+        except _remote.CadRemoteException as error:
+            msg = str(error.Message)
+            if "is no longer open" in msg:
+                raise RuntimeError(msg) from None
+            raise ValueError(msg) from None
 
     # ---- a snapshot and reset of the drawing in memory (PW7.3) ------------------------------------------------------
 
     def snapshot(self) -> Any:
         """The app's snapshot of the drawing, a ``CadRemoteSnapshot`` (the app holds the drawing)."""
-        return self._document.TakeSnapshot()
+        try:
+            return self._document.TakeSnapshot()
+        except _remote.CadRemoteException as error:
+            raise RuntimeError(str(error.Message)) from None
 
     def reset(self, snapshot: Any) -> None:
         """Asks the app to put the drawing back as the snapshot kept it."""
-        self._document.Reset(snapshot)
+        try:
+            self._document.Reset(snapshot)
+        except _remote.CadRemoteException as error:
+            msg = str(error.Message)
+            if "no snapshot" in msg:
+                raise ValueError(msg) from None
+            raise RuntimeError(msg) from None
 
     def release(self, snapshot: Any) -> None:
         """Tells the app to forget the snapshot."""
@@ -412,10 +511,16 @@ class _RemoteBackend:
     # ---- comparing, sheets and plots (PW7.6, PW7.7) -------------------------------------------------------------------
 
     def _copy(self) -> Any:
-        """The drawing as the app has it now, changes not saved included, read into a ``_LocalBackend`` of this process."""
+        """The drawing as the app has it now, changes not saved included, read into a ``_LocalBackend`` of this process,
+        with its file path preserved when it has one so relative Xrefs, images, fonts and plot styles resolve."""
         from ._local import _LocalBackend  # pyright: ignore[reportPrivateUsage]
 
-        return _LocalBackend(_cad.CadDocument.From(self._document.GetDatabase(), self.name))
+        file_path = self.path
+        if file_path:
+            document = _cad.CadDocument.From(self._document.GetDatabase(), file_path, True)
+        else:
+            document = _cad.CadDocument.From(self._document.GetDatabase(), self.name)
+        return _LocalBackend(document)
 
     def as_drawn(self) -> Any:
         """The app's drawing as a ``CadDocument`` read here, set up as the app sets one up."""
@@ -465,12 +570,32 @@ class _RemoteBackend:
     def export(
         self, what: str, layout: str | None, tolerance: float, max_edges: int | None = None
     ) -> tuple[str, Any]:
-        """The JSON text of the drawing or of its graph, as the app writes it; there is no .NET graph on this side."""
-        if what == "graph":
-            if max_edges is None:
-                return str(self._document.ExportGraph(layout, tolerance)), None
-            return str(self._document.ExportGraph(layout, tolerance, max_edges)), None
-        return str(self._document.ExportJson(layout)), None
+        """The JSON text of the drawing or of its graph, as the app writes it; there is no .NET graph on this side.
+        Falls back to a temporary file via ``ExportToFile`` when the UTF-8 payload exceeds the 64 MiB pipe reply cap."""
+        try:
+            if what == "graph":
+                if max_edges is None:
+                    return str(self._document.ExportGraph(layout, tolerance)), None
+                return str(self._document.ExportGraph(layout, tolerance, max_edges)), None
+            return str(self._document.ExportJson(layout)), None
+        except _remote.CadRemoteException as error:
+            msg = str(error.Message)
+            if "a reply holds" in msg:
+                with tempfile.TemporaryDirectory() as folder:
+                    target = os.path.join(folder, f"export_{what}.json")
+                    self._document.ExportToFile(
+                        what,
+                        layout,
+                        tolerance if what == "graph" else 0.001,
+                        None if max_edges is None else _net.Nullable[_net.Int32](max_edges),
+                        target,
+                        True,
+                    )
+                    with open(target, encoding="utf-8") as stream:
+                        return stream.read(), None
+            if "has no layout" in msg or "above nought" in msg or "tolerance" in msg:
+                raise ValueError(msg) from None
+            raise
 
     # ---- measuring before placing (PW7.1) -----------------------------------------------------------------------------
 
@@ -484,7 +609,15 @@ class _RemoteBackend:
         )
 
     def measure(self, entity: Any) -> tuple[tuple[float, ...] | None, list[tuple[float, ...]]]:
-        return self._measurement(self._document.Measure(entity))
+        try:
+            return self._measurement(self._document.Measure(entity))
+        except _net.ArgumentException as error:
+            raise _refused(error) from None
+        except _remote.CadRemoteException as error:
+            msg = str(error.Message)
+            if "is no longer open" in msg:
+                raise RuntimeError(msg) from None
+            raise ValueError(msg) from None
 
     def measure_leader(
         self,
@@ -494,17 +627,25 @@ class _RemoteBackend:
         words: str,
         scale: float | None,
     ) -> tuple[tuple[float, ...] | None, list[tuple[float, ...]]]:
-        return self._measurement(
-            self._document.MeasureLeader(
-                style,
-                arrow[0],
-                arrow[1],
-                landing[0],
-                landing[1],
-                words,
-                None if scale is None else _net.Nullable[_net.Double](scale),
+        try:
+            return self._measurement(
+                self._document.MeasureLeader(
+                    style,
+                    arrow[0],
+                    arrow[1],
+                    landing[0],
+                    landing[1],
+                    words,
+                    None if scale is None else _net.Nullable[_net.Double](scale),
+                )
             )
-        )
+        except _net.ArgumentException as error:
+            raise _refused(error) from None
+        except _remote.CadRemoteException as error:
+            msg = str(error.Message)
+            if "is no longer open" in msg:
+                raise RuntimeError(msg) from None
+            raise ValueError(msg) from None
 
     def free_space(
         self,
@@ -516,18 +657,24 @@ class _RemoteBackend:
         min_height: float,
         tolerance: float,
     ) -> list[tuple[float, float, float, float]]:
-        table = self._document.GetFreeSpace(
-            layout,
-            frame[0],
-            frame[1],
-            frame[2],
-            frame[3],
-            None if kinds is None else _net.Array[_net.String](kinds),
-            margin,
-            min_width,
-            min_height,
-            tolerance,
-        )
+        try:
+            table = self._document.GetFreeSpace(
+                layout,
+                frame[0],
+                frame[1],
+                frame[2],
+                frame[3],
+                None if kinds is None else _net.Array[_net.String](kinds),
+                margin,
+                min_width,
+                min_height,
+                tolerance,
+            )
+        except _remote.CadRemoteException as error:
+            msg = str(error.Message)
+            if "is no longer open" in msg:
+                raise RuntimeError(msg) from None
+            raise ValueError(msg) from None
         return boxes_of(table.Boxes)
 
     def fits(
@@ -538,19 +685,25 @@ class _RemoteBackend:
         margin: float,
         tolerance: float,
     ) -> bool:
-        return bool(
-            self._document.Fits(
-                layout,
-                candidate[0],
-                candidate[1],
-                candidate[2],
-                candidate[3],
-                candidate[4],
-                None if kinds is None else _net.Array[_net.String](kinds),
-                margin,
-                tolerance,
+        try:
+            return bool(
+                self._document.Fits(
+                    layout,
+                    candidate[0],
+                    candidate[1],
+                    candidate[2],
+                    candidate[3],
+                    candidate[4],
+                    None if kinds is None else _net.Array[_net.String](kinds),
+                    margin,
+                    tolerance,
+                )
             )
-        )
+        except _remote.CadRemoteException as error:
+            msg = str(error.Message)
+            if "is no longer open" in msg:
+                raise RuntimeError(msg) from None
+            raise ValueError(msg) from None
 
 
 def _cached_drawing(cache: dict[int, Drawing], document: Any, make: Callable[[], Drawing]) -> Drawing:

@@ -541,12 +541,16 @@ namespace OpenCAD2D.Remote
         }
 
         /// <summary>Discards queued uncommitted operations and their scratch state after a queueing error.</summary>
-        internal void DiscardPending()
+        public void DiscardPending()
         {
-            _queue.Clear();
-            _batch = null;
-            _appHas.Clear();
-            _stubs.Clear();
+            lock (_stateGate)
+            {
+                _queue.Clear();
+                _batch = null;
+                _stubs.Clear();
+            }
+
+            ClearAppHas();
         }
 
         /// <summary>
