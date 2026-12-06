@@ -553,10 +553,11 @@ WPF's software renderer, boxes in 10). The size is judged on the screen, so a te
 move it by a Reference too, and an array shows every copy while its options are offered. Where the objects are to leave
 their place, at MOVE's second point and at ROTATE's and SCALE's angle and factor without Copy, they are drawn faded where
 they stand, a fifth of their colour, rather than highlighted: a white line on black shows a grey of 51 while SCALE asks
-its factor, and its copy at the cursor white, and on a layout a faded viewport or object fades into the paper under it
-(or the canvas background off the paper) while non-faded paper-space notes over a viewport stay drawn. COPY and MIRROR leave them as they are. SCALE's factor is the distance from
-the base point to the cursor, as in AutoCAD, so with the cursor 0.5 from the base point the copy is half the size and
-the box at the cursor shows 0.50 alone, not a distance and an angle.
+its factor, and its copy at the cursor white. On a layout, a faded viewport or object (including model objects faded
+through an active viewport) fades into the paper under it, or into the canvas background off the paper, while non-faded
+paper-space notes over a viewport stay drawn. COPY and MIRROR leave them as they are. SCALE's factor is the distance
+from the base point to the cursor, as in AutoCAD, so with the cursor 0.5 from the base point the copy is half the size
+and the box at the cursor shows 0.50 alone, not a distance and an angle.
 
 While a prompt waits for the point that finishes an object, the canvas draws the object that point would make, as
 AutoCAD 2021 drags it, in the colour of the current layer: RECTANG asking its other corner, the cursor 30 by 20 from the
