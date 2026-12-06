@@ -104,14 +104,28 @@ namespace OpenCAD2D
 
                 for (int k = 0; k < placed.Count; k++)
                 {
+                    bool glyphInked = false;
+                    double scale = placed[k].Value * widthFactor;
+
                     foreach (double[] stroke in placed[k].Key.Strokes)
                     {
                         for (int p = 0; p + 1 < stroke.Length; p += 2)
                         {
-                            double along = lefts[k] + (stroke[p] * placed[k].Value * widthFactor);
+                            double along = lefts[k] + (stroke[p] * scale);
                             inkLeft = Math.Min(inkLeft, along);
                             inkRight = Math.Max(inkRight, along);
+                            glyphInked = true;
                         }
+                    }
+
+                    // An arc reaches further for AutoCAD's measure than its strokes go (ShxGlyph.Reach).
+                    IReadOnlyList<double> reach = placed[k].Key.Reach;
+
+                    for (int p = 0; glyphInked && p + 1 < reach.Count; p += 2)
+                    {
+                        double along = lefts[k] + (reach[p] * scale);
+                        inkLeft = Math.Min(inkLeft, along);
+                        inkRight = Math.Max(inkRight, along);
                     }
                 }
 
@@ -139,12 +153,7 @@ namespace OpenCAD2D
                         anyLined = true;
                     }
                 }
-                width = Math.Max(
-                    width,
-                    horizontal == 0 ? pen
-                        : horizontal == 1 ? boxRight - boxLeft
-                        : boxRight
-                );
+                width = Math.Max(width, horizontal == 0 ? pen : boxRight - boxLeft);
                 double left =
                     horizontal == 0 ? 0.0
                     : horizontal == 1 ? -(boxLeft + boxRight) / 2.0
@@ -276,6 +285,9 @@ namespace OpenCAD2D
 
             return glyph;
         }
+
+        /// <summary>Whether the SHX font itself defines a glyph for a code point, without falling back to '?'.</summary>
+        internal static bool HasOwnGlyph(ShxFont font, int c) => font != null && Own(font, c) != null;
 
         /// <summary>A letter of the font: by its byte in a font of shapes, °, ± and Ø as 127, 128 and 129; by its Unicode number in a unifont, Ø as ∅ first.</summary>
         private static ShxGlyph Own(ShxFont font, int c)

@@ -207,10 +207,12 @@ namespace OpenCAD2D
 
             for (int n = 0; n < lines; n++)
             {
-                if (_lineStart[n] < 0 && map.Lines[n].FirstPlace >= 0)
+                if (map.Lines[n].FirstPlace >= 0)
                 {
-                    _lineStart[n] = map.Lines[n].FirstPlace;
-                    _lineEnd[n] = map.Lines[n].LastPlace >= 0 ? map.Lines[n].LastPlace : map.Lines[n].FirstPlace;
+                    _lineStart[n] =
+                        _lineStart[n] < 0 ? map.Lines[n].FirstPlace : Math.Min(_lineStart[n], map.Lines[n].FirstPlace);
+                    int lastPlace = map.Lines[n].LastPlace >= 0 ? map.Lines[n].LastPlace : map.Lines[n].FirstPlace;
+                    _lineEnd[n] = Math.Max(_lineEnd[n], lastPlace);
                 }
             }
 
@@ -353,12 +355,24 @@ namespace OpenCAD2D
         public int PlaceOnLine(int line, double x)
         {
             int end = LineEnd(line);
+            CadMTextLayout.PlaceMap map = _layout.Places;
 
             for (int q = LineStart(line); q < end; q++)
             {
-                if (_layout.Places.Line[q] == line && x < (_layout.Places.X[q] + _layout.Places.Right[q]) / 2.0)
+                if (map.Line[q] == line && x < (map.X[q] + map.Right[q]) / 2.0)
                 {
                     return q;
+                }
+
+                if (map.Line[q] < line && map.EndLine[q] >= line)
+                {
+                    double left = map.Lines[line].Left;
+                    double right = map.EndLine[q] == line ? map.EndRight[q] : map.Lines[line].ColumnRight;
+
+                    if (x < (left + right) / 2.0)
+                    {
+                        return q;
+                    }
                 }
             }
 

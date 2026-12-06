@@ -208,16 +208,13 @@ namespace OpenCAD2D
 
             if (type == DxfColumnType.StaticColumns)
             {
-                return new CadMTextFrame(
-                    (count * columnWidth) + ((count - 1) * gutter),
-                    Height,
-                    type,
-                    columnWidth,
-                    gutter,
-                    count,
-                    false,
-                    Array.Empty<double>()
+                double total = (count * columnWidth) + ((count - 1) * gutter);
+                Guard.Positive(
+                    total,
+                    nameof(columnWidth),
+                    "The total width of the columns is a finite number above nought."
                 );
+                return new CadMTextFrame(total, Height, type, columnWidth, gutter, count, false, Array.Empty<double>());
             }
 
             IReadOnlyList<double> heights = Array.Empty<double>();
