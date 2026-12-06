@@ -1,9 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
-using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Xunit;
@@ -21,43 +22,37 @@ namespace OpenCAD2D.Wpf.UnitTest
         private const int Height = 600;
 
         /// <summary>Runs a test on an STA thread with the room open in a view model and a canvas of 800 by 600 over it.</summary>
-        private static void OnCanvas(Action<MainViewModel, CadCanvas, string> test)
-        {
-            Exception failure = null;
-            var thread = new Thread(() =>
+        private static void OnCanvas(Action<MainViewModel, CadCanvas, string> test) =>
+            PythonWindowKit.OnWindowThread(() =>
             {
-                try
+                using (var folder = new TestFolder())
                 {
-                    using (var folder = new TestFolder())
+                    var model = new MainViewModel { SettingsPath = Path.Combine(folder.FullPath, "settings.json") };
+                    Assert.True(model.Open(folder.Write("room.dxf", TestFiles.Room(out string bottom, out _))));
+                    var canvas = new CadCanvas
                     {
-                        var model = new MainViewModel();
-                        Assert.True(model.Open(folder.Write("room.dxf", TestFiles.Room(out string bottom, out _))));
-                        var canvas = new CadCanvas
-                        {
-                            Document = model.Document,
-                            Space = model.Space,
-                            View = model.View,
-                            Session = model.Session,
-                            Snap = model.Snap,
-                        };
+                        Document = model.Document,
+                        Space = model.Space,
+                        View = model.View,
+                        Session = model.Session,
+                        Snap = model.Snap,
+                        KeysHeld = () => ModifierKeys.None,
+                    };
+
+                    try
+                    {
                         canvas.PixelSizeChanged += (s, e) => model.SetCanvasSize(canvas.PixelWidth, canvas.PixelHeight);
                         canvas.Measure(new Size(Width, Height));
                         canvas.Arrange(new Rect(0, 0, Width, Height));
                         canvas.RenderNow();
                         test(model, canvas, bottom);
+                    }
+                    finally
+                    {
                         canvas.Dispose();
                     }
                 }
-                catch (Exception ex)
-                {
-                    failure = ex;
-                }
             });
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.Start();
-            thread.Join();
-            Assert.Null(failure);
-        }
 
         /// <summary>The canvas drawn now, as 0xRRGGBB a pixel, row after row.</summary>
         private static int[] Picture(CadCanvas canvas)
@@ -405,49 +400,35 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void TheMenuMadeOfTheItems_MarksEachAccessKeyInItsWords()
-        {
-            Exception failure = null;
-            var thread = new Thread(() =>
+        public void TheMenuMadeOfTheItems_MarksEachAccessKeyInItsWords() =>
+            PythonWindowKit.OnWindowThread(() =>
             {
-                try
+                using (var folder = new TestFolder())
                 {
-                    using (var folder = new TestFolder())
-                    {
-                        var model = new MainViewModel();
-                        Assert.True(model.Open(folder.Write("room.dxf", TestFiles.Room(out _, out _))));
-                        model.StartCommand("LINE");
-                        ContextMenu menu = CadMenus.Make(model.SnapOverrideMenu());
-                        MenuItem from = menu.Items.OfType<MenuItem>().ElementAt(1);
-                        var words = Assert.IsType<AccessText>(from.Header);
+                    var model = new MainViewModel { SettingsPath = Path.Combine(folder.FullPath, "settings.json") };
+                    Assert.True(model.Open(folder.Write("room.dxf", TestFiles.Room(out _, out _))));
+                    model.StartCommand("LINE");
+                    ContextMenu menu = CadMenus.Make(model.SnapOverrideMenu());
+                    MenuItem from = menu.Items.OfType<MenuItem>().ElementAt(1);
+                    var words = Assert.IsType<AccessText>(from.Header);
 
-                        Assert.Equal("_From", words.Text);
-                        Assert.Equal('F', words.AccessKey);
+                    Assert.Equal("_From", words.Text);
+                    Assert.Equal('F', words.AccessKey);
 
-                        // An item with its marker keeps the marker beside words that carry the key: Nearest, "Nea_rest".
-                        MenuItem nearest = menu
-                            .Items.OfType<MenuItem>()
-                            .Single(i =>
-                                i.Header is StackPanel row && row.Children[1] is AccessText t && t.Text == "Nea_rest"
-                            );
-                        Assert.Equal('r', ((AccessText)((StackPanel)nearest.Header).Children[1]).AccessKey);
-
-                        // Point Filters shares its t with Mid Between 2 Points, as AutoCAD's.
-                        Assert.Equal(
-                            "Poin_t Filters",
-                            Assert.IsType<AccessText>(menu.Items.OfType<MenuItem>().ElementAt(3).Header).Text
+                    // An item with its marker keeps the marker beside words that carry the key: Nearest, "Nea_rest".
+                    MenuItem nearest = menu
+                        .Items.OfType<MenuItem>()
+                        .Single(i =>
+                            i.Header is StackPanel row && row.Children[1] is AccessText t && t.Text == "Nea_rest"
                         );
-                    }
-                }
-                catch (Exception ex)
-                {
-                    failure = ex;
+                    Assert.Equal('r', ((AccessText)((StackPanel)nearest.Header).Children[1]).AccessKey);
+
+                    // Point Filters shares its t with Mid Between 2 Points, as AutoCAD's.
+                    Assert.Equal(
+                        "Poin_t Filters",
+                        Assert.IsType<AccessText>(menu.Items.OfType<MenuItem>().ElementAt(3).Header).Text
+                    );
                 }
             });
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.Start();
-            thread.Join();
-            Assert.Null(failure);
-        }
     }
 }

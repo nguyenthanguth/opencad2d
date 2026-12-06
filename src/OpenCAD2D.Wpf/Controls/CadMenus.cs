@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO.Packaging;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -19,7 +20,19 @@ namespace OpenCAD2D.Wpf
         private static readonly Brush IconInk = Frozen(0xC9, 0xD1, 0xDB);
         private static readonly Brush IconInkOff = Frozen(0x5B, 0x65, 0x73);
 
+        [ThreadStatic]
         private static ResourceDictionary _theme;
+
+        /// <summary>Loads a component XAML resource dictionary on the calling thread, registering the pack and application URI handlers first.</summary>
+        internal static ResourceDictionary LoadResourceDictionary(string componentPath)
+        {
+            _ = PackUriHelper.UriSchemePack;
+            _ = Application.Current;
+            return new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/OpenCAD2D.Wpf;component/" + componentPath, UriKind.Absolute),
+            };
+        }
 
         /// <summary>Makes a context menu of items in the window's dark look (GhContextMenu, GhMenuItem), each item's tooltip shown even while it is off.</summary>
         /// <param name="items">The items.</param>
@@ -32,14 +45,7 @@ namespace OpenCAD2D.Wpf
                 throw new ArgumentNullException(nameof(items));
             }
 
-            _theme = _theme
-                ?? new ResourceDictionary
-                {
-                    Source = new Uri(
-                        "pack://application:,,,/OpenCAD2D.Wpf;component/Themes/Dark.xaml",
-                        UriKind.Absolute
-                    ),
-                };
+            _theme = _theme ?? LoadResourceDictionary("Themes/Dark.xaml");
             var menu = new ContextMenu { Style = (Style)_theme["GhContextMenu"] };
             Fill(menu, items);
             return menu;

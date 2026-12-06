@@ -1,6 +1,6 @@
 using System;
+using System.IO;
 using System.Linq;
-using System.Threading;
 using System.Windows;
 using System.Windows.Input;
 using GeometryHelper.Dxf;
@@ -19,49 +19,40 @@ namespace OpenCAD2D.Wpf.UnitTest
         private const int Height = 600;
 
         /// <summary>Runs a test on an STA thread with the room open in a view model and a canvas of 800 by 600 over it.</summary>
-        private static void OnCanvas(Action<MainViewModel, CadCanvas, string, string> test)
-        {
-            Exception failure = null;
-            var thread = new Thread(() =>
+        private static void OnCanvas(Action<MainViewModel, CadCanvas, string, string> test) =>
+            PythonWindowKit.OnWindowThread(() =>
             {
-                try
+                using (var folder = new TestFolder())
                 {
-                    using (var folder = new TestFolder())
+                    var model = new MainViewModel { SettingsPath = Path.Combine(folder.FullPath, "settings.json") };
+                    model.Open(folder.Write("room.dxf", TestFiles.Room(out string bottom, out string column)));
+                    var canvas = new CadCanvas
                     {
-                        var model = new MainViewModel();
-                        model.Open(folder.Write("room.dxf", TestFiles.Room(out string bottom, out string column)));
-                        var canvas = new CadCanvas
-                        {
-                            Document = model.Document,
-                            Space = model.Space,
-                            View = model.View,
-                            Session = model.Session,
-                            Snap = model.Snap,
-                        };
+                        Document = model.Document,
+                        Space = model.Space,
+                        View = model.View,
+                        Session = model.Session,
+                        Snap = model.Snap,
+                        KeysHeld = () => ModifierKeys.None,
+                    };
+
+                    try
+                    {
                         canvas.PixelSizeChanged += (s, e) => model.SetCanvasSize(canvas.PixelWidth, canvas.PixelHeight);
                         canvas.Measure(new Size(Width, Height));
                         canvas.Arrange(new Rect(0, 0, Width, Height));
                         canvas.RenderNow();
                         test(model, canvas, bottom, column);
+                    }
+                    finally
+                    {
                         canvas.Dispose();
                     }
                 }
-                catch (Exception ex)
-                {
-                    failure = ex;
-                }
             });
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.Start();
-            thread.Join();
-            Assert.Null(failure);
-        }
 
-        internal static Point At(CadCanvas canvas, double x, double y)
-        {
-            canvas.View.DrawingToPixel(x, y, out double px, out double py);
-            return new Point(px, py);
-        }
+        internal static Point At(CadCanvas canvas, double x, double y) =>
+            GripShapes.ToScreen(canvas.View, new GeoPoint2(x, y), canvas.PixelScale);
 
         internal static void Mouse(
             CadCanvas canvas,
@@ -71,6 +62,11 @@ namespace OpenCAD2D.Wpf.UnitTest
             int delta = 0
         )
         {
+            if (canvas.KeysHeld == null)
+            {
+                canvas.KeysHeld = () => ModifierKeys.None;
+            }
+
             canvas.Pointer = _ => at;
             MouseEventArgs args;
 

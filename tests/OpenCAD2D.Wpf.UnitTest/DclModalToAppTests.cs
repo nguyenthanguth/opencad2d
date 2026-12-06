@@ -1,7 +1,5 @@
 using System;
-using System.IO.Packaging;
 using System.Runtime.InteropServices;
-using System.Threading;
 using System.Windows;
 using System.Windows.Interop;
 using OpenCAD2D.Dcl;
@@ -44,26 +42,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             return dialog;
         }
 
-        private static void OnSta(Action test)
-        {
-            Exception failure = null;
-            var thread = new Thread(() =>
-            {
-                try
-                {
-                    _ = PackUriHelper.UriSchemePack;
-                    test();
-                }
-                catch (Exception e)
-                {
-                    failure = e;
-                }
-            });
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.Start();
-            thread.Join();
-            Assert.Null(failure);
-        }
+        private static void OnSta(Action test) => PythonWindowKit.OnWindowThread(test);
 
         private static Window Shown(double left)
         {
@@ -74,6 +53,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Left = left,
                 Top = 30100,
                 ShowInTaskbar = false,
+                ShowActivated = false,
             };
             window.Show();
             return window;

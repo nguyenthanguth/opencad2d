@@ -1,6 +1,5 @@
 using System;
 using System.Linq;
-using System.Threading;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -20,25 +19,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         private const int Width = 800;
         private const int Height = 600;
 
-        private static void OnSta(Action test)
-        {
-            Exception failure = null;
-            var thread = new Thread(() =>
-            {
-                try
-                {
-                    test();
-                }
-                catch (Exception ex)
-                {
-                    failure = ex;
-                }
-            });
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.Start();
-            thread.Join();
-            Assert.Null(failure);
-        }
+        private static void OnSta(Action test) => PythonWindowKit.OnWindowThread(test);
 
         /// <summary>An open polyline (0, 0), (100, 0), (100, 100) selected under a canvas of 800 by 600 showing -20,-20 to 120,120.</summary>
         private static MainViewModel Elbow(out DxfPolyline polyline)
@@ -64,6 +45,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 View = model.View,
                 Session = model.Session,
                 Snap = model.Snap,
+                KeysHeld = () => ModifierKeys.None,
             };
             canvas.PixelSizeChanged += (s, e) => model.SetCanvasSize(canvas.PixelWidth, canvas.PixelHeight);
             canvas.Measure(new Size(Width, Height));
@@ -79,8 +61,15 @@ namespace OpenCAD2D.Wpf.UnitTest
             {
                 MainViewModel model = Elbow(out DxfPolyline polyline);
                 CadCanvas canvas = CanvasOf(model);
-                test(model, canvas, polyline);
-                canvas.Dispose();
+
+                try
+                {
+                    test(model, canvas, polyline);
+                }
+                finally
+                {
+                    canvas.Dispose();
+                }
             });
 
         private static Point At(CadCanvas canvas, double x, double y) => CanvasMouseTests.At(canvas, x, y);
@@ -276,31 +265,24 @@ namespace OpenCAD2D.Wpf.UnitTest
             OnSta(() =>
             {
                 MainViewModel model = Elbow(out _);
-                var workspace = new CadWorkspace { DataContext = model };
-                var source = new HwndSource(
-                    new HwndSourceParameters("GripCtrlCycleCanvasTests")
-                    {
-                        ParentWindow = new IntPtr(-3),
-                        WindowStyle = 0,
-                        Width = 1600,
-                        Height = 960,
-                    }
-                )
-                {
-                    RootVisual = workspace,
-                };
+                var workspace = new CadWorkspace { DataContext = model, KeysHeld = () => ModifierKeys.None };
+                workspace.CanvasView.KeysHeld = () => ModifierKeys.None;
 
-                using (source)
+                try
                 {
-                    workspace.Measure(new Size(1600, 960));
-                    workspace.Arrange(new Rect(0, 0, 1600, 960));
-                    workspace.UpdateLayout();
-                    CadCanvas canvas = workspace.CanvasView;
-                    canvas.RenderNow();
-                    canvas.View.ZoomTo(new DisplayBox(-20, -20, 120, 120));
-                    canvas.RenderNow();
-                    ClickGrip(model, canvas, 100, 0);
-                    test(model, workspace, source);
+                    using (HwndSource source = PythonWindowKit.Host(workspace))
+                    {
+                        CadCanvas canvas = workspace.CanvasView;
+                        canvas.RenderNow();
+                        canvas.View.ZoomTo(new DisplayBox(-20, -20, 120, 120));
+                        canvas.RenderNow();
+                        ClickGrip(model, canvas, 100, 0);
+                        test(model, workspace, source);
+                    }
+                }
+                finally
+                {
+                    workspace.CanvasView.Dispose();
                 }
             });
 
