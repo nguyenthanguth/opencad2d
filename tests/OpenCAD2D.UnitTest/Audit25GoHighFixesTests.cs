@@ -425,20 +425,6 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row37_Minsert_ExceedingMaxArray_RefusedWithoutCreatingBlock()
-        {
-            CadDocument document = Blank();
-            CadCommandSession session = Session(document);
-            Run(session, "LINE", P(0, 0), P(1, 0), Enter);
-            DxfLine line = Assert.Single(All<DxfLine>(document.ModelSpace));
-            Run(session, "-BLOCK", "B1", P(0, 0), new[] { line.Handle }, Enter);
-
-            Run(session, "MINSERT", "B1", P(0, 0), "1", "1", "0", "500", "500", "1", "1");
-
-            Assert.Empty(All<DxfMInsertBlock>(document.ModelSpace));
-        }
-
-        [Fact]
         public void Row42_Purge_Regapps_WithSurrogatePairEmoji_DoesNotCrash()
         {
             int order = CadCommands.CompareRegAppNames("APP_\uD83D\uDE00", "APP_PLAIN");

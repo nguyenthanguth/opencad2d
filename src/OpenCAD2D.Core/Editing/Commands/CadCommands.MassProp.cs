@@ -102,11 +102,21 @@ namespace OpenCAD2D
             string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
             string path = typed.Length > 0 ? typed : fallback;
 
-            if (!TryResolveAgainstFolder(path, c.Document.DrawingFolder, out path))
+            if (!IsUsablePathText(path))
             {
                 c.Write("Cannot write the file " + path + ": Invalid file name.");
                 yield break;
             }
+
+            string resolved = CadDataSource.Resolve(path, c.Document.DrawingFolder) ?? path;
+
+            if (!TryFullPath(resolved, out _))
+            {
+                c.Write("Cannot write the file " + path + ": Invalid file name.");
+                yield break;
+            }
+
+            path = resolved;
 
             try
             {

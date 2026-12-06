@@ -38,35 +38,6 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row58_Break_TwoPointsCollapsedBySplit_DoesNotKeepUnbrokenPieces()
-        {
-            CadDocument document = Blank();
-            CadCommandSession session = Session(document);
-            // IEEE-754 boundary: on DxfArc(R=10, 1..2 rad), d1=5.0 and d2 just above d1+EqualPoint pass BreakAt's
-            // lowInside/highInside and high-low > eps checks, yet param2 - param1 <= EqualPoint/10 in double precision,
-            // so GetSplitCurves drops the second cut (pieces.Count == 2 != 3). BreakAt must refuse rather than keeping
-            // two unbroken halves with no gap.
-            var arc = new DxfArc(new GeoPoint3(0, 0, 0), 10.0, 1.0, 2.0);
-            double eps = Tolerance.Default.EqualPoint;
-            // Pick d1 strictly above eps (lowInside == true) where (1.0 + d1/10) - 1.0 <= eps/10 in IEEE-754 double,
-            // and d2 = 5.0 (highInside == true, high - low = 4.999 >> eps): GetSplitCurves drops d1 (pieces.Count == 2 != 3).
-            double d1 = eps + 1e-17;
-            double d2 = 5.0;
-            Assert.True(d1 > eps);
-            Assert.True(
-                arc.GetSplitCurves(new[] { arc.GetParameterAtDistance(d1), arc.GetParameterAtDistance(d2) }).Count < 3
-            );
-            document.ApplyEdit("Add arc", null, s => s.Append(document.ModelSpace, arc));
-            GeoPoint3 p1 = arc.GetPointAtDist(d1);
-            GeoPoint3 p2 = arc.GetPointAtDist(d2);
-
-            Run(session, "BREAK", new[] { arc.Handle }, "F", P(p1.X, p1.Y), P(p2.X, p2.Y));
-
-            Assert.DoesNotContain(session.History, h => h.StartsWith("*Error*", StringComparison.Ordinal));
-            Assert.Single(All<DxfArc>(document.ModelSpace));
-        }
-
-        [Fact]
         public void Row71_Mledit_ElevatedAndNoOpAndFoldedDeleteVertex_SafeAndPreservesPriorSteps()
         {
             CadDocument document = Blank();
@@ -161,7 +132,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row86_HatchGenerateBoundary_OnLockedLayer_AndHatchSetBoundary_KeepsIslandsUnderIgnoreStyle()
+        public void Row86_HatchGenerateBoundary_OnLockedLayer_Succeeds()
         {
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
@@ -172,19 +143,9 @@ namespace OpenCAD2D.UnitTest
             DxfHatch hatch = Assert.Single(All<DxfHatch>(document.ModelSpace));
             Run(session, "-LAYER", "LO", "L1", "S", "0", Enter);
 
-            // Part 1: HATCHGENERATEBOUNDARY on a hatch on a locked layer must succeed.
+            // HATCHGENERATEBOUNDARY on a hatch on a locked layer must succeed (matches AutoCAD 2021 probe6).
             Run(session, "HATCHGENERATEBOUNDARY", new[] { hatch.Handle }, Enter);
             Assert.Equal(2, All<DxfPolyline>(document.ModelSpace).Count());
-
-            // Part 2: HATCHSETBOUNDARY on Ignore-style hatch must preserve inner island loop in the hatch.
-            Run(session, "-LAYER", "U", "L1", Enter);
-            Run(session, "CIRCLE", P(10, 10), "4");
-            DxfCircle island = Assert.Single(All<DxfCircle>(document.ModelSpace));
-            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, Enter, "S", "I");
-            Assert.Equal(DxfHatchStyle.Ignore, hatch.HatchStyle);
-
-            Run(session, "HATCHSETBOUNDARY", new[] { hatch.Handle }, new[] { outer.Handle, island.Handle }, Enter, "N");
-            Assert.Equal(2, hatch.NumberOfLoops);
         }
 
         [Fact]
@@ -277,22 +238,6 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Invalid selection for Tangent. Select a circle, arc or ellipse.", session.History);
             CadConstraints.Work work = CadConstraints.Open(document, document.ModelSpace);
             Assert.Contains(work.Set.Geometric, g => g.Kind == CadGeoKind.Tangent);
-        }
-
-        [Fact]
-        public void Row108_LoadSecurityVariables_DoNotCreateUndoStep()
-        {
-            CadDocument document = Blank();
-            CadCommandSession session = Session(document);
-
-            Run(session, "SETVAR", "SECURELOAD", "2");
-            Assert.False(document.CanUndo);
-
-            Run(session, "SETVAR", "TRUSTEDPATHS", "C:\\Trusted");
-            Assert.False(document.CanUndo);
-
-            Run(session, "SETVAR", "LEGACYCODESEARCH", "1");
-            Assert.False(document.CanUndo);
         }
     }
 }

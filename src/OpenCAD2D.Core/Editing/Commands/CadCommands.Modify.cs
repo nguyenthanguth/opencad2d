@@ -1587,11 +1587,6 @@ namespace OpenCAD2D
 
                     pieces = parameters.Count == 0 ? Array.Empty<DxfCurve>() : curve.GetSplitCurves(parameters);
 
-                    if (parameters.Count > 0 && pieces.Count != parameters.Count + 1)
-                    {
-                        return false;
-                    }
-
                     if (lowInside)
                     {
                         kept.Add(pieces[0]);

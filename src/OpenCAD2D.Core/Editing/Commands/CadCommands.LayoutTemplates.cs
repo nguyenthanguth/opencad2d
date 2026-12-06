@@ -280,35 +280,6 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Resolves a relative path against <paramref name="folder"/> when rooted check succeeds; returns false on invalid path characters.</summary>
-        private static bool TryResolveAgainstFolder(string path, string folder, out string resolved)
-        {
-            resolved = path;
-
-            if (!IsUsablePathText(path))
-            {
-                return false;
-            }
-
-            try
-            {
-                if (!Path.IsPathRooted(path) && !string.IsNullOrEmpty(folder))
-                {
-                    resolved = Path.Combine(folder, path);
-                }
-
-                return TryFullPath(resolved, out _);
-            }
-            catch (Exception exception)
-                when (exception is ArgumentException
-                    || exception is NotSupportedException
-                    || exception is PathTooLongException
-                )
-            {
-                return false;
-            }
-        }
-
         /// <summary>The names of the drawing's layouts.</summary>
         internal static IEnumerable<string> LayoutNames(DxfDatabase database) =>
             database.Layouts.Select(l => l.LayoutName);
@@ -567,11 +538,15 @@ namespace OpenCAD2D
                 }
             }
 
-            if (!TryResolveAgainstFolder(file, c.Document.HasFile ? c.Document.DrawingFolder : null, out file))
+            string resolved = c.Document.HasFile ? CadDataSource.Resolve(file, c.Document.DrawingFolder) : file;
+
+            if (resolved == null || !TryFullPath(resolved, out _))
             {
                 c.Write("Cannot write " + file + ": Invalid file name.");
                 yield break;
             }
+
+            file = resolved;
 
             // A .dwt chosen in the dialog: Template Options, its description and measurement; Cancel writes nothing.
             CadTemplateOptionsRequest options = null;

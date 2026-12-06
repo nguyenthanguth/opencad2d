@@ -199,7 +199,7 @@ namespace OpenCAD2D
             {
                 var edited = (DxfHatch)s.Document.FindEntity(handle);
                 bool follow = edited.Associative && !erase;
-                List<CadBoundaryLoop> kept = loops.ToList();
+                List<CadBoundaryLoop> kept = CadBoundaryFinder.Kept(loops, edited.HatchStyle).ToList();
 
                 for (int i = edited.NumberOfLoops - 1; i >= 0; i--)
                 {

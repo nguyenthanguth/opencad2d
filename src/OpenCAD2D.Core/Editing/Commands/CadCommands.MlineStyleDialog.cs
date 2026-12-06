@@ -13,14 +13,14 @@ namespace OpenCAD2D
     /// </summary>
     internal static partial class CadCommands
     {
+        private static readonly ConditionalWeakTable<DxfDatabase, CadMlineStyleRequest> ActiveMlineStyleRequests =
+            new ConditionalWeakTable<DxfDatabase, CadMlineStyleRequest>();
+
         /// <summary>
         /// MLSTYLE: the window's Multiline Style dialog over a <see cref="CadMlineStyleRequest"/>, whose buttons act at once, each
         /// an edit of the command's one undo step; the style Set Current chose is made current when it closes with OK. With
         /// no window, the questions of the typed MLSTYLE.
         /// </summary>
-        private static readonly ConditionalWeakTable<DxfDatabase, CadMlineStyleRequest> ActiveMlineStyleRequests =
-            new ConditionalWeakTable<DxfDatabase, CadMlineStyleRequest>();
-
         private static IEnumerable<CadPrompt> MlineStyleDialog(CadCommandContext c)
         {
             var request = new CadMlineStyleRequest(c);
@@ -318,7 +318,8 @@ namespace OpenCAD2D
                 return "Cannot save to multiline style file \"" + file + "\": Invalid file name.";
             }
 
-            file = MlineStyleFileFor(c, WithDefaultExtension(file, ".mln", ".mln"));
+            string exact = MlineStyleFileFor(c, file);
+            file = File.Exists(exact) ? exact : MlineStyleFileFor(c, WithDefaultExtension(file, ".mln", ".mln"));
 
             try
             {
