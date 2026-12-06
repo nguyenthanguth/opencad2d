@@ -840,7 +840,8 @@ namespace OpenCAD2D
 
                 lock (KeptTemporaries)
                 {
-                    if (KeptTemporaries.Remove(temp))
+                    // A kept copy stays kept: a later Discard of the same path must not delete it either.
+                    if (KeptTemporaries.Contains(temp))
                     {
                         return;
                     }

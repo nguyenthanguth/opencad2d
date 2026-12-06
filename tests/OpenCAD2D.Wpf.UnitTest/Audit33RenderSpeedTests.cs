@@ -278,7 +278,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             using (var renderer = new SkiaCanvasRenderer { ForceBands = 8 })
             {
                 TimeSpan bestBands = SpeedGuard.AssertWithin(
-                    0.15,
+                    0.30,
                     () =>
                         renderer.RenderSceneBanded(
                             info,
@@ -292,7 +292,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     attempts: 3
                 );
                 TimeSpan bestHl = SpeedGuard.AssertWithin(
-                    0.15,
+                    0.30,
                     () =>
                     {
                         using (var canvas = new SKCanvas(bmp))

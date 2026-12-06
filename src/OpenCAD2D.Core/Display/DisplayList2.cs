@@ -121,7 +121,8 @@ namespace OpenCAD2D
         /// <summary>Gets the number of items.</summary>
         public int Count => _count;
 
-        /// <summary>Gets the number of entities and nested blocks skipped before drawing by XCLIP pre-draw culling.</summary>
+        /// <summary>Gets the number of entities and nested blocks skipped before drawing by XCLIP pre-draw culling, counted by
+        /// one build of this list (a list patched from an older one counts only what the patch drew again).</summary>
         internal int PreDrawCulledCount => _preDrawCulled;
 
         /// <summary>Records an entity or nested block skipped before drawing by XCLIP pre-draw culling.</summary>

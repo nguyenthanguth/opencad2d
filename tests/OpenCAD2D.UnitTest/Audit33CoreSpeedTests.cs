@@ -141,7 +141,7 @@ namespace OpenCAD2D.UnitTest
             double t1 = Measure(5000);
             double t2 = Measure(20000);
             _output.WriteLine($"Row #4 UseModel: N=5000 -> {t1:0.00} ms, N=20000 -> {t2:0.00} ms");
-            Assert.True(t2 < 20.0, $"Row #4 UseModel regressed: N=20000 took {t2:0.00} ms");
+            Assert.True(t2 < 3.0, $"Row #4 UseModel regressed: N=20000 took {t2:0.00} ms");
         }
 
         [Fact]

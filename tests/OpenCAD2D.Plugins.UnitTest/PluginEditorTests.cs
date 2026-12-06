@@ -67,7 +67,7 @@ namespace OpenCAD2D.Plugins.UnitTest
             );
             Assembly newer = EmittedPlugin.InMemory(
                 EmittedPlugin.UniqueName("Newer"),
-                "1.6",
+                "1.7",
                 log,
                 new EmittedClass("Newer")
             );
@@ -80,7 +80,7 @@ namespace OpenCAD2D.Plugins.UnitTest
             Assert.Equal(new Version(1, 3), accepted.RequiredApiVersion);
             Assert.Equal(new Version(1, 5), CadPlugin.ApiVersion);
             Assert.Equal(
-                "The plugin Uses a later one needs version 1.6 of the plugin API, and this presenter has 1.5: it needs a newer presenter.",
+                "The plugin Uses a later one needs version 1.7 of the plugin API, and this presenter has 1.6: it needs a newer presenter.",
                 refused.Message
             );
         }

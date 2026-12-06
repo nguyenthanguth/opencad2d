@@ -54,6 +54,9 @@ namespace OpenCAD2D.UnitTest
                     + $"clipped INSERTs (9 hidden strips each), got {cutList.PreDrawCulledCount}."
             );
 
+            // The count is exact (blocks and their entities): one with only entity-level culling left on gives more.
+            Assert.Equal(23265, cutList.PreDrawCulledCount);
+
             // Deterministic 10:1 clipped item counts per INSERT without pinning exact hatch/text item splits.
             Assert.True(cutList.Count > 0);
             Assert.Equal(fullList.Count, cutList.Count * Strips);
