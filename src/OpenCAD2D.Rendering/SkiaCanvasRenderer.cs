@@ -4995,15 +4995,7 @@ namespace OpenCAD2D.Wpf
                     // A viewport clipped by an entity shows model space through the entity's outline, arcs kept to a tenth of a pixel.
                     ClipViewport(canvas, viewport, m, zoom, axisAligned, 0f, options.IdOf == null);
 
-                    double halfW = viewport.Width / 2.0 / viewport.Scale;
-                    double halfH = viewport.Height / 2.0 / viewport.Scale;
-                    double reach = Math.Sqrt(halfW * halfW + halfH * halfH);
-                    var visible = new DisplayBox(
-                        viewport.ViewCenterX - reach,
-                        viewport.ViewCenterY - reach,
-                        viewport.ViewCenterX + reach,
-                        viewport.ViewCenterY + reach
-                    );
+                    DisplayBox visible = ViewportVisibleBox(viewport);
                     DrawList(
                         canvas,
                         document,

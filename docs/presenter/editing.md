@@ -5197,9 +5197,18 @@ select invert option: [Select polyline/Polygonal/Rectangular/Invert clip] <Recta
 corner:` and `Specify opposite corner:`, the sides along the axes of the current UCS. Polygonal asks `Specify first
 point:` and `Specify next point or [Undo]:` until Enter (repeating the first point after three corners also closes the
 boundary, as AutoCAD 2021 accepts), refusing a point that makes a side of no length (`Invalid point,
-polygon segment is zero length.`) or strictly crosses another (`Invalid point, polygon segments cannot intersect.`);
-on Enter, fewer than three points or no area say `Boundaries with zero area are not acceptable.` and touching
-T-junctions or collinear fold-backs say `Self-intersecting clip boundaries are not acceptable.`, matching AutoCAD 2021. Select polyline takes the vertices of a polyline or a
+polygon segment is zero length.`) or strictly crosses another (`Invalid point, polygon segments cannot intersect.`).
+On Enter, fewer than three points or a boundary whose width or height along either UCS axis is below about `1e-6` says
+`Boundaries with zero area are not acceptable.` That accepts `1e-6` right triangles, `1e-6` squares, `1e-5` squares and
+`1e6 x 5e-4` or `1e8 x 1e-6` slivers, while refusing `9.9e-7` squares and `100 x 6e-7` rectangles. A tilted sliver whose
+thickness perpendicular to its longest side (twice the area divided by that side) is below about `1e-6` is refused the
+same way. For Select polyline, walking forward from the first vertex keeps `p0` and advances past vertices that stay
+nearly collinear with it (sine `<= 9e-7`); if the vertices run out before leaving that line, the boundary is refused with
+`Boundaries with zero area are not acceptable.` That accepts rectangles with an extra vertex on their first edge,
+`1e6 x 0.1` or `1e6 x 2e-6` rectangles, and a `1e6 x 0.5` triangle started at its other corners, while refusing a
+`1e6 x 0.8` triangle or a `1e6 x 0.5` triangle with a mid-edge vertex on its long side. Touching T-junctions or
+collinear fold-backs (within `1e-11`, refusing `1e-11` and `1e-12` gaps while accepting `1e-10`) say `Self-intersecting
+clip boundaries are not acceptable.`, matching AutoCAD 2021. Select polyline takes the vertices of a polyline or a
 2D polyline, open or closed, its arcs left out, a rectangle of four corners square to the UCS kept as its two corners,
 refuses self-intersecting boundaries with `Self-intersecting clip boundaries are not acceptable.`, and
 says `Selected object is not a polyline.` for another object. Invert clip says `Inside mode - Objects inside boundary will be

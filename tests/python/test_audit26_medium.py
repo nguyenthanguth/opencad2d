@@ -30,6 +30,7 @@ def test_row41_dimstyle_supports_arrow_char_color_and_validates_variable_overrid
     d.commit()
     arch = d.dimension_styles["ARCH"]
     assert arch.Dimblk is not None
+    assert str(arch.Dimblk.Name) == "_ArchTick"
     assert str(arch.Dimdsep) == ","
     assert int(arch.Dimclrd.ColorIndex) == 1
 
@@ -40,6 +41,38 @@ def test_row41_dimstyle_supports_arrow_char_color_and_validates_variable_overrid
         d.dimension_styles.add("BAD_TXT", Dimtxt=0.0)
     with pytest.raises(ValueError):
         d.dimension_styles.add("BAD_ASZ", Dimasz=-2.0)
+
+
+def test_row41_dimstyle_unknown_arrowhead_block_raises_value_error() -> None:
+    from GeometryHelper.Dxf import DxfLine
+    from GeometryHelper.Geometry import GeoPoint3
+    from opencad2d.cad import new_file
+
+    d = new_file()
+    for var in ("Dimblk", "Dimblk1", "Dimblk2", "Dimldrblk"):
+        d.dimension_styles.add("BAD_" + var, **{var: "NOSUCHBLOCK"})
+        with pytest.raises(ValueError, match="NOSUCHBLOCK"):
+            d.commit()
+
+    # Layout blocks are not valid arrowhead blocks.
+    d.dimension_styles.add("BAD_LAYOUT", Dimblk="*Model_Space")
+    with pytest.raises(ValueError, match="Model_Space"):
+        d.commit()
+
+    # Valid built-ins ("Closed filled", None), existing user blocks, and same-commit user blocks all succeed.
+    d.blocks.add("EXISTING_ARROW", [DxfLine(GeoPoint3(0, 0, 0), GeoPoint3(-1, 0.5, 0))])
+    d.commit()
+    d.dimension_styles.add("CLOSED_DEFAULT", Dimblk="Closed filled", Dimblk1=None)
+    d.dimension_styles.add("USER_EXIST", Dimblk="EXISTING_ARROW")
+    d.dimension_styles.add("USER_SAME", Dimblk1="SAME_COMMIT_ARROW", Dimldrblk="Dot")
+    d.blocks.add("SAME_COMMIT_ARROW", [DxfLine(GeoPoint3(0, 0, 0), GeoPoint3(-1, -0.5, 0))])
+    d.commit()
+
+    assert d.dimension_styles["CLOSED_DEFAULT"].Dimblk is None
+    assert d.dimension_styles["CLOSED_DEFAULT"].Dimblk1 is None
+    assert str(d.dimension_styles["USER_EXIST"].Dimblk.Name) == "EXISTING_ARROW"
+    assert str(d.dimension_styles["USER_SAME"].Dimblk1.Name) == "SAME_COMMIT_ARROW"
+    assert str(d.dimension_styles["USER_SAME"].Dimldrblk.Name) == "_Dot"
 
 
 def test_row42_staged_records_apply_in_dependency_order() -> None:
