@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text;
+using System.Threading;
 using OpenCAD2D.Lisp;
 using IoPath = System.IO.Path;
 
@@ -94,65 +95,87 @@ namespace OpenCAD2D.SheetSets
         /// <param name="dst">The path of the .dst.</param>
         /// <returns>The lock; null where there is no lock file or it cannot be read. A file of another shape than AutoCAD's is a lock of nobody known ("an unknown user").</returns>
         /// <exception cref="ArgumentNullException">Thrown when the path is null.</exception>
-        public static CadSheetSetLock Read(string dst)
+        public static CadSheetSetLock Read(string dst) => Read(dst, () => Thread.Sleep(15));
+
+        internal static CadSheetSetLock Read(string dst, Action onRetry)
         {
             string file = PathOf(dst);
 
-            try
+            for (int attempt = 0; attempt < 4; attempt++)
             {
-                if (!File.Exists(file))
+                try
+                {
+                    if (!File.Exists(file))
+                    {
+                        return null;
+                    }
+
+                    using (
+                        var stream = new FileStream(
+                            file,
+                            FileMode.Open,
+                            FileAccess.Read,
+                            FileShare.ReadWrite | FileShare.Delete
+                        )
+                    )
+                    {
+                        return Parse(ReadAll(stream));
+                    }
+                }
+                catch (Exception e) when (e is FileNotFoundException || e is DirectoryNotFoundException)
                 {
                     return null;
                 }
-
-                byte[] bytes;
-
-                using (
-                    var stream = new FileStream(
-                        file,
-                        FileMode.Open,
-                        FileAccess.Read,
-                        FileShare.ReadWrite | FileShare.Delete
-                    )
-                )
-                using (var buffer = new MemoryStream())
+                catch (IOException) when (attempt < 3)
                 {
-                    stream.CopyTo(buffer);
-                    bytes = buffer.ToArray();
+                    // Another process may be creating or updating the .DBL exclusively for a few milliseconds.
+                    onRetry();
                 }
-
-                string user = string.Empty;
-                string machine = string.Empty;
-                Encoding encoding = LispTextEncoding.Detect(bytes, out int skip);
-                string text = encoding.GetString(bytes, skip, bytes.Length - skip);
-
-                foreach (string line in text.Split('\r', '\n'))
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
                 {
-                    if (line.StartsWith("UserName=", StringComparison.OrdinalIgnoreCase))
-                    {
-                        user = line.Substring(9).Trim();
-                    }
-                    else if (line.StartsWith("Machine=", StringComparison.OrdinalIgnoreCase))
-                    {
-                        machine = line.Substring(8).Trim();
-                    }
+                    // A .DBL that exists but is held exclusively (e.g. by AutoCAD) is a lock held by another process, never unlocked.
+                    return File.Exists(file)
+                        ? new CadSheetSetLock("an unknown user", "an unknown machine", true)
+                        : null;
                 }
+            }
 
-                return new CadSheetSetLock(
-                    user.Length == 0 ? "an unknown user" : user,
-                    machine.Length == 0 ? "an unknown machine" : machine,
-                    Array.TrueForAll(bytes, x => x < 0x80)
-                );
-            }
-            catch (Exception e) when (e is FileNotFoundException || e is DirectoryNotFoundException)
+            return File.Exists(file) ? new CadSheetSetLock("an unknown user", "an unknown machine", true) : null;
+        }
+
+        private static byte[] ReadAll(Stream stream)
+        {
+            using (var buffer = new MemoryStream())
             {
-                return null;
+                stream.CopyTo(buffer);
+                return buffer.ToArray();
             }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+        }
+
+        private static CadSheetSetLock Parse(byte[] bytes)
+        {
+            string user = string.Empty;
+            string machine = string.Empty;
+            Encoding encoding = LispTextEncoding.Detect(bytes, out int skip);
+            string text = encoding.GetString(bytes, skip, bytes.Length - skip);
+
+            foreach (string line in text.Split('\r', '\n'))
             {
-                // A .DBL that exists but is held exclusively (e.g. by AutoCAD) is a lock held by another process, never unlocked.
-                return File.Exists(file) ? new CadSheetSetLock("an unknown user", "an unknown machine", true) : null;
+                if (line.StartsWith("UserName=", StringComparison.OrdinalIgnoreCase))
+                {
+                    user = line.Substring(9).Trim();
+                }
+                else if (line.StartsWith("Machine=", StringComparison.OrdinalIgnoreCase))
+                {
+                    machine = line.Substring(8).Trim();
+                }
             }
+
+            return new CadSheetSetLock(
+                user.Length == 0 ? "an unknown user" : user,
+                machine.Length == 0 ? "an unknown machine" : machine,
+                Array.TrueForAll(bytes, x => x < 0x80)
+            );
         }
 
         /// <summary>
@@ -163,10 +186,16 @@ namespace OpenCAD2D.SheetSets
         /// <exception cref="ArgumentNullException">Thrown when the path is null.</exception>
         /// <exception cref="IOException">Thrown when the lock file cannot be written.</exception>
         /// <exception cref="UnauthorizedAccessException">Thrown when the folder may not be written to.</exception>
-        public static void Take(string dst) =>
-            File.WriteAllBytes(PathOf(dst), Bytes(Environment.UserName, Environment.MachineName));
+        public static void Take(string dst)
+        {
+            byte[] content = Bytes(Environment.UserName, Environment.MachineName);
+            using (var stream = new FileStream(PathOf(dst), FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(content, 0, content.Length);
+            }
+        }
 
-        /// <summary>Atomically creates the lock file when absent (FileMode.CreateNew); returns false when another process created it first.</summary>
+        /// <summary>Atomically creates the lock file when absent (FileMode.CreateNew, exclusive until written); returns false when another process created it first.</summary>
         internal static bool TryCreate(string dst)
         {
             byte[] content = Bytes(Environment.UserName, Environment.MachineName);
@@ -174,7 +203,7 @@ namespace OpenCAD2D.SheetSets
 
             try
             {
-                using (var stream = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+                using (var stream = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
                     stream.Write(content, 0, content.Length);
                 }
@@ -187,25 +216,88 @@ namespace OpenCAD2D.SheetSets
             }
         }
 
+        /// <summary>
+        /// Atomically checks an existing lock file under an exclusive handle and refreshes it only when it belongs to this user
+        /// on this machine. Returns true when taken; returns false with <paramref name="held"/> set to another user's lock, or
+        /// null when the lock file disappeared and creation may be retried.
+        /// </summary>
+        internal static bool TryTakeIfMine(string dst, out CadSheetSetLock held)
+        {
+            string file = PathOf(dst);
+            held = null;
+
+            try
+            {
+                using (var stream = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                {
+                    CadSheetSetLock existing = Parse(ReadAll(stream));
+                    if (!existing.IsMine)
+                    {
+                        held = existing;
+                        return false;
+                    }
+
+                    byte[] content = Bytes(Environment.UserName, Environment.MachineName);
+                    stream.Seek(0, SeekOrigin.Begin);
+                    stream.Write(content, 0, content.Length);
+                    stream.SetLength(content.Length);
+                    return true;
+                }
+            }
+            catch (Exception e) when (e is FileNotFoundException || e is DirectoryNotFoundException)
+            {
+                return false;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                CadSheetSetLock existing = Read(dst);
+                if (existing == null)
+                {
+                    return false;
+                }
+
+                if (!existing.IsMine)
+                {
+                    held = existing;
+                    return false;
+                }
+
+                throw;
+            }
+        }
+
         /// <summary>Lets go of the lock of a sheet set data file: deletes the lock file where it is this user's on this machine.</summary>
         /// <param name="dst">The path of the .dst.</param>
         /// <returns>True when the lock file was deleted; false where there was none, or it is another user's, which is left.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the path is null.</exception>
         public static bool Release(string dst)
         {
-            CadSheetSetLock held = Read(dst);
-
-            if (held == null || !held.IsMine)
-            {
-                return false;
-            }
+            string file = PathOf(dst);
 
             try
             {
-                File.Delete(PathOf(dst));
-                return true;
+                // Hold the file open denying concurrent writers (FileShare.Read | FileShare.Delete) while verifying ownership
+                // and unlinking, so another process cannot overwrite the lock between the read and the delete.
+                using (
+                    var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete)
+                )
+                {
+                    CadSheetSetLock held = Parse(ReadAll(stream));
+                    if (!held.IsMine)
+                    {
+                        return false;
+                    }
+
+                    File.Delete(file);
+                    return true;
+                }
             }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            catch (Exception e)
+                when (e is FileNotFoundException
+                    || e is DirectoryNotFoundException
+                    || e is IOException
+                    || e is UnauthorizedAccessException
+                )
             {
                 return false;
             }

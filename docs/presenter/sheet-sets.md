@@ -211,8 +211,8 @@ style tables the sheets' layouts name, font files found beside the drawings, and
 .dst is the root of the zip. A file under it keeps its place, so that a drawing in `Architectural` with an external
 reference `..\Model\Tower model.dwg` finds it after the zip is unpacked. A file outside it, a photograph on another
 drive for example, goes in `Files`, and a path to it that would no longer be right is written again, relative, in the
-copy of the drawing (an external reference, an image, a PDF underlay) or of the .dst (the drawing of each sheet, the
-templates, the overrides file). Your own files are never changed.
+copy of the drawing (an external reference, an image, a PDF underlay) or of the .dst (the drawing of each sheet, its
+placed sheet views, the templates, the overrides file). Your own files are never changed.
 
 With Update fields in the copies first on, a drawing that holds fields (in text, attributes or tables, including Sheet List Tables) is opened and saved again, and its fields are
 evaluated as its FIELDEVAL says; a drawing the DWG writer would have to leave something out of is copied as it is, and
@@ -286,7 +286,7 @@ The wizard is `NewSheetSetViewModel` (the logic) and `NewSheetSetWindow` in `Ope
   (the file name and a hyphen before it with Prefix sheet titles with file name). A layout whose name holds a `#`, or that is a
   sheet of this set already, or of another set that is there, is refused with the reason, and then nothing changes.
 - **Rename & Renumber** with a new number or title writes the set only. With a new layout name or file name it renames the
-  layout in the drawing or the drawing's file on disk, and the other sheets that are layouts of that drawing follow the file. A
+  layout in the drawing or the drawing's file on disk, and the other sheets and sheet views that reference that drawing follow the file. A
   drawing that is **open in the app** is saved first (what was changed and not saved stays), closed, renamed, and opened again
   under its new name with the layout current. A file of the new name there already, or a layout of that name in the drawing,
   is refused with a line on the command line and the drawing is opened again as it was.

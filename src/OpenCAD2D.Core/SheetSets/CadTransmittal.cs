@@ -5,6 +5,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text;
+using System.Xml.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using IoFile = System.IO.File;
@@ -189,12 +190,21 @@ namespace OpenCAD2D.SheetSets
             _file.ReloadIfChanged();
             CadSheetSet set = _file.SheetSet;
             string folder = _file.Folder;
+            List<CadSheetComponent> selected = (selection ?? Enumerable.Empty<CadSheetComponent>())
+                .Where(c => c != null)
+                .ToList();
             var chosen = new HashSet<string>(
-                (selection ?? Enumerable.Empty<CadSheetComponent>()).Where(c => c != null).Select(c => c.Id),
+                selected.Where(c => !string.IsNullOrEmpty(c.Id)).Select(c => c.Id),
                 StringComparer.Ordinal
             );
-            bool whole = chosen.Count == 0 || chosen.Contains(set.Id);
-            List<CadSheetSetSheet> sheets = set.AllSheets().Where(s => whole || IsUnder(s, chosen)).ToList();
+            var chosenElements = new HashSet<XElement>(selected.Select(c => c.Element));
+            bool whole =
+                selected.Count == 0
+                || chosenElements.Contains(set.Element)
+                || (!string.IsNullOrEmpty(set.Id) && chosen.Contains(set.Id));
+            List<CadSheetSetSheet> sheets = set.AllSheets()
+                .Where(s => whole || IsUnder(s, chosen, chosenElements))
+                .ToList();
 
             var gathering = new Gathering();
             gathering.Add(CadTransmittalFileKind.SheetSet, _file.Path, null, null);
@@ -208,7 +218,7 @@ namespace OpenCAD2D.SheetSets
 
                 for (CadSheetSubset up = sheet.Parent; up != null; up = up.Parent)
                 {
-                    if (!templates.Any(t => t.Id == up.Id))
+                    if (!templates.Any(t => t.Element == up.Element))
                     {
                         templates.Add(up);
                     }
@@ -251,7 +261,8 @@ namespace OpenCAD2D.SheetSets
                 CadDrawingReference template = subset.Template;
                 if (template != null)
                 {
-                    string user = "the sheet creation template of " + (subset.Id == set.Id ? set.Name : subset.Name);
+                    string user =
+                        "the sheet creation template of " + (subset.Element == set.Element ? set.Name : subset.Name);
                     string found = template.File.Resolve(folder);
                     if (found != null && IoFile.Exists(found))
                     {
@@ -395,58 +406,51 @@ namespace OpenCAD2D.SheetSets
             var changes = new List<string>();
             string work = IoPath.Combine(IoPath.GetTempPath(), "OpenCAD2D-transmittal-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(work);
-            string temp = IoPath.Combine(
-                folder,
-                IoPath.GetFileName(full) + "." + Guid.NewGuid().ToString("N") + ".tmp"
-            );
 
             try
             {
-                string report;
-                using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
-                using (var zip = new ZipArchive(stream, ZipArchiveMode.Create))
+                int copies = 0;
+                var prepared = new List<KeyValuePair<CadTransmittalFile, string>>(included.Count);
+                foreach (CadTransmittalFile file in included)
                 {
-                    int copies = 0;
-                    foreach (CadTransmittalFile file in included)
+                    string from = Prepare(file, byPath, changes, work, ref copies);
+                    prepared.Add(new KeyValuePair<CadTransmittalFile, string>(file, from));
+                }
+
+                DateTime now = NowUtc();
+                string report = BuildReport(files, full, changes, now);
+                string reportName = UniqueName(ReportName, included);
+                byte[] reportBytes = new UTF8Encoding(false).GetBytes(report);
+
+                CadSettingsFile.Replacing(full, temp =>
+                {
+                    using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+                    using (var zip = new ZipArchive(stream, ZipArchiveMode.Create))
                     {
-                        string from = Prepare(file, byPath, changes, work, ref copies);
-                        ZipArchiveEntry entry = zip.CreateEntry(file.Entry, CompressionLevel.Optimal);
-                        entry.LastWriteTime = EntryTime(IoFile.GetLastWriteTime(file.Source));
-                        using (FileStream source = IoFile.OpenRead(from))
-                        using (Stream target = entry.Open())
+                        foreach (KeyValuePair<CadTransmittalFile, string> item in prepared)
                         {
-                            source.CopyTo(target);
+                            ZipArchiveEntry entry = zip.CreateEntry(item.Key.Entry, CompressionLevel.Optimal);
+                            entry.LastWriteTime = EntryTime(IoFile.GetLastWriteTime(item.Key.Source));
+                            using (FileStream source = IoFile.OpenRead(item.Value))
+                            using (Stream target = entry.Open())
+                            {
+                                source.CopyTo(target);
+                            }
+                        }
+
+                        ZipArchiveEntry reportEntry = zip.CreateEntry(reportName, CompressionLevel.Optimal);
+                        reportEntry.LastWriteTime = EntryTime(now.ToLocalTime());
+                        using (Stream target = reportEntry.Open())
+                        {
+                            target.Write(reportBytes, 0, reportBytes.Length);
                         }
                     }
-
-                    DateTime now = NowUtc();
-                    report = BuildReport(files, full, changes, now);
-                    ZipArchiveEntry reportEntry = zip.CreateEntry(
-                        UniqueName(ReportName, included),
-                        CompressionLevel.Optimal
-                    );
-                    reportEntry.LastWriteTime = EntryTime(now.ToLocalTime());
-                    byte[] text = new UTF8Encoding(false).GetBytes(report);
-                    using (Stream target = reportEntry.Open())
-                    {
-                        target.Write(text, 0, text.Length);
-                    }
-                }
-
-                if (IoFile.Exists(full))
-                {
-                    IoFile.Replace(temp, full, null);
-                }
-                else
-                {
-                    IoFile.Move(temp, full);
-                }
+                });
 
                 return new CadTransmittalResult(full, included.Count, new FileInfo(full).Length, changes, report);
             }
             finally
             {
-                TryDelete(temp);
                 try
                 {
                     if (Directory.Exists(work))
@@ -485,6 +489,11 @@ namespace OpenCAD2D.SheetSets
 
             internal CadTransmittalFile Add(CadTransmittalFileKind kind, string source, string reference, string user)
             {
+                if (source != null)
+                {
+                    source = IoPath.GetFullPath(source);
+                }
+
                 string key = source != null ? "F|" + source : "M|" + kind + "|" + reference;
                 if (!_byKey.TryGetValue(key, out CadTransmittalFile file))
                 {
@@ -527,8 +536,11 @@ namespace OpenCAD2D.SheetSets
                     string full = IoPath.GetFullPath(file.Source);
                     if (full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                     {
-                        file.PathInZip = full.Substring(prefix.Length);
-                        taken.Add(file.PathInZip);
+                        string relative = full.Substring(prefix.Length);
+                        if (taken.Add(relative))
+                        {
+                            file.PathInZip = relative;
+                        }
                     }
                 }
 
@@ -555,11 +567,11 @@ namespace OpenCAD2D.SheetSets
             internal string Error { get; set; }
         }
 
-        private static bool IsUnder(CadSheetComponent part, HashSet<string> chosen)
+        private static bool IsUnder(CadSheetComponent part, HashSet<string> chosen, HashSet<XElement> chosenElements)
         {
             for (CadSheetComponent at = part; at != null; at = at.Parent)
             {
-                if (chosen.Contains(at.Id))
+                if (chosenElements.Contains(at.Element) || (!string.IsNullOrEmpty(at.Id) && chosen.Contains(at.Id)))
                 {
                     return true;
                 }
@@ -805,7 +817,7 @@ namespace OpenCAD2D.SheetSets
             var byPath = new Dictionary<string, CadTransmittalFile>(StringComparer.OrdinalIgnoreCase);
             foreach (CadTransmittalFile file in files.Where(f => f.IsFound))
             {
-                byPath[file.Source] = file;
+                byPath[IoPath.GetFullPath(file.Source)] = file;
             }
 
             return byPath;
@@ -852,18 +864,6 @@ namespace OpenCAD2D.SheetSets
             }
 
             return candidate;
-        }
-
-        private static void TryDelete(string path)
-        {
-            try
-            {
-                IoFile.Delete(path);
-            }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
-            {
-                // A temporary file that cannot be deleted is left for the system to clear.
-            }
         }
 
         private DateTime NowUtc() => _file != null ? _file.Clock() : Clock();
@@ -913,8 +913,17 @@ namespace OpenCAD2D.SheetSets
                 {
                     // Opened and saved as the program does, so that the fields are evaluated as FIELDEVAL asks for each of them.
                     CadDocument document = CadDocument.Open(file.Source);
+                    const int transmittalEval =
+                        CadFieldContexts.Open | CadFieldContexts.Save | CadFieldContexts.Etransmit;
+                    bool canEval =
+                        CadFields.CanHold(document.Database)
+                        && (CadFields.Eval(document.Database) & transmittalEval) != 0;
                     fields =
-                        CadFields.TextsWithFields(document).Count > 0 || CadFields.TablesWithFields(document).Count > 0;
+                        canEval
+                        && (
+                            CadFields.TextsWithFields(document).Count > 0
+                            || CadFields.TablesWithFields(document).Count > 0
+                        );
                     if (!fields && repoints.Count == 0)
                     {
                         return file.Source;
@@ -1196,6 +1205,59 @@ namespace OpenCAD2D.SheetSets
                         })
                     );
                 }
+
+                foreach (CadSheetView view in sheet.Views)
+                {
+                    CadDrawingReference namedView = view.NamedView;
+                    CadTransmittalFile sentView = Sent(namedView?.File);
+                    if (
+                        sentView != null
+                        && !string.IsNullOrEmpty(sheet.Id)
+                        && !string.IsNullOrEmpty(view.Id)
+                        && !string.Equals(
+                            namedView.File.RelativeFileName,
+                            Want(sentView),
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                    )
+                    {
+                        string sheetId = sheet.Id;
+                        string viewId = view.Id;
+                        string want = Want(sentView);
+                        string viewLabel = CadSheetSetDrawings.Joined(view.Number, view.Title);
+                        if (viewLabel.Length == 0)
+                        {
+                            viewLabel = namedView.Name ?? string.Empty;
+                        }
+
+                        rewrites.Add(
+                            new SetRewrite(
+                                "the drawing of the view "
+                                    + viewLabel
+                                    + " on "
+                                    + Label(sheet)
+                                    + " is now "
+                                    + want
+                                    + ".",
+                                s =>
+                                {
+                                    if (s.Find(sheetId) is CadSheetSetSheet target)
+                                    {
+                                        CadSheetView targetView = target.Views.FirstOrDefault(v => v.Id == viewId);
+                                        targetView?.SetNamedView(
+                                            new CadDrawingReference(
+                                                new CadFileReference(null, want, null, null),
+                                                namedView.Name,
+                                                namedView.Handle,
+                                                namedView.OwnerHandle
+                                            )
+                                        );
+                                    }
+                                }
+                            )
+                        );
+                    }
+                }
             }
 
             var groups = new List<CadSheetSubset> { set };
@@ -1215,7 +1277,7 @@ namespace OpenCAD2D.SheetSets
                     rewrites.Add(
                         new SetRewrite(
                             "the sheet creation template of "
-                                + (group.Id == set.Id ? set.Name : group.Name)
+                                + (group.Element == set.Element ? set.Name : group.Name)
                                 + " is now "
                                 + want
                                 + ".",
@@ -1256,12 +1318,21 @@ namespace OpenCAD2D.SheetSets
 
         private static IEnumerable<CadSheetSubset> AllSubsets(CadSheetSubset group)
         {
-            foreach (CadSheetSubset subset in group.Subsets)
+            var stack = new Stack<CadSheetSubset>();
+            IReadOnlyList<CadSheetSubset> top = group.Subsets;
+            for (int i = top.Count - 1; i >= 0; i--)
             {
-                yield return subset;
-                foreach (CadSheetSubset inner in AllSubsets(subset))
+                stack.Push(top[i]);
+            }
+
+            while (stack.Count > 0)
+            {
+                CadSheetSubset current = stack.Pop();
+                yield return current;
+                IReadOnlyList<CadSheetSubset> children = current.Subsets;
+                for (int i = children.Count - 1; i >= 0; i--)
                 {
-                    yield return inner;
+                    stack.Push(children[i]);
                 }
             }
         }

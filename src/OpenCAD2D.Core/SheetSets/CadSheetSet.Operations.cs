@@ -68,6 +68,11 @@ namespace OpenCAD2D.SheetSets
         /// <exception cref="InvalidOperationException">Thrown outside <see cref="CadSheetSetFile.Change"/>.</exception>
         public bool DeleteCustomProperty(string name)
         {
+            if (name == null)
+            {
+                throw new ArgumentNullException(nameof(name));
+            }
+
             Edit();
             bool had = RemoveCustomProperty(name);
             foreach (CadSheetSetSheet sheet in AllSheets())
