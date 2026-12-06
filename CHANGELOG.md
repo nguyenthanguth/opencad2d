@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `HATCHSETBOUNDARY` now keeps all selected island loops regardless of the hatch's island style (`Outer`, `Ignore`, `Normal`) and replaces the old seed points with those of the new boundary (`docs/presenter/editing.md`).
+
 - **FIXED.** `-HATCHEDIT` `ADd boundaries` now appends seed points for each newly picked or selected area (`docs/presenter/editing.md`).
 
 - **FIXED.** `REGION` leaves out a `LINE` whose ends meet, as AutoCAD 2021 does, and still makes the region of the other lines: a square of four lines with a line of no length at one corner extracts 1 loop (it extracted 0, the corner being a meeting of four ends), and its region measures area 100 and perimeter 40 in `MASSPROP`, as AutoCAD's console gives it. `Audit8Batch1Tests.MassProperties_ZeroLengthLineInLoop_ReturnsValidArea` (red before).

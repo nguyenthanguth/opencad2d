@@ -948,8 +948,8 @@ left as it is; one undo step. A loop with an ellipse or a spline edge, and a hat
 `1 loop of ellipses, splines or a tilted hatch cannot be made a boundary and was passed over.`
 
 HATCHSETBOUNDARY asks `Select hatch object:`, `Select objects to be used for the new boundary:` and `Erase selected linework?
-[Yes/No] <N>:` (the three prompts AutoCAD 2021 asks), takes the hatch's loops out and makes them anew from the closed objects
-selected, the outer loops and the islands as HATCH finds them. The hatch follows the new objects where it followed the old
+[Yes/No] <N>:` (the three prompts AutoCAD 2021 asks), takes the hatch's loops and seed points out and makes them anew from the closed objects
+selected, keeping every outer loop and nested island regardless of the hatch's island style (the style decides which areas fill). The hatch follows the new objects where it followed the old
 (probed: it stayed associative), and where the answer is Yes the unlocked objects are erased (reporting any on locked layers
 without erasing them) and it follows nothing. A square 100 by 60
 hatched round a circle of radius 10 and given a closed polyline 100 by 60 elsewhere fills 6 000 square units after, one loop.

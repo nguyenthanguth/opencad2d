@@ -199,18 +199,24 @@ namespace OpenCAD2D
             {
                 var edited = (DxfHatch)s.Document.FindEntity(handle);
                 bool follow = edited.Associative && !erase;
-                List<CadBoundaryLoop> kept = CadBoundaryFinder.Kept(loops, edited.HatchStyle).ToList();
+                List<CadBoundaryLoop> allLoops = loops.ToList();
 
                 for (int i = edited.NumberOfLoops - 1; i >= 0; i--)
                 {
                     edited.RemoveLoopAt(i);
                 }
 
-                AppendLoops(edited, kept);
+                for (int i = edited.NumSeedPoints - 1; i >= 0; i--)
+                {
+                    edited.RemoveSeedPointAt(i);
+                }
+
+                AppendLoops(edited, allLoops);
+                AppendSeeds(edited, allLoops);
 
                 if (follow)
                 {
-                    edited.SetAssociatedObjects(FollowedBy(s.Document, kept));
+                    edited.SetAssociatedObjects(FollowedBy(s.Document, allLoops));
                 }
 
                 if (erasable.Count > 0)

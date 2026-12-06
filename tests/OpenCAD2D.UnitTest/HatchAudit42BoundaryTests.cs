@@ -67,5 +67,47 @@ namespace OpenCAD2D.UnitTest
         }
 
         #endregion
+
+        #region Row 12: HATCHSETBOUNDARY keeps all island loops and replaces seed points
+
+        [Fact]
+        public void HatchSetBoundary_OuterStyle_KeepsAllThreeConcentricLoopsAndReplacesSeedPoints()
+        {
+            var db = new DxfDatabase("AC1027");
+            DxfPolyline s1 = ClosedRect(db, 0, 0, 100, 100);
+            DxfPolyline s2 = ClosedRect(db, 20, 20, 80, 80);
+            DxfPolyline s3 = ClosedRect(db, 35, 35, 65, 65);
+            ClosedRect(db, 200, 0, 220, 20);
+            CadDocument doc = CadDocument.From(db, "r12.dxf");
+            CadCommandSession session = Fresh(doc);
+
+            // Default HPISLANDDETECTION is 1 (Outer); initial hatch has pick seed (210, 10).
+            Run(session, "-HATCH", P(210, 10), Enter);
+            DxfHatch hatch = Assert.Single(All<DxfHatch>(doc.ModelSpace));
+            Assert.Equal(DxfHatchStyle.Outer, hatch.HatchStyle);
+            Assert.Equal(1, hatch.NumSeedPoints);
+            Near(P(210, 10), hatch.GetSeedPointAt(0));
+
+            Run(
+                session,
+                "HATCHSETBOUNDARY",
+                new[] { hatch.Handle },
+                new[] { s1.Handle, s2.Handle, s3.Handle },
+                Enter,
+                "N"
+            );
+
+            // All 3 loops must be retained even under Outer style, and old seed (210, 10) replaced with (0, 0).
+            Assert.Equal(3, hatch.NumberOfLoops);
+            Assert.Equal(1, hatch.NumSeedPoints);
+            Near(P(0, 0), hatch.GetSeedPointAt(0));
+            Assert.Equal(10000.0 - 3600.0, hatch.Area, 4);
+
+            // Switching style to Normal later must fill the inner 30x30 core because loop 3 was preserved.
+            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, Enter, "S", "Normal");
+            Assert.Equal(10000.0 - 3600.0 + 900.0, hatch.Area, 4);
+        }
+
+        #endregion
     }
 }
