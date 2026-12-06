@@ -687,5 +687,21 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal("** STRETCH **", session.History.Last());
         }
+
+        [Fact]
+        public void AddVertexAtTheEndOfAPolylineOfConstantWidth_GivesTheNewVertexThatWidthAndKeepsItConstant()
+        {
+            var polyline = new DxfPolyline();
+            polyline.AddVertexAt(0, P(0, 0), 0.0, 0.0, 0.0);
+            polyline.AddVertexAt(1, P(100, 0), 0.0, 0.0, 0.0);
+            polyline.ConstantWidth = 4.0;
+
+            Assert.True(CadGrips.InsertVertexAfter(polyline, 1, P(100, 50)));
+
+            Assert.Equal(3, polyline.NumberOfVertices);
+            Assert.Equal(4.0, polyline.ConstantWidth, 9);
+            Assert.Equal(4.0, polyline.GetStartWidthAt(2), 9);
+            Assert.Equal(4.0, polyline.GetEndWidthAt(2), 9);
+        }
     }
 }

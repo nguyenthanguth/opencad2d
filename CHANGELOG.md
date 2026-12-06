@@ -4,6 +4,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** The grip menu's `Add Vertex` at the end of a polyline of one constant width (a `PLINE` drawn with width 4) now gives the new vertex that width; with GeometryHelper 22058768 a vertex added with width 0 turns the constant into per-vertex widths and the new vertex came out 0 wide.
 - **FIXED.** Polar `Angle between` in `ARRAYEDIT` and `ARRAYPOLAR` now handles `[EXpression]` (`Enter expression<default>:`) and accepts small positive angles such as `0.5°` (while refusing typed values `≤ 0` with `Value must be positive and nonzero.` and expressions `≤ 0` with `The parameter cannot be set to 0 or negative value.  Enter a positive number or expression.`), matching AutoCAD 2021.
 - **FIXED.** Polar `Fill angle` in `ARRAYEDIT` and `ARRAYPOLAR` now handles `[EXpression]` (`Enter expression<default>:`), accepts small angles such as `0.5°`, takes typed negative angles such as `-180°` (clockwise) while normalising negative `EXpression` angles modulo `360°` into `(0, 360]`, refuses a typed `0` with `The parameter cannot be set to 0.  Enter a non-zero number or expression.`, and keeps the current fill silently when `EXpression` evaluates to `0`, matching AutoCAD 2021.
 - **FIXED.** `-PDFATTACH` now prompts `Enter page number or [?] <1>:` instead of printing a doubled `or` (`Enter page number or or [?] <1>:`).
