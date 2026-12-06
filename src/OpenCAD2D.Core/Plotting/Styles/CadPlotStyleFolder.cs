@@ -86,30 +86,41 @@ namespace OpenCAD2D
             string kind = name.Substring(0, name.Length - 4);
             sheet.FileName = name;
 
-            foreach (CadPlotStyle style in sheet.Styles)
+            if (named && kind == "monochrome")
             {
-                switch (kind)
+                // Match AutoCAD 2021's monochrome.stb: Normal stays at the object's colour and Style 1 plots black.
+                CadPlotStyle style1 = sheet.AddStyle("Style_1");
+                style1.LocalizedName = "Style 1";
+                style1.Rgb = 0x000000;
+            }
+            else
+            {
+                foreach (CadPlotStyle style in sheet.Styles)
                 {
-                    case "monochrome":
-                        style.Rgb = 0x000000;
-                        break;
-                    case "grayscale":
-                        style.Grayscale = true;
-                        break;
-                    case "Screening 25%":
-                        style.Screening = 25;
-                        break;
-                    case "Screening 50%":
-                        style.Screening = 50;
-                        break;
-                    case "Screening 75%":
-                        style.Screening = 75;
-                        break;
+                    switch (kind)
+                    {
+                        case "monochrome":
+                            style.Rgb = 0x000000;
+                            break;
+                        case "grayscale":
+                            style.Grayscale = true;
+                            break;
+                        case "Screening 25%":
+                            style.Screening = 25;
+                            break;
+                        case "Screening 50%":
+                            style.Screening = 50;
+                            break;
+                        case "Screening 75%":
+                            style.Screening = 75;
+                            break;
+                    }
                 }
             }
 
             sheet.Description =
                 kind == "acad" ? "Every object plots as it is."
+                : named && kind == "monochrome" ? "Normal plots in the object's colour; Style 1 plots in black."
                 : kind == "monochrome" ? "Every colour plots in black."
                 : kind == "grayscale" ? "Every colour plots as the grey of its brightness."
                 : "Every colour plots screened to " + kind.Substring(10, 2) + " per cent.";

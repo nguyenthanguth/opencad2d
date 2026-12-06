@@ -86,6 +86,7 @@ namespace OpenCAD2D
         private readonly Dictionary<CadPlotStyle, Dictionary<int, CadPlotPen>> _pens =
             new Dictionary<CadPlotStyle, Dictionary<int, CadPlotPen>>();
         private readonly Dictionary<int, CadPlotPen> _legacyPens = new Dictionary<int, CadPlotPen>();
+        private readonly Dictionary<int, CadPlotPen> _trueColorPens = new Dictionary<int, CadPlotPen>();
         private readonly Dictionary<int, int> _indexes = new Dictionary<int, int>();
         private readonly Dictionary<string, string> _handleNames = new Dictionary<string, string>(
             StringComparer.Ordinal
@@ -160,19 +161,26 @@ namespace OpenCAD2D
         /// <param name="layer">The layer it is drawn on; null for none.</param>
         /// <param name="handle">The handle of its entity, or of the outermost block reference it is in; null for none.</param>
         /// <returns>The pen.</returns>
-        public CadPlotPen PenFor(int rgb, string layer, string handle) => PenFor(rgb, 0, layer, handle);
+        public CadPlotPen PenFor(int rgb, string layer, string handle) => PenFor(rgb, -1, layer, handle);
 
-        /// <summary>The pen of an object of a colour with the colour index it was set by (0: none, a true colour, which takes the index nearest its colour), a layer and an entity.</summary>
+        /// <summary>
+        /// The pen of an object of a colour with the colour index it was set by (1 to 255 for an ACI colour, 0 for a true
+        /// colour which bypasses a colour-dependent table and keeps white uninverted, or -1 for RGB-only callers that look
+        /// up the nearest ACI colour), a layer and an entity.
+        /// </summary>
         private CadPlotPen PenFor(int rgb, int colorIndex, string layer, string handle)
         {
             rgb &= 0xFFFFFF;
 
-            if (_sheet == null)
+            // AutoCAD 2021 does not apply colour-dependent plot style tables (.ctb) to true-colour objects (colour,
+            // grayscale, screening, lineweight, linetype, end/join all stay the object's own), and true-colour white
+            // stays white on paper (only ACI 7 turns black).
+            if (colorIndex == 0 && (_sheet == null || !_sheet.IsNamed))
             {
-                if (!_legacyPens.TryGetValue(rgb, out CadPlotPen legacy))
+                if (!_trueColorPens.TryGetValue(rgb, out CadPlotPen truePen))
                 {
-                    legacy = new CadPlotPen(
-                        CadPlotStyles.Map(_legacy, rgb),
+                    truePen = new CadPlotPen(
+                        rgb,
                         false,
                         0.0,
                         false,
@@ -180,7 +188,33 @@ namespace OpenCAD2D
                         CadPlotLineEnd.Object,
                         CadPlotLineJoin.Object
                     );
-                    _legacyPens[rgb] = legacy;
+                    _trueColorPens[rgb] = truePen;
+                }
+
+                return truePen;
+            }
+
+            bool invertWhite = colorIndex == 7 || (colorIndex < 0 && CadPlotStyles.IsNearWhite(rgb));
+            int cacheKey = rgb | (invertWhite ? 0x1000000 : 0);
+
+            if (_sheet == null)
+            {
+                if (!_legacyPens.TryGetValue(cacheKey, out CadPlotPen legacy))
+                {
+                    int mapped =
+                        _legacy == CadPlotStyleTable.Monochrome || invertWhite ? 0x000000
+                        : _legacy == CadPlotStyleTable.Grayscale ? CadPlotStyles.Gray(rgb)
+                        : rgb;
+                    legacy = new CadPlotPen(
+                        mapped,
+                        false,
+                        0.0,
+                        false,
+                        null,
+                        CadPlotLineEnd.Object,
+                        CadPlotLineJoin.Object
+                    );
+                    _legacyPens[cacheKey] = legacy;
                 }
 
                 return legacy;
@@ -203,10 +237,10 @@ namespace OpenCAD2D
                 _pens[style] = byColor;
             }
 
-            if (!byColor.TryGetValue(rgb, out CadPlotPen pen))
+            if (!byColor.TryGetValue(cacheKey, out CadPlotPen pen))
             {
-                pen = Make(style, rgb);
-                byColor[rgb] = pen;
+                pen = Make(style, rgb, invertWhite);
+                byColor[cacheKey] = pen;
             }
 
             return pen;
@@ -246,13 +280,13 @@ namespace OpenCAD2D
             return OfLayer(layer) ?? CadPlotStyleSheet.NormalName;
         }
 
-        private CadPlotPen Make(CadPlotStyle style, int rgb)
+        private CadPlotPen Make(CadPlotStyle style, int rgb, bool invertWhite)
         {
             int color;
 
             if (style.UsesObjectColor)
             {
-                color = CadPlotStyles.Map(CadPlotStyleTable.None, rgb);
+                color = invertWhite ? 0x000000 : rgb;
             }
             else
             {
@@ -284,15 +318,15 @@ namespace OpenCAD2D
             );
         }
 
-        /// <summary>A colour screened to a per cent: each channel part way to white, 255 - (255 - channel) × per cent / 100.</summary>
+        /// <summary>A colour screened to a per cent: each channel part way to white, matching AutoCAD 2021's integer truncation 255 - ((255 - channel) × per cent) / 100.</summary>
         private static int Screened(int rgb, int percent)
         {
             int result = 0;
 
             for (int shift = 16; shift >= 0; shift -= 8)
             {
-                double channel = (rgb >> shift) & 0xFF;
-                int value = (int)Math.Round(255.0 - (255.0 - channel) * percent / 100.0, MidpointRounding.AwayFromZero);
+                int channel = (rgb >> shift) & 0xFF;
+                int value = 255 - ((255 - channel) * percent) / 100;
                 result |= Math.Max(0, Math.Min(255, value)) << shift;
             }
 

@@ -399,7 +399,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Theory]
-        [InlineData(25, 0xFFBFBF)]
+        [InlineData(25, 0xFFC0C0)]
         [InlineData(50, 0xFF8080)]
         [InlineData(75, 0xFF4040)]
         [InlineData(100, 0xFF0000)]
@@ -422,7 +422,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = PlotTests.Plan();
 
             Assert.Equal(0xFF8080, CadPlotStyleResolver.Create(document, "Screening 50%.ctb").PlottedColor(0xFF0000));
-            Assert.Equal(0xFFBFBF, CadPlotStyleResolver.Create(document, "Screening 25%.ctb").PlottedColor(0xFF0000));
+            Assert.Equal(0xFFC0C0, CadPlotStyleResolver.Create(document, "Screening 25%.ctb").PlottedColor(0xFF0000));
             Assert.Equal(0xFF4040, CadPlotStyleResolver.Create(document, "screening 75%.ctb").PlottedColor(0xFF0000));
         }
 
