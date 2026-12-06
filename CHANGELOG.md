@@ -32,6 +32,14 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** Pressing `F1` or running `'HELP` during `3DPOLY` now opens the commands guide (`editing.html#the-commands`) instead of the index.
 - **FIXED.** `-LAYOUT Rename` (and `U`/`REDO` of `-LAYOUT Rename`) now keeps the renamed layout's paper-space and floating-viewport `ZOOM Previous` lists and active `MSPACE` viewport, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** Two headless command sessions on the same drawing now keep separate per-space console views so zooming in one session does not move the other session's view.
+- **FIXED.** Local Python commits now refuse duplicate erase, modify+erase and erase+transform conflicts on the same object cleanly without crashing or leaving partial changes.
+- **FIXED.** Python `entity(handle)` now canonicalizes handle case so lowercase handles renew properly after `move`/`rotate`/`scale` and deduplicate in `copy()`.
+- **FIXED.** Local Python layer commits now refuse freezing the current layer or modifying external-reference layers.
+- **FIXED.** Python `dimension_styles.add()` now supports arrowhead block names, decimal separator characters and colour indices, rejects non-positive `Dimscale`, `Dimtxt` and `Dimasz` overrides, and stages table records in dependency order so a dimension style can use a text style added later in the same commit.
+- **FIXED.** Python `check()` now reads standard JSON files saved with a UTF-8 BOM.
+- **FIXED.** Python layout `plot_pdf()`, page-setup setters and `add_viewport()` now validate paths and layout existence before committing queued edits.
+- **FIXED.** Python tool commands now treat float `sys.exit(0.0)` as a failed exit and keep the active run if ending it fails, `to_doubles()` rejects 0-D scalar arrays, and out-of-range integer variables or settings raise `ValueError` instead of `OverflowError`.
+- **CHANGED.** Python `get_string(spaces=False)` now stops at the first whitespace character so whitespace-only and leading-space input returns `""`, matching AutoCAD.
 - **NEW.** `CadRemoteDocument.Modify(string handle, DxfEntity entity)` queues a change to the object with that handle, so an
   object just added in the same batch can be changed before it is committed (`docs/presenter/remote.md`).
 - **FIXED.** Running a transparent command (such as `'ZOOM E`) during an AutoLISP `get*` prompt followed by `(command)` no longer leaves an undo group open, and a nested command that closes an undo step no longer throws when the outer command finishes.

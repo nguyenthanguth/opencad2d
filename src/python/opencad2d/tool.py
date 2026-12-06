@@ -190,7 +190,7 @@ def _run_script(path: Path) -> None:
 
 def _is_normal_exit(stop: SystemExit) -> bool:
     """Whether ``stop`` is a clean exit (``sys.exit()``, ``sys.exit(0)``, ``exit()``, ``quit()``)."""
-    return stop.code in (None, 0)
+    return stop.code is None or (isinstance(stop.code, int) and stop.code == 0)
 
 
 def _tool_flush() -> None:

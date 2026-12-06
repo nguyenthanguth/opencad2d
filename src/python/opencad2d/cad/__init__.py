@@ -213,7 +213,12 @@ def get_string(message: str = "Enter text", default: str | None = None, spaces: 
     if _kind(answer) != "Text":
         return default
     text = str(answer.Text)
-    return text if spaces or not text.strip() else text.split(None, 1)[0]
+    if spaces:
+        return text
+    for index, char in enumerate(text):
+        if char.isspace():
+            return text[:index]
+    return text
 
 
 def get_keyword(message: str, keywords: Sequence[str], default: str | None = None) -> str | None:

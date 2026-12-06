@@ -94,8 +94,8 @@ class Op:
     needs: tuple[tuple[str, str], ...] = ()
 
 
-RECORD_KINDS = ("text_style", "dim_style", "linetype", "block")
-"""The kinds of ``Op`` that add a table record."""
+RECORD_KINDS = ("text_style", "linetype", "block", "dim_style")
+"""The kinds of ``Op`` that add a table record, in dependency order (dimension styles last)."""
 
 
 @dataclass
@@ -211,7 +211,7 @@ class Backend(Protocol):
     def read(
         self, dxf_type: str | None, layer: str | None, layout: str | None, kind: Any = None
     ) -> list[tuple[str, Any, Any]]: ...
-    def read_one(self, handle: str) -> tuple[Any, Any] | None: ...
+    def read_one(self, handle: str) -> tuple[str, Any, Any] | None: ...
     def selected(self) -> list[tuple[str, Any, Any]]: ...
     def select(self, handles: list[str]) -> None: ...
     def commit(self, ops: list[Op]) -> list[str | None]: ...
@@ -333,6 +333,12 @@ def dxf_type_of(net: Any) -> str:
     return str(net.DxfName)
 
 
+def boxes_of(values: Any) -> list[tuple[float, float, float, float]]:
+    """Unpacks a flat sequence of ``4 * n`` coordinates into ``(min_x, min_y, max_x, max_y)`` tuples."""
+    numbers = [float(n) for n in values]
+    return [(numbers[i], numbers[i + 1], numbers[i + 2], numbers[i + 3]) for i in range(0, len(numbers), 4)]
+
+
 def look_color(look: Look) -> Any:
     """The ``DxfColor`` of a layer look: its true colour where it has one, else its colour of the index."""
     if look.true_color is not None:
@@ -392,14 +398,20 @@ def variable_value(name: str, value: Any) -> Any:
     reach it as a ``PyInt``): ``Int32``, ``Double`` or ``String``, a sequence of 2 or 3 numbers as an array of doubles;
     ``TypeError`` for any other, a ``bool`` included."""
     if isinstance(value, int) and not isinstance(value, bool):
-        return _net.Int32(value)
+        try:
+            return _net.Int32(value)
+        except OverflowError:
+            raise ValueError(f"The variable {name} is out of range for a 32-bit integer: {value!r}.") from None
     if isinstance(value, float):
         return _net.Double(value)
     if isinstance(value, str):
         return _net.String(value)
     if isinstance(value, (tuple, list)) and len(value) in (2, 3):  # pyright: ignore[reportUnknownArgumentType]
         numbers: list[Any] = list(value)  # pyright: ignore[reportUnknownArgumentType]
-        return _net.Array[_net.Double]([float(number) for number in numbers])
+        try:
+            return _net.Array[_net.Double]([float(number) for number in numbers])
+        except OverflowError:
+            raise ValueError(f"The variable {name} has a number out of range: {value!r}.") from None
     raise TypeError(
         f"The variable {name} is set to an int, a float, a str or a tuple of 2 or 3 numbers, not {value!r}."
     )
@@ -479,19 +491,43 @@ def provide(database: Any, wanted: tuple[tuple[str, str], ...], has: Callable[[s
 
 def _boxed(record: Any, name: str, value: Any) -> Any:
     """``value`` as the .NET object the property ``name`` of ``record`` takes, which the editor sets by reflection: a Python
-    ``int`` would reach it as a ``PyInt``, which no property takes. ``TypeError`` for a property of a kind other than a number, a
-    bool, a text or an enum."""
+    ``int`` would reach it as a ``PyInt``, which no property takes."""
     kind = record.GetType().GetProperty(name).PropertyType
     word = str(kind.Name)
     if kind.IsEnum:
+        if isinstance(value, bool):
+            raise ValueError(f"The dimension variable {name} is a {word}, not {value!r}.")
         return _net.Enum.ToObject(kind, int(value))
     if word == "Boolean":
         return _net.Boolean(bool(value))
     if word == "String":
         return _net.String(str(value))
+    if word == "Char":
+        if not isinstance(value, str) or len(value) != 1:
+            raise ValueError(f"The dimension variable {name} is one character, not {value!r}.")
+        return value
+    if word in ("DxfBlockTableRecord", "DxfTextStyleTableRecord", "DxfLinetypeTableRecord"):
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise ValueError(f"The dimension variable {name} is a name (str) or None, not {value!r}.")
+        return _net.String(value)
+    if word == "DxfColor":
+        if isinstance(value, _dxf.DxfColor):
+            return value
+        if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 256:
+            if value == 0:
+                return _dxf.DxfColor.FromColorIndex(_dxf.DxfColorMethod.ByBlock, 0)
+            if value == 256:
+                return _dxf.DxfColor.FromColorIndex(_dxf.DxfColorMethod.ByLayer, 256)
+            return _dxf.DxfColor.FromColorIndex(_dxf.DxfColorMethod.ByAci, value)
+        raise ValueError(f"The dimension variable {name} is a DxfColor or colour index 0 to 256, not {value!r}.")
     if word in ("Double", "Single"):
+        finite(f"The dimension variable {name}", value)
         return getattr(_net, word)(float(value))
     if word in ("Int32", "Int16", "Byte"):
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError(f"The dimension variable {name} is a whole number, not {value!r}.")
         return getattr(_net, word)(int(value))
     raise TypeError(f"The dimension variable {name} is a {word} and is not set from Python.")
 
@@ -553,6 +589,16 @@ class Staging:
         stub.Name = name
         self.database.TextStyleTable.Add(stub)
 
+    def _linetype_named(self, name: str) -> None:
+        """Makes sure the small drawing has a linetype of the name for a dimension style to point at."""
+        if self.database.LinetypeTable.Has(name):
+            return
+        if not self.has("LTYPE", name):
+            raise ValueError(f'The linetype "{name}" is not in the drawing: add it with linetypes.load first.')
+        stub = _dxf.DxfLinetypeTableRecord()
+        stub.Name = name
+        self.database.LinetypeTable.Add(stub)
+
     def _dim_style(self, spec: DimStyleSpec) -> None:
         self._new("DIMSTYLE", spec.name)
         # What a new style starts with is ISO-25's, as the Dimension Style Manager's New starts with a metric drawing's style.
@@ -567,9 +613,35 @@ class Staging:
         values["Dimscale"] = _net.Double(spec.scale)
         values["Dimtxt"] = _net.Double(spec.text_height)
         values["Dimasz"] = _net.Double(spec.arrow_size)
+        chars: list[tuple[str, str]] = []
         for key, value in spec.variables.items():
-            values[key] = _boxed(style, key, value)
+            boxed = _boxed(style, key, value)
+            if str(style.GetType().GetProperty(key).PropertyType.Name) == "Char":
+                chars.append((key, boxed))
+                continue
+            if key == "Dimtxsty" and isinstance(value, str) and value:
+                self._text_style_named(value)
+            elif key in ("Dimltype", "Dimltex1", "Dimltex2") and isinstance(value, str) and value:
+                self._linetype_named(value)
+            elif key in ("Dimblk", "Dimblk1", "Dimblk2", "Dimldrblk") and isinstance(value, str) and value:
+                if not self.database.BlockTable.Has(value) and self.has("BLOCK", value):
+                    stub = _dxf.DxfBlockTableRecord()
+                    stub.Name = value
+                    self.database.BlockTable.Add(stub)
+            values[key] = boxed
+        before_blocks = {str(b.Name).upper() for b in self.database.BlockTable}
         _cad.CadDimStyleEditor.Write(self.database, style, values)
+        for key, char in chars:
+            setattr(style, key, char)
+        for block in self.database.BlockTable:
+            bname = str(block.Name)
+            if (
+                bname.upper() not in before_blocks
+                and not block.IsLayout
+                and not block.IsAnonymous
+                and not bname.startswith("*")
+            ):
+                self.added["BLOCK"].append(bname)
 
     def _linetype(self, spec: LinetypeSpec) -> None:
         if self.has("LTYPE", spec.name):
@@ -875,7 +947,41 @@ class Layer:
         return f"<Layer {self.name}>"
 
 
-class Layers:
+class _Records(Generic[R]):
+    """What the layer, layout, style, linetype and block tables of a drawing share: iterable, ``len``, ``in`` by name
+    (ignoring case) and ``[index]`` or ``[name]``, each reading the drawing when it is used."""
+
+    _word = "record"
+
+    def __init__(self, drawing: Drawing) -> None:
+        self._drawing = drawing
+
+    def _read(self) -> list[R]:
+        raise NotImplementedError
+
+    def _name_of(self, record: R) -> str:
+        return str(getattr(record, "Name"))
+
+    def __iter__(self) -> Iterator[R]:
+        return iter(self._read())
+
+    def __len__(self) -> int:
+        return len(self._read())
+
+    def __contains__(self, name: object) -> bool:
+        return isinstance(name, str) and any(self._name_of(record).upper() == name.upper() for record in self._read())
+
+    def __getitem__(self, key: int | str) -> R:
+        records = self._read()
+        if isinstance(key, int):
+            return records[key]
+        for record in records:
+            if self._name_of(record).upper() == key.upper():
+                return record
+        raise KeyError(f"The drawing {self._drawing.name} has no {self._word} {key!r}.")
+
+
+class Layers(_Records[Layer]):
     """The layers of a drawing: iterable, ``len``, ``[index]``, ``[name]`` (ignoring case, ``KeyError`` when none), ``in``, and ``add``.
 
     Each reading asks the drawing, so a layer added shows after ``commit()``; a ``Layer`` changed and not yet committed is
@@ -892,9 +998,14 @@ class Layers:
         [layer.name for layer in drawing.layers]      # ['0'] in a new drawing, then ['0', 'Steel']
     """
 
+    _word = "layer"
+
     def __init__(self, drawing: Drawing) -> None:
-        self._drawing = drawing
+        super().__init__(drawing)
         self._known: dict[str, Layer] = {}
+
+    def _name_of(self, record: Layer) -> str:
+        return record.name
 
     def _read(self) -> list[Layer]:
         found: list[Layer] = []
@@ -906,24 +1017,6 @@ class Layers:
                 self._known[key] = known
             found.append(known)
         return found
-
-    def __iter__(self) -> Iterator[Layer]:
-        return iter(self._read())
-
-    def __len__(self) -> int:
-        return len(self._read())
-
-    def __contains__(self, name: object) -> bool:
-        return isinstance(name, str) and any(layer.name.upper() == name.upper() for layer in self._read())
-
-    def __getitem__(self, name: int | str) -> Layer:
-        layers = self._read()
-        if isinstance(name, int):
-            return layers[name]
-        for layer in layers:
-            if layer.name.upper() == name.upper():
-                return layer
-        raise KeyError(f"The drawing {self._drawing.name} has no layer {name!r}.")
 
     def add(self, name: str, color: int = 7, linetype: str = "Continuous", description: str = "") -> Layer:
         """Queue a new layer; it exists after ``commit()``, and a layer of that name already there refuses the commit.
@@ -946,41 +1039,7 @@ def _net_of(item: Any) -> Any:
     return item
 
 
-class _Records:
-    """What the style, linetype and block tables of a drawing share: iterable, ``len``, ``in`` by name (ignoring case) and
-    ``[index]`` or ``[name]``, each reading the drawing when it is used."""
-
-    def __init__(self, drawing: Drawing) -> None:
-        self._drawing = drawing
-
-    def _read(self) -> list[Any]:
-        raise NotImplementedError
-
-    def _name_of(self, record: Any) -> str:
-        return str(record.Name)
-
-    def __iter__(self) -> Iterator[Any]:
-        return iter(self._read())
-
-    def __len__(self) -> int:
-        return len(self._read())
-
-    def __contains__(self, name: object) -> bool:
-        return isinstance(name, str) and any(self._name_of(record).upper() == name.upper() for record in self._read())
-
-    def __getitem__(self, key: int | str) -> Any:
-        records = self._read()
-        if isinstance(key, int):
-            return records[key]
-        for record in records:
-            if self._name_of(record).upper() == key.upper():
-                return record
-        raise KeyError(f"The drawing {self._drawing.name} has no {self._word} {key!r}.")
-
-    _word = "record"
-
-
-class TextStyles(_Records):
+class TextStyles(_Records[Any]):
     """The text styles of a drawing: iterable (copies of its ``DxfTextStyleTableRecord``, sorted by name ignoring case, then
     ordinal), ``len``, ``[index]`` or ``[name]`` (ignoring case, ``KeyError`` when none), ``in``, and ``add``. A copy changed
     changes nothing in the drawing; a style added shows after ``commit()``::
@@ -1023,7 +1082,7 @@ class TextStyles(_Records):
         return label
 
 
-class DimensionStyles(_Records):
+class DimensionStyles(_Records[Any]):
     """The dimension styles of a drawing: iterable (copies of its ``DxfDimStyleTableRecord``, sorted as ``text_styles`` are),
     ``len``, ``[index]`` or ``[name]``, ``in``, and ``add``::
 
@@ -1067,9 +1126,15 @@ class DimensionStyles(_Records):
         positive("The text height of a dimension style", text_height)
         positive("The arrow size of a dimension style", arrow_size)
         known = set(str(known) for known in _cad.CadDimStyleEditor.VariableNames)
-        for key in variables:
+        for key, value in variables.items():
             if key not in known:
                 raise ValueError(f"{key!r} is no dimension variable: give a name such as Dimdec, Dimtad or Dimexe.")
+            if key == "Dimscale":
+                positive("The scale of a dimension style", value)
+            elif key == "Dimtxt":
+                positive("The text height of a dimension style", value)
+            elif key == "Dimasz":
+                positive("The arrow size of a dimension style", value)
         spec = DimStyleSpec(
             label,
             None if text_style is None else text_style.strip(),
@@ -1082,7 +1147,7 @@ class DimensionStyles(_Records):
         return label
 
 
-class Linetypes(_Records):
+class Linetypes(_Records[str]):
     """The linetypes of a drawing, by name, in the order of its table: iterable, ``len``, ``in`` (ignoring case), ``[index]``, and
     ``load`` to bring one in from the built-in set or a .lin file. ``Continuous``, ``ByBlock`` and ``ByLayer`` are in every drawing::
 
@@ -1097,11 +1162,11 @@ class Linetypes(_Records):
 
     _word = "linetype"
 
-    def _read(self) -> list[Any]:
+    def _read(self) -> list[str]:
         return [str(name) for name in self._drawing._backend.names("LTYPE")]  # pyright: ignore[reportPrivateUsage]
 
-    def _name_of(self, record: Any) -> str:
-        return str(record)
+    def _name_of(self, record: str) -> str:
+        return record
 
     def load(self, name: str, file: str | None = None) -> str:
         """Queue the loading of a linetype, as LINETYPE Load does: ``name`` as the built-in set (``OpenCAD2D.lin``: BORDER,
@@ -1134,7 +1199,7 @@ class Linetypes(_Records):
         return spelled
 
 
-class Blocks(_Records):
+class Blocks(_Records[Any]):
     """The blocks of a drawing: iterable (copies of its ``DxfBlockTableRecord`` with their objects, sorted as ``text_styles``
     are; the blocks of the layouts and the anonymous ones left out), ``len``, ``[index]`` or ``[name]``, ``in``, and ``add``.
     An external reference attached and loaded brings the blocks of its drawing, as AutoCAD lists them: ``grid|TAG`` for the
@@ -1236,7 +1301,10 @@ class Drawing:
         self._note()
 
     def _changed(self, entity: Entity) -> None:
-        self._changed_entities.setdefault(id(entity), entity)
+        key = id(entity)
+        if key not in self._changed_entities:
+            self._changed_entities[key] = entity
+            self._ops.append(Op("modify", entity=entity))
         self._note()
 
     def _layer_changed(self, layer: Layer) -> None:
@@ -1349,7 +1417,7 @@ class Drawing:
         found = None if handle.startswith("~") else self._backend.read_one(handle)
         if found is None:
             raise KeyError(f"The drawing {self.name} has no object {handle!r}.")
-        return Entity(self, handle, found[0], found[1])
+        return Entity(self, found[0], found[1], found[2])
 
     def selection(self) -> list[Entity]:
         """The objects selected now, in the order they were made.
@@ -2390,10 +2458,11 @@ class Drawing:
         self._settled(ops, handles)
         if not in_place:
             return [Entity(self, handle, net, source) for handle, net, source in found]
-        latest = {handle: (net, source) for handle, net, source in found}
+        latest = {handle.upper(): (net, source) for handle, net, source in found}
         for entity in entities:
-            if entity.handle in latest:
-                entity._renew(*latest[entity.handle])  # pyright: ignore[reportPrivateUsage]
+            key = entity.handle.upper()
+            if key in latest:
+                entity._renew(*latest[key])  # pyright: ignore[reportPrivateUsage]
         return entities
 
     def move(self, items: Sequence[Entity[K]], displacement: Any) -> list[Entity[K]]:
@@ -2488,9 +2557,6 @@ class Drawing:
             for op in self._ops
             if op.kind == "modify" and op.entity is not None and op.entity._orphan  # pyright: ignore[reportPrivateUsage]
         ]
-        orphan_entities.extend(
-            entity for entity in self._changed_entities.values() if entity._orphan  # pyright: ignore[reportPrivateUsage]
-        )
         if not orphan_entities:
             return
         wanted: dict[str, dict[str, list[str]]] = {"STYLE": {}, "DIMSTYLE": {}, "LTYPE": {}}
@@ -2514,8 +2580,6 @@ class Drawing:
     def _take(self) -> tuple[list[Op], list[Layer]]:
         """What is queued as the ops a backend applies, the queue emptied; with the layers that were changed."""
         ops = list(self._ops)
-        for entity in self._changed_entities.values():
-            ops.append(Op("modify", entity=entity))
         for layer in self._changed_layers:
             ops.append(Op("modify_layer", layer=layer))
         changed_layers = self._changed_layers[:]
@@ -2566,6 +2630,8 @@ class Drawing:
         records = [op for op in ops if op.kind in RECORD_KINDS]
         if not records:
             return ops
+        order = {kind: index for index, kind in enumerate(RECORD_KINDS)}
+        records.sort(key=lambda op: order[op.kind])
         staging = Staging(self._backend)
         for op in records:
             staging.add(op)
@@ -3159,7 +3225,7 @@ class Drawing:
         if isinstance(standard, Mapping):
             text = json.dumps(dict(standard))
         else:
-            with open(os.fspath(standard), encoding="utf-8") as stream:
+            with open(os.fspath(standard), encoding="utf-8-sig") as stream:
                 text = stream.read()
         native = self._backend.check(text, _model_scale(model_scale), float(tolerance))
         try:
@@ -4066,8 +4132,9 @@ class Layout(str):
         scale: str | None = None,
         plot_style: str | None = None,
     ) -> None:
+        name = str(self._info()["name"])
         self._drawing.commit()
-        self._drawing._backend.layout_setup(self._info()["name"], paper, orientation, area, scale, plot_style)  # pyright: ignore[reportPrivateUsage]
+        self._drawing._backend.layout_setup(name, paper, orientation, area, scale, plot_style)  # pyright: ignore[reportPrivateUsage]
 
     @property
     def name(self) -> str:
@@ -4235,9 +4302,10 @@ class Layout(str):
             raise ValueError("frozen_layers is a list of layer names, not one text.")
         names = [str(name) for name in frozen_layers]
         text = _scale_text(scale)
+        name = str(self._info()["name"])
         self._drawing.commit()
         return self._drawing._backend.layout_viewport(  # pyright: ignore[reportPrivateUsage]
-            self._info()["name"], (corners[0], corners[1], corners[2], corners[3]), text, middle, names
+            name, (corners[0], corners[1], corners[2], corners[3]), text, middle, names
         )
 
     def plot_pdf(
@@ -4268,13 +4336,15 @@ class Layout(str):
         if scale is not None and fit:
             raise ValueError("Give a scale or fit, not both: a scale is how big the drawing is plotted.")
         text = None if scale is None else _scale_text(scale)
+        full_path = os.path.abspath(path)
+        name = str(self._info()["name"])
         self._drawing.commit()
         page = self._drawing._backend.plot_pdf(  # pyright: ignore[reportPrivateUsage]
-            self._info()["name"], os.path.abspath(path), paper, text, bool(fit)
+            name, full_path, paper, text, bool(fit)
         )
         area = page.Area
         return PlotInfo(
-            os.path.abspath(path),
+            full_path,
             (float(page.SheetWidth), float(page.SheetHeight)),
             _page_scale(page),
             None if bool(area.IsEmpty) else Box(float(area.MinX), float(area.MinY), float(area.MaxX), float(area.MaxY)),
@@ -4290,7 +4360,7 @@ def _page_scale(page: Any) -> str | None:
     return None if text is None else str(text)
 
 
-class Layouts:
+class Layouts(_Records[Layout]):
     """The layouts of a drawing, ``Model`` first and then the tabs in their order: iterable (each a ``Layout``), ``len``,
     ``[index]``, ``[name]`` (ignoring case, ``KeyError`` when none), ``in``, ``add`` and ``current``. Each reading asks the
     drawing. A ``Layout`` is its own name, so ``drawing.layouts[1]`` still goes where a layout name does::
@@ -4305,29 +4375,13 @@ class Layouts:
         drawing.layouts.current                       # 'Model'
     """
 
-    def __init__(self, drawing: Drawing) -> None:
-        self._drawing = drawing
+    _word = "layout"
 
     def _read(self) -> list[Layout]:
         return [Layout(self._drawing, str(name)) for name in self._drawing._backend.layouts]  # pyright: ignore[reportPrivateUsage]
 
-    def __iter__(self) -> Iterator[Layout]:
-        return iter(self._read())
-
-    def __len__(self) -> int:
-        return len(self._read())
-
-    def __contains__(self, name: object) -> bool:
-        return isinstance(name, str) and any(layout.upper() == name.upper() for layout in self._read())
-
-    def __getitem__(self, name: int | str) -> Layout:
-        layouts = self._read()
-        if isinstance(name, int):
-            return layouts[name]
-        for layout in layouts:
-            if layout.upper() == name.upper():
-                return layout
-        raise KeyError(f"The drawing {self._drawing.name} has no layout {name!r}.")
+    def _name_of(self, record: Layout) -> str:
+        return str(record)
 
     def __repr__(self) -> str:
         return repr([str(layout) for layout in self._read()])
