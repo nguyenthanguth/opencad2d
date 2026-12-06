@@ -120,20 +120,22 @@ namespace OpenCAD2D
             {
                 int width = picture.Width;
                 int height = picture.Height;
-                var bgra = new byte[picture.RowBytes * height];
-                Marshal.Copy(picture.GetPixels(), bgra, 0, bgra.Length);
+                int rowBytes = picture.RowBytes;
+                IntPtr pixels = picture.GetPixels();
+                var row = new byte[rowBytes];
                 var rgb = new byte[width * height * 3];
 
                 for (int y = 0; y < height; y++)
                 {
-                    int from = y * picture.RowBytes;
+                    Marshal.Copy(IntPtr.Add(pixels, y * rowBytes), row, 0, rowBytes);
                     int to = y * width * 3;
 
                     for (int x = 0; x < width; x++)
                     {
-                        rgb[to + 3 * x] = bgra[from + 4 * x + 2];
-                        rgb[to + 3 * x + 1] = bgra[from + 4 * x + 1];
-                        rgb[to + 3 * x + 2] = bgra[from + 4 * x];
+                        int src = 4 * x;
+                        rgb[to + 3 * x] = row[src + 2];
+                        rgb[to + 3 * x + 1] = row[src + 1];
+                        rgb[to + 3 * x + 2] = row[src];
                     }
                 }
 
@@ -298,7 +300,6 @@ namespace OpenCAD2D
             CadSpace space = Set(document, options, out CadView view, out CanvasOptions canvas);
             int width = (int)view.Width;
             int height = (int)view.Height;
-            string text;
 
             using (var drawn = new MemoryStream())
             {
@@ -310,12 +311,48 @@ namespace OpenCAD2D
                 }
 
                 // Skia writes the size of the picture and no viewBox, so that the picture would not scale where it is shown at another size.
-                text = Encoding.UTF8.GetString(drawn.ToArray());
+                // Inspect only the opening <svg ...> tag in UTF-8 bytes and stream the buffer directly to avoid decoding the whole SVG.
+                byte[] raw = drawn.GetBuffer();
+                int length = (int)drawn.Length;
+                int insertAt = SvgViewBoxInsertOffset(raw, length);
+                byte[] boxBytes = Encoding.UTF8.GetBytes(" viewBox=\"0 0 " + width + " " + height + "\"");
+
+                CadSettingsFile.Replacing(LongPath(path), temp =>
+                {
+                    using (var fs = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+                    {
+                        if (insertAt >= 0)
+                        {
+                            fs.Write(raw, 0, insertAt);
+                            fs.Write(boxBytes, 0, boxBytes.Length);
+                            fs.Write(raw, insertAt, length - insertAt);
+                        }
+                        else
+                        {
+                            fs.Write(raw, 0, length);
+                        }
+                    }
+                });
+            }
+        }
+
+        private static readonly Regex SvgHeightAttr = new Regex(
+            @"<svg[^>]*?\sheight=""[^""]*""",
+            RegexOptions.Compiled
+        );
+
+        private static int SvgViewBoxInsertOffset(byte[] utf8, int length)
+        {
+            int limit = Math.Min(length, 2048);
+            string head = Encoding.UTF8.GetString(utf8, 0, limit);
+            Match match = SvgHeightAttr.Match(head);
+
+            if (!match.Success)
+            {
+                return -1;
             }
 
-            string box = " viewBox=\"0 0 " + width + " " + height + "\"";
-            text = new Regex(@"(<svg[^>]*?\sheight=""[^""]*"")").Replace(text, "$1" + box, 1);
-            CadSettingsFile.ReplacingBytes(LongPath(path), new UTF8Encoding(false).GetBytes(text));
+            return Encoding.UTF8.GetByteCount(head.Substring(0, match.Index + match.Length));
         }
 
         /// <summary>

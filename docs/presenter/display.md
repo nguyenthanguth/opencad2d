@@ -683,7 +683,7 @@ length of one unit of model space (a viewport at 1:20 has 0.05), the `Twist` in 
 turns the view, the layers frozen in that viewport only, and the model-space display list it draws, clipped to the frame.
 `ModelToPaper` is the matrix from one to the other. The viewport's own view centre, which AutoCAD keeps about the view's
 target and turned by the twist, is taken back to the point of model space it stands for.
-Because a viewport draws model space, an edit in model space drops the display lists of every layout too.
+Because a viewport draws model space, an edit in model space drops the display lists of every layout too. When a viewport is zoomed in on screen or rendered offscreen (`CadRender.Draw`, `WritePng`, `WriteSvg`), `DrawViewport` narrows its model-space query to the canvas's clip bounds (preserving TrueType text reach across the edge) so off-screen geometry inside the viewport is skipped (a 20x zoomed viewport corner over 200 000 model lines renders in 1.0 ms instead of 174 ms). For `WriteSvg` on a layout, model paths hidden outside a viewport clip are therefore omitted while the visible picture remains identical.
 
 A viewport clipped by an entity (VPCLIP) has its `Clip`, a [`DisplayClip2`](xref:OpenCAD2D.DisplayClip2): the
 boundary as a closed ring of paper units, a circle as two vertices with the bulge 1 and the arcs of a polyline kept as
@@ -715,7 +715,7 @@ endpoint `(26887409.79, -4422652.42)` outside its clip box starting at `x = 2688
 `(26887944.61, -4422456.76)` instead). The box of the display list is the box of what is shown, and the canvas, a
 plot and the images written clip every item to its region, an item too small to see (under half a pixel, drawn as one dot) as
 the others: its dot is left out where its middle is outside the region, and an item whose region's box lies off the view is not
-visited. A highlight (a hover or a selection laid over the scene) follows the same rule: it visits only the items whose part inside the clip is in the view, and draws one under half a pixel as one pixel of the highlight's colour (a wipeout or a text that small draws nothing). The canvas, the highlight and its threads put a block's clip on once for each run of consecutive items that share it, drawing the same pixels as a clip put on item by item. The boundary is read from the block's own coordinates, the origin of the block included, as AutoCAD 2021 keeps it: a
+visited. A highlight (a hover or a selection laid over the scene) follows the same rule: it visits only the items whose part inside the clip is in the view, and draws one under half a pixel as one pixel of the highlight's colour (a wipeout or a text that small draws nothing). The canvas, the highlight, faded overlays and their threads put a block's clip on once for each run of consecutive items that share it, drawing the same pixels as a clip put on item by item. The boundary is read from the block's own coordinates, the origin of the block included, as AutoCAD 2021 keeps it: a
 block of origin (1000, 500) inserted at (5000, 2000) and clipped to the world (5020, 2020) to (5080, 2080) has the region
 (5020, 2020) to (5080, 2080), whatever the origin. The frame of the boundary is a closed chain of its own
 (`IsClipFrame`, left out of a plot where XCLIPFRAME is 2, `IsNotPlotted`) that no clip touches; where XCLIPFRAME is 0, the
