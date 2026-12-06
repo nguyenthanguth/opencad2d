@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `DIMEDIT` `Rotate` and `DIMTEDIT` `Angle` now write `Assigning default text angle.` when given `0` (or `360`), `DIMTEDIT` keeps prompting on wrong picks (`Selected object is not a dimension.`) and misses (`No object selected.`) and refuses invalid angle input with `Invalid Input.`, `DIMLINEAR`, `DIMALIGNED` and 3-point `DIMANGULAR` now refuse invalid origin/vertex points with `Invalid point input.` and invalid `Angle`/`Rotated` input with `Invalid Input.`, 3-point `DIMANGULAR` writes `Non-associative dimension created.` under `DIMASSOC 2` when unsnapped, and `DIMLINEAR`/`DIMALIGNED`/`DIMANGULAR` echo the measured value in `Dimension text = ...` even when overridden via `Text`/`Mtext`, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
 - **FIXED.** Setting `DIMADEC` to `-1` via `SETVAR`, direct command, AutoLISP `setvar` or `DIMOVERRIDE` now resolves immediately to the drawing's current `DIMDEC` value so later changes to `DIMDEC` do not alter `DIMADEC`, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 
 - **FIXED.** `DIMORDINATE` now refuses invalid text at both its feature-location and leader-endpoint prompts with `Invalid point input.` and writes `Non-associative dimension created.` under `DIMASSOC 2` when the feature point is not snapped to an object, matching AutoCAD 2021 (`docs/presenter/editing.md`).

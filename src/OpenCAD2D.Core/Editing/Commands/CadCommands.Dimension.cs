@@ -177,13 +177,16 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt
                     .ForPoint("Specify first extension line origin or", null, null, "select object")
-                    .SnappingFrom(last);
+                    .SnappingFrom(last)
+                    .Refusing("Invalid point input.");
 
                 if (c.Input.IsPoint)
                 {
                     p1 = c.Input.Point;
                     tied[0] = CadDimAssociation.FromSnap(c.Document, 0, c.Input.Snap, last);
-                    yield return CadPrompt.ForPoint("Specify second extension line origin", p1);
+                    yield return CadPrompt
+                        .ForPoint("Specify second extension line origin", p1)
+                        .Refusing("Invalid point input.");
 
                     if (!c.Input.IsPoint)
                     {
@@ -364,7 +367,9 @@ namespace OpenCAD2D
                 if (!fromDim && c.Input.Is("Rotated"))
                 {
                     // The angle of the line in the UCS, 0 on Enter, as AutoCAD 2021 asks it.
-                    yield return CadPrompt.ForAngle("Specify angle of dimension line", null, null, Number(0.0));
+                    yield return CadPrompt
+                        .ForAngle("Specify angle of dimension line", null, null, Number(0.0))
+                        .Refusing("Invalid Input.");
                     fixedAngle = c.Input.Kind == CadInputKind.Number ? c.Input.Number : 0.0;
                     rotated = true;
                     continue;
@@ -627,12 +632,14 @@ namespace OpenCAD2D
             made = aligned
                 ? (DxfDimension)new DxfAlignedDimension(P3(p1), P3(p2), P3(q2), text ?? string.Empty, null)
                 : new DxfRotatedDimension(angle, P3(p1), P3(p2), P3(q2), text ?? string.Empty, null);
-            words = Words(style, made, measured, text, string.Empty);
+            string display = Words(style, made, measured, text, string.Empty);
+            // AutoCAD 2021 echoes the measured value even when a Text/Mtext override was typed.
+            words = string.IsNullOrEmpty(text) ? display : DimTextDefault(c, style, measured, false);
             double textHeight = TextHeight(c, style);
             return WithTextAngle(
                 style,
                 made,
-                Linear(style, Dimscale(c), textHeight, p1, p2, q1, q2, words, turned: textAngle, lineAngle: angle),
+                Linear(style, Dimscale(c), textHeight, p1, p2, q1, q2, display, turned: textAngle, lineAngle: angle),
                 textAngle
             );
         }
@@ -1176,7 +1183,10 @@ namespace OpenCAD2D
                 // A perpendicular or a tangent at the vertex is drawn from the last point, at the ends from the vertex, each
                 // tied with the point it was drawn from, as AutoCAD 2021 ties them.
                 GeoPoint2 last = c.Session.LastPoint;
-                yield return CadPrompt.ForPoint("Specify angle vertex").SnappingFrom(last);
+                yield return CadPrompt
+                    .ForPoint("Specify angle vertex")
+                    .SnappingFrom(last)
+                    .Refusing("Invalid point input.");
 
                 if (!c.Input.IsPoint)
                 {
@@ -1188,10 +1198,9 @@ namespace OpenCAD2D
 
                 for (int i = 0; i < 2; i++)
                 {
-                    yield return CadPrompt.ForPoint(
-                        i == 0 ? "Specify first angle endpoint" : "Specify second angle endpoint",
-                        vertex
-                    );
+                    yield return CadPrompt
+                        .ForPoint(i == 0 ? "Specify first angle endpoint" : "Specify second angle endpoint", vertex)
+                        .Refusing("Invalid point input.");
 
                     if (!c.Input.IsPoint)
                     {
@@ -1209,6 +1218,11 @@ namespace OpenCAD2D
                 {
                     c.Write("Arc endpoints equal.");
                     yield break;
+                }
+
+                if (c.Database.DimAssoc == 2 && snapped[0] == null && snapped[1] == null && snapped[2] == null)
+                {
+                    c.Write("Non-associative dimension created.");
                 }
             }
             else
@@ -1296,7 +1310,8 @@ namespace OpenCAD2D
                             typed ?? string.Empty,
                             null
                         );
-                words = Words(style, made, sweep, typed, string.Empty);
+                string display = Words(style, made, sweep, typed, string.Empty);
+                words = string.IsNullOrEmpty(typed) ? display : DimTextDefault(c, style, sweep, angular: true);
                 List<DxfEntity> laid = AngularLaidOut(
                     style,
                     Dimscale(c),
@@ -1307,7 +1322,7 @@ namespace OpenCAD2D
                     sweep,
                     near,
                     far,
-                    words,
+                    display,
                     lockedQuadrant.HasValue ? location : (GeoPoint2?)null,
                     0.0,
                     turned,
@@ -1774,7 +1789,8 @@ namespace OpenCAD2D
         ) => CadPrompt.ForString("Enter dimension text", DimTextDefault(c, style, measured, angular)).AllowingSpaces();
 
         /// <summary>Prompts for a dimension's text angle (<c>Specify angle of dimension text:</c>).</summary>
-        private static CadPrompt DimTextAnglePrompt() => CadPrompt.ForAngle("Specify angle of dimension text");
+        private static CadPrompt DimTextAnglePrompt() =>
+            CadPrompt.ForAngle("Specify angle of dimension text").Refusing("Invalid Input.");
 
         /// <summary>Reads the answer to <see cref="DimTextAnglePrompt"/> into <paramref name="textAngle"/>.</summary>
         private static void ReadDimTextAngle(CadCommandContext c, ref double? textAngle)

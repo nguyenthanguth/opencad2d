@@ -59,6 +59,11 @@ namespace OpenCAD2D
                 }
 
                 textAngle = TextAngle(c, c.Input.Number);
+
+                if (!textAngle.HasValue)
+                {
+                    c.Write("Assigning default text angle.");
+                }
             }
 
             foreach (CadPrompt prompt in c.SelectObjects())
@@ -143,17 +148,28 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> DimTextEdit(CadCommandContext c)
         {
-            yield return CadPrompt.ForEntity("Select dimension");
+            DxfDimension picked;
 
-            if (c.Input.Kind != CadInputKind.Selection)
+            while (true)
             {
-                yield break;
-            }
+                yield return CadPrompt
+                    .ForEntity("Select dimension")
+                    .MissingWith("No object selected.")
+                    .Expecting("Last");
 
-            if (!(c.Document.FindEntity(c.Input.Handles[0]) is DxfDimension picked))
-            {
-                c.Write("Object selected is not a dimension.");
-                yield break;
+                if (c.Input.Kind != CadInputKind.Selection)
+                {
+                    yield break;
+                }
+
+                picked = c.Document.FindEntity(c.Input.Handles[0]) as DxfDimension;
+
+                if (picked != null)
+                {
+                    break;
+                }
+
+                c.Write("Selected object is not a dimension.");
             }
 
             if (Changeable(c, new[] { picked.Handle }, "Text position", d => true).Count == 0)
@@ -203,7 +219,7 @@ namespace OpenCAD2D
             }
             else if (c.Input.Is("Angle"))
             {
-                yield return CadPrompt.ForAngle("Specify angle for dimension text");
+                yield return CadPrompt.ForAngle("Specify angle for dimension text").Refusing("Invalid Input.");
 
                 if (c.Input.Kind != CadInputKind.Number)
                 {
@@ -211,6 +227,12 @@ namespace OpenCAD2D
                 }
 
                 double? angle = TextAngle(c, c.Input.Number);
+
+                if (!angle.HasValue)
+                {
+                    c.Write("Assigning default text angle.");
+                }
+
                 ChangeDimensions(c, only, "Text rotation", Values(angle ?? 0.0), d =>
                     d.TextRotation = StoredTextRotation(d, angle)
                 );
@@ -452,7 +474,7 @@ namespace OpenCAD2D
         /// null when 0 was typed (the style's own default), even where a non-zero typed angle wraps to world 0.
         /// </summary>
         private static double? TextAngle(CadCommandContext c, double ucsAngle) =>
-            ucsAngle == 0.0 ? (double?)null : WholeTurnRadians(c.Session.Ucs.AngleToWorld(ucsAngle));
+            WholeTurnRadians(ucsAngle) == 0.0 ? (double?)null : WholeTurnRadians(c.Session.Ucs.AngleToWorld(ucsAngle));
 
         /// <summary>
         /// The dimensions of a list that are of a kind an edit takes and whose owner lets them be changed, in the order given; a

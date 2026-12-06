@@ -1282,9 +1282,12 @@ namespace OpenCAD2D
 
                     // AutoCAD 2021's words: an angle asked with no base point is given by a number or two points.
                     return Invalid(
-                        Prompt.BasePoint != null
-                            ? "Requires valid numeric angle or second point."
-                            : "Requires valid numeric angle or two points.",
+                        Prompt.Refusal
+                            ?? (
+                                Prompt.BasePoint != null
+                                    ? "Requires valid numeric angle or second point."
+                                    : "Requires valid numeric angle or two points."
+                            ),
                         echo
                     );
                 default:

@@ -141,13 +141,8 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Angle"))
                 {
-                    yield return CadPrompt.ForAngle("Specify angle of dimension text");
-
-                    if (c.Input.Kind == CadInputKind.Number)
-                    {
-                        textAngle = TextAngle(c, c.Input.Number);
-                    }
-
+                    yield return DimTextAnglePrompt();
+                    ReadDimTextAngle(c, ref textAngle);
                     continue;
                 }
 

@@ -495,5 +495,114 @@ namespace OpenCAD2D.UnitTest
             Run(s, "DIMDEC", "3", "DIMOVERRIDE", "DIMADEC", "-1", Enter, new[] { ang.Handle }, Enter);
             Assert.Equal(3, Entity<DxfPoint3AngularDimension>(doc, ang.Handle).Dimadec);
         }
+
+        [Fact]
+        public void Row15_DimensionPromptsAndMessages_MatchAutoCad2021()
+        {
+            CadDocument doc = Blank();
+            doc.Database.DimStyleTable["Standard"].Dimzin = 0;
+            doc.Database.DimStyleTable["Standard"].Dimdec = 4;
+            doc.Database.DimStyleTable["Standard"].Dimadec = 0;
+            StandardCurrent(doc.Database);
+            CadCommandSession s = Start(doc, "LINE", P(200, 200), P(220, 200), Enter);
+            string line = Assert.Single(All<DxfLine>(doc.ModelSpace)).Handle;
+
+            // 1. DIMLINEAR: origin prompts refuse with "Invalid point input.", Angle & Rotated refuse with "Invalid Input.",
+            // and Text override echoes the measured value ("Dimension text = 10.0000"), not the override text.
+            int before = s.History.Count;
+            Run(s, "DIMLINEAR", "abc");
+            Assert.Contains("Invalid point input.", s.History.Skip(before));
+            before = s.History.Count;
+            Run(s, P(0, 0), "abc");
+            Assert.Contains("Invalid point input.", s.History.Skip(before));
+            before = s.History.Count;
+            Run(s, P(10, 0), "A", "abc");
+            Assert.Contains("Invalid Input.", s.History.Skip(before));
+            Assert.Equal("Specify angle of dimension text:", s.PromptText);
+            before = s.History.Count;
+            Run(s, "0", "R", "abc");
+            Assert.Contains("Invalid Input.", s.History.Skip(before));
+            Assert.Equal("Specify angle of dimension line <0>:", s.PromptText);
+            before = s.History.Count;
+            Run(s, "0", "T", "CustomText", P(5, 5));
+            Assert.False(s.IsRunning);
+            Assert.Contains("Dimension text = 10.0000", s.History.Skip(before));
+            Assert.DoesNotContain("Dimension text = CustomText", s.History.Skip(before));
+            DxfRotatedDimension lin = Assert.Single(All<DxfRotatedDimension>(doc.ModelSpace));
+            Assert.Equal("CustomText", lin.DimBlock.OfType<DxfMText>().Single().Contents);
+
+            // 2. DIMALIGNED: origin prompts refuse with "Invalid point input.", Angle with "Invalid Input.",
+            // and Text override echoes measured value.
+            before = s.History.Count;
+            Run(s, "DIMALIGNED", "abc");
+            Assert.Contains("Invalid point input.", s.History.Skip(before));
+            before = s.History.Count;
+            Run(s, P(0, 0), "abc");
+            Assert.Contains("Invalid point input.", s.History.Skip(before));
+            before = s.History.Count;
+            Run(s, P(10, 0), "A", "abc");
+            Assert.Contains("Invalid Input.", s.History.Skip(before));
+            before = s.History.Count;
+            Run(s, "0", "T", "AlignedCustom", P(5, 8));
+            Assert.False(s.IsRunning);
+            Assert.Contains("Dimension text = 10.0000", s.History.Skip(before));
+
+            // 3. DIMANGULAR 3-point: vertex/endpoint prompts refuse with "Invalid point input.", unsnapped points write
+            // "Non-associative dimension created.", Angle refuses with "Invalid Input.", Text override echoes measured angle.
+            before = s.History.Count;
+            Run(s, "DIMANGULAR", Enter, "abc");
+            Assert.Contains("Invalid point input.", s.History.Skip(before));
+            before = s.History.Count;
+            Run(s, P(0, 0), "abc");
+            Assert.Contains("Invalid point input.", s.History.Skip(before));
+            before = s.History.Count;
+            Run(s, P(10, 0), "abc");
+            Assert.Contains("Invalid point input.", s.History.Skip(before));
+            before = s.History.Count;
+            Run(s, P(0, 10));
+            Assert.Contains("Non-associative dimension created.", s.History.Skip(before));
+            before = s.History.Count;
+            Run(s, "A", "abc");
+            Assert.Contains("Invalid Input.", s.History.Skip(before));
+            before = s.History.Count;
+            Run(s, "0", "T", "AngCustom", P(5, 5));
+            Assert.False(s.IsRunning);
+            Assert.Contains("Dimension text = 90", s.History.Skip(before));
+
+            // 4. DIMEDIT Rotate 0 (and 360) writes "Assigning default text angle." and invalid angle re-prompts.
+            before = s.History.Count;
+            Run(s, "DIMEDIT", "R", "abc");
+            Assert.True(s.IsRunning);
+            Assert.Contains("Requires valid numeric angle or two points.", s.History.Skip(before));
+            before = s.History.Count;
+            Run(s, "0", new[] { lin.Handle }, Enter);
+            Assert.Contains("Assigning default text angle.", s.History.Skip(before));
+
+            before = s.History.Count;
+            Run(s, "DIMEDIT", "R", "360", new[] { lin.Handle }, Enter);
+            Assert.Contains("Assigning default text angle.", s.History.Skip(before));
+
+            // 5. DIMTEDIT loops on wrong pick ("Selected object is not a dimension.") and miss ("No object selected."),
+            // Angle refuses invalid input with "Invalid Input." and writes "Assigning default text angle." on 0/360.
+            before = s.History.Count;
+            Run(s, "DIMTEDIT", new[] { line });
+            Assert.True(s.IsRunning);
+            Assert.Equal("Select dimension:", s.PromptText);
+            Assert.Contains("Selected object is not a dimension.", s.History.Skip(before));
+            before = s.History.Count;
+            Run(s, P(250, 250));
+            Assert.True(s.IsRunning);
+            Assert.Equal("Select dimension:", s.PromptText);
+            Assert.Contains("No object selected.", s.History.Skip(before));
+            before = s.History.Count;
+            Run(s, new[] { lin.Handle }, "A", "abc");
+            Assert.True(s.IsRunning);
+            Assert.Contains("Invalid Input.", s.History.Skip(before));
+            Assert.Equal("Specify angle for dimension text:", s.PromptText);
+            before = s.History.Count;
+            Run(s, "0");
+            Assert.False(s.IsRunning);
+            Assert.Contains("Assigning default text angle.", s.History.Skip(before));
+        }
     }
 }
