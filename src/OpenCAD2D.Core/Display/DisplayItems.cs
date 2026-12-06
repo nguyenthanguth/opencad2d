@@ -45,6 +45,9 @@ namespace OpenCAD2D
         /// </summary>
         internal int ColorIndex { get; set; }
 
+        /// <summary>Gets or sets the opacity (0 clear to 255 solid) resolved from the entity, its layer and its block; 255 when solid.</summary>
+        internal byte Alpha { get; set; } = 255;
+
         /// <summary>Gets or sets how the colour is turned where the item belongs to an underlay (fade, contrast, monochrome, colours adjusted for the background); null for every other item.</summary>
         internal DisplayUnderlayLook Underlay { get; set; }
 

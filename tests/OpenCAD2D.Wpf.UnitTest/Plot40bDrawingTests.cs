@@ -318,5 +318,147 @@ namespace OpenCAD2D.Wpf.UnitTest
                 );
             }
         }
+
+        [Fact]
+        public void PlotTransparency_BlendsEntityAndLayerTransparency_WhenEnabledAndStaysSolidWhenOff()
+        {
+            var db = new DxfDatabase("AC1027");
+            var transpLayer = new DxfLayerTableRecord
+            {
+                Name = "Transp50",
+                Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 3),
+                Transparency = new DxfTransparency(127),
+            };
+            db.LayerTable.Add(transpLayer);
+
+            var red = new DxfHatch { Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 1) };
+            db.ModelSpace.AppendEntity(red);
+            red.SetHatchPattern(DxfHatchPatternType.PreDefined, "SOLID");
+            AddRectLoop(red, 0, 0, 120, 60);
+
+            var blue = new DxfHatch
+            {
+                Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 5),
+                Transparency = new DxfTransparency(127),
+            };
+            db.ModelSpace.AppendEntity(blue);
+            blue.SetHatchPattern(DxfHatchPatternType.PreDefined, "SOLID");
+            AddRectLoop(blue, 15, 15, 55, 90);
+
+            var green = new DxfHatch { Layer = "Transp50" };
+            db.ModelSpace.AppendEntity(green);
+            green.SetHatchPattern(DxfHatchPatternType.PreDefined, "SOLID");
+            AddRectLoop(green, 70, 15, 110, 90);
+
+            CadDocument doc = CadDocument.From(db, "transp.dxf");
+
+            // 1. PlotTransparency = false -> solid blue over red (0, 0, 255) and solid green over red (0, 255, 0).
+            var settings = new CadPlotSettings
+            {
+                Area = CadPlotArea.Window,
+                Window = new DisplayBox(0, 0, 120, 90),
+                Centered = false,
+                FitToPaper = true,
+                PlotTransparency = false,
+            };
+            settings.UseDevice(CadPlotSettings.PngDevice);
+            settings.Paper = CadPaper.Pixels(240, 180);
+            settings.StyleTable = CadPlotStyleTable.None;
+
+            string solidPng = Path.Combine(_folder, "transp-solid.png");
+            CadRasterWriter.WritePlot(solidPng, doc, doc.ModelSpace, settings, DisplayBox.Empty);
+            // Window (0,0)-(120,90) mapped to 240x180 (2 px/mm):
+            // blue+red center (35, 35) -> fx=35/120, fy=(90-35)/90
+            // green+red center (90, 35) -> fx=90/120, fy=(90-35)/90
+            SKColor solidBlueRed = PixelAt(solidPng, 35.0 / 120.0, 55.0 / 90.0);
+            SKColor solidGreenRed = PixelAt(solidPng, 90.0 / 120.0, 55.0 / 90.0);
+            Assert.True(
+                solidBlueRed.Red < 10 && solidBlueRed.Blue > 245,
+                "Expected solid blue when off, got " + solidBlueRed
+            );
+            Assert.True(
+                solidGreenRed.Red < 10 && solidGreenRed.Green > 245,
+                "Expected solid green when off, got " + solidGreenRed
+            );
+
+            // 2. PlotTransparency = true -> blended purple (~128,0,127), light blue (~128,128,255), olive (~128,127,0).
+            settings.PlotTransparency = true;
+            string blendPng = Path.Combine(_folder, "transp-blend.png");
+            CadRasterWriter.WritePlot(blendPng, doc, doc.ModelSpace, settings, DisplayBox.Empty);
+            SKColor blendBlueRed = PixelAt(blendPng, 35.0 / 120.0, 55.0 / 90.0);
+            SKColor blendBlueWhite = PixelAt(blendPng, 35.0 / 120.0, 15.0 / 90.0);
+            SKColor blendGreenRed = PixelAt(blendPng, 90.0 / 120.0, 55.0 / 90.0);
+            Assert.True(
+                Math.Abs(blendBlueRed.Red - 128) <= 4
+                    && blendBlueRed.Green <= 4
+                    && Math.Abs(blendBlueRed.Blue - 127) <= 4,
+                "Expected 50% blue over red (~128,0,127), got " + blendBlueRed
+            );
+            Assert.True(
+                Math.Abs(blendBlueWhite.Red - 128) <= 4
+                    && Math.Abs(blendBlueWhite.Green - 128) <= 4
+                    && blendBlueWhite.Blue >= 250,
+                "Expected 50% blue over white (~128,128,255), got " + blendBlueWhite
+            );
+            Assert.True(
+                Math.Abs(blendGreenRed.Red - 128) <= 4
+                    && Math.Abs(blendGreenRed.Green - 127) <= 4
+                    && blendGreenRed.Blue <= 4,
+                "Expected 50% layer green over red (~128,127,0), got " + blendGreenRed
+            );
+
+            // 3. PDF output carries alpha ExtGState (/ca ~0.5) when PlotTransparency is on, and not when off.
+            var pdfSettings = new CadPlotSettings
+            {
+                Area = CadPlotArea.Window,
+                Window = new DisplayBox(0, 0, 120, 90),
+                Centered = true,
+                FitToPaper = true,
+                StyleTable = CadPlotStyleTable.None,
+                PlotTransparency = true,
+            };
+            string blendPdf = Path.Combine(_folder, "transp-blend.pdf");
+            CadPdfWriter.Write(blendPdf, doc, doc.ModelSpace, pdfSettings, DisplayBox.Empty);
+            byte[] pdfBytes = File.ReadAllBytes(blendPdf);
+            Pdf.AssertCrossReferencesPointAtTheirObjects(pdfBytes);
+            string rawPdf = System.Text.Encoding.GetEncoding(28591).GetString(pdfBytes);
+            Assert.Matches(@"/ca\s+0?\.49", rawPdf);
+
+            // 4. PLOTTRANSPARENCYOVERRIDE = 0 forces solid even when PlotTransparency = true;
+            //    PLOTTRANSPARENCYOVERRIDE = 2 forces blended even when PlotTransparency = false.
+            settings.PlotTransparency = true;
+            settings.PlotTransparencyOverride = 0;
+            Assert.False(settings.EffectivePlotTransparency);
+            string pto0Png = Path.Combine(_folder, "transp-pto0.png");
+            CadRasterWriter.WritePlot(pto0Png, doc, doc.ModelSpace, settings, DisplayBox.Empty);
+            SKColor pto0BlueRed = PixelAt(pto0Png, 35.0 / 120.0, 55.0 / 90.0);
+            Assert.True(
+                pto0BlueRed.Red < 10 && pto0BlueRed.Blue > 245,
+                "Expected solid under PTO=0, got " + pto0BlueRed
+            );
+
+            settings.PlotTransparency = false;
+            settings.PlotTransparencyOverride = 2;
+            Assert.True(settings.EffectivePlotTransparency);
+            string pto2Png = Path.Combine(_folder, "transp-pto2.png");
+            CadRasterWriter.WritePlot(pto2Png, doc, doc.ModelSpace, settings, DisplayBox.Empty);
+            SKColor pto2BlueRed = PixelAt(pto2Png, 35.0 / 120.0, 55.0 / 90.0);
+            Assert.True(
+                Math.Abs(pto2BlueRed.Red - 128) <= 4 && Math.Abs(pto2BlueRed.Blue - 127) <= 4,
+                "Expected blended under PTO=2 even with PlotTransparency=false, got " + pto2BlueRed
+            );
+
+            // 5. PLOTTRANSPARENCYOVERRIDE system variable (0/1/2, default 1 matching AutoCAD 2021).
+            var session = new CadCommandSession(doc);
+            session.Start("PLOTTRANSPARENCYOVERRIDE");
+            Assert.Equal("Enter new value for PLOTTRANSPARENCYOVERRIDE <1>:", session.PromptText);
+            session.Feed("2");
+            session.Start("PLOTTRANSPARENCYOVERRIDE");
+            Assert.Equal("Enter new value for PLOTTRANSPARENCYOVERRIDE <2>:", session.PromptText);
+            session.Feed("0");
+            session.Start("PLOTTRANSPARENCYOVERRIDE");
+            Assert.Equal("Enter new value for PLOTTRANSPARENCYOVERRIDE <0>:", session.PromptText);
+            session.Escape();
+        }
     }
 }

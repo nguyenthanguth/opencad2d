@@ -1672,6 +1672,7 @@ namespace OpenCAD2D
                 int weight = (int)record.LineWeight;
                 LineWeight = weight >= 0 ? weight / 100.0 : defaultWeight;
                 Linetype = record.LinetypeName ?? "Continuous";
+                Alpha = record.Transparency.IsByAlpha ? record.Transparency.Alpha : (byte)255;
                 Record = record;
                 Plottable = record.IsPlottable && !IsDefpoints(record.Name);
                 Overrides = record.IsDependent ? CadXrefLayers.Overrides(record) : null;
@@ -1690,6 +1691,7 @@ namespace OpenCAD2D
                 ColorIndex = (overrides & CadXrefLayers.Color) != 0 ? shown.ColorIndex : own.ColorIndex;
                 LineWeight = (overrides & CadXrefLayers.LineWeight) != 0 ? shown.LineWeight : own.LineWeight;
                 Linetype = (overrides & CadXrefLayers.Linetype) != 0 ? shown.Linetype : own.Linetype;
+                Alpha = (overrides & CadXrefLayers.Transparency) != 0 ? shown.Alpha : own.Alpha;
                 Plottable = (overrides & CadXrefLayers.Plot) != 0 ? shown.Plottable : own.Plottable;
                 Record = shown.Record;
             }
@@ -1703,6 +1705,7 @@ namespace OpenCAD2D
                 int weight = (int)look.LineWeight;
                 LineWeight = weight >= 0 ? weight / 100.0 : defaultWeight;
                 Linetype = look.Linetype ?? "Continuous";
+                Alpha = look.Transparency.IsByAlpha ? look.Transparency.Alpha : (byte)255;
 
                 int vpOverrides = Overrides ?? 0;
 
@@ -1719,6 +1722,11 @@ namespace OpenCAD2D
                 if (look.IsLinetypeOverridden)
                 {
                     vpOverrides |= CadXrefLayers.Linetype;
+                }
+
+                if (look.IsTransparencyOverridden)
+                {
+                    vpOverrides |= CadXrefLayers.Transparency;
                 }
 
                 if (vpOverrides != 0)
@@ -1744,6 +1752,8 @@ namespace OpenCAD2D
 
             public string Linetype { get; }
 
+            public byte Alpha { get; }
+
             public DxfLayerTableRecord Record { get; }
 
             /// <summary>For a layer of an external reference, the properties the drawing changed of it; null where it keeps none, or is the drawing's own.</summary>
@@ -1756,6 +1766,7 @@ namespace OpenCAD2D
                 && Rgb == other.Rgb
                 && ColorIndex == other.ColorIndex
                 && LineWeight.Equals(other.LineWeight)
+                && Alpha == other.Alpha
                 && string.Equals(Linetype, other.Linetype, StringComparison.OrdinalIgnoreCase);
         }
 
@@ -1785,6 +1796,8 @@ namespace OpenCAD2D
 
             public double BlockLineWeight { get; set; }
 
+            public byte BlockAlpha { get; set; } = 255;
+
             public string BlockLinetype { get; set; }
 
             /// <summary>The builder whose linetype table owns <see cref="BlockLinetype"/>; null for the builder drawing the entity.</summary>
@@ -1806,6 +1819,7 @@ namespace OpenCAD2D
                     NotPlotted = NotPlotted,
                     BlockRgb = BlockRgb,
                     BlockColorIndex = BlockColorIndex,
+                    BlockAlpha = BlockAlpha,
                     BlockLinetype = BlockLinetype,
                     BlockLinetypeSource = BlockLinetypeSource,
                     Depth = Depth + 1,
@@ -1830,6 +1844,7 @@ namespace OpenCAD2D
             inner.BlockRgb = style.Rgb;
             inner.BlockColorIndex = style.ColorIndex;
             inner.BlockLineWeight = style.LineWeight;
+            inner.BlockAlpha = style.Alpha;
             inner.BlockLinetype = blockLinetype;
             inner.BlockLinetypeSource = linetypeSource ?? this;
             return inner;
@@ -1987,22 +2002,29 @@ namespace OpenCAD2D
                 dashes = (linetypeSource ?? this).DashesOf(linetype, resolvedScale);
             }
 
+            DxfTransparency transparency = entity.Transparency;
+            byte alpha =
+                transparency.IsByAlpha ? transparency.Alpha
+                : transparency.IsByBlock ? frame.BlockAlpha
+                : layer != null ? layer.Alpha
+                : (byte)255;
+
             if (dashes != null)
             {
-                return new DisplayStyle(rgb, weight, dashes) { ColorIndex = index };
+                return new DisplayStyle(rgb, weight, dashes) { ColorIndex = index, Alpha = alpha };
             }
 
-            return PlainStyleOf(rgb, weight, index);
+            return PlainStyleOf(rgb, weight, index, alpha);
         }
 
         /// <summary>
-        /// A style of no dashes is one object for each colour and weight, not one for each item: a drawing of a million
+        /// A style of no dashes is one object for each colour, weight and opacity, not one for each item: a drawing of a million
         /// entities holds a few hundred, not four million. The styles the hatches and MTEXTs make of their own, a gradient's
         /// middle colour, the lines of a pattern and the runs of an MTEXT in a colour, are the same objects.
         /// </summary>
-        private DisplayStyle PlainStyleOf(int rgb, double weight, int colorIndex = 0)
+        private DisplayStyle PlainStyleOf(int rgb, double weight, int colorIndex = 0, byte alpha = 255)
         {
-            var key = new PlainStyle(rgb, weight, colorIndex);
+            var key = new PlainStyle(rgb, weight, colorIndex, alpha);
 
             // The entities that follow one another mostly share a colour and a weight: the style asked for last is answered as it was.
             if (_lastPlainStyle != null && _lastPlainKey.Equals(key))
@@ -2012,7 +2034,7 @@ namespace OpenCAD2D
 
             if (!_plainStyles.TryGetValue(key, out DisplayStyle style))
             {
-                style = new DisplayStyle(rgb, weight, null) { ColorIndex = colorIndex };
+                style = new DisplayStyle(rgb, weight, null) { ColorIndex = colorIndex, Alpha = alpha };
                 _plainStyles[key] = style;
             }
 
@@ -2024,26 +2046,29 @@ namespace OpenCAD2D
         private PlainStyle _lastPlainKey;
         private DisplayStyle _lastPlainStyle;
 
-        /// <summary>The colour and the bits of the weight of a style of no dashes.</summary>
+        /// <summary>The colour, opacity and the bits of the weight of a style of no dashes.</summary>
         private readonly struct PlainStyle : IEquatable<PlainStyle>
         {
             private readonly int _rgb;
             private readonly long _weight;
             private readonly int _index;
+            private readonly byte _alpha;
 
-            public PlainStyle(int rgb, double weight, int colorIndex)
+            public PlainStyle(int rgb, double weight, int colorIndex, byte alpha)
             {
                 _rgb = rgb;
                 _index = colorIndex;
+                _alpha = alpha;
                 _weight = BitConverter.DoubleToInt64Bits(weight);
             }
 
             public bool Equals(PlainStyle other) =>
-                _rgb == other._rgb && _index == other._index && _weight == other._weight;
+                _rgb == other._rgb && _index == other._index && _alpha == other._alpha && _weight == other._weight;
 
             public override bool Equals(object obj) => obj is PlainStyle other && Equals(other);
 
-            public override int GetHashCode() => (((_rgb * 397) ^ _index) * 397) ^ _weight.GetHashCode();
+            public override int GetHashCode() =>
+                (((((_rgb * 397) ^ _index) * 397) ^ _alpha) * 397) ^ _weight.GetHashCode();
         }
 
         private static bool IsContinuous(string linetype) =>
@@ -4722,7 +4747,11 @@ namespace OpenCAD2D
             DisplayStyle lineStyle =
                 style == null || style.Dashes == null
                     ? style
-                    : new DisplayStyle(style.Rgb, style.LineWeight, null) { ColorIndex = style.ColorIndex };
+                    : new DisplayStyle(style.Rgb, style.LineWeight, null)
+                    {
+                        ColorIndex = style.ColorIndex,
+                        Alpha = style.Alpha,
+                    };
 
             // Count lines so vertical alignment matches SkiaCanvasRenderer.DrawText.
             int lineCount = 1;
@@ -5102,7 +5131,7 @@ namespace OpenCAD2D
                     mid = style.Rgb;
                 }
 
-                AddFilled(list, rings, PlainStyleOf(mid, style.LineWeight), handle, layerName);
+                AddFilled(list, rings, PlainStyleOf(mid, style.LineWeight, 0, style.Alpha), handle, layerName);
                 return;
             }
 
@@ -5130,7 +5159,7 @@ namespace OpenCAD2D
             if (hasBackground)
             {
                 ResolveColor(background, frame, layer, out int bgRgb, out int bgIndex);
-                AddFilled(list, rings, PlainStyleOf(bgRgb, style.LineWeight, bgIndex), handle, layerName);
+                AddFilled(list, rings, PlainStyleOf(bgRgb, style.LineWeight, bgIndex, style.Alpha), handle, layerName);
             }
 
             if (pattern.Kind == HatchPatternKind.Empty)
@@ -5162,7 +5191,7 @@ namespace OpenCAD2D
             list.Add(
                 new DisplaySegments2(
                     lines,
-                    PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex),
+                    PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex, style.Alpha),
                     handle,
                     layerName
                 )

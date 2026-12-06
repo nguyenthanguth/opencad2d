@@ -258,7 +258,8 @@ namespace OpenCAD2D.Wpf
                 CadPlotStyleResolver.Create(document, settings),
                 settings.PlotLineweights ? perMillimetre * (settings.ScaleLineweights ? page.Scale : 1.0) : 0.0,
                 perMillimetre,
-                shxText
+                shxText,
+                settings.EffectivePlotTransparency
             );
             canvas.Save();
 
@@ -1659,7 +1660,9 @@ namespace OpenCAD2D.Wpf
             if (table != null)
             {
                 int pen = table.PenFor(item).Rgb;
-                return Color(underlay == null ? pen : underlay.Apply(pen, 0xFFFFFF), 255);
+                byte alpha =
+                    _plot != null && _plot.PlotTransparency && item.Style != null ? item.Style.Alpha : (byte)255;
+                return Color(underlay == null ? pen : underlay.Apply(pen, 0xFFFFFF), alpha);
             }
 
             int rgb =
@@ -3964,15 +3967,22 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>The rules a plot is drawn by: the table its colours go through, the units of the canvas a millimetre of lineweight is, nought for the thinnest line, and whether the text of an SHX font is also written for a reader to find.</summary>
+        /// <summary>The rules a plot is drawn by: the table its colours go through, the units of the canvas a millimetre of lineweight is, nought for the thinnest line, whether the text of an SHX font is also written for a reader to find, and whether object and layer transparency is plotted.</summary>
         private sealed class PlotRules
         {
-            public PlotRules(CadPlotStyleResolver resolver, double lineweightScale, double perMillimetre, bool shxText)
+            public PlotRules(
+                CadPlotStyleResolver resolver,
+                double lineweightScale,
+                double perMillimetre,
+                bool shxText,
+                bool plotTransparency
+            )
             {
                 Resolver = resolver;
                 LineweightScale = lineweightScale;
                 PerMillimetre = perMillimetre;
                 ShxText = shxText;
+                PlotTransparency = plotTransparency;
             }
 
             public CadPlotStyleResolver Resolver { get; }
@@ -3983,6 +3993,8 @@ namespace OpenCAD2D.Wpf
             public double PerMillimetre { get; }
 
             public bool ShxText { get; }
+
+            public bool PlotTransparency { get; }
         }
 
         /// <summary>
