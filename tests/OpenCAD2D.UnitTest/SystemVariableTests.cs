@@ -523,11 +523,15 @@ namespace OpenCAD2D.UnitTest
                     "USERR5",
                     "VIEWCTR",
                     "VIEWSIZE",
+                    "VISRETAIN",
                     "WIPEOUTFRAME",
                     "WMFBKGND",
                     "WMFFOREGND",
                     "XCLIPFRAME",
+                    "XEDIT",
                     "XFADECTL",
+                    "XLOADCTL",
+                    "XREFTYPE",
                 },
                 registry.Variables.Select(v => v.Name)
             );

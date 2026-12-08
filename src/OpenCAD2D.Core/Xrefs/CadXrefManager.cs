@@ -24,10 +24,9 @@ namespace OpenCAD2D
     /// </para>
     /// <para>
     /// An external reference read keeps the time and size its file had, so that one changed on disk since stands as
-    /// <see cref="CadReferenceStatus.NeedsReloading"/> until Reload reads it again. For external references, unloading is the
-    /// presenter's own and is not saved: no group of a DXF file says an external reference is unloaded. For raster images
-    /// (IMAGEDEF group 280) and PDF underlays (PDFDEFINITION extended data <c>ACAD</c> / <c>NOLOAD</c>), unloading is written
-    /// to the drawing and saved with it.
+    /// <see cref="CadReferenceStatus.NeedsReloading"/> until Reload reads it again. For external references (BLOCK group 71 = 1),
+    /// raster images (IMAGEDEF group 280) and PDF underlays (PDFDEFINITION extended data <c>ACAD</c> / <c>NOLOAD</c>),
+    /// unloading is written to the drawing and saved with it.
     /// </para>
     /// </remarks>
     public sealed class CadXrefManager : IDisposable
@@ -333,8 +332,9 @@ namespace OpenCAD2D
 
         /// <summary>Gets whether an external reference of a name is unloaded.</summary>
         /// <param name="name">The name of its block.</param>
-        /// <returns>True where -XREF Unload or the palette unloaded it.</returns>
-        public bool IsUnloaded(string name) => name != null && _unloadedXrefs.Contains(name);
+        /// <returns>True where -XREF Unload or the palette unloaded it, or its BLOCK carries DXF group 71 = 1.</returns>
+        public bool IsUnloaded(string name) =>
+            name != null && (_unloadedXrefs.Contains(name) || CadXrefLayers.IsBlockUnloaded(_document.Database, name));
 
         /// <summary>
         /// Gets the path to write for a file, as AutoCAD's Path type writes it: Full the full path; None the file's name; Relative
@@ -629,7 +629,7 @@ namespace OpenCAD2D
         {
             missing = null;
 
-            if (_unloadedXrefs.Contains(block.Name) || HasNormalBlock(_document.Database, block.Name))
+            if (IsUnloaded(block.Name) || HasNormalBlock(_document.Database, block.Name))
             {
                 return null;
             }
@@ -778,7 +778,7 @@ namespace OpenCAD2D
                 CadXrefContent content = found == null ? null : Read(found);
                 CadReferenceStatus status =
                     !shown ? CadReferenceStatus.Orphaned
-                    : _unloadedXrefs.Contains(block.Name) ? CadReferenceStatus.Unloaded
+                    : IsUnloaded(block.Name) ? CadReferenceStatus.Unloaded
                     : found == null ? CadReferenceStatus.NotFound
                     : content.Database == null ? CadReferenceStatus.Unresolved
                     : content.HasChanged ? CadReferenceStatus.NeedsReloading
@@ -807,7 +807,7 @@ namespace OpenCAD2D
                 return CadReferenceStatus.Unreferenced;
             }
 
-            if (_unloadedXrefs.Contains(block.Name))
+            if (IsUnloaded(block.Name))
             {
                 return CadReferenceStatus.Unloaded;
             }

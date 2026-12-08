@@ -67,10 +67,31 @@ namespace OpenCAD2D
         public static bool IsTag(string tag) => CadCommands.IsTag(tag);
 
         /// <summary>
-        /// Renames a block with every reference to it, as -RENAME Block does: each INSERT, dimension and table that draws it, its
-        /// dynamic and attribute definitions with it. Refused for a block of a layout, an external reference or one AutoCAD
-        /// names itself, <c>Cannot find block "X".</c>; for a name AutoCAD does not take, <c>Invalid block name.</c>; and for
-        /// the name of another block, letters of either case the same, <c>Block "X" already exists.</c>
+        /// Gets the blocks a user may rename: every named block (<see cref="Named"/>) and every top-level external reference
+        /// block (not a layout, anonymous or dependent symbol).
+        /// </summary>
+        internal static IEnumerable<DxfBlockTableRecord> Renameable(DxfDatabase database) =>
+            Named(database)
+                .Concat(
+                    database.BlockTable.Where(b =>
+                        b.IsFromExternalReference
+                        && !b.IsLayout
+                        && !b.IsDependent
+                        && !b.IsAnonymous
+                        && !string.IsNullOrEmpty(b.Name)
+                    )
+                );
+
+        /// <summary>Finds a renameable block or external reference by name, letters of either case alike.</summary>
+        internal static DxfBlockTableRecord FindRenameable(DxfDatabase database, string name) =>
+            Renameable(database).FirstOrDefault(b => string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>
+        /// Renames a block or external reference with every reference to it, as -RENAME Block does: each INSERT, dimension and
+        /// table that draws it, its dynamic and attribute definitions with it, and for an external reference every dependent
+        /// <c>Xref|*</c> symbol. Refused for a block of a layout, a dependent symbol or one AutoCAD names itself,
+        /// <c>Cannot find block "X".</c>; for a name AutoCAD does not take, <c>Invalid block name.</c>; and for the name of
+        /// another block, letters of either case the same, <c>Block "X" already exists.</c>
         /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="name">The block's name, letters of either case the same.</param>
@@ -85,8 +106,7 @@ namespace OpenCAD2D
             }
 
             string typed = (name ?? string.Empty).Trim();
-            DxfBlockTableRecord block = Named(document.Database)
-                .FirstOrDefault(b => string.Equals(b.Name, typed, StringComparison.OrdinalIgnoreCase));
+            DxfBlockTableRecord block = FindRenameable(document.Database, typed);
 
             if (block == null)
             {
@@ -125,11 +145,50 @@ namespace OpenCAD2D
                 );
             }
 
-            return document.ApplyEdit(
-                "RENAME",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename block", was, wanted) },
-                s => s.Database.BlockTable[was].Name = wanted
-            );
+            bool isXref = block.IsFromExternalReference;
+            bool wasUnloaded = isXref && document.Xrefs.IsUnloaded(was);
+            var records = new List<CadEditRecord>
+            {
+                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename block", was, wanted),
+            };
+
+            if (wasUnloaded)
+            {
+                records.Add(
+                    new CadEditRecord(
+                        CadEditRecordKind.SettingChanged,
+                        null,
+                        CadDocument.XrefUnloadProperty,
+                        was,
+                        wanted
+                    )
+                    {
+                        Replay = (doc, forward) =>
+                        {
+                            doc.Xrefs.SetUnloaded(forward ? was : wanted, false);
+                            doc.Xrefs.SetUnloaded(forward ? wanted : was, true);
+                        },
+                    }
+                );
+            }
+
+            CadEditResult edit = document.ApplyEdit("RENAME", records, s =>
+            {
+                s.Database.BlockTable[was].Name = wanted;
+
+                if (isXref)
+                {
+                    CadXrefLayers.RenameDependents(s.Database, was, wanted);
+                }
+            });
+
+            if (edit.Succeeded && wasUnloaded)
+            {
+                document.Xrefs.SetUnloaded(was, false);
+                document.Xrefs.SetUnloaded(wanted, true);
+            }
+
+            return edit;
         }
     }
 

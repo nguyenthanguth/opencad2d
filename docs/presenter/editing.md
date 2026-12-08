@@ -1214,8 +1214,7 @@ the block does not use left as they were. A dimension in the block binds its dim
 of it and the text style it uses: a dimension in MYDIM (text 5 high, arrows 3, scale 2, text style MYSTYLE) comes in
 `grid$0$MYDIM`, of the same contents, whose text style is `grid$0$MYSTYLE`; one in Standard comes in `grid$0$Standard`, with
 `grid$0$Standard` for its text style, and the drawing's own Standard is not touched. XBIND's Dimstyle and Style kinds list the
-reference's styles only where the drawing holds them as records, which the presenter does not make of a reference's styles. The command asks the symbol type again
-until Enter and is one undo step. In the window XBIND shows the Xbind dialog: the Xrefs on the left, a tree of each reference
+reference's styles only where the drawing holds them as records, which the presenter does not make of a reference's styles. The command ends immediately after binding or reporting `No matching ... names found.` (empty input included), as AutoCAD 2021 does, and is one undo step. In the window XBIND shows the Xbind dialog: the Xrefs on the left, a tree of each reference
 with its Block, Dimstyle, Layer, Linetype and Textstyle definitions (the blocks read from the file it names), closed to start,
 a reference or a kind opened and closed by its ▸ or ▾ or a double-click (a definition's double-click adds it), Definitions to Bind
 on the right, Add (a definition, or every one under a kind or a reference, each listed once) and Remove between them. OK
@@ -2799,7 +2798,7 @@ the box, the other; under SORTENTS 0, the one drawn first. Ctrl+W negates SELECT
 preserving the list-box choice as in AutoCAD 2021.
 
 XATTACH and -XREF Attach or Overlay attach a DXF as an external reference: a block flagged 4 (12 overlaid) naming the
-file, and an INSERT of it, one undo step. The presenter reads the file and draws its model space under the INSERT, its
+file, and an INSERT of it, one undo step (`XREFTYPE` 0/1 sets whether XATTACH defaults to Attach or Overlay, while `-XREF` always defaults to `<Attach>`; `XLOADCTL` 0/1/2 is registered with default 2 — OpenCAD2D keeps the value but does not act on it). The presenter reads the file and draws its model space under the INSERT, its
 layers named after the reference (`grid|GRID`) and its layer 0 taking the INSERT's. Of the file, the drawing takes the
 records AutoCAD 2021 writes for it, as its -XREF Attach of x.dwg wrote them: for each linetype but ByBlock, ByLayer and
 Continuous, `x|DASHED` with its description and dashes; for each layer but 0, `x|WALL` with its colour, linetype
@@ -2849,10 +2848,9 @@ watches the folders of the files read; one changed on disk is said once on its d
 2021 shows a balloon over its status bar: "External Reference Files Have Changed: grid needs reloading. Reload it with
 -XREF Reload or in the External References palette." It is said again only once the reference was reloaded and its file
 changed anew.
-Unload flags the reference's layers and linetypes 16 and its block 4, as AutoCAD 2021 writes them unloaded, and Reload
-flags them 48 and 36 again and writes those of layers and linetypes the file has gained, each an undo step where anything
-changes; a record the drawing has keeps what it has. Detach takes them out with the block. No DXF says a reference is
-unloaded. One
+Unload flags the reference's layers and linetypes 16 and its block 4 with DXF group 71 = 1, as AutoCAD 2021 writes them unloaded, and Reload
+flags them 48 and 36 again, removes group 71, and writes those of layers and linetypes the file has gained, each an undo step where anything
+changes; a record the drawing has keeps what it has. Detach takes them out with the block. Unloaded external references stay unloaded across DXF and DWG save and reopen (via BLOCK group 71 = 1). One
 not found shows its path at its insertion point. -XREF ? prints AutoCAD 2021's table. -XREF Bind binds the references
 named, as AutoCAD 2021 binds them, by BINDTYPE (0 Bind, the default, 1 Insert, kept by the session): Bind brings the
 drawing's layers, linetypes, text and dimension styles and blocks under the reference's name, `grid$0$GRID`, the number
@@ -2877,7 +2875,7 @@ reference the drawing keeps a record of, as AutoCAD writes `grid|GRID` (flags 48
 2021 changes it: on, frozen, locked, colour, linetype and lineweight, from the Layer manager, the layer box or -LAYER,
 and transparency, plotting and description from -LAYER, each change marked in the 1071 of the record's
 `AcXRefLayerPropertyOverride` as AutoCAD marks it (1 Off, 2 Freeze, 4 Lock, 8 Plot, 16 and 256 Color, 32 Ltype, 64
-LWeight, 128 TRansparency, 1024 Description). Under VISRETAIN 1 the record is drawn whole and kept on reload, as AutoCAD
+LWeight, 128 TRansparency, 1024 Description). `VISRETAIN` (`0..1`, default `1`, stored in `$VISRETAIN`) is registered on the command line, in `SETVAR`/`SYSVDLG` and in AutoLISP `getvar`/`setvar`. Under VISRETAIN 1 the record is drawn whole and kept on reload, as AutoCAD
 2021 keeps it with VISRETAINMODE 0, its default, which syncs nothing: `x|WALL` green in the record stayed green when x.dwg
 made WALL blue, reloaded and opened anew alike. Under VISRETAIN 0 what is marked is drawn as the drawing keeps it and the
 rest as the file has it, and Reload writes the file's properties back with 1071 0, as AutoCAD 2021's reload wrote
@@ -3166,7 +3164,7 @@ AutoCAD 2013 stays AC1027), the objects that were not in the working set, its la
 reference of a file with a reference of its own nested in it is edited through the one that names it: where the point picked
 reaches the nested reference the dialog and the command line list `SITE` and `SITE > INNER`, and the edit of the second
 writes the file of INNER. A block of the file is not edited that way (`Selected Xref Block is NOT editable.`), nor is a
-reference whose file is not found, unloaded or cannot be read (`Selected Xref Block is NOT editable: .\site.dxf`).
+reference whose file is not found, unloaded, saved with `$XEDIT = 0` (`XEDIT` `0..1`, default `1`), or cannot be read (`Selected Xref Block is NOT editable: .\site.dxf`).
 With unique layer and symbol names on, as AutoCAD 2021's Reference Edit dialog has them by default (RefEditUniqueNames), the
 layer WALL of the file is the layer `$0$WALL` in the drawing while the edit lasts, a copy of it with its colour, linetype and
 switches (the number raised past a name the drawing has), and the drawing's own WALL is not touched; off, the objects keep
@@ -3403,7 +3401,7 @@ others' places). An old name that is empty, has a wildcard or a character no nam
 as does one nothing has (`Cannot find block "Nope".`, with no full stop for a multileader or table style, and `UCS` in
 capitals for a UCS); a new name that is empty or has such a character is said and asked again too. A new name another
 object has says `A block named "Crate" already exists.` and `*Invalid*`, and ends the command; the same name, or the old
-one in other letters, is the rename itself. Every reference follows the new name: the
+one in other letters, is the rename itself. Renaming an external reference block prints `Caution! "<name>" is an externally referenced block.` / `Renaming it will also rename its dependent symbols.` and renames every dependent `Xref|*` layer, linetype, text style, dimension style and block alongside the block itself. Every reference follows the new name: the
 INSERTs of a block, the entities, layers, multiline styles and the current linetype of a linetype, the texts, attributes and
 tables of a text style, the dimensions of a dimension style, and the current multileader or table style. Layer 0 and Continuous
 say `Cannot rename layer "0".` and `*Invalid*` and end the command; the Standard multileader and table styles say

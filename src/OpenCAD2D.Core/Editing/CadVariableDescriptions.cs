@@ -389,6 +389,13 @@ namespace OpenCAD2D
                 "1 makes a new array one object that can be edited as a whole, 0 breaks it into single objects.",
             ["BINDTYPE"] =
                 "How a reference is bound in: 0 gives its layers and blocks names of their own ($0$ in front), 1 merges them with the drawing's.",
+            ["VISRETAIN"] =
+                "1 keeps changes made to external reference layers across reload and reopen, 0 restores them from the referenced drawing.",
+            ["XEDIT"] =
+                "1 lets this drawing be edited in place with REFEDIT when attached as an external reference, 0 prevents it.",
+            ["XLOADCTL"] =
+                "Controls external reference demand-loading: 0 off, 1 enabled (original file locked), 2 enabled using a copy. OpenCAD2D keeps the value but does not act on it.",
+            ["XREFTYPE"] = "The default reference type in the Attach External Reference dialog: 0 Attach, 1 Overlay.",
 
             // Dimension variables: the style of the dimensions new dimensions take.
             ["DIMSTYLE"] = "The current dimension style, the one new dimensions are drawn in. Change it with DIMSTYLE.",
