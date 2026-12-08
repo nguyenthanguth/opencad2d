@@ -47,6 +47,7 @@ namespace OpenCAD2D
                 "1 lets a routine be found in the old way, by the folder you are in; 0 searches only the trusted ones.",
             ["UNDOCTL"] =
                 "The state of Undo, as a sum: 1 on, 2 one step only, 4 automatic, 8 a group open, 16 combine, 32 layer.",
+            ["UNDOMARKS"] = "The number of marks currently placed in the Undo control stream by UNDO Mark.",
             ["DATE"] =
                 "The date and time now, as a Julian date with the time as a fraction of a day, such as 2461374.9263.",
             ["CDATE"] = "The date and time now, as a number: 20261130.101349 is the 30th of November 2026 at 10:13:49.",

@@ -63,14 +63,16 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.Execute("U");
                 Assert.Equal(lines, Lines(model));
 
-                // REDO puts them back in order.
+                // REDO puts the first back, and MREDO puts the remaining two back in order.
                 model.Execute("REDO");
-                model.Execute("REDO");
+                model.Execute("MREDO");
+                model.Execute("1");
                 Assert.Equal(lines + 1, Lines(model));
                 Assert.True(model.GridOn);
                 Assert.Equal(50.0, model.GridSpacingX);
                 Assert.Equal(10.0, model.Snap.GridX);
-                model.Execute("REDO");
+                model.Execute("MREDO");
+                model.Execute("1");
                 Assert.Equal(25.0, model.Snap.GridX);
                 Assert.True(model.Snap.GridSnap);
             }
@@ -128,11 +130,12 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.False(model.GridOn);
                 Assert.False(model.Document.Database.ViewportTable["*Active"].GridEnabled);
 
-                // REDO puts the line and F7 back together, and the second line after them.
+                // REDO puts the line and F7 back together, and MREDO puts the second line after them.
                 model.Execute("REDO");
                 Assert.Equal(lines + 1, Lines(model));
                 Assert.True(model.GridOn);
-                model.Execute("REDO");
+                model.Execute("MREDO");
+                model.Execute("1");
                 Assert.Equal(lines + 2, Lines(model));
                 Assert.True(model.GridOn);
             }
@@ -216,7 +219,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal(50.0, model.GridSpacingX);
                 Assert.False(model.Snap.GridSnap);
 
-                model.Execute("REDO");
+                model.Execute("MREDO");
+                model.Execute("1");
                 Assert.Same(shown, model.Document.Database);
                 Assert.True(model.Snap.GridSnap);
                 Assert.True(Toggle(model, "ORTHO").IsOn);

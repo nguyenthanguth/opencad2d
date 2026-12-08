@@ -150,7 +150,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "U");
             Run(session, "U");
             Run(session, "REDO");
-            Run(session, "REDO");
+            Run(session, "MREDO", "1");
 
             Run(session, "ZOOM", "P");
             Assert.Equal(start * 2.0, view.PixelsPerUnit, 9);
@@ -179,8 +179,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "U");
             Assert.Equal(start, view.PixelsPerUnit, 9);
-            Run(session, "ZOOM", "P");
-            Assert.Equal("No previous view saved.", session.History.Last());
+            Assert.Empty(document.ViewHistory.Boxes(document.ModelSpace));
             Run(session, "REDO");
             Run(session, "ZOOM", "P");
             Assert.Equal(start * 1.2, view.PixelsPerUnit, 9);

@@ -151,7 +151,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "REDO");
             Assert.Equal(handle, document.ActiveViewport.Handle);
-            Run(session, "REDO");
+            Run(session, "MREDO", "1");
             Assert.Null(document.ActiveViewport);
         }
 
@@ -250,7 +250,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Same(document.Spaces[1], document.CurrentSpace);
 
             Run(session, "REDO");
-            Run(session, "REDO");
+            Run(session, "MREDO", "1");
             Assert.Same(document.Spaces[1], document.CurrentSpace);
         }
 

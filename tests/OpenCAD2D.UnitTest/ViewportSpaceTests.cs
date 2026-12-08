@@ -143,10 +143,11 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("ZOOM", document.NextUndo.Name);
             Assert.Equal(3, document.NextUndo.Records.Count);
 
-            // ZOOM typed is a step of its own, as AutoCAD's console undoes ZOOM 2X, ZOOM 2X and -PAN one U each; a real-time
-            // zoom after it starts a step again.
+            // With UNDO Control Combine Yes, consecutive ZOOM/PAN steps combine on undo (AutoCAD 2021);
+            // turning Combine off splits typed ZOOM and subsequent real-time zooms into separate undo steps.
             Run(session, "ZOOM", "2X");
             Assert.True(document.SetViewportView(handle, P(900, 500), 200, "ZOOM", true).Succeeded);
+            document.UndoCombine = false;
             Assert.True(document.Undo());
             Assert.Equal(300, Viewport(document, handle).ViewHeight, 9);
             Assert.True(document.Undo());
@@ -156,7 +157,7 @@ namespace OpenCAD2D.UnitTest
             Near(P(1000, 500), Viewport(document, handle).ViewCenter);
             Assert.Same(start, document.NextUndo);
 
-            // Undone and redone, the step takes no more; a real-time change then is a step of its own.
+            // Undone and redone, the merged real-time step takes no more; with Combine off, a new zoom is its own undo step.
             Assert.True(document.Redo());
             Assert.True(document.SetViewportView(handle, P(900, 500), 100, "ZOOM", true).Succeeded);
             Assert.True(document.Undo());

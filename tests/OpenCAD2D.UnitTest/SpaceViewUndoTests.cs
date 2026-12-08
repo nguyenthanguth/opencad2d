@@ -51,11 +51,11 @@ namespace OpenCAD2D.UnitTest
             Assert.Same(database, document.Database);
             Assert.Single(All<DxfLine>(document.ModelSpace));
 
-            // REDO puts them back, one at a time.
+            // REDO puts the first back, and MREDO puts the remaining two back, one at a time.
             Run(session, "REDO");
             Assert.Equal(start * 2.0, view.PixelsPerUnit, 9);
-            Run(session, "REDO");
-            Run(session, "REDO");
+            Run(session, "MREDO", "1");
+            Run(session, "MREDO", "1");
             Assert.Equal(start * 4.0, view.PixelsPerUnit, 9);
             Assert.Equal(panned, view.CenterX, 9);
             Assert.Same(database, document.Database);

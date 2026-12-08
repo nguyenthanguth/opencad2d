@@ -1606,7 +1606,7 @@ namespace OpenCAD2D
 
             if (c.Input.Is("Back"))
             {
-                bool marked = c.Document.TakeUndoMark(out int mark);
+                bool marked = c.Document.PeekUndoMark(out int mark);
 
                 if (!marked)
                 {
@@ -1630,6 +1630,7 @@ namespace OpenCAD2D
         {
             c.Session.CancelGroup();
             var names = new List<string>();
+            int ops = 0;
 
             while (c.Document.UndoPosition > mark)
             {
@@ -1641,6 +1642,17 @@ namespace OpenCAD2D
                 }
 
                 names.Add(name);
+                ops++;
+            }
+
+            if (marked && c.Document.UndoMarkAtPosition())
+            {
+                ops++;
+            }
+
+            if (ops > 0)
+            {
+                c.Document.LastUndoBatch = ops;
             }
 
             // The names of the steps taken back stand on one line, as AutoCAD 2021 writes them: "LINE LINE", "Mark encountered".
@@ -1679,17 +1691,27 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Takes back a number of steps and writes their names on one line, as AutoCAD 2021 writes them ("LINE LINE"; a group is
-        /// "GROUP LINE CIRCLE LINE", and counts as one), and "Everything has been undone" where it ran out of steps, or, under
-        /// UNDO Control One, where the one it keeps is taken back; "Nothing to undo" where it ran out of steps a U had told were gone.
+        /// "GROUP ARC CIRCLE LINE", and counts as one), stopping at an UNDO Mark with "Mark encountered", and writing
+        /// "Everything has been undone" where it ran out of steps, or, under UNDO Control One, where the one it keeps is taken
+        /// back; "Nothing to undo" where it ran out of steps a U had told were gone.
         /// </summary>
         private static void UndoSteps(CadCommandContext c, int count)
         {
             c.Session.CancelGroup();
             var names = new List<string>();
+            int ops = 0;
             bool ranOut = false;
+            bool hitMark = false;
 
             for (int i = 0; i < count; i++)
             {
+                if (c.Document.UndoMarkAtPosition())
+                {
+                    ops++;
+                    hitMark = true;
+                    break;
+                }
+
                 string name = c.Document.NextUndoLabel;
 
                 if (name == null || !c.Document.Undo())
@@ -1699,11 +1721,30 @@ namespace OpenCAD2D
                 }
 
                 names.Add(name);
+                ops++;
+            }
+
+            if (ops > 0)
+            {
+                c.Document.LastUndoBatch = ops;
             }
 
             if (names.Count > 0)
             {
                 c.Session.WriteOnEchoLine(string.Join(" ", names));
+            }
+
+            if (hitMark)
+            {
+                c.Write("Mark encountered");
+
+                if (!c.Document.CanUndo && !c.Document.HasUndoMarkAtPosition && !c.Document.UndoListEnded)
+                {
+                    c.Write("Everything has been undone");
+                    c.Document.UndoListEnded = true;
+                }
+
+                return;
             }
 
             // The beginning of the list is told once: after it, U finds nothing to undo until REDO puts a step again. Told with the
@@ -1726,6 +1767,52 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Redoes up to <paramref name="count"/> undone operations (steps and marks) and writes their names on one line.</summary>
+        private static void RedoSteps(CadCommandContext c, int count)
+        {
+            c.Session.CancelGroup();
+            c.Document.LastUndoBatch = 0;
+
+            if (!c.Document.HasAnythingToRedo)
+            {
+                c.Write("Nothing to redo");
+                return;
+            }
+
+            var names = new List<string>();
+            int done = 0;
+
+            while (done < count)
+            {
+                if (c.Document.RedoMarkAtPosition())
+                {
+                    done++;
+                    continue;
+                }
+
+                string name = c.Document.NextRedoLabel;
+
+                if (name == null || !c.Document.Redo())
+                {
+                    break;
+                }
+
+                names.Add(name);
+                done++;
+            }
+
+            if (names.Count > 0)
+            {
+                c.Write(string.Join(" ", names));
+            }
+
+            // The last step put again is the end of the list, as AutoCAD 2021 says after a REDO/MREDO that brings the drawing back.
+            if (!c.Document.HasAnythingToRedo)
+            {
+                c.Write("Everything has been redone");
+            }
+        }
+
         private static IEnumerable<CadPrompt> Redo(CadCommandContext c)
         {
             // UNDO Control None turns REDO off as it does U; under One the step just undone is put again, and "Nothing to redo" says a list made before One was set.
@@ -1736,21 +1823,68 @@ namespace OpenCAD2D
             }
 
             c.Session.CancelGroup();
-            string name = c.Document.NextRedoLabel;
 
-            if (name == null || !c.Document.Redo())
+            if (!c.Document.HasAnythingToRedo)
             {
                 c.Write("Nothing to redo");
                 yield break;
             }
 
-            c.Write(name);
+            int batch = c.Document.LastUndoBatch;
 
-            // The last step put again is the end of the list, as AutoCAD 2021 says after a REDO that brings the drawing back.
-            if (!c.Document.CanRedo)
+            if (batch <= 0)
             {
-                c.Write("Everything has been redone");
+                c.Write("REDO must immediately follow the U or UNDO command.");
+                yield break;
             }
+
+            RedoSteps(c, batch);
+        }
+
+        private static IEnumerable<CadPrompt> MultiRedo(CadCommandContext c)
+        {
+            const string refused = "Requires an integer between 1 and 32767, or option keyword.";
+
+            if (c.Document.UndoControl == CadUndoControl.None)
+            {
+                c.Write("REDO and MREDO commands disabled. Use UNDO C to turn it on.");
+                yield break;
+            }
+
+            while (true)
+            {
+                yield return CadPrompt.ForInteger("Enter number of actions", new[] { "All", "Last" }).Refusing(refused);
+
+                if (c.Input.Kind != CadInputKind.Number || (c.Input.Number >= 1.0 && c.Input.Number <= 32767.0))
+                {
+                    break;
+                }
+
+                c.Write(refused);
+            }
+
+            if (c.Input.Is("All"))
+            {
+                RedoSteps(c, int.MaxValue);
+                yield break;
+            }
+
+            if (c.Input.Is("Last"))
+            {
+                c.Session.CancelGroup();
+                int batch = c.Document.LastUndoBatch;
+
+                if (batch <= 0)
+                {
+                    c.Write("The last UNDO operation has been already redone.");
+                    yield break;
+                }
+
+                RedoSteps(c, batch);
+                yield break;
+            }
+
+            RedoSteps(c, c.Input.Kind == CadInputKind.Number ? (int)c.Input.Number : 1);
         }
 
         /// <summary>

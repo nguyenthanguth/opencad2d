@@ -26,13 +26,19 @@ namespace OpenCAD2D
                 CadClipboardData data,
                 IReadOnlyList<string> handles,
                 IReadOnlyList<string> originalHandles,
-                string space
+                string space,
+                DxfDatabase sourceDatabase = null,
+                IReadOnlyList<DxfEntity> capturedEntities = null,
+                IReadOnlyList<DxfEntity> originalEntities = null
             )
             {
                 Data = data;
                 Handles = handles;
                 OriginalHandles = originalHandles;
                 Space = space;
+                SourceDatabase = sourceDatabase;
+                CapturedEntities = capturedEntities;
+                OriginalEntities = originalEntities;
             }
 
             public CadClipboardData Data { get; }
@@ -42,6 +48,12 @@ namespace OpenCAD2D
             public IReadOnlyList<string> OriginalHandles { get; }
 
             public string Space { get; }
+
+            public DxfDatabase SourceDatabase { get; }
+
+            public IReadOnlyList<DxfEntity> CapturedEntities { get; }
+
+            public IReadOnlyList<DxfEntity> OriginalEntities { get; }
         }
 
         private static readonly ConditionalWeakTable<CadDocument, ErasedSet> LastErased =
@@ -58,7 +70,7 @@ namespace OpenCAD2D
 
             if (set != null && set.Data != null)
             {
-                LastErased.Add(c.Document, set);
+                LastErased.Add(c.Document, new ErasedSet(set.Data, set.Handles, set.OriginalHandles, set.Space));
             }
         }
 
@@ -71,32 +83,60 @@ namespace OpenCAD2D
 
             List<string> originalHandles = handles.ToList();
             string space = c.Document.WorkingSpace.Name;
+            var originalEntities = new List<DxfEntity>(handles.Count);
             var capturedHandles = new List<string>(handles.Count);
+            var capturedEntities = new List<DxfEntity>(handles.Count);
 
             foreach (string handle in originalHandles)
             {
                 DxfEntity entity = c.Document.FindEntity(handle);
+                originalEntities.Add(entity);
 
                 if (entity != null && !(entity is DxfViewport viewport && viewport.Number == 1))
                 {
                     capturedHandles.Add(handle);
+                    capturedEntities.Add(entity);
                 }
             }
 
             if (capturedHandles.Count == 0)
             {
-                return new ErasedSet(null, capturedHandles, originalHandles, space);
+                return new ErasedSet(
+                    null,
+                    capturedHandles,
+                    originalHandles,
+                    space,
+                    c.Database,
+                    capturedEntities,
+                    originalEntities
+                );
             }
 
             try
             {
                 CadClipboardData data = CopyToClipboard(c.Document, capturedHandles, null);
-                return new ErasedSet(data, capturedHandles, originalHandles, space);
+                return new ErasedSet(
+                    data,
+                    capturedHandles,
+                    originalHandles,
+                    space,
+                    c.Database,
+                    capturedEntities,
+                    originalEntities
+                );
             }
             catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
                 GeometryHelperLog.Warn("CadCommands: the objects erased could not be kept for OOPS.", exception);
-                return new ErasedSet(null, capturedHandles, originalHandles, space);
+                return new ErasedSet(
+                    null,
+                    capturedHandles,
+                    originalHandles,
+                    space,
+                    c.Database,
+                    capturedEntities,
+                    originalEntities
+                );
             }
         }
 
@@ -107,7 +147,26 @@ namespace OpenCAD2D
                 return;
             }
 
-            bool anyErased = captured.OriginalHandles.Any(h => c.Document.FindEntity(h) == null);
+            bool sameDatabase =
+                captured.SourceDatabase != null
+                && ReferenceEquals(c.Database, captured.SourceDatabase)
+                && captured.OriginalEntities != null
+                && captured.CapturedEntities != null;
+
+            bool anyErased = false;
+
+            for (int i = 0; i < captured.OriginalHandles.Count; i++)
+            {
+                bool erased = sameDatabase
+                    ? captured.OriginalEntities[i] == null || captured.OriginalEntities[i].IsErased
+                    : c.Document.FindEntity(captured.OriginalHandles[i]) == null;
+
+                if (erased)
+                {
+                    anyErased = true;
+                    break;
+                }
+            }
 
             if (!anyErased)
             {
@@ -126,7 +185,11 @@ namespace OpenCAD2D
 
             for (int i = 0; i < captured.Handles.Count; i++)
             {
-                if (c.Document.FindEntity(captured.Handles[i]) == null)
+                bool erased = sameDatabase
+                    ? captured.CapturedEntities[i] == null || captured.CapturedEntities[i].IsErased
+                    : c.Document.FindEntity(captured.Handles[i]) == null;
+
+                if (erased)
                 {
                     gone.Add(captured.Handles[i]);
                 }
@@ -189,7 +252,7 @@ namespace OpenCAD2D
             LastErased.Remove(c.Document);
 
             // An erase undone has its objects back already: nothing is restored twice.
-            if (set.Handles.Any(h => c.Document.FindEntity(h) != null))
+            if (set.Data == null || set.Handles.Any(h => c.Document.FindEntity(h) != null))
             {
                 yield break;
             }

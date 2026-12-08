@@ -49,6 +49,7 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("UNDO", Undo));
             registry.Add(new CadCommand("U", UndoOne));
             registry.Add(new CadCommand("REDO", Redo));
+            registry.Add(new CadCommand("MREDO", MultiRedo));
 
             registry.Add(new CadCommand("LINE", Line));
             registry.Add(new CadCommand("PLINE", Polyline));

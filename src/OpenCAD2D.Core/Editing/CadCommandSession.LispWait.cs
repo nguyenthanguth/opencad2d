@@ -213,7 +213,8 @@ namespace OpenCAD2D
                 return;
             }
 
-            bool undoes = Current.Name == "U" || Current.Name == "UNDO" || Current.Name == "REDO";
+            bool undoes =
+                Current.Name == "U" || Current.Name == "UNDO" || Current.Name == "REDO" || Current.Name == "MREDO";
             CadUndoStep last = Document.LastStep;
 
             // The step a command of a c: routine made is worded as the routine's, whichever words U and UNDO write for it.

@@ -201,12 +201,16 @@ namespace OpenCAD2D.UnitTest
             Assert.True(CadLayerEditor.SetOn(document, "Steel", false).Succeeded);
             Assert.True(document.Undo());
 
-            CadCommandSession session = Start(document, "LAYERP");
-            Assert.Equal(Nothing, session.History.Last());
+            // Undoing removes the layer edit from LAYERP; redoing puts it back.
+            CadDocument undoneOnly = Plan();
+            Assert.True(CadLayerEditor.SetOn(undoneOnly, "Steel", false).Succeeded);
+            Assert.True(undoneOnly.Undo());
+            CadCommandSession checkEmpty = Start(undoneOnly, "LAYERP");
+            Assert.Equal(Nothing, checkEmpty.History.Last());
 
             Assert.True(document.Redo());
             Assert.True(document.Database.LayerTable["Steel"].IsOff);
-            Run(session, "LAYERP");
+            CadCommandSession session = Start(document, "LAYERP");
             Assert.Equal(Restored, session.History.Last());
             Assert.False(document.Database.LayerTable["Steel"].IsOff);
         }

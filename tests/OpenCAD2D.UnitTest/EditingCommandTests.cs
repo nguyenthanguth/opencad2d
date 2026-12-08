@@ -412,7 +412,8 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "REDO");
             Assert.Null(document.FindEntity("A2"));
-            Run(session, "U", "U", "U");
+            Assert.Null(document.FindEntity("A3"));
+            Run(session, "U", "U", "U", "U");
             Assert.Equal("Everything has been undone", session.History.Last());
             Assert.Equal(start, document.Database.ToText());
         }
