@@ -229,6 +229,52 @@ namespace OpenCAD2D
             );
             registry.AddVariable(
                 CadSystemVariable.Number(
+                    "CHAMFERC",
+                    true,
+                    CadSystemVariable.RealBound.Finite,
+                    false,
+                    s => s.Document.Database.Chamferc,
+                    (c, v) => c.Database.Chamferc = v,
+                    "$CHAMFERC",
+                    check: v => v < 0.0 ? "Cannot set CHAMFERC to that value." : null
+                )
+            );
+            registry.AddVariable(
+                CadSystemVariable.Angle(
+                    "CHAMFERD",
+                    true,
+                    s => s.Document.Database.Chamferd,
+                    (c, v) => c.Database.Chamferd = v,
+                    "$CHAMFERD",
+                    true
+                )
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "CHAMMODE",
+                        false,
+                        0,
+                        1,
+                        s => ReadChamferMode(s.Document.Database),
+                        (c, v) => WriteChamferMode(c.Database, v)
+                    )
+                    .KeptIn(CadVariableStorage.NotSaved)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "TRIMMODE",
+                        false,
+                        0,
+                        1,
+                        s => Kept(s, "trimmode", 1.0) != 0.0 ? 1 : 0,
+                        (c, v) => c.Remember("trimmode", v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable.Number(
                     "OFFSETDIST",
                     false,
                     CadSystemVariable.RealBound.Finite,

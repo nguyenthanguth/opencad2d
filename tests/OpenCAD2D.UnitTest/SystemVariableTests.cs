@@ -125,7 +125,13 @@ namespace OpenCAD2D.UnitTest
             Run(session, "CHAMFER?");
 
             Assert.Equal(
-                new[] { "CHAMFERA          0.0000", "CHAMFERB          0.0000" },
+                new[]
+                {
+                    "CHAMFERA          0.0000",
+                    "CHAMFERB          0.0000",
+                    "CHAMFERC          0.0000",
+                    "CHAMFERD          0",
+                },
                 session.History.Skip(before + 1)
             );
 
@@ -260,6 +266,9 @@ namespace OpenCAD2D.UnitTest
                     "CETRANSPARENCY",
                     "CHAMFERA",
                     "CHAMFERB",
+                    "CHAMFERC",
+                    "CHAMFERD",
+                    "CHAMMODE",
                     "CIRCLERAD",
                     "CLAYER",
                     "CMDACTIVE",
@@ -510,6 +519,7 @@ namespace OpenCAD2D.UnitTest
                     "THICKNESS",
                     "TILEMODE",
                     "TRIMEXTENDMODE",
+                    "TRIMMODE",
                     "TRUSTEDPATHS",
                     "UCSFOLLOW",
                     "UCSICON",
