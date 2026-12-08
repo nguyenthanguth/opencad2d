@@ -1537,7 +1537,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Shared endpoint-clustering and closed-chain extractor used by both <see cref="CadCommands.RegionLoops"/>
+        /// Shared endpoint-clustering and closed-chain extractor used by both <see cref="CadCommands.RegionLoops(CadDocument, IEnumerable{string}, Tolerance, out int)"/>
         /// (3D, <paramref name="requireSimpleDegree2"/> = true: components where every vertex has degree 2) and
         /// <see cref="FromObjects"/> open-curve chaining (2D, <paramref name="requireSimpleDegree2"/> = false:
         /// O(n) queue-based loose-end pruning followed by ordered closed-chain walks).
