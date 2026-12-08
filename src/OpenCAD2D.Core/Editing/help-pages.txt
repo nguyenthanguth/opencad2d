@@ -114,6 +114,7 @@ CUTCLIP editing.html#the-commands
 DATAEXTRACTION editing.html#the-commands
 DATALINK editing.html#the-commands
 DATALINKUPDATE editing.html#the-commands
+DBLIST editing.html#the-commands
 DCALIGNED editing.html#the-commands
 DCANGULAR editing.html#the-commands
 DCCONVERT editing.html#the-commands

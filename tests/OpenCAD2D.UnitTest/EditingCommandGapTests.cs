@@ -406,7 +406,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "A");
             Assert.Equal("Specify first corner point or [Object/Subtract area]:", session.PromptText);
             Run(session, P(0, 0), P(100, 0));
-            Assert.Equal("(ADD mode) Specify next point or [Undo]:", session.PromptText);
+            Assert.Equal("(ADD mode) Specify next point or [Arc/Length/Undo]:", session.PromptText);
             Run(session, P(100, 50), P(0, 50), Enter);
             Assert.Equal("Total area = 5000.0000", session.History.Last());
 
@@ -429,13 +429,16 @@ namespace OpenCAD2D.UnitTest
 
             CadCommandSession session = Start(document, "MEA");
             Assert.Equal(
-                "Enter an option [Distance/Radius/Angle/ARea/Quick/Mode/eXit] <Distance>:",
+                "Enter an option [Distance/Radius/Angle/ARea/Volume/Quick/Mode/eXit] <Distance>:",
                 session.PromptText
             );
             Run(session, "R", new[] { "A3" });
             Assert.Equal("Radius = 10.0000", session.History[session.History.Count - 2]);
             Assert.Equal("Diameter = 20.0000", session.History.Last());
-            Assert.Equal("Enter an option [Distance/Radius/Angle/ARea/Quick/Mode/eXit] <eXit>:", session.PromptText);
+            Assert.Equal(
+                "Enter an option [Distance/Radius/Angle/ARea/Volume/Quick/Mode/eXit] <Radius>:",
+                session.PromptText
+            );
 
             Run(session, "A", new[] { "A4" });
             // Angles to the places of AUPREC, nought in a drawing whose header gives none, as AutoCAD 2021 reads it.
@@ -450,7 +453,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "D", P(0, 0), P(3, 4));
             Assert.Equal("Delta X = 3.0000,  Delta Y = 4.0000,   Delta Z = 0.0000", session.History.Last());
 
-            Run(session, Enter);
+            Run(session, "X");
             Assert.False(session.IsRunning);
             Assert.False(document.IsModified);
         }

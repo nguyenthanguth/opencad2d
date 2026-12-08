@@ -450,6 +450,22 @@ namespace OpenCAD2D
         internal string FormatArea(double value, AreaStyle style = AreaStyle.Full) =>
             FormatArea(Database, value, style);
 
+        /// <summary>
+        /// Writes a volume in the drawing's LUNITS and LUPREC: plain fixed decimals to LUPREC places for every LUNITS
+        /// (1–5, ignoring DIMZIN), appending <c> cu in</c> in Engineering (3) and Architectural (4) units, as AutoCAD
+        /// 2021's MEASUREGEOM Volume writes volumes.
+        /// </summary>
+        internal static string FormatVolume(DxfDatabase database, double value)
+        {
+            int lunits = ClampLunits(database.Lunits);
+            int luprec = ClampPrecision(database.Luprec, 8);
+            string number = FormatFixed(value, luprec);
+            return lunits == 3 || lunits == 4 ? number + " cu in" : number;
+        }
+
+        /// <summary>Writes a volume in the current drawing's LUNITS and LUPREC.</summary>
+        internal string FormatVolume(double value) => FormatVolume(Database, value);
+
         private static int ClampLunits(int lunits) => lunits >= 1 && lunits <= 5 ? lunits : 2;
 
         private static int ClampAunits(int aunits) => aunits >= 0 && aunits <= 4 ? aunits : 0;

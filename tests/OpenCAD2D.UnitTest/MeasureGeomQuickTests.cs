@@ -48,12 +48,15 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "MEASUREGEOM");
             Assert.Equal(
-                "Enter an option [Distance/Radius/Angle/ARea/Quick/Mode/eXit] <Distance>:",
+                "Enter an option [Distance/Radius/Angle/ARea/Volume/Quick/Mode/eXit] <Distance>:",
                 session.PromptText
             );
             Run(session, "Quick");
 
-            Assert.Equal("Move cursor or [Distance/Radius/Angle/ARea/Quick/Mode/eXit] <eXit>:", session.PromptText);
+            Assert.Equal(
+                "Move cursor or [Distance/Radius/Angle/ARea/Volume/Quick/Mode/eXit] <eXit>:",
+                session.PromptText
+            );
             Run(session, Enter);
             Assert.False(session.IsRunning);
         }

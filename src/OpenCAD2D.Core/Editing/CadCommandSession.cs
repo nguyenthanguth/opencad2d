@@ -3092,9 +3092,9 @@ namespace OpenCAD2D
         private bool TryAngle(string text, CadPrompt prompt, out double radians) =>
             TryAngle(text, prompt, prompt == null, out radians);
 
-        private bool TryAngle(string text, CadPrompt prompt, bool polar, out double radians)
+        internal bool TryAngle(string text, CadPrompt prompt, bool polar, out double radians)
         {
-            string typed = text.Trim();
+            string typed = (text ?? string.Empty).Trim();
             DxfDatabase database = Document.Database;
 
             // A polar point has one < before its angle already; a prompt for an angle takes << and <<< whole.

@@ -99,6 +99,7 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("AREA", Area));
             registry.Add(new CadCommand("ID", Id));
             registry.Add(new CadCommand("LIST", ListObjects, true));
+            registry.Add(new CadCommand("DBLIST", DbList));
 
             registry.Add(new CadCommand("XLINE", XLine));
             registry.Add(new CadCommand("RAY", Ray));

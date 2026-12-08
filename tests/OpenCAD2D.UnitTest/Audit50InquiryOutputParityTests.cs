@@ -638,7 +638,16 @@ namespace OpenCAD2D.UnitTest
         public void Round2_ListClosedSpline_OmitsZeroAreaLineUntilLibComputesSplineArea()
         {
             CadDocument document = Blank();
-            CadCommandSession session = Start(document, "SPLINE", P(0, 20), P(10, 20), P(10, 30), P(0, 30), "Close");
+            CadCommandSession session = Start(
+                document,
+                "SPLINE",
+                P(0, 20),
+                P(10, 20),
+                P(10, 30),
+                P(0, 30),
+                "Close",
+                Enter
+            );
             DxfSpline spline = Assert.Single(All<DxfSpline>(document.ModelSpace));
             Assert.True(spline.Closed);
 
