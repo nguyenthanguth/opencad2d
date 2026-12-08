@@ -2195,9 +2195,9 @@ namespace OpenCAD2D
                                 "Enter delta angle",
                                 null,
                                 null,
-                                CadUnits.Angle(
+                                CadUnits.SignedAngle(
                                     c.Remembered("lengthen.deltaAngle", 0.0),
-                                    c.Database.Aunits == 4 ? 1 : c.Database.Aunits,
+                                    c.Database.Aunits,
                                     c.Database.Auprec
                                 )
                             )

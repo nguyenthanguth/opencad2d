@@ -135,6 +135,7 @@ namespace OpenCAD2D.UnitTest
             // Picking 0,0 -> 0,10 (North) under ANGDIR=1 sets ANGBASE = pi/2 (geometric angle in UCS, not negated).
             // Surveyor prec 0 under ANGDIR=1 prints N 90d E / S 0d E / S 90d W / N 0d W and typing N sets ANGBASE = 3*pi/2.
             CadDocument document = Blank();
+            document.Database.Dimzin = 0;
             document.Database.Angbase = 1.5 * Math.PI;
             document.Database.Angdir = true;
             CadCommandSession session = Session(document);
@@ -181,6 +182,47 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Invalid choice.", session.History.Last());
             Assert.Equal("(1, 2, 4, 8, 16, 32, 64, 128, or 256) <16>:", session.PromptText);
             Run(session, "16", "1", "4", "0", "N");
+            Assert.False(session.IsRunning);
+        }
+
+        [Theory]
+        // AutoCAD 2021 (in50b-r2-probe.utf8.txt:431-753):
+        // Table lines never apply DIMZIN; "Enter direction for angle <zero> <<default>>:" honours DIMZIN.
+        [InlineData(0, 0, 4, 0.5, "Direction for angle 0.0000:", "Enter direction for angle 0.0000 <0.5000>:")]
+        [InlineData(4, 0, 4, 0.5, "Direction for angle 0.0000:", "Enter direction for angle .0000 <.5000>:")]
+        [InlineData(8, 0, 4, 0.5, "Direction for angle 0.0000:", "Enter direction for angle 0 <0.5>:")]
+        [InlineData(12, 0, 4, 0.5, "Direction for angle 0.0000:", "Enter direction for angle 0 <.5>:")]
+        [InlineData(8, 2, 4, 0.0, "Direction for angle 0.0000g:", "Enter direction for angle 0g <0g>:")]
+        [InlineData(8, 3, 4, 0.0, "Direction for angle 0.0000r:", "Enter direction for angle 0r <0r>:")]
+        [InlineData(8, 1, 4, 0.0, "Direction for angle 0d0'0\":", "Enter direction for angle 0d0'0\" <0d0'0\">:")]
+        [InlineData(8, 4, 4, 0.0, "Direction for angle E:", "Enter direction for angle E <E>:")]
+        public void Row5_UnitsTyped_EnterDirectionPromptHonoursDimzinWhileTableDoesNot(
+            int dimzin,
+            int aunits,
+            int auprec,
+            double angbaseDegrees,
+            string expectedTableHeader,
+            string expectedPrompt
+        )
+        {
+            CadDocument document = Blank();
+            document.Database.Dimzin = dimzin;
+            document.Database.Angbase = angbaseDegrees * Math.PI / 180.0;
+            document.Database.Angdir = false;
+            CadCommandSession session = Session(document);
+
+            Run(
+                session,
+                "-UNITS",
+                "2",
+                "4",
+                (aunits + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                auprec.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            );
+
+            Assert.Contains(expectedTableHeader, session.History);
+            Assert.Equal(expectedPrompt, session.PromptText);
+            Run(session, Enter, "N");
             Assert.False(session.IsRunning);
         }
 
@@ -349,6 +391,85 @@ namespace OpenCAD2D.UnitTest
         )
         {
             Assert.Equal(expected, CadUnits.Angle(degrees * Math.PI / 180.0, aunits, auprec));
+        }
+
+        [Theory]
+        // AutoCAD 2021 (in50b-r2-probe.utf8.txt:57-339): LENGTHEN DE A keeps the sign and full magnitude across AUNITS.
+        [InlineData(0, 0, 0, false, "-30", "Enter delta angle <-30>:")]
+        [InlineData(0, 4, 0, false, "-30", "Enter delta angle <-30.0000>:")]
+        [InlineData(0, 4, 8, false, "-30", "Enter delta angle <-30.0000>:")]
+        [InlineData(1, 4, 0, false, "-30d30'", "Enter delta angle <-30d30'0\">:")]
+        [InlineData(2, 2, 0, false, "-50g", "Enter delta angle <-50.00g>:")]
+        [InlineData(3, 4, 0, false, "-1r", "Enter delta angle <-1.0000r>:")]
+        [InlineData(4, 4, 0, false, "-30", "Enter delta angle <-30d0'0\">:")]
+        [InlineData(0, 2, 0, false, "-390", "Enter delta angle <-390.00>:")]
+        [InlineData(0, 2, 0, false, "-0.0001", "Enter delta angle <0.00>:")]
+        [InlineData(0, 0, 0, true, "-30", "Enter delta angle <30>:")]
+        public void Row14_LengthenDeltaAngle_PreservesSignAcrossAunitsAndDoesNotWrap(
+            int aunits,
+            int auprec,
+            int dimzin,
+            bool angdir,
+            string typedDelta,
+            string expectedPrompt
+        )
+        {
+            CadDocument document = Blank();
+            document.Database.Aunits = aunits;
+            document.Database.Auprec = auprec;
+            document.Database.Dimzin = dimzin;
+            document.Database.Angdir = angdir;
+            CadCommandSession session = Session(document);
+
+            Run(session, "LENGTHEN", "DE", "A", typedDelta, Esc);
+            Run(session, "LENGTHEN", "DE", "A");
+
+            Assert.Equal(expectedPrompt, session.PromptText);
+            Run(session, Esc);
+        }
+
+        [Fact]
+        public void Row14_RecentInputAtTurningPrompt_KeepsSignedDeltaAndLengthenShortensArc()
+        {
+            // AutoCAD 2021: LENGTHEN DE A -30 keeps "-30" in default and Recent Input; feeding Recent Input shortens by 30 deg.
+            var arc = new DxfArc(new GeoPoint3(0, 0, 0), 10, 0, Math.PI / 2);
+            var db = new DxfDatabase("AC1027");
+            db.ModelSpace.AppendEntity(arc);
+            CadDocument document = CadDocument.From(db, "arc.dxf");
+            CadCommandSession session = Session(document);
+
+            Run(session, "LENGTHEN", "DE", "A", "-30", Esc);
+            Run(session, "LENGTHEN", "DE", "A");
+
+            Assert.Equal("Enter delta angle <-30>:", session.PromptText);
+            Assert.Equal("-30", session.RecentInput[0]);
+            Assert.True(session.FeedRecentInput(0));
+            Assert.Equal("Select an object to change or [Undo]:", session.PromptText);
+
+            Run(session, P(1, 10), Enter);
+
+            DxfArc shortened = Entity<DxfArc>(document, arc.Handle);
+            Assert.Equal(0.0, shortened.StartAngle, 6);
+            Assert.Equal(Math.PI / 3.0, shortened.EndAngle, 6);
+        }
+
+        [Fact]
+        public void Row14_RecentInputAtPolarArrayFillAngle_KeepsNegativeAndFullTurn()
+        {
+            // Turning prompts like polar ARRAY fill angle must keep "-90" and "360" instead of wrapping to "270" and "0".
+            var line = new DxfLine(new GeoPoint3(10, 0, 0), new GeoPoint3(20, 0, 0));
+            var db = new DxfDatabase("AC1027");
+            db.ModelSpace.AppendEntity(line);
+            CadDocument document = CadDocument.From(db, "array.dxf");
+            CadCommandSession session = Session(document);
+
+            Run(session, "-ARRAY", new[] { line.Handle }, Enter, "P", "0,0", "4", "-90", "Y");
+            Run(session, "-ARRAY", new[] { line.Handle }, Enter, "P", "0,0", "4", "360", "Y");
+            Run(session, "-ARRAY", new[] { line.Handle }, Enter, "P", "0,0", "4");
+
+            Assert.Equal("360", session.RecentInput[0]);
+            Assert.Equal("-90", session.RecentInput[1]);
+            Run(session, Esc);
         }
 
         #endregion

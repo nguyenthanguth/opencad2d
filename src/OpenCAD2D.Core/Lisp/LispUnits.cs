@@ -252,6 +252,34 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
+        /// Writes a signed angle (an amount turned or delta, such as LENGTHEN delta angle or recent input at a turning
+        /// prompt) without wrapping modulo a full turn: <c>-30°</c> stays <c>"-30"</c> and <c>-390°</c> stays
+        /// <c>"-390.00"</c>, while values that round to zero drop the minus sign. Reuses the same rounding and DMS
+        /// formatting as <see cref="Angtos(double, int, int, int)"/>; mode 4 (surveyor) formats as DMS (mode 1).
+        /// </summary>
+        internal static string SignedAngle(double radians, int mode, int precision)
+        {
+            double raw = double.IsNaN(radians) || double.IsInfinity(radians) ? 0.0 : radians;
+            bool negative = raw < 0.0;
+            double size = Math.Abs(raw);
+            int clamped = ClampPrecision(precision);
+            int anglePlaces = Math.Min(clamped, 20);
+
+            switch (mode)
+            {
+                case 1:
+                case 4:
+                    return Signed(negative, Degrees(size * RadiansToDegrees, clamped, SecondPlaces, wrap: false));
+                case 2:
+                    return Signed(negative, Fixed(size * RadiansToGrads, anglePlaces) + "g");
+                case 3:
+                    return Signed(negative, Fixed(size, anglePlaces) + "r");
+                default:
+                    return Signed(negative, Fixed(size * RadiansToDegrees, anglePlaces));
+            }
+        }
+
+        /// <summary>
         /// Reads a length as AutoLISP's distof: scientific and decimal as a number ("1.5", "1.5E+01", "1/2"), engineering
         /// and architectural also as feet and inches ("1'6\"", "1'-6 1/2\"", "18\""), and in every mode a fraction
         /// ("6 1/2", "6-1/2"). Feet and inches are not read in modes 1, 2 and 5: "18\"" and "1'" in mode 2 are nil.
@@ -837,18 +865,24 @@ namespace OpenCAD2D.Lisp
         /// degrees and format through <see cref="Fixed"/> (clamped at <paramref name="maxSecondPlaces"/>, 13 for mode 1 and
         /// 9 for mode 4) so that half-unit rounding, high-precision digits and carries match AutoCAD 2021.
         /// </summary>
-        private static string Degrees(double degrees, int precision, int maxSecondPlaces)
+        private static string Degrees(double degrees, int precision, int maxSecondPlaces, bool wrap = true)
         {
             if (precision == 0)
             {
-                int roundedDegrees = (int)Math.Floor(degrees + 0.5) % 360;
+                long roundedDegrees = (long)Math.Floor(degrees + 0.5);
+
+                if (wrap)
+                {
+                    roundedDegrees %= 360;
+                }
+
                 return roundedDegrees.ToString(CultureInfo.InvariantCulture) + "d";
             }
 
             if (precision <= 2)
             {
                 double rounded = degrees + 0.5 / 60.0;
-                int roundedDegrees = (int)rounded;
+                long roundedDegrees = (long)rounded;
                 int roundedMinutes = (int)((rounded - roundedDegrees) * 60.0);
 
                 if (roundedMinutes >= 60)
@@ -857,14 +891,19 @@ namespace OpenCAD2D.Lisp
                     roundedDegrees++;
                 }
 
-                return (roundedDegrees % 360).ToString(CultureInfo.InvariantCulture)
+                if (wrap)
+                {
+                    roundedDegrees %= 360;
+                }
+
+                return roundedDegrees.ToString(CultureInfo.InvariantCulture)
                     + "d"
                     + roundedMinutes.ToString(CultureInfo.InvariantCulture)
                     + "'";
             }
 
             int decimals = Math.Min(Math.Max(precision - 4, 0), maxSecondPlaces);
-            int wholeDegrees = (int)degrees;
+            long wholeDegrees = (long)degrees;
             double remainingMinutes = (degrees - wholeDegrees) * 60.0;
             int wholeMinutes = (int)remainingMinutes;
             double seconds;
@@ -872,7 +911,7 @@ namespace OpenCAD2D.Lisp
             if (wholeMinutes >= 60)
             {
                 wholeMinutes = 0;
-                wholeDegrees = (wholeDegrees + 1) % 360;
+                wholeDegrees = wrap ? (wholeDegrees + 1) % 360 : wholeDegrees + 1;
                 seconds = 0.0;
             }
             else
@@ -890,11 +929,12 @@ namespace OpenCAD2D.Lisp
                 if (wholeMinutes >= 60)
                 {
                     wholeMinutes = 0;
-                    wholeDegrees = (wholeDegrees + 1) % 360;
+                    wholeDegrees = wrap ? (wholeDegrees + 1) % 360 : wholeDegrees + 1;
                 }
             }
 
-            return (wholeDegrees % 360).ToString(CultureInfo.InvariantCulture)
+            long shownDegrees = wrap ? wholeDegrees % 360 : wholeDegrees;
+            return shownDegrees.ToString(CultureInfo.InvariantCulture)
                 + "d"
                 + wholeMinutes.ToString(CultureInfo.InvariantCulture)
                 + "'"

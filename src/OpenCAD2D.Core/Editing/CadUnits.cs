@@ -86,16 +86,39 @@ namespace OpenCAD2D
             return value < 0.0 && Regex.IsMatch(text, "[1-9]") ? "-" + text : text;
         }
 
-        /// <summary>Writes an angle in a drawing's units, as AutoCAD's ANGTOS: measured from east, counter-clockwise.</summary>
+        /// <summary>
+        /// Canonical angle formatter over <see cref="LispUnits.Angtos(double, int, int, int)"/>: writes a direction in
+        /// the drawing's units normalized into <c>[0, 2π)</c> (measured from east, counter-clockwise). Callers needing
+        /// DIMZIN or UNITMODE call the internal overload; callers formatting signed amounts turned (such as LENGTHEN
+        /// delta angle or turning-prompt recent input) call <see cref="SignedAngle"/> so negative turns are not wrapped.
+        /// </summary>
         /// <param name="radians">The angle, in radians.</param>
         /// <param name="aunits">AUNITS, 0 to 4; any other as decimal degrees.</param>
         /// <param name="auprec">AUPREC, 0 to 8.</param>
         /// <returns>The text.</returns>
-        public static string Angle(double radians, int aunits, int auprec)
+        public static string Angle(double radians, int aunits, int auprec) =>
+            Angle(radians, aunits, auprec, 0, unitmode: false);
+
+        /// <summary>
+        /// Canonical angle formatter over <see cref="LispUnits.Angtos(double, int, int, int, double, bool, bool)"/>
+        /// with explicit <paramref name="dimzin"/> and <paramref name="unitmode"/>, normalizing into <c>[0, 2π)</c>.
+        /// </summary>
+        internal static string Angle(double radians, int aunits, int auprec, int dimzin, bool unitmode = false)
         {
             int places = Math.Max(0, Math.Min(8, auprec));
             int mode = aunits >= 0 && aunits <= 4 ? aunits : 0;
-            return LispUnits.Angtos(radians, mode, places, 0);
+            return LispUnits.Angtos(radians, mode, places, dimzin, 0.0, false, unitmode);
+        }
+
+        /// <summary>
+        /// Writes a signed angle (an amount turned or delta) in the drawing's angle units without wrapping modulo a full
+        /// turn, falling back from surveyor mode (<c>AUNITS = 4</c>) to degrees/minutes/seconds as AutoCAD 2021 does.
+        /// </summary>
+        internal static string SignedAngle(double radians, int aunits, int auprec)
+        {
+            int places = Math.Max(0, Math.Min(8, auprec));
+            int mode = aunits >= 0 && aunits <= 3 ? aunits : (aunits == 4 ? 1 : 0);
+            return LispUnits.SignedAngle(radians, mode, places);
         }
 
         /// <summary>Wraps an angle in radians into <c>[0, 2*pi)</c>, avoiding negative drift on huge magnitudes.</summary>

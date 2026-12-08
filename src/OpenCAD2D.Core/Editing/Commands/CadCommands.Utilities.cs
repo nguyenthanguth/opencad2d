@@ -512,8 +512,8 @@ namespace OpenCAD2D
             int auprec = answer.Value;
 
             bool clockwise = database.Angdir;
-            string DirectionText(double ccwRadians) =>
-                CadUnits.Angle(CadUnits.FromDirection(ccwRadians, 0.0, clockwise), aunits, auprec);
+            string DirectionText(double ccwRadians, int dimzin = 0) =>
+                CadUnits.Angle(CadUnits.FromDirection(ccwRadians, 0.0, clockwise), aunits, auprec, dimzin);
 
             string zero = DirectionText(0.0);
             c.Write("Direction for angle " + zero + ":");
@@ -523,11 +523,12 @@ namespace OpenCAD2D
             c.Write("   South   6 o'clock  =  " + DirectionText(1.5 * Math.PI));
 
             double angbase = database.Angbase;
-            string shown = DirectionText(angbase);
+            string promptZero = DirectionText(0.0, database.Dimzin);
+            string shown = DirectionText(angbase, database.Dimzin);
 
             while (true)
             {
-                yield return CadPrompt.ForPoint("Enter direction for angle " + zero, null, null, shown, true);
+                yield return CadPrompt.ForPoint("Enter direction for angle " + promptZero, null, null, shown, true);
 
                 if (c.Input.IsNone)
                 {
