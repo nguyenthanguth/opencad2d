@@ -27,6 +27,18 @@ namespace OpenCAD2D
             registry.AddVariable(CadSystemVariable.Text("CLAYER", true, s => s.Document.Database.Clayer, CurrentLayer));
             registry.AddVariable(
                 CadSystemVariable
+                    .Whole(
+                        "LAYLOCKFADECTL",
+                        false,
+                        -90,
+                        90,
+                        s => s.Document.LayerLockFadeControl,
+                        (c, v) => c.Document.LayerLockFadeControl = v
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
                     .Text("CECOLOR", true, s => ColorShown(s.Document.Database.Cecolor), CurrentColorTyped)
                     .Asking(CurrentColor)
             );
@@ -118,7 +130,7 @@ namespace OpenCAD2D
                     false,
                     s => s.Document.Database.MLeaderscale,
                     (c, v) => c.Database.MLeaderscale = v,
-                    check: v => v < 0.0 ? "Cannot set MLEADERSCALE to that value." : null
+                    check: v => v < 0.0 ? "Cannot set MLEADERSCALE to that value.\n*Invalid*" : null
                 )
             );
             registry.AddVariable(
@@ -279,7 +291,28 @@ namespace OpenCAD2D
             // Whether INSERT asks the values of a block's attributes (1) or gives each its default (0).
             registry.AddVariable(
                 CadSystemVariable
-                    .Whole("ATTREQ", false, 0, 1, s => (int)Kept(s, "attreq", 1.0), (c, v) => c.Remember("attreq", v))
+                    .Whole(
+                        "ATTREQ",
+                        false,
+                        0,
+                        1,
+                        s => (int)Kept(s, "attreq", 1.0),
+                        (c, v) => c.Remember("attreq", v),
+                        normalizeShortFromLisp: true
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+
+            // Whether -ATTDEF offers the Multiple lines mode (1 / ON) or hides it (0 / OFF).
+            registry.AddVariable(
+                CadSystemVariable
+                    .Switch(
+                        "ATTMULTI",
+                        false,
+                        s => Kept(s, "attmulti", 1.0) != 0.0,
+                        (c, v) => c.Remember("attmulti", v ? 1.0 : 0.0),
+                        null
+                    )
                     .KeptIn(CadVariableStorage.App)
             );
 
@@ -300,7 +333,15 @@ namespace OpenCAD2D
             // Whether INSERT asks those values in the Edit Attributes dialog (1) or on the command line (0).
             registry.AddVariable(
                 CadSystemVariable
-                    .Whole("ATTDIA", false, 0, 1, s => (int)Kept(s, "attdia", 0.0), (c, v) => c.Remember("attdia", v))
+                    .Whole(
+                        "ATTDIA",
+                        false,
+                        0,
+                        1,
+                        s => (int)Kept(s, "attdia", 0.0),
+                        (c, v) => c.Remember("attdia", v),
+                        normalizeShortFromLisp: true
+                    )
                     .KeptIn(CadVariableStorage.App)
             );
             // How -XREF Bind binds an external reference: 0 Bind, its records renamed after it, 1 Insert, kept by the session.
@@ -909,9 +950,16 @@ namespace OpenCAD2D
         private static double Kept(CadCommandSession session, string key, double fallback) =>
             session.Remembered.TryGetValue(key, out double value) ? value : fallback;
 
-        /// <summary>CLAYER: a layer of the drawing made current, as LAYER Set makes it, one undo step; one not found or frozen refused.</summary>
+        /// <summary>CLAYER: a layer of the drawing made current, as AutoCAD's SETVAR CLAYER does; a frozen layer is refused with "Cannot set CLAYER to that value." then "*Invalid*".</summary>
         private static string CurrentLayer(CadCommandContext c, string typed)
         {
+            string trimmed = (typed ?? string.Empty).Trim();
+
+            if (trimmed.Length > 0 && c.Database.LayerTable.Has(trimmed) && c.Database.LayerTable[trimmed].IsFrozen)
+            {
+                return "Cannot set CLAYER to that value.\n*Invalid*";
+            }
+
             c.OpenUndoStep();
             CadEditResult result = CadLayerEditor.SetCurrent(c.Document, typed);
             return result.Succeeded ? null : result.Message;
@@ -1031,6 +1079,20 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Refuses a text system variable value with AutoCAD 2021's two-line message ("Cannot set &lt;VAR&gt; to that value."
+        /// followed by "*Invalid*") on interactive/SETVAR calls while keeping AutoLISP <c>setvar</c> silent.
+        /// </summary>
+        private static string RefuseInvalidValue(CadCommandContext c, string name)
+        {
+            if (c.Session.IsActiveContext(c))
+            {
+                c.Write("Cannot set " + name + " to that value.");
+            }
+
+            return "*Invalid*";
+        }
+
+        /// <summary>
         /// CMLEADERSTYLE: a multileader style of the drawing made current, letters of either case alike, as Set Current makes it,
         /// one undo step; MLEADERSCALE then the style's scale. A name the drawing has no style of is refused as AutoCAD 2021
         /// refuses it.
@@ -1039,7 +1101,7 @@ namespace OpenCAD2D
         {
             if (CadMLeaderStyleEditor.Find(c.Database, typed) == null)
             {
-                return "Cannot set CMLEADERSTYLE to that value.";
+                return RefuseInvalidValue(c, "CMLEADERSTYLE");
             }
 
             c.OpenUndoStep();
@@ -1065,8 +1127,7 @@ namespace OpenCAD2D
             // A name the drawing's list does not hold is refused as AutoCAD refuses it, not with the library's exception text.
             if (scale == null)
             {
-                c.Write("Cannot set CANNOSCALE to that value.");
-                return "*Invalid*";
+                return RefuseInvalidValue(c, "CANNOSCALE");
             }
 
             string canonical = scale.Name;

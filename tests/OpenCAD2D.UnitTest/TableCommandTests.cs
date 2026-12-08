@@ -115,7 +115,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains(session.History, line =>
                 line.Contains("Current table style: Standard  Cell width: 63.5000  Cell height: 1 line(s)")
             );
-            Assert.Contains(session.History, line => line.Contains("Cannot find table style \"OC_NONE\"."));
+            Assert.Contains(session.History, line => line.Contains("Invalid table style name."));
             DxfTable table = Assert.Single(All<DxfTable>(document.ModelSpace));
             Assert.Equal(4, table.NumRows);
             Assert.Equal(3, table.NumColumns);
@@ -125,7 +125,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ATableOfAStyleNotCurrent_IsMadeInIt_AndTheStyleIsMadeCurrent_InADrawingMadeNew_Too()
+        public void ATableOfAStyleNotCurrent_IsMadeInIt_AndLeavesCtablestyleUnchanged()
         {
             CadDocument document = Metric();
             Assert.True(CadTableStyleEditor.Add(document, "OC_SCHEDULE", null).Succeeded);
@@ -133,8 +133,8 @@ namespace OpenCAD2D.UnitTest
 
             DxfTable table = Assert.Single(All<DxfTable>(document.ModelSpace));
             Assert.Equal("OC_SCHEDULE", table.TableStyleName);
-            // A drawing made new is given the class DICTIONARYVAR as AutoCAD 2021 lists it, so CTABLESTYLE takes the style.
-            Assert.Equal("OC_SCHEDULE", CadTableStyleEditor.Current(document.Database));
+            // AutoCAD 2021 keeps CTABLESTYLE unchanged when -TABLE selects another style for the inserted table.
+            Assert.Equal("Standard", CadTableStyleEditor.Current(document.Database));
         }
 
         /// <summary>A new drawing of R2013 written without its OBJECTS section, as a program that writes only the tables, blocks and entities saves one.</summary>

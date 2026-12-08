@@ -140,8 +140,7 @@ namespace OpenCAD2D.UnitTest
             Assert.False(database.DimStyleTable.Has("grid$0$OTHER"));
             Assert.False(database.TextStyleTable.Has("MYSTYLE"));
             AssertReopens(document);
-
-            Run(session, Enter);
+            Assert.False(session.IsRunning);
             Assert.True(document.Undo());
             Assert.False(document.Database.DimStyleTable.Has("grid$0$MYDIM"));
             Assert.False(document.Database.TextStyleTable.Has("grid$0$MYSTYLE"));

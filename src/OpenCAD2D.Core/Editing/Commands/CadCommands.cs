@@ -40,6 +40,7 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("MIRROR", Mirror, true));
             registry.Add(new CadCommand("MIRROR3D", Mirror3D, true));
             registry.Add(new CadCommand("EXPLODE", Explode, true));
+            registry.Add(new CadCommand("XPLODE", XPlode, true));
             registry.Add(new CadCommand("MATCHPROP", MatchProperties));
             registry.Add(new CadCommand("LAYER", Layer));
             registry.Add(new CadCommand("-LAYER", LayerTyped));

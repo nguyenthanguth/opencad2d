@@ -206,7 +206,7 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "Places a block of the drawing at a point, as -INSERT, and fills its attributes: values gives the words by tag ({\"TITLE\": \"PLATE\", \"NUMBER\": \"A-101\"}); a tag left out keeps the block's default, and a non-preset tag given \"\" is left empty. Preset attributes keep their default even when given a value (as -INSERT does), and presetKeptDefault lists any such tags in the result. Constant attributes are not asked for. One undo step."
+            "Places a block of the drawing at a point, as -INSERT, and fills its attributes: values gives the words by tag ({\"TITLE\": \"PLATE\", \"NUMBER\": \"A-101\"}); a tag left out keeps the block's default, and a non-preset tag given \"\" is left empty. Preset attributes keep their default even when given a value (as -INSERT does), and presetKeptDefault lists any such tags in the result. Constant attributes are not asked for. Unit conversion uses the block's and drawing's explicit INSUNITS only (INSUNITSDEFSOURCE and INSUNITSDEFTARGET are not applied, as with AutoCAD's API). One undo step."
         )]
         public InsertedBlockResult InsertBlockWithAttributes(
             [Description("The name of a block of the drawing (list_blocks).")] string name,
@@ -359,7 +359,14 @@ namespace OpenCAD2D.Mcp
                 }
 
                 var records = new DxfDatabase("AC1027");
-                var block = new DxfBlockTableRecord { Name = label, Origin = b };
+                int unitCode = Convert.ToInt32(drawing.Variable("INSUNITS"), CultureInfo.InvariantCulture);
+                DxfUnits units = Enum.IsDefined(typeof(DxfUnits), unitCode) ? (DxfUnits)unitCode : DxfUnits.Undefined;
+                var block = new DxfBlockTableRecord
+                {
+                    Name = label,
+                    Origin = b,
+                    Units = units,
+                };
                 records.BlockTable.Add(block);
 
                 foreach (EntityRef item in chosen)

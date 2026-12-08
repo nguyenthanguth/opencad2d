@@ -2490,12 +2490,10 @@ namespace OpenCAD2D.Wpf
         private static string Coordinates(double x, double y) =>
             "X " + x.ToString("#,0.00", Spaced) + "   Y " + y.ToString("#,0.00", Spaced);
 
-        /// <summary>The commands of the session: AutoCAD's of C2, Make Current and Match Layer of the Layers panel, the window's commands and variables, and the extensions'.</summary>
+        /// <summary>The commands of the session: AutoCAD's of C2, the window's commands and variables, and the extensions'.</summary>
         private CadCommandRegistry Commands()
         {
             CadCommandRegistry registry = CadCommandRegistry.CreateDefault();
-            registry.Add(new CadCommand("LAYMCUR", MakeCurrent, true));
-            registry.Add(new CadCommand("LAYMCH", MatchLayer, true));
             registry.Add(new CadCommand("CLOSE", CloseCommandBody));
             registry.Add(new CadCommand("SELECT", SelectCommandBody));
             AddCloseAllWindowCommands(registry);
@@ -2512,78 +2510,6 @@ namespace OpenCAD2D.Wpf
             ApplyShortcuts(registry);
 
             return registry;
-        }
-
-        /// <summary>LAYMCUR: the layer of the object selected, or of one picked, becomes current.</summary>
-        private static IEnumerable<CadPrompt> MakeCurrent(CadCommandContext c)
-        {
-            string handle = null;
-
-            foreach (string selected in c.Document.Selection.Handles.OrderBy(h => h, StringComparer.OrdinalIgnoreCase))
-            {
-                handle = selected;
-                break;
-            }
-
-            if (handle == null)
-            {
-                yield return CadPrompt.ForEntity("Select object whose layer will become current");
-
-                if (c.Input.Kind != CadInputKind.Selection)
-                {
-                    yield break;
-                }
-
-                handle = c.Input.Handles[0];
-            }
-
-            DxfEntity entity = c.Document.FindEntity(handle);
-
-            if (entity == null)
-            {
-                yield break;
-            }
-
-            c.OpenUndoStep();
-            CadEditResult result = CadLayerEditor.SetCurrent(c.Document, entity.Layer);
-            c.Write(result.Succeeded ? entity.Layer + " is now the current layer." : result.Message);
-            c.ClearsSelection = true;
-        }
-
-        /// <summary>LAYMCH: the objects selected go onto the layer of an object picked after.</summary>
-        private static IEnumerable<CadPrompt> MatchLayer(CadCommandContext c)
-        {
-            foreach (CadPrompt prompt in c.SelectObjects())
-            {
-                yield return prompt;
-            }
-
-            if (c.Selected.Count == 0)
-            {
-                yield break;
-            }
-
-            yield return CadPrompt.ForEntity("Select object on destination layer");
-
-            if (c.Input.Kind != CadInputKind.Selection)
-            {
-                yield break;
-            }
-
-            DxfEntity target = c.Document.FindEntity(c.Input.Handles[0]);
-
-            if (target == null)
-            {
-                yield break;
-            }
-
-            c.OpenUndoStep();
-            CadEditResult result = CadPropertyEditor.Set(c.Document, c.Selected, "Layer", target.Layer);
-            c.Write(
-                result.Succeeded
-                    ? Count(c.Selected.Count) + " object(s) changed to layer \"" + target.Layer + "\"."
-                    : result.Message
-            );
         }
 
         private void Attach(KnownFile file, CadDocument document)

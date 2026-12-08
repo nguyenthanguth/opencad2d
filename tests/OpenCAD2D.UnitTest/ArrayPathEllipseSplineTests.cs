@@ -175,7 +175,7 @@ namespace OpenCAD2D.UnitTest
         {
             var database = new DxfDatabase("AC1027");
             CadDocument temp = CadDocument.From(database, "cfit.dxf");
-            Start(temp, "SPLINE", P(0, 0), P(100, 0), P(100, 60), P(0, 60), "C");
+            Start(temp, "SPLINE", P(0, 0), P(100, 0), P(100, 60), P(0, 60), "C", Enter);
             return (DxfSpline)All<DxfSpline>(temp.ModelSpace).Single().Clone();
         }
 

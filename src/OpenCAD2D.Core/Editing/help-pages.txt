@@ -22,6 +22,7 @@
 -INSERT editing.html#the-commands
 -LAYDEL editing.html#the-commands
 -LAYER editing.html#the-commands
+-LAYMCH editing.html#the-commands
 -LAYMRG editing.html#the-commands
 -LAYOUT editing.html#the-commands
 -LWEIGHT editing.html#the-commands
@@ -52,6 +53,8 @@ ADCCLOSE editing.html#the-commands
 ADCENTER editing.html#the-commands
 ADDSELECTED editing.html#copys-options-selectsimilar-addselected-and-the-text-window
 ADJUST editing.html#the-commands
+AIMLEADEREDITADD editing.html#the-commands
+AIMLEADEREDITREMOVE editing.html#the-commands
 ALIGN editing.html#the-commands
 ARC editing.html#the-commands
 AREA editing.html#the-commands
@@ -213,6 +216,8 @@ LAYERSTATE editing.html#the-commands
 LAYFRZ editing.html#the-commands
 LAYISO editing.html#the-commands
 LAYLCK editing.html#the-commands
+LAYMCH editing.html#the-commands
+LAYMCUR editing.html#the-commands
 LAYMRG editing.html#the-commands
 LAYOFF editing.html#the-commands
 LAYON editing.html#the-commands

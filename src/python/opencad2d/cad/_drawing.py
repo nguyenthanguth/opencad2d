@@ -696,6 +696,8 @@ class Staging:
         block.Name = spec.name
         block.Origin = point3(spec.base_point)
         self.database.BlockTable.Add(block)
+        # Inherit the drawing's INSUNITS, as AutoCAD's BLOCK makes a block with the drawing's insertion units.
+        block.Units = _dxf.DxfUnits(int(self._backend.get_variable("INSUNITS")))
         self.added["BLOCK"].append(spec.name)
         for entity in spec.entities:
             provide(self.database, needs(entity), self.has)

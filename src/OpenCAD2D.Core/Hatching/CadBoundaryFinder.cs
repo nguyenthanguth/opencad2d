@@ -58,6 +58,15 @@ namespace OpenCAD2D
         /// <summary>Whether the loop is one closed object selected, which a hatch stores as its edges, as AutoCAD does, and not as a polyline.</summary>
         internal bool Selected { get; set; }
 
+        /// <summary>Exact boundary edges (lines, arcs, ellipses, splines) for a loop that carries analytic curve edges; null for a plain corner/bulge or single-curve loop.</summary>
+        internal IReadOnlyList<object> Edges { get; set; }
+
+        /// <summary>Whether the loop is an open polyline selected directly, stored as <see cref="DxfHatchLoopTypes.NotClosed"/> with its N-1 edges.</summary>
+        internal bool IsOpen { get; set; }
+
+        /// <summary>Whether the loop is the padded bounding box of a TEXT or MTEXT entity.</summary>
+        internal bool IsTextbox { get; set; }
+
         /// <summary>The points the loop is drawn through, for testing what lies inside it.</summary>
         internal IReadOnlyList<GeoPoint2> Outline { get; }
 
@@ -122,7 +131,8 @@ namespace OpenCAD2D
             DisplayBox? within,
             IReadOnlyCollection<string> candidates,
             double gap,
-            double pixel
+            double pixel,
+            bool includeText = true
         )
         {
             if (document == null)
@@ -136,21 +146,279 @@ namespace OpenCAD2D
             }
 
             double tol = Math.Max(tolerance.EqualPoint, 1E-9);
-            List<Raw> raws = Gather(document, space, within, tolerance, tol, candidates);
-            var graph = new Graph(tol);
-            graph.Build(raws, gap, pixel);
-            List<Cycle> cycles = graph.Trace();
-            Cycle outer = null;
+            var textEntities = includeText ? new List<(DxfEntity Entity, string Source)>() : null;
+            var hidden = new HashSet<string>(
+                document.Layers.Where(l => !l.IsOn || l.IsFrozen).Select(l => l.Name),
+                StringComparer.OrdinalIgnoreCase
+            );
+            var blockBoxCache = new Dictionary<DxfBlockTableRecord, BlockBoxEntry>();
+            var deferredInserts = new List<DxfBlockReference>();
+            var plainRaws = new List<Raw>();
+            var curves = new List<CurveSource>();
+            Gather(
+                document,
+                space,
+                within,
+                tolerance,
+                tol,
+                candidates,
+                hidden,
+                blockBoxCache,
+                plainRaws,
+                curves,
+                textEntities,
+                deferredInserts
+            );
 
-            foreach (Cycle cycle in cycles)
+            // Pass 1: trace plain (non-INSERT, non-analytic-curve) geometry first when plain geometry can enclose point.
+            // If that already encloses point in a closed face outer, any INSERT or ellipse/spline whose conservative
+            // world box is strictly disjoint from outer's box (expanded by gap reach) cannot cross outer or form an
+            // island inside it, so we never explode or tessellate off-area blocks and curves.
+            // If plain geometry cannot bracket point on all four cardinal rays, skip Pass 1 completely so we never
+            // trace plain geometry twice. If Pass 1 runs and still finds no outer loop, reuse plainRaws with its
+            // already-computed pairwise Cuts and only cut newly added INSERT/curve raws against plainRaws and each other.
+            double expand = gap > tol ? 2.0 * gap + pixel + tol : tol;
+            bool hasDeferred = deferredInserts.Count > 0 || curves.Count > 0;
+            bool runPass1 = !hasDeferred || PlainRawsMayEnclose(plainRaws, point, expand);
+            List<Cycle> cycles = null;
+            Cycle outer = null;
+            bool pass1AlongX = true;
+            bool outerFromCurve = false;
+
+            if (runPass1)
             {
-                if (
-                    cycle.Area > tol * tol
-                    && Inside(cycle.Outline, point)
-                    && (outer == null || cycle.Area < outer.Area)
-                )
+                var graph = new Graph(tol);
+                pass1AlongX = graph.Build(plainRaws, gap, pixel);
+                cycles = graph.Trace();
+                outer = SmallestOuter(cycles, point, tol);
+            }
+
+            // If plain geometry did not enclose point, check whether any closed analytic curve (ellipse/spline)
+            // alone encloses point with no other plain raw, INSERT or curve overlapping its true analytic extents
+            // (expanded by gap reach). When isolated, that curve-only face is already complete and bit-identical
+            // to the full trace without tracing off-area lines, INSERTs or curves.
+            if (outer == null && curves.Count > 0)
+            {
+                List<CurveSource> enclosingCurves = null;
+
+                foreach (CurveSource curve in curves)
                 {
-                    outer = cycle;
+                    if (
+                        curve.IsClosed
+                        && curve.MinX - tol <= point.X
+                        && curve.MaxX + tol >= point.X
+                        && curve.MinY - tol <= point.Y
+                        && curve.MaxY + tol >= point.Y
+                    )
+                    {
+                        (enclosingCurves ?? (enclosingCurves = new List<CurveSource>())).Add(curve);
+                    }
+                }
+
+                if (enclosingCurves != null)
+                {
+                    double minX = double.PositiveInfinity;
+                    double minY = double.PositiveInfinity;
+                    double maxX = double.NegativeInfinity;
+                    double maxY = double.NegativeInfinity;
+
+                    foreach (CurveSource curve in enclosingCurves)
+                    {
+                        if (curve.MinX < minX)
+                            minX = curve.MinX;
+                        if (curve.MinY < minY)
+                            minY = curve.MinY;
+                        if (curve.MaxX > maxX)
+                            maxX = curve.MaxX;
+                        if (curve.MaxY > maxY)
+                            maxY = curve.MaxY;
+                    }
+
+                    var curveSearchBox = new DisplayBox(minX - expand, minY - expand, maxX + expand, maxY + expand);
+                    bool isolated = true;
+
+                    foreach (Raw raw in plainRaws)
+                    {
+                        if (
+                            !(
+                                raw.MaxX < curveSearchBox.MinX - tol
+                                || raw.MinX > curveSearchBox.MaxX + tol
+                                || raw.MaxY < curveSearchBox.MinY - tol
+                                || raw.MinY > curveSearchBox.MaxY + tol
+                            )
+                        )
+                        {
+                            isolated = false;
+                            break;
+                        }
+                    }
+
+                    if (isolated)
+                    {
+                        foreach (DxfBlockReference insert in deferredInserts)
+                        {
+                            if (InsertMayOverlapBox(insert, curveSearchBox, tol, blockBoxCache))
+                            {
+                                isolated = false;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (isolated)
+                    {
+                        int overlappingCurveCount = 0;
+
+                        foreach (CurveSource curve in curves)
+                        {
+                            if (
+                                !(
+                                    curve.MaxX < curveSearchBox.MinX - tol
+                                    || curve.MinX > curveSearchBox.MaxX + tol
+                                    || curve.MaxY < curveSearchBox.MinY - tol
+                                    || curve.MinY > curveSearchBox.MaxY + tol
+                                )
+                            )
+                            {
+                                overlappingCurveCount++;
+                            }
+                        }
+
+                        if (overlappingCurveCount != enclosingCurves.Count)
+                        {
+                            isolated = false;
+                        }
+                    }
+
+                    if (isolated)
+                    {
+                        var curveRaws = new List<Raw>(enclosingCurves.Count * CurvePoints);
+                        EmitCurveRaws(enclosingCurves, curveRaws, tolerance, tol);
+                        var curveGraph = new Graph(tol);
+                        curveGraph.Build(curveRaws, 0.0, 0.0);
+                        List<Cycle> curveCycles = curveGraph.Trace();
+                        Cycle curveOuter = SmallestOuter(curveCycles, point, tol);
+
+                        if (curveOuter != null)
+                        {
+                            cycles = curveCycles;
+                            outer = curveOuter;
+                            outerFromCurve = true;
+                        }
+                    }
+                }
+            }
+
+            if (hasDeferred && !outerFromCurve)
+            {
+                if (outer != null)
+                {
+                    DisplayBox outerBox = OutlineBox(outer.Outline);
+                    var searchBox = new DisplayBox(
+                        outerBox.MinX - expand,
+                        outerBox.MinY - expand,
+                        outerBox.MaxX + expand,
+                        outerBox.MaxY + expand
+                    );
+                    var overlappingInserts = new List<DxfBlockReference>();
+
+                    foreach (DxfBlockReference insert in deferredInserts)
+                    {
+                        if (InsertMayOverlapBox(insert, searchBox, tol, blockBoxCache))
+                        {
+                            overlappingInserts.Add(insert);
+                        }
+                    }
+
+                    var overlappingCurves = new List<CurveSource>();
+
+                    foreach (CurveSource curve in curves)
+                    {
+                        if (
+                            !(
+                                curve.MaxX < searchBox.MinX - tol
+                                || curve.MinX > searchBox.MaxX + tol
+                                || curve.MaxY < searchBox.MinY - tol
+                                || curve.MinY > searchBox.MaxY + tol
+                            )
+                        )
+                        {
+                            overlappingCurves.Add(curve);
+                        }
+                    }
+
+                    if (overlappingInserts.Count > 0 || overlappingCurves.Count > 0)
+                    {
+                        var localRaws = new List<Raw>();
+
+                        foreach (Raw raw in plainRaws)
+                        {
+                            if (
+                                !(
+                                    raw.MaxX < searchBox.MinX - tol
+                                    || raw.MinX > searchBox.MaxX + tol
+                                    || raw.MaxY < searchBox.MinY - tol
+                                    || raw.MinY > searchBox.MaxY + tol
+                                )
+                            )
+                            {
+                                localRaws.Add(new Raw(raw.Start, raw.End, raw.Bulge, raw.Source));
+                            }
+                        }
+
+                        if (overlappingInserts.Count > 0)
+                        {
+                            AppendInserts(
+                                overlappingInserts,
+                                hidden,
+                                within,
+                                tolerance,
+                                tol,
+                                localRaws,
+                                overlappingCurves,
+                                textEntities
+                            );
+                        }
+
+                        if (overlappingCurves.Count > 0)
+                        {
+                            EmitCurveRaws(overlappingCurves, localRaws, tolerance, tol);
+                        }
+
+                        var localGraph = new Graph(tol);
+                        localGraph.Build(localRaws, gap, pixel);
+                        List<Cycle> localCycles = localGraph.Trace();
+                        Cycle localOuter = SmallestOuter(localCycles, point, tol);
+
+                        if (localOuter != null)
+                        {
+                            cycles = localCycles;
+                            outer = localOuter;
+                        }
+                    }
+                }
+                else
+                {
+                    int alreadyCutPrefix = runPass1 ? plainRaws.Count : 0;
+
+                    if (deferredInserts.Count > 0)
+                    {
+                        AppendInserts(deferredInserts, hidden, within, tolerance, tol, plainRaws, curves, textEntities);
+                    }
+
+                    if (curves.Count > 0)
+                    {
+                        EmitCurveRaws(curves, plainRaws, tolerance, tol);
+                    }
+
+                    // If nothing new was added after Pass 1 already ran, plainRaws has no outer loop.
+                    if (!runPass1 || plainRaws.Count > alreadyCutPrefix)
+                    {
+                        var fullGraph = new Graph(tol);
+                        fullGraph.Build(plainRaws, gap, pixel, alreadyCutPrefix, pass1AlongX);
+                        cycles = fullGraph.Trace();
+                        outer = SmallestOuter(cycles, point, tol);
+                    }
                 }
             }
 
@@ -159,7 +427,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            var loops = new List<CadBoundaryLoop> { outer.ToLoop(false) };
+            var loops = new List<CadBoundaryLoop> { outer.ToLoop(false, tolerance) };
             var islands = new List<CadBoundaryLoop>();
             var islandIndices = new List<OutlineIndex>();
             var outerIndex = new OutlineIndex(outer.Outline);
@@ -175,13 +443,53 @@ namespace OpenCAD2D
 
                     if (ContainsOutline(outerIndex, candidateIndex, tol, pairStack, nodeStack))
                     {
-                        islands.Add(cycle.ToLoop(true));
+                        islands.Add(cycle.ToLoop(true, tolerance));
                         islandIndices.Add(candidateIndex);
                     }
                 }
             }
 
+            if (textEntities != null && textEntities.Count > 0)
+            {
+                DisplayBox outerBox = OutlineBox(outer.Outline);
+
+                foreach ((DxfEntity textEntity, string source) in textEntities)
+                {
+                    if (!CoarseTextMayOverlapBox(textEntity, outerBox, tol))
+                    {
+                        continue;
+                    }
+
+                    CadBoundaryLoop textBox = TextBoxLoop(document, textEntity, source, tolerance);
+
+                    if (textBox == null)
+                    {
+                        continue;
+                    }
+
+                    var boxIndex = new OutlineIndex(textBox.Outline);
+
+                    if (ContainsOutline(outerIndex, boxIndex, tol, pairStack, nodeStack))
+                    {
+                        islands.Add(textBox);
+                        islandIndices.Add(boxIndex);
+                    }
+                }
+            }
+
             AssignDepths(islands, islandIndices, 1, tol, pairStack, nodeStack);
+
+            foreach (CadBoundaryLoop island in islands)
+            {
+                if (island.IsTextbox)
+                {
+                    island.Flags =
+                        island.Depth == 1
+                            ? DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Textbox
+                            : DxfHatchLoopTypes.TextIsland | DxfHatchLoopTypes.Textbox;
+                }
+            }
+
             loops.AddRange(
                 islands
                     .OrderBy(l => l.Depth)
@@ -192,7 +500,10 @@ namespace OpenCAD2D
 
             foreach (CadBoundaryLoop found in loops)
             {
-                found.Seed = point;
+                if (!found.IsTextbox)
+                {
+                    found.Seed = point;
+                }
             }
 
             return loops.AsReadOnly();
@@ -227,7 +538,12 @@ namespace OpenCAD2D
             }
 
             var loops = new List<CadBoundaryLoop>();
+            var openPieces = new List<OpenPiece>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var hidden = new HashSet<string>(
+                document.Layers.Where(l => !l.IsOn || l.IsFrozen).Select(l => l.Name),
+                StringComparer.OrdinalIgnoreCase
+            );
             double tol = Math.Max(tolerance.EqualPoint, 1E-9);
             passed = 0;
 
@@ -238,29 +554,159 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                DxfEntity entity = document.FindEntity(handle);
+
+                if (entity is DxfDBText || entity is DxfMText)
+                {
+                    CadBoundaryLoop textBox = TextBoxLoop(document, entity, entity.Handle, tolerance);
+
+                    if (textBox != null)
+                    {
+                        textBox.Selected = true;
+                        loops.Add(textBox);
+                    }
+                    else
+                    {
+                        passed++;
+                    }
+
+                    continue;
+                }
+
+                if (entity is DxfBlockReference insert)
+                {
+                    var children = new List<DxfEntity>();
+                    ExpandBlock(insert, hidden, 0, children);
+                    int beforeCount = loops.Count;
+                    var blockOpen = new List<OpenPiece>();
+
+                    foreach (DxfEntity child in children)
+                    {
+                        if (child is DxfDBText || child is DxfMText)
+                        {
+                            CadBoundaryLoop tb = TextBoxLoop(document, child, insert.Handle, tolerance);
+
+                            if (tb != null)
+                            {
+                                tb.Selected = true;
+                                loops.Add(tb);
+                            }
+
+                            continue;
+                        }
+
+                        CadBoundaryLoop childLoop = null;
+
+                        try
+                        {
+                            childLoop = LoopOf(child, tolerance, insert.Handle);
+                        }
+                        catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
+                        {
+                            childLoop = null;
+                        }
+
+                        if (childLoop != null)
+                        {
+                            childLoop.Selected = true;
+                            loops.Add(childLoop);
+                            continue;
+                        }
+
+                        try
+                        {
+                            OpenPiece childPiece = OpenPieceOf(child, tolerance, insert.Handle);
+
+                            if (childPiece != null)
+                            {
+                                blockOpen.Add(childPiece);
+                            }
+                        }
+                        catch (Exception e) when (e is InvalidOperationException || e is ArgumentException) { }
+                    }
+
+                    if (blockOpen.Count > 0)
+                    {
+                        int ignored = 0;
+                        ChainOpenPieces(blockOpen, tol, loops, ref ignored);
+                    }
+
+                    if (loops.Count == beforeCount)
+                    {
+                        passed++;
+                    }
+
+                    continue;
+                }
+
                 CadBoundaryLoop loop = null;
 
                 try
                 {
-                    loop = LoopOf(document.FindEntity(handle), tolerance);
+                    loop = LoopOf(entity, tolerance);
                 }
                 catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
                 {
                     loop = null;
                 }
 
-                if (loop == null)
+                if (loop != null)
                 {
+                    loop.Selected = true;
+                    loops.Add(loop);
+                    continue;
+                }
+
+                OpenPiece piece = null;
+
+                try
+                {
+                    piece = OpenPieceOf(entity, tolerance);
+                }
+                catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
+                {
+                    piece = null;
+                }
+
+                if (piece != null)
+                {
+                    openPieces.Add(piece);
+                }
+                else
+                {
+                    passed++;
+                }
+            }
+
+            if (openPieces.Count > 0)
+            {
+                ChainOpenPieces(openPieces, tol, loops, ref passed);
+            }
+
+            AssignDepths(loops, 0, tol);
+
+            for (int i = loops.Count - 1; i >= 0; i--)
+            {
+                CadBoundaryLoop candidate = loops[i];
+
+                if (!candidate.IsTextbox)
+                {
+                    continue;
+                }
+
+                if (candidate.Depth == 0)
+                {
+                    loops.RemoveAt(i);
                     passed++;
                 }
                 else
                 {
-                    loop.Selected = true;
-                    loops.Add(loop);
+                    candidate.Flags =
+                        candidate.Depth == 1
+                            ? DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Textbox
+                            : DxfHatchLoopTypes.TextIsland | DxfHatchLoopTypes.Textbox;
                 }
             }
-
-            AssignDepths(loops, 0, tol);
 
             return loops
                 .OrderBy(l => l.Depth)
@@ -810,26 +1256,28 @@ namespace OpenCAD2D
         }
 
         /// <summary>The loop of a closed object selected; null for one that is not closed.</summary>
-        private static CadBoundaryLoop LoopOf(DxfEntity entity, Tolerance tolerance)
+        private static CadBoundaryLoop LoopOf(DxfEntity entity, Tolerance tolerance, string sourceHandle = null)
         {
+            string handle = sourceHandle ?? entity?.Handle;
+
             switch (entity)
             {
                 case DxfCircle circle:
                     GeoCircle2 c = circle.ToGeoCircle2(tolerance);
                     var start = new GeoPoint2(c.Center.X - c.Radius, c.Center.Y);
                     var end = new GeoPoint2(c.Center.X + c.Radius, c.Center.Y);
-                    return Corners(new[] { start, end }, new[] { 1.0, 1.0 }, new[] { entity.Handle });
+                    return Corners(new[] { start, end }, new[] { 1.0, 1.0 }, new[] { handle });
                 case DxfPolyline polyline when polyline.Closed:
                     GeoPolygonArc2 loop = polyline.ToGeoPolygonArc2(tolerance);
-                    return Corners(loop.Vertices, loop.Bulges, new[] { entity.Handle });
+                    return Corners(loop.Vertices, loop.Bulges, new[] { handle });
                 case DxfPolyline polyline when IsClosedPolyline(polyline, tolerance):
-                    return ClosedByEndpointsLoop(polyline, entity.Handle, tolerance);
+                    return ClosedByEndpointsLoop(polyline, handle, tolerance);
                 case DxfPolyline2d old when old.Closed:
                     GeoPolygonArc2 chain = old.ToGeoPolygonArc2(tolerance);
-                    return Corners(chain.Vertices, chain.Bulges, new[] { entity.Handle });
+                    return Corners(chain.Vertices, chain.Bulges, new[] { handle });
                 case DxfPolyline2d old:
                     GeoPolylineArc2 open = old.ToGeoPolylineArc2(tolerance);
-                    return ClosedByEndpointsLoop(open.Vertices, open.Bulges, entity.Handle, tolerance);
+                    return ClosedByEndpointsLoop(open.Vertices, open.Bulges, handle, tolerance);
                 case DxfEllipse ellipse when ellipse.Closed:
                     GeoEllipse2 flat = ellipse.ToGeoEllipse2(tolerance);
                     var points = new GeoPoint2[CurvePoints];
@@ -844,7 +1292,7 @@ namespace OpenCAD2D
                         Array.Empty<double>(),
                         ellipse.ToGeoEllipse3(),
                         points,
-                        new[] { entity.Handle },
+                        new[] { handle },
                         Math.Abs(Signed(points, null))
                     );
                 case DxfSpline spline when spline.Closed:
@@ -861,7 +1309,7 @@ namespace OpenCAD2D
                         Array.Empty<double>(),
                         spline.ToGeoSpline3(),
                         through,
-                        new[] { entity.Handle },
+                        new[] { handle },
                         Math.Abs(Signed(through, null))
                     );
                 default:
@@ -919,6 +1367,747 @@ namespace OpenCAD2D
             return Corners(vertices, bulges, new[] { handle });
         }
 
+        /// <summary>An open curve selected via Select objects that may chain end-to-end into a closed loop (or stand alone as an open polyline).</summary>
+        private sealed class OpenPiece
+        {
+            public OpenPiece(
+                string handle,
+                GeoPoint2[] points,
+                double[] bulges,
+                GeoSpline3 spline,
+                CadEllipticArcEdge ellipticArc,
+                bool isOpenPolyline
+            )
+            {
+                Handle = handle;
+                Points = points;
+                Bulges = bulges;
+                Spline = spline;
+                EllipticArc = ellipticArc;
+                IsOpenPolyline = isOpenPolyline;
+            }
+
+            public string Handle { get; }
+
+            public GeoPoint2[] Points { get; }
+
+            public double[] Bulges { get; }
+
+            public GeoSpline3 Spline { get; }
+
+            public CadEllipticArcEdge EllipticArc { get; }
+
+            public bool IsOpenPolyline { get; }
+
+            public GeoPoint2 Start => Points[0];
+
+            public GeoPoint2 End => Points[Points.Length - 1];
+
+            public OpenPiece Reversed() =>
+                new OpenPiece(
+                    Handle,
+                    Enumerable.Reverse(Points).ToArray(),
+                    Enumerable.Reverse(Bulges).Select(b => -b).ToArray(),
+                    Spline?.Reverse(),
+                    EllipticArc?.Reversed(),
+                    IsOpenPolyline
+                );
+        }
+
+        private static OpenPiece OpenPieceOf(DxfEntity entity, Tolerance tolerance, string sourceHandle = null)
+        {
+            string handle = sourceHandle ?? entity?.Handle;
+
+            switch (entity)
+            {
+                case DxfLine line:
+                    GeoLine2 l = line.ToGeoLine2(tolerance);
+                    if (l.StartPoint.DistanceTo(l.EndPoint) <= tolerance.EqualPoint)
+                    {
+                        return null;
+                    }
+
+                    return new OpenPiece(handle, new[] { l.StartPoint, l.EndPoint }, new[] { 0.0 }, null, null, false);
+                case DxfArc arc:
+                    GeoArc2 a = arc.ToGeoArc2(tolerance);
+                    if (Math.Abs(a.SweptAngle) > Math.PI)
+                    {
+                        double midAngle = a.StartAngle + a.SweptAngle / 2.0;
+                        var mid = new GeoPoint2(
+                            a.Center.X + a.Radius * Math.Cos(midAngle),
+                            a.Center.Y + a.Radius * Math.Sin(midAngle)
+                        );
+                        double halfBulge = Math.Tan(a.SweptAngle / 8.0);
+                        return new OpenPiece(
+                            handle,
+                            new[] { a.StartPoint, mid, a.EndPoint },
+                            new[] { halfBulge, halfBulge },
+                            null,
+                            null,
+                            false
+                        );
+                    }
+
+                    return new OpenPiece(
+                        handle,
+                        new[] { a.StartPoint, a.EndPoint },
+                        new[] { Math.Tan(a.SweptAngle / 4.0) },
+                        null,
+                        null,
+                        false
+                    );
+                case DxfPolyline pl when !pl.Closed && pl.NumberOfVertices >= 2:
+                    double sign = pl.Normal.Z < 0.0 ? -1.0 : 1.0;
+                    int n = pl.NumberOfVertices;
+                    var pts = new GeoPoint2[n];
+                    var bulges = new double[n - 1];
+
+                    for (int i = 0; i < n; i++)
+                    {
+                        GeoPoint3 p = pl.GetPoint3dAt(i);
+                        pts[i] = new GeoPoint2(p.X, p.Y);
+                        if (i < n - 1)
+                        {
+                            bulges[i] = sign * pl.GetBulgeAt(i);
+                        }
+                    }
+
+                    return new OpenPiece(handle, pts, bulges, null, null, true);
+                case DxfPolyline2d old when !old.Closed:
+                    GeoPolylineArc2 chain = old.ToGeoPolylineArc2(tolerance);
+                    if (chain.Vertices.Count < 2)
+                    {
+                        return null;
+                    }
+
+                    return new OpenPiece(
+                        handle,
+                        chain.Vertices.ToArray(),
+                        chain.Bulges.Take(chain.Vertices.Count - 1).ToArray(),
+                        null,
+                        null,
+                        true
+                    );
+                case DxfEllipse ellipse when !ellipse.Closed:
+                    if (
+                        !TryFlatEllipse(
+                            ellipse,
+                            out GeoEllipse3 flatEll,
+                            out double pStart,
+                            out double pEnd,
+                            out bool ccw
+                        )
+                    )
+                    {
+                        return null;
+                    }
+
+                    var ellArc = new CadEllipticArcEdge(flatEll, pStart, pEnd, ccw);
+                    GeoPoint3 ellStart = ellArc.StartPoint;
+                    GeoPoint3 ellEnd = ellArc.EndPoint;
+                    return new OpenPiece(
+                        handle,
+                        new[] { new GeoPoint2(ellStart.X, ellStart.Y), new GeoPoint2(ellEnd.X, ellEnd.Y) },
+                        new[] { 0.0 },
+                        null,
+                        ellArc,
+                        false
+                    );
+                case DxfSpline spline when !spline.Closed:
+                    GeoSpline3 openSpline = spline.ToGeoSpline3();
+                    GeoSpline3 flatSpline =
+                        Math.Abs(openSpline.StartPoint.Z) > tolerance.EqualPoint
+                            ? openSpline.Translate(new GeoVector3(0.0, 0.0, -openSpline.StartPoint.Z))
+                            : openSpline;
+                    return new OpenPiece(
+                        handle,
+                        new[]
+                        {
+                            new GeoPoint2(flatSpline.StartPoint.X, flatSpline.StartPoint.Y),
+                            new GeoPoint2(flatSpline.EndPoint.X, flatSpline.EndPoint.Y),
+                        },
+                        new[] { 0.0 },
+                        flatSpline,
+                        null,
+                        false
+                    );
+                default:
+                    return null;
+            }
+        }
+
+        /// <summary>
+        /// Shared endpoint-clustering and closed-chain extractor used by both <see cref="CadCommands.RegionLoops(CadDocument, IEnumerable{string}, Tolerance, out int)"/>
+        /// (3D, <paramref name="requireSimpleDegree2"/> = true: components where every vertex has degree 2) and
+        /// <see cref="FromObjects"/> open-curve chaining (2D, <paramref name="requireSimpleDegree2"/> = false:
+        /// O(n) queue-based loose-end pruning followed by ordered closed-chain walks).
+        /// </summary>
+        internal static List<List<(int Index, bool Reversed)>> ChainClosedLoops(
+            IReadOnlyList<GeoPoint3> starts,
+            IReadOnlyList<GeoPoint3> ends,
+            double tolerance,
+            bool requireSimpleDegree2
+        )
+        {
+            var chains = new List<List<(int Index, bool Reversed)>>();
+            int count = starts.Count;
+
+            if (count == 0)
+            {
+                return chains;
+            }
+
+            double cell = Math.Max(tolerance, 1E-9);
+            const double MaxCells = 1E15;
+
+            bool FitsGrid(GeoPoint3 anchor)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    GeoPoint3 a = starts[i];
+                    GeoPoint3 b = ends[i];
+
+                    if (
+                        Math.Abs((a.X - anchor.X) / cell) > MaxCells
+                        || Math.Abs((a.Y - anchor.Y) / cell) > MaxCells
+                        || Math.Abs((a.Z - anchor.Z) / cell) > MaxCells
+                        || Math.Abs((b.X - anchor.X) / cell) > MaxCells
+                        || Math.Abs((b.Y - anchor.Y) / cell) > MaxCells
+                        || Math.Abs((b.Z - anchor.Z) / cell) > MaxCells
+                    )
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
+            // Anchor cells at the world origin for ordinary drawings; shift only when coordinates would overflow long.
+            GeoPoint3 origin = GeoPoint3.Origin;
+            bool useGrid = FitsGrid(origin);
+
+            if (!useGrid)
+            {
+                origin = starts[0];
+                useGrid = FitsGrid(origin);
+            }
+
+            var grid = useGrid ? new Dictionary<(long, long, long), List<int>>(count + 1) : null;
+            var points = new List<GeoPoint3>(count + 1);
+
+            int MergeNode(GeoPoint3 p)
+            {
+                if (!useGrid)
+                {
+                    for (int n = 0; n < points.Count; n++)
+                    {
+                        if (points[n].DistanceTo(p) <= tolerance)
+                        {
+                            return n;
+                        }
+                    }
+
+                    int added = points.Count;
+                    points.Add(p);
+                    return added;
+                }
+
+                long cx = (long)Math.Floor((p.X - origin.X) / cell);
+                long cy = (long)Math.Floor((p.Y - origin.Y) / cell);
+                long cz = (long)Math.Floor((p.Z - origin.Z) / cell);
+
+                for (long x = cx - 1; x <= cx + 1; x++)
+                {
+                    for (long y = cy - 1; y <= cy + 1; y++)
+                    {
+                        for (long z = cz - 1; z <= cz + 1; z++)
+                        {
+                            if (grid.TryGetValue((x, y, z), out List<int> near))
+                            {
+                                for (int k = 0; k < near.Count; k++)
+                                {
+                                    int n = near[k];
+
+                                    if (points[n].DistanceTo(p) <= tolerance)
+                                    {
+                                        return n;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                int made = points.Count;
+                points.Add(p);
+
+                if (!grid.TryGetValue((cx, cy, cz), out List<int> own))
+                {
+                    own = new List<int>(2);
+                    grid.Add((cx, cy, cz), own);
+                }
+
+                own.Add(made);
+                return made;
+            }
+
+            var startNode = new int[count];
+            var endNode = new int[count];
+
+            for (int i = 0; i < count; i++)
+            {
+                startNode[i] = MergeNode(starts[i]);
+                endNode[i] = MergeNode(ends[i]);
+            }
+
+            int nodeCount = points.Count;
+            var degree = new int[nodeCount];
+
+            if (requireSimpleDegree2)
+            {
+                var parent = new int[nodeCount];
+
+                for (int v = 0; v < nodeCount; v++)
+                {
+                    parent[v] = v;
+                }
+
+                int Find(int i)
+                {
+                    while (parent[i] != i)
+                    {
+                        parent[i] = parent[parent[i]];
+                        i = parent[i];
+                    }
+
+                    return i;
+                }
+
+                for (int i = 0; i < count; i++)
+                {
+                    int a = startNode[i];
+                    int b = endNode[i];
+                    degree[a]++;
+                    degree[b]++;
+                    parent[Find(a)] = Find(b);
+                }
+
+                var sets = new Dictionary<int, List<int>>();
+
+                for (int i = 0; i < count; i++)
+                {
+                    int root = Find(startNode[i]);
+
+                    if (!sets.TryGetValue(root, out List<int> members))
+                    {
+                        members = new List<int>();
+                        sets.Add(root, members);
+                    }
+
+                    members.Add(i);
+                }
+
+                foreach (List<int> members in sets.Values.OrderBy(m => m[0]))
+                {
+                    if (members.All(i => degree[startNode[i]] == 2 && degree[endNode[i]] == 2))
+                    {
+                        chains.Add(members.Select(i => (i, false)).ToList());
+                    }
+                }
+
+                return chains;
+            }
+
+            var active = new bool[count];
+            var adj = new List<int>[nodeCount];
+
+            for (int i = 0; i < count; i++)
+            {
+                active[i] = true;
+                int a = startNode[i];
+                int b = endNode[i];
+                degree[a]++;
+                degree[b]++;
+                (adj[a] ?? (adj[a] = new List<int>(2))).Add(i);
+
+                if (b != a)
+                {
+                    (adj[b] ?? (adj[b] = new List<int>(2))).Add(i);
+                }
+            }
+
+            var loose = new Queue<int>();
+
+            for (int v = 0; v < nodeCount; v++)
+            {
+                if (degree[v] == 1)
+                {
+                    loose.Enqueue(v);
+                }
+            }
+
+            while (loose.Count > 0)
+            {
+                int v = loose.Dequeue();
+                List<int> incident = adj[v];
+
+                if (incident == null)
+                {
+                    continue;
+                }
+
+                for (int k = 0; k < incident.Count; k++)
+                {
+                    int p = incident[k];
+
+                    if (!active[p])
+                    {
+                        continue;
+                    }
+
+                    active[p] = false;
+                    int a = startNode[p];
+                    int b = endNode[p];
+                    degree[a]--;
+                    degree[b]--;
+                    int other = a == v ? b : a;
+
+                    if (degree[other] == 1)
+                    {
+                        loose.Enqueue(other);
+                    }
+                }
+            }
+
+            var consumed = new bool[count];
+            var inChainStamp = new int[count];
+            int stamp = 0;
+
+            for (int first = 0; first < count; first++)
+            {
+                if (!active[first] || consumed[first])
+                {
+                    continue;
+                }
+
+                stamp++;
+                var chain = new List<(int Index, bool Reversed)> { (first, false) };
+                inChainStamp[first] = stamp;
+                int targetNode = startNode[first];
+                int curNode = endNode[first];
+                bool closed = false;
+
+                while (true)
+                {
+                    if (chain.Count > 1 && curNode == targetNode)
+                    {
+                        closed = true;
+                        break;
+                    }
+
+                    List<int> incident = adj[curNode];
+                    int next = -1;
+                    bool reverse = false;
+
+                    if (incident != null)
+                    {
+                        for (int k = 0; k < incident.Count; k++)
+                        {
+                            int j = incident[k];
+
+                            if (!active[j] || consumed[j] || inChainStamp[j] == stamp)
+                            {
+                                continue;
+                            }
+
+                            if (startNode[j] == curNode)
+                            {
+                                next = j;
+                                reverse = false;
+                                break;
+                            }
+
+                            if (endNode[j] == curNode)
+                            {
+                                next = j;
+                                reverse = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (next < 0)
+                    {
+                        break;
+                    }
+
+                    inChainStamp[next] = stamp;
+                    chain.Add((next, reverse));
+                    curNode = reverse ? startNode[next] : endNode[next];
+                }
+
+                if (!closed)
+                {
+                    continue;
+                }
+
+                foreach ((int idx, _) in chain)
+                {
+                    consumed[idx] = true;
+                }
+
+                chains.Add(chain);
+            }
+
+            return chains;
+        }
+
+        /// <summary>
+        /// Chains open curves whose endpoints meet within <paramref name="tol"/> into closed loops via
+        /// <see cref="ChainClosedLoops"/>; leftover standalone open polylines become
+        /// <see cref="DxfHatchLoopTypes.NotClosed"/> loops (matching AutoCAD 2021 Select objects), and remaining
+        /// unclosed curves increment <paramref name="passed"/>.
+        /// </summary>
+        private static void ChainOpenPieces(
+            List<OpenPiece> pieces,
+            double tol,
+            List<CadBoundaryLoop> loops,
+            ref int passed
+        )
+        {
+            int count = pieces.Count;
+
+            if (count == 0)
+            {
+                return;
+            }
+
+            var starts = new GeoPoint3[count];
+            var ends = new GeoPoint3[count];
+
+            for (int i = 0; i < count; i++)
+            {
+                starts[i] = new GeoPoint3(pieces[i].Start.X, pieces[i].Start.Y, 0.0);
+                ends[i] = new GeoPoint3(pieces[i].End.X, pieces[i].End.Y, 0.0);
+            }
+
+            List<List<(int Index, bool Reversed)>> chains = ChainClosedLoops(
+                starts,
+                ends,
+                tol,
+                requireSimpleDegree2: false
+            );
+            var consumed = new bool[count];
+
+            foreach (List<(int Index, bool Reversed)> chainIndices in chains)
+            {
+                var ordered = new List<OpenPiece>(chainIndices.Count);
+
+                foreach ((int idx, bool reversed) in chainIndices)
+                {
+                    ordered.Add(reversed ? pieces[idx].Reversed() : pieces[idx]);
+                }
+
+                CadBoundaryLoop made = LoopFromChain(ordered);
+
+                if (made != null)
+                {
+                    foreach ((int idx, _) in chainIndices)
+                    {
+                        consumed[idx] = true;
+                    }
+
+                    made.Selected = true;
+                    loops.Add(made);
+                }
+            }
+
+            // Leftover open polylines become NotClosed loops; other unclosed curves are rejected and counted.
+            for (int i = 0; i < count; i++)
+            {
+                if (consumed[i])
+                {
+                    continue;
+                }
+
+                OpenPiece piece = pieces[i];
+
+                if (
+                    piece.IsOpenPolyline
+                    && (piece.Points.Length >= 3 || (piece.Points.Length == 2 && IsArcBulge(piece.Bulges[0])))
+                )
+                {
+                    CadBoundaryLoop openLoop = OpenPolylineLoop(piece);
+
+                    if (openLoop != null)
+                    {
+                        loops.Add(openLoop);
+                        continue;
+                    }
+                }
+
+                passed++;
+            }
+        }
+
+        private static CadBoundaryLoop LoopFromChain(List<OpenPiece> chain)
+        {
+            var sources = new List<string>();
+
+            foreach (OpenPiece piece in chain)
+            {
+                if (!sources.Contains(piece.Handle, StringComparer.OrdinalIgnoreCase))
+                {
+                    sources.Add(piece.Handle);
+                }
+            }
+
+            bool hasCurve = chain.Any(p => p.Spline != null || p.EllipticArc != null);
+
+            if (!hasCurve)
+            {
+                var vertices = new List<GeoPoint2>();
+                var bulges = new List<double>();
+
+                foreach (OpenPiece piece in chain)
+                {
+                    for (int i = 0; i < piece.Bulges.Length; i++)
+                    {
+                        vertices.Add(piece.Points[i]);
+                        bulges.Add(piece.Bulges[i]);
+                    }
+                }
+
+                if (vertices.Count < 2)
+                {
+                    return null;
+                }
+
+                return Corners(vertices, bulges, sources.AsReadOnly());
+            }
+
+            var edges = new List<object>();
+            var outline = new List<GeoPoint2>();
+            var up = new GeoVector3(0.0, 0.0, 1.0);
+
+            foreach (OpenPiece piece in chain)
+            {
+                if (piece.EllipticArc != null)
+                {
+                    edges.Add(piece.EllipticArc);
+                    double p0 = piece.EllipticArc.Ccw ? piece.EllipticArc.ParamFrom : piece.EllipticArc.ParamTo;
+                    double p1 = piece.EllipticArc.Ccw ? piece.EllipticArc.ParamTo : piece.EllipticArc.ParamFrom;
+
+                    for (int k = 0; k < CurvePoints; k++)
+                    {
+                        double t = p0 + (p1 - p0) * k / CurvePoints;
+                        GeoPoint3 pt = piece.EllipticArc.PointAtParam(t);
+                        outline.Add(new GeoPoint2(pt.X, pt.Y));
+                    }
+                }
+                else if (piece.Spline != null)
+                {
+                    edges.Add(piece.Spline);
+
+                    for (int k = 0; k < CurvePoints; k++)
+                    {
+                        GeoPoint3 pt = piece.Spline.GetPointAtParameter((double)k / CurvePoints);
+                        outline.Add(new GeoPoint2(pt.X, pt.Y));
+                    }
+                }
+                else
+                {
+                    for (int i = 0; i < piece.Bulges.Length; i++)
+                    {
+                        GeoPoint2 a = piece.Points[i];
+                        GeoPoint2 b = piece.Points[i + 1];
+                        double bulge = piece.Bulges[i];
+                        var from = new GeoPoint3(a.X, a.Y, 0.0);
+                        var to = new GeoPoint3(b.X, b.Y, 0.0);
+                        edges.Add(IsArcBulge(bulge) ? new GeoEdge3(from, to, bulge, up) : new GeoEdge3(from, to));
+                        AddEdgeOutline(a, b, bulge, outline);
+                    }
+                }
+            }
+
+            return new CadBoundaryLoop(
+                Array.Empty<GeoPoint2>(),
+                Array.Empty<double>(),
+                null,
+                outline.AsReadOnly(),
+                sources.AsReadOnly(),
+                Math.Abs(Signed(outline, null))
+            )
+            {
+                Edges = edges.AsReadOnly(),
+            };
+        }
+
+        private static CadBoundaryLoop OpenPolylineLoop(OpenPiece piece)
+        {
+            var outline = new List<GeoPoint2>();
+
+            for (int i = 0; i < piece.Bulges.Length; i++)
+            {
+                AddEdgeOutline(piece.Points[i], piece.Points[i + 1], piece.Bulges[i], outline);
+            }
+
+            outline.Add(piece.Points[piece.Points.Length - 1]);
+            var closedBulges = new double[piece.Points.Length];
+            Array.Copy(piece.Bulges, closedBulges, piece.Bulges.Length);
+
+            return new CadBoundaryLoop(
+                piece.Points,
+                piece.Bulges,
+                null,
+                outline.AsReadOnly(),
+                new[] { piece.Handle },
+                Math.Abs(Signed(piece.Points, closedBulges))
+            )
+            {
+                Selected = true,
+                IsOpen = true,
+            };
+        }
+
+        private static void AddEdgeOutline(GeoPoint2 a, GeoPoint2 b, double bulge, List<GeoPoint2> outline)
+        {
+            outline.Add(a);
+
+            if (
+                IsArcBulge(bulge)
+                && Arc(a, b, bulge, out GeoPoint2 centre, out double radius, out double from, out double sweep)
+            )
+            {
+                int baseSteps = Math.Max(2, (int)Math.Ceiling(Math.Abs(sweep) / (Math.PI / 32.0)));
+                int factor = 1;
+
+                while (factor < 8 && radius > 1E-6)
+                {
+                    double halfStep = Math.Abs(sweep) / (2.0 * baseSteps * factor);
+                    double sagitta = radius * (1.0 - Math.Cos(halfStep));
+
+                    if (sagitta <= 0.1)
+                    {
+                        break;
+                    }
+
+                    factor *= 2;
+                }
+
+                int steps = baseSteps * factor;
+
+                for (int k = 1; k < steps; k++)
+                {
+                    double angle = from + sweep * k / steps;
+                    outline.Add(
+                        new GeoPoint2(centre.X + radius * Math.Cos(angle), centre.Y + radius * Math.Sin(angle))
+                    );
+                }
+            }
+        }
+
         /// <summary>Smallest bulge treated as a circular arc; smaller values behave as a straight segment.</summary>
         internal const double MinBulge = 1E-9;
 
@@ -937,43 +2126,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < vertices.Count; i++)
             {
-                GeoPoint2 a = vertices[i];
-                GeoPoint2 b = vertices[(i + 1) % vertices.Count];
-                outline.Add(a);
-
-                if (
-                    IsArcBulge(bulges[i])
-                    && Arc(a, b, bulges[i], out GeoPoint2 centre, out double radius, out double from, out double sweep)
-                )
-                {
-                    // Refine by powers of two over the base pi/32 subdivision only when the arc sagitta exceeds 0.1 units,
-                    // keeping every base vertex (including all quadrant points) as an exact subset.
-                    int baseSteps = Math.Max(2, (int)Math.Ceiling(Math.Abs(sweep) / (Math.PI / 32.0)));
-                    int factor = 1;
-
-                    while (factor < 8 && radius > 1E-6)
-                    {
-                        double halfStep = Math.Abs(sweep) / (2.0 * baseSteps * factor);
-                        double sagitta = radius * (1.0 - Math.Cos(halfStep));
-
-                        if (sagitta <= 0.1)
-                        {
-                            break;
-                        }
-
-                        factor *= 2;
-                    }
-
-                    int steps = baseSteps * factor;
-
-                    for (int k = 1; k < steps; k++)
-                    {
-                        double angle = from + sweep * k / steps;
-                        outline.Add(
-                            new GeoPoint2(centre.X + radius * Math.Cos(angle), centre.Y + radius * Math.Sin(angle))
-                        );
-                    }
-                }
+                AddEdgeOutline(vertices[i], vertices[(i + 1) % vertices.Count], bulges[i], outline);
             }
 
             return new CadBoundaryLoop(
@@ -1057,23 +2210,671 @@ namespace OpenCAD2D
             return true;
         }
 
+        /// <summary>
+        /// Builds the padded 4-line textbox loop for a <see cref="DxfDBText"/> or <see cref="DxfMText"/> (padding 0.25 *
+        /// text height on all four sides in the text's local coordinate system, matching AutoCAD 2021 p1-boundaries and
+        /// probe2). Reuses <see cref="Lisp.LispActiveX.TryMeasureTextLocalBox"/> (the same font measurement as
+        /// AutoLISP <c>(textbox)</c>).
+        /// </summary>
+        internal static CadBoundaryLoop TextBoxLoop(
+            CadDocument document,
+            DxfEntity entity,
+            string sourceHandle,
+            Tolerance tolerance
+        )
+        {
+            if (
+                !Lisp.LispActiveX.TryMeasureTextLocalBox(
+                    document,
+                    entity,
+                    out GeoAabb3 localBox,
+                    out GeoPoint2 pivot,
+                    out double angle,
+                    out double height
+                )
+            )
+            {
+                return null;
+            }
+
+            double pad = 0.25 * height;
+            double x0 = localBox.Min.X - pad - pivot.X;
+            double y0 = localBox.Min.Y - pad - pivot.Y;
+            double x1 = localBox.Max.X + pad - pivot.X;
+            double y1 = localBox.Max.Y + pad - pivot.Y;
+
+            if (x1 - x0 <= tolerance.EqualPoint || y1 - y0 <= tolerance.EqualPoint)
+            {
+                return null;
+            }
+
+            double cos = Math.Cos(angle);
+            double sin = Math.Sin(angle);
+            GeoPoint2 World(double lx, double ly) =>
+                new GeoPoint2(pivot.X + lx * cos - ly * sin, pivot.Y + lx * sin + ly * cos);
+
+            var c0 = World(x0, y0);
+            var c1 = World(x1, y0);
+            var c2 = World(x1, y1);
+            var c3 = World(x0, y1);
+            var outline = new[] { c0, c1, c2, c3 };
+            var p0 = new GeoPoint3(c0.X, c0.Y, 0.0);
+            var p1 = new GeoPoint3(c1.X, c1.Y, 0.0);
+            var p2 = new GeoPoint3(c2.X, c2.Y, 0.0);
+            var p3 = new GeoPoint3(c3.X, c3.Y, 0.0);
+            var edges = new object[]
+            {
+                new GeoEdge3(p0, p1),
+                new GeoEdge3(p1, p2),
+                new GeoEdge3(p2, p3),
+                new GeoEdge3(p3, p0),
+            };
+
+            return new CadBoundaryLoop(
+                Array.Empty<GeoPoint2>(),
+                Array.Empty<double>(),
+                null,
+                outline,
+                new[] { sourceHandle },
+                Math.Abs(Signed(outline, null))
+            )
+            {
+                Edges = edges,
+                IsTextbox = true,
+            };
+        }
+
+        /// <summary>Expands a <see cref="DxfBlockReference"/> (including <see cref="DxfMInsertBlock"/>) recursively into placed world-space entities using <see cref="CadFlatten.ExpandInsertPieces"/>, skipping invisible/hidden/attribute-definition/hatch children.</summary>
+        private static void ExpandBlock(
+            DxfBlockReference insert,
+            HashSet<string> hidden,
+            int depth,
+            List<DxfEntity> into
+        )
+        {
+            if (depth >= 8)
+            {
+                return;
+            }
+
+            IReadOnlyList<DxfEntity> exploded;
+
+            try
+            {
+                exploded = CadFlatten.ExpandInsertPieces(insert);
+            }
+            catch (Exception e)
+                when (e is NotSupportedException || e is InvalidOperationException || e is ArgumentException)
+            {
+                return;
+            }
+
+            if (exploded == null)
+            {
+                return;
+            }
+
+            foreach (DxfEntity child in exploded)
+            {
+                if (!child.Visible || child is DxfAttributeDefinition || child is DxfHatch)
+                {
+                    continue;
+                }
+
+                string layer = child.Layer ?? "0";
+
+                if (
+                    hidden != null
+                    && !string.Equals(layer, "0", StringComparison.OrdinalIgnoreCase)
+                    && hidden.Contains(layer)
+                )
+                {
+                    continue;
+                }
+
+                if (child is DxfBlockReference nested)
+                {
+                    ExpandBlock(nested, hidden, depth + 1, into);
+                }
+                else
+                {
+                    into.Add(child);
+                }
+            }
+        }
+
+        private static DisplayBox OutlineBox(IReadOnlyList<GeoPoint2> outline)
+        {
+            double minX = double.PositiveInfinity;
+            double maxX = double.NegativeInfinity;
+            double minY = double.PositiveInfinity;
+            double maxY = double.NegativeInfinity;
+
+            for (int i = 0; i < outline.Count; i++)
+            {
+                GeoPoint2 p = outline[i];
+
+                if (p.X < minX)
+                {
+                    minX = p.X;
+                }
+
+                if (p.X > maxX)
+                {
+                    maxX = p.X;
+                }
+
+                if (p.Y < minY)
+                {
+                    minY = p.Y;
+                }
+
+                if (p.Y > maxY)
+                {
+                    maxY = p.Y;
+                }
+            }
+
+            return new DisplayBox(minX, minY, maxX, maxY);
+        }
+
+        private static bool CoarseTextBox(DxfEntity entity, out DisplayBox coarse)
+        {
+            if (entity is DxfDBText text)
+            {
+                DxfDBText.DisplayRead read = text.ReadForDisplay();
+                double h = Math.Abs(read.Height);
+
+                if (string.IsNullOrWhiteSpace(read.TextString) || !(h > 0.0))
+                {
+                    coarse = DisplayBox.Empty;
+                    return false;
+                }
+
+                if (
+                    read.HorizontalMode == DxfTextHorizontalMode.TextAlign
+                    || read.HorizontalMode == DxfTextHorizontalMode.TextFit
+                )
+                {
+                    double pad = 2.5 * h;
+                    GeoPoint3 p0 = text.Position;
+                    GeoPoint3 p1 = text.AlignmentPoint;
+                    double minX = Math.Min(p0.X, p1.X) - pad;
+                    double maxX = Math.Max(p0.X, p1.X) + pad;
+                    double minY = Math.Min(p0.Y, p1.Y) - pad;
+                    double maxY = Math.Max(p0.Y, p1.Y) + pad;
+                    coarse = new DisplayBox(minX, minY, maxX, maxY);
+                    return true;
+                }
+
+                GeoPoint3 anchor = read.At;
+                double wf = read.WidthFactor > 0.0 ? read.WidthFactor : 1.0;
+                double reach = Math.Max(2.0, (read.TextString.Length * wf * 2.0 + 4.0)) * h;
+                coarse = new DisplayBox(anchor.X - reach, anchor.Y - reach, anchor.X + reach, anchor.Y + reach);
+                return true;
+            }
+
+            if (entity is DxfMText mtext)
+            {
+                double h = Math.Abs(mtext.TextHeight);
+
+                if (string.IsNullOrWhiteSpace(mtext.Contents) || !(h > 0.0))
+                {
+                    coarse = DisplayBox.Empty;
+                    return false;
+                }
+
+                int len = mtext.Contents.Length;
+                double refW = mtext.Width > 0.0 ? mtext.Width : len * h * 2.0;
+                double refH = mtext.Height > 0.0 ? mtext.Height : (len + 2) * h * 2.5;
+                double reach = Math.Sqrt(refW * refW + refH * refH) + 4.0 * h;
+                coarse = new DisplayBox(
+                    mtext.Location.X - reach,
+                    mtext.Location.Y - reach,
+                    mtext.Location.X + reach,
+                    mtext.Location.Y + reach
+                );
+                return true;
+            }
+
+            coarse = DisplayBox.Empty;
+            return false;
+        }
+
+        private static bool CoarseTextMayOverlapBox(DxfEntity entity, DisplayBox box, double tol) =>
+            CoarseTextBox(entity, out DisplayBox coarse)
+            && !(
+                coarse.MaxX < box.MinX - tol
+                || coarse.MinX > box.MaxX + tol
+                || coarse.MaxY < box.MinY - tol
+                || coarse.MinY > box.MaxY + tol
+            );
+
+        private readonly struct BlockBoxEntry
+        {
+            public readonly sbyte State; // 0 = empty, 1 = bounded, 2 = unbounded
+            public readonly DisplayBox Box;
+
+            public BlockBoxEntry(sbyte state, DisplayBox box)
+            {
+                State = state;
+                Box = box;
+            }
+        }
+
+        private static bool InsertMayOverlapBox(
+            DxfBlockReference insert,
+            DisplayBox box,
+            double tol,
+            Dictionary<DxfBlockTableRecord, BlockBoxEntry> cache
+        )
+        {
+            if (insert is DxfMInsertBlock)
+            {
+                // MINSERT arrays are uncommon; compute conservative array bounds or fall through to ExpandBlock.
+                return true;
+            }
+
+            bool read = insert.TryReadForDisplay(out DxfBlockReference.DisplayRead placing);
+            DxfBlockTableRecord block = read ? placing.Block : insert.BlockTableRecord;
+
+            if (block == null)
+            {
+                return false;
+            }
+
+            BlockBoxEntry local = GetBlockLocalBox(block, 0, cache);
+
+            if (local.State == 0)
+            {
+                return false;
+            }
+
+            if (local.State == 2)
+            {
+                return true;
+            }
+
+            double a;
+            double b;
+            double c;
+            double d;
+            double tx;
+            double ty;
+
+            if (read)
+            {
+                a = placing.A;
+                b = placing.B;
+                c = placing.C;
+                d = placing.D;
+                tx = placing.Tx;
+                ty = placing.Ty;
+            }
+            else
+            {
+                GeoTransform3 m = insert.BlockTransform;
+                a = m[0, 0];
+                b = m[1, 0];
+                c = m[0, 1];
+                d = m[1, 1];
+                tx = m[0, 3];
+                ty = m[1, 3];
+            }
+
+            DisplayBox lb = local.Box;
+            double x0 = lb.MinX;
+            double x1 = lb.MaxX;
+            double y0 = lb.MinY;
+            double y1 = lb.MaxY;
+            double minX = tx + Math.Min(a * x0, a * x1) + Math.Min(c * y0, c * y1);
+            double maxX = tx + Math.Max(a * x0, a * x1) + Math.Max(c * y0, c * y1);
+            double minY = ty + Math.Min(b * x0, b * x1) + Math.Min(d * y0, d * y1);
+            double maxY = ty + Math.Max(b * x0, b * x1) + Math.Max(d * y0, d * y1);
+            return !(maxX < box.MinX - tol || minX > box.MaxX + tol || maxY < box.MinY - tol || minY > box.MaxY + tol);
+        }
+
+        private static BlockBoxEntry GetBlockLocalBox(
+            DxfBlockTableRecord block,
+            int depth,
+            Dictionary<DxfBlockTableRecord, BlockBoxEntry> cache
+        )
+        {
+            if (depth >= 8)
+            {
+                return new BlockBoxEntry(2, DisplayBox.Empty);
+            }
+
+            if (cache.TryGetValue(block, out BlockBoxEntry cached))
+            {
+                return cached;
+            }
+
+            // Guard against cyclic block references while computing.
+            cache[block] = new BlockBoxEntry(2, DisplayBox.Empty);
+            double minX = double.PositiveInfinity;
+            double maxX = double.NegativeInfinity;
+            double minY = double.PositiveInfinity;
+            double maxY = double.NegativeInfinity;
+            bool any = false;
+
+            void Include(double x0, double y0, double x1, double y1)
+            {
+                if (x0 < minX)
+                {
+                    minX = x0;
+                }
+
+                if (x1 > maxX)
+                {
+                    maxX = x1;
+                }
+
+                if (y0 < minY)
+                {
+                    minY = y0;
+                }
+
+                if (y1 > maxY)
+                {
+                    maxY = y1;
+                }
+
+                any = true;
+            }
+
+            foreach (DxfEntity child in block)
+            {
+                if (!child.Visible || child is DxfAttributeDefinition || child is DxfHatch)
+                {
+                    continue;
+                }
+
+                switch (child)
+                {
+                    case DxfLine line:
+                        Include(
+                            Math.Min(line.StartPoint.X, line.EndPoint.X),
+                            Math.Min(line.StartPoint.Y, line.EndPoint.Y),
+                            Math.Max(line.StartPoint.X, line.EndPoint.X),
+                            Math.Max(line.StartPoint.Y, line.EndPoint.Y)
+                        );
+                        break;
+                    case DxfCircle circle:
+                        Include(
+                            circle.Center.X - circle.Radius,
+                            circle.Center.Y - circle.Radius,
+                            circle.Center.X + circle.Radius,
+                            circle.Center.Y + circle.Radius
+                        );
+                        break;
+                    case DxfArc arc:
+                        Include(
+                            arc.Center.X - arc.Radius,
+                            arc.Center.Y - arc.Radius,
+                            arc.Center.X + arc.Radius,
+                            arc.Center.Y + arc.Radius
+                        );
+                        break;
+                    case DxfPolyline pl:
+                        int nv = pl.NumberOfVertices;
+                        for (int i = 0; i < nv; i++)
+                        {
+                            GeoPoint3 p = pl.GetPoint3dAt(i);
+                            double bulge = pl.GetBulgeAt(i);
+                            if (IsArcBulge(bulge) && (pl.Closed || i + 1 < nv))
+                            {
+                                GeoPoint3 next = pl.GetPoint3dAt((i + 1) % nv);
+                                double dx = next.X - p.X;
+                                double dy = next.Y - p.Y;
+                                double pad = Math.Max(1.0, Math.Abs(bulge)) * Math.Sqrt(dx * dx + dy * dy);
+                                Include(
+                                    Math.Min(p.X, next.X) - pad,
+                                    Math.Min(p.Y, next.Y) - pad,
+                                    Math.Max(p.X, next.X) + pad,
+                                    Math.Max(p.Y, next.Y) + pad
+                                );
+                            }
+                            else
+                            {
+                                Include(p.X, p.Y, p.X, p.Y);
+                            }
+                        }
+
+                        break;
+                    case DxfEllipse ell:
+                        double mx = ell.MajorAxis.X;
+                        double my = ell.MajorAxis.Y;
+                        double ratio = ell.RadiusRatio;
+                        double hx = Math.Sqrt(mx * mx + my * my * ratio * ratio);
+                        double hy = Math.Sqrt(my * my + mx * mx * ratio * ratio);
+                        Include(ell.Center.X - hx, ell.Center.Y - hy, ell.Center.X + hx, ell.Center.Y + hy);
+                        break;
+                    case DxfSpline sp:
+                        for (int i = 0; i < sp.NumControlPoints; i++)
+                        {
+                            GeoPoint3 cp = sp.GetControlPointAt(i);
+                            Include(cp.X, cp.Y, cp.X, cp.Y);
+                        }
+
+                        break;
+                    case DxfDBText _:
+                    case DxfMText _:
+                        if (CoarseTextBox(child, out DisplayBox tb))
+                        {
+                            Include(tb.MinX, tb.MinY, tb.MaxX, tb.MaxY);
+                        }
+
+                        break;
+                    case DxfBlockReference nested:
+                        if (nested is DxfMInsertBlock)
+                        {
+                            return new BlockBoxEntry(2, DisplayBox.Empty);
+                        }
+
+                        bool nRead = nested.TryReadForDisplay(out DxfBlockReference.DisplayRead nPlacing);
+                        DxfBlockTableRecord nBlock = nRead ? nPlacing.Block : nested.BlockTableRecord;
+
+                        if (nBlock == null)
+                        {
+                            break;
+                        }
+
+                        BlockBoxEntry nb = GetBlockLocalBox(nBlock, depth + 1, cache);
+
+                        if (nb.State == 2)
+                        {
+                            return nb;
+                        }
+
+                        if (nb.State == 1)
+                        {
+                            double na;
+                            double nbv;
+                            double nc;
+                            double nd;
+                            double ntx;
+                            double nty;
+
+                            if (nRead)
+                            {
+                                na = nPlacing.A;
+                                nbv = nPlacing.B;
+                                nc = nPlacing.C;
+                                nd = nPlacing.D;
+                                ntx = nPlacing.Tx;
+                                nty = nPlacing.Ty;
+                            }
+                            else
+                            {
+                                GeoTransform3 m = nested.BlockTransform;
+                                na = m[0, 0];
+                                nbv = m[1, 0];
+                                nc = m[0, 1];
+                                nd = m[1, 1];
+                                ntx = m[0, 3];
+                                nty = m[1, 3];
+                            }
+
+                            DisplayBox lb = nb.Box;
+                            Include(
+                                ntx + Math.Min(na * lb.MinX, na * lb.MaxX) + Math.Min(nc * lb.MinY, nc * lb.MaxY),
+                                nty + Math.Min(nbv * lb.MinX, nbv * lb.MaxX) + Math.Min(nd * lb.MinY, nd * lb.MaxY),
+                                ntx + Math.Max(na * lb.MinX, na * lb.MaxX) + Math.Max(nc * lb.MinY, nc * lb.MaxY),
+                                nty + Math.Max(nbv * lb.MinX, nbv * lb.MaxX) + Math.Max(nd * lb.MinY, nd * lb.MaxY)
+                            );
+                        }
+
+                        break;
+                    default:
+                        return new BlockBoxEntry(2, DisplayBox.Empty);
+                }
+            }
+
+            var entry = any
+                ? new BlockBoxEntry(1, new DisplayBox(minX, minY, maxX, maxY))
+                : new BlockBoxEntry(0, DisplayBox.Empty);
+            cache[block] = entry;
+            return entry;
+        }
+
+        private static Cycle SmallestOuter(List<Cycle> cycles, GeoPoint2 point, double tol)
+        {
+            Cycle outer = null;
+
+            foreach (Cycle cycle in cycles)
+            {
+                if (
+                    cycle.Area > tol * tol
+                    && Inside(cycle.Outline, point)
+                    && (outer == null || cycle.Area < outer.Area)
+                )
+                {
+                    outer = cycle;
+                }
+            }
+
+            return outer;
+        }
+
+        private static void AppendInserts(
+            List<DxfBlockReference> inserts,
+            HashSet<string> hidden,
+            DisplayBox? within,
+            Tolerance tolerance,
+            double tol,
+            List<Raw> raws,
+            List<CurveSource> curves,
+            List<(DxfEntity Entity, string Source)> textEntities
+        )
+        {
+            bool hasWithin = within.HasValue && within.Value.Width > 0.0 && within.Value.Height > 0.0;
+
+            foreach (DxfBlockReference insert in inserts)
+            {
+                int before = raws.Count;
+                int curvesBefore = curves.Count;
+                int textsBefore = textEntities?.Count ?? 0;
+
+                try
+                {
+                    var children = new List<DxfEntity>();
+                    ExpandBlock(insert, hidden, 0, children);
+
+                    foreach (DxfEntity child in children)
+                    {
+                        if (child is DxfDBText || child is DxfMText)
+                        {
+                            if (textEntities != null)
+                            {
+                                textEntities.Add((child, insert.Handle));
+                            }
+                        }
+                        else
+                        {
+                            AddEdges(child, insert.Handle, tolerance, raws, curves);
+                        }
+                    }
+                }
+                catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
+                {
+                    raws.RemoveRange(before, raws.Count - before);
+                    curves.RemoveRange(curvesBefore, curves.Count - curvesBefore);
+
+                    if (textEntities != null && textEntities.Count > textsBefore)
+                    {
+                        textEntities.RemoveRange(textsBefore, textEntities.Count - textsBefore);
+                    }
+                }
+
+                if (hasWithin)
+                {
+                    DisplayBox box = within.Value;
+                    bool shown = false;
+
+                    for (int i = before; i < raws.Count && !shown; i++)
+                    {
+                        Raw raw = raws[i];
+                        shown = !(
+                            raw.MaxX < box.MinX - tol
+                            || raw.MinX > box.MaxX + tol
+                            || raw.MaxY < box.MinY - tol
+                            || raw.MinY > box.MaxY + tol
+                        );
+                    }
+
+                    for (int i = curvesBefore; i < curves.Count && !shown; i++)
+                    {
+                        CurveSource curve = curves[i];
+                        shown = !(
+                            curve.MaxX < box.MinX - tol
+                            || curve.MinX > box.MaxX + tol
+                            || curve.MaxY < box.MinY - tol
+                            || curve.MinY > box.MaxY + tol
+                        );
+                    }
+
+                    if (!shown && textEntities != null)
+                    {
+                        for (int i = textsBefore; i < textEntities.Count && !shown; i++)
+                        {
+                            shown = CoarseTextMayOverlapBox(textEntities[i].Entity, box, tol);
+                        }
+                    }
+
+                    if (!shown)
+                    {
+                        raws.RemoveRange(before, raws.Count - before);
+                        curves.RemoveRange(curvesBefore, curves.Count - curvesBefore);
+
+                        if (textEntities != null && textEntities.Count > textsBefore)
+                        {
+                            textEntities.RemoveRange(textsBefore, textEntities.Count - textsBefore);
+                        }
+                    }
+                }
+            }
+        }
+
         /// <summary>The edges of the objects of a space that may close an area: those of visible layers, within the part looked at.</summary>
-        private static List<Raw> Gather(
+        private static void Gather(
             CadDocument document,
             CadSpace space,
             DisplayBox? within,
             Tolerance tolerance,
             double tol,
-            IReadOnlyCollection<string> candidates
+            IReadOnlyCollection<string> candidates,
+            HashSet<string> hidden,
+            Dictionary<DxfBlockTableRecord, BlockBoxEntry> blockBoxCache,
+            List<Raw> raws,
+            List<CurveSource> curves,
+            List<(DxfEntity Entity, string Source)> textEntities,
+            List<DxfBlockReference> deferredInserts
         )
         {
-            var hidden = new HashSet<string>(
-                document.Layers.Where(l => !l.IsOn || l.IsFrozen).Select(l => l.Name),
-                StringComparer.OrdinalIgnoreCase
-            );
             HashSet<string> only =
                 candidates == null ? null : new HashSet<string>(candidates, StringComparer.OrdinalIgnoreCase);
-            var raws = new List<Raw>();
+            bool hasWithin = within.HasValue && within.Value.Width > 0.0 && within.Value.Height > 0.0;
 
             foreach (DxfEntity entity in space.Block)
             {
@@ -1086,19 +2887,41 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                if (entity is DxfDBText || entity is DxfMText)
+                {
+                    if (textEntities != null && (!hasWithin || CoarseTextMayOverlapBox(entity, within.Value, tol)))
+                    {
+                        textEntities.Add((entity, entity.Handle));
+                    }
+
+                    continue;
+                }
+
+                if (entity is DxfBlockReference insert)
+                {
+                    if (!hasWithin || InsertMayOverlapBox(insert, within.Value, tol, blockBoxCache))
+                    {
+                        deferredInserts.Add(insert);
+                    }
+
+                    continue;
+                }
+
                 int before = raws.Count;
+                int curvesBefore = curves.Count;
 
                 try
                 {
-                    AddEdges(entity, tolerance, raws);
+                    AddEdges(entity, entity.Handle, tolerance, raws, curves);
                 }
                 catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
                 {
                     // An object off the floor, or one that cannot be read, closes nothing here.
                     raws.RemoveRange(before, raws.Count - before);
+                    curves.RemoveRange(curvesBefore, curves.Count - curvesBefore);
                 }
 
-                if (within.HasValue && within.Value.Width > 0.0 && within.Value.Height > 0.0)
+                if (hasWithin)
                 {
                     DisplayBox box = within.Value;
                     bool shown = false;
@@ -1116,20 +2939,100 @@ namespace OpenCAD2D
                         );
                     }
 
+                    for (int i = curvesBefore; i < curves.Count && !shown; i++)
+                    {
+                        CurveSource curve = curves[i];
+                        shown = !(
+                            curve.MaxX < box.MinX - tol
+                            || curve.MinX > box.MaxX + tol
+                            || curve.MaxY < box.MinY - tol
+                            || curve.MinY > box.MaxY + tol
+                        );
+                    }
+
                     if (!shown)
                     {
                         raws.RemoveRange(before, raws.Count - before);
+                        curves.RemoveRange(curvesBefore, curves.Count - curvesBefore);
                     }
                 }
             }
-
-            return raws;
         }
 
-        private static void AddEdges(DxfEntity entity, Tolerance tolerance, List<Raw> raws)
+        private static bool TryFlatEllipse(
+            DxfEllipse ellipse,
+            out GeoEllipse3 flat3,
+            out double paramStart,
+            out double paramEnd,
+            out bool ccw
+        )
         {
-            string handle = entity.Handle;
+            flat3 = default;
+            paramStart = 0.0;
+            paramEnd = 2.0 * Math.PI;
+            ccw = true;
+            GeoVector3 normal = ellipse.Normal;
 
+            if (Math.Abs(normal.X) > 1E-6 || Math.Abs(normal.Y) > 1E-6 || Math.Abs(normal.Z) <= 1E-6)
+            {
+                return false;
+            }
+
+            GeoVector3 major = new GeoVector3(ellipse.MajorAxis.X, ellipse.MajorAxis.Y, 0.0);
+            double majorR = major.Length;
+            double ratio = ellipse.RadiusRatio;
+            double minorR = majorR * ratio;
+
+            if (!(majorR > 0.0) || !(minorR > 0.0) || minorR > majorR + 1E-9)
+            {
+                return false;
+            }
+
+            flat3 = new GeoEllipse3(
+                new GeoPoint3(ellipse.Center.X, ellipse.Center.Y, 0.0),
+                GeoVector3.ZAxis,
+                major,
+                majorR,
+                Math.Min(minorR, majorR)
+            );
+
+            if (ellipse.Closed)
+            {
+                paramStart = 0.0;
+                paramEnd = 2.0 * Math.PI;
+                ccw = true;
+                return true;
+            }
+
+            if (normal.Z >= 0.0)
+            {
+                paramStart = ellipse.StartParam;
+                paramEnd = ellipse.EndParam;
+                ccw = true;
+            }
+            else
+            {
+                paramStart = -ellipse.EndParam;
+                paramEnd = -ellipse.StartParam;
+                ccw = false;
+            }
+
+            while (paramEnd <= paramStart)
+            {
+                paramEnd += 2.0 * Math.PI;
+            }
+
+            return true;
+        }
+
+        private static void AddEdges(
+            DxfEntity entity,
+            string handle,
+            Tolerance tolerance,
+            List<Raw> raws,
+            List<CurveSource> curves
+        )
+        {
             switch (entity)
             {
                 case DxfLine line:
@@ -1166,23 +3069,310 @@ namespace OpenCAD2D
                     );
                     break;
                 case DxfEllipse ellipse:
-                    if (ellipse.Closed)
+                    if (!TryFlatEllipse(ellipse, out GeoEllipse3 flat3, out double pStart, out double pEnd, out _))
                     {
-                        GeoEllipse2 whole = ellipse.ToGeoEllipse2(tolerance);
-                        AddPoints(i => whole.GetPointAtParameter((double)i / CurvePoints), handle, raws);
-                    }
-                    else
-                    {
-                        GeoSpline2 part = ellipse.ToGeoSpline2(tolerance);
-                        AddPoints(i => part.GetPointAtParameter((double)i / CurvePoints), handle, raws);
+                        throw new InvalidOperationException("Ellipse does not lie in the XY plane.");
                     }
 
+                    var flat2 = new GeoEllipse2(
+                        new GeoPoint2(flat3.Center.X, flat3.Center.Y),
+                        new GeoVector2(flat3.MajorAxis.X, flat3.MajorAxis.Y),
+                        flat3.MajorRadius,
+                        flat3.MinorRadius
+                    );
+                    curves.Add(CurveSource.ForEllipse(handle, flat3, flat2, pStart, pEnd, ellipse.Closed));
                     break;
                 case DxfSpline spline:
                     GeoSpline2 s = spline.ToGeoSpline2(tolerance);
-                    AddPoints(i => s.GetPointAtParameter((double)i / CurvePoints), handle, raws);
+                    GeoSpline3 s3 = spline.ToGeoSpline3();
+                    if (Math.Abs(s3.StartPoint.Z) > tolerance.EqualPoint)
+                    {
+                        s3 = s3.Translate(new GeoVector3(0.0, 0.0, -s3.StartPoint.Z));
+                    }
+
+                    bool splineClosed = spline.Closed || s3.StartPoint.IsEqualTo(s3.EndPoint, tolerance);
+                    curves.Add(CurveSource.ForSpline(handle, s, s3, splineClosed));
                     break;
             }
+        }
+
+        /// <summary>
+        /// Emits chord <see cref="Raw"/> segments for each analytic curve, using <see cref="PieceBoxes"/> to intersect
+        /// each curve only with plain edges and other curves whose bounding boxes meet its box (avoiding O(curves * (raws + curves))).
+        /// </summary>
+        private static void EmitCurveRaws(List<CurveSource> curves, List<Raw> raws, Tolerance tolerance, double tol)
+        {
+            int plainCount = raws.Count;
+            PieceBoxes plainBoxes = curves.Count > 8 ? BuildRawBoxes(raws, plainCount, tol) : null;
+            PieceBoxes curveBoxes = curves.Count > 8 ? BuildCurveBoxes(curves, tol) : null;
+            var nearPlain = new List<int>(16);
+            var nearCurves = new List<int>(8);
+            var parameters = new List<double>(CurvePoints + 16);
+
+            for (int ci = 0; ci < curves.Count; ci++)
+            {
+                CurveSource curve = curves[ci];
+                double qMinX = curve.MinX - tol;
+                double qMaxX = curve.MaxX + tol;
+                double qMinY = curve.MinY - tol;
+                double qMaxY = curve.MaxY + tol;
+
+                nearPlain.Clear();
+
+                if (plainBoxes != null)
+                {
+                    plainBoxes.Near(qMinX, qMaxX, qMinY, qMaxY, nearPlain);
+                }
+                else
+                {
+                    for (int i = 0; i < plainCount; i++)
+                    {
+                        Raw r = raws[i];
+
+                        if (r.MaxX >= qMinX && r.MinX <= qMaxX && r.MaxY >= qMinY && r.MinY <= qMaxY)
+                        {
+                            nearPlain.Add(i);
+                        }
+                    }
+                }
+
+                nearCurves.Clear();
+
+                if (curveBoxes != null)
+                {
+                    curveBoxes.Near(qMinX, qMaxX, qMinY, qMaxY, nearCurves);
+                }
+                else if (curves.Count > 1)
+                {
+                    for (int cj = 0; cj < curves.Count; cj++)
+                    {
+                        if (cj == ci)
+                        {
+                            continue;
+                        }
+
+                        CurveSource other = curves[cj];
+
+                        if (other.MaxX >= qMinX && other.MinX <= qMaxX && other.MaxY >= qMinY && other.MinY <= qMaxY)
+                        {
+                            nearCurves.Add(cj);
+                        }
+                    }
+                }
+
+                bool hasOtherCurve = nearCurves.Count > 1 || (nearCurves.Count == 1 && nearCurves[0] != ci);
+
+                if (nearPlain.Count == 0 && !hasOtherCurve)
+                {
+                    GeoPoint2 prev = curve.PointAt(0.0);
+
+                    for (int k = 1; k <= CurvePoints; k++)
+                    {
+                        double u = (double)k / CurvePoints;
+                        GeoPoint2 next = curve.PointAt(u);
+                        raws.Add(new Raw(prev, next, 0.0, curve.Handle, curve, (double)(k - 1) / CurvePoints, u));
+                        prev = next;
+                    }
+
+                    continue;
+                }
+
+                parameters.Clear();
+
+                for (int k = 0; k <= CurvePoints; k++)
+                {
+                    parameters.Add((double)k / CurvePoints);
+                }
+
+                for (int i = 0; i < nearPlain.Count; i++)
+                {
+                    curve.AddIntersections(raws[nearPlain[i]].Edge, tolerance, parameters);
+                }
+
+                for (int i = 0; i < nearCurves.Count; i++)
+                {
+                    int cj = nearCurves[i];
+
+                    if (cj != ci)
+                    {
+                        curve.AddIntersections(curves[cj], tolerance, parameters);
+                    }
+                }
+
+                if (parameters.Count == CurvePoints + 1)
+                {
+                    GeoPoint2 prev = curve.PointAt(0.0);
+
+                    for (int k = 1; k <= CurvePoints; k++)
+                    {
+                        double u = (double)k / CurvePoints;
+                        GeoPoint2 next = curve.PointAt(u);
+                        raws.Add(new Raw(prev, next, 0.0, curve.Handle, curve, (double)(k - 1) / CurvePoints, u));
+                        prev = next;
+                    }
+
+                    continue;
+                }
+
+                parameters.Sort();
+                double prevU = 0.0;
+                GeoPoint2 prevPt = curve.PointAt(0.0);
+
+                for (int k = 1; k < parameters.Count; k++)
+                {
+                    double u = parameters[k];
+
+                    if (u > 1.0)
+                    {
+                        u = 1.0;
+                    }
+
+                    if (u - prevU <= 1E-9)
+                    {
+                        continue;
+                    }
+
+                    GeoPoint2 nextPt = curve.PointAt(u);
+                    raws.Add(new Raw(prevPt, nextPt, 0.0, curve.Handle, curve, prevU, u));
+                    prevU = u;
+                    prevPt = nextPt;
+                }
+
+                if (1.0 - prevU > 1E-9)
+                {
+                    raws.Add(new Raw(prevPt, curve.PointAt(1.0), 0.0, curve.Handle, curve, prevU, 1.0));
+                }
+            }
+        }
+
+        /// <summary>
+        /// Necessary O(n) check for whether <paramref name="raws"/> (even after gap bridging up to <paramref name="expand"/>)
+        /// can possibly enclose <paramref name="point"/>: every closed loop around <paramref name="point"/> must cross all
+        /// four cardinal rays (-X, +X, -Y, +Y) from <paramref name="point"/>.
+        /// </summary>
+        private static bool PlainRawsMayEnclose(List<Raw> raws, GeoPoint2 point, double expand)
+        {
+            if (raws.Count < 2)
+            {
+                return false;
+            }
+
+            double px = point.X;
+            double py = point.Y;
+            bool left = false;
+            bool right = false;
+            bool bottom = false;
+            bool top = false;
+
+            for (int i = 0; i < raws.Count; i++)
+            {
+                Raw r = raws[i];
+
+                if (r.MinY - expand <= py && r.MaxY + expand >= py)
+                {
+                    if (r.MinX - expand <= px)
+                    {
+                        left = true;
+                    }
+
+                    if (r.MaxX + expand >= px)
+                    {
+                        right = true;
+                    }
+                }
+
+                if (r.MinX - expand <= px && r.MaxX + expand >= px)
+                {
+                    if (r.MinY - expand <= py)
+                    {
+                        bottom = true;
+                    }
+
+                    if (r.MaxY + expand >= py)
+                    {
+                        top = true;
+                    }
+                }
+
+                if (left && right && bottom && top)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static PieceBoxes BuildRawBoxes(List<Raw> raws, int count, double tol)
+        {
+            if (count == 0)
+            {
+                return null;
+            }
+
+            var minX = new double[count];
+            var maxX = new double[count];
+            var minY = new double[count];
+            var maxY = new double[count];
+
+            for (int i = 0; i < count; i++)
+            {
+                Raw r = raws[i];
+                minX[i] = r.MinX;
+                maxX[i] = r.MaxX;
+                minY[i] = r.MinY;
+                maxY[i] = r.MaxY;
+            }
+
+            return BuildBoxes(minX, maxX, minY, maxY, tol);
+        }
+
+        private static PieceBoxes BuildCurveBoxes(List<CurveSource> curves, double tol)
+        {
+            int count = curves.Count;
+            var minX = new double[count];
+            var maxX = new double[count];
+            var minY = new double[count];
+            var maxY = new double[count];
+
+            for (int i = 0; i < count; i++)
+            {
+                CurveSource c = curves[i];
+                minX[i] = c.MinX;
+                maxX[i] = c.MaxX;
+                minY[i] = c.MinY;
+                maxY[i] = c.MaxY;
+            }
+
+            return BuildBoxes(minX, maxX, minY, maxY, tol);
+        }
+
+        private static PieceBoxes BuildBoxes(double[] minX, double[] maxX, double[] minY, double[] maxY, double tol)
+        {
+            int count = minX.Length;
+            double allMinX = double.PositiveInfinity;
+            double allMaxX = double.NegativeInfinity;
+            double allMinY = double.PositiveInfinity;
+            double allMaxY = double.NegativeInfinity;
+
+            for (int i = 0; i < count; i++)
+            {
+                if (minX[i] < allMinX)
+                    allMinX = minX[i];
+                if (maxX[i] > allMaxX)
+                    allMaxX = maxX[i];
+                if (minY[i] < allMinY)
+                    allMinY = minY[i];
+                if (maxY[i] > allMaxY)
+                    allMaxY = maxY[i];
+            }
+
+            double spanX = allMaxX - allMinX;
+            double spanY = allMaxY - allMinY;
+            bool alongX = spanX >= spanY;
+            double span = alongX ? spanX : spanY;
+            double longer = Math.Max(8.0 * tol, span / Math.Max(4.0, Math.Sqrt(count)));
+            return new PieceBoxes(minX, maxX, minY, maxY, alongX, longer);
         }
 
         private static void AddArc(
@@ -1234,27 +3424,242 @@ namespace OpenCAD2D
             }
         }
 
-        private static void AddPoints(Func<int, GeoPoint2> at, string handle, List<Raw> raws)
+        /// <summary>The exact analytic curve (ellipse/elliptic arc or NURBS spline) carried by chord segments during planar tracing.</summary>
+        private sealed class CurveSource
         {
-            GeoPoint2 last = at(0);
-
-            for (int i = 1; i <= CurvePoints; i++)
+            private CurveSource(
+                string handle,
+                GeoEllipse3? ellipse3,
+                GeoEllipse2? ellipse2,
+                double paramStart,
+                double paramEnd,
+                GeoSpline2 spline2,
+                GeoSpline3 spline3,
+                bool isClosed,
+                double minX,
+                double maxX,
+                double minY,
+                double maxY
+            )
             {
-                GeoPoint2 next = at(i);
-                raws.Add(new Raw(last, next, 0.0, handle));
-                last = next;
+                Handle = handle;
+                Ellipse3 = ellipse3;
+                Ellipse2 = ellipse2;
+                ParamStart = paramStart;
+                ParamEnd = paramEnd;
+                Spline2 = spline2;
+                Spline3 = spline3;
+                IsClosed = isClosed;
+                MinX = minX;
+                MaxX = maxX;
+                MinY = minY;
+                MaxY = maxY;
+            }
+
+            public string Handle { get; }
+
+            public GeoEllipse3? Ellipse3 { get; }
+
+            public GeoEllipse2? Ellipse2 { get; }
+
+            public double ParamStart { get; }
+
+            public double ParamEnd { get; }
+
+            public GeoSpline2 Spline2 { get; }
+
+            public GeoSpline3 Spline3 { get; }
+
+            public bool IsClosed { get; }
+
+            public double MinX { get; }
+
+            public double MaxX { get; }
+
+            public double MinY { get; }
+
+            public double MaxY { get; }
+
+            public static CurveSource ForEllipse(
+                string handle,
+                GeoEllipse3 flat3,
+                GeoEllipse2 flat2,
+                double paramStart,
+                double paramEnd,
+                bool isClosed
+            )
+            {
+                double mx = flat3.MajorAxis.X * flat3.MajorRadius;
+                double my = flat3.MajorAxis.Y * flat3.MajorRadius;
+                double kx = -flat3.MajorAxis.Y * flat3.MinorRadius;
+                double ky = flat3.MajorAxis.X * flat3.MinorRadius;
+                double hx = Math.Sqrt(mx * mx + kx * kx);
+                double hy = Math.Sqrt(my * my + ky * ky);
+                return new CurveSource(
+                    handle,
+                    flat3,
+                    flat2,
+                    paramStart,
+                    paramEnd,
+                    null,
+                    null,
+                    isClosed,
+                    flat3.Center.X - hx,
+                    flat3.Center.X + hx,
+                    flat3.Center.Y - hy,
+                    flat3.Center.Y + hy
+                );
+            }
+
+            public static CurveSource ForSpline(string handle, GeoSpline2 spline2, GeoSpline3 spline3, bool isClosed)
+            {
+                GeoRectangle2 box = spline2.GetAabb();
+                return new CurveSource(
+                    handle,
+                    null,
+                    null,
+                    0.0,
+                    1.0,
+                    spline2,
+                    spline3,
+                    isClosed,
+                    box.LowerLeft.X,
+                    box.UpperRight.X,
+                    box.LowerLeft.Y,
+                    box.UpperRight.Y
+                );
+            }
+
+            public GeoPoint2 PointAt(double u)
+            {
+                if (Ellipse2 is GeoEllipse2 e2)
+                {
+                    double t = ParamStart + u * (ParamEnd - ParamStart);
+                    double norm = (t / (2.0 * Math.PI)) % 1.0;
+
+                    if (norm < 0.0)
+                    {
+                        norm += 1.0;
+                    }
+
+                    return e2.GetPointAtParameter(norm);
+                }
+
+                return Spline2.GetPointAtParameter(u);
+            }
+
+            public void AddIntersections(GeoEdge2 edge, Tolerance tolerance, List<double> into)
+            {
+                try
+                {
+                    IReadOnlyList<GeoPoint2> hits = Ellipse2 is GeoEllipse2 e2
+                        ? e2.GetIntersections(edge, tolerance)
+                        : Spline2.GetIntersections(edge, tolerance);
+
+                    if (hits != null)
+                    {
+                        foreach (GeoPoint2 pt in hits)
+                        {
+                            AddHitParameter(pt, tolerance, into);
+                        }
+                    }
+                }
+                catch (Exception e) when (e is ArgumentException || e is InvalidOperationException) { }
+            }
+
+            public void AddIntersections(CurveSource other, Tolerance tolerance, List<double> into)
+            {
+                try
+                {
+                    IReadOnlyList<GeoPoint2> hits;
+
+                    if (Ellipse2 is GeoEllipse2 e2)
+                    {
+                        hits = other.Ellipse2 is GeoEllipse2 oe2
+                            ? e2.GetIntersections(oe2, tolerance)
+                            : other.Spline2.GetIntersections(e2, tolerance);
+                    }
+                    else
+                    {
+                        hits = other.Ellipse2 is GeoEllipse2 oe2
+                            ? Spline2.GetIntersections(oe2, tolerance)
+                            : Spline2.GetIntersections(other.Spline2, tolerance);
+                    }
+
+                    if (hits != null)
+                    {
+                        foreach (GeoPoint2 pt in hits)
+                        {
+                            AddHitParameter(pt, tolerance, into);
+                        }
+                    }
+                }
+                catch (Exception e) when (e is ArgumentException || e is InvalidOperationException) { }
+            }
+
+            private void AddHitParameter(GeoPoint2 pt, Tolerance tolerance, List<double> into)
+            {
+                if (Ellipse2 is GeoEllipse2 e2)
+                {
+                    double t = e2.GetParameterAtPoint(pt) * (2.0 * Math.PI);
+
+                    if (IsClosed)
+                    {
+                        double u = t / (2.0 * Math.PI);
+
+                        if (u > 1E-9 && u < 1.0 - 1E-9)
+                        {
+                            into.Add(u);
+                        }
+
+                        return;
+                    }
+
+                    double shift = Math.Ceiling((ParamStart - 1E-7 - t) / (2.0 * Math.PI));
+                    t += shift * 2.0 * Math.PI;
+
+                    if (t >= ParamStart - 1E-7 && t <= ParamEnd + 1E-7)
+                    {
+                        double u = (t - ParamStart) / (ParamEnd - ParamStart);
+
+                        if (u > 1E-9 && u < 1.0 - 1E-9)
+                        {
+                            into.Add(u);
+                        }
+                    }
+
+                    return;
+                }
+
+                double su = Spline2.GetParameterAtPoint(pt, tolerance);
+
+                if (!double.IsNaN(su) && su > 1E-9 && su < 1.0 - 1E-9)
+                {
+                    into.Add(su);
+                }
             }
         }
 
         /// <summary>An edge of an object: a line, or an arc of a bulge of half a turn at most; and where it is cut.</summary>
         private sealed class Raw
         {
-            public Raw(GeoPoint2 start, GeoPoint2 end, double bulge, string source)
+            public Raw(
+                GeoPoint2 start,
+                GeoPoint2 end,
+                double bulge,
+                string source,
+                CurveSource curve = null,
+                double param0 = 0.0,
+                double param1 = 0.0
+            )
             {
                 Start = start;
                 End = end;
                 Bulge = bulge;
                 Source = source;
+                Curve = curve;
+                Param0 = param0;
+                Param1 = param1;
                 GeoPoint2 centre = default;
                 double radius = 0.0;
                 double from = 0.0;
@@ -1280,6 +3685,12 @@ namespace OpenCAD2D
             public double Bulge { get; }
 
             public string Source { get; }
+
+            public CurveSource Curve { get; }
+
+            public double Param0 { get; }
+
+            public double Param1 { get; }
 
             public bool IsArc { get; }
 
@@ -1359,6 +3770,8 @@ namespace OpenCAD2D
 
             public List<string> Sources { get; } = new List<string>();
 
+            public List<(Piece Piece, bool Forward)> Steps { get; } = new List<(Piece, bool)>();
+
             public double Area { get; set; }
 
             public int Component { get; set; }
@@ -1366,18 +3779,8 @@ namespace OpenCAD2D
             public IReadOnlyList<GeoPoint2> Outline { get; set; }
 
             /// <summary>The loop of the face; an island's outline turned to run counter-clockwise.</summary>
-            public CadBoundaryLoop ToLoop(bool reverse)
+            public CadBoundaryLoop ToLoop(bool reverse, Tolerance tolerance)
             {
-                List<GeoPoint2> vertices = Vertices;
-                List<double> bulges = Bulges;
-
-                if (reverse)
-                {
-                    int n = vertices.Count;
-                    vertices = Enumerable.Range(0, n).Select(i => Vertices[(n - i) % n]).ToList();
-                    bulges = Enumerable.Range(0, n).Select(i => -Bulges[(2 * n - i - 1) % n]).ToList();
-                }
-
                 var sources = new List<string>();
 
                 foreach (string source in Sources)
@@ -1389,7 +3792,418 @@ namespace OpenCAD2D
                     }
                 }
 
+                if (Steps.Exists(s => s.Piece.Curve != null))
+                {
+                    CadBoundaryLoop analytic = TryAnalyticLoop(reverse, sources, tolerance);
+
+                    if (analytic != null)
+                    {
+                        return analytic;
+                    }
+                }
+
+                List<GeoPoint2> vertices = Vertices;
+                List<double> bulges = Bulges;
+
+                if (reverse)
+                {
+                    int n = vertices.Count;
+                    vertices = Enumerable.Range(0, n).Select(i => Vertices[(n - i) % n]).ToList();
+                    bulges = Enumerable.Range(0, n).Select(i => -Bulges[(2 * n - i - 1) % n]).ToList();
+                }
+
                 return Corners(vertices, bulges, sources.AsReadOnly());
+            }
+
+            private CadBoundaryLoop TryAnalyticLoop(bool reverse, List<string> sources, Tolerance tolerance)
+            {
+                int count = Steps.Count;
+
+                if (count == 0)
+                {
+                    return null;
+                }
+
+                var ordered = new List<(Piece Piece, bool Forward)>(count);
+
+                if (reverse)
+                {
+                    for (int i = count - 1; i >= 0; i--)
+                    {
+                        ordered.Add((Steps[i].Piece, !Steps[i].Forward));
+                    }
+                }
+                else
+                {
+                    ordered.AddRange(Steps);
+                }
+
+                // Merge consecutive steps belonging to the same analytic curve (including across the 0/1 seam of closed curves).
+                var runs = new List<CycleRun>();
+
+                foreach ((Piece piece, bool forward) in ordered)
+                {
+                    if (piece.Curve == null)
+                    {
+                        GeoPoint2 from = forward ? piece.P0 : piece.P1;
+                        GeoPoint2 to = forward ? piece.P1 : piece.P0;
+                        double bulge = forward ? piece.Bulge : -piece.Bulge;
+                        runs.Add(CycleRun.Plain(from, to, bulge));
+                        continue;
+                    }
+
+                    double u0 = forward ? piece.Param0 : piece.Param1;
+                    double u1 = forward ? piece.Param1 : piece.Param0;
+
+                    if (runs.Count > 0)
+                    {
+                        CycleRun prev = runs[runs.Count - 1];
+
+                        if (ReferenceEquals(prev.Curve, piece.Curve) && prev.Forward == forward)
+                        {
+                            double prevEndMod = prev.U1 - Math.Floor(prev.U1);
+
+                            if (Math.Abs(prev.U1 - u0) <= 1E-5)
+                            {
+                                prev.U1 = u1;
+                                continue;
+                            }
+
+                            if (piece.Curve.IsClosed)
+                            {
+                                if (forward && Math.Abs(prev.U1 - 1.0) <= 1E-5 && Math.Abs(u0) <= 1E-5)
+                                {
+                                    prev.U1 = 1.0 + u1;
+                                    continue;
+                                }
+
+                                if (forward && prev.U1 > 1.0 && Math.Abs(prevEndMod - u0) <= 1E-5)
+                                {
+                                    prev.U1 = Math.Floor(prev.U1) + u1;
+                                    continue;
+                                }
+
+                                if (!forward && Math.Abs(prev.U1) <= 1E-5 && Math.Abs(u0 - 1.0) <= 1E-5)
+                                {
+                                    prev.U1 = u1 - 1.0;
+                                    continue;
+                                }
+
+                                if (!forward && prev.U1 < 0.0 && Math.Abs(prev.U1 + 1.0 - u0) <= 1E-5)
+                                {
+                                    prev.U1 = u1 - 1.0;
+                                    continue;
+                                }
+                            }
+                        }
+                    }
+
+                    runs.Add(CycleRun.Curved(piece.Curve, forward, u0, u1));
+                }
+
+                // Wrap-merge across the cycle seam if first and last runs continue monotonically on the same curve.
+                if (
+                    runs.Count > 1
+                    && runs[0].Curve != null
+                    && ReferenceEquals(runs[0].Curve, runs[runs.Count - 1].Curve)
+                )
+                {
+                    CycleRun first = runs[0];
+                    CycleRun last = runs[runs.Count - 1];
+
+                    if (first.Forward == last.Forward)
+                    {
+                        if (Math.Abs(last.U1 - first.U0) <= 1E-5)
+                        {
+                            first.U0 = last.U0;
+                            runs.RemoveAt(runs.Count - 1);
+                        }
+                        else if (first.Curve.IsClosed)
+                        {
+                            if (first.Forward && Math.Abs(last.U1 - 1.0) <= 1E-5 && Math.Abs(first.U0) <= 1E-5)
+                            {
+                                first.U0 = last.U0 - 1.0;
+                                runs.RemoveAt(runs.Count - 1);
+                            }
+                            else if (!first.Forward && Math.Abs(last.U1) <= 1E-5 && Math.Abs(first.U0 - 1.0) <= 1E-5)
+                            {
+                                first.U0 = last.U0 + 1.0;
+                                runs.RemoveAt(runs.Count - 1);
+                            }
+                        }
+                    }
+                }
+
+                // Single closed analytic curve covering its full [0, 1] domain (whole ellipse or closed spline).
+                CurveSource singleCurve = runs[0].Curve;
+
+                if (
+                    singleCurve != null
+                    && singleCurve.IsClosed
+                    && runs.All(r => ReferenceEquals(r.Curve, singleCurve))
+                    && Math.Abs(runs.Sum(r => Math.Abs(r.U1 - r.U0)) - 1.0) <= 1E-4
+                )
+                {
+                    IReadOnlyList<GeoPoint2> outline = reverse ? Outline.Reverse().ToList().AsReadOnly() : Outline;
+
+                    if (singleCurve.Ellipse3 is GeoEllipse3 wholeEllipse)
+                    {
+                        return new CadBoundaryLoop(
+                            Array.Empty<GeoPoint2>(),
+                            Array.Empty<double>(),
+                            wholeEllipse,
+                            outline,
+                            sources.AsReadOnly(),
+                            wholeEllipse.Area
+                        );
+                    }
+
+                    GeoSpline3 fullSpline = singleCurve.Spline3;
+
+                    if (fullSpline != null && fullSpline.StartPoint.IsEqualTo(fullSpline.EndPoint, tolerance))
+                    {
+                        GeoSpline3 oriented = runs[0].Forward ? fullSpline : fullSpline.Reverse();
+                        return new CadBoundaryLoop(
+                            Array.Empty<GeoPoint2>(),
+                            Array.Empty<double>(),
+                            oriented,
+                            outline,
+                            sources.AsReadOnly(),
+                            Math.Abs(Signed(outline, null))
+                        );
+                    }
+                }
+
+                // Composite loop: emit exact GeoEdge3 for lines/arcs, CadEllipticArcEdge (72=3) for partial ellipses,
+                // and exact GeoSpline3 (sub-splines via Split) for splines.
+                var up = new GeoVector3(0.0, 0.0, 1.0);
+                var edges = new List<object>(runs.Count);
+
+                try
+                {
+                    foreach (CycleRun run in runs)
+                    {
+                        if (run.Curve == null)
+                        {
+                            var from = new GeoPoint3(run.From.X, run.From.Y, 0.0);
+                            var to = new GeoPoint3(run.To.X, run.To.Y, 0.0);
+                            edges.Add(
+                                IsArcBulge(run.Bulge) ? new GeoEdge3(from, to, run.Bulge, up) : new GeoEdge3(from, to)
+                            );
+                            continue;
+                        }
+
+                        if (run.Curve.Ellipse3 is GeoEllipse3 ell3)
+                        {
+                            double uLo = Math.Min(run.U0, run.U1);
+                            double uHi = Math.Max(run.U0, run.U1);
+
+                            if (uHi - uLo <= 1E-7)
+                            {
+                                continue;
+                            }
+
+                            double span = run.Curve.ParamEnd - run.Curve.ParamStart;
+                            double pFrom = run.Curve.ParamStart + uLo * span;
+                            double pTo = run.Curve.ParamStart + uHi * span;
+                            edges.Add(new CadEllipticArcEdge(ell3, pFrom, pTo, run.Forward));
+                            continue;
+                        }
+
+                        GeoSpline3 full = run.Curve.Spline3;
+
+                        if (full == null)
+                        {
+                            return null;
+                        }
+
+                        AddSubSplines(full, run.U0, run.U1, run.Forward, edges);
+                    }
+
+                    if (edges.Count == 0)
+                    {
+                        return null;
+                    }
+
+                    // Verify consecutive analytic edge endpoints meet within the session tolerance (no fixed snap).
+                    double gapLimit = Math.Max(tolerance.EqualPoint, 1E-6);
+
+                    for (int i = 0; i < edges.Count; i++)
+                    {
+                        if (
+                            !TryEdgeEndpoints(edges[i], out _, out GeoPoint3 curEnd)
+                            || !TryEdgeEndpoints(edges[(i + 1) % edges.Count], out GeoPoint3 nextStart, out _)
+                            || curEnd.DistanceTo(nextStart) > gapLimit
+                        )
+                        {
+                            return null;
+                        }
+                    }
+
+                    // Verify DxfHatch accepts the reconstructed edge loop cleanly before committing to it.
+                    var probe = new DxfHatch();
+                    probe.AppendLoop(CadHatchBoundaries.BuildEdgeLoop(DxfHatchLoopTypes.External, edges));
+                    double area = probe.Area;
+                    IReadOnlyList<GeoPoint2> outline = reverse ? Outline.Reverse().ToList().AsReadOnly() : Outline;
+
+                    return new CadBoundaryLoop(
+                        Array.Empty<GeoPoint2>(),
+                        Array.Empty<double>(),
+                        null,
+                        outline,
+                        sources.AsReadOnly(),
+                        area > 0.0 ? area : Math.Abs(Signed(outline, null))
+                    )
+                    {
+                        Edges = edges.AsReadOnly(),
+                    };
+                }
+                catch (Exception e)
+                    when (e is ArgumentException || e is InvalidOperationException || e is ArgumentOutOfRangeException)
+                {
+                    return null;
+                }
+            }
+
+            private static void AddSubSplines(GeoSpline3 full, double u0, double u1, bool forward, List<object> edges)
+            {
+                double lo = Math.Min(u0, u1);
+                double hi = Math.Max(u0, u1);
+
+                if (hi - lo <= 1E-7)
+                {
+                    return;
+                }
+
+                // A closed spline run that crosses the 0/1 seam splits cleanly into two sub-splines in [0, 1].
+                if (lo < -1E-7)
+                {
+                    GeoSpline3 tail = SubSpline(full, Math.Max(0.0, lo + 1.0), 1.0);
+                    GeoSpline3 head = SubSpline(full, 0.0, Math.Min(1.0, hi));
+
+                    if (forward)
+                    {
+                        edges.Add(tail);
+                        edges.Add(head);
+                    }
+                    else
+                    {
+                        edges.Add(head.Reverse());
+                        edges.Add(tail.Reverse());
+                    }
+
+                    return;
+                }
+
+                if (hi > 1.0 + 1E-7)
+                {
+                    GeoSpline3 tail = SubSpline(full, Math.Max(0.0, lo), 1.0);
+                    GeoSpline3 head = SubSpline(full, 0.0, Math.Min(1.0, hi - 1.0));
+
+                    if (forward)
+                    {
+                        edges.Add(tail);
+                        edges.Add(head);
+                    }
+                    else
+                    {
+                        edges.Add(head.Reverse());
+                        edges.Add(tail.Reverse());
+                    }
+
+                    return;
+                }
+
+                GeoSpline3 part = SubSpline(full, Math.Max(0.0, lo), Math.Min(1.0, hi));
+                edges.Add(forward ? part : part.Reverse());
+            }
+
+            private static bool TryEdgeEndpoints(object edge, out GeoPoint3 start, out GeoPoint3 end)
+            {
+                switch (edge)
+                {
+                    case CadEllipticArcEdge ellArc:
+                        start = ellArc.StartPoint;
+                        end = ellArc.EndPoint;
+                        return true;
+                    case GeoSpline3 spline:
+                        start = spline.StartPoint;
+                        end = spline.EndPoint;
+                        return true;
+                    case GeoEdge3 ge:
+                        start = ge.StartPoint;
+                        end = ge.EndPoint;
+                        return true;
+                    case GeoLine3 line:
+                        start = line.StartPoint;
+                        end = line.EndPoint;
+                        return true;
+                    case GeoArc3 arc:
+                        start = arc.StartPoint;
+                        end = arc.EndPoint;
+                        return true;
+                    default:
+                        start = default;
+                        end = default;
+                        return false;
+                }
+            }
+
+            private static GeoSpline3 SubSpline(GeoSpline3 full, double lo, double hi)
+            {
+                if (lo <= 1E-7 && hi >= 1.0 - 1E-7)
+                {
+                    return full;
+                }
+
+                GeoSpline3 trimmed = full;
+
+                if (hi < 1.0 - 1E-7)
+                {
+                    trimmed = trimmed.Split(hi)[0];
+                }
+
+                if (lo > 1E-7)
+                {
+                    double scaled = hi < 1.0 - 1E-7 ? lo / hi : lo;
+                    trimmed = trimmed.Split(scaled)[1];
+                }
+
+                return trimmed;
+            }
+
+            private sealed class CycleRun
+            {
+                public CurveSource Curve { get; private set; }
+
+                public bool Forward { get; private set; }
+
+                public double U0 { get; set; }
+
+                public double U1 { get; set; }
+
+                public GeoPoint2 From { get; private set; }
+
+                public GeoPoint2 To { get; private set; }
+
+                public double Bulge { get; private set; }
+
+                public static CycleRun Plain(GeoPoint2 from, GeoPoint2 to, double bulge) =>
+                    new CycleRun
+                    {
+                        From = from,
+                        To = to,
+                        Bulge = bulge,
+                    };
+
+                public static CycleRun Curved(CurveSource curve, bool forward, double u0, double u1) =>
+                    new CycleRun
+                    {
+                        Curve = curve,
+                        Forward = forward,
+                        U0 = u0,
+                        U1 = u1,
+                    };
             }
         }
 
@@ -1409,9 +4223,36 @@ namespace OpenCAD2D
                 _tol = tol;
             }
 
-            public void Build(List<Raw> raws, double gap, double pixel)
+            public bool Build(
+                List<Raw> raws,
+                double gap,
+                double pixel,
+                int alreadyCutPrefix = 0,
+                bool? prefixAlongX = null
+            )
             {
-                Cut(raws);
+                bool alongX = SweepsAlongX(raws);
+
+                if (alreadyCutPrefix > 0 && alreadyCutPrefix < raws.Count)
+                {
+                    if (prefixAlongX.HasValue && prefixAlongX.Value == alongX)
+                    {
+                        CutIncremental(raws, alreadyCutPrefix, alongX);
+                    }
+                    else
+                    {
+                        for (int i = 0; i < alreadyCutPrefix; i++)
+                        {
+                            raws[i].Cuts.Clear();
+                        }
+
+                        Cut(raws, alongX);
+                    }
+                }
+                else if (alreadyCutPrefix == 0)
+                {
+                    Cut(raws, alongX);
+                }
                 // The first piece between two corners, and the others of the pair where more than one lies between them.
                 var seen = new Dictionary<(int, int), Piece>();
                 var seenMore = new Dictionary<(int, int), List<Piece>>();
@@ -1457,7 +4298,19 @@ namespace OpenCAD2D
                         }
 
                         double bulge = raw.IsArc ? Math.Tan(raw.Sweep * (cuts[i].Key - lastT) / 4.0) : 0.0;
-                        var piece = new Piece(last, next, _nodes[last], _nodes[next], bulge, raw.Source);
+                        double p0 = raw.Curve != null ? raw.Param0 + (raw.Param1 - raw.Param0) * lastT : 0.0;
+                        double p1 = raw.Curve != null ? raw.Param0 + (raw.Param1 - raw.Param0) * cuts[i].Key : 0.0;
+                        var piece = new Piece(
+                            last,
+                            next,
+                            _nodes[last],
+                            _nodes[next],
+                            bulge,
+                            raw.Source,
+                            raw.Curve,
+                            p0,
+                            p1
+                        );
                         var key = (Math.Min(last, next), Math.Max(last, next));
 
                         // A piece lying on one kept already, as two lines drawn over each other, is kept once.
@@ -1494,6 +4347,7 @@ namespace OpenCAD2D
                 }
 
                 Prune();
+                return alongX;
             }
 
             /// <summary>
@@ -1953,13 +4807,17 @@ namespace OpenCAD2D
 
                     int corner = Node(point);
                     double sweep = raw.IsArc ? raw.Sweep : 0.0;
+                    double midParam = piece.Curve != null ? piece.Param0 + (piece.Param1 - piece.Param0) * t : 0.0;
                     var first = new Piece(
                         piece.A,
                         corner,
                         piece.P0,
                         _nodes[corner],
                         Math.Tan(sweep * t / 4.0),
-                        piece.Source
+                        piece.Source,
+                        piece.Curve,
+                        piece.Param0,
+                        midParam
                     );
                     var second = new Piece(
                         corner,
@@ -1967,7 +4825,10 @@ namespace OpenCAD2D
                         _nodes[corner],
                         piece.P1,
                         Math.Tan(sweep * (1.0 - t) / 4.0),
-                        piece.Source
+                        piece.Source,
+                        piece.Curve,
+                        midParam,
+                        piece.Param1
                     );
                     _pieces[p] = first;
                     _pieces.Add(second);
@@ -2036,6 +4897,7 @@ namespace OpenCAD2D
                         cycle.Vertices.Add(_nodes[From(half)]);
                         cycle.Bulges.Add(half % 2 == 0 ? piece.Bulge : -piece.Bulge);
                         cycle.Sources.Add(piece.Source);
+                        cycle.Steps.Add((piece, half % 2 == 0));
 
                         // The next way out is the one just before the way back, turning clockwise round the corner.
                         List<int> ways = outgoing[To(half)];
@@ -2090,10 +4952,90 @@ namespace OpenCAD2D
                 return new[] { key, bend };
             }
 
-            /// <summary>Cuts every pair of edges where they cross or one ends on the other, the pairs found by a sweep along the axis that gives the fewer.</summary>
-            private void Cut(List<Raw> raws)
+            /// <summary>
+            /// Cuts only the newly appended suffix <c>raws[alreadyCutPrefix..]</c> against each other and against the
+            /// already-cut prefix <c>raws[0..alreadyCutPrefix-1]</c> (via <see cref="PieceBoxes"/>), ordering every pair
+            /// identically to a full sweep along <paramref name="alongX"/> so intersections are bit-identical.
+            /// </summary>
+            private void CutIncremental(List<Raw> raws, int alreadyCutPrefix, bool alongX)
             {
-                bool alongX = SweepsAlongX(raws);
+                int newCount = raws.Count - alreadyCutPrefix;
+                var tolerance = new Tolerance(_tol, 1E-9);
+
+                if (newCount > 1)
+                {
+                    var suffix = new List<Raw>(newCount);
+
+                    for (int i = alreadyCutPrefix; i < raws.Count; i++)
+                    {
+                        suffix.Add(raws[i]);
+                    }
+
+                    Cut(suffix, alongX);
+                }
+
+                PieceBoxes prefixBoxes = BuildRawBoxes(raws, alreadyCutPrefix, _tol);
+
+                if (prefixBoxes == null)
+                {
+                    return;
+                }
+
+                var near = new List<int>(16);
+
+                for (int i = alreadyCutPrefix; i < raws.Count; i++)
+                {
+                    Raw b = raws[i];
+                    double lowB = alongX ? b.MinX : b.MinY;
+                    near.Clear();
+                    prefixBoxes.Near(b.MinX - _tol, b.MaxX + _tol, b.MinY - _tol, b.MaxY + _tol, near);
+
+                    for (int k = 0; k < near.Count; k++)
+                    {
+                        Raw a = raws[near[k]];
+                        double lowA = alongX ? a.MinX : a.MinY;
+
+                        // Prefix index < suffix index, so tie on low puts prefix first, matching OrderBy(low).ThenBy(index).
+                        if (lowA <= lowB)
+                        {
+                            CutPair(a, b, tolerance);
+                        }
+                        else
+                        {
+                            CutPair(b, a, tolerance);
+                        }
+                    }
+                }
+            }
+
+            private void CutPair(Raw a, Raw b, Tolerance tolerance)
+            {
+                if (
+                    a.MaxX < b.MinX - _tol
+                    || b.MaxX < a.MinX - _tol
+                    || a.MaxY < b.MinY - _tol
+                    || b.MaxY < a.MinY - _tol
+                )
+                {
+                    return;
+                }
+
+                foreach (GeoPoint2 point in a.Edge.GetIntersections(b.Edge, tolerance))
+                {
+                    AddCut(a, point);
+                    AddCut(b, point);
+                }
+
+                // An end lying on the other edge cuts it there: a T, or two lines over each other.
+                AddCut(a, b.Start);
+                AddCut(a, b.End);
+                AddCut(b, a.Start);
+                AddCut(b, a.End);
+            }
+
+            /// <summary>Cuts every pair of edges where they cross or one ends on the other, the pairs found by a sweep along the axis that gives the fewer.</summary>
+            private void Cut(List<Raw> raws, bool alongX)
+            {
                 Func<Raw, double> low = alongX ? (Func<Raw, double>)(r => r.MinX) : r => r.MinY;
                 Func<Raw, double> high = alongX ? (Func<Raw, double>)(r => r.MaxX) : r => r.MaxY;
                 int[] order = Enumerable.Range(0, raws.Count).OrderBy(i => low(raws[i])).ThenBy(i => i).ToArray();
@@ -2105,34 +5047,7 @@ namespace OpenCAD2D
 
                     for (int j = i + 1; j < order.Length && low(raws[order[j]]) <= high(a) + _tol; j++)
                     {
-                        Raw b = raws[order[j]];
-
-                        if (
-                            a.MaxX < b.MinX - _tol
-                            || b.MaxX < a.MinX - _tol
-                            || a.MaxY < b.MinY - _tol
-                            || b.MaxY < a.MinY - _tol
-                        )
-                        {
-                            continue;
-                        }
-
-                        foreach (GeoPoint2 point in a.Edge.GetIntersections(b.Edge, tolerance))
-                        {
-                            AddCut(a, point);
-                            AddCut(b, point);
-                        }
-
-                        // An end lying on the other edge cuts it there: a T, or two lines over each other.
-                        foreach (GeoPoint2 end in new[] { b.Start, b.End })
-                        {
-                            AddCut(a, end);
-                        }
-
-                        foreach (GeoPoint2 end in new[] { a.Start, a.End })
-                        {
-                            AddCut(b, end);
-                        }
+                        CutPair(a, raws[order[j]], tolerance);
                     }
                 }
             }
@@ -2389,12 +5304,41 @@ namespace OpenCAD2D
                 _maxX = new double[pieces.Length];
                 _minY = new double[pieces.Length];
                 _maxY = new double[pieces.Length];
-                var shorts = new List<int>();
-                var longs = new List<int>();
 
                 for (int p = 0; p < pieces.Length; p++)
                 {
                     BoxOf(pieces[p], out _minX[p], out _maxX[p], out _minY[p], out _maxY[p]);
+                }
+
+                BuildIndex(alongX, longer, out _shorts, out _shortLows, out _longs, out _widest);
+            }
+
+            /// <summary>Builds a box index over precomputed axis-aligned boxes (reused by <see cref="EmitCurveRaws"/>).</summary>
+            public PieceBoxes(double[] minX, double[] maxX, double[] minY, double[] maxY, bool alongX, double longer)
+            {
+                _alongX = alongX;
+                _minX = minX;
+                _maxX = maxX;
+                _minY = minY;
+                _maxY = maxY;
+                BuildIndex(alongX, longer, out _shorts, out _shortLows, out _longs, out _widest);
+            }
+
+            private void BuildIndex(
+                bool alongX,
+                double longer,
+                out int[] sortedShorts,
+                out double[] sortedShortLows,
+                out int[] sortedLongs,
+                out double widest
+            )
+            {
+                widest = 0.0;
+                var shorts = new List<int>(_minX.Length);
+                var longs = new List<int>();
+
+                for (int p = 0; p < _minX.Length; p++)
+                {
                     double extent = alongX ? _maxX[p] - _minX[p] : _maxY[p] - _minY[p];
 
                     if (extent > longer)
@@ -2404,15 +5348,18 @@ namespace OpenCAD2D
                     else
                     {
                         shorts.Add(p);
-                        _widest = Math.Max(_widest, extent);
+                        if (extent > widest)
+                        {
+                            widest = extent;
+                        }
                     }
                 }
 
                 double[] lows = alongX ? _minX : _minY;
                 shorts.Sort((a, b) => lows[a] != lows[b] ? lows[a].CompareTo(lows[b]) : a.CompareTo(b));
-                _shorts = shorts.ToArray();
-                _shortLows = shorts.Select(p => lows[p]).ToArray();
-                _longs = longs.ToArray();
+                sortedShorts = shorts.ToArray();
+                sortedShortLows = shorts.Select(p => lows[p]).ToArray();
+                sortedLongs = longs.ToArray();
             }
 
             /// <summary>The box of a piece, widened by how far an arc bows: enough to find what lies on it.</summary>
@@ -2476,7 +5423,17 @@ namespace OpenCAD2D
         /// <summary>A piece between two corners: a line or an arc of a bulge, the object it is of.</summary>
         private sealed class Piece
         {
-            public Piece(int a, int b, GeoPoint2 p0, GeoPoint2 p1, double bulge, string source)
+            public Piece(
+                int a,
+                int b,
+                GeoPoint2 p0,
+                GeoPoint2 p1,
+                double bulge,
+                string source,
+                CurveSource curve = null,
+                double param0 = 0.0,
+                double param1 = 0.0
+            )
             {
                 A = a;
                 B = b;
@@ -2484,6 +5441,9 @@ namespace OpenCAD2D
                 P1 = p1;
                 Bulge = bulge;
                 Source = source;
+                Curve = curve;
+                Param0 = param0;
+                Param1 = param1;
                 Middle =
                     IsArcBulge(bulge)
                     && Arc(p0, p1, bulge, out GeoPoint2 centre, out double radius, out double from, out double sweep)
@@ -2505,6 +5465,12 @@ namespace OpenCAD2D
             public double Bulge { get; }
 
             public string Source { get; }
+
+            public CurveSource Curve { get; }
+
+            public double Param0 { get; }
+
+            public double Param1 { get; }
 
             public GeoPoint2 Middle { get; }
 

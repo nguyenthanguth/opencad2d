@@ -1768,7 +1768,7 @@ namespace OpenCAD2D
                     Group(
                         "Geometry",
                         Row("Elevation", () => Length(hatch.Elevation)),
-                        Row("Area", () => Length(hatch.Area), true)
+                        Row("Area", () => Length(CadHatchBoundaries.MeasureArea(hatch)), true)
                     );
                     Group(
                         "Misc",

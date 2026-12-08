@@ -549,7 +549,7 @@ len(drawing.commit())                          # 5
 [(h.net.PatternName, round(h.net.Area, 1)) for h in drawing.entities("HATCH")]   # [('ANSI31', 6000.0), ('EARTH', 8743.4), ('SOLID', 600.0)]
 ```
 
-`blocks.add(name, entities, base_point)` queues a block made of copies of the objects given (`GeometryHelper.Dxf` entities or
+`blocks.add(name, entities, base_point)` queues a block (taking the drawing's `INSUNITS`) made of copies of the objects given (`GeometryHelper.Dxf` entities or
 `Entity` objects; they are not added to the drawing by this), and `add_insert(name, insert, scale, rotation, layout, attributes)` places a block the
 drawing has or one made in the same commit, in model space or in `layout`, optionally filling block attributes by tag. A commit that makes the styles, the linetype, the block and the objects that use them
 is one undo step, and one `Undo()` takes all of it back:
@@ -1687,7 +1687,7 @@ not installed there, as the app brings its own copy of the package. [Python comm
 The wheel carries the stubs of the library, so an editor completes the .NET names and checks a script that uses them. They
 are a PEP 561 stub package per top-level namespace, `GeometryHelper-stubs` and `OpenCAD2D-stubs` (an `__init__.pyi` for each
 of the 19 namespaces of the two libraries), and `System-stubs`, the few BCL classes the library's signatures name, as pythonnet spells them: `System.Array[T]`,
-`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 956 types and 19 749 members (a member is one stub
+`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 956 types and 19 750 members (a member is one stub
 entry, each overload once), and the summary of each type and member as its docstring, so hovering `GeoPoint3(` in Pylance
 shows its overloads and what each does. A class written in several files shows all its summaries joined in the hover.
 The same text is on the docs site as the [Python API](../docfx/python-api/index.md), a page for each type with
