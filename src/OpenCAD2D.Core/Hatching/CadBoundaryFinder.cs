@@ -147,21 +147,168 @@ namespace OpenCAD2D
 
             double tol = Math.Max(tolerance.EqualPoint, 1E-9);
             var textEntities = includeText ? new List<(DxfEntity Entity, string Source)>() : null;
-            List<Raw> raws = Gather(document, space, within, tolerance, tol, candidates, textEntities);
-            var graph = new Graph(tol);
-            graph.Build(raws, gap, pixel);
-            List<Cycle> cycles = graph.Trace();
-            Cycle outer = null;
+            var hidden = new HashSet<string>(
+                document.Layers.Where(l => !l.IsOn || l.IsFrozen).Select(l => l.Name),
+                StringComparer.OrdinalIgnoreCase
+            );
+            var blockBoxCache = new Dictionary<DxfBlockTableRecord, BlockBoxEntry>();
+            var deferredInserts = new List<DxfBlockReference>();
+            var plainRaws = new List<Raw>();
+            var curves = new List<CurveSource>();
+            Gather(
+                document,
+                space,
+                within,
+                tolerance,
+                tol,
+                candidates,
+                hidden,
+                blockBoxCache,
+                plainRaws,
+                curves,
+                textEntities,
+                deferredInserts
+            );
 
-            foreach (Cycle cycle in cycles)
+            // Pass 1: trace plain (non-INSERT, non-analytic-curve) geometry first. If that already encloses
+            // point in a closed face outer, any INSERT or ellipse/spline whose conservative world box is
+            // strictly disjoint from outer's box (expanded by gap reach) cannot cross outer or form an island
+            // inside it, so we never explode or tessellate off-area blocks and curves.
+            List<Raw> pass1Raws;
+
+            if (deferredInserts.Count == 0 && curves.Count == 0)
             {
-                if (
-                    cycle.Area > tol * tol
-                    && Inside(cycle.Outline, point)
-                    && (outer == null || cycle.Area < outer.Area)
-                )
+                pass1Raws = plainRaws;
+            }
+            else
+            {
+                pass1Raws = new List<Raw>(plainRaws.Count);
+
+                foreach (Raw raw in plainRaws)
                 {
-                    outer = cycle;
+                    pass1Raws.Add(new Raw(raw.Start, raw.End, raw.Bulge, raw.Source));
+                }
+            }
+
+            var graph = new Graph(tol);
+            graph.Build(pass1Raws, gap, pixel);
+            List<Cycle> cycles = graph.Trace();
+            Cycle outer = SmallestOuter(cycles, point, tol);
+
+            if (deferredInserts.Count > 0 || curves.Count > 0)
+            {
+                if (outer != null)
+                {
+                    DisplayBox outerBox = OutlineBox(outer.Outline);
+                    double expand = gap > tol ? 2.0 * gap + pixel + tol : tol;
+                    var searchBox = new DisplayBox(
+                        outerBox.MinX - expand,
+                        outerBox.MinY - expand,
+                        outerBox.MaxX + expand,
+                        outerBox.MaxY + expand
+                    );
+                    var overlappingInserts = new List<DxfBlockReference>();
+
+                    foreach (DxfBlockReference insert in deferredInserts)
+                    {
+                        if (InsertMayOverlapBox(insert, searchBox, tol, blockBoxCache))
+                        {
+                            overlappingInserts.Add(insert);
+                        }
+                    }
+
+                    var overlappingCurves = new List<CurveSource>();
+
+                    foreach (CurveSource curve in curves)
+                    {
+                        if (
+                            !(
+                                curve.MaxX < searchBox.MinX - tol
+                                || curve.MinX > searchBox.MaxX + tol
+                                || curve.MaxY < searchBox.MinY - tol
+                                || curve.MinY > searchBox.MaxY + tol
+                            )
+                        )
+                        {
+                            overlappingCurves.Add(curve);
+                        }
+                    }
+
+                    if (overlappingInserts.Count > 0 || overlappingCurves.Count > 0)
+                    {
+                        var localRaws = new List<Raw>();
+
+                        foreach (Raw raw in plainRaws)
+                        {
+                            if (
+                                !(
+                                    raw.MaxX < searchBox.MinX - tol
+                                    || raw.MinX > searchBox.MaxX + tol
+                                    || raw.MaxY < searchBox.MinY - tol
+                                    || raw.MinY > searchBox.MaxY + tol
+                                )
+                            )
+                            {
+                                localRaws.Add(new Raw(raw.Start, raw.End, raw.Bulge, raw.Source));
+                            }
+                        }
+
+                        if (overlappingInserts.Count > 0)
+                        {
+                            AppendInserts(
+                                overlappingInserts,
+                                hidden,
+                                within,
+                                tolerance,
+                                tol,
+                                localRaws,
+                                overlappingCurves,
+                                textEntities
+                            );
+                        }
+
+                        if (overlappingCurves.Count > 0)
+                        {
+                            EmitCurveRaws(overlappingCurves, localRaws, tolerance, tol);
+                        }
+
+                        var localGraph = new Graph(tol);
+                        localGraph.Build(localRaws, gap, pixel);
+                        List<Cycle> localCycles = localGraph.Trace();
+                        Cycle localOuter = SmallestOuter(localCycles, point, tol);
+
+                        if (localOuter != null)
+                        {
+                            cycles = localCycles;
+                            outer = localOuter;
+                        }
+                    }
+                }
+                else
+                {
+                    var fullRaws = new List<Raw>(plainRaws.Count);
+
+                    foreach (Raw raw in plainRaws)
+                    {
+                        fullRaws.Add(new Raw(raw.Start, raw.End, raw.Bulge, raw.Source));
+                    }
+
+                    var fullCurves = new List<CurveSource>(curves);
+
+                    if (deferredInserts.Count > 0)
+                    {
+                        AppendInserts(deferredInserts, hidden, within, tolerance, tol, fullRaws, fullCurves, textEntities);
+                    }
+
+                    if (fullCurves.Count > 0)
+                    {
+                        EmitCurveRaws(fullCurves, fullRaws, tolerance, tol);
+                    }
+
+                    var fullGraph = new Graph(tol);
+                    fullGraph.Build(fullRaws, gap, pixel);
+                    cycles = fullGraph.Trace();
+                    outer = SmallestOuter(cycles, point, tol);
                 }
             }
 
@@ -2346,94 +2493,66 @@ namespace OpenCAD2D
             return entry;
         }
 
-        /// <summary>The edges of the objects of a space that may close an area: those of visible layers, within the part looked at.</summary>
-        private static List<Raw> Gather(
-            CadDocument document,
-            CadSpace space,
+        private static Cycle SmallestOuter(List<Cycle> cycles, GeoPoint2 point, double tol)
+        {
+            Cycle outer = null;
+
+            foreach (Cycle cycle in cycles)
+            {
+                if (
+                    cycle.Area > tol * tol
+                    && Inside(cycle.Outline, point)
+                    && (outer == null || cycle.Area < outer.Area)
+                )
+                {
+                    outer = cycle;
+                }
+            }
+
+            return outer;
+        }
+
+        private static void AppendInserts(
+            List<DxfBlockReference> inserts,
+            HashSet<string> hidden,
             DisplayBox? within,
             Tolerance tolerance,
             double tol,
-            IReadOnlyCollection<string> candidates,
+            List<Raw> raws,
+            List<CurveSource> curves,
             List<(DxfEntity Entity, string Source)> textEntities
         )
         {
-            var hidden = new HashSet<string>(
-                document.Layers.Where(l => !l.IsOn || l.IsFrozen).Select(l => l.Name),
-                StringComparer.OrdinalIgnoreCase
-            );
-            HashSet<string> only =
-                candidates == null ? null : new HashSet<string>(candidates, StringComparer.OrdinalIgnoreCase);
-            var raws = new List<Raw>();
-            var curves = new List<CurveSource>();
             bool hasWithin = within.HasValue && within.Value.Width > 0.0 && within.Value.Height > 0.0;
-            Dictionary<DxfBlockTableRecord, BlockBoxEntry> blockBoxCache = hasWithin
-                ? new Dictionary<DxfBlockTableRecord, BlockBoxEntry>()
-                : null;
 
-            foreach (DxfEntity entity in space.Block)
+            foreach (DxfBlockReference insert in inserts)
             {
-                if (
-                    !entity.Visible
-                    || hidden.Contains(entity.Layer ?? "0")
-                    || (only != null && !only.Contains(entity.Handle))
-                )
-                {
-                    continue;
-                }
-
-                if (entity is DxfDBText || entity is DxfMText)
-                {
-                    if (textEntities != null && (!hasWithin || CoarseTextMayOverlapBox(entity, within.Value, tol)))
-                    {
-                        textEntities.Add((entity, entity.Handle));
-                    }
-
-                    continue;
-                }
-
-                if (
-                    hasWithin
-                    && entity is DxfBlockReference cullInsert
-                    && !InsertMayOverlapBox(cullInsert, within.Value, tol, blockBoxCache)
-                )
-                {
-                    continue;
-                }
-
                 int before = raws.Count;
                 int curvesBefore = curves.Count;
                 int textsBefore = textEntities?.Count ?? 0;
 
                 try
                 {
-                    if (entity is DxfBlockReference insert)
-                    {
-                        var children = new List<DxfEntity>();
-                        ExpandBlock(insert, hidden, 0, children);
+                    var children = new List<DxfEntity>();
+                    ExpandBlock(insert, hidden, 0, children);
 
-                        foreach (DxfEntity child in children)
+                    foreach (DxfEntity child in children)
+                    {
+                        if (child is DxfDBText || child is DxfMText)
                         {
-                            if (child is DxfDBText || child is DxfMText)
+                            if (textEntities != null)
                             {
-                                if (textEntities != null)
-                                {
-                                    textEntities.Add((child, insert.Handle));
-                                }
-                            }
-                            else
-                            {
-                                AddEdges(child, insert.Handle, tolerance, raws, curves);
+                                textEntities.Add((child, insert.Handle));
                             }
                         }
-                    }
-                    else
-                    {
-                        AddEdges(entity, entity.Handle, tolerance, raws, curves);
+                        else
+                        {
+                            AddEdges(child, insert.Handle, tolerance, raws, curves);
+                        }
                     }
                 }
                 catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
                 {
-                    // An object off the floor, or one that cannot be read, closes nothing here.
                     raws.RemoveRange(before, raws.Count - before);
                     curves.RemoveRange(curvesBefore, curves.Count - curvesBefore);
 
@@ -2448,8 +2567,6 @@ namespace OpenCAD2D
                     DisplayBox box = within.Value;
                     bool shown = false;
 
-                    // An object with any part in the view is taken whole, as AutoCAD takes the objects it shows: a closed
-                    // polyline whose far side is off the screen still closes.
                     for (int i = before; i < raws.Count && !shown; i++)
                     {
                         Raw raw = raws[i];
@@ -2492,13 +2609,109 @@ namespace OpenCAD2D
                     }
                 }
             }
+        }
 
-            if (curves.Count > 0)
+        /// <summary>The edges of the objects of a space that may close an area: those of visible layers, within the part looked at.</summary>
+        private static void Gather(
+            CadDocument document,
+            CadSpace space,
+            DisplayBox? within,
+            Tolerance tolerance,
+            double tol,
+            IReadOnlyCollection<string> candidates,
+            HashSet<string> hidden,
+            Dictionary<DxfBlockTableRecord, BlockBoxEntry> blockBoxCache,
+            List<Raw> raws,
+            List<CurveSource> curves,
+            List<(DxfEntity Entity, string Source)> textEntities,
+            List<DxfBlockReference> deferredInserts
+        )
+        {
+            HashSet<string> only =
+                candidates == null ? null : new HashSet<string>(candidates, StringComparer.OrdinalIgnoreCase);
+            bool hasWithin = within.HasValue && within.Value.Width > 0.0 && within.Value.Height > 0.0;
+
+            foreach (DxfEntity entity in space.Block)
             {
-                EmitCurveRaws(curves, raws, tolerance, tol);
-            }
+                if (
+                    !entity.Visible
+                    || hidden.Contains(entity.Layer ?? "0")
+                    || (only != null && !only.Contains(entity.Handle))
+                )
+                {
+                    continue;
+                }
 
-            return raws;
+                if (entity is DxfDBText || entity is DxfMText)
+                {
+                    if (textEntities != null && (!hasWithin || CoarseTextMayOverlapBox(entity, within.Value, tol)))
+                    {
+                        textEntities.Add((entity, entity.Handle));
+                    }
+
+                    continue;
+                }
+
+                if (entity is DxfBlockReference insert)
+                {
+                    if (!hasWithin || InsertMayOverlapBox(insert, within.Value, tol, blockBoxCache))
+                    {
+                        deferredInserts.Add(insert);
+                    }
+
+                    continue;
+                }
+
+                int before = raws.Count;
+                int curvesBefore = curves.Count;
+
+                try
+                {
+                    AddEdges(entity, entity.Handle, tolerance, raws, curves);
+                }
+                catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
+                {
+                    // An object off the floor, or one that cannot be read, closes nothing here.
+                    raws.RemoveRange(before, raws.Count - before);
+                    curves.RemoveRange(curvesBefore, curves.Count - curvesBefore);
+                }
+
+                if (hasWithin)
+                {
+                    DisplayBox box = within.Value;
+                    bool shown = false;
+
+                    // An object with any part in the view is taken whole, as AutoCAD takes the objects it shows: a closed
+                    // polyline whose far side is off the screen still closes.
+                    for (int i = before; i < raws.Count && !shown; i++)
+                    {
+                        Raw raw = raws[i];
+                        shown = !(
+                            raw.MaxX < box.MinX - tol
+                            || raw.MinX > box.MaxX + tol
+                            || raw.MaxY < box.MinY - tol
+                            || raw.MinY > box.MaxY + tol
+                        );
+                    }
+
+                    for (int i = curvesBefore; i < curves.Count && !shown; i++)
+                    {
+                        CurveSource curve = curves[i];
+                        shown = !(
+                            curve.MaxX < box.MinX - tol
+                            || curve.MinX > box.MaxX + tol
+                            || curve.MaxY < box.MinY - tol
+                            || curve.MinY > box.MaxY + tol
+                        );
+                    }
+
+                    if (!shown)
+                    {
+                        raws.RemoveRange(before, raws.Count - before);
+                        curves.RemoveRange(curvesBefore, curves.Count - curvesBefore);
+                    }
+                }
+            }
         }
 
         private static bool TryFlatEllipse(
@@ -2639,61 +2852,85 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Emits chord <see cref="Raw"/> segments for each analytic curve, injecting every exact curve-vs-edge and
-        /// curve-vs-curve intersection parameter into the sample list so every crossing vertex lands on the exact
-        /// analytic curve without post-hoc endpoint snapping.
+        /// Emits chord <see cref="Raw"/> segments for each analytic curve, using <see cref="PieceBoxes"/> to intersect
+        /// each curve only with plain edges and other curves whose bounding boxes meet its box (avoiding O(curves * (raws + curves))).
         /// </summary>
         private static void EmitCurveRaws(List<CurveSource> curves, List<Raw> raws, Tolerance tolerance, double tol)
         {
             int plainCount = raws.Count;
+            PieceBoxes plainBoxes = BuildRawBoxes(raws, plainCount, tol);
+            PieceBoxes curveBoxes = curves.Count > 1 ? BuildCurveBoxes(curves, tol) : null;
+            var nearPlain = new List<int>(16);
+            var nearCurves = new List<int>(8);
+            var parameters = new List<double>(CurvePoints + 16);
 
             for (int ci = 0; ci < curves.Count; ci++)
             {
                 CurveSource curve = curves[ci];
-                var parameters = new List<double>(CurvePoints + 16);
+                double qMinX = curve.MinX - tol;
+                double qMaxX = curve.MaxX + tol;
+                double qMinY = curve.MinY - tol;
+                double qMaxY = curve.MaxY + tol;
+
+                nearPlain.Clear();
+                plainBoxes?.Near(qMinX, qMaxX, qMinY, qMaxY, nearPlain);
+
+                nearCurves.Clear();
+                curveBoxes?.Near(qMinX, qMaxX, qMinY, qMaxY, nearCurves);
+
+                bool hasOtherCurve =
+                    nearCurves.Count > 1 || (nearCurves.Count == 1 && nearCurves[0] != ci);
+
+                if (nearPlain.Count == 0 && !hasOtherCurve)
+                {
+                    GeoPoint2 prev = curve.PointAt(0.0);
+
+                    for (int k = 1; k <= CurvePoints; k++)
+                    {
+                        double u = (double)k / CurvePoints;
+                        GeoPoint2 next = curve.PointAt(u);
+                        raws.Add(new Raw(prev, next, 0.0, curve.Handle, curve, (double)(k - 1) / CurvePoints, u));
+                        prev = next;
+                    }
+
+                    continue;
+                }
+
+                parameters.Clear();
 
                 for (int k = 0; k <= CurvePoints; k++)
                 {
                     parameters.Add((double)k / CurvePoints);
                 }
 
-                for (int r = 0; r < plainCount; r++)
+                for (int i = 0; i < nearPlain.Count; i++)
                 {
-                    Raw raw = raws[r];
-
-                    if (
-                        raw.MaxX < curve.MinX - tol
-                        || raw.MinX > curve.MaxX + tol
-                        || raw.MaxY < curve.MinY - tol
-                        || raw.MinY > curve.MaxY + tol
-                    )
-                    {
-                        continue;
-                    }
-
-                    curve.AddIntersections(raw.Edge, tolerance, parameters);
+                    curve.AddIntersections(raws[nearPlain[i]].Edge, tolerance, parameters);
                 }
 
-                for (int cj = 0; cj < curves.Count; cj++)
+                for (int i = 0; i < nearCurves.Count; i++)
                 {
-                    if (cj == ci)
+                    int cj = nearCurves[i];
+
+                    if (cj != ci)
                     {
-                        continue;
+                        curve.AddIntersections(curves[cj], tolerance, parameters);
+                    }
+                }
+
+                if (parameters.Count == CurvePoints + 1)
+                {
+                    GeoPoint2 prev = curve.PointAt(0.0);
+
+                    for (int k = 1; k <= CurvePoints; k++)
+                    {
+                        double u = (double)k / CurvePoints;
+                        GeoPoint2 next = curve.PointAt(u);
+                        raws.Add(new Raw(prev, next, 0.0, curve.Handle, curve, (double)(k - 1) / CurvePoints, u));
+                        prev = next;
                     }
 
-                    CurveSource other = curves[cj];
-
-                    if (
-                        other.MaxX < curve.MinX - tol
-                        || other.MinX > curve.MaxX + tol
-                        || other.MaxY < curve.MinY - tol
-                        || other.MinY > curve.MaxY + tol
-                    )
-                    {
-                        continue;
-                    }
-
-                    curve.AddIntersections(other, tolerance, parameters);
+                    continue;
                 }
 
                 parameters.Sort();
@@ -2725,6 +2962,84 @@ namespace OpenCAD2D
                     raws.Add(new Raw(prevPt, curve.PointAt(1.0), 0.0, curve.Handle, curve, prevU, 1.0));
                 }
             }
+        }
+
+        private static PieceBoxes BuildRawBoxes(List<Raw> raws, int count, double tol)
+        {
+            if (count == 0)
+            {
+                return null;
+            }
+
+            var minX = new double[count];
+            var maxX = new double[count];
+            var minY = new double[count];
+            var maxY = new double[count];
+            double allMinX = double.PositiveInfinity;
+            double allMaxX = double.NegativeInfinity;
+            double allMinY = double.PositiveInfinity;
+            double allMaxY = double.NegativeInfinity;
+
+            for (int i = 0; i < count; i++)
+            {
+                Raw r = raws[i];
+                minX[i] = r.MinX;
+                maxX[i] = r.MaxX;
+                minY[i] = r.MinY;
+                maxY[i] = r.MaxY;
+                if (r.MinX < allMinX)
+                    allMinX = r.MinX;
+                if (r.MaxX > allMaxX)
+                    allMaxX = r.MaxX;
+                if (r.MinY < allMinY)
+                    allMinY = r.MinY;
+                if (r.MaxY > allMaxY)
+                    allMaxY = r.MaxY;
+            }
+
+            double spanX = allMaxX - allMinX;
+            double spanY = allMaxY - allMinY;
+            bool alongX = spanX >= spanY;
+            double span = alongX ? spanX : spanY;
+            double longer = Math.Max(8.0 * tol, span / Math.Max(4.0, Math.Sqrt(count)));
+            return new PieceBoxes(minX, maxX, minY, maxY, alongX, longer);
+        }
+
+        private static PieceBoxes BuildCurveBoxes(List<CurveSource> curves, double tol)
+        {
+            int count = curves.Count;
+            var minX = new double[count];
+            var maxX = new double[count];
+            var minY = new double[count];
+            var maxY = new double[count];
+            double allMinX = double.PositiveInfinity;
+            double allMaxX = double.NegativeInfinity;
+            double allMinY = double.PositiveInfinity;
+            double allMaxY = double.NegativeInfinity;
+
+            for (int i = 0; i < count; i++)
+            {
+                CurveSource c = curves[i];
+                minX[i] = c.MinX;
+                maxX[i] = c.MaxX;
+                minY[i] = c.MinY;
+                maxY[i] = c.MaxY;
+                if (c.MinX < allMinX)
+                    allMinX = c.MinX;
+                if (c.MaxX > allMaxX)
+                    allMaxX = c.MaxX;
+                if (c.MinY < allMinY)
+                    allMinY = c.MinY;
+                if (c.MaxY > allMaxY)
+                    allMaxY = c.MaxY;
+            }
+
+            double spanX = allMaxX - allMinX;
+            double spanY = allMaxY - allMinY;
+            bool alongX = spanX >= spanY;
+            double span = alongX ? spanX : spanY;
+            double longer = Math.Max(8.0 * tol, span / Math.Max(4.0, Math.Sqrt(count)));
+            return new PieceBoxes(minX, maxX, minY, maxY, alongX, longer);
         }
 
         private static void AddArc(
@@ -4575,12 +4890,48 @@ namespace OpenCAD2D
                 _maxX = new double[pieces.Length];
                 _minY = new double[pieces.Length];
                 _maxY = new double[pieces.Length];
-                var shorts = new List<int>();
-                var longs = new List<int>();
 
                 for (int p = 0; p < pieces.Length; p++)
                 {
                     BoxOf(pieces[p], out _minX[p], out _maxX[p], out _minY[p], out _maxY[p]);
+                }
+
+                BuildIndex(alongX, longer, out _shorts, out _shortLows, out _longs, out _widest);
+            }
+
+            /// <summary>Builds a box index over precomputed axis-aligned boxes (reused by <see cref="EmitCurveRaws"/>).</summary>
+            public PieceBoxes(
+                double[] minX,
+                double[] maxX,
+                double[] minY,
+                double[] maxY,
+                bool alongX,
+                double longer
+            )
+            {
+                _alongX = alongX;
+                _minX = minX;
+                _maxX = maxX;
+                _minY = minY;
+                _maxY = maxY;
+                BuildIndex(alongX, longer, out _shorts, out _shortLows, out _longs, out _widest);
+            }
+
+            private void BuildIndex(
+                bool alongX,
+                double longer,
+                out int[] sortedShorts,
+                out double[] sortedShortLows,
+                out int[] sortedLongs,
+                out double widest
+            )
+            {
+                widest = 0.0;
+                var shorts = new List<int>(_minX.Length);
+                var longs = new List<int>();
+
+                for (int p = 0; p < _minX.Length; p++)
+                {
                     double extent = alongX ? _maxX[p] - _minX[p] : _maxY[p] - _minY[p];
 
                     if (extent > longer)
@@ -4590,15 +4941,18 @@ namespace OpenCAD2D
                     else
                     {
                         shorts.Add(p);
-                        _widest = Math.Max(_widest, extent);
+                        if (extent > widest)
+                        {
+                            widest = extent;
+                        }
                     }
                 }
 
                 double[] lows = alongX ? _minX : _minY;
                 shorts.Sort((a, b) => lows[a] != lows[b] ? lows[a].CompareTo(lows[b]) : a.CompareTo(b));
-                _shorts = shorts.ToArray();
-                _shortLows = shorts.Select(p => lows[p]).ToArray();
-                _longs = longs.ToArray();
+                sortedShorts = shorts.ToArray();
+                sortedShortLows = shorts.Select(p => lows[p]).ToArray();
+                sortedLongs = longs.ToArray();
             }
 
             /// <summary>The box of a piece, widened by how far an arc bows: enough to find what lies on it.</summary>
