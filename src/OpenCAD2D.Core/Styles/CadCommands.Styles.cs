@@ -294,15 +294,10 @@ namespace OpenCAD2D
 
                 if (primaryTyped.Length == 0)
                 {
-                    if (settings.Font.TypeFace.Length > 0 || string.IsNullOrWhiteSpace(settings.FileName))
+                    if (!TryDefaultPrimaryShx(settings, out resolvedPrimary, out error))
                     {
-                        error = "Font not available.";
                         return false;
                     }
-
-                    string currentFile = settings.FileName.Trim();
-                    resolvedPrimary =
-                        CadTrueTypeFonts.SafeExtension(currentFile) == ".shx" ? currentFile : currentFile + ".shx";
                 }
                 else
                 {
@@ -350,6 +345,20 @@ namespace OpenCAD2D
                 return true;
             }
 
+            if (TryResolveStandaloneBigFont(c, typed, out string standaloneBig))
+            {
+                if (!TryDefaultPrimaryShx(settings, out string defaultPrimary, out error))
+                {
+                    return false;
+                }
+
+                settings.FileName = defaultPrimary;
+                settings.BigFontFileName = standaloneBig;
+                settings.Font = default;
+                error = null;
+                return true;
+            }
+
             if (!TryResolveSingleFont(c, typed, out string fileName, out DxfFontDescriptor font, out error))
             {
                 return false;
@@ -367,9 +376,62 @@ namespace OpenCAD2D
             return true;
         }
 
+        private static bool TryDefaultPrimaryShx(
+            CadTextStyleSettings settings,
+            out string primaryFileName,
+            out string error
+        )
+        {
+            if (settings.Font.TypeFace.Length > 0 || string.IsNullOrWhiteSpace(settings.FileName))
+            {
+                primaryFileName = null;
+                error = "Font not available.";
+                return false;
+            }
+
+            string currentFile = settings.FileName.Trim();
+            primaryFileName =
+                CadTrueTypeFonts.SafeExtension(currentFile) == ".shx" ? currentFile : currentFile + ".shx";
+            error = null;
+            return true;
+        }
+
+        private static bool TryResolveStandaloneBigFont(CadCommandContext c, string typed, out string bigFileName)
+        {
+            bigFileName = null;
+            string ext = CadTrueTypeFonts.SafeExtension(typed);
+
+            if (ext.Length > 0 && ext != ".shx")
+            {
+                return false;
+            }
+
+            string candidate = ext == ".shx" ? typed : typed + ".shx";
+            string located = c.Document.Fonts.Locate(candidate, c.Document.FontFolder);
+            bool isBig;
+
+            if (located != null)
+            {
+                ShxFont loaded = CadFonts.Load(located);
+                isBig = loaded != null && loaded.Kind == ShxFontKind.BigFont;
+            }
+            else
+            {
+                isBig = CadFonts.IsKnownBigFont(candidate);
+            }
+
+            if (!isBig)
+            {
+                return false;
+            }
+
+            bigFileName = candidate;
+            return true;
+        }
+
         private static bool IsKnownAutoCadShx(string bareName) =>
             Array.Exists(AutoCadShxFonts, n => string.Equals(n, bareName, StringComparison.OrdinalIgnoreCase))
-            || CadFonts.IsKnownBigFont(bareName);
+            && !CadFonts.IsKnownBigFont(bareName);
 
         private static bool TryResolveBigFont(
             CadCommandContext c,
@@ -554,13 +616,7 @@ namespace OpenCAD2D
                 }
             }
 
-            matched.Sort(
-                (a, b) =>
-                {
-                    int cmp = StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name);
-                    return cmp != 0 ? cmp : string.CompareOrdinal(a.Name, b.Name);
-                }
-            );
+            matched.Sort((a, b) => CompareRegAppNames(a.Name, b.Name));
 
             c.Write("Text styles:");
 
@@ -590,7 +646,8 @@ namespace OpenCAD2D
                     generation.Add("Vertical");
                 }
 
-                c.Write("Style name: \"" + style.Name + "\"  " + fontPart);
+                string quotedName = ("\"" + style.Name + "\"").PadRight(12);
+                c.Write("Style name: " + quotedName + "  " + fontPart);
                 c.Write(
                     "   Height: "
                         + style.TextSize.ToString("0.0000", CultureInfo.InvariantCulture)

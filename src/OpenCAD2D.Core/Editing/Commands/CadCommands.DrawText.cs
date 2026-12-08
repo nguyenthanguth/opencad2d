@@ -710,38 +710,15 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                DxfTextStyleTableRecord target = c.Database.TextStyleTable[typed];
-                string set = target.Name;
+                string set = c.Database.TextStyleTable[typed].Name;
 
                 if (!string.Equals(set, TextStyle(c), StringComparison.Ordinal))
                 {
                     string old = c.Database.Textstyle;
-                    bool adoptPrior = !mtext && target.TextSize <= 0.0 && target.PriorSize > 0.0;
-                    double prior = adoptPrior ? target.PriorSize : 0.0;
-                    double oldSize = adoptPrior ? TextSize(c) : 0.0;
-                    bool changeSize = adoptPrior && !prior.Equals(oldSize);
-                    CadEditRecord[] edits = changeSize
-                        ? new[]
-                        {
-                            new CadEditRecord(CadEditRecordKind.SettingChanged, null, "$TEXTSTYLE", old, set),
-                            new CadEditRecord(
-                                CadEditRecordKind.SettingChanged,
-                                null,
-                                "$TEXTSIZE",
-                                Values(oldSize),
-                                Values(prior)
-                            ),
-                        }
-                        : new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "$TEXTSTYLE", old, set) };
-                    c.Apply(edits, s =>
-                    {
-                        s.Database.Textstyle = set;
-
-                        if (changeSize)
-                        {
-                            s.Database.Textsize = prior;
-                        }
-                    });
+                    c.Apply(
+                        new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "$TEXTSTYLE", old, set) },
+                        s => s.Database.Textstyle = set
+                    );
                 }
 
                 yield break;

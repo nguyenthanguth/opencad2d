@@ -4415,9 +4415,9 @@ annotative at where it has none.
 `Specify height of text or [Annotative] <0.0000>:`, the width factor, the obliquing angle, backwards, upside-down and, for an
 SHX font, `Vertical? [Yes/No] <No>:`. A new style starts from the defaults, txt with a height of 0 and a width of 1, whatever
 the current style is; an existing one offers its own font file (or `<txt.shx,bigfont.shx>` when a big font is set) and says
-`Existing style.` (and `Full font name = Arial Bold Italic` for a TrueType font, including `Bold` / `Italic`). Comma syntax
-(`txt.shx,bigfont.shx` or `txt,bigfont`) sets both `FileName` (group 3) and `BigFontFileName` (group 4), refusing a non-bigfont
-second half with `<name> is a normal font, not a bigfont.`. A font typed without a `.shx`, `.ttf`, `.ttc` or `.otf` extension
+`Existing style.` (and `Full font name = Arial Bold Italic` for a TrueType font, including `Bold` / `Italic`). Comma syntax (`txt.shx,bigfont.shx` or `txt,bigfont`) sets both `FileName` (group 3) and `BigFontFileName` (group 4), refusing
+a non-bigfont second half with `<name> is a normal font, not a bigfont.`; typing a standalone big font (`bigfont` or `bigfont.shx`)
+keeps the style's primary SHX font (`txt.shx`) and sets group 4. A font typed without a `.shx`, `.ttf`, `.ttc` or `.otf` extension
 matches AutoCAD's own SHX names (`romans` is `romans.shx`, `txt` is `txt.shx`; the TrueType files of the same names that Windows
 may hold are not taken), the built-in `opencad2d` font, or an SHX file located in the drawing's font folders, else an installed
 TrueType family (including `Bold`, `Italic` and `Bold Italic` suffixes and every face of a `.ttc` collection such as `MS PGothic`
@@ -4428,11 +4428,11 @@ command without creating a style. Annotative at the height asks `Create annotati
 `Match text orientation to layout? [Yes/No] <No>:` (defaulting to `<Yes>` when already matched, storing `AcadAnnoPO` extended
 data `(1070 . 1)` via `CadTextStyleSettings.MatchOrientation` and removing it when set to No or when Annotative is turned off),
 and then the height again; the style has the extended data `AcadAnnotative`, and No adds nothing. `-STYLE ?` (and `-TEXT`/`-MTEXT`
-`Style` `?`) prints `Text styles:`, lists matching styles sorted by name with `Font typeface: <full name>` for TrueType or
-`Font files: <shx>[,<bigfont>]` for SHX, space-separated `Generation:` flags (`Backwards Upside-down Vertical`), `  No matching
-text styles found.` when none match, and `Current text style: "<name>"`; invalid style names, shape-file styles, width factors
-or obliquing angles are refused before adding or changing the style. Switching to a variable-height style in `-TEXT` `Style`
-adopts the target style's `PriorSize` (group 42) when positive, matching AutoCAD 2021.
+`Style` `?`) prints `Text styles:`, lists matching styles in `SORT_STRINGSORT` order (`S_*` before `Standard`) with the quoted name
+padded to 12 columns plus two spaces, `Font typeface: <full name>` for TrueType or `Font files: <shx>[,<bigfont>]` for SHX,
+space-separated `Generation:` flags (`Backwards Upside-down Vertical`), `  No matching text styles found.` when none match, and
+`Current text style: "<name>"`; invalid style names, shape-file styles, width factors or obliquing angles are refused before
+adding or changing the style.
 
 A dimension drawn by an annotative dimension style (the Annotative box of the Fit tab in the Dimension Style Manager, which is the
 style's extended data AcadAnnotative, written by Modify and New and copied by Start With) is annotative at the annotation scale of

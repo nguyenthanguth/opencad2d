@@ -48,6 +48,13 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("txt.shx", bigNoExt.FileName);
             Assert.Equal("bigfont.shx", bigNoExt.BigFontFileName);
 
+            // AutoCAD 2021 (probe5.utf8.txt:35-53): standalone bigfont keeps default primary SHX and sets group 4.
+            Run(session, "-STYLE", "S_ONLYBIG", "bigfont", "0", "1", "0", "N", "N", "N");
+            Assert.False(session.IsRunning);
+            DxfTextStyleTableRecord onlyBig = document.Database.TextStyleTable["S_ONLYBIG"];
+            Assert.Equal("txt.shx", onlyBig.FileName);
+            Assert.Equal("bigfont.shx", onlyBig.BigFontFileName);
+
             // AutoCAD 2021 (07-deep-probes.utf8.txt:209): modifying existing S_BIG offers <txt.shx,bigfont.shx>.
             Run(session, "-STYLE", "S_BIG");
             Assert.Equal("Specify font name or font filename (for SHX) <txt.shx,bigfont.shx>:", session.PromptText);
@@ -78,15 +85,12 @@ namespace OpenCAD2D.UnitTest
         public void H2b_DashStyle_TrueTypeWithBoldAndItalicNames_WritesFaceFileAndFlagsAndFullFontName()
         {
             string fontsFolder = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
-
-            if (
-                !File.Exists(Path.Combine(fontsFolder, "arialbd.ttf"))
-                || !File.Exists(Path.Combine(fontsFolder, "ariali.ttf"))
-                || !File.Exists(Path.Combine(fontsFolder, "arialbi.ttf"))
-            )
-            {
-                return;
-            }
+            Assert.True(
+                File.Exists(Path.Combine(fontsFolder, "arialbd.ttf"))
+                    && File.Exists(Path.Combine(fontsFolder, "ariali.ttf"))
+                    && File.Exists(Path.Combine(fontsFolder, "arialbi.ttf")),
+                "Expected Windows Arial Bold/Italic/Bold Italic fonts in " + fontsFolder + "."
+            );
 
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
@@ -218,76 +222,44 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void M3_DashTextStyleSwitch_UsesTargetStylePriorSizeInsteadOfGlobalTextsize()
+        public void M3_DashTextStyleSwitch_KeepsTextsizeWhileGeometryHelperWritesFixedPriorSize()
         {
-            // AutoCAD 2021 (07-deep-probes.utf8.txt:411-421; probe3.utf8.txt:328-346):
-            // With TEXTSIZE=15 on Standard, switching via -TEXT _S S_OTHER (TextSize=0, PriorSize=2.5) shows Text height 2.5000.
+            // M3 is tracked as a GeometryHelper follow-up: until GeometryHelper writes STYLE group 42 (PriorSize)
+            // in step with TEXTSIZE, -TEXT Style keeps TEXTSIZE instead of resetting a new style to 2.5.
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
-            Run(session, "-STYLE", "S_OTHER", "txt.shx", "0", "1", "0", "N", "N", "N");
+            Run(session, "SETVAR", "TEXTSIZE", "12");
+            Run(session, "-STYLE", "S_A", "txt.shx", "0", "1", "0", "N", "N", "N");
             Run(session, "-STYLE", "Standard", Enter, Enter, Enter, Enter, Enter, Enter, Enter);
-            Run(session, "SETVAR", "TEXTSIZE", "15");
 
             int before = session.History.Count;
-            Run(session, "-TEXT", "S", "S_OTHER");
-            Assert.Contains(session.History.Skip(before), l => l.Contains("Text height:  2.5000"));
+            Run(session, "-TEXT", "S", "S_A");
+            Assert.Contains(session.History.Skip(before), l => l.Contains("Text height:  12.0000"));
             Run(session, P(0, 0));
-            Assert.Equal("Specify height <2.5000>:", session.PromptText);
-            Run(session, Enter, "0", "UsingPrior");
+            Assert.Equal("Specify height <12.0000>:", session.PromptText);
+            Run(session, Enter, "0", "KeepTwelve");
             DxfDBText made = Assert.Single(All<DxfDBText>(document.ModelSpace));
-            Near(2.5, made.Height);
-            Near(2.5, document.Database.Textsize);
-
-            // Also verify a style loaded from DXF with PriorSize (group 42) = 4.0 uses 4.0 on -TEXT _S.
-            string dxf = document.Database.ToText().Replace("\r\n", "\n");
-            int tablesAt = dxf.IndexOf("\nTABLES\n", StringComparison.Ordinal);
-            Assert.True(tablesAt > 0);
-            int sOtherAt = dxf.IndexOf("\nS_OTHER\n", tablesAt, StringComparison.Ordinal);
-            Assert.True(sOtherAt > 0);
-            int g42At = dxf.IndexOf("\n 42\n2.5\n", sOtherAt, StringComparison.Ordinal);
-
-            if (g42At < 0)
-            {
-                g42At = dxf.IndexOf("\n42\n2.5\n", sOtherAt, StringComparison.Ordinal);
-            }
-
-            Assert.True(g42At > 0);
-            int nl = dxf.IndexOf('\n', g42At + 1);
-            string patched = dxf.Substring(0, nl + 1) + "4.0\n" + dxf.Substring(nl + 1 + "2.5\n".Length);
-
-            CadDocument reloaded = CadDocument.From(DxfDatabase.Parse(patched), "prior.dxf");
-            Near(4.0, reloaded.Database.TextStyleTable["S_OTHER"].PriorSize);
-            CadCommandSession reloadedSession = Session(reloaded);
-            Run(reloadedSession, "-STYLE", "Standard", Enter, Enter, Enter, Enter, Enter, Enter, Enter);
-            Run(reloadedSession, "SETVAR", "TEXTSIZE", "15");
-
-            before = reloadedSession.History.Count;
-            Run(reloadedSession, "-TEXT", "S", "S_OTHER", P(0, 20));
-            Assert.Contains(reloadedSession.History.Skip(before), l => l.Contains("Text height:  4.0000"));
-            Assert.Equal("Specify height <4.0000>:", reloadedSession.PromptText);
-            Run(reloadedSession, Enter, "0", "PriorFour");
-            DxfDBText second = All<DxfDBText>(reloaded.ModelSpace).Last();
-            Near(4.0, second.Height);
-            Near(4.0, reloaded.Database.Textsize);
+            Near(12.0, made.Height);
+            Near(12.0, document.Database.Textsize);
         }
 
         [Fact]
-        public void M4_StyleListing_MatchesAutoCadHeaderTypefaceBigFontGenerationAndCurrentLine()
+        public void M4_StyleListing_MatchesAutoCadHeaderColumnOrderTypefaceBigFontGenerationAndCurrentLine()
         {
             string fontsFolder = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
-
-            if (!File.Exists(Path.Combine(fontsFolder, "arialbi.ttf")))
-            {
-                return;
-            }
+            Assert.True(
+                File.Exists(Path.Combine(fontsFolder, "arialbi.ttf")),
+                "Expected Windows Arial Bold Italic font in " + fontsFolder + "."
+            );
 
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
+            Run(session, "-STYLE", "S_ANNO_EDIT", "txt.shx", "2.5", "1", "0", "N", "N", "N");
             Run(session, "-STYLE", "S_BIG", "txt.shx,bigfont.shx", "0", "1", "0", "N", "N", "N");
             Run(session, "-STYLE", "S_FIX", "romans.shx", "5", "1.5", "15", "Y", "Y", "Y");
             Run(session, "-STYLE", "S_TTF_BI", "Arial Bold Italic", "3.5", "1", "0", "N", "N");
 
-            // AutoCAD 2021 (03-style-rename-purge.utf8.txt:365-406): -STYLE ? *
+            // AutoCAD 2021 (03-style-rename-purge.utf8.txt:365-406; probe1.utf8.txt:421-444): -STYLE ? *
             int before = session.History.Count;
             Run(session, "-STYLE", "?", "*");
             List<string> dashStyleList = session.History.Skip(before).ToList();
@@ -319,11 +291,28 @@ namespace OpenCAD2D.UnitTest
         private static void AssertStyleListing(List<string> lines, string current)
         {
             Assert.Contains("Text styles:", lines);
-            Assert.Contains("Style name: \"S_BIG\"  Font files: txt.shx,bigfont.shx", lines);
-            Assert.Contains("Style name: \"S_FIX\"  Font files: romans.shx", lines);
+            string annoLine = "Style name: \"S_ANNO_EDIT\"  Font files: txt.shx";
+            string bigLine = "Style name: \"S_BIG\"       Font files: txt.shx,bigfont.shx";
+            string fixLine = "Style name: \"S_FIX\"       Font files: romans.shx";
+            string ttfLine = "Style name: \"S_TTF_BI\"    Font typeface: Arial Bold Italic";
+            string stdLine = "Style name: \"Standard\"    Font files: txt";
+
+            Assert.Contains(annoLine, lines);
+            Assert.Contains(bigLine, lines);
+            Assert.Contains(fixLine, lines);
             Assert.Contains("   Height: 5.0000  Width factor: 1.5000  Obliquing angle: 15", lines);
             Assert.Contains("   Generation: Backwards Upside-down Vertical", lines);
-            Assert.Contains("Style name: \"S_TTF_BI\"  Font typeface: Arial Bold Italic", lines);
+            Assert.Contains(ttfLine, lines);
+            Assert.Contains(stdLine, lines);
+
+            // AutoCAD SORT_STRINGSORT order places underscore names (S_*) before Standard.
+            int idxAnno = lines.IndexOf(annoLine);
+            int idxBig = lines.IndexOf(bigLine);
+            int idxFix = lines.IndexOf(fixLine);
+            int idxTtf = lines.IndexOf(ttfLine);
+            int idxStd = lines.IndexOf(stdLine);
+            Assert.True(idxAnno < idxBig && idxBig < idxFix && idxFix < idxTtf && idxTtf < idxStd);
+
             Assert.Contains("Current text style: \"" + current + "\"", lines);
             Assert.DoesNotContain("Current text style:  \"" + current + "\"", lines);
         }
