@@ -2934,7 +2934,19 @@ namespace OpenCAD2D
                 }
                 else if (allowMulti && c.Input.Is("Multiple lines"))
                 {
-                    request.MultipleLines = !request.MultipleLines;
+                    if (
+                        !request.MultipleLines
+                        && string.CompareOrdinal(c.Database.Version ?? string.Empty, "AC1032") < 0
+                    )
+                    {
+                        c.Write(
+                            "A DXF older than R2018 (AC1032) has no attribute of several lines: an MTEXT embedded in an ATTRIB or ATTDEF came with it."
+                        );
+                    }
+                    else
+                    {
+                        request.MultipleLines = !request.MultipleLines;
+                    }
                 }
                 else
                 {
@@ -3193,7 +3205,7 @@ namespace OpenCAD2D
             DxfAnnotationScale scale = request.Annotative ? CurrentScale(c.Database, c.Space.IsModel) : null;
             double drawn = scale == null ? request.Height : request.Height / scale.Scale;
             CadSpace space = c.Space;
-            string value = request.MultipleLines
+            string value = request.MultilineBox
                 ? (request.Default ?? string.Empty).Replace("\r\n", "\\P").Replace("\n", "\\P").Replace("\r", "\\P")
                 : (request.Default ?? string.Empty).Replace("\r", string.Empty).Replace("\n", " ");
             string prompt = (request.Prompt ?? string.Empty).Replace("\r", string.Empty).Replace("\n", " ");

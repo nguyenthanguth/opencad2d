@@ -165,8 +165,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("2 records in extract file.", s2.History);
             string[] sdfLines = File.ReadAllLines(sdfPath);
             Assert.Equal(2, sdfLines.Length);
-            Assert.Contains("CONST_ONLY", sdfLines[0]);
-            Assert.Contains("CMIX", sdfLines[1]);
+            Assert.Equal("B_CO        1.00CONST_ONLY            ", sdfLines[0]);
+            Assert.Equal("B_MIX      10.00CMIX        NVAL      ", sdfLines[1]);
 
             CadCommandSession s3 = Start(
                 document,
@@ -194,11 +194,40 @@ namespace OpenCAD2D.UnitTest
 
             // AutoCAD 2021: B_CO (INSERT + constant ATTRIB + SEQEND = 3) + B_MIX (INSERT + normal ATTRIB + constant ATTRIB + SEQEND = 4) = 7 objects.
             Assert.Contains("7 objects in extract file.", session.History);
-            string dxx = File.ReadAllText(dxxPath);
-            Assert.Contains("B_CO", dxx);
-            Assert.Contains("CVAL", dxx);
-            Assert.Contains("CMIX", dxx);
-            Assert.Contains("AcDbAttributeDefinition", dxx);
+            string[] raw = File.ReadAllLines(dxxPath);
+            Assert.Equal(0, raw.Length % 2);
+            var groups = Enumerable
+                .Range(0, raw.Length / 2)
+                .Select(i => (Code: int.Parse(raw[i * 2].Trim()), Value: raw[i * 2 + 1]))
+                .ToList();
+
+            // Pre-existing DXX differences vs AutoCAD out_const.dxx: no group 6 Continuous, and SEQEND has no handle
+            // and writes AcDbSequenceEnd instead of AcDbBlockEnd. Pin the ordered entity/subclass/tag/flag sequence.
+            int idxCo = groups.FindIndex(g => g.Code == 2 && g.Value == "B_CO");
+            Assert.True(idxCo > 0);
+            Assert.Equal((0, "INSERT"), groups[idxCo - 6]);
+            Assert.Equal((0, "ATTRIB"), groups[idxCo + 4]);
+            Assert.Equal((100, "AcDbAttributeDefinition"), groups[idxCo + 8]);
+            Assert.Equal((1, "CVAL"), groups[idxCo + 9]);
+            Assert.Equal((2, "TAGC"), groups[idxCo + 10]);
+            Assert.Equal((70, "     2"), groups[idxCo + 11]);
+            Assert.Equal((0, "SEQEND"), groups[idxCo + 12]);
+
+            int idxMix = groups.FindIndex(g => g.Code == 2 && g.Value == "B_MIX");
+            Assert.True(idxMix > idxCo);
+            // Variable ATTRIB comes first (AcDbAttribute, flags 0), followed by constant ATTRIB (AcDbAttributeDefinition, flags 2).
+            Assert.Equal((0, "ATTRIB"), groups[idxMix + 4]);
+            Assert.Equal((100, "AcDbAttribute"), groups[idxMix + 8]);
+            Assert.Equal((1, "NVAL"), groups[idxMix + 9]);
+            Assert.Equal((2, "TAGN"), groups[idxMix + 10]);
+            Assert.Equal((70, "     0"), groups[idxMix + 11]);
+            Assert.Equal((0, "ATTRIB"), groups[idxMix + 12]);
+            Assert.Equal((100, "AcDbAttributeDefinition"), groups[idxMix + 16]);
+            Assert.Equal((1, "CMIX"), groups[idxMix + 17]);
+            Assert.Equal((2, "TAGC"), groups[idxMix + 18]);
+            Assert.Equal((70, "     2"), groups[idxMix + 19]);
+            Assert.Equal((0, "SEQEND"), groups[idxMix + 20]);
+            Assert.Equal((0, "EOF"), groups[groups.Count - 1]);
         }
 
         [Fact]
@@ -213,8 +242,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(CadVariableStorage.App, variable.Storage);
             Assert.Equal(1, LispGet(session, "ATTMULTI"));
 
+            Assert.False(LispSet(session, "ATTMULTI", -32768));
             Assert.False(LispSet(session, "ATTMULTI", -1));
             Assert.False(LispSet(session, "ATTMULTI", 2));
+            Assert.False(LispSet(session, "ATTMULTI", 32767));
             Assert.True(LispSet(session, "ATTMULTI", 0));
             Assert.Equal(0, LispGet(session, "ATTMULTI"));
             Assert.True(LispSet(session, "ATTMULTI", 1));
@@ -290,6 +321,71 @@ namespace OpenCAD2D.UnitTest
             Assert.True(emptyDef.IsMTextAttributeDefinition);
             Assert.Equal(string.Empty, emptyDef.MTextAttributeDefinition.Contents);
             Assert.Equal(25.0, emptyDef.MTextAttributeDefinition.Width, 6);
+
+            // AutoCAD 2021 run3b section G (on fresh TEXTSIZE=2.5): choosing Style ("S Standard") after Height resets
+            // height back to TEXTSIZE (2.5) and resets line spacing to AtLeast / 1.0, while keeping Justify, Rotation and Width.
+            CadDocument styDoc = MetricR2018();
+            CadCommandSession stySession = Start(
+                styDoc,
+                "-ATTDEF",
+                "M",
+                Enter,
+                "TM_STY",
+                "Prompt Sty",
+                "LineA",
+                "LineB",
+                Enter,
+                P(10, 20),
+                "H",
+                "3.0",
+                "J",
+                "MC",
+                "L",
+                "E",
+                "1.5x",
+                "R",
+                "15",
+                "S",
+                "Standard",
+                "W",
+                "40"
+            );
+            Assert.False(stySession.IsRunning);
+
+            DxfAttributeDefinition styDef = Assert.Single(All<DxfAttributeDefinition>(styDoc.ModelSpace));
+            DxfMText styMText = styDef.MTextAttributeDefinition;
+            Assert.Equal(2.5, styMText.TextHeight, 6);
+            Assert.Equal(DxfLineSpacingStyle.AtLeast, styMText.LineSpacingStyle);
+            Assert.Equal(1.0, styMText.LineSpacingFactor, 6);
+            Assert.Equal(40.0, styMText.Width, 6);
+            Assert.Equal(DxfAttachmentPoint.MiddleCenter, styMText.Attachment);
+        }
+
+        [Fact]
+        public void Row6_Attdef_MultipleLines_RefusedUpFrontOnPreR2018TemplateDrawing()
+        {
+            CadDocument document = Metric();
+            CadCommandSession session = Start(document, "-ATTDEF", "M");
+
+            Assert.Contains(
+                "A DXF older than R2018 (AC1032) has no attribute of several lines: an MTEXT embedded in an ATTRIB or ATTDEF came with it.",
+                session.History
+            );
+            Assert.Equal(
+                "Invisible=N  Constant=N  Verify=N  Preset=N  Lock position=Y  Annotative=N  Multiple line=N",
+                session.History.Last()
+            );
+            Assert.Equal(
+                "Enter an option to change [Invisible/Constant/Verify/Preset/Lock position/Annotative/Multiple lines] <done>:",
+                session.PromptText
+            );
+
+            // The user can still finish creating a single-line definition without losing work.
+            Run(session, Enter, "T_R13", "Prompt R13", "DefR13", P(0, 0), "2.5", "0");
+            Assert.False(session.IsRunning);
+            DxfAttributeDefinition def = Assert.Single(All<DxfAttributeDefinition>(document.ModelSpace));
+            Assert.False(def.IsMTextAttributeDefinition);
+            Assert.Equal("T_R13", def.Tag);
         }
 
         [Fact]
@@ -402,6 +498,9 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "T");
             Assert.Equal("Red,Green,Blue:", session.PromptText);
+            Run(session, Enter);
+            Assert.Contains("Invalid color.  Type three comma separated values from 0 to 255.", session.History);
+            Assert.Equal("Red,Green,Blue:", session.PromptText);
             Run(session, "999,0,0");
             Assert.Contains("Invalid color.  Type three comma separated values from 0 to 255.", session.History);
             Assert.Equal("Red,Green,Blue:", session.PromptText);
@@ -480,35 +579,59 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row18_Attext_Cdf_DelimiterAfterOddQuoteFailsAndDeletesFile()
+        public void Row18_Attext_Cdf_QuoteInValue_MatchesAutoCadByteForByte()
         {
-            CadDocument document = Metric();
-            AddMixedBlock(document, "BQ", "TAGC", "CV", "TAG1", "It's, \"OK\"", GeoPoint3.Origin);
-
             string tplDefault = WriteTemplate("tpl_q.txt", "BL:NAME C010000", "TAG1 C012000");
             string tplTrunc = WriteTemplate("tpl_q4.txt", "BL:NAME C010000", "TAG1 C004000");
             string tplDQuote = WriteTemplate("tpl_dq.txt", "C:QUOTE \"", "BL:NAME C010000", "TAG1 C012000");
 
+            // Failure case: delimiter ',' at position +2 after quote (It's, "OK" with default C:QUOTE ').
+            CadDocument failDoc = Metric();
+            AddMixedBlock(failDoc, "BQ", "TAGC", "CV", "TAG1", "It's, \"OK\"", GeoPoint3.Origin);
             string failPath = At("out_fail.txt");
             File.WriteAllText(failPath, "OLD");
 
-            CadCommandSession sFail = Start(document, "-ATTEXT", "C", tplDefault, failPath);
+            CadCommandSession sFail = Start(failDoc, "-ATTEXT", "C", tplDefault, failPath);
             Assert.Contains("** Error writing extract file.", sFail.History);
             Assert.Contains("Extract file deleted.", sFail.History);
             Assert.Contains("*Invalid*", sFail.History);
             Assert.False(File.Exists(failPath));
 
-            // Truncating before the delimiter succeeds, as AutoCAD 2021 does.
-            string truncPath = At("out_trunc.txt");
-            CadCommandSession sTrunc = Start(document, "-ATTEXT", "C", tplTrunc, truncPath);
-            Assert.Contains("1 records in extract file.", sTrunc.History);
-            Assert.True(File.Exists(truncPath));
+            // Exact byte-for-byte parity with AutoCAD 2021 transcripts (out_m_*, out_v_*, out_mid_*, out_r2_*, out_c_*).
+            (string Value, string Template, string Expected)[] cases =
+            {
+                ("It's OK", tplDefault, "'BQ','It's OK     '"),
+                ("A,B'C", tplDefault, "'BQ','A,B'C '"),
+                ("A''B", tplDefault, "'BQ','A''B        '"),
+                ("A'B C", tplDefault, "'BQ','A'B C       '"),
+                ("It's", tplDefault, "'BQ','It's '"),
+                ("It's, \"OK\"", tplTrunc, "'BQ','It's"),
+                ("It's, \"OK\"", tplDQuote, "\"BQ\",\"It's,\"OK\"  \""),
+                ("A'B'C", tplDefault, "'BQ','A'B'C'"),
+                ("'", tplDefault, "'BQ',''  '"),
+                ("A'B  C", tplDefault, "'BQ','A'B C      '"),
+                ("A',B", tplDefault, "'BQ','A',B        '"),
+            };
 
-            // Changing C:QUOTE to " where ',' precedes '"' succeeds, as AutoCAD 2021 does.
-            string dqOkPath = At("out_dq_ok.txt");
-            CadCommandSession sDqOk = Start(document, "-ATTEXT", "C", tplDQuote, dqOkPath);
-            Assert.Contains("1 records in extract file.", sDqOk.History);
-            Assert.True(File.Exists(dqOkPath));
+            for (int i = 0; i < cases.Length; i++)
+            {
+                CadDocument doc = Metric();
+                AddMixedBlock(doc, "BQ", "TAGC", "CV", "TAG1", cases[i].Value, GeoPoint3.Origin);
+                string outPath = At("out_case_" + i + ".txt");
+                CadCommandSession s = Start(doc, "-ATTEXT", "C", cases[i].Template, outPath);
+                Assert.Contains("1 records in extract file.", s.History);
+                Assert.Equal(cases[i].Expected, Assert.Single(File.ReadAllLines(outPath)));
+            }
+
+            // Custom C:QUOTE " also fails when ',' occurs at +2 after '"'.
+            CadDocument dqFailDoc = Metric();
+            AddMixedBlock(dqFailDoc, "BQ", "TAGC", "CV", "TAG1", "A\"B,C", GeoPoint3.Origin);
+            string dqFailPath = At("out_dq_fail.txt");
+            CadCommandSession sDqFail = Start(dqFailDoc, "-ATTEXT", "C", tplDQuote, dqFailPath);
+            Assert.Contains("** Error writing extract file.", sDqFail.History);
+            Assert.Contains("Extract file deleted.", sDqFail.History);
+            Assert.Contains("*Invalid*", sDqFail.History);
+            Assert.False(File.Exists(dqFailPath));
         }
 
         [Fact]

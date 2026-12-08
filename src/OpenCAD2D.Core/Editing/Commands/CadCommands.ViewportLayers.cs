@@ -623,11 +623,6 @@ namespace OpenCAD2D
                     {
                         yield return CadPrompt.ForString("Red,Green,Blue");
 
-                        if (allowByLayerByBlock && c.Input.IsNone)
-                        {
-                            yield break;
-                        }
-
                         if (!c.Input.IsNone && c.Input.Kind != CadInputKind.Text)
                         {
                             yield break;

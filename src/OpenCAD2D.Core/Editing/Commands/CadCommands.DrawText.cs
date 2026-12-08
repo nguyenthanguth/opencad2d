@@ -1234,11 +1234,20 @@ namespace OpenCAD2D
                     }
 
                     box.Style = TextStyle(c);
-                    DxfTextStyleTableRecord styled = StyleRecord(c, box.Style);
 
-                    if (styled != null && styled.TextSize > 0.0)
+                    if (!allowColumns)
                     {
-                        box.Height = styled.TextSize;
+                        // AutoCAD 2021 -ATTDEF multiline box: choosing Style resets height to the style's height (or TEXTSIZE when 0).
+                        box.Height = AttributeHeight(c, box.Style);
+                    }
+                    else
+                    {
+                        DxfTextStyleTableRecord styled = StyleRecord(c, box.Style);
+
+                        if (styled != null && styled.TextSize > 0.0)
+                        {
+                            box.Height = styled.TextSize;
+                        }
                     }
                 }
                 else if (c.Input.Is("Width"))

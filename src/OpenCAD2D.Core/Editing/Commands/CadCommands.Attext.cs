@@ -583,14 +583,14 @@ namespace OpenCAD2D
 
                 if (!field.IsNumber && !fixedWidth)
                 {
-                    string trimmed = cell.TrimEnd();
+                    string formatted = FormatCdfCharacterField(cell, field.Width, template.Quote, template.Delimiter);
 
-                    if (HasUnquotedCdfDelimiter(trimmed, template.Quote, template.Delimiter))
+                    if (formatted == null)
                     {
                         return null;
                     }
 
-                    line.Append(template.Quote).Append(trimmed).Append(template.Quote);
+                    line.Append(formatted);
                 }
                 else
                 {
@@ -607,28 +607,91 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Whether a CDF character field contains the field delimiter while quote parity is odd (after an unclosed quote
-        /// character), matching AutoCAD 2021's CDF extract failure on values such as <c>It's, "OK"</c> with <c>C:QUOTE '</c>.
+        /// Formats a CDF character field of exact width <paramref name="width"/> (already truncated to <paramref name="width"/>)
+        /// byte-for-byte as AutoCAD 2021 writes it: starts from the fixed-width quoted field <c>quote + padded + quote</c>,
+        /// trims trailing spaces before each closing <paramref name="quote"/>, copies the next character and inspects the
+        /// character two places after that quote: a delimiter fails the extract (returns <c>null</c>), a space keeps one space
+        /// and collapses consecutive spaces, another quote at the end drops the closing quote (as <c>'It's</c> at width 4) or
+        /// otherwise re-enters quoted mode, and any other character copies the remainder verbatim.
         /// </summary>
-        private static bool HasUnquotedCdfDelimiter(string text, char quote, char delimiter)
+        private static string FormatCdfCharacterField(string cell, int width, char quote, char delimiter)
         {
-            bool unquoted = false;
+            string padded = cell.Length < width ? cell.PadRight(width) : cell;
+            string buf = quote + padded + quote;
+            var output = new StringBuilder(buf.Length);
+            int pos = 0;
 
-            for (int i = 0; i < text.Length; i++)
+            while (pos < buf.Length)
             {
-                char ch = text[i];
+                if (pos == buf.Length - 1)
+                {
+                    break;
+                }
 
-                if (ch == quote)
+                output.Append(buf[pos]);
+                int openEnd = output.Length;
+                pos++;
+
+                while (pos < buf.Length && buf[pos] != quote)
                 {
-                    unquoted = !unquoted;
+                    output.Append(buf[pos]);
+                    pos++;
                 }
-                else if (unquoted && ch == delimiter)
+
+                while (output.Length > openEnd && output[output.Length - 1] == ' ')
                 {
-                    return true;
+                    output.Length--;
                 }
+
+                if (pos >= buf.Length)
+                {
+                    break;
+                }
+
+                output.Append(buf[pos]);
+                pos++;
+
+                if (pos >= buf.Length)
+                {
+                    break;
+                }
+
+                output.Append(buf[pos]);
+                pos++;
+
+                if (pos >= buf.Length)
+                {
+                    break;
+                }
+
+                char next = buf[pos];
+
+                if (next == delimiter)
+                {
+                    return null;
+                }
+
+                if (next == quote)
+                {
+                    continue;
+                }
+
+                if (next == ' ')
+                {
+                    output.Append(' ');
+                    pos++;
+
+                    while (pos < buf.Length && buf[pos] == ' ')
+                    {
+                        pos++;
+                    }
+                }
+
+                output.Append(buf, pos, buf.Length - pos);
+                break;
             }
 
-            return false;
+            return output.ToString();
         }
 
         /// <summary>
