@@ -75,13 +75,18 @@ namespace OpenCAD2D
                         .ForSelection()
                         .FilteringFound(found =>
                         {
+                            Func<string, bool> held = c.Document.RefEditLockTest();
                             var kept = new List<string>(found.Count);
 
                             foreach (string handle in found)
                             {
                                 DxfEntity entity = c.Document.FindEntity(handle);
 
-                                if (entity is DxfBlockReference && !CadLayerEditor.IsLocked(c.Database, entity.Layer))
+                                if (
+                                    entity is DxfBlockReference
+                                    && (held == null || !held(handle))
+                                    && !CadCommandContext.IsOnLockedLayer(c.Document, entity, handle, held)
+                                )
                                 {
                                     kept.Add(handle);
                                 }
@@ -91,6 +96,7 @@ namespace OpenCAD2D
                         })
                         .WhenFound(found =>
                         {
+                            Func<string, bool> held = c.Document.RefEditLockTest();
                             int locked = 0;
                             int ineligible = 0;
 
@@ -98,12 +104,12 @@ namespace OpenCAD2D
                             {
                                 DxfEntity entity = c.Document.FindEntity(handle);
 
-                                if (entity == null)
+                                if (entity == null || (held != null && held(handle)))
                                 {
                                     continue;
                                 }
 
-                                if (CadLayerEditor.IsLocked(c.Database, entity.Layer))
+                                if (CadCommandContext.IsOnLockedLayer(c.Document, entity, handle, held))
                                 {
                                     locked++;
                                 }
@@ -128,11 +134,17 @@ namespace OpenCAD2D
                             }
                         });
 
+                    Func<string, bool> finalHeld = c.Document.RefEditLockTest();
+
                     foreach (string handle in c.Input.Handles ?? Array.Empty<string>())
                     {
                         DxfEntity entity = c.Document.FindEntity(handle);
 
-                        if (entity is DxfBlockReference && !CadLayerEditor.IsLocked(c.Database, entity.Layer))
+                        if (
+                            entity is DxfBlockReference
+                            && (finalHeld == null || !finalHeld(handle))
+                            && !CadCommandContext.IsOnLockedLayer(c.Document, entity, handle, finalHeld)
+                        )
                         {
                             references.Add(handle);
                         }

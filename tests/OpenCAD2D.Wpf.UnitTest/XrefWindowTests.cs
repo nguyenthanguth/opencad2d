@@ -7,6 +7,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using SkiaSharp;
@@ -295,6 +296,62 @@ namespace OpenCAD2D.Wpf.UnitTest
                     dialog.Error
                 );
                 Assert.False(dialog.CanOk);
+            }
+        }
+
+        [Fact]
+        public void TheImageDialog_UsesRasterVariables72_ForCentimetersAndLegacyUnitless()
+        {
+            using (var folder = new TestFolder())
+            {
+                string png254 = Path.Combine(folder.FullPath, "dpi254.png");
+                var source = BitmapSource.Create(
+                    40,
+                    30,
+                    254.0,
+                    254.0,
+                    PixelFormats.Bgr24,
+                    null,
+                    new byte[40 * 30 * 3],
+                    40 * 3
+                );
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(source));
+
+                using (FileStream stream = File.Create(png254))
+                {
+                    encoder.Save(stream);
+                }
+
+                var model = new MainViewModel();
+                Assert.True(model.Open(folder.Write("plan-dpi.dxf", CadTemplate.CreateMetric())));
+
+                // Before ACAD_IMAGE_VARS exists: falls back to INSUNITS (Millimeters)
+                var before = new AttachReferenceViewModel(new CadAttachRequest(model.Document, CadAttachKind.Image))
+                {
+                    FileName = png254,
+                };
+                Assert.Equal("Millimeters", before.UnitText);
+                Assert.Equal("40 × 30 px · 1 px = 0.1 mm", before.UnitSecond);
+
+                // RASTERVARIABLES 72 = Centimeter (2) with INSUNITS = Millimeters (4)
+                DxfRasterVariables vars = DxfRasterVariables.GetRasterVariables(model.Document.Database);
+                vars.UserScale = DxfUnit.Centimeter;
+                var inCm = new AttachReferenceViewModel(new CadAttachRequest(model.Document, CadAttachKind.Image))
+                {
+                    FileName = png254,
+                };
+                Assert.Equal("Centimeters", inCm.UnitText);
+                Assert.Equal("40 × 30 px · 1 px = 0.01 cm", inCm.UnitSecond);
+
+                // Legacy saved drawing: RASTERVARIABLES 72 = 0 (Unitless) with INSUNITS = Millimeters (4)
+                vars.UserScale = DxfUnit.None;
+                var inUnitless = new AttachReferenceViewModel(new CadAttachRequest(model.Document, CadAttachKind.Image))
+                {
+                    FileName = png254,
+                };
+                Assert.Equal("Unitless", inUnitless.UnitText);
+                Assert.Equal("40 × 30 px · width 1 unit", inUnitless.UnitSecond);
             }
         }
 

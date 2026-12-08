@@ -53,7 +53,7 @@ namespace OpenCAD2D.UnitTest
             return CadDocument.Open(path);
         }
 
-        private string RedPng(string name, int width = 200, int height = 100, bool withResolution = false)
+        private string RedPng(string name, int width = 200, int height = 100)
         {
             string path = Path.Combine(_folder, name);
 
@@ -65,14 +65,7 @@ namespace OpenCAD2D.UnitTest
 
                 using (SKData data = bitmap.Encode(SKEncodedImageFormat.Png, 100))
                 {
-                    byte[] bytes = data.ToArray();
-
-                    if (withResolution)
-                    {
-                        bytes = WithPngResolution(bytes, 3779);
-                    }
-
-                    File.WriteAllBytes(path, bytes);
+                    File.WriteAllBytes(path, data.ToArray());
                 }
             }
 
@@ -104,31 +97,6 @@ namespace OpenCAD2D.UnitTest
                 )
             );
             return path;
-        }
-
-        private static byte[] WithPngResolution(byte[] png, int perMetre)
-        {
-            var chunk = new List<byte> { 0, 0, 0, 9, (byte)'p', (byte)'H', (byte)'Y', (byte)'s' };
-            byte[] value = { (byte)(perMetre >> 24), (byte)(perMetre >> 16), (byte)(perMetre >> 8), (byte)perMetre };
-            chunk.AddRange(value);
-            chunk.AddRange(value);
-            chunk.Add(1);
-            uint crc = 0xFFFFFFFF;
-
-            foreach (byte b in chunk.Skip(4))
-            {
-                crc ^= b;
-
-                for (int k = 0; k < 8; k++)
-                {
-                    crc = (crc & 1) != 0 ? 0xEDB88320 ^ (crc >> 1) : crc >> 1;
-                }
-            }
-
-            crc ^= 0xFFFFFFFF;
-            chunk.AddRange(new[] { (byte)(crc >> 24), (byte)(crc >> 16), (byte)(crc >> 8), (byte)crc });
-            int afterHeader = 8 + 25;
-            return png.Take(afterHeader).Concat(chunk).Concat(png.Skip(afterHeader)).ToArray();
         }
 
         private static List<T> Items<T>(CadDocument document)
@@ -189,7 +157,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row2_ImageClipDelete_OnInvertedClip_ClearsInvertRestoresFullImageAndClearsClippedState()
+        public void Row2_ImageClipDelete_OnInvertedClip_HonoursGroup280RestoresFullImageAndClearsClippedState()
         {
             string png = RedPng("red.png", 200, 100);
             CadDocument document = MetricHost();
@@ -201,9 +169,11 @@ namespace OpenCAD2D.UnitTest
             Run(session, "IMAGECLIP", new[] { image.Handle }, "N", "I", "R", P(20, 10), P(70, 35));
             Assert.True(image.IsClipInverted);
 
-            // Delete clip: must clear IsClipInverted (290 = 0), show full image, and clear Clipped()
+            // Delete clip: AutoCAD 2021 (probe4.utf8.txt:117-169) writes 280=0, keeps 290=1, shows full image,
+            // and clears Clipped() so the next IMAGECLIP New asks for the boundary directly.
             Run(session, "IMAGECLIP", new[] { image.Handle }, "D");
-            Assert.False(image.IsClipInverted);
+            Assert.True(image.IsClipInverted);
+            Assert.False(CadCommands.HasImageClipBoundary(image));
             Assert.False(CadCommands.Clipped(image));
 
             DisplayImage2 picture = Assert.Single(Items<DisplayImage2>(document));
@@ -220,29 +190,46 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Specify clipping boundary or select invert option:", session.PromptText);
             Run(session, Esc);
 
-            // Also verify CadImageEditor.RemoveClipping clears IsClipInverted
+            // Also verify CadImageEditor.RemoveClipping sets 280=0, keeps 290=1, and restores full display
             Run(session, "IMAGECLIP", new[] { image.Handle }, "N", "I", "R", P(20, 10), P(70, 35));
             Assert.True(image.IsClipInverted);
             CadImageEditor.RemoveClipping(document, new[] { image.Handle });
-            Assert.False(image.IsClipInverted);
+            Assert.True(image.IsClipInverted);
+            Assert.False(CadCommands.HasImageClipBoundary(image));
+            Assert.False(CadCommands.Clipped(image));
             Assert.False(Assert.Single(Items<DisplayImage2>(document)).IsClipInverted);
 
-            // Also verify an AutoCAD-saved image with 280=0 and stale 290=1 still renders unclipped
+            // Also verify an AutoCAD-saved image with 280=0 and 290=1 renders unclipped and does NOT ask "Delete old boundary?"
             image.SetClipBoundaryToWholeImage();
+            image.IsClipped = true;
             image.IsClipInverted = true;
             document.Regen();
             DisplayImage2 autoCadDeleted = Assert.Single(Items<DisplayImage2>(document));
             Assert.False(autoCadDeleted.IsClipInverted);
             Assert.Null(autoCadDeleted.Clip);
+            Assert.False(CadCommands.Clipped(image));
+
+            Run(session, "IMAGECLIP", new[] { image.Handle }, "N");
+            Assert.DoesNotContain("Delete old boundary?", session.PromptText);
+            Assert.Contains("Specify clipping boundary or select invert option:", session.PromptText);
+            Run(session, "R", P(10, 10), P(80, 40));
+            Assert.False(image.IsClipInverted);
+            Assert.True(CadCommands.HasImageClipBoundary(image));
         }
 
         [Fact]
         public void Row3_ImageAttach_UnitOptionUpdatesBaseSizeAndRasterVariables72_AndInitializes72FromInsunits()
         {
             string tif = Tiff254("t254.tif");
-            string noDpi = RedPng("nodpi.png", 40, 30, withResolution: false);
+            string noDpi = RedPng("nodpi.png", 40, 30);
             CadDocument document = MetricHost();
             CadCommandSession session = Session(document);
+
+            // AutoCAD 2021 (probe9.utf8.txt:41-54): SETVAR INSUNITS before any attach does not create ACAD_IMAGE_VARS
+            Run(session, "SETVAR", "INSUNITS", "1");
+            Assert.False(document.Database.NamedObjectsDictionary.Contains("ACAD_IMAGE_VARS"));
+            Run(session, "SETVAR", "INSUNITS", "4");
+            Assert.False(document.Database.NamedObjectsDictionary.Contains("ACAD_IMAGE_VARS"));
 
             // First attach on metric drawing (INSUNITS=4): RASTERVARIABLES 72 initialized to Millimeter (1)
             Run(session, "-IMAGE", "A", "t1=" + tif, "0,0", "1", "0");
@@ -283,6 +270,49 @@ namespace OpenCAD2D.UnitTest
             Run(session, "-IMAGE", "A", "nd=" + noDpi, "100,0");
             Assert.Equal("Specify scale factor <1>:", session.PromptText);
             Run(session, "1", "0");
+        }
+
+        [Fact]
+        public void Row3_ImageUnits_SingleSource_PropertiesScaleAndAttachMatchRasterVariables72AndLegacy72Zero()
+        {
+            string tif = Tiff254("t254.tif");
+            CadDocument document = MetricHost();
+            CadCommandSession session = Session(document);
+
+            // Attach in mm (INSUNITS=4, 72=1), then attach in cm ([Unit] Centimeter -> 72=2)
+            Run(session, "-IMAGE", "A", "tmm=" + tif, "0,0", "1", "0");
+            DxfRasterImage imgMm = Assert.Single(All<DxfRasterImage>(document.ModelSpace));
+            Run(session, "-IMAGE", "A", "tcm=" + tif, "20,0", "U", "Centimeter", "1", "0");
+            DxfRasterImage imgCm = All<DxfRasterImage>(document.ModelSpace).Last();
+
+            // AutoCAD 2021 (probe9.utf8.txt:207, 238): with 72=2 (Centimeters), Scale is 1.0000 for tcm and 10.0000 for tmm
+            Assert.Equal(1.0, CadProperties.ImageScale(document.Database, imgCm), 6);
+            Assert.Equal(10.0, CadProperties.ImageScale(document.Database, imgMm), 6);
+
+            // CadAttachRequest uses the same RASTERVARIABLES 72 source
+            var reqCm = new CadAttachRequest(document, CadAttachKind.Image) { FileName = tif };
+            Assert.Equal(DxfUnits.Centimeters, reqCm.Units);
+            Assert.True(reqCm.HasResolution);
+            Assert.Equal(0.4, reqCm.BaseWidth, 6);
+            Assert.Equal(0.3, reqCm.BaseHeight, 6);
+
+            // Legacy saved drawing (INSUNITS=4, RASTERVARIABLES 72=0): request, attach and Properties Scale all agree on Unitless
+            CadDocument legacy = MetricHost();
+            DxfRasterVariables legacyVars = DxfRasterVariables.GetRasterVariables(legacy.Database);
+            legacyVars.UserScale = DxfUnit.None;
+            var reqLegacy = new CadAttachRequest(legacy, CadAttachKind.Image) { FileName = tif };
+            Assert.Equal(DxfUnits.Undefined, reqLegacy.Units);
+            Assert.False(reqLegacy.HasResolution);
+            Assert.Equal(1.0, reqLegacy.BaseWidth, 6);
+            Assert.Equal(0.75, reqLegacy.BaseHeight, 6);
+
+            CadCommandSession legacySession = Session(legacy);
+            Run(legacySession, "-IMAGE", "A", "leg=" + tif, "0,0", "1", "0");
+            Assert.Contains("Base image size: Width: 1, Height: 0.75, Unitless", legacySession.History);
+            DxfRasterImage imgLegacy = Assert.Single(All<DxfRasterImage>(legacy.ModelSpace));
+            Assert.Equal(1.0, imgLegacy.Width, 6);
+            Assert.Equal(0.75, imgLegacy.Height, 6);
+            Assert.Equal(1.0, CadProperties.ImageScale(legacy.Database, imgLegacy), 6);
         }
 
         [Fact]
@@ -540,6 +570,34 @@ namespace OpenCAD2D.UnitTest
                 "Error: Front clipping plane behind back clipping plane.  Clipdepth not applied.",
                 session.History.Last()
             );
+        }
+
+        [Fact]
+        public void Row10_XClip_InteractiveSelection_LeavesOutBlockReferenceOutsideActiveRefEditWorkingSet()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            Run(session, "REC", P(0, 0), P(20, 10));
+            string r1 = Assert.Single(All<DxfPolyline>(document.ModelSpace)).Handle;
+            Run(session, "-BLOCK", "BLK1", P(0, 0), new[] { r1 }, Enter);
+            Run(session, "-INSERT", "BLK1", P(0, 0), "1", "1", "0");
+            Run(session, "-INSERT", "BLK1", P(200, 0), "1", "1", "0");
+            List<DxfBlockReference> refs = All<DxfBlockReference>(document.ModelSpace);
+            Assert.Equal(2, refs.Count);
+            string insideRef = refs[0].Handle;
+            string outsideRef = refs[1].Handle;
+
+            // Open REFEDIT on the first reference so the second reference lies outside the active working set
+            Run(session, "REFEDIT", new[] { insideRef }, Enter);
+            Assert.NotNull(document.RefEdit);
+
+            // Interactive XCLIP selection must leave out the locked outside block reference
+            Run(session, "XCLIP", new[] { outsideRef }, Enter);
+            Assert.False(session.IsRunning);
+            Assert.Equal("None found.", session.History.Last());
+            Assert.DoesNotContain("was on a locked layer.", session.History.Last());
+            Assert.DoesNotContain("ineligible for clipping.", session.History.Last());
         }
     }
 }

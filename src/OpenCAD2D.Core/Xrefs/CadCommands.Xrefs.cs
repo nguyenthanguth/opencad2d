@@ -2316,6 +2316,31 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The drawing unit used to size raster images: RASTERVARIABLES group 72 when ACAD_IMAGE_VARS exists
+        /// (including 0 for Unitless), falling back to $INSUNITS when the drawing has no RASTERVARIABLES yet.
+        /// </summary>
+        internal static DxfUnits ImageUnits(DxfDatabase database)
+        {
+            if (database == null)
+            {
+                return DxfUnits.Undefined;
+            }
+
+            DxfDBDictionary root = database.NamedObjectsDictionary;
+
+            if (
+                root != null
+                && root.Contains("ACAD_IMAGE_VARS")
+                && root.GetAt("ACAD_IMAGE_VARS") is DxfRasterVariables variables
+            )
+            {
+                return InsunitsFromRasterUnit(variables.UserScale);
+            }
+
+            return database.Insunits;
+        }
+
+        /// <summary>
         /// Attaches the picture a request names and places its IMAGE, in one undo step, as AutoCAD 2021's -IMAGE Attach asks:
         /// "Specify insertion point &lt;0,0&gt;:", "Base image size: Width: 10.583333, Height: 7.9375, Millimeters", "Specify
         /// scale factor or [Unit] &lt;1&gt;:" and "Specify rotation angle &lt;0&gt;:". A definition of the name and path is reused; one of the
@@ -2372,19 +2397,9 @@ namespace OpenCAD2D
             double scale = request.Scale.X;
             double rotation = request.Rotation;
 
-            DxfUnits imageUnits = c.Database.Insunits;
-            DxfDBDictionary root = c.Database.NamedObjectsDictionary;
             bool insunitsChangedDirectly =
                 c.Session.LastImageInsunits.HasValue && c.Session.LastImageInsunits.Value != c.Database.Insunits;
-
-            if (
-                !insunitsChangedDirectly
-                && root.Contains("ACAD_IMAGE_VARS")
-                && root.GetAt("ACAD_IMAGE_VARS") is DxfRasterVariables existingVars
-            )
-            {
-                imageUnits = InsunitsFromRasterUnit(existingVars.UserScale);
-            }
+            DxfUnits imageUnits = insunitsChangedDirectly ? c.Database.Insunits : ImageUnits(c.Database);
 
             bool hasResolution =
                 request.ResolutionUnits != DxfUnit.None
@@ -2568,8 +2583,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// IMAGECLIP (ICL): "Select image to clip:", then "Enter image clipping option [ON/OFF/Delete/New boundary] &lt;New&gt;:":
-        /// ON and OFF switch the clip, Delete takes the boundary away (and clears invert), New boundary asks a rectangle, a
-        /// polygon or a polyline, Invert clip switching between hiding what lies outside and what lies inside, as AutoCAD 2021 asks.
+        /// ON and OFF switch the clip, Delete takes the boundary away (writing group 280 = 0 and leaving group 290 as AutoCAD 2021
+        /// does), New boundary asks a rectangle, a polygon or a polyline, Invert clip switching between hiding what lies outside and
+        /// what lies inside, as AutoCAD 2021 asks.
         /// </summary>
         private static IEnumerable<CadPrompt> ImageClip(CadCommandContext c)
         {
@@ -2645,7 +2661,7 @@ namespace OpenCAD2D
                             "Whole image"
                         ),
                     },
-                    s => ClearImageClip((DxfRasterImage)s.Document.FindEntity(handle))
+                    s => ((DxfRasterImage)s.Document.FindEntity(handle)).SetClipBoundaryToWholeImage()
                 );
                 yield break;
             }
@@ -2915,21 +2931,15 @@ namespace OpenCAD2D
             );
         }
 
-        /// <summary>Restores an image's clip boundary to the whole image and clears any inverted-clip flag (group 290).</summary>
-        internal static void ClearImageClip(DxfRasterImage image)
-        {
-            image.SetClipBoundaryToWholeImage();
-
-            if (image.IsClipInverted)
-            {
-                image.IsClipInverted = false;
-            }
-        }
-
         /// <summary>Whether an image record has an active clip boundary stored (DXF group 280 = 1).</summary>
         internal static bool HasImageClipBoundary(DxfRasterImage image)
         {
-            if (image?.Item?.File != null)
+            if (image == null)
+            {
+                return false;
+            }
+
+            if (image.Item?.File != null)
             {
                 foreach (DxfTypedValue group in image.Item.File.OwnGroupsOf(image.Item, 0))
                 {
@@ -2948,7 +2958,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            return image != null && Clipped(image);
+            return true;
         }
 
         /// <summary>Clamps a pixel coordinate to an image's pixel boundary [-0.5, width - 0.5] x [-0.5, height - 0.5].</summary>
@@ -3089,7 +3099,7 @@ namespace OpenCAD2D
         /// <summary>Whether an image is clipped by a boundary of its own rather than its whole picture.</summary>
         internal static bool Clipped(DxfRasterImage image)
         {
-            if (!image.IsClipped)
+            if (!image.IsClipped || !HasImageClipBoundary(image))
             {
                 return false;
             }

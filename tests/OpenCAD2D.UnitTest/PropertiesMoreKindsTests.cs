@@ -628,6 +628,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Blank();
             document.Database.Insunits = DxfUnits.Millimeters;
+            DxfRasterVariables.GetRasterVariables(document.Database);
             DxfDBDictionary images = DxfRasterImageDef.CreateImageDictionary(document.Database);
             double mmPerPixel = 25.4 / 96.0;
             var definition = new DxfRasterImageDef("photo.jpg", new GeoVector2(40, 30))

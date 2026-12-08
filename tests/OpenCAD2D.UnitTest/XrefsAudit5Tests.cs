@@ -602,8 +602,25 @@ namespace OpenCAD2D.UnitTest
             img.IsClipped = true;
             Assert.False(CadCommands.Clipped(img));
 
-            // Whole image with IsClipInverted = true IS clipped
+            // AutoCAD 2021 (probe4.utf8.txt:117-169): IMAGECLIP Delete on an inverted clip writes 280=0 and keeps 290=1;
+            // the image is no longer clipped (next IMAGECLIP New does not ask "Delete old boundary?").
             img.SetClipBoundaryToWholeImage();
+            img.IsClipped = true;
+            img.IsClipInverted = true;
+            Assert.False(CadCommands.Clipped(img));
+
+            // Active clip boundary (280 = 1) with IsClipInverted = true IS clipped even when boundary covers whole image
+            img.SetClipBoundary(
+                DxfClipBoundaryType.Rectangle,
+                new[]
+                {
+                    new GeoPoint2(-0.5, -0.5),
+                    new GeoPoint2(39.5, -0.5),
+                    new GeoPoint2(39.5, 29.5),
+                    new GeoPoint2(-0.5, 29.5),
+                    new GeoPoint2(-0.5, -0.5),
+                }
+            );
             img.IsClipped = true;
             img.IsClipInverted = true;
             Assert.True(CadCommands.Clipped(img));
