@@ -538,13 +538,14 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(2.5, fromNamed.Height, 5);
             Assert.True(document.Undo());
 
-            // Second sheet: A3 Landscape 420x297 mm (r2-probe1 & r2-probe6):
+            // Second sheet: AutoCAD 2021's measured "Microsoft Print to PDF" A3 Landscape 419.988983 x 297.010651 mm (r2-probe1, r2-probe6, r3-probe1):
             // Imperial scales: 8000x6000 -> 1/48 (166.666667 x 125.0), 2000x6000 -> 1/24 (83.333333 x 250.0),
-            // and exact 0.45*420=189 / 0.95*297=282.15 thresholds: 188x10 -> 1:1, 189x10 -> 1/2, 10x282 -> 1:1, 10x283 -> 1/2.
+            // and measured thresholds (0.45*419.988983=188.995042, 0.95*297.010651=282.160118):
+            // 188.99x10 -> 1:1, 189x10 -> 1/2, 10x282.15 -> 1:1, 10x282.16 -> 1:1, 10x283 -> 1/2.
             CadDocument a3Doc = Blank();
             a3Doc.Database.Measurement = DxfMeasurementValue.English;
             CadSpace a3Layout = a3Doc.Spaces[1];
-            a3Layout.Layout.CanonicalMediaName = "ISO_A3_(297.00_x_420.00_MM)";
+            a3Layout.Layout.CanonicalMediaName = "ISO_A3_(297.010651_x_419.988983_MM)";
             a3Layout.Layout.PlotPaperUnits = DxfPlotPaperUnit.Millimeters;
             a3Layout.Layout.PlotRotation = DxfPlotRotation.Degrees090;
             a3Layout.Layout.PlotPaperMargins = new DxfExtents2d(
@@ -569,22 +570,16 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(250.0, a3Tall.Height, 5);
             Assert.True(a3Doc.Undo());
 
-            Run(a3Session, "MVIEW", "NE", P(0, 0), P(188, 10), Enter, P(200, 150));
+            Run(a3Session, "MVIEW", "NE", P(0, 0), P(188.99, 10), Enter, P(200, 150));
             DxfViewport a3EdgeWIn = Assert.Single(All<DxfViewport>(a3Layout), v => v.Number != 1);
-            Assert.Equal(188.0, a3EdgeWIn.Width, 5);
+            Assert.Equal(188.99, a3EdgeWIn.Width, 5);
             Assert.Equal(10.0, a3EdgeWIn.Height, 5);
             Assert.True(a3Doc.Undo());
 
             Run(a3Session, "MVIEW", "NE", P(0, 0), P(189, 10), Enter, P(200, 150));
-            DxfViewport a3EdgeWExact = Assert.Single(All<DxfViewport>(a3Layout), v => v.Number != 1);
-            Assert.Equal(189.0, a3EdgeWExact.Width, 5);
-            Assert.Equal(10.0, a3EdgeWExact.Height, 5);
-            Assert.True(a3Doc.Undo());
-
-            Run(a3Session, "MVIEW", "NE", P(0, 0), P(189.01, 10), Enter, P(200, 150));
-            DxfViewport a3EdgeW = Assert.Single(All<DxfViewport>(a3Layout), v => v.Number != 1);
-            Assert.Equal(94.505, a3EdgeW.Width, 5);
-            Assert.Equal(5.0, a3EdgeW.Height, 5);
+            DxfViewport a3EdgeWOut = Assert.Single(All<DxfViewport>(a3Layout), v => v.Number != 1);
+            Assert.Equal(94.5, a3EdgeWOut.Width, 5);
+            Assert.Equal(5.0, a3EdgeWOut.Height, 5);
             Assert.True(a3Doc.Undo());
 
             Run(a3Session, "MVIEW", "NE", P(0, 0), P(10, 282.15), Enter, P(200, 150));
@@ -594,9 +589,15 @@ namespace OpenCAD2D.UnitTest
             Assert.True(a3Doc.Undo());
 
             Run(a3Session, "MVIEW", "NE", P(0, 0), P(10, 282.16), Enter, P(200, 150));
+            DxfViewport a3EdgeHIn2 = Assert.Single(All<DxfViewport>(a3Layout), v => v.Number != 1);
+            Assert.Equal(10.0, a3EdgeHIn2.Width, 5);
+            Assert.Equal(282.16, a3EdgeHIn2.Height, 5);
+            Assert.True(a3Doc.Undo());
+
+            Run(a3Session, "MVIEW", "NE", P(0, 0), P(10, 283), Enter, P(200, 150));
             DxfViewport a3EdgeHOut = Assert.Single(All<DxfViewport>(a3Layout), v => v.Number != 1);
             Assert.Equal(5.0, a3EdgeHOut.Width, 5);
-            Assert.Equal(141.08, a3EdgeHOut.Height, 5);
+            Assert.Equal(141.5, a3EdgeHOut.Height, 5);
         }
 
         [Fact]
@@ -664,6 +665,37 @@ namespace OpenCAD2D.UnitTest
                 string metricDwg = Path.Combine(tempDir, "metric-vs.dwg");
                 CadDrawingFile.Save(metricDoc.Database, metricDwg);
                 AssertVisualStyleSurvivesDwg(metricDwg, metricVp, "Realistic");
+
+                // R2007 (AC1021) and R2010 (AC1024) drawings (in-memory and opened from DXF/DWG files) saved with
+                // default DWG (AC1032) and each R2007+ DWG version must keep the visual style and group 333 intact.
+                foreach (string sourceVersion in new[] { "AC1021", "AC1024" })
+                {
+                    string seedDxf = Path.Combine(tempDir, "seed-" + sourceVersion + ".dxf");
+                    string seedDwg = Path.Combine(tempDir, "seed-" + sourceVersion + ".dwg");
+                    var seedDb = new DxfDatabase(sourceVersion);
+                    CadDrawingFile.Save(seedDb, seedDxf, sourceVersion, null, null);
+                    CadDrawingFile.Save(seedDb, seedDwg, sourceVersion, null, null);
+
+                    foreach (string sourcePath in new[] { seedDxf, seedDwg })
+                    {
+                        string ext = Path.GetExtension(sourcePath).TrimStart('.');
+                        CadDocument olderDoc = CadDocument.Open(sourcePath);
+                        Assert.Null(olderDoc.Database.VisualStyleDictionary);
+                        CadCommandSession olderSession = Session(olderDoc);
+                        olderDoc.CurrentSpace = olderDoc.Spaces[1];
+                        Run(olderSession, "MVIEW", P(10, 10), P(100, 80));
+                        string olderVp = All<DxfViewport>(olderDoc.CurrentSpace).Last(v => v.Number != 1).Handle;
+                        Run(olderSession, "MVIEW", "S", "V", Enter, new[] { olderVp }, Enter);
+
+                        foreach (string saveVersion in new string[] { null, "AC1021", "AC1024", "AC1027", "AC1032" })
+                        {
+                            string tag = saveVersion ?? "default";
+                            string outDwg = Path.Combine(tempDir, sourceVersion + "-" + ext + "-to-" + tag + ".dwg");
+                            CadDrawingFile.Save(olderDoc.Database, outDwg, saveVersion, null, null);
+                            AssertVisualStyleSurvivesDwg(outDwg, olderVp, "Realistic");
+                        }
+                    }
+                }
             }
             finally
             {

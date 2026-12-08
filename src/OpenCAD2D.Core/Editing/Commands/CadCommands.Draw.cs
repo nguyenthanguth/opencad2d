@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Runtime.CompilerServices;
+using System.Text;
 using GeometryHelper;
+using GeometryHelper.Dwg;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -1925,44 +1928,6 @@ namespace OpenCAD2D
             "Other",
         };
 
-        private const string MViewVisualStyleKinds = "9999446996699496499969992949222222222944969962999296491244";
-
-        private static readonly int[] MViewVisualStyleCodes2010 =
-        {
-            71,
-            72,
-            73,
-            90,
-            40,
-            41,
-            63,
-            74,
-            91,
-            64,
-            65,
-            75,
-            175,
-            42,
-            92,
-            66,
-            43,
-            76,
-            77,
-            78,
-            67,
-            79,
-            170,
-            171,
-            290,
-            93,
-            44,
-            173,
-        };
-
-        /// <summary>The 30 post-2010 visual-style properties AutoCAD 2021 writes identically on all 9 built-in 3D visual styles.</summary>
-        private const string MViewVisualStyleTail =
-            "0 1 1 0 0 0 0 0 0 50 0.0 1.0 0 18,0 50 3 5,255 0 50 50 50 0 50 256@0 1.0@0 2 strokes_ogs.tif 0 1.0 1.0";
-
         /// <summary>AutoCAD 2021's 9 built-in 3D visual styles: canonical name, group 70 type code and the 28 head properties.</summary>
         private static readonly (string Name, int TypeCode, string Head)[] MViewBuiltInVisualStyles =
         {
@@ -2609,106 +2574,118 @@ namespace OpenCAD2D
 
             DxfDBDictionary dict = database.VisualStyleDictionary;
             DxfFile file = dict.Item.File;
-            bool r2013Plus = file.Supports(1027);
-            bool r2010Plus = file.Supports(1024);
-            string[] headTokens = head.Split(' ');
-            string[] tailTokens = MViewVisualStyleTail.Split(' ');
+            DxfDatabase convertedDb = BuildVisualStyleViaLibrary(
+                canonicalName,
+                typeCode,
+                head,
+                DxfVersions.Number(file.CurrentVersion())
+            );
+            DxfDBObject source = convertedDb.VisualStyleDictionary.GetAt(canonicalName);
             file.AddClass("VISUALSTYLE", "AcDbVisualStyle", 4095);
-            dict.Add(canonicalName, "VISUALSTYLE", b =>
+            dict.Add(canonicalName, "VISUALSTYLE", b => CopySubclassGroups(source.Item, "AcDbVisualStyle", b.Group));
+            file.CountClass("VISUALSTYLE");
+            DxfDBObject created = dict.GetAt(canonicalName);
+
+            if (source.ExtensionDictionary?.GetAt("ACAD_XREC_ROUNDTRIP") is DxfDBObject roundTrip)
+            {
+                created.CreateExtensionDictionary();
+                created.ExtensionDictionary.Add("ACAD_XREC_ROUNDTRIP", "XRECORD", b =>
+                    CopySubclassGroups(roundTrip.Item, "AcDbXrecord", b.Group)
+                );
+            }
+
+            return created;
+        }
+
+        /// <summary>
+        /// Builds a built-in visual style through GeometryHelper's own version converter: seeds the 28-property R2010
+        /// head using <see cref="DwgObjectReader.VisualStyleCodes2010"/>, converts to R2013+ so GeometryHelper supplies
+        /// its 30-property tail, and converts down to <paramref name="targetVersion"/> when older so GeometryHelper
+        /// generates the version's exact form and <c>ACAD_XREC_ROUNDTRIP</c> record.
+        /// </summary>
+        private static DxfDatabase BuildVisualStyleViaLibrary(
+            string canonicalName,
+            int typeCode,
+            string head,
+            int targetVersion
+        )
+        {
+            var seed = new DxfDatabase("AC1024");
+            seed.NamedObjectsDictionary.SetAt("ACAD_VISUALSTYLE", new DxfDBDictionary());
+            DxfDBDictionary seedDict = seed.VisualStyleDictionary;
+            seedDict.Item.File.AddClass("VISUALSTYLE", "AcDbVisualStyle", 4095);
+            int[] codes = DwgObjectReader.VisualStyleCodes2010;
+            string kinds = DwgObjectReader.VisualStyleKinds;
+            string[] tokens = head.Split(' ');
+            seedDict.Add(canonicalName, "VISUALSTYLE", b =>
             {
                 b.Group(100, "AcDbVisualStyle");
                 b.Group(2, canonicalName);
                 b.Group(70, typeCode.ToString(CultureInfo.InvariantCulture));
+                b.Group(177, "2");
+                b.Group(291, "0");
 
-                if (r2010Plus)
+                for (int i = 0; i < codes.Length; i++)
                 {
-                    b.Group(177, r2013Plus ? "3" : "2");
-                    b.Group(291, "0");
+                    string value = tokens[i];
+                    int code = codes[i];
 
-                    if (r2013Plus)
+                    if (kinds[i] == '6')
                     {
-                        b.Group(70, MViewVisualStyleKinds.Length.ToString(CultureInfo.InvariantCulture));
+                        int comma = value.IndexOf(',');
+                        b.Group(code, comma >= 0 ? value.Substring(0, comma) : value);
+
+                        if (comma >= 0)
+                        {
+                            b.Group(code + 358, value.Substring(comma + 1));
+                        }
                     }
-                }
-
-                int modifiers = int.Parse(headTokens[3], CultureInfo.InvariantCulture);
-                int count = r2013Plus ? MViewVisualStyleKinds.Length : MViewVisualStyleCodes2010.Length;
-
-                for (int i = 0; i < count; i++)
-                {
-                    string raw = i < headTokens.Length ? headTokens[i] : tailTokens[i - headTokens.Length];
-                    int atOp = raw.IndexOf('@');
-                    string value = atOp >= 0 ? raw.Substring(0, atOp) : raw;
-                    string op = atOp >= 0 ? raw.Substring(atOp + 1) : "1";
-                    char kind = MViewVisualStyleKinds[i];
-                    int code = r2013Plus ? 0 : MViewVisualStyleCodes2010[i];
-
-                    switch (kind)
+                    else
                     {
-                        case '9':
-                            int whole = int.Parse(value, CultureInfo.InvariantCulture);
-                            if (!r2010Plus && code == 72 && whole > 2)
-                            {
-                                whole = 2;
-                            }
-
-                            b.Group(r2013Plus ? 90 : code, whole.ToString(CultureInfo.InvariantCulture));
-                            break;
-                        case '4':
-                            string real = value;
-                            if (
-                                !r2010Plus
-                                && (code == 40 || code == 41)
-                                && (modifiers & (code == 40 ? 1 : 2)) == 0
-                                && double.Parse(real, CultureInfo.InvariantCulture) != 0.0
-                            )
-                            {
-                                real = "-" + real;
-                            }
-
-                            b.Group(r2013Plus ? 40 : code, real);
-                            break;
-                        case '6':
-                            int comma = value.IndexOf(',');
-                            string aci = comma >= 0 ? value.Substring(0, comma) : value;
-                            b.Group(r2013Plus ? 62 : code, aci);
-
-                            if (comma >= 0)
-                            {
-                                b.Group(r2013Plus ? 420 : code + 358, value.Substring(comma + 1));
-                            }
-
-                            break;
-                        case '2':
-                            b.Group(r2013Plus ? 290 : code, value);
-                            break;
-                        default:
-                            b.Group(1, value);
-                            break;
+                        b.Group(code, value);
                     }
 
-                    if (r2010Plus)
-                    {
-                        b.Group(176, op);
-                    }
-                    else if (code == 41)
-                    {
-                        b.Group(62, "5");
-                    }
-                    else if (code == 290)
-                    {
-                        b.Group(174, "0");
-                    }
-                }
-
-                if (!r2010Plus)
-                {
-                    b.Group(291, "0");
-                    b.Group(45, "0.0");
+                    b.Group(176, "1");
                 }
             });
-            file.CountClass("VISUALSTYLE");
-            return dict.GetAt(canonicalName);
+            seedDict.Item.File.CountClass("VISUALSTYLE");
+
+            string dxf2010;
+            using (var memory = new MemoryStream())
+            {
+                seed.Save(memory);
+                dxf2010 = Encoding.UTF8.GetString(memory.GetBuffer(), 0, (int)memory.Length);
+            }
+
+            string dxf2013 = DxfVersionConverter.Convert(dxf2010, 1027, null);
+            string dxfTarget =
+                targetVersion >= 1027 ? dxf2013 : DxfVersionConverter.Convert(dxf2013, targetVersion, null);
+
+            using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(dxfTarget), false))
+            {
+                return DxfDatabase.Open(stream);
+            }
+        }
+
+        private static void CopySubclassGroups(DxfItem source, string marker, Action<int, string> add)
+        {
+            bool copying = false;
+
+            foreach (DxfTypedValue group in source.Groups)
+            {
+                if (!copying)
+                {
+                    if (group.TypeCode == 100 && group.Value.Trim() == marker)
+                    {
+                        copying = true;
+                        add(100, marker);
+                    }
+
+                    continue;
+                }
+
+                add(group.TypeCode, group.Value);
+            }
         }
 
         private static IEnumerable<CadPrompt> AskMViewArea(CadCommandContext c, Ref<DisplayBox> area)
@@ -3013,6 +2990,8 @@ namespace OpenCAD2D
             double modelHeight
         )
         {
+            // Tolerance in paper units (inches or millimetres): AutoCAD 2021 measurements bound it between 1.1e-7
+            // (Letter 10.99999976 in accepts 4.95 at 1:1) and ~0.005 (Microsoft Print to PDF A3 419.988983 mm rejects 189).
             const double FitTolerance = 1e-6;
             double maxW = sheet.Width * 0.45;
             double maxH = sheet.Height * 0.95;
