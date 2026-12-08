@@ -215,7 +215,7 @@ namespace OpenCAD2D
             {
                 new DxfTypedValue(91, Int(mask)),
                 new DxfTypedValue(301, description ?? string.Empty),
-                new DxfTypedValue(290, "0"),
+                new DxfTypedValue(290, database.TileMode ? "0" : "1"),
                 new DxfTypedValue(302, database.Clayer ?? "0"),
             };
 
@@ -451,6 +451,21 @@ namespace OpenCAD2D
             string current = Text(data, 302);
             List<KeyValuePair<string, List<DxfTypedValue>>> layers = Layers(database, data);
 
+            // Create layers present in the state (e.g., imported from a .las file) that are missing from the drawing,
+            // matching AutoCAD 2021's -LAYER stAte Restore, before restoring CLAYER so a newly created layer can become current.
+            var created = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (KeyValuePair<string, List<DxfTypedValue>> layer in layers)
+            {
+                if (layer.Key == null || database.LayerTable.Has(layer.Key) || !CadLayerEditor.IsLayerName(layer.Key))
+                {
+                    continue;
+                }
+
+                database.LayerTable.Add(new DxfLayerTableRecord { Name = layer.Key, ColorIndex = 7 });
+                created.Add(layer.Key);
+            }
+
             // The current layer first, so that a layer the state freezes is not the current one when it is frozen.
             if (!string.IsNullOrEmpty(current) && database.LayerTable.Has(current))
             {
@@ -483,7 +498,7 @@ namespace OpenCAD2D
                 DxfLayerTableRecord record2 = database.LayerTable[layer.Key];
                 named.Add(record2.Name);
 
-                if (Differs(database, record2, layer.Value, mask))
+                if (created.Contains(record2.Name) || Differs(database, record2, layer.Value, mask))
                 {
                     Apply(database, record2, layer.Value, mask);
                     changed.Add(record2.Name);
@@ -760,7 +775,7 @@ namespace OpenCAD2D
                 layer.IsLocked = (flags & 4) != 0;
             }
 
-            if ((mask & Plot) != 0)
+            if ((mask & Plot) != 0 && !DxfLayerTableRecord.IsDefpoints(layer.Name))
             {
                 layer.IsPlottable = (flags & 8) != 0;
             }

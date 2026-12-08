@@ -221,6 +221,8 @@ namespace OpenCAD2D
 
             // New objects: the layer, colour, linetype and styles they take.
             ["CLAYER"] = "The current layer, the one new objects are drawn on.",
+            ["LAYLOCKFADECTL"] =
+                "How much objects on locked layers are faded on screen, -90 to 90 percent (negative turns fading off while keeping the value).",
             ["CECOLOR"] = "The colour new objects take: BYLAYER, BYBLOCK, or a colour name or number.",
             ["CELTYPE"] = "The linetype new objects take: ByLayer, ByBlock or a loaded linetype's name.",
             ["CELWEIGHT"] =

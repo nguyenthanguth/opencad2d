@@ -309,15 +309,27 @@ namespace OpenCAD2D.Wpf
                 _bandHelpers.Add(new SkiaCanvasRenderer());
             }
 
+            HashSet<string> lockedLayers = null;
+            double lockedLayerFade = 0.0;
+
+            if (options.FadeLockedLayers && options.PlotPreview == null && options.IdOf == null)
+            {
+                InitLockedLayers(document, out lockedLayers, out lockedLayerFade);
+            }
+
             for (int k = 1; k < bands; k++)
             {
                 SkiaCanvasRenderer helper = _bandHelpers[k - 1];
                 helper.LazyImages = LazyImages;
                 helper._bandIndexes = indexes;
+                helper._lockedLayers = lockedLayers;
+                helper._lockedLayerFade = lockedLayerFade;
             }
 
             Exception failure = null;
             _bandIndexes = indexes;
+            _lockedLayers = lockedLayers;
+            _lockedLayerFade = lockedLayerFade;
 
             try
             {
@@ -350,10 +362,14 @@ namespace OpenCAD2D.Wpf
             finally
             {
                 _bandIndexes = null;
+                _lockedLayers = null;
+                _lockedLayerFade = 0.0;
 
                 foreach (SkiaCanvasRenderer helper in _bandHelpers)
                 {
                     helper._bandIndexes = null;
+                    helper._lockedLayers = null;
+                    helper._lockedLayerFade = 0.0;
                 }
             }
 

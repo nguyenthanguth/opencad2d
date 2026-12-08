@@ -1934,7 +1934,8 @@ namespace OpenCAD2D
                         current = c.Database.Clayer;
                         break;
                     case "Description":
-                        ask = "Enter name list of layer(s) to apply description";
+                        ask = "Enter name list of layer(s) to apply description or <select objects>: ";
+                        current = "*";
                         break;
                     default:
                         ask = "Enter name list of layer(s) to unlock";
@@ -1944,7 +1945,7 @@ namespace OpenCAD2D
                 yield return CadPrompt.ForString(selectable ? ask + " or <select objects>" : ask, current);
                 string names =
                     c.Input.Kind == CadInputKind.Text ? c.Input.Text
-                    : c.Input.IsNone ? EscapedLayerName(current)
+                    : c.Input.IsNone ? (option == "Description" ? current : EscapedLayerName(current))
                     : null;
 
                 if (selectable && c.Input.IsNone)

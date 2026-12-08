@@ -60,6 +60,12 @@ namespace OpenCAD2D
         public int XFadeControl { get; set; } = 70;
 
         /// <summary>
+        /// Gets or sets LAYLOCKFADECTL, as AutoCAD 2021's: how far objects on locked layers are faded on screen, from -90 to 90
+        /// per cent (50 by default; 0 or negative turns fading off while keeping the magnitude). Never applied when plotting.
+        /// </summary>
+        public int LayerLockFadeControl { get; set; } = 50;
+
+        /// <summary>
         /// Gets or sets whether REFEDIT brings the attribute definitions of the block into the working set, as the Reference Edit
         /// dialog's "Display attribute definitions for editing" does; false, the default, leaves them in the block.
         /// </summary>
