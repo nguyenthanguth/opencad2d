@@ -4,7 +4,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** Added `DBLIST`, `DIST` `Multiple points` (`Arc`/`Close`/`Length`/`Undo`/`Total`), `AREA` point-picking `Arc`/`Length`/`CLose` segments and `MEASUREGEOM` `Volume` (`Object`/`Add volume`/`Subtract volume`/`eXit`), matching AutoCAD 2021 (`docs/presenter/editing.md`).
+- **NEW.** Added `DBLIST`, `DIST` `Multiple points` (`Arc`/`Close`/`Length`/`Undo`/`Total`), `AREA` point-picking `Arc`/`Length`/`CLose` segments and `MEASUREGEOM` `Volume` (`Object`/`Add volume`/`Subtract volume`/`eXit`), matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** Two-point `DIST` and `MEASUREGEOM` `Distance` now keep `LASTPOINT` on the first point while `Multiple points` keeps the last picked point, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** `MEASUREGEOM` now remembers the last chosen option as its default, offers `eXit` in `ARea`, loops `Select arc or circle:` with `Object selected is not a circle or arc.` on wrong picks in `Radius`, and prompts `<Specify vertex>` in `Angle`, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** `STATUS` now lists `Gcenter` (`OSMODE` bit 1024) and matches AutoCAD 2021's formatting when running object snap is off (`OSMODE` bit 16384) (`docs/presenter/editing.md`).

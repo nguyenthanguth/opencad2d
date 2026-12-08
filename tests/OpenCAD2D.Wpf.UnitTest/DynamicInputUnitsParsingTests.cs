@@ -129,5 +129,26 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.Escape();
             }
         }
+
+        [Fact]
+        public void DynamicInputWithBasePoint_KeepsStarWcsCoordinateAbsolute()
+        {
+            using (var folder = new TestFolder())
+            {
+                MainViewModel model = Room(folder);
+                model.DynamicInput.IsOn = true;
+                model.Execute("LINE");
+                model.Execute("10,10");
+                Cursor(model, 50, 50);
+
+                // *20,30 with a base point stays absolute WCS (20, 30), not relative @*20,30 -> (30, 40).
+                model.CommandText = "*20,30";
+                model.SubmitCommand();
+
+                DxfLine line = LastLine(model);
+                Near(new GeoPoint2(20.0, 30.0), new GeoPoint2(line.EndPoint.X, line.EndPoint.Y));
+                model.Escape();
+            }
+        }
     }
 }

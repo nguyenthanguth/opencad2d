@@ -179,69 +179,39 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                // A region gives its area, trimmed area and perimeter, holes taken away, as AutoCAD's AREA gives them.
-                if (
-                    c.Document.FindEntity(c.Input.Handles[0]) is DxfUnknownEntity region
-                    && region.GetRegionShape() is DxfRegionShape shape
-                )
-                {
-                    c.Write(
-                        "Area = "
-                            + c.FormatArea(shape.Area)
-                            + ", Trimmed area = "
-                            + c.FormatLength(0.0)
-                            + " , Perimeter = "
-                            + c.FormatLength(shape.Perimeter)
-                    );
-                    KeepArea(c, shape.Area, shape.Perimeter);
-
-                    if (mode == null)
-                    {
-                        yield break;
-                    }
-
-                    measured(shape.Area);
-                    continue;
-                }
-
-                // A hatch gives its filled area and the perimeter of the loops active under its island style, as AutoCAD 2021's AREA gives them.
-                if (
-                    c.Document.FindEntity(c.Input.Handles[0]) is DxfHatch hatch
-                    && TryMeasureHatch(hatch, out double hatchArea, out double hatchPerimeter)
-                )
-                {
-                    c.Write("Area = " + c.FormatArea(hatchArea) + ", Perimeter = " + c.FormatLength(hatchPerimeter));
-                    KeepArea(c, hatchArea, hatchPerimeter);
-
-                    if (mode == null)
-                    {
-                        yield break;
-                    }
-
-                    measured(hatchArea);
-                    continue;
-                }
+                DxfEntity picked = c.Document.FindEntity(c.Input.Handles[0]);
 
                 if (
-                    !(c.Document.FindEntity(c.Input.Handles[0]) is DxfCurve curve)
-                    || curve is DxfLine
-                    || curve is DxfArc
-                    || curve is DxfXline
-                    || curve is DxfRay
+                    !TryMeasureObjectArea(
+                        picked,
+                        out double area,
+                        out double perimeter,
+                        out string around,
+                        out bool isRegion
+                    )
                 )
                 {
                     c.Write("Selected object does not have an area");
                     continue;
                 }
 
-                double length = curve.GetDistanceAtParameter(curve.EndParam);
-                string around =
-                    curve is DxfCircle ? "Circumference"
-                    : curve.Closed ? "Perimeter"
-                    : "Length";
-                double area = curve.Area;
-                c.Write("Area = " + c.FormatArea(area) + ", " + around + " = " + c.FormatLength(length));
-                KeepArea(c, area, length);
+                if (isRegion)
+                {
+                    c.Write(
+                        "Area = "
+                            + c.FormatArea(area)
+                            + ", Trimmed area = "
+                            + c.FormatLength(0.0)
+                            + " , Perimeter = "
+                            + c.FormatLength(perimeter)
+                    );
+                }
+                else
+                {
+                    c.Write("Area = " + c.FormatArea(area) + ", " + around + " = " + c.FormatLength(perimeter));
+                }
+
+                KeepArea(c, area, perimeter);
 
                 if (mode == null)
                 {
@@ -369,6 +339,12 @@ namespace OpenCAD2D
                     if (segments == 0)
                     {
                         c.Write("All segments already undone.");
+
+                        if (!forDistance)
+                        {
+                            c.Write("Command has been completely undone.");
+                        }
+
                         continue;
                     }
 
@@ -376,14 +352,18 @@ namespace OpenCAD2D
                     bulges.RemoveAt(bulges.Count - 1);
                     tangents.RemoveAt(tangents.Count - 1);
                     bulges[bulges.Count - 1] = 0.0;
-                    c.Session.LastPoint = points[points.Count - 1];
 
                     if (forDistance)
                     {
+                        // AutoCAD 2021 keeps LASTPOINT on the last picked point after DIST Multiple Undo.
                         distance = Math.Max(0.0, distance - lengths[lengths.Count - 1]);
                         lengths.RemoveAt(lengths.Count - 1);
                         totalDistance.Value = distance;
                         c.Write("Distance = " + c.FormatLength(distance));
+                    }
+                    else
+                    {
+                        c.Session.LastPoint = points[points.Count - 1];
                     }
 
                     continue;
@@ -571,17 +551,33 @@ namespace OpenCAD2D
         }
 
         /// <summary>Measures the area of a single entity (region, hatch or closed/open area-bearing curve) for AREA and MEASUREGEOM Volume.</summary>
-        private static bool TryMeasureObjectArea(DxfEntity entity, out double area)
+        private static bool TryMeasureObjectArea(DxfEntity entity, out double area) =>
+            TryMeasureObjectArea(entity, out area, out _, out _, out _);
+
+        /// <summary>Measures the area, perimeter/length and label of a single area-bearing entity (region, hatch or curve).</summary>
+        private static bool TryMeasureObjectArea(
+            DxfEntity entity,
+            out double area,
+            out double perimeter,
+            out string around,
+            out bool isRegion
+        )
         {
             if (entity is DxfUnknownEntity region && region.GetRegionShape() is DxfRegionShape shape)
             {
                 area = shape.Area;
+                perimeter = shape.Perimeter;
+                around = "Perimeter";
+                isRegion = true;
                 return true;
             }
 
-            if (entity is DxfHatch hatch && TryMeasureHatch(hatch, out double hatchArea, out _))
+            if (entity is DxfHatch hatch && TryMeasureHatch(hatch, out double hatchArea, out double hatchPerimeter))
             {
                 area = hatchArea;
+                perimeter = hatchPerimeter;
+                around = "Perimeter";
+                isRegion = false;
                 return true;
             }
 
@@ -594,10 +590,19 @@ namespace OpenCAD2D
             )
             {
                 area = curve.Area;
+                perimeter = curve.GetDistanceAtParameter(curve.EndParam);
+                around =
+                    curve is DxfCircle ? "Circumference"
+                    : curve.Closed ? "Perimeter"
+                    : "Length";
+                isRegion = false;
                 return true;
             }
 
             area = 0.0;
+            perimeter = 0.0;
+            around = null;
+            isRegion = false;
             return false;
         }
 

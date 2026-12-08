@@ -166,7 +166,7 @@ namespace OpenCAD2D
         private const string QuickFirstKey = "measuregeom.quick";
 
         /// <summary>
-        /// MEASUREGEOM Quick: "Move cursor or [Distance/Radius/Angle/ARea/Quick/Mode/eXit] &lt;eXit&gt;:", the dimensions of what the
+        /// MEASUREGEOM Quick: "Move cursor or [Distance/Radius/Angle/ARea/Volume/Quick/Mode/eXit] &lt;eXit&gt;:", the dimensions of what the
         /// cursor is over drawn beside it (<see cref="CadQuickMeasure"/>) and, at a click, written on the command line: the
         /// length and angle of a line, the radius of a circle, the distance to a parallel line near, the area and perimeter of the
         /// boundary the cursor is in. Enter or eXit ends MEASUREGEOM; another option goes on with that measure, named in

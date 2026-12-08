@@ -341,7 +341,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Press(measure);
 
                     Assert.Equal("MEASUREGEOM", model.Session.Current.Name);
-                    Assert.StartsWith("Move cursor or [Distance/Radius/Angle/ARea/Quick", model.Prompt);
+                    Assert.StartsWith("Move cursor or [Distance/Radius/Angle/ARea/Volume/Quick", model.Prompt);
                     model.Escape();
                 }
             );

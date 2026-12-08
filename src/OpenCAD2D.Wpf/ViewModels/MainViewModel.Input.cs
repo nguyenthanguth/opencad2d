@@ -1195,49 +1195,24 @@ namespace OpenCAD2D.Wpf
             }
 
             return text[0] == '#' ? text.Substring(1).Trim()
-                : text[0] == '@' || !based ? text
+                : text[0] == '@' || text[0] == '*' || !based ? text
                 : "@" + text;
         }
 
         private int CurrentLunits => Session?.Document?.Database?.Lunits ?? 2;
-
-        private int CurrentAunits => Session?.Document?.Database?.Aunits ?? 0;
 
         private bool TryFieldLength(string text, out double value) =>
             CadUnits.TryLength(text, CurrentLunits, out value);
 
         private bool TryFieldAngle(string text, bool polarOverride, out double radians)
         {
-            string typed = (text ?? string.Empty).Trim();
-            int marks = polarOverride ? 1 : 0;
-
-            while (marks < 3 && typed.StartsWith("<", StringComparison.Ordinal))
+            if (Session == null)
             {
-                typed = typed.Substring(1).TrimStart();
-                marks++;
-            }
-
-            if (marks > 1)
-            {
-                return CadUnits.TryAngle(typed, marks == 2 ? 0 : CurrentAunits, out radians);
-            }
-
-            if (!CadUnits.TryAngle(typed, CurrentAunits, out radians))
-            {
+                radians = 0.0;
                 return false;
             }
 
-            DxfDatabase database = Session?.Document?.Database;
-            CadPrompt prompt = Session?.Prompt;
-
-            if (database != null && (prompt == null || !prompt.AsksPlainAngle))
-            {
-                double angbase =
-                    prompt != null && prompt.Kind == CadPromptKind.Angle && prompt.AsksTurn ? 0.0 : database.Angbase;
-                radians = CadUnits.ToDirection(radians, angbase, database.Angdir);
-            }
-
-            return true;
+            return Session.TryAngle(text, polarOverride ? null : Session.Prompt, polarOverride, out radians);
         }
 
         private bool TryFieldSingle(string text, bool angleField, out double value)

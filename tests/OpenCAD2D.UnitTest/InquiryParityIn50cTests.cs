@@ -337,5 +337,47 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal(pair.Value, line);
             }
         }
+
+        [Fact]
+        public void DistMultipleUndoLeavesLastPointAtLastPickedPoint_AndAreaUndoAtFirstPointPrintsBothLines()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Start(document, "DIST", P(0, 0), "M", P(10, 0), P(20, 0), "U", Enter);
+
+            Assert.Equal(10.0, (double)session.Registry.FindVariable("DISTANCE").ValueForLisp(session), 6);
+            Near(P(20, 0), session.LastPoint);
+
+            int mark = session.History.Count;
+            Run(session, "AREA", P(0, 0), "U", P(10, 0), P(10, 10), Enter);
+            string[] lines = session.History.Skip(mark).ToArray();
+            Assert.Contains("All segments already undone.", lines);
+            Assert.Contains("Command has been completely undone.", lines);
+            Assert.Equal("Area = 50.0000, Perimeter = 34.1421", lines.Last());
+        }
+
+        [Fact]
+        public void DbListUsesListedHeader_AndMultipleAreaVolumeAndRadiusUseDrawingUnits()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Start(document);
+            Run(session, "CTAB", "Layout1");
+            Run(session, "CIRCLE", "2,2", "1");
+            Run(session, "CTAB", "Model");
+
+            int mark = session.History.Count;
+            Run(session, "DBLIST");
+            string[] listed = session.History.Skip(mark).ToArray();
+            Assert.Contains(listed, l => l.Contains("Layout: Layout1"));
+
+            document.Database.Lunits = 4;
+            document.Database.Luprec = 4;
+            document.Database.Unitmode = 0;
+
+            Run(session, "DIST", P(0, 0), "M", P(14.5, 0), Enter);
+            Assert.Equal("Distance = 1'-2 1/2\"", session.History.Last());
+
+            Run(session, "AREA", P(0, 0), P(10, 0), P(10, 10), P(0, 10), Enter);
+            Assert.Equal("Area = 100.00 square in. (0.6944 square ft.), Perimeter = 3'-4\"", session.History.Last());
+        }
     }
 }
