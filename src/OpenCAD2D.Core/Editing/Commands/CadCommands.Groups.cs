@@ -701,33 +701,25 @@ namespace OpenCAD2D
 
             int maxMany = count - Math.Max(from, to);
             string maxManyText = maxMany.ToString(CultureInfo.InvariantCulture);
-            int many = 1;
+            int many;
 
-            if (maxMany > 1)
+            while (true)
             {
-                while (true)
+                yield return CadPrompt.ForInteger("Enter number of objects to reorder (1 - " + maxManyText + ")");
+
+                if (c.Input.Kind != CadInputKind.Number)
                 {
-                    yield return CadPrompt.ForInteger(
-                        "Enter number of objects to reorder (1 - " + maxManyText + ")",
-                        null,
-                        "1"
-                    );
-
-                    if (c.Input.Kind != CadInputKind.Number)
-                    {
-                        many = 1;
-                        break;
-                    }
-
-                    many = (int)c.Input.Number;
-
-                    if (many >= 1 && many <= maxMany)
-                    {
-                        break;
-                    }
-
-                    c.Write("Requires a value of 1 to " + maxManyText + ".");
+                    yield break;
                 }
+
+                many = (int)c.Input.Number;
+
+                if (many >= 1 && many <= maxMany)
+                {
+                    break;
+                }
+
+                c.Write("Requires a value of 1 to " + maxManyText + ".");
             }
 
             c.Apply(
@@ -1037,13 +1029,7 @@ namespace OpenCAD2D
             List<DxfGroup> named = c
                 .Document.Groups()
                 .FindAll(g => !g.IsAnonymous && !g.Name.StartsWith("*", StringComparison.Ordinal));
-            named.Sort(
-                (a, b) =>
-                {
-                    int byName = StringComparer.InvariantCultureIgnoreCase.Compare(a.Name, b.Name);
-                    return byName != 0 ? byName : string.CompareOrdinal(a.Name, b.Name);
-                }
-            );
+            named.Sort((a, b) => CompareGroupNames(a.Name, b.Name));
 
             foreach (DxfGroup group in named)
             {
@@ -1062,8 +1048,53 @@ namespace OpenCAD2D
             }
         }
 
-        private static bool IsGroupName(string name) =>
-            name.Length > 0 && name.Length <= 31 && name.IndexOfAny("<>/\\\":;?*|,=`. ".ToCharArray()) < 0;
+        /// <summary>
+        /// Runtime-independent group name sort matching AutoCAD 2021's <c>-GROUP ?</c> order (lowercase-folded ordinal per
+        /// character, e.g. <c>$ &lt; - &lt; 0..9 &lt; _ &lt; a..z</c>, so <c>G_NODE</c> precedes <c>GEMPTY</c> and
+        /// <c>A-B</c> precedes <c>AA</c> identically on .NET Framework 4.8 and .NET 8, with original-string ordinal tie-break).
+        /// </summary>
+        private static int CompareGroupNames(string a, string b)
+        {
+            int min = Math.Min(a.Length, b.Length);
+
+            for (int i = 0; i < min; i++)
+            {
+                char ca = char.ToLowerInvariant(a[i]);
+                char cb = char.ToLowerInvariant(b[i]);
+
+                if (ca != cb)
+                {
+                    return ca.CompareTo(cb);
+                }
+            }
+
+            if (a.Length != b.Length)
+            {
+                return a.Length.CompareTo(b.Length);
+            }
+
+            return string.CompareOrdinal(a, b);
+        }
+
+        private static bool IsGroupName(string name)
+        {
+            if (string.IsNullOrEmpty(name) || name.Length > 31)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < name.Length; i++)
+            {
+                char ch = name[i];
+
+                if (!char.IsLetterOrDigit(ch) && ch != '$' && ch != '-' && ch != '_')
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
 
         private static string YesNoText(bool value) => value ? "Yes" : "No";
     }

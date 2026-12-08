@@ -541,5 +541,109 @@ namespace OpenCAD2D.UnitTest
             Run(session, "-GROUP", "_E", "G2");
             Assert.DoesNotContain(session.History.Skip(before), l => l.Contains("exploded"));
         }
+
+        [Fact]
+        public void Row20_MinusGroupList_SortsDeterministicallyMatchingAutoCadOrder()
+        {
+            var db = new DxfDatabase("AC1027");
+            var l1 = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0));
+            db.ModelSpace.AppendEntity(l1);
+
+            // Add groups in reverse/mixed order, including '-', '\'', '$', '_' and digits.
+            foreach (
+                string name in new[] { "GEMPTY", "G_NODE", "coop", "co-op", "AA", "A_B", "A1", "A-B", "A'C", "A$B" }
+            )
+            {
+                var g = new DxfGroup("", true);
+                db.GroupDictionary.SetAt(name, g);
+                g.Append(l1);
+            }
+
+            CadDocument doc = CadDocument.From(db, "group-sort.dxf");
+            CadCommandSession session = Session(doc);
+            int before = session.History.Count;
+            Run(session, "-GROUP", "?", "*");
+
+            string[] listed = session
+                .History.Skip(before)
+                .Where(l => l.StartsWith("  ", StringComparison.Ordinal))
+                .Select(l => l.Trim().Split(' ')[0])
+                .ToArray();
+
+            // AutoCAD 2021 (probe-r2b.utf8.txt:227-242): lowercase-folded ordinal order, identical on net48 and net8.
+            Assert.Equal(new[] { "A$B", "A'C", "A-B", "A1", "A_B", "AA", "co-op", "coop", "G_NODE", "GEMPTY" }, listed);
+        }
+
+        [Fact]
+        public void Row12b_MinusGroupOrder_CountPromptHasNoDefault_AndEnterCancelsWithoutReordering()
+        {
+            var db = new DxfDatabase("AC1027");
+            var l1 = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0));
+            var l2 = new DxfLine(new GeoPoint3(0, 5, 0), new GeoPoint3(10, 5, 0));
+            var l3 = new DxfLine(new GeoPoint3(0, 10, 0), new GeoPoint3(10, 10, 0));
+            var l4 = new DxfLine(new GeoPoint3(0, 15, 0), new GeoPoint3(10, 15, 0));
+            db.ModelSpace.AppendEntity(l1);
+            db.ModelSpace.AppendEntity(l2);
+            db.ModelSpace.AppendEntity(l3);
+            db.ModelSpace.AppendEntity(l4);
+
+            var g4 = new DxfGroup("Four", true);
+            db.GroupDictionary.SetAt("G4", g4);
+            g4.Append(new DxfEntity[] { l1, l2, l3, l4 });
+
+            CadDocument doc = CadDocument.From(db, "group-order-enter.dxf");
+            CadCommandSession session = Session(doc);
+            string[] original = Members(doc, "G4");
+
+            // AutoCAD 2021 (probe-r2.utf8.txt:119-128): no <1> default, and Enter cancels without reordering.
+            Run(session, "-GROUP", "_O", "G4", "0", "2");
+            Assert.Equal("Enter number of objects to reorder (1 - 2):", session.PromptText);
+            Run(session, Enter);
+            Assert.False(session.IsRunning);
+            Assert.Equal(original, Members(doc, "G4"));
+
+            // AutoCAD 2021 (probe-r2b.utf8.txt:258-263): maxMany=1 still prompts (1 - 1) and Enter cancels.
+            Run(session, "-GROUP", "_O", "G4", "0", "3");
+            Assert.Equal("Enter number of objects to reorder (1 - 1):", session.PromptText);
+            Run(session, Enter);
+            Assert.False(session.IsRunning);
+            Assert.Equal(original, Members(doc, "G4"));
+
+            // Explicit count "1" reorders as expected.
+            Run(session, "-GROUP", "_O", "G4", "0", "3", "1");
+            Assert.Equal(new[] { l2.Handle, l3.Handle, l4.Handle, l1.Handle }, Members(doc, "G4"));
+        }
+
+        [Fact]
+        public void Row20_MinusGroupCreate_ValidatesGroupNameCharactersAndLengthAsAutoCad2021()
+        {
+            var db = new DxfDatabase("AC1027");
+            var l1 = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0));
+            db.ModelSpace.AppendEntity(l1);
+            CadDocument doc = CadDocument.From(db, "group-names.dxf");
+            CadCommandSession session = Session(doc);
+
+            // AutoCAD 2021 (probe-r2c.utf8.txt): '.', '\'', '#', '@', '+', '~', '!', '(', '[', '{', '^', '&', '%', >31 chars refused with *Invalid*.
+            Run(session, "-GROUP", "_C");
+
+            foreach (
+                string bad in new[] { "A.B", "A'C", "A#B", "A@B", "A+B", "A~B", "N1234567890123456789012345678901" }
+            )
+            {
+                int before = session.History.Count;
+                Run(session, bad);
+                Assert.Contains("*Invalid*", session.History.Skip(before));
+                Assert.Equal("Enter a group name or [?]:", session.PromptText);
+            }
+
+            Run(session, Esc);
+
+            // Letters, digits, '$', '-', '_' up to 31 chars are accepted (probe-r2b.utf8.txt:187-218).
+            foreach (string good in new[] { "T-1", "T_1", "T$1", "N123456789012345678901234567890" })
+            {
+                Run(session, "-GROUP", "_C", good, "", new[] { l1.Handle }, Enter);
+                Assert.True(doc.Database.GroupDictionary.Contains(good));
+            }
+        }
     }
 }

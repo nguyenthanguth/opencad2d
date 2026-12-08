@@ -193,7 +193,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 model.IsPickAddOn = true;
 
-                Assert.Equal(1, model.Document.PickAdd);
+                Assert.Equal(2, model.Document.PickAdd);
 
                 model.Execute("PICKADD");
                 model.Execute("0");

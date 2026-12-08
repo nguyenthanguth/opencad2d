@@ -222,7 +222,7 @@ where QTEXTMODE is 1.
 | `M` | points picked until Enter, then the objects at each (`N selected, M found (D duplicate)`) |
 | `SI` | ends the selection with the first objects taken |
 | `AU` | a click on an object picks it, on nothing starts a box, as without it |
-| `SU`, `O` | accepted as AutoCAD 2021's `SUbobject` and `Object` selection options |
+| `SU`, `O` | accepted as AutoCAD 2021's `SUbobject` and `Object` keywords and do nothing (no 3D sub-object selection in 2D) |
 
 The line counts as AutoCAD's: `1 found`, `2 found, 1 group` (when `PICKSTYLE` bit 1 expands selectable groups), `2 found (1 duplicate), 3 total`, `1 found` when removing on an empty selection, and `1 found, 1 removed, 2 total`. Anything else is
 `*Invalid selection*` with `Expects a point or` and the options (ending with `/SUbobject/Object` on standard selection prompts). Window, Crossing, BOX, Fence, WPolygon and CPolygon draw
@@ -5474,7 +5474,7 @@ reaches those five and no other of the seven, as one undo step; the drawing's se
 unchanged. `All (7)` returns to the common rows. Another selection (an object added or taken away, a new pick) returns the box
 to All; an edit leaves the kind chosen where it is. A selection of one
 kind has the one row, `Line (3)`, which is the whole selection. The Quick Properties panel has the same list in its title and
-works on the kind chosen in it. Beside the box are the buttons of AutoCAD's palette: Toggle value of PICKADD (switches PICKADD between 1 and 0,
+works on the kind chosen in it. Beside the box are the buttons of AutoCAD's palette: Toggle value of PICKADD (switches PICKADD between 2 and 0,
 shown pressed while PICKADD is not 0, i.e. 1 or 2), Select Objects (the new SELECT command, which asks `Select objects:` and makes the objects picked
 the selection, with no undo step) and Quick Select (QSELECT). AutoCAD 2021's order of the kinds in the list is taken to be
 alphabetical; it could not be seen in the console.
