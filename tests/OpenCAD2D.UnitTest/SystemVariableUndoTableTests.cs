@@ -142,6 +142,7 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "TILEMODE", "0", 0, true };
             // UCSMAN's three settings, undone by U in AutoCAD 2021 (probeB in ReviewU4ViewTests).
             yield return new object[] { "UCSSELECTMODE", "0", 0, true };
+            yield return new object[] { "UCSVIEW", "0", 0, true };
             yield return new object[] { "UCSVP", "0", 0, true };
             yield return new object[] { "UCSFOLLOW", "1", 1, true };
             yield return new object[] { "CTAB", "Layout1", "Layout1", true };

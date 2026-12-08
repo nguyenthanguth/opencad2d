@@ -31,6 +31,8 @@ namespace OpenCAD2D
         /// <summary>The words UCS takes beyond its options: the older prompts' ones, and E, AutoCAD 2021's hidden Entity for OBject.</summary>
         private static readonly HashSet<string> UcsTypedWords = new HashSet<string>(StringComparer.Ordinal)
         {
+            "O",
+            "ORIGIN",
             "M",
             "MOVE",
             "3",
@@ -80,6 +82,11 @@ namespace OpenCAD2D
                 yield return CadPrompt.ForPoint("Specify origin of UCS", null, UcsOptions, "World", true);
                 typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().ToUpperInvariant() : null;
 
+                if (typed != null && typed.Length > 1 && typed[0] == '_')
+                {
+                    typed = typed.Substring(1);
+                }
+
                 if (typed == null || UcsTypedWords.Contains(typed))
                 {
                     break;
@@ -88,29 +95,46 @@ namespace OpenCAD2D
                 c.Write("Point or option keyword required.");
             }
 
+            bool applied = false;
+
             if (c.Input.IsNone || c.Input.Is("World"))
             {
                 systems.SetCurrent(CadUcs.World);
+                applied = true;
             }
             else if (c.Input.IsPoint)
             {
-                foreach (CadPrompt prompt in UcsByPoints(c, c.Input.Point))
+                foreach (CadPrompt prompt in UcsByPoints(c, InputPoint3(c), false, () => applied = true))
                 {
                     yield return prompt;
                 }
             }
-            else if (typed == "M" || typed == "MOVE" || typed == "3" || typed == "3POINT")
+            else if (
+                typed == "O"
+                || typed == "ORIGIN"
+                || typed == "M"
+                || typed == "MOVE"
+                || typed == "3"
+                || typed == "3POINT"
+            )
             {
                 yield return CadPrompt.ForPoint("Specify new origin point", null, null, "0,0,0");
-                GeoPoint2 origin = c.Input.IsPoint ? c.Input.Point : Origin2(c.Session.Ucs);
 
-                if (typed.StartsWith("M", StringComparison.Ordinal))
+                if (!c.Input.IsPoint && !c.Input.IsNone)
+                {
+                    yield break;
+                }
+
+                GeoPoint3 origin = c.Input.IsPoint ? InputPoint3(c) : c.Session.Ucs.Origin;
+
+                if (typed.StartsWith("O", StringComparison.Ordinal) || typed.StartsWith("M", StringComparison.Ordinal))
                 {
                     systems.SetCurrent(Moved(c.Session.Ucs, origin));
+                    applied = true;
                 }
                 else
                 {
-                    foreach (CadPrompt prompt in UcsByPoints(c, origin))
+                    foreach (CadPrompt prompt in UcsByPoints(c, origin, true, () => applied = true))
                     {
                         yield return prompt;
                     }
@@ -118,7 +142,11 @@ namespace OpenCAD2D
             }
             else if (c.Input.Is("Previous"))
             {
-                if (!systems.Previous())
+                if (systems.Previous())
+                {
+                    applied = true;
+                }
+                else
                 {
                     c.Write("No previous coordinate system saved.");
                 }
@@ -126,7 +154,8 @@ namespace OpenCAD2D
             else if (c.Input.Is("View"))
             {
                 // The view is always the plan, X to the right and Y up: the world's axes at the origin kept.
-                systems.SetCurrent(Turned(c.Session.Ucs, Origin2(c.Session.Ucs), 0.0));
+                systems.SetCurrent(Turned(c.Session.Ucs, c.Session.Ucs.Origin, 0.0));
+                applied = true;
             }
             else if (c.Input.Is("Z"))
             {
@@ -138,13 +167,14 @@ namespace OpenCAD2D
                 {
                     CadUcs ucs = c.Session.Ucs;
                     systems.SetCurrent(
-                        Turned(ucs, Origin2(ucs), ucs.AngleToWorld(c.Input.IsNone ? Math.PI / 2.0 : c.Input.Number))
+                        Turned(ucs, ucs.Origin, ucs.AngleToWorld(c.Input.IsNone ? Math.PI / 2.0 : c.Input.Number))
                     );
+                    applied = true;
                 }
             }
             else if (c.Input.Is("ZAxis"))
             {
-                foreach (CadPrompt prompt in UcsZAxis(c))
+                foreach (CadPrompt prompt in UcsZAxis(c, () => applied = true))
                 {
                     yield return prompt;
                 }
@@ -163,7 +193,7 @@ namespace OpenCAD2D
 
                     if (aligned == null)
                     {
-                        c.Write("Could not use object to define UCS.");
+                        c.Write("This object does not define a coordinate system");
                     }
                     else if (!aligned.IsPlanar)
                     {
@@ -172,16 +202,32 @@ namespace OpenCAD2D
                     else
                     {
                         systems.SetCurrent(aligned);
+                        applied = true;
                     }
                 }
             }
             else if (c.Input.Is("NAmed"))
             {
-                yield return CadPrompt.ForKeyword("Enter an option", new[] { "Restore", "Save", "Delete", "?" });
-
-                foreach (CadPrompt prompt in UcsNamed(c, c.Input.Kind == CadInputKind.Keyword ? c.Input.Text : null))
+                while (true)
                 {
-                    yield return prompt;
+                    yield return CadPrompt.ForKeyword("Enter an option", new[] { "Restore", "Save", "Delete", "?" });
+
+                    if (c.Input.Kind != CadInputKind.Keyword)
+                    {
+                        break;
+                    }
+
+                    string option = c.Input.Text;
+
+                    foreach (CadPrompt prompt in UcsNamed(c, option, () => applied = true))
+                    {
+                        yield return prompt;
+                    }
+
+                    if (option != "?")
+                    {
+                        break;
+                    }
                 }
             }
             else if (
@@ -201,7 +247,7 @@ namespace OpenCAD2D
                     : typed.StartsWith("R", StringComparison.Ordinal) ? "Restore"
                     : "Delete";
 
-                foreach (CadPrompt prompt in UcsNamed(c, option))
+                foreach (CadPrompt prompt in UcsNamed(c, option, () => applied = true))
                 {
                     yield return prompt;
                 }
@@ -217,6 +263,7 @@ namespace OpenCAD2D
                 if (c.Input.IsNone || c.Input.Is("Top"))
                 {
                     systems.SetCurrent(CadUcs.World);
+                    applied = true;
                 }
                 else if (c.Input.Kind == CadInputKind.Keyword)
                 {
@@ -233,45 +280,84 @@ namespace OpenCAD2D
                     "Rotation about the X or Y axis and a UCS on a face are not available in a 2D view. " + NotInPlan
                 );
             }
+
+            if (applied && systems.FollowToPlan)
+            {
+                PlanView(c, "UCS");
+            }
         }
 
         /// <summary>UCS by an origin given, then a point on the positive X axis and one on the positive Y side, each Enter keeping the axes as they are.</summary>
-        private static IEnumerable<CadPrompt> UcsByPoints(CadCommandContext c, GeoPoint2 origin)
+        private static IEnumerable<CadPrompt> UcsByPoints(
+            CadCommandContext c,
+            GeoPoint3 origin,
+            bool isThreePoint,
+            Action onApplied
+        )
         {
             CadUcs now = c.Session.Ucs;
             double tolerance = c.Session.Tolerance.EqualPoint;
-            yield return CadPrompt.ForPoint("Specify point on X-axis", origin, null, "Accept");
+            GeoPoint2 origin2 = Flat(origin);
+            GeoPoint3 originInUcs = now.ToUcs(origin);
+            string xDefault = isThreePoint ? PointDefault(originInUcs.X + 1.0, originInUcs.Y, originInUcs.Z) : "accept";
+            string xMessage = isThreePoint
+                ? "Specify point on positive portion of X-axis"
+                : "Specify point on X-axis or";
+            GeoVector2 x;
 
-            if (c.Input.IsNone)
+            while (true)
             {
-                c.Document.Ucs.SetCurrent(Moved(now, origin));
-                yield break;
+                yield return CadPrompt.ForPoint(xMessage, origin2, null, xDefault);
+
+                if (c.Input.IsNone)
+                {
+                    c.Document.Ucs.SetCurrent(Moved(now, origin));
+                    onApplied();
+                    yield break;
+                }
+
+                if (!c.Input.IsPoint)
+                {
+                    yield break;
+                }
+
+                x = c.Input.Point - origin2;
+
+                if (x.Length <= tolerance)
+                {
+                    c.Write("Coincident with first point");
+                    continue;
+                }
+
+                break;
             }
 
-            if (!c.Input.IsPoint)
+            string yDefault = isThreePoint ? PointDefault(originInUcs.X, originInUcs.Y + 1.0, originInUcs.Z) : "accept";
+            string yMessage = isThreePoint
+                ? "Specify point on positive-Y portion of the UCS XY plane"
+                : "Specify point on the XY plane or";
+
+            while (true)
             {
-                yield break;
-            }
+                yield return CadPrompt.ForPoint(yMessage, origin2, null, yDefault);
 
-            GeoVector2 x = c.Input.Point - origin;
+                if (c.Input.IsNone)
+                {
+                    break;
+                }
 
-            if (x.Length <= tolerance)
-            {
-                c.Write("*Invalid* The point on the X axis is the origin.");
-                yield break;
-            }
+                if (!c.Input.IsPoint)
+                {
+                    yield break;
+                }
 
-            yield return CadPrompt.ForPoint("Specify point on the XY plane", origin, null, "Accept");
-
-            if (c.Input.IsPoint)
-            {
-                GeoVector2 y = c.Input.Point - origin;
+                GeoVector2 y = c.Input.Point - origin2;
                 double side = (x.X * y.Y - x.Y * y.X) / x.Length;
 
                 if (Math.Abs(side) <= tolerance)
                 {
-                    c.Write("*Invalid* The point lies on the X axis.");
-                    yield break;
+                    c.Write("Points are colinear");
+                    continue;
                 }
 
                 if (side < 0.0)
@@ -279,17 +365,16 @@ namespace OpenCAD2D
                     c.Write("The point lies on the side that turns the Z axis down. " + NotInPlan);
                     yield break;
                 }
-            }
-            else if (!c.Input.IsNone)
-            {
-                yield break;
+
+                break;
             }
 
             c.Document.Ucs.SetCurrent(Turned(now, origin, Math.Atan2(x.Y, x.X)));
+            onApplied();
         }
 
         /// <summary>UCS ZAxis: a new origin, and a Z axis that stays upright, as the plan needs.</summary>
-        private static IEnumerable<CadPrompt> UcsZAxis(CadCommandContext c)
+        private static IEnumerable<CadPrompt> UcsZAxis(CadCommandContext c, Action onApplied)
         {
             CadUcs now = c.Session.Ucs;
             yield return CadPrompt.ForPoint("Specify new origin point", null, new[] { "Object" }, "0,0,0");
@@ -305,23 +390,39 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            GeoPoint2 origin = c.Input.IsPoint ? c.Input.Point : Origin2(now);
-            yield return CadPrompt.ForPoint("Specify point on positive portion of Z-axis", origin, null, "Accept");
+            GeoPoint3 origin = c.Input.IsPoint ? InputPoint3(c) : now.Origin;
+            yield return CadPrompt.ForPoint(
+                "Specify point on positive portion of Z-axis",
+                Flat(origin),
+                null,
+                "Accept"
+            );
 
-            if (c.Input.IsPoint && (c.Input.Point - origin).Length > c.Session.Tolerance.EqualPoint)
+            if (c.Input.IsPoint)
             {
-                c.Write("The Z axis has to stay upright in a 2D view, a point picked lies in the plan. " + NotInPlan);
-                yield break;
+                GeoPoint3 zPoint = InputPoint3(c);
+
+                if (
+                    (Flat(zPoint) - Flat(origin)).Length > c.Session.Tolerance.EqualPoint
+                    || zPoint.Z < origin.Z - c.Session.Tolerance.EqualPoint
+                )
+                {
+                    c.Write(
+                        "The Z axis has to stay upright in a 2D view, a point picked lies in the plan. " + NotInPlan
+                    );
+                    yield break;
+                }
             }
 
             if (c.Input.IsPoint || c.Input.IsNone)
             {
                 c.Document.Ucs.SetCurrent(Moved(now, origin));
+                onApplied();
             }
         }
 
         /// <summary>UCS NAmed, Restore, Save, Delete and ?.</summary>
-        private static IEnumerable<CadPrompt> UcsNamed(CadCommandContext c, string option)
+        private static IEnumerable<CadPrompt> UcsNamed(CadCommandContext c, string option, Action onApplied)
         {
             CadUcsManager systems = c.Document.Ucs;
 
@@ -334,78 +435,112 @@ namespace OpenCAD2D
 
             if (option == "Restore")
             {
-                yield return CadPrompt.ForString("Enter name of UCS to restore or [?]");
-                string name = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
+                while (true)
+                {
+                    yield return CadPrompt.ForString("Enter name of UCS to restore or [?]");
+                    string name = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
 
-                if (name == "?")
-                {
-                    ListUcs(c, "*");
-                }
-                else if (name.Length > 0)
-                {
+                    if (name.Length == 0)
+                    {
+                        yield break;
+                    }
+
+                    if (name == "?")
+                    {
+                        yield return CadPrompt.ForString("Enter UCS name(s) to list", "*");
+                        ListUcs(
+                            c,
+                            c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text : "*"
+                        );
+                        continue;
+                    }
+
                     CadUcs found = systems.Find(name);
 
                     if (found == null)
                     {
-                        c.Write("Cannot find UCS " + name + ".");
+                        c.Write("Cannot find UCS \"" + name + "\".");
+                        continue;
                     }
-                    else if (!systems.Restore(name))
+
+                    if (!systems.Restore(name))
                     {
                         c.Write(
                             "The UCS " + found.Name + " is not parallel to the view, and is kept as it is. " + NotInPlan
                         );
                     }
-                }
+                    else
+                    {
+                        onApplied();
+                    }
 
-                yield break;
+                    yield break;
+                }
             }
 
             if (option == "Save")
             {
-                yield return CadPrompt.ForString("Enter name to save current UCS or [?]");
-                string name = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
-
-                if (name == "?")
+                while (true)
                 {
-                    ListUcs(c, "*");
-                    yield break;
-                }
+                    yield return CadPrompt.ForString("Enter name to save current UCS or [?]");
+                    string name = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
 
-                if (name.Length == 0)
-                {
-                    yield break;
-                }
+                    if (name == "?")
+                    {
+                        yield return CadPrompt.ForString("Enter UCS name(s) to list", "*");
+                        ListUcs(
+                            c,
+                            c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text : "*"
+                        );
+                        continue;
+                    }
 
-                if (systems.Find(name) != null)
-                {
-                    yield return CadPrompt.ForKeyword(
-                        "UCS " + systems.Find(name).Name + " already exists. Replace it?",
-                        new[] { "Yes", "No" },
-                        "No"
-                    );
-
-                    if (!c.Input.Is("Yes"))
+                    if (name.Length == 0)
                     {
                         yield break;
                     }
-                }
 
-                try
-                {
-                    systems.Save(name);
-                }
-                catch (ArgumentException exception)
-                {
-                    c.Write("*Invalid* " + exception.Message);
-                }
+                    if (systems.Find(name) != null)
+                    {
+                        yield return CadPrompt
+                            .ForKeyword(
+                                "UCS \"" + systems.Find(name).Name + "\" already exists.  Replace it?",
+                                Array.Empty<string>(),
+                                "N"
+                            )
+                            .Hiding("Yes", "No")
+                            .WithoutColon();
 
-                yield break;
+                        if (!c.Input.Is("Yes"))
+                        {
+                            yield break;
+                        }
+                    }
+
+                    try
+                    {
+                        systems.Save(name);
+                        onApplied();
+                    }
+                    catch (ArgumentException exception)
+                    {
+                        c.Write("*Invalid* " + exception.Message);
+                    }
+
+                    yield break;
+                }
             }
 
             if (option == "Delete")
             {
                 yield return CadPrompt.ForString("Enter UCS name(s) to delete", "none");
-                string names = c.Input.Kind == CadInputKind.Text ? c.Input.Text : string.Empty;
+
+                if (c.Input.Kind != CadInputKind.Text || string.IsNullOrWhiteSpace(c.Input.Text))
+                {
+                    yield break;
+                }
+
+                string names = c.Input.Text;
                 int deleted = 0;
 
                 foreach (CadUcs ucs in systems.Named)
@@ -418,11 +553,10 @@ namespace OpenCAD2D
 
                 c.Write(
                     deleted == 0
-                        ? "No matching UCS names found."
-                        : deleted.ToString(CultureInfo.InvariantCulture)
-                            + " UCS"
-                            + (deleted == 1 ? string.Empty : "s")
-                            + " deleted."
+                        ? "  No matching UCS names found."
+                        : "Deleted "
+                            + deleted.ToString(CultureInfo.InvariantCulture)
+                            + (deleted == 1 ? " UCS name." : " UCS names.")
                 );
             }
         }
@@ -447,7 +581,7 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt.ForKeyword(
                     "Enter an option",
-                    new[] { "ON", "OFF", "Noorigin", "ORigin" },
+                    new[] { "ON", "OFF", "Noorigin", "ORigin", "Selectable", "Properties" },
                     systems.IconOn ? "ON" : "OFF"
                 );
             }
@@ -496,21 +630,35 @@ namespace OpenCAD2D
             }
             else if (c.Input.Is("Ucs"))
             {
-                yield return CadPrompt.ForString("Enter name of UCS or [?]");
-                string name = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
-
-                if (name == "?")
+                while (true)
                 {
-                    ListUcs(c, "*");
-                    yield break;
-                }
+                    yield return CadPrompt.ForString("Enter name of UCS or [?]");
+                    string name = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
 
-                of = systems.Find(name);
+                    if (name.Length == 0)
+                    {
+                        yield break;
+                    }
 
-                if (of == null)
-                {
-                    c.Write("Cannot find UCS " + name + ".");
-                    yield break;
+                    if (name == "?")
+                    {
+                        yield return CadPrompt.ForString("Enter UCS name(s) to list", "*");
+                        ListUcs(
+                            c,
+                            c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text : "*"
+                        );
+                        continue;
+                    }
+
+                    of = systems.Find(name);
+
+                    if (of == null)
+                    {
+                        c.Write("Cannot find UCS \"" + name + "\".");
+                        continue;
+                    }
+
+                    break;
                 }
             }
             else if (!c.Input.IsNone && !c.Input.Is("Current ucs"))
@@ -529,14 +677,17 @@ namespace OpenCAD2D
                 );
             }
 
-            CadView view = c.Session.View;
+            PlanView(c, "PLAN");
+        }
 
-            if (view != null)
-            {
-                DisplayBox was = view.VisibleBox;
-                view.ZoomTo(c.Document.GetDisplay(c.Space).Bounds.Union(c.Space.PaperBounds));
-                c.Document.RecordSpaceView(c.Document.CurrentSpace, view, was, "PLAN", false);
-            }
+        /// <summary>Zooms the active space view (headless or windowed) to extents and writes the regeneration notice, shared by PLAN, UCSFOLLOW and -VIEW Orthographic Top.</summary>
+        internal static void PlanView(CadCommandContext c, string commandName)
+        {
+            CadView view = c.Session.CommandView;
+            DisplayBox was = view.VisibleBox;
+            view.ZoomTo(c.Document.GetDisplay(c.Space).Bounds.Union(c.Space.PaperBounds));
+            c.Document.RecordSpaceView(c.Document.CurrentSpace, view, was, commandName, false);
+            c.Write(c.Space.IsModel ? "Regenerating model." : "Regenerating layout.");
         }
 
         /// <summary>
@@ -598,8 +749,10 @@ namespace OpenCAD2D
         private static void ListUcs(CadCommandContext c, string pattern)
         {
             CadUcs current = c.Session.Ucs;
-            c.Write("Current ucs name:  " + UcsName(c.Document.Ucs.Current));
+            CadUcs raw = c.Document.Ucs.Current;
+            c.Write("Current ucs name: " + (raw.Name != null ? "\"" + raw.Name + "\"" : UcsName(raw)));
             c.Write("Saved coordinate systems:");
+            int shown = 0;
 
             foreach (CadUcs ucs in c.Document.Ucs.Named)
             {
@@ -608,6 +761,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                shown++;
                 GeoPoint3 origin = current.ToUcs(ucs.Origin);
                 c.Write(string.Empty);
                 c.Write(
@@ -616,8 +770,15 @@ namespace OpenCAD2D
                         + "\""
                         + (ucs.IsPlanar ? string.Empty : "  (not parallel to the view: kept, not made current here)")
                 );
-                c.Write("Origin = " + Triple(origin.X, origin.Y, origin.Z) + ", X Axis = " + Axis(current, ucs.XAxis));
-                c.Write("Y Axis = " + Axis(current, ucs.YAxis) + ", Z Axis = " + Axis(current, ucs.ZAxis));
+                c.Write(
+                    "     Origin = " + Triple(origin.X, origin.Y, origin.Z) + ", X Axis = " + Axis(current, ucs.XAxis)
+                );
+                c.Write("     Y Axis = " + Axis(current, ucs.YAxis) + ", Z Axis = " + Axis(current, ucs.ZAxis));
+            }
+
+            if (shown == 0)
+            {
+                c.Write("  No matching UCS names found.");
             }
         }
 
@@ -680,8 +841,14 @@ namespace OpenCAD2D
                         return NonPlanarSentinel;
                     }
 
-                    // The origin at the start (at the polyline's elevation), the X axis along the first segment.
-                    return Through(polyline.GetPoint3dAt(0), polyline.GetPoint2dAt(1), tolerance);
+                    return UcsOfPolyline(polyline, picked, tolerance);
+                case DxfDimension dimension:
+                    if (!IsPlanarNormal(dimension.Normal, tolerance))
+                    {
+                        return NonPlanarSentinel;
+                    }
+
+                    return InPlaneAt(dimension.TextPosition, -dimension.HorizontalRotation);
                 case DxfDBText text:
                     if (!IsPlanarNormal(text.Normal, tolerance))
                     {
@@ -729,16 +896,90 @@ namespace OpenCAD2D
             return x.Length <= tolerance.EqualPoint ? null : InPlaneAt(origin, Math.Atan2(x.Y, x.X));
         }
 
-        /// <summary>A system moved to a new origin, its axes and the height of its origin kept.</summary>
-        private static CadUcs Moved(CadUcs ucs, GeoPoint2 origin) =>
-            new CadUcs(new GeoPoint3(origin.X, origin.Y, ucs.Origin.Z), ucs.XAxis, ucs.YAxis);
-
-        /// <summary>A system in the plan at an origin, its X axis at an angle from the world's, the height of the origin kept.</summary>
-        private static CadUcs Turned(CadUcs ucs, GeoPoint2 origin, double angle)
+        /// <summary>UCS OBject on an LWPOLYLINE, matching AutoCAD 2021: arc center on an arc segment; else nearest vertex v_i with X toward v_1 (i=0) or v_{i-1} (i&gt;0).</summary>
+        private static CadUcs UcsOfPolyline(DxfPolyline polyline, GeoPoint2 picked, Tolerance tolerance)
         {
-            CadUcs turned = CadUcs.InPlane(origin, angle);
-            return new CadUcs(new GeoPoint3(origin.X, origin.Y, ucs.Origin.Z), turned.XAxis, turned.YAxis);
+            int count = polyline.NumberOfVertices;
+            int segCount = polyline.Closed ? count : count - 1;
+
+            if (segCount > 0)
+            {
+                try
+                {
+                    GeoPoint3 closest = polyline.GetClosestPointTo(P3(picked, polyline.Elevation), false);
+                    double param = polyline.GetParameterAtPoint(closest);
+                    int seg = Math.Max(0, Math.Min(segCount - 1, (int)Math.Floor(param)));
+
+                    if (polyline.GetSegmentType(seg) == DxfSegmentType.Arc)
+                    {
+                        GeoArc3 arc = polyline.GetArcSegmentAt(seg);
+                        GeoPoint2 start = Flat(arc.StartPoint);
+                        GeoPoint2 end = Flat(arc.EndPoint);
+                        GeoPoint2 toward = (picked - end).Length <= (picked - start).Length ? end : start;
+                        return Through(
+                            new GeoPoint3(arc.Center.X, arc.Center.Y, polyline.Elevation),
+                            toward,
+                            tolerance
+                        );
+                    }
+                }
+                catch (InvalidOperationException)
+                {
+                    // Fall through to vertex-based alignment for degenerate polylines.
+                }
+            }
+
+            int nearest = 0;
+            double bestDist = (picked - polyline.GetPoint2dAt(0)).Length;
+
+            for (int i = 1; i < count; i++)
+            {
+                double dist = (picked - polyline.GetPoint2dAt(i)).Length;
+
+                if (dist < bestDist - tolerance.EqualPoint)
+                {
+                    bestDist = dist;
+                    nearest = i;
+                }
+            }
+
+            GeoPoint3 origin = polyline.GetPoint3dAt(nearest);
+            int neighbor = nearest == 0 ? 1 : nearest - 1;
+            CadUcs aligned = Through(origin, polyline.GetPoint2dAt(neighbor), tolerance);
+
+            if (aligned != null)
+            {
+                return aligned;
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                if (i != nearest)
+                {
+                    aligned = Through(origin, polyline.GetPoint2dAt(i), tolerance);
+
+                    if (aligned != null)
+                    {
+                        return aligned;
+                    }
+                }
+            }
+
+            return null;
         }
+
+        /// <summary>A system moved to a new 3D origin, its axes kept.</summary>
+        private static CadUcs Moved(CadUcs ucs, GeoPoint3 origin) => new CadUcs(origin, ucs.XAxis, ucs.YAxis);
+
+        /// <summary>A system in the plan at a 3D origin, its X axis at an angle from the world's.</summary>
+        private static CadUcs Turned(CadUcs ucs, GeoPoint3 origin, double angle)
+        {
+            CadUcs turned = CadUcs.InPlane(Flat(origin), angle);
+            return new CadUcs(origin, turned.XAxis, turned.YAxis);
+        }
+
+        private static string PointDefault(double x, double y, double z) =>
+            Length(x) + "," + Length(y) + "," + Length(z);
 
         private static GeoPoint2 Origin2(CadUcs ucs) => new GeoPoint2(ucs.Origin.X, ucs.Origin.Y);
 

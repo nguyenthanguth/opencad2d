@@ -81,15 +81,14 @@ namespace OpenCAD2D
             if (c.Input.IsPoint)
             {
                 // In the coordinates of the UCS, as AutoCAD's ID.
-                GeoPoint2 at = c.Session.Ucs.ToUcs(c.Input.Point);
-                double z = PointElevation(c);
+                GeoPoint3 at = c.Session.Ucs.ToUcs(InputPoint3(c));
                 c.Write(
                     " X = "
                         + c.FormatLength(at.X)
                         + "     Y = "
                         + c.FormatLength(at.Y)
                         + "     Z = "
-                        + c.FormatLength(z)
+                        + c.FormatLength(at.Z)
                 );
             }
         }
@@ -869,7 +868,11 @@ namespace OpenCAD2D
                     yield break;
             }
 
-            foreach (CadPropertyGroup group in CadProperties.Describe(c.Document, space, new[] { handle }).Groups)
+            foreach (
+                CadPropertyGroup group in CadProperties
+                    .Describe(c.Document, space, new[] { handle }, null, c.Session.Ucs)
+                    .Groups
+            )
             {
                 if (group.Title == "General" || group.Title == "Plot style" || group.Title == "View")
                 {

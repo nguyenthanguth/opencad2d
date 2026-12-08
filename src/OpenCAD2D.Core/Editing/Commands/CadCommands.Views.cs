@@ -320,224 +320,290 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>-VIEW: AutoCAD 2021's options, one a run, as its -VIEW asks them.</summary>
+        /// <summary>-VIEW: AutoCAD 2021's options, as its -VIEW asks them.</summary>
         private static IEnumerable<CadPrompt> ViewTyped(CadCommandContext c)
         {
-            yield return CadPrompt.ForKeyword("Enter an option", ViewOptions);
-
-            if (c.Input.Is("?"))
+            while (true)
             {
-                yield return CadPrompt.ForString("Enter view name(s) to list", "*");
-                ListViews(c, c.Input.Kind == CadInputKind.Text ? c.Input.Text : "*");
-                yield break;
-            }
+                yield return CadPrompt.ForKeyword("Enter an option", ViewOptions);
 
-            if (c.Input.Kind != CadInputKind.Keyword)
-            {
-                yield break;
-            }
+                if (c.Input.Is("?"))
+                {
+                    yield return CadPrompt.ForString("Enter view name(s) to list", "*");
+                    ListViews(c, c.Input.Kind == CadInputKind.Text ? c.Input.Text : "*");
+                    yield break;
+                }
 
-            switch (c.Input.Text)
-            {
-                case "Delete":
-                    yield return CadPrompt.ForString("Enter view name(s) to delete");
+                if (c.Input.Kind != CadInputKind.Keyword)
+                {
+                    yield break;
+                }
 
-                    if (c.Input.Kind == CadInputKind.Text)
-                    {
-                        List<string> names = CadNamedViews.Matching(c, c.Input.Text);
+                switch (c.Input.Text)
+                {
+                    case "Delete":
+                        yield return CadPrompt.ForString("Enter view name(s) to delete");
 
-                        if (names.Count == 0)
+                        if (c.Input.Kind == CadInputKind.Text)
                         {
-                            c.Write("No matching view names found.");
-                        }
-                        else
-                        {
-                            c.OpenUndoStep();
-                            CadNamedViews.Delete(c, names);
-                        }
-                    }
+                            List<string> names = CadNamedViews.Matching(c, c.Input.Text);
 
-                    break;
-                case "Orthographic":
-                    c.Write("Orthographic views look at a model in 3D: a drawing here is 2D and has none.");
-                    break;
-                case "Restore":
-                    yield return CadPrompt.ForString("Enter view name to restore");
-
-                    if (c.Input.Kind == CadInputKind.Text)
-                    {
-                        DxfViewTableRecord view = CadNamedViews.Find(c, c.Input.Text.Trim());
-
-                        if (view == null)
-                        {
-                            c.Write("Cannot find view \"" + c.Input.Text.Trim() + "\".");
-                            break;
-                        }
-
-                        string restoreName = view.Name;
-                        string through = null;
-
-                        // A view of model space restored in a layout goes into a viewport: the one worked through, else one picked
-                        // ("Restoring Model space view." and "Select Viewport for view:", as AutoCAD 2021 asks).
-                        if (!view.IsPaperspaceView && !c.Document.CurrentSpace.IsModel)
-                        {
-                            through = c.Document.ActiveViewport?.Handle;
-
-                            if (through == null)
+                            if (names.Count == 0)
                             {
-                                c.Write("Restoring Model space view.");
-
-                                while (through == null)
-                                {
-                                    yield return CadPrompt.ForEntity("Select Viewport for view");
-
-                                    if (c.Input.Kind != CadInputKind.Selection)
-                                    {
-                                        break;
-                                    }
-
-                                    if (
-                                        c.Document.FindEntity(c.Input.Handles[0]) is DxfViewport picked
-                                        && picked.Number != 1
-                                    )
-                                    {
-                                        through = picked.Handle;
-                                    }
-                                }
-
-                                if (through == null)
-                                {
-                                    break;
-                                }
+                                c.Write("No matching view names found.");
+                            }
+                            else
+                            {
+                                c.OpenUndoStep();
+                                CadNamedViews.Delete(c, names);
                             }
                         }
 
-                        CadNamedViews.Restore(c, restoreName, through);
-                    }
-
-                    break;
-                case "Save":
-                case "Window":
-                    bool window = c.Input.Is("Window");
-                    yield return CadPrompt.ForString("Enter view name to save");
-                    string name = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
-
-                    if (!CadNamedViews.IsName(name))
-                    {
-                        if (name.Length > 0)
-                        {
-                            c.Write("Invalid view name.");
-                        }
-
-                        break;
-                    }
-
-                    DisplayBox? box = Shown(c);
-
-                    if (window)
-                    {
-                        yield return CadPrompt.ForPoint("Specify first corner");
-
-                        if (!c.Input.IsPoint)
-                        {
-                            break;
-                        }
-
-                        GeoPoint2 first = c.Input.Point;
-                        yield return CadPrompt.ForPoint("Specify opposite corner", first);
-
-                        if (!c.Input.IsPoint)
-                        {
-                            break;
-                        }
-
-                        box = CadNamedViews.Box(first, c.Input.Point);
-                    }
-
-                    if (box == null || !IsValidViewBox(box.Value))
-                    {
-                        c.Write("There is no view to save.");
-                        break;
-                    }
-
-                    if (CadNamedViews.Find(c, name) != null)
-                    {
-                        yield return CadPrompt.ForKeyword(
-                            "View \""
-                                + CadNamedViews.Find(c, name).Name
-                                + "\" already exists. Do you want to redefine it?",
-                            new[] { "Yes", "No" },
-                            "No"
-                        );
-
-                        if (!c.Input.Is("Yes"))
-                        {
-                            break;
-                        }
-                    }
-
-                    c.OpenUndoStep();
-                    CadNamedViews.Save(c, name, box.Value, false);
-                    break;
-                default:
-                    yield return CadPrompt.ForKeyword(
-                        "Enter an option",
-                        new[] { "Background", "Categorize", "Layer snapshot", "live Section", "Ucs", "Visual style" }
-                    );
-
-                    if (!c.Input.Is("Layer snapshot"))
-                    {
-                        if (c.Input.Kind == CadInputKind.Keyword)
-                        {
-                            c.Write("A drawing here is 2D: of a view's settings only its layer snapshot is kept.");
-                        }
-
-                        break;
-                    }
-
-                    while (true)
-                    {
-                        yield return CadPrompt.ForKeywordOrText(
-                            "Enter view name to edit Layer snapshot or",
-                            new[] { "?" },
-                            null
-                        );
-
-                        if (c.Input.Is("?"))
-                        {
-                            yield return CadPrompt.ForString("Enter view name(s) to list", "*");
-                            ListViews(c, c.Input.Kind == CadInputKind.Text ? c.Input.Text : "*");
-                            continue;
-                        }
-
-                        if (c.Input.Kind != CadInputKind.Text)
-                        {
-                            break;
-                        }
-
-                        DxfViewTableRecord view = CadNamedViews.Find(c, c.Input.Text.Trim());
-
-                        if (view == null)
-                        {
-                            c.Write("No matching view names found.");
-                            continue;
-                        }
-
-                        string chosen = view.Name;
+                        yield break;
+                    case "Orthographic":
                         yield return CadPrompt
-                            .ForKeyword("Enter an option", new[] { "Save", "Delete" }, "Cancel")
-                            .Hiding("Cancel");
+                            .ForKeyword(
+                                "Enter an option",
+                                new[] { "Top", "Bottom", "Front", "BAck", "Left", "Right" },
+                                "Top"
+                            )
+                            .WithDefaultTight();
 
-                        if (c.Input.Is("Save") || c.Input.Is("Delete"))
+                        if (c.Input.IsNone || c.Input.Is("Top"))
                         {
-                            c.OpenUndoStep();
-                            CadNamedViews.Snapshot(c, chosen, c.Input.Is("Save"));
+                            PlanView(c, "-VIEW");
+                        }
+                        else if (c.Input.Kind == CadInputKind.Keyword)
+                        {
+                            c.Write("Orthographic views other than Top look at a model in 3D: a drawing here is 2D.");
                         }
 
-                        break;
-                    }
+                        yield break;
+                    case "Restore":
+                        while (true)
+                        {
+                            yield return CadPrompt.ForString("Enter view name to restore");
 
-                    break;
+                            if (c.Input.Kind != CadInputKind.Text || string.IsNullOrWhiteSpace(c.Input.Text))
+                            {
+                                yield break;
+                            }
+
+                            string typedName = c.Input.Text.Trim();
+                            DxfViewTableRecord view = CadNamedViews.Find(c, typedName);
+
+                            if (view == null)
+                            {
+                                c.Write("Cannot find view \"" + typedName + "\".");
+                                continue;
+                            }
+
+                            string restoreName = view.Name;
+                            string through = null;
+
+                            // A view of model space restored in a layout goes into a viewport: the one worked through, else one picked
+                            // ("Restoring Model space view." and "Select Viewport for view:", as AutoCAD 2021 asks).
+                            if (!view.IsPaperspaceView && !c.Document.CurrentSpace.IsModel)
+                            {
+                                through = c.Document.ActiveViewport?.Handle;
+
+                                if (through == null)
+                                {
+                                    c.Write("Restoring Model space view.");
+
+                                    while (through == null)
+                                    {
+                                        yield return CadPrompt.ForEntity("Select Viewport for view");
+
+                                        if (c.Input.Kind != CadInputKind.Selection)
+                                        {
+                                            break;
+                                        }
+
+                                        if (
+                                            c.Document.FindEntity(c.Input.Handles[0]) is DxfViewport picked
+                                            && picked.Number != 1
+                                        )
+                                        {
+                                            through = picked.Handle;
+                                        }
+                                    }
+
+                                    if (through == null)
+                                    {
+                                        yield break;
+                                    }
+                                }
+                            }
+
+                            CadNamedViews.Restore(c, restoreName, through);
+                            yield break;
+                        }
+                    case "Save":
+                    case "Window":
+                        bool window = c.Input.Is("Window");
+                        yield return CadPrompt.ForString("Enter view name to save");
+                        string name = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
+
+                        if (!CadNamedViews.IsName(name))
+                        {
+                            if (name.Length > 0)
+                            {
+                                c.Write("Invalid view name.");
+                            }
+
+                            yield break;
+                        }
+
+                        DisplayBox? box = Shown(c);
+
+                        if (window)
+                        {
+                            yield return CadPrompt.ForPoint("Specify first corner");
+
+                            if (!c.Input.IsPoint)
+                            {
+                                yield break;
+                            }
+
+                            GeoPoint2 first = c.Input.Point;
+                            yield return CadPrompt.ForPoint("Specify opposite corner", first);
+
+                            if (!c.Input.IsPoint)
+                            {
+                                yield break;
+                            }
+
+                            box = CadNamedViews.Box(first, c.Input.Point);
+                        }
+
+                        if (box == null || !IsValidViewBox(box.Value))
+                        {
+                            c.Write("There is no view to save.");
+                            yield break;
+                        }
+
+                        if (CadNamedViews.Find(c, name) != null)
+                        {
+                            yield return CadPrompt
+                                .ForKeyword(
+                                    "View \"" + CadNamedViews.Find(c, name).Name + "\" already exists.  Replace it?",
+                                    Array.Empty<string>(),
+                                    "N"
+                                )
+                                .Hiding("Yes", "No")
+                                .WithoutColon();
+
+                            if (!c.Input.Is("Yes"))
+                            {
+                                yield break;
+                            }
+                        }
+
+                        bool saveUcs = !window && UcsViewEnabled(c.Session);
+                        c.OpenUndoStep();
+                        CadNamedViews.Save(c, name, box.Value, false, saveUcs);
+
+                        if (saveUcs)
+                        {
+                            c.Write("UCSVIEW = 1  UCS will be saved with view");
+                        }
+
+                        yield break;
+                    default:
+                        while (true)
+                        {
+                            yield return CadPrompt.ForKeyword(
+                                "Enter an option",
+                                new[]
+                                {
+                                    "Background",
+                                    "Categorize",
+                                    "Layer snapshot",
+                                    "live Section",
+                                    "Ucs",
+                                    "Visual style",
+                                }
+                            );
+
+                            if (c.Input.Kind != CadInputKind.Keyword)
+                            {
+                                break;
+                            }
+
+                            if (c.Input.Is("Ucs"))
+                            {
+                                bool current = UcsViewEnabled(c.Session);
+                                yield return CadPrompt
+                                    .ForKeyword(
+                                        "Save current UCS with named views?",
+                                        new[] { "Yes", "No" },
+                                        current ? "Yes" : "No"
+                                    )
+                                    .WithKeywordsTight()
+                                    .WithDefaultTight();
+
+                                if (c.Input.Is("Yes") || c.Input.Is("No"))
+                                {
+                                    c.Remember(UcsViewKey, c.Input.Is("Yes") ? 1.0 : 0.0);
+                                }
+
+                                continue;
+                            }
+
+                            if (!c.Input.Is("Layer snapshot"))
+                            {
+                                c.Write(
+                                    "A drawing here is 2D: of a view's settings only its layer snapshot and UCS are kept."
+                                );
+                                continue;
+                            }
+
+                            while (true)
+                            {
+                                yield return CadPrompt.ForKeywordOrText(
+                                    "Enter view name to edit Layer snapshot or",
+                                    new[] { "?" },
+                                    null
+                                );
+
+                                if (c.Input.Is("?"))
+                                {
+                                    yield return CadPrompt.ForString("Enter view name(s) to list", "*");
+                                    ListViews(c, c.Input.Kind == CadInputKind.Text ? c.Input.Text : "*");
+                                    continue;
+                                }
+
+                                if (c.Input.Kind != CadInputKind.Text)
+                                {
+                                    break;
+                                }
+
+                                DxfViewTableRecord view = CadNamedViews.Find(c, c.Input.Text.Trim());
+
+                                if (view == null)
+                                {
+                                    c.Write("No matching view names found.");
+                                    continue;
+                                }
+
+                                string chosen = view.Name;
+                                yield return CadPrompt
+                                    .ForKeyword("Enter an option", new[] { "Save", "Delete" }, "Cancel")
+                                    .Hiding("Cancel");
+
+                                if (c.Input.Is("Save") || c.Input.Is("Delete"))
+                                {
+                                    c.OpenUndoStep();
+                                    CadNamedViews.Snapshot(c, chosen, c.Input.Is("Save"));
+                                }
+
+                                break;
+                            }
+                        }
+
+                        continue;
+                }
             }
         }
 

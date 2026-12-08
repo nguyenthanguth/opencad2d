@@ -125,7 +125,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(Set(session, "LASTPOINT", new[] { 1.0, 2.0 })); // AutoCAD 2021 (q6): (setvar "LASTPOINT" '(1 2)) taken
             Assert.Equal(new[] { 1.0, 2.0, 0.0 }, (double[])Get(session, "LASTPOINT")); // AutoCAD 2021 (q6): (1.0 2.0 0.0)
             Assert.True(Set(session, "LASTPOINT", new[] { 3.0, 4.0, 5.0 }));
-            Assert.Equal(new[] { 3.0, 4.0, 0.0 }, (double[])Get(session, "LASTPOINT")); // ours: LASTPOINT keeps the plane
+            Assert.Equal(new[] { 3.0, 4.0, 5.0 }, (double[])Get(session, "LASTPOINT")); // AutoCAD 2021 (probe3): LASTPOINT keeps Z
             Assert.False(Set(session, "LASTPOINT", new[] { 1.0 }));
             Assert.False(Set(session, "LASTPOINT", 5));
             Assert.Equal(new[] { 0.0, 0.0, 0.0 }, (double[])Get(session, "UCSORG")); // AutoCAD 2021 (q6): (0.0 0.0 0.0)

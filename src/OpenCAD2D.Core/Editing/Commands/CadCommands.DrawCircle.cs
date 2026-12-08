@@ -443,6 +443,11 @@ namespace OpenCAD2D
         /// </summary>
         private static double PointElevation(CadCommandContext c, CadInput input)
         {
+            if (input?.TypedZ != null)
+            {
+                return input.TypedZ.Value;
+            }
+
             if (
                 input?.Snap == null
                 || string.IsNullOrEmpty(input.Snap.Handle)
@@ -470,7 +475,7 @@ namespace OpenCAD2D
         private static double PointElevation(CadCommandContext c) => PointElevation(c, c.Input);
 
         /// <summary><c>c.Input.Point</c> in world 3D at <see cref="PointElevation(CadCommandContext)"/>.</summary>
-        private static GeoPoint3 InputPoint3(CadCommandContext c) => P3(c.Input.Point, PointElevation(c));
+        internal static GeoPoint3 InputPoint3(CadCommandContext c) => P3(c.Input.Point, PointElevation(c));
 
         /// <summary>The world Z of <paramref name="entity"/> at the plan point <paramref name="at"/>, for object-snapped points.</summary>
         internal static bool TryEntityZAt(
