@@ -853,7 +853,7 @@ circle inside a rectangle is a region of its own, not a hole (SUBTRACT makes one
 a point, a loop out of one plane and a closed spline make none (the spline is said). The data is written for the
 drawing's version, SAT text up to R2010 and SAB in the data store of the file from R2013
 ([regions](https://github.com/nguyenthanguth/GeometryHelper/blob/main/src/GeometryHelper/docs/dxf/entities.md#regions)); a region is drawn by the curves of its loops, listed by LIST (`Area:`, `Perimeter:`
-and the bounding box, as AutoCAD lists one), measured by AREA and MEASUREGEOM (`Area = 1121.4602, Perimeter = 171.4159`),
+and the bounding box, as AutoCAD lists one), measured by AREA and MEASUREGEOM (`Area = 1121.4602, Trimmed area = 0.0000 , Perimeter = 171.4159`; `AREA Object` writes `Selected object does not have an area` and keeps asking `Select objects:` on lines, arcs, rays or xlines, and Add/Subtract mode prints `Total area = ...` again on Enter after measuring at least one area),
 named Region with its area and perimeter in Properties, and exploded by EXPLODE into its curves as AutoCAD explodes it.
 A region is moved, rotated, scaled and mirrored by MOVE, ROTATE, SCALE and MIRROR, copied by COPY (and by pasting) and stretched
 as AutoCAD does: its ACIS data is written anew for the body it becomes, the loops in their order, a mirror turning its normal
@@ -2749,10 +2749,18 @@ settings (`@100<<30` ends at 86.6, 50), and `<<<` the same in the drawing's angl
 Properties palette (with the text rotation of a dimension and the start and end angles of an ellipse, from its major
 axis), the tip by the cursor and the coordinate readout write are counted the same way, east as 90 there; MEASUREGEOM's
 Angle writes the angle it measures as AutoCAD 2021 does, as the direction of that many degrees is written, so 30 degrees
-between two lines reads 60 with ANGBASE 90 and ANGDIR 1. LIST writes an ellipse, a dimension and a hatch (pattern name or `GRADIENT`/`SOLID`/`U`, annotative state, scale/spacing/angle or gradient angle and centring, associativity, area and OCS origin) line for line as AutoCAD
-2021 does: an elliptical arc from 30 to 120 degrees "Start Angle: 60" and "End Angle: 330" with ANGBASE 90 and ANGDIR 1,
+between two lines reads 60 with ANGBASE 90 and ANGDIR 1, appending `°` only when AUNITS is 0. All inquiry output (DIST,
+ID, AREA, LIST, MEASUREGEOM, STATUS and MASSPROP) follows LUNITS, LUPREC, AUNITS, AUPREC and UNITMODE (ignoring DIMZIN):
+Engineering and Architectural units write areas as square inches and square feet (`100.00 square in. (0.6944 square ft.)`)
+and MASSPROP writes fixed decimals to LUPREC places with `in`, `sq in` and `sq in sq in` suffixes in Engineering and
+Architectural units. LIST writes AutoCAD 2021's header (`Layout:` in Paper space, `Color:` and `Linetype:` when either is
+not BYLAYER, and `Visual Style:` for viewports) and format for 2D/3D LINE (with `In Current UCS, Length =` and `3D Length`
+when Delta Z is non-zero), CIRCLE, ARC, LWPOLYLINE (constant or per-vertex widths and bulge arc details), heavy 2D POLYLINE
+(with VERTEX and END SEQUENCE), SPLINE, ELLIPSE, TEXT, MTEXT, BLOCK REFERENCE (with InsUnits, conversion, scaling/exploding
+flags, ATTRIBUTE records and END SEQUENCE), VIEWPORT, RAY, XLINE, REGION, HATCH and DIMENSION: an elliptical arc from 30 to 120 degrees "Start Angle: 60" and "End Angle: 330" with ANGBASE 90 and ANGDIR 1,
 the obliquing and text angles of a dimension as directions (30 reads 60), and the rotation of a rotated dimension as an
-amount turned, by ANGDIR alone (30 reads 330 clockwise, whatever ANGBASE is). In a UCS turned 30 degrees a dimension's
+amount turned, by ANGDIR alone (30 reads 330 clockwise, whatever ANGBASE is), using AutoCAD 2021's `1E-6` rad angle
+tolerance to classify horizontal/vertical dimensions and omit zero obliquing or text angles. In a UCS turned 30 degrees a dimension's
 points are the UCS's and its rotation and obliquing angle are counted from the UCS's X axis, so one turned 30 is
 horizontal and one turned 90 rotated by 60, its text angle left as it is; a jogged radius writes its centre, chord point,
 override centre and jog point. Each object's kind stands two places before its layer, as AutoCAD names it:

@@ -164,7 +164,9 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> MeasureQuick(CadCommandContext c, Ref<string> next)
         {
-            Func<double, string> angle = a => Degrees(c, c.Session.CountAngle(a)) + "°";
+            Func<double, string> angle = a => c.FormatMeasureAngle(c.Session.CountAngle(a));
+            Func<double, string> length = c.FormatLength;
+            Func<double, string> area = a => c.FormatArea(a);
 
             while (true)
             {
@@ -177,7 +179,9 @@ namespace OpenCAD2D
                                 c.Document,
                                 input.Point,
                                 pixel,
-                                angle
+                                angle,
+                                length,
+                                area
                             );
                             return CadQuickMeasure.Entities(reading, 12.0 * pixel);
                         }));
@@ -185,7 +189,14 @@ namespace OpenCAD2D
 
                 if (c.Input.IsPoint)
                 {
-                    CadQuickMeasure.Reading reading = CadQuickMeasure.Read(c.Document, c.Input.Point, pixel, angle);
+                    CadQuickMeasure.Reading reading = CadQuickMeasure.Read(
+                        c.Document,
+                        c.Input.Point,
+                        pixel,
+                        angle,
+                        length,
+                        area
+                    );
 
                     foreach (string line in reading.Report)
                     {
@@ -226,8 +237,8 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Write("Radius = " + Length(radius));
-            c.Write("Diameter = " + Length(2.0 * radius));
+            c.Write("Radius = " + c.FormatLength(radius));
+            c.Write("Diameter = " + c.FormatLength(2.0 * radius));
         }
 
         /// <summary>The angle an arc spans, two lines make where they meet (towards their far ends), or three points make at the first.</summary>
@@ -321,8 +332,8 @@ namespace OpenCAD2D
             }
 
             // Written as a direction of that many degrees is, counted by ANGBASE and ANGDIR, as AutoCAD 2021 writes it: 30
-            // degrees as 60 where angles are counted from north, clockwise.
-            c.Write("Angle = " + Degrees(c, c.Session.CountAngle(angle)) + "°");
+            // degrees as 60 where angles are counted from north, clockwise; degree sign only in decimal degrees (AUNITS 0).
+            c.Write("Angle = " + c.FormatMeasureAngle(c.Session.CountAngle(angle)));
         }
 
         private static GeoPoint2 FarEnd(DxfLine line, GeoPoint2 from)
