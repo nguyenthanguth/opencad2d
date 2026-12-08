@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Globalization;
 using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -372,7 +373,9 @@ namespace OpenCAD2D.Mcp
                         ),
                         pattern,
                         scale,
-                        Radians(angle)
+                        Radians(angle),
+                        (DxfMeasurementValue)
+                            Convert.ToInt32(drawing.Variable("MEASUREMENT"), CultureInfo.InvariantCulture)
                     ),
                 drawing =>
                 {

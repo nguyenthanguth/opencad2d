@@ -114,10 +114,9 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void LinesMadeByTheUser_FollowTheirSpacingAlone_AndAreLeftAsTheyAre()
+        public void LinesMadeByTheUser_MoveTheirBasePointToTheNewOrigin()
         {
-            // AutoCAD moves their base points too; the library keeps a user's lines to the spacing, so nothing is moved and
-            // nothing is said.
+            // AutoCAD 2021 moves the base point (groups 43 and 44) of user-defined hatch lines as well.
             CadDocument document = Square(
                 new CadHatchSettings
                 {
@@ -132,7 +131,8 @@ namespace OpenCAD2D.UnitTest
 
             Assert.False(session.IsRunning);
             Assert.DoesNotContain(session.History, line => line.Contains("pattern made by the user"));
-            Assert.Equal(0.0, OnlyHatch(document).GetPatternDefinitionAt(0).BaseX, 12);
+            Assert.Equal(10.0, OnlyHatch(document).GetPatternDefinitionAt(0).BaseX, 9);
+            Assert.Equal(5.0, OnlyHatch(document).GetPatternDefinitionAt(0).BaseY, 9);
             Assert.Equal(4.0, OnlyHatch(document).PatternSpace, 12);
         }
 

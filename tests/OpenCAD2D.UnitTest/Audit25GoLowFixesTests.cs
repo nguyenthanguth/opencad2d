@@ -68,7 +68,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument clean = CadDocument.From(cleanDb, "hatch-noop.dxf");
             CadCommandSession cleanSession = Session(clean);
             DxfHatch cleanHatch = Assert.Single(All<DxfHatch>(clean.ModelSpace));
-            Run(cleanSession, "-HATCHEDIT", new[] { cleanHatch.Handle }, Enter, "H");
+            Run(cleanSession, "-HATCHEDIT", new[] { cleanHatch.Handle }, "H");
             Assert.False(clean.CanUndo);
             Assert.False(clean.IsModified);
 

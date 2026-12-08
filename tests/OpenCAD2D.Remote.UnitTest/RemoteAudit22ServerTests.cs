@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -596,33 +597,103 @@ namespace OpenCAD2D.Remote.UnitTest
         // ---- Row 16: Pick with missing or null prompt ----------------------------------------------------------------
 
         [Fact]
-        public async Task Row16_Pick_WithMissingOrNullPrompt_SucceedsInsteadOfFailingAsCancelled()
+        public void Row16_Pick_WithMissingOrNullPrompt_SucceedsInsteadOfFailingAsCancelled()
         {
-            using (var harness = new Harness())
+            using (var prompted = new ManualResetEventSlim(false))
+            using (var finished = new ManualResetEventSlim(false))
             {
-                var host = new TestHost();
-                CadDocument doc = host.Add(CadDocument.From(OneLineDatabase(), "pick.dxf"));
-                CadCommandSession session = host.SessionOf(doc);
-                harness.Serve(host);
-                CadApplication app = harness.Connect();
-                CadRemoteDocument remote = app.Documents.Single();
+                var harness = new Harness();
+                CadCommandSession session = null;
+                EventHandler onPrompt = null;
+                Thread worker = null;
 
-                Task<JsonObject> pending = Task.Run(() =>
-                    app.Connection.Request(
-                        new JsonObject()
-                            .Set("op", RemoteOps.Pick)
-                            .Set("doc", (long)remote.Id)
-                            .Set("kind", "point")
-                            .Set("timeout", 5000L)
-                    )
-                );
+                try
+                {
+                    var host = new TestHost();
+                    CadDocument doc = host.Add(CadDocument.From(OneLineDatabase(), "pick.dxf"));
+                    session = host.SessionOf(doc);
+                    harness.Serve(host);
+                    CadApplication app = harness.Connect();
+                    CadRemoteDocument remote = app.Documents.Single();
 
-                Assert.True(await WaitUntil(() => host.OnAppThread(() => session.IsRunning)));
-                host.OnAppThread(() => session.FeedLine("10,20"));
+                    onPrompt = (s, e) =>
+                    {
+                        if (session.IsRunning)
+                        {
+                            prompted.Set();
+                        }
+                    };
+                    session.PromptChanged += onPrompt;
 
-                JsonObject answer = await pending;
-                Assert.Equal(10.0, answer.GetDouble("x"), 6);
-                Assert.Equal(20.0, answer.GetDouble("y"), 6);
+                    JsonObject answer = null;
+                    Exception error = null;
+
+                    // No short server-side timeout (5 s raced with polling under load) and a dedicated thread so
+                    // ThreadPool starvation in parallel tests cannot stall the pick request or the wait.
+                    worker = new Thread(() =>
+                    {
+                        try
+                        {
+                            answer = app.Connection.Request(
+                                new JsonObject()
+                                    .Set("op", RemoteOps.Pick)
+                                    .Set("doc", (long)remote.Id)
+                                    .Set("kind", "point")
+                                    .Set("timeout", -1L)
+                            );
+                        }
+                        catch (Exception ex)
+                        {
+                            error = ex;
+                        }
+                        finally
+                        {
+                            finished.Set();
+                        }
+                    })
+                    {
+                        IsBackground = true,
+                    };
+
+                    worker.Start();
+                    int ready = WaitHandle.WaitAny(
+                        new[] { prompted.WaitHandle, finished.WaitHandle },
+                        RemoteChannelTests.WaitTimeoutMs
+                    );
+
+                    if (ready == 1 && error != null)
+                    {
+                        ExceptionDispatchInfo.Capture(error).Throw();
+                    }
+
+                    Assert.Equal(0, ready);
+                    host.OnAppThread(() => session.FeedLine("10,20"));
+
+                    Assert.True(finished.Wait(RemoteChannelTests.WaitTimeoutMs));
+
+                    if (error != null)
+                    {
+                        ExceptionDispatchInfo.Capture(error).Throw();
+                    }
+
+                    Assert.NotNull(answer);
+                    Assert.Equal(10.0, answer.GetDouble("x"), 6);
+                    Assert.Equal(20.0, answer.GetDouble("y"), 6);
+                }
+                finally
+                {
+                    if (session != null && onPrompt != null)
+                    {
+                        session.PromptChanged -= onPrompt;
+                    }
+
+                    harness.Dispose();
+
+                    if (worker != null && worker.IsAlive)
+                    {
+                        worker.Join(RemoteChannelTests.WaitTimeoutMs);
+                    }
+                }
             }
         }
 

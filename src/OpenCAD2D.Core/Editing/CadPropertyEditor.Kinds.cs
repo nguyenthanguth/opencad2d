@@ -347,7 +347,7 @@ namespace OpenCAD2D
                                 type == DxfHatchPatternType.UserDefined ? "_USER"
                                 : h.PatternType == DxfHatchPatternType.UserDefined ? "ANSI31"
                                 : h.PatternName;
-                            h.SetHatchPattern(type, name);
+                            CadHatchSettings.SetPatternSafe(h, type, name);
                         }
                     };
                     return true;
@@ -365,9 +365,11 @@ namespace OpenCAD2D
                         if (!string.Equals(h.PatternName, text, StringComparison.OrdinalIgnoreCase))
                         {
                             KeepOrigin(h, () =>
-                                h.SetHatchPattern(
+                                CadHatchSettings.SetPatternSafe(
+                                    h,
                                     h.PatternType == DxfHatchPatternType.UserDefined
                                     && !string.Equals(text, "_USER", StringComparison.OrdinalIgnoreCase)
+                                    && !string.Equals(text, "_U", StringComparison.OrdinalIgnoreCase)
                                         ? DxfHatchPatternType.PreDefined
                                         : h.PatternType,
                                     text
@@ -391,7 +393,7 @@ namespace OpenCAD2D
                         : notPositive;
                     return true;
                 case "Spacing":
-                    write = e => ((DxfHatch)e).PatternSpace = v;
+                    write = e => KeepOrigin((DxfHatch)e, () => ((DxfHatch)e).PatternSpace = v);
                     error =
                         !user ? "Only a pattern made by the user has a spacing."
                         : number && v > 0.0 ? null
@@ -403,7 +405,7 @@ namespace OpenCAD2D
                         text,
                         CadProperties.YesNoChoices,
                         label,
-                        (e, on) => ((DxfHatch)e).PatternDouble = on,
+                        (e, on) => KeepOrigin((DxfHatch)e, () => ((DxfHatch)e).PatternDouble = on),
                         out write,
                         out string flag
                     );
@@ -416,8 +418,6 @@ namespace OpenCAD2D
                     bool x = label == "Origin X";
                     error =
                         solid ? "A solid fill has no origin."
-                        : user
-                            ? "The lines of a pattern made by the user follow its spacing: its origin is not moved here."
                         : number ? null
                         : label + " is a number.";
 
@@ -432,7 +432,14 @@ namespace OpenCAD2D
                         }
 
                         DxfPatternDefinition first = h.GetPatternDefinitionAt(0);
-                        MoveLines(h, x ? v - first.BaseX : 0.0, x ? 0.0 : v - first.BaseY);
+                        double dx = x ? v - first.BaseX : 0.0;
+                        double dy = x ? 0.0 : v - first.BaseY;
+                        CadHatchOrigin.ShiftLines(h, dx, dy);
+
+                        if (h.IsResident)
+                        {
+                            CadHatchOrigin.WriteOriginXData(h, new GeoPoint2(first.BaseX + dx, first.BaseY + dy));
+                        }
                     };
                     return true;
                 }
@@ -474,11 +481,11 @@ namespace OpenCAD2D
         /// </summary>
         internal static void KeepOrigin(DxfHatch hatch, Action change)
         {
-            bool kept = HasOrigin(hatch);
+            bool kept = CadHatchOrigin.HasLines(hatch);
             DxfPatternDefinition was = kept ? hatch.GetPatternDefinitionAt(0) : default;
             change();
 
-            if (!kept || !HasOrigin(hatch))
+            if (!kept || !CadHatchOrigin.HasLines(hatch))
             {
                 return;
             }
@@ -489,36 +496,8 @@ namespace OpenCAD2D
 
             if (Math.Abs(dx) > Tolerance.Default.EqualPoint || Math.Abs(dy) > Tolerance.Default.EqualPoint)
             {
-                MoveLines(hatch, dx, dy);
+                CadHatchOrigin.ShiftLines(hatch, dx, dy);
             }
-        }
-
-        private static bool HasOrigin(DxfHatch hatch) =>
-            !hatch.IsSolidFill
-            && hatch.PatternType != DxfHatchPatternType.UserDefined
-            && hatch.NumberOfPatternDefinitions > 0;
-
-        /// <summary>Moves every line of a hatch's pattern by as much along each axis.</summary>
-        private static void MoveLines(DxfHatch hatch, double dx, double dy)
-        {
-            var moved = new List<DxfPatternDefinition>();
-
-            for (int i = 0; i < hatch.NumberOfPatternDefinitions; i++)
-            {
-                DxfPatternDefinition line = hatch.GetPatternDefinitionAt(i);
-                moved.Add(
-                    new DxfPatternDefinition(
-                        line.Angle,
-                        line.BaseX + dx,
-                        line.BaseY + dy,
-                        line.OffsetX,
-                        line.OffsetY,
-                        line.GetDashes()
-                    )
-                );
-            }
-
-            hatch.SetPatternDefinitions(moved);
         }
 
         /// <summary>A row of a dimension, written as an override of its variable and the dimension drawn again (see <see cref="Override"/> for a picture it shares).</summary>
@@ -1320,7 +1299,12 @@ namespace OpenCAD2D
                 case "Shade plot":
                 {
                     bool ok = CadProperties.TryParseShadePlot(text, out DxfShadePlotType shadePlot);
-                    write = e => ((DxfViewport)e).ShadePlot = shadePlot;
+                    write = e =>
+                    {
+                        var vp = (DxfViewport)e;
+                        vp.ShadePlot = shadePlot;
+                        vp.HiddenLinesRemoved = shadePlot == DxfShadePlotType.Hidden;
+                    };
                     error = ok ? null : "Shade plot is As Displayed, Legacy wireframe, Legacy hidden or Rendered.";
                     return true;
                 }

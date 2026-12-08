@@ -968,18 +968,19 @@ namespace OpenCAD2D.UnitTest
 
                 CadDocument reopened = CadDocument.Open(path);
                 Assert.False(reopened.IsModified);
-                Assert.False(reopened.Ucs.IconOn);
-                Assert.False(reopened.Ucs.IconAtOrigin);
+                Assert.Equal("Layout1", reopened.CurrentSpace.Name);
+                Assert.True(reopened.Ucs.IconOn);
+                Assert.True(reopened.Ucs.IconAtOrigin);
 
                 CadCommandSession reopenedSession = Session(reopened);
                 Run(reopenedSession, "(getvar \"UCSICON\")");
-                Assert.Equal("0", reopenedSession.History.Last());
-
-                Run(reopenedSession, "(setvar \"CTAB\" \"Layout1\")");
-                Assert.True(reopened.Ucs.IconOn);
-                Assert.True(reopened.Ucs.IconAtOrigin);
-                Run(reopenedSession, "(getvar \"UCSICON\")");
                 Assert.Equal("3", reopenedSession.History.Last());
+
+                Run(reopenedSession, "(setvar \"CTAB\" \"Model\")");
+                Assert.False(reopened.Ucs.IconOn);
+                Assert.False(reopened.Ucs.IconAtOrigin);
+                Run(reopenedSession, "(getvar \"UCSICON\")");
+                Assert.Equal("0", reopenedSession.History.Last());
 
                 // Undoing Layout1's OR change after save restores 1 on Layout1 while keeping Model at 0.
                 Run(session, "U");
@@ -989,15 +990,17 @@ namespace OpenCAD2D.UnitTest
 
                 document.SaveAs(path);
                 CadDocument afterUndo = CadDocument.Open(path);
-                Assert.False(afterUndo.Ucs.IconOn);
+                Assert.Equal("Layout1", afterUndo.CurrentSpace.Name);
+                Assert.True(afterUndo.Ucs.IconOn);
                 Assert.False(afterUndo.Ucs.IconAtOrigin);
 
                 CadCommandSession afterUndoSession = Session(afterUndo);
-                Run(afterUndoSession, "(setvar \"CTAB\" \"Layout1\")");
-                Assert.True(afterUndo.Ucs.IconOn);
-                Assert.False(afterUndo.Ucs.IconAtOrigin);
                 Run(afterUndoSession, "(getvar \"UCSICON\")");
                 Assert.Equal("1", afterUndoSession.History.Last());
+
+                Run(afterUndoSession, "(setvar \"CTAB\" \"Model\")");
+                Assert.False(afterUndo.Ucs.IconOn);
+                Assert.False(afterUndo.Ucs.IconAtOrigin);
             }
             finally
             {
@@ -1052,6 +1055,7 @@ namespace OpenCAD2D.UnitTest
 
                 CadDocument reopened = CadDocument.Open(path);
                 CadCommandSession reopenedSession = Session(reopened);
+                Run(reopenedSession, "(setvar \"CTAB\" \"Model\")");
                 Run(reopenedSession, "(getvar \"UCSICON\")");
                 Assert.Equal("3", reopenedSession.History.Last());
 
@@ -1210,6 +1214,7 @@ namespace OpenCAD2D.UnitTest
 
                 CadDocument reopened = CadDocument.Open(path);
                 CadCommandSession reopenedSession = Session(reopened);
+                Run(reopenedSession, "(setvar \"CTAB\" \"Model\")");
                 Run(reopenedSession, "(getvar \"UCSICON\")");
                 Assert.Equal("3", reopenedSession.History.Last());
 

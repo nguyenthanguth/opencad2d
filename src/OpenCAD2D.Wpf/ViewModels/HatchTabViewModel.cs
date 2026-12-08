@@ -269,8 +269,18 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the angle in degrees, as typed.</summary>
         public string Angle
         {
-            get => Text(Settings.Angle);
-            set => Number(value, "The angle", false, v => Change(s => s.Angle = v));
+            get => Text(IsGradient ? Settings.GradientAngle : Settings.Angle);
+            set => Number(value, "The angle", false, v => Change(s =>
+                    {
+                        if (s.Type == CadHatchType.Gradient)
+                        {
+                            s.GradientAngle = v;
+                        }
+                        else
+                        {
+                            s.Angle = v;
+                        }
+                    }));
         }
 
         /// <summary>Gets the scale of a pattern, as typed; above nought.</summary>
@@ -948,7 +958,7 @@ namespace OpenCAD2D.Wpf
             }
             else
             {
-                Run("O", "Default", corner);
+                Run("O", "Default", corner, StoreAsDefaultOrigin ? "Y" : "N");
             }
         }
 

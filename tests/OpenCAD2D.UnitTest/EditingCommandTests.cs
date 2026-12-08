@@ -505,7 +505,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(0.5 * extents, view.PixelsPerUnit, 9);
             Assert.Equal(255, view.CenterX, 6);
             Run(session, "Z", "2xp");
-            Assert.StartsWith("nXP scales the view of a viewport", session.History.Last(), StringComparison.Ordinal);
+            Assert.Equal(extents, view.PixelsPerUnit, 9);
         }
 
         [Fact]

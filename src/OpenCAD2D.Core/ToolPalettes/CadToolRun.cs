@@ -295,7 +295,16 @@ namespace OpenCAD2D
             settings.Type = tool.HatchType;
             settings.PatternName = tool.Pattern;
             settings.PatternFile = null;
-            settings.Angle = tool.Angle;
+
+            if (tool.HatchType == CadHatchType.Gradient)
+            {
+                settings.GradientAngle = tool.Angle;
+            }
+            else
+            {
+                settings.Angle = tool.Angle;
+            }
+
             settings.Scale = tool.Scale;
             settings.Spacing = tool.Spacing;
             settings.GradientName = tool.Gradient;

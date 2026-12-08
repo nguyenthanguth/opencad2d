@@ -225,7 +225,7 @@ namespace OpenCAD2D.UnitTest
         private static CadCommandSession Edit(CadDocument document, DxfHatch hatch, params object[] more)
         {
             CadCommandSession session = Fresh(document);
-            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, Enter);
+            Run(session, "-HATCHEDIT", new[] { hatch.Handle });
             return Run(session, more);
         }
 
@@ -235,8 +235,8 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Plate(out DxfHatch hatch, out _);
             CadCommandSession session = Fresh(document);
             Run(session, "-HATCHEDIT");
-            Assert.Equal("Select hatch objects:", session.PromptText);
-            Run(session, new[] { hatch.Handle }, Enter);
+            Assert.Equal("Select hatch object:", session.PromptText);
+            session.FeedSelection(new[] { hatch.Handle });
 
             Assert.Equal(
                 "Enter hatch option [DIsassociate/Style/Properties/DRaw order/ADd boundaries/Remove boundaries/recreate Boundary/ASsociate/separate Hatches/Origin/ANnotative/hatch COlor/LAyer/Transparency] <Properties>:",
@@ -415,7 +415,7 @@ namespace OpenCAD2D.UnitTest
         public void HatchEditTyped_Origin_SetNewOrigin_LaysThePatternFromThePoint()
         {
             CadDocument document = Plate(out DxfHatch hatch, out _);
-            Edit(document, hatch, "O", "Set", P(10, 5));
+            Edit(document, hatch, "O", "Set", P(10, 5), "N");
 
             Assert.Equal(10.0, CadHatchOrigin.Of(hatch).X, 6);
             Assert.Equal(5.0, CadHatchOrigin.Of(hatch).Y, 6);
@@ -425,7 +425,7 @@ namespace OpenCAD2D.UnitTest
         public void HatchEditTyped_Origin_DefaultToBoundaryExtents_TakesTheCornerOfTheBoxRoundTheOuterLoop()
         {
             CadDocument document = Plate(out DxfHatch hatch, out _);
-            Edit(document, hatch, "O", "Default", "bottom R");
+            Edit(document, hatch, "O", "Default", "bottom R", "N");
 
             Assert.Equal(100.0, CadHatchOrigin.Of(hatch).X, 6);
             Assert.Equal(0.0, CadHatchOrigin.Of(hatch).Y, 6);
@@ -446,7 +446,7 @@ namespace OpenCAD2D.UnitTest
             Run(Fresh(document), "HATCH", P(0, 0), Enter);
             DxfHatch hatch = Assert.Single(Hatches(document));
 
-            Edit(document, hatch, "O", "Default", "E");
+            Edit(document, hatch, "O", "Default", "E", "N");
 
             Assert.Equal(-10.0, CadHatchOrigin.Of(hatch).X, 6);
             Assert.Equal(10.0, CadHatchOrigin.Of(hatch).Y, 6);
@@ -489,16 +489,19 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void HatchEditTyped_OnEveryHatchSelected_ChangesThemAll()
+        public void HatchEditTyped_PreSelectionOfMultipleHatches_StillAsksForSingleHatchObject()
         {
             CadDocument document = Plate(out DxfHatch first, out _);
             Run(Fresh(document), "HATCH", P(205, 5), Enter);
             DxfHatch other = Hatches(document).Single(h => h != first);
+            document.Selection.Set(new[] { first.Handle, other.Handle });
             CadCommandSession session = Fresh(document);
-            Run(session, "-HATCHEDIT", new[] { first.Handle, other.Handle }, Enter, "S", "Outer");
+            Run(session, "-HATCHEDIT");
 
-            Assert.Equal(DxfHatchStyle.Outer, first.HatchStyle);
-            Assert.Equal(DxfHatchStyle.Outer, other.HatchStyle);
+            Assert.Equal("Select hatch object:", session.PromptText);
+            Run(session, new[] { other.Handle }, "S", "Ignore");
+
+            Assert.Equal(DxfHatchStyle.Ignore, other.HatchStyle);
             Assert.Equal("-HATCHEDIT", document.NextUndo.Name);
         }
 

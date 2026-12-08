@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -67,6 +68,30 @@ namespace OpenCAD2D.UnitTest
             DxfDimStyleTableRecord standard = database.DimStyleTable["Standard"];
             database.Dimstyle = standard.Name;
             database.SetDimstyleData(standard);
+        }
+
+        /// <summary>
+        /// <see cref="StandardCurrent"/> for a Standard whose words have no height (DIMTXT 0). AutoCAD's Set Current passes
+        /// over such a value and keeps the header's 2.5; only a drawing read from a file holds DIMTXT 0 in its header. So this
+        /// makes Standard current, writes the drawing with Standard's DIMTXT in the header and reads it back, as AutoCAD opens
+        /// such a file.
+        /// </summary>
+        public static CadDocument StandardCurrentAsRead(CadDocument document)
+        {
+            DxfDatabase database = document.Database;
+            StandardCurrent(database);
+            string value = database.DimStyleTable["Standard"].Dimtxt.ToString("R", CultureInfo.InvariantCulture);
+            string text = Regex.Replace(
+                database.ToText(),
+                @"(\$DIMTXT?
+ *40?
+)[^
+]*",
+                "${1}" + value
+            );
+            DxfDatabase read = DxfDatabase.Parse(text);
+            Assert.Equal(database.DimStyleTable["Standard"].Dimtxt, read.Dimtxt);
+            return CadDocument.From(read, "blank.dxf");
         }
 
         /// <summary>

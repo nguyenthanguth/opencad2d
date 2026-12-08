@@ -42,7 +42,8 @@ namespace OpenCAD2D
                 loops,
                 args.Text("pattern"),
                 args.Number("scale") ?? 1.0,
-                (args.Number("angle") ?? 0.0) * Math.PI / 180.0
+                (args.Number("angle") ?? 0.0) * Math.PI / 180.0,
+                document.Database.Measurement
             );
 
             string layer = args.Text("layer");

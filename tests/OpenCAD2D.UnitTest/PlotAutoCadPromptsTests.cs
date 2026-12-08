@@ -171,7 +171,7 @@ namespace OpenCAD2D.UnitTest
                 .Label;
 
             Run(session, "-PAGESETUP");
-            Assert.Equal("Enter an output device name or [?] <OpenCAD2D PDF>:", session.PromptText);
+            Assert.Equal("Enter an output device name or [?] <None>:", session.PromptText);
             Run(session, Enter);
             Assert.StartsWith("Enter paper size or [?] <", session.PromptText);
             Run(session, a4, Enter, "Portrait", "Yes", "Extents", "1=20", "5,6", "No");

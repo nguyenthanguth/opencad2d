@@ -2050,9 +2050,21 @@ namespace OpenCAD2D
         ) => FormatDimensionWords(dimension, measured, typed, prefix, style);
 
         /// <summary>
-        /// Formats a dimension's displayed text via GeometryHelper's <see cref="DxfDimension.FormatMeasurement(double, string)"/>,
-        /// optionally using a detached copy with <paramref name="style"/> applied (for creation before the dimension is
-        /// in a drawing), suppressing text on a single space (<c>" "</c>) and replacing only the first <c>&lt;&gt;</c>.
+        /// The default kind prefix AutoCAD places on a dimension's formatted measurement (<c>"R"</c> on a radius or
+        /// jogged radius, <c>"%%c"</c> on a diameter, <c>null</c> on every other kind).
+        /// </summary>
+        internal static string DimensionPrefix(DxfDimension dimension) =>
+            dimension is DxfDiametricDimension ? "%%c"
+            : dimension is DxfRadialDimension || dimension is DxfRadialDimensionLarge ? "R"
+            : null;
+
+        /// <summary>
+        /// Formats a dimension's displayed text via GeometryHelper's
+        /// <see cref="DxfDimFormat.Text(string, double, bool, bool, Func{string, object}, string)"/>, reading either
+        /// <paramref name="style"/> (for creation before the dimension is in a drawing) or <paramref name="dimension"/>'s
+        /// own overrides and style. Passing <paramref name="prefix"/> to it places the prefix after any leading
+        /// <c>\A1;</c>/<c>\A2;</c> tolerance alignment code, applies it to alternate units when <c>DIMALT</c> is on,
+        /// and suppresses it whenever <c>DIMPOST</c>/<c>DIMAPOST</c> carries its placeholder (<c>&lt;&gt;</c>/<c>[]</c>).
         /// </summary>
         internal static string FormatDimensionWords(
             DxfDimension dimension,
@@ -2067,53 +2079,56 @@ namespace OpenCAD2D
                 return string.Empty;
             }
 
-            string number;
-            string dimpost = null;
+            bool angular = dimension is DxfPoint3AngularDimension || dimension is DxfLineAngularDimension2;
+            string kindPrefix = string.IsNullOrEmpty(prefix) ? null : prefix;
 
             try
             {
+                if (double.IsNaN(measured) || double.IsInfinity(measured))
+                {
+                    throw new ArgumentOutOfRangeException(nameof(measured));
+                }
+
+                DxfDimension source = dimension;
+
                 if (style != null)
                 {
                     dimension.DimensionStyleName = style.Name;
-                    dimpost = style.Dimpost;
 
                     // A dimension in no drawing yet reads AutoCAD's own variables, not its style's: the measurement is written by a
                     // copy given the style's variables as its own, as the dimension reads them once it is in the drawing.
                     var probe = (DxfDimension)dimension.Clone();
                     probe.SetDimstyleData(style);
-                    number = probe.FormatMeasurement(measured, string.Empty);
+                    source = probe;
                 }
-                else
-                {
-                    dimpost = dimension.GetDimstyleData()?.Dimpost;
-                    number = dimension.FormatMeasurement(measured, string.Empty);
-                }
+
+                bool paperSpace =
+                    dimension.Owner is DxfBlockTableRecord owner
+                    && owner.IsLayout
+                    && !string.Equals(owner.Name, "*Model_Space", StringComparison.OrdinalIgnoreCase);
+                return DxfDimFormat.Text(
+                    typed,
+                    measured,
+                    angular,
+                    paperSpace,
+                    name => source.Get(DxfDimVariable.Named(name)),
+                    kindPrefix
+                );
             }
             catch (Exception ex)
                 when (ex is ArgumentException || ex is InvalidOperationException || ex is FormatException)
             {
-                bool angular = dimension is DxfPoint3AngularDimension || dimension is DxfLineAngularDimension2;
                 double fallback = angular ? measured * 180.0 / Math.PI : measured;
-                number = fallback.ToString("0.##", CultureInfo.InvariantCulture);
-            }
+                string number = (kindPrefix ?? string.Empty) + fallback.ToString("0.##", CultureInfo.InvariantCulture);
 
-            // AutoCAD 2021 suppresses the default R / diameter prefix whenever DIMPOST contains "<>" (even with an
-            // empty prefix such as "<> mm" or "<>"), keeping it only when DIMPOST is a plain suffix without "<>".
-            if (
-                !string.IsNullOrEmpty(prefix)
-                && (string.IsNullOrEmpty(dimpost) || dimpost.IndexOf("<>", StringComparison.Ordinal) < 0)
-            )
-            {
-                number = prefix + number;
-            }
+                if (string.IsNullOrEmpty(typed))
+                {
+                    return number;
+                }
 
-            if (string.IsNullOrEmpty(typed))
-            {
-                return number;
+                int at = typed.IndexOf("<>", StringComparison.Ordinal);
+                return at < 0 ? typed : typed.Substring(0, at) + number + typed.Substring(at + 2);
             }
-
-            int at = typed.IndexOf("<>", StringComparison.Ordinal);
-            return at < 0 ? typed : typed.Substring(0, at) + number + typed.Substring(at + 2);
         }
 
         private static bool TrySplitDimensionX(string words, out string above, out string below)

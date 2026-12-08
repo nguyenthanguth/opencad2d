@@ -70,29 +70,36 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint(
-                fromModel
-                    ? "Set the SOURCE viewport active and press ENTER to continue."
-                    : "Set the TARGET viewport active and press ENTER to continue."
-            );
-
             DxfViewport viewport;
 
-            if (c.Input.IsPoint)
+            if (document.EnterableViewports.Count == 1)
             {
-                // A point of the viewport worked through is of model space, a point on the paper is the paper's.
-                GeoPoint2 onPaper = fromModel
-                    ? CadViewports.ToPaper(document.ActiveViewport, c.Input.Point)
-                    : c.Input.Point;
-                viewport = ViewportAt(document, onPaper) ?? (fromModel ? document.ActiveViewport : null);
-            }
-            else if (c.Input.IsNone)
-            {
-                viewport = fromModel ? document.ActiveViewport : document.ViewportToEnter();
+                viewport = fromModel ? document.ActiveViewport : document.EnterableViewports[0];
             }
             else
             {
-                yield break;
+                yield return CadPrompt.ForPoint(
+                    fromModel
+                        ? "Set the SOURCE viewport active and press ENTER to continue."
+                        : "Set the TARGET viewport active and press ENTER to continue."
+                );
+
+                if (c.Input.IsPoint)
+                {
+                    // A point of the viewport worked through is of model space, a point on the paper is the paper's.
+                    GeoPoint2 onPaper = fromModel
+                        ? CadViewports.ToPaper(document.ActiveViewport, c.Input.Point)
+                        : c.Input.Point;
+                    viewport = ViewportAt(document, onPaper) ?? (fromModel ? document.ActiveViewport : null);
+                }
+                else if (c.Input.IsNone)
+                {
+                    viewport = fromModel ? document.ActiveViewport : document.ViewportToEnter();
+                }
+                else
+                {
+                    yield break;
+                }
             }
 
             if (viewport == null)
@@ -127,7 +134,7 @@ namespace OpenCAD2D
             );
             GeoTransform3 transform = fromModel ? toPaper : toPaper.Inverse();
             CadSpace target = fromModel ? shown : document.ModelSpace;
-            var movable = new List<KeyValuePair<string, DxfEntity>>();
+            var movable = new List<string>();
 
             foreach (string handle in chosen)
             {
@@ -140,7 +147,8 @@ namespace OpenCAD2D
 
                 try
                 {
-                    movable.Add(new KeyValuePair<string, DxfEntity>(handle, entity.GetTransformedCopy(transform)));
+                    entity.GetTransformedCopy(transform);
+                    movable.Add(handle);
                 }
                 catch (ArgumentException) { }
                 catch (InvalidOperationException) { }
@@ -154,33 +162,46 @@ namespace OpenCAD2D
 
             var planned = new List<CadEditRecord>(movable.Count);
 
-            foreach (KeyValuePair<string, DxfEntity> pair in movable)
+            foreach (string handle in movable)
             {
-                planned.Add(new CadEditRecord(CadEditRecordKind.Erased, pair.Key));
+                planned.Add(new CadEditRecord(CadEditRecordKind.Erased, handle));
             }
 
+            c.OpenUndoStep();
             int moved = 0;
             CadEditResult result = c.Apply(planned, s =>
             {
                 moved = 0;
+                var toMove = new List<DxfEntity>(movable.Count);
 
-                foreach (KeyValuePair<string, DxfEntity> pair in movable)
+                foreach (string handle in movable)
                 {
-                    if (s.IsHandled(pair.Key))
+                    if (s.IsHandled(handle))
                     {
                         continue;
                     }
 
-                    DxfEntity entity = s.Document.FindEntity(pair.Key);
+                    DxfEntity entity = s.Document.FindEntity(handle);
 
                     if (entity == null)
                     {
                         continue;
                     }
 
-                    s.Append(target, pair.Value);
-                    entity.Erase();
-                    moved++;
+                    entity.TransformBy(transform);
+                    toMove.Add(entity);
+                }
+
+                if (toMove.Count > 0)
+                {
+                    target.Block.AssumeOwnershipOf(toMove);
+
+                    foreach (DxfEntity entity in toMove)
+                    {
+                        s.Added(target, entity);
+                    }
+
+                    moved = toMove.Count;
                 }
             });
 
@@ -206,14 +227,7 @@ namespace OpenCAD2D
                 c.Write("appearance.");
             }
 
-            if (fromModel)
-            {
-                document.LeaveViewport();
-            }
-            else
-            {
-                document.EnterViewport(viewport.Handle);
-            }
+            document.WorkThrough(fromModel ? null : viewport.Handle, c.Command.Name);
         }
 
         /// <summary>The viewport of the layout shown that a point of the paper is inside, the one drawn last (on top) where several are; null for none.</summary>

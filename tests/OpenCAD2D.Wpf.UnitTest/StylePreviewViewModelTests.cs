@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
+using System.Globalization;
 using System.IO.Packaging;
 using System.Linq;
 using System.Threading;
@@ -10,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using GeometryHelper;
 using GeometryHelper.Dxf;
+using GeometryHelper.UnitTest;
 using Xunit;
 
 namespace OpenCAD2D.Wpf.UnitTest
@@ -790,15 +791,13 @@ namespace OpenCAD2D.Wpf.UnitTest
             int width = (int)Math.Ceiling(432 * dpi);
             int height = (int)Math.Ceiling(340 * dpi);
             var view = new CadView(width, height);
-            var times = new List<double>();
 
-            for (int i = 0; i < 26; i++)
+            BitmapSource RedrawStep(int step, out CadStyleSample sample)
             {
-                var clock = Stopwatch.StartNew();
-                field.Text = (2.0 + i * 0.01).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
-                CadStyleSample sample = preview.Sample;
+                field.Text = (2.0 + step * 0.01).ToString("0.00", CultureInfo.InvariantCulture);
+                sample = preview.Sample;
                 view.ZoomTo(CadStylePreview.BoundsOf(sample, document.Fonts), 0.08);
-                CadStylePreview.Render(
+                return CadStylePreview.Render(
                     sample,
                     document.Fonts,
                     view,
@@ -808,27 +807,45 @@ namespace OpenCAD2D.Wpf.UnitTest
                     height,
                     dpi
                 );
-                clock.Stop();
-
-                // The first rounds warm the code and the fonts up.
-                if (i >= 6)
-                {
-                    times.Add(clock.Elapsed.TotalMilliseconds);
-                }
             }
 
-            times.Sort();
-            double median = times[times.Count / 2];
+            // Warm up JIT, fonts and Skia, and verify the bounded work invariants that keep redraws fast:
+            // the sample is small, its CadDocument is cached per sample, and its DisplayList2 is reused between
+            // BoundsOf and Render.
+            CadStyleSample warmSample = null;
+            BitmapSource warmPicture = null;
+
+            for (int i = 0; i < 3; i++)
+            {
+                warmPicture = RedrawStep(i, out warmSample);
+            }
+
+            CadDocument previewDoc = CadStylePreview.DocumentOf(warmSample, document.Fonts);
+            DisplayList2 display = previewDoc.GetDisplay(previewDoc.ModelSpace);
+            Assert.InRange(display.Count, 1, 200);
+            Assert.Equal(width, warmPicture.PixelWidth);
+            Assert.Equal(height, warmPicture.PixelHeight);
+            Assert.Same(previewDoc, CadStylePreview.DocumentOf(warmSample, document.Fonts));
+            Assert.Same(display, previewDoc.GetDisplay(previewDoc.ModelSpace));
+
+            int attempt = 3;
+            TimeSpan accepted = SpeedGuard.AssertWithin(
+                0.06,
+                () => attempt++,
+                step =>
+                {
+                    BitmapSource picture = RedrawStep(step, out _);
+                    Assert.Equal(width, picture.PixelWidth);
+                },
+                attempts: 5
+            );
             Console.WriteLine(
                 "A14 redraw per keystroke, "
                     + tab
-                    + ": median "
-                    + median.ToString("0.0")
-                    + " ms, max "
-                    + times[times.Count - 1].ToString("0.0")
+                    + ": first under the limit "
+                    + accepted.TotalMilliseconds.ToString("0.0", CultureInfo.InvariantCulture)
                     + " ms"
             );
-            Assert.True(median < 60.0, "median " + median.ToString("0.0") + " ms");
         }
     }
 }

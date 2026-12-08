@@ -166,16 +166,34 @@ namespace OpenCAD2D
         private string _repeat;
         private bool _repeatAsked;
 
-        /// <summary>Makes the command line of a document.</summary>
+        /// <summary>
+        /// Makes the command line of a document. Its system variables become the ones the document's fields read
+        /// (<see cref="CadDocument.FieldVariable"/>): a second session made for the same document takes that over.
+        /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="registry">The commands it knows; those of <see cref="CadCommandRegistry.CreateDefault"/> where null.</param>
         /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>
         public CadCommandSession(CadDocument document, CadCommandRegistry registry = null)
+            : this(document, registry, attachFieldVariable: true) { }
+
+        /// <summary>Makes a command session, optionally attaching its system-variable reader to <see cref="CadDocument.FieldVariable"/>.</summary>
+        internal CadCommandSession(CadDocument document, CadCommandRegistry registry, bool attachFieldVariable)
         {
             Document = document ?? throw new ArgumentNullException(nameof(document));
             Registry = registry ?? CadCommandRegistry.CreateDefault();
             Editor = new CadEditor(this);
             Documents = new CadDocuments(null, document);
+
+            if (attachFieldVariable)
+            {
+                // Held weakly: the document outlives its sessions, and a strong hold kept every closed session alive.
+                var owner = new WeakReference<CadCommandSession>(this);
+                Func<string, string> fallback = null;
+                Document.FieldVariable = name =>
+                    owner.TryGetTarget(out CadCommandSession live)
+                        ? CadCommands.VariableLookup(live)(name)
+                        : (fallback ?? (fallback = CadCommands.VariableLookup(document)))(name);
+            }
         }
 
         /// <summary>Raised when the prompt changes: a command started, a prompt answered, a command ended.</summary>
@@ -189,6 +207,13 @@ namespace OpenCAD2D
 
         /// <summary>Gets whether any LISP reactor or <see cref="SystemVariableChanged"/> listener observes variable changes.</summary>
         internal bool HasSysVarObservers => AddedReactors.Count > 0 || SystemVariableChanged != null;
+
+        /// <summary>
+        /// Handles supplied by the Hatch Editor ribbon tab so <c>-HATCHEDIT</c> can apply a single-step option (Origin,
+        /// Associative) to every selected hatch while command-line <c>-HATCHEDIT</c> remains strictly single-object.
+        /// Consumed and cleared immediately when <c>-HATCHEDIT</c> starts.
+        /// </summary>
+        internal IReadOnlyList<string> BatchHatchHandles { get; set; }
 
         /// <summary>Raised when a command asks the window for something: PROPERTIES, LAYER, OPTIONS, QSAVE.</summary>
         public event EventHandler<CadUiRequestEventArgs> UiRequested;
@@ -1127,11 +1152,20 @@ namespace OpenCAD2D
                         }
                     }
 
-                    // entsel takes L for the object made last.
+                    // entsel and single-object prompts expecting Last (such as HATCHEDIT / -HATCHEDIT) take L for the object made last.
                     if (
                         Prompt.Kind == CadPromptKind.Entity
-                        && ReferenceEquals(Prompt, _lispAskPrompt)
-                        && string.Equals(typed, "L", StringComparison.OrdinalIgnoreCase)
+                        && (
+                            ReferenceEquals(Prompt, _lispAskPrompt)
+                            || (
+                                Prompt.Expected != null
+                                && Prompt.Expected.IndexOf("Last", StringComparison.OrdinalIgnoreCase) >= 0
+                            )
+                        )
+                        && (
+                            string.Equals(typed, "L", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(typed, "Last", StringComparison.OrdinalIgnoreCase)
+                        )
                     )
                     {
                         return AnswerLispLast(echo);
@@ -1824,12 +1858,34 @@ namespace OpenCAD2D
         {
             EnsureGroup(name);
 
-            CadEditResult result = Document.ApplyEdit(name, planned, apply);
+            Tolerance previousTolerance = Document.EditTolerance;
+            double previousGapPixel = Document.EditGapPixel;
+            Document.EditTolerance = Tolerance;
+            Document.EditGapPixel =
+                WorkView is CadView view && view.PixelsPerUnit > 0.0 ? 1.0 / view.PixelsPerUnit : 0.0;
+            CadEditResult result;
+
+            try
+            {
+                result = Document.ApplyEdit(name, planned, apply);
+            }
+            finally
+            {
+                Document.EditTolerance = previousTolerance;
+                Document.EditGapPixel = previousGapPixel;
+            }
 
             if (!result.Succeeded)
             {
                 LastRefusal = result.Message;
                 Write(result.Message);
+            }
+            else if (result.Notices != null)
+            {
+                foreach (string notice in result.Notices)
+                {
+                    Write(notice);
+                }
             }
 
             return result;

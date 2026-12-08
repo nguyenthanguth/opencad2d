@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
@@ -272,6 +273,73 @@ namespace OpenCAD2D
             () =>
                 Parse(Own)
         );
+
+        // The same non-ISO patterns in inches (lengths divided by 25.4), for a drawing whose MEASUREMENT is 0
+        // (matching CadLinetypeFile.InUnitsOf and AutoCAD 2021's acad.pat vs acadiso.pat).
+        private static readonly Lazy<Dictionary<string, CadHatchPattern>> Inches = new Lazy<
+            Dictionary<string, CadHatchPattern>
+        >(() =>
+        {
+            const double mmPerInch = 25.4;
+            var byName = new Dictionary<string, CadHatchPattern>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (CadHatchPattern pattern in Mine.Value)
+            {
+                if (pattern.Name.StartsWith("ISO", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var scaled = new List<CadHatchPatternLine>(pattern.Lines.Count);
+
+                foreach (CadHatchPatternLine line in pattern.Lines)
+                {
+                    var dashes = new double[line.Dashes.Count];
+
+                    for (int i = 0; i < dashes.Length; i++)
+                    {
+                        dashes[i] = line.Dashes[i] / mmPerInch;
+                    }
+
+                    scaled.Add(
+                        new CadHatchPatternLine(
+                            line.Angle,
+                            line.BaseX / mmPerInch,
+                            line.BaseY / mmPerInch,
+                            line.Along / mmPerInch,
+                            line.Across / mmPerInch,
+                            dashes
+                        )
+                    );
+                }
+
+                byName[pattern.Name] = new CadHatchPattern(pattern.Name, pattern.Description, scaled);
+            }
+
+            return byName;
+        });
+
+        /// <summary>
+        /// Gets the pattern to lay into a drawing: a non-ISO pattern of <see cref="BuiltIn"/> comes back in inches for a
+        /// drawing whose MEASUREMENT is 0 (<see cref="DxfMeasurementValue.English"/>), as AutoCAD takes acad.pat for imperial
+        /// drawings and acadiso.pat for metric ones; any other pattern comes back as it is.
+        /// </summary>
+        internal static CadHatchPattern InUnitsOf(CadHatchPattern pattern, DxfDatabase database) =>
+            InUnitsOf(pattern, database == null ? DxfMeasurementValue.Metric : database.Measurement);
+
+        /// <summary>
+        /// Gets the pattern to lay into a drawing of <paramref name="measurement"/> units: a non-ISO pattern of
+        /// <see cref="BuiltIn"/> comes back in inches for <see cref="DxfMeasurementValue.English"/>.
+        /// </summary>
+        internal static CadHatchPattern InUnitsOf(CadHatchPattern pattern, DxfMeasurementValue measurement)
+        {
+            if (pattern == null || measurement != DxfMeasurementValue.English || !Mine.Value.Contains(pattern))
+            {
+                return pattern;
+            }
+
+            return Inches.Value.TryGetValue(pattern.Name, out CadHatchPattern imperial) ? imperial : pattern;
+        }
 
         /// <summary>
         /// Gets the presenter's own 48 patterns, in millimetres: ANSI31, ANSI32, ANSI33, ANSI34, ANSI37, ANGLE, BRICK, CROSS, DASH,

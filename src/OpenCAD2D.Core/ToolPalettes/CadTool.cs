@@ -357,9 +357,11 @@ namespace OpenCAD2D
             );
             tool.HatchType = settings.Type;
 
-            if (Guard.IsFinite(settings.Angle))
+            double angle = settings.Type == CadHatchType.Gradient ? settings.GradientAngle : settings.Angle;
+
+            if (Guard.IsFinite(angle))
             {
-                tool.Angle = settings.Angle;
+                tool.Angle = angle;
             }
 
             tool.Associative = settings.Associative;

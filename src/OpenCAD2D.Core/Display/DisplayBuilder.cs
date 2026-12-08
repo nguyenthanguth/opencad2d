@@ -165,6 +165,7 @@ namespace OpenCAD2D
 
         /// <summary>The name of the space being built; null outside <see cref="Patch"/> (for example in <see cref="BuildLoose(IEnumerable{DxfEntity})"/>).</summary>
         private string _spaceName;
+        private bool _psltscale;
 
         /// <summary>The name of the space being drawn, carried through external references from the host builder.</summary>
         private string SpaceName => _host != null ? _host.SpaceName : _spaceName;
@@ -715,8 +716,10 @@ namespace OpenCAD2D
             var root = new Frame(_rootMatrix, _defaultWeight);
             string previousSpace = _spaceName;
             HashSet<string> previousMaximizedOff = _maximizedOff;
+            bool previousPsltscale = _psltscale;
             _spaceName = space?.Name;
             _maximizedOff = MaximizedTurnedOff(space);
+            _psltscale = !isModel && LayoutPsltscaleOf(space);
 
             // The per-build caches are kept for this build only: an edit between two builds may have changed a hatch or a block.
             ClearBuildCaches();
@@ -920,6 +923,7 @@ namespace OpenCAD2D
             {
                 _spaceName = previousSpace;
                 _maximizedOff = previousMaximizedOff;
+                _psltscale = previousPsltscale;
                 _building = null;
                 _refHidden = null;
                 ClearBuildCaches();
@@ -4231,6 +4235,7 @@ namespace OpenCAD2D
             )
             {
                 Clip = outline,
+                PaperSpaceLinetypeScale = _psltscale,
             };
 
             // A viewport drawn under a transform, as a paste or scale/rotate preview makes it, follows CadViewportPreview rules.
@@ -4248,6 +4253,34 @@ namespace OpenCAD2D
             }
 
             list.Add(drawn);
+        }
+
+        /// <summary>Reads the owning layout's per-layout PSLTSCALE flag (bit 1 of AcDbLayout group 70) for a paper-space block.</summary>
+        private bool LayoutPsltscaleOf(DxfBlockTableRecord space)
+        {
+            if (space != null)
+            {
+                if (_document != null)
+                {
+                    foreach (CadSpace each in _document.Spaces)
+                    {
+                        if (!each.IsModel && ReferenceEquals(each.Block, space) && each.Layout != null)
+                        {
+                            return CadLayouts.PaperSpaceLinetypeScaleOf(each.Layout);
+                        }
+                    }
+                }
+
+                foreach (DxfLayout layout in _database.Layouts)
+                {
+                    if (!layout.ModelType && ReferenceEquals(layout.BlockTableRecord, space))
+                    {
+                        return CadLayouts.PaperSpaceLinetypeScaleOf(layout);
+                    }
+                }
+            }
+
+            return _database.Psltscale;
         }
 
         /// <summary>

@@ -439,7 +439,7 @@ namespace OpenCAD2D.UnitTest
             standard.Dimasz = 0.18;
             standard.Dimtxt = 0.0;
             standard.Dimgap = 0.0;
-            StandardCurrent(document.Database);
+            document = StandardCurrentAsRead(document);
             session = Session(document);
             handle = Dimension(document, session, "ang3 0 0 50 0 0 50 60 60").Handle;
             Run(session, "DIMBREAK", new[] { handle }, "M", P(78.3, 32.5), P(60, 60));
@@ -481,7 +481,7 @@ namespace OpenCAD2D.UnitTest
             standard.Dimtxt = 0.0;
             standard.Dimgap = 0.0;
             standard.Dimcen = 0.09;
-            StandardCurrent(document.Database);
+            document = StandardCurrentAsRead(document);
             CadCommandSession session = Session(document);
             string handle = Dimension(document, session, "rad 0 0 30 0 10").Handle;
 
@@ -520,7 +520,7 @@ namespace OpenCAD2D.UnitTest
             standard.Dimtxt = 0.0;
             standard.Dimgap = 0.0;
             standard.Dimcen = 0.09;
-            StandardCurrent(document.Database);
+            document = StandardCurrentAsRead(document);
             CadCommandSession session = Session(document);
             string handle = Dimension(document, session, dimension).Handle;
             string[] p = points.Split(';');
