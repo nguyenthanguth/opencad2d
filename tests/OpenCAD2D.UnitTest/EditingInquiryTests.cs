@@ -126,7 +126,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(circle >= 0 && text > circle, circle + " " + text);
             Assert.Contains("            radius   10.0000", session.History);
             Assert.Contains("              area  314.1593", session.History);
-            Assert.Contains("                  Contents = NOTE", session.History);
+            Assert.Contains("              text NOTE", session.History);
         }
 
         [Fact]

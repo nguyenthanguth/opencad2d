@@ -277,15 +277,16 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    if (
-                        i + 4 < text.Length
-                        && (text[i + 2] >= '0' && text[i + 2] <= '9')
-                        && (text[i + 3] >= '0' && text[i + 3] <= '9')
-                        && (text[i + 4] >= '0' && text[i + 4] <= '9')
-                    )
+                    if (CadMTextContent.TryReadTextPercentCode(text, i, out char decoded, out int consumed))
                     {
-                        letter = (char)((text[i + 2] - '0') * 100 + (text[i + 3] - '0') * 10 + (text[i + 4] - '0'));
-                        i += 4;
+                        i += consumed - 1;
+
+                        if (decoded == '\0')
+                        {
+                            continue;
+                        }
+
+                        letter = decoded;
                     }
                 }
 

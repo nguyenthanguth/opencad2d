@@ -4603,7 +4603,7 @@ namespace OpenCAD2D
             // right of its baseline a space further left than "ABC".
             // Its properties read in one pass of its groups, where each read alone looks for its own through them.
             DxfDBText.DisplayRead read = text.ReadForDisplay();
-            string value = TextMarks(Trimmed(CleanText(read.TextString, false), '\n', '\n'), out byte[] marks);
+            string value = DecodeDbText(Trimmed(read.TextString ?? string.Empty, '\n', '\n'), out byte[] marks);
 
             if (string.IsNullOrWhiteSpace(value) || !(read.Height > 0.0) || double.IsInfinity(read.Height))
             {
@@ -4755,16 +4755,21 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The words of a TEXT without its codes that line letters, <c>%%U</c> under, <c>%%K</c> through and <c>%%O</c> over
-        /// them, each turning its line on or off for the letters after it, of any case; <paramref name="marks"/> says of each
-        /// letter left which lines it has (1 under, 2 through, 4 over), null where the words have no such code. "%%uAB%%uC" is
-        /// "ABC", A and B lined under.
+        /// Decodes a single-line TEXT string in one left-to-right pass, as AutoCAD 2021 draws it: <c>%%U</c>, <c>%%K</c> and
+        /// <c>%%O</c> toggle underline (1), strikeout (2) and overline (4) in <paramref name="marks"/>; <c>%%d</c>/<c>%%p</c>/
+        /// <c>%%c</c> decode to <c>°</c>, <c>±</c>, <c>∅</c> (U+2205); <c>%%%</c> decodes to <c>%</c>; and <c>%%n</c>..
+        /// <c>%%nnn</c> (1 to 3 digits) decodes to the character of that code.
         /// </summary>
-        private static string TextMarks(string value, out byte[] marks)
+        private static string DecodeDbText(string value, out byte[] marks)
         {
             marks = null;
 
-            if (value.IndexOf("%%", StringComparison.Ordinal) < 0)
+            if (string.IsNullOrEmpty(value))
+            {
+                return string.Empty;
+            }
+
+            if (value.IndexOf("%%", StringComparison.Ordinal) < 0 && value.IndexOf('\r') < 0)
             {
                 return value;
             }
@@ -4772,11 +4777,18 @@ namespace OpenCAD2D
             var words = new StringBuilder(value.Length);
             var lined = new List<byte>(value.Length);
             byte now = 0;
-            bool any = false;
+            bool anyMark = false;
 
             for (int i = 0; i < value.Length; i++)
             {
-                if (value[i] == '%' && i + 2 < value.Length && value[i + 1] == '%')
+                char ch = value[i];
+
+                if (ch == '\r')
+                {
+                    continue;
+                }
+
+                if (ch == '%' && i + 2 < value.Length && value[i + 1] == '%')
                 {
                     char code = char.ToLowerInvariant(value[i + 2]);
                     byte mark = (byte)(
@@ -4789,22 +4801,45 @@ namespace OpenCAD2D
                     if (mark != 0)
                     {
                         now ^= mark;
-                        any = true;
+                        anyMark = true;
                         i += 2;
+                        continue;
+                    }
+
+                    if (code == 'd' || code == 'p' || code == 'c')
+                    {
+                        words.Append(
+                            code == 'd' ? '°'
+                            : code == 'p' ? '±'
+                            : '\u2205'
+                        );
+                        lined.Add(now);
+                        i += 2;
+                        continue;
+                    }
+
+                    if (CadMTextContent.TryReadTextPercentCode(value, i, out char decoded, out int consumed))
+                    {
+                        if (decoded != '\0')
+                        {
+                            words.Append(decoded);
+                            lined.Add(now);
+                        }
+
+                        i += consumed - 1;
                         continue;
                     }
                 }
 
-                words.Append(value[i]);
+                words.Append(ch);
                 lined.Add(now);
             }
 
-            if (!any)
+            if (anyMark)
             {
-                return value;
+                marks = lined.ToArray();
             }
 
-            marks = lined.ToArray();
             return words.ToString();
         }
 
@@ -4832,7 +4867,7 @@ namespace OpenCAD2D
         /// </summary>
         internal double WidthOf(DxfDBText text)
         {
-            string value = TextMarks(CleanText(text.TextString), out _);
+            string value = Trimmed(DecodeDbText(text.TextString, out _), '\n', ' ');
 
             if (value.Length == 0 || !(text.Height > 0.0))
             {
@@ -4880,7 +4915,7 @@ namespace OpenCAD2D
             right = 0.0;
 
             // The spaces before and after the words kept, which AutoCAD justifies by and the display leaves out.
-            string value = TextMarks(CleanText(text.TextString, false), out _);
+            string value = DecodeDbText(text.TextString, out _);
 
             if (value.Trim().Length == 0 || !(text.Height > 0.0))
             {
@@ -5010,7 +5045,7 @@ namespace OpenCAD2D
         {
             bottom = double.MaxValue;
             top = double.MinValue;
-            string value = TextMarks(CleanText(text.TextString, false), out _);
+            string value = DecodeDbText(text.TextString, out _);
 
             if (value.Trim().Length == 0 || !(text.Height > 0.0))
             {
@@ -6254,7 +6289,7 @@ namespace OpenCAD2D
 
                     if (code == 'c')
                     {
-                        builder.Append('Ø');
+                        builder.Append('\u2205');
                         i += 2;
                         continue;
                     }

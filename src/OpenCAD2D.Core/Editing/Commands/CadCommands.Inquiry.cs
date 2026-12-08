@@ -397,6 +397,20 @@ namespace OpenCAD2D
                     }
 
                     yield break;
+                case DxfMText mtext:
+                    foreach (string line in ListedMText(c, mtext))
+                    {
+                        yield return line;
+                    }
+
+                    yield break;
+                case DxfDBText text when !(text is DxfAttributeDefinition):
+                    foreach (string line in ListedText(c, text))
+                    {
+                        yield return line;
+                    }
+
+                    yield break;
             }
 
             foreach (CadPropertyGroup group in CadProperties.Describe(c.Document, space, new[] { handle }).Groups)
@@ -410,6 +424,192 @@ namespace OpenCAD2D
                 {
                     yield return "                  " + row.Label + " = " + row.Value;
                 }
+            }
+        }
+
+        /// <summary>
+        /// The lines LIST writes of an MTEXT, as AutoCAD 2021 writes them: style, annotative flag, location, width, normal,
+        /// rotation, text height, line spacing (Multiple/Exactly with factor and distance), attachment, flow direction, and
+        /// the raw contents with all inline formatting codes preserved.
+        /// </summary>
+        private static IEnumerable<string> ListedMText(CadCommandContext c, DxfMText mtext)
+        {
+            string styleName = string.IsNullOrEmpty(mtext.TextStyleName) ? "Standard" : mtext.TextStyleName;
+            yield return "             Style = \"" + styleName + "\"";
+            yield return "        Annotative: " + (mtext.Annotative == DxfAnnotativeStates.True ? "Yes" : "No");
+            yield return "Location:        " + At(c, mtext.Location);
+            yield return "Width:           " + Length(mtext.Width).PadLeft(9);
+            GeoVector3 normal = mtext.Normal;
+            yield return "Normal:          "
+                + "X="
+                + Length(normal.X).PadLeft(9)
+                + "  Y="
+                + Length(normal.Y).PadLeft(9)
+                + "  Z="
+                + Length(normal.Z).PadLeft(9);
+            yield return "Rotation:        "
+                + Degrees(c, c.Session.CountAngle(c.Session.Ucs.AngleToUcs(mtext.Rotation))).PadLeft(9);
+            yield return "Text height:     " + Length(mtext.TextHeight).PadLeft(9);
+            string spacingKind = mtext.LineSpacingStyle == DxfLineSpacingStyle.Exactly ? "Exactly" : "Multiple";
+            yield return "Line spacing:    "
+                + spacingKind
+                + " ("
+                + Number(mtext.LineSpacingFactor)
+                + "x = "
+                + Length(mtext.LineSpaceDistance).PadLeft(9)
+                + ")";
+            yield return "Attachment:      " + ListedMTextAttachment(mtext.Attachment);
+            yield return "Flow direction:  " + ListedMTextFlowDirection(mtext.FlowDirection);
+            yield return "Contents:        " + (mtext.Contents ?? string.Empty);
+        }
+
+        private static string ListedMTextAttachment(DxfAttachmentPoint attachment)
+        {
+            switch (attachment)
+            {
+                case DxfAttachmentPoint.TopCenter:
+                    return "TopCenter";
+                case DxfAttachmentPoint.TopRight:
+                    return "TopRight";
+                case DxfAttachmentPoint.MiddleLeft:
+                    return "MiddleLeft";
+                case DxfAttachmentPoint.MiddleCenter:
+                    return "MiddleCenter";
+                case DxfAttachmentPoint.MiddleRight:
+                    return "MiddleRight";
+                case DxfAttachmentPoint.BottomLeft:
+                    return "BottomLeft";
+                case DxfAttachmentPoint.BottomCenter:
+                    return "BottomCenter";
+                case DxfAttachmentPoint.BottomRight:
+                    return "BottomRight";
+                default:
+                    return "TopLeft";
+            }
+        }
+
+        private static string ListedMTextFlowDirection(DxfFlowDirection direction)
+        {
+            switch (direction)
+            {
+                case DxfFlowDirection.RightToLeft:
+                    return "RtoL";
+                case DxfFlowDirection.TopToBottom:
+                    return "TtoB";
+                case DxfFlowDirection.BottomToTop:
+                    return "BtoT";
+                case DxfFlowDirection.ByStyle:
+                    return "ByStyle";
+                default:
+                    return "LtoR";
+            }
+        }
+
+        /// <summary>
+        /// The lines LIST writes of a TEXT, as AutoCAD 2021 writes them: style, annotative flag, font file or typeface,
+        /// alignment point(s) matching its justification, height, raw text string, rotation angle, width scale factor,
+        /// obliquing angle, and generation flags.
+        /// </summary>
+        private static IEnumerable<string> ListedText(CadCommandContext c, DxfDBText text)
+        {
+            string styleName = string.IsNullOrEmpty(text.TextStyleName) ? "Standard" : text.TextStyleName;
+            DxfTextStyleTableRecord record = StyleRecord(c, styleName);
+            yield return "             Style = \"" + styleName + "\"";
+            yield return "        Annotative: " + (text.Annotative == DxfAnnotativeStates.True ? "Yes" : "No");
+
+            if (record != null && !string.IsNullOrEmpty(record.Font.TypeFace))
+            {
+                yield return "             Typeface = " + record.Font.TypeFace;
+            }
+            else
+            {
+                string fontFile = string.IsNullOrEmpty(record?.FileName) ? "txt" : record.FileName;
+
+                if (!string.IsNullOrEmpty(record?.BigFontFileName))
+                {
+                    fontFile += " " + record.BigFontFileName;
+                }
+
+                yield return "             Font file = " + fontFile;
+            }
+
+            DxfAttachmentPoint justify = text.Justify;
+
+            if (justify == DxfAttachmentPoint.BaseAlign)
+            {
+                yield return "   aligned between point, " + At(c, text.Position);
+                yield return "               and point, " + At(c, text.AlignmentPoint);
+            }
+            else if (justify == DxfAttachmentPoint.BaseFit)
+            {
+                yield return "       fit between point, " + At(c, text.Position);
+                yield return "               and point, " + At(c, text.AlignmentPoint);
+            }
+            else if (justify == DxfAttachmentPoint.BaseLeft)
+            {
+                yield return "             start point, " + At(c, text.Position);
+            }
+            else
+            {
+                yield return ListedTextPointLabel(justify).PadLeft(25) + " " + At(c, text.AlignmentPoint);
+            }
+
+            yield return "            height " + Length(text.Height).PadLeft(9);
+            yield return "              text " + (text.TextString ?? string.Empty);
+            yield return "          rotation angle "
+                + Degrees(c, c.Session.CountAngle(c.Session.Ucs.AngleToUcs(text.Rotation))).PadLeft(6);
+            yield return "             width scale factor " + Length(text.WidthFactor).PadLeft(9);
+            yield return "         obliquing angle " + Degrees(c, text.Oblique).PadLeft(6);
+
+            var generation = new List<string>();
+
+            if (text.IsMirroredInX)
+            {
+                generation.Add("backwards");
+            }
+
+            if (text.IsMirroredInY)
+            {
+                generation.Add("upside-down");
+            }
+
+            if (record != null && record.IsVertical)
+            {
+                generation.Add("vertical");
+            }
+
+            yield return "        generation " + (generation.Count == 0 ? "normal" : string.Join("  ", generation));
+        }
+
+        private static string ListedTextPointLabel(DxfAttachmentPoint justify)
+        {
+            switch (justify)
+            {
+                case DxfAttachmentPoint.BaseCenter:
+                    return "center point,";
+                case DxfAttachmentPoint.BaseRight:
+                    return "end point,";
+                case DxfAttachmentPoint.BaseMid:
+                case DxfAttachmentPoint.MiddleCenter:
+                    return "mid point,";
+                case DxfAttachmentPoint.TopLeft:
+                    return "top/left point,";
+                case DxfAttachmentPoint.TopCenter:
+                    return "top/center point,";
+                case DxfAttachmentPoint.TopRight:
+                    return "top/right point,";
+                case DxfAttachmentPoint.MiddleLeft:
+                    return "mid/left point,";
+                case DxfAttachmentPoint.MiddleRight:
+                    return "mid/right point,";
+                case DxfAttachmentPoint.BottomLeft:
+                    return "bottom/left point,";
+                case DxfAttachmentPoint.BottomCenter:
+                    return "bottom/center point,";
+                case DxfAttachmentPoint.BottomRight:
+                    return "bottom/right point,";
+                default:
+                    return "start point,";
             }
         }
 
