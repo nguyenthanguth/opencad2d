@@ -1514,7 +1514,11 @@ namespace OpenCAD2D
             Times.StampSaved();
             var said = new List<string>();
             List<DxfEntity> hidden = ShowIsolated();
-            UpdateFields(CadFieldContexts.Save, fieldVariable ?? FieldVariable ?? CadCommands.VariableLookup(this), fieldUndo);
+            UpdateFields(
+                CadFieldContexts.Save,
+                fieldVariable ?? FieldVariable ?? CadCommands.VariableLookup(this),
+                fieldUndo
+            );
 
             try
             {
@@ -3212,7 +3216,8 @@ namespace OpenCAD2D
             || string.Equals(property, "$PDSIZE", StringComparison.Ordinal)
             || string.Equals(property, "$ATTMODE", StringComparison.Ordinal)
             || string.Equals(property, "$FILLMODE", StringComparison.Ordinal)
-            || string.Equals(property, "$QTEXTMODE", StringComparison.Ordinal);
+            || string.Equals(property, "$QTEXTMODE", StringComparison.Ordinal)
+            || string.Equals(property, "$VISRETAIN", StringComparison.Ordinal);
 
         /// <summary>Drops or marks stale the display lists of the spaces edits touched and raises <see cref="Changed"/>.</summary>
         private void Announce(CadChangeKind kind, string name, IReadOnlyList<CadEditRecord> records)

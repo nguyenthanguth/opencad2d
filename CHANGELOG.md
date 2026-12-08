@@ -4,6 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Registered `VISRETAIN` (`0..1`, default `1`, `$VISRETAIN`), `XREFTYPE` (`0..1`, default `0`, setting `XATTACH`'s default Attach/Overlay mode), `XLOADCTL` (`0..2`, default `2`) and `XEDIT` (`0..1`, default `1`, `$XEDIT`) on the command line, in `SETVAR`/`SYSVDLG` and in AutoLISP `getvar`/`setvar`, and made `REFEDIT` refuse external references saved with `$XEDIT = 0` (`Selected Xref Block is NOT editable: <path>`, `docs/presenter/editing.md`).
+- **FIXED.** `-XREF Unload` now writes DXF group `71 = 1` on the external reference's `BLOCK` (clearing it on reload) and `CadXrefManager` reads it on open so unloaded external references stay unloaded across DXF and DWG save and reopen (`docs/presenter/editing.md`).
+- **FIXED.** `-RENAME Block` (and `RENAME` / `CadBlocks.Rename`) now renames external reference blocks with AutoCAD 2021's caution notice and renames all dependent `Xref|*` layers, linetypes, text styles, dimension styles and blocks (`docs/presenter/editing.md`).
+- **FIXED.** `-XBIND` now ends immediately after binding or printing `No matching ... names found.` (including on empty name input), matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** `-TABLE` by a window (Auto columns, a fixed row count) shares the spare height equally across the rows and makes a table at the minimum row heights for a window at or below them, zero height included, as AutoCAD 2021 does; TABLE's Specify window uses the same rule.
 - **FIXED.** `PSLTSCALE` is now stored per layout in `AcDbLayout` group 70 bit 1 (syncing `$PSLTSCALE` on tab switch) and scales model-space linetypes inside layout viewports to paper units on screen and PDF (`docs/presenter/editing.md`).
 - **FIXED.** `-PAGESETUP` and `-PLOT` now persist paper units (group 72), `None` (`none_device`, accepted by `-PAGESETUP` and refused by `-PLOT`), `Shade plot` (group 76), `Plot paper space first?` (group 70 bit 512) and `Hide paperspace objects?` (group 70 bit 8), matching AutoCAD 2021 (`docs/presenter/plot.md`).
