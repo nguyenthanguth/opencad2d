@@ -2997,6 +2997,31 @@ namespace OpenCAD2D
             MakeAttributeDefinition(c, request);
         }
 
+        /// <summary>
+        /// Checks whether <paramref name="database"/>'s DXF version accepts embedded multiline attributes in GeometryHelper,
+        /// returning the core's own refusal message if not so OpenCAD2D never duplicates or drifts from it.
+        /// </summary>
+        private static string MultilineAttributeLimitation(DxfDatabase database)
+        {
+            if (database.File.Supports(1032))
+            {
+                return null;
+            }
+
+            try
+            {
+                var scratch = new DxfDatabase(database.Version ?? "AC1027");
+                var probe = new DxfAttributeDefinition { Tag = "T" };
+                scratch.ModelSpace.AppendEntity(probe);
+                probe.IsMTextAttributeDefinition = true;
+                return null;
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ex.Message;
+            }
+        }
+
         /// <summary>The height a new attribute definition offers: that of a style of fixed height, else the one TEXT used last, else TEXTSIZE.</summary>
         private static double AttributeHeight(CadCommandContext c, string style)
         {
@@ -3079,14 +3104,11 @@ namespace OpenCAD2D
                 }
                 else if (allowMulti && c.Input.Is("Multiple lines"))
                 {
-                    if (
-                        !request.MultipleLines
-                        && string.CompareOrdinal(c.Database.Version ?? string.Empty, "AC1032") < 0
-                    )
+                    string limitation = request.MultipleLines ? null : MultilineAttributeLimitation(c.Database);
+
+                    if (limitation != null)
                     {
-                        c.Write(
-                            "A DXF older than R2018 (AC1032) has no attribute of several lines: an MTEXT embedded in an ATTRIB or ATTDEF came with it."
-                        );
+                        c.Write(limitation);
                     }
                     else
                     {

@@ -1399,7 +1399,9 @@ namespace OpenCAD2D
 
             // Under EXPLMODE=0, AutoCAD 2021 writes "The object is not uniformly and positively scaled.",
             // "None found.", and loops at "Select object:" once per blocked insert until Enter without exploding picks
-            // (measured in accoreconsole 03 R1, 05 F1b, 08 F1a and 09-round3).
+            // (measured in accoreconsole 03 R1, 05 F1b, 08 F1a and 09-round3). Known parked difference: when two or
+            // more non-uniform inserts are selected with nothing exploded (09-round3), AutoCAD also prints
+            // "Objects exploded." before the second loop, which OpenCAD2D omits.
             for (int i = 0; i < nonUniformBlocked; i++)
             {
                 c.Write("The object is not uniformly and positively scaled.");
