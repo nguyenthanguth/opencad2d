@@ -22,6 +22,20 @@ namespace OpenCAD2D
         internal const double ConsoleHeight = 534.0;
 
         /// <summary>
+        /// Margin fraction AutoCAD 2021 applies on each side of <c>ZOOM Extents</c>, <c>ZOOM All</c> and <c>ZOOM Object</c>:
+        /// <c>1 / 180</c> leaves <c>89 / 90</c> of the canvas usable, matching AutoCAD 2021's <c>VIEWSIZE = height * 90 / 89</c>
+        /// (measured in <c>accoreconsole.exe</c>: <c>9.0 -&gt; 9.101124</c>, <c>510.0 -&gt; 515.730337</c>,
+        /// <c>1000.0 -&gt; 1011.235955</c>, <c>6.4 -&gt; 6.471910</c>).
+        /// </summary>
+        internal const double ExtentsMarginFraction = 1.0 / 180.0;
+
+        /// <summary>AutoCAD's sentinel lower-left corner when a space holds no finite extents.</summary>
+        internal static readonly GeoPoint3 EmptyExtentsMin = new GeoPoint3(1E+20, 1E+20, 1E+20);
+
+        /// <summary>AutoCAD's sentinel upper-right corner when a space holds no finite extents.</summary>
+        internal static readonly GeoPoint3 EmptyExtentsMax = new GeoPoint3(-1E+20, -1E+20, -1E+20);
+
+        /// <summary>
         /// Margin multiplier AutoCAD 2021 applies to a layout's full sheet size on first view when the layout is
         /// initialized in the session (unconfigured <c>PlotPaperSize = 0×0</c> at load, or configured in the session
         /// before its first visit; measured in <c>accoreconsole.exe</c>: 8.5 × 1.058 = 8.993 on Letter landscape,
@@ -435,15 +449,54 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>What a space draws and, in a layout, its sheet, as a double click of the middle button shows them: what ZOOM Extents fits.</summary>
-        internal static DisplayBox Extents(CadDocument document, CadSpace shown) =>
-            CadBlockAuthoring.WithGlyphs(document, shown, document.GetDisplay(shown).Bounds.Union(shown.PaperBounds));
+        /// <summary>The limits box of a space: model limits for model space, paper limits for a layout, empty for the Block Editor.</summary>
+        internal static DisplayBox SpaceLimits(CadDocument document, CadSpace space)
+        {
+            if (space == null || space.IsBlockEditor)
+            {
+                return DisplayBox.Empty;
+            }
 
-        /// <summary>What model space draws: what ZOOM Extents fits through a viewport.</summary>
-        internal static DisplayBox ModelExtents(CadDocument document) =>
-            document.GetDisplay(document.ModelSpace).Bounds;
+            if (space.IsModel)
+            {
+                return CadLimits.ModelBox(document);
+            }
 
-        /// <summary>The box of the objects as the space draws them, the box <see cref="DisplayBox.Empty"/> where none of them is drawn in it.</summary>
+            DisplayBox paper = CadLimits.PaperBox(document, space);
+            return !paper.IsEmpty ? paper : space.PaperBounds;
+        }
+
+        /// <summary>What finite objects in a space occupy (including entities on Off non-frozen layers, excluding Frozen layers, invisible entities, and XLINE/RAY).</summary>
+        internal static DisplayBox ObjectsExtents(CadDocument document, CadSpace shown)
+        {
+            DisplayBox box = document.GetDisplay(shown).Bounds;
+            DisplayBox offLayers = OffLayerExtents(document, shown);
+            return CadBlockAuthoring.WithGlyphs(document, shown, box.Union(offLayers));
+        }
+
+        /// <summary>What ZOOM Extents fits for a space: its objects' extents, falling back to its limits when empty.</summary>
+        internal static DisplayBox Extents(CadDocument document, CadSpace shown)
+        {
+            DisplayBox objects = ObjectsExtents(document, shown);
+            return !objects.IsEmpty ? objects : SpaceLimits(document, shown);
+        }
+
+        /// <summary>What ZOOM All fits for a space: the union of its limits and its objects' extents.</summary>
+        internal static DisplayBox AllBox(CadDocument document, CadSpace shown) =>
+            SpaceLimits(document, shown).Union(ObjectsExtents(document, shown));
+
+        /// <summary>What ZOOM Extents fits through a viewport: model space's objects' extents, falling back to model limits when empty.</summary>
+        internal static DisplayBox ModelExtents(CadDocument document)
+        {
+            DisplayBox objects = ObjectsExtents(document, document.ModelSpace);
+            return !objects.IsEmpty ? objects : CadLimits.ModelBox(document);
+        }
+
+        /// <summary>What ZOOM All fits through a viewport: model limits union model space's objects' extents.</summary>
+        internal static DisplayBox ModelAllBox(CadDocument document) =>
+            CadLimits.ModelBox(document).Union(ObjectsExtents(document, document.ModelSpace));
+
+        /// <summary>The box of the objects as the space draws them (plus Off non-frozen layer objects, excluding XLINE/RAY), empty where none contributes finite bounds.</summary>
         internal static DisplayBox ObjectsBox(CadDocument document, CadSpace shown, IEnumerable<string> handles)
         {
             PickIndex index = document.GetPickIndex(shown);
@@ -451,29 +504,377 @@ namespace OpenCAD2D
 
             foreach (string handle in handles)
             {
+                DisplayBox entityBox = DisplayBox.Empty;
+
                 foreach (int i in index.IndicesOf(handle))
                 {
-                    box = box.Union(index.List.Items[i].Bounds);
+                    DisplayItem2 item = index.List.Items[i];
+
+                    if (item is DisplayRay2)
+                    {
+                        continue;
+                    }
+
+                    entityBox = entityBox.Union(item.VisibleBounds);
                 }
 
-                box = box.Union(index.List.HiddenBoundsOf(handle));
+                entityBox = entityBox.Union(index.List.HiddenBoundsOf(handle));
+
+                if (entityBox.IsEmpty)
+                {
+                    DxfEntity entity = document.FindEntity(handle);
+
+                    if (
+                        entity != null
+                        && document.FindSpace(handle) == shown
+                        && TryEntityBounds3(
+                            document.Database,
+                            entity,
+                            !shown.IsModel,
+                            out GeoPoint3 min,
+                            out GeoPoint3 max
+                        )
+                    )
+                    {
+                        entityBox = new DisplayBox(min.X, min.Y, max.X, max.Y);
+                    }
+                }
+
+                box = box.Union(entityBox);
             }
 
             return box;
         }
 
         /// <summary>
-        /// Scales the view: nX scales it as it is about its centre; n alone scales the view of the extents, as AutoCAD's n scales
-        /// that of the limits.
+        /// Recomputes and writes <c>EXTMIN</c>/<c>EXTMAX</c> (model space) or <c>PEXTMIN</c>/<c>PEXTMAX</c> and
+        /// <c>AcDbLayout</c> extents (paper space) for <paramref name="space"/>, matching AutoCAD 2021: excludes
+        /// frozen layers, invisible entities, XLINE/RAY and paper-space viewport 1, includes Off layers, and writes
+        /// <see cref="EmptyExtentsMin"/>/<see cref="EmptyExtentsMax"/> when empty.
         /// </summary>
-        internal static void Scaled(CadView view, DisplayBox extents, double factor, bool relative)
+        internal static void UpdateSpaceExtents(CadDocument document, CadSpace space)
         {
-            if (!relative)
+            if (document == null || space == null || space.IsBlockEditor || space.Block == null)
             {
-                view.ZoomTo(extents);
+                return;
             }
 
-            view.ZoomAt(view.Width / 2.0, view.Height / 2.0, factor);
+            DxfDatabase database = document.Database;
+            bool isPaper = !space.IsModel;
+            bool hasBounds = false;
+            double minX = 0.0,
+                minY = 0.0,
+                minZ = 0.0,
+                maxX = 0.0,
+                maxY = 0.0,
+                maxZ = 0.0;
+
+            foreach (DxfEntity entity in space.Block)
+            {
+                if (!TryEntityBounds3(database, entity, isPaper, out GeoPoint3 lo, out GeoPoint3 hi))
+                {
+                    continue;
+                }
+
+                if (!hasBounds)
+                {
+                    minX = lo.X;
+                    minY = lo.Y;
+                    minZ = lo.Z;
+                    maxX = hi.X;
+                    maxY = hi.Y;
+                    maxZ = hi.Z;
+                    hasBounds = true;
+                }
+                else
+                {
+                    minX = Math.Min(minX, lo.X);
+                    minY = Math.Min(minY, lo.Y);
+                    minZ = Math.Min(minZ, lo.Z);
+                    maxX = Math.Max(maxX, hi.X);
+                    maxY = Math.Max(maxY, hi.Y);
+                    maxZ = Math.Max(maxZ, hi.Z);
+                }
+            }
+
+            GeoPoint3 extMin = hasBounds ? new GeoPoint3(minX, minY, minZ) : EmptyExtentsMin;
+            GeoPoint3 extMax = hasBounds ? new GeoPoint3(maxX, maxY, maxZ) : EmptyExtentsMax;
+
+            if (space == document.ModelSpace)
+            {
+                database.Extmin = extMin;
+                database.Extmax = extMax;
+                return;
+            }
+
+            if (isPaper)
+            {
+                if (CadLimits.IsPrimaryPaperSpace(space.Layout))
+                {
+                    database.Pextmin = extMin;
+                    database.Pextmax = extMax;
+                }
+
+                if (space.Layout != null)
+                {
+                    WriteLayoutExtents(space.Layout, extMin, extMax);
+                }
+            }
+        }
+
+        /// <summary>Reads <c>EXTMIN</c> or <c>EXTMAX</c> for the active working space (model space, primary paper space, or secondary layout).</summary>
+        internal static GeoPoint3 ReadSpaceExtents(CadDocument document, bool upper)
+        {
+            CadSpace space = document.WorkingSpace;
+
+            if (space == null || space.IsModel)
+            {
+                return upper ? document.Database.Extmax : document.Database.Extmin;
+            }
+
+            if (CadLimits.IsPrimaryPaperSpace(space.Layout))
+            {
+                string header = upper ? "$PEXTMAX" : "$PEXTMIN";
+
+                if (document.Database.GetHeader(header) != null)
+                {
+                    return upper ? document.Database.Pextmax : document.Database.Pextmin;
+                }
+            }
+
+            return ReadLayoutExtents(space.Layout, upper);
+        }
+
+        private static GeoPoint3 ReadLayoutExtents(DxfLayout layout, bool upper)
+        {
+            GeoPoint3 fallback = upper ? EmptyExtentsMax : EmptyExtentsMin;
+            DxfItem item = layout?.Item;
+
+            if (item?.File == null)
+            {
+                return fallback;
+            }
+
+            IReadOnlyList<DxfTypedValue> groups = item.File.GroupsOf(item);
+            List<int> indices = CadLayouts.SubclassGroups(groups, "AcDbLayout", out int markerIndex);
+
+            if (markerIndex < 0)
+            {
+                return fallback;
+            }
+
+            int cx = upper ? 15 : 14;
+            int cy = upper ? 25 : 24;
+            int cz = upper ? 35 : 34;
+            double x = fallback.X;
+            double y = fallback.Y;
+            double z = fallback.Z;
+            bool found = false;
+
+            foreach (int i in indices)
+            {
+                int code = groups[i].TypeCode;
+
+                if (
+                    code == cx
+                    && double.TryParse(
+                        groups[i].Value.Trim(),
+                        System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out double vx
+                    )
+                )
+                {
+                    x = vx;
+                    found = true;
+                }
+                else if (
+                    code == cy
+                    && double.TryParse(
+                        groups[i].Value.Trim(),
+                        System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out double vy
+                    )
+                )
+                {
+                    y = vy;
+                    found = true;
+                }
+                else if (
+                    code == cz
+                    && double.TryParse(
+                        groups[i].Value.Trim(),
+                        System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out double vz
+                    )
+                )
+                {
+                    z = vz;
+                    found = true;
+                }
+            }
+
+            return found ? new GeoPoint3(x, y, z) : fallback;
+        }
+
+        private static void WriteLayoutExtents(DxfLayout layout, GeoPoint3 min, GeoPoint3 max)
+        {
+            if (layout?.Item?.File == null)
+            {
+                return;
+            }
+
+            string Format(double value) =>
+                (value + 0.0).ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+
+            var updates = new List<KeyValuePair<int, string>>(6)
+            {
+                new KeyValuePair<int, string>(14, Format(min.X)),
+                new KeyValuePair<int, string>(24, Format(min.Y)),
+                new KeyValuePair<int, string>(34, Format(min.Z)),
+                new KeyValuePair<int, string>(15, Format(max.X)),
+                new KeyValuePair<int, string>(25, Format(max.Y)),
+                new KeyValuePair<int, string>(35, Format(max.Z)),
+            };
+            CadLayouts.SetLayoutSubclassGroups(layout, updates, 1, 70, 71, 10, 20, 11, 21, 12, 22, 32);
+        }
+
+        /// <summary>2D bounds of visible entities sitting on Off (non-frozen) layers in <paramref name="space"/>; O(layers) empty fast path when no layer is Off.</summary>
+        private static DisplayBox OffLayerExtents(CadDocument document, CadSpace space)
+        {
+            if (document == null || space?.Block == null)
+            {
+                return DisplayBox.Empty;
+            }
+
+            DxfDatabase database = document.Database;
+            HashSet<string> offLayers = null;
+
+            foreach (DxfLayerTableRecord layer in database.LayerTable)
+            {
+                if (layer.IsOff && !layer.IsFrozen)
+                {
+                    if (offLayers == null)
+                    {
+                        offLayers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    }
+
+                    offLayers.Add(layer.Name);
+                }
+            }
+
+            if (offLayers == null)
+            {
+                return DisplayBox.Empty;
+            }
+
+            bool isPaper = !space.IsModel;
+            DisplayBox box = DisplayBox.Empty;
+
+            foreach (DxfEntity entity in space.Block)
+            {
+                if (
+                    (offLayers.Contains(entity.Layer ?? "0") || entity is DxfBlockReference)
+                    && TryEntityBounds3(database, entity, isPaper, out GeoPoint3 lo, out GeoPoint3 hi)
+                )
+                {
+                    box = box.Union(new DisplayBox(lo.X, lo.Y, hi.X, hi.Y));
+                }
+            }
+
+            return box;
+        }
+
+        /// <summary>Whether <paramref name="layerName"/> is frozen in <paramref name="database"/>.</summary>
+        private static bool IsLayerFrozen(DxfDatabase database, string layerName)
+        {
+            if (database == null || string.IsNullOrEmpty(layerName))
+            {
+                return false;
+            }
+
+            return database.LayerTable.Has(layerName) && database.LayerTable[layerName].IsFrozen;
+        }
+
+        /// <summary>Computes finite 3D extents for an entity as AutoCAD's ZOOM Extents / EXTMIN counts it.</summary>
+        private static bool TryEntityBounds3(
+            DxfDatabase database,
+            DxfEntity entity,
+            bool isPaper,
+            out GeoPoint3 min,
+            out GeoPoint3 max
+        )
+        {
+            min = default;
+            max = default;
+
+            if (
+                entity == null
+                || entity.IsErased
+                || !entity.Visible
+                || entity is DxfXline
+                || entity is DxfRay
+                || (isPaper && entity is DxfViewport vp && vp.Number == 1)
+                || IsLayerFrozen(database, entity.Layer)
+            )
+            {
+                return false;
+            }
+
+            try
+            {
+                GeoAabb3 extents = entity is DxfMInsertBlock array ? array.EveryCellExtents : entity.GeometricExtents;
+
+                if (
+                    !Guard.IsFinite(extents.Min.X)
+                    || !Guard.IsFinite(extents.Min.Y)
+                    || !Guard.IsFinite(extents.Min.Z)
+                    || !Guard.IsFinite(extents.Max.X)
+                    || !Guard.IsFinite(extents.Max.Y)
+                    || !Guard.IsFinite(extents.Max.Z)
+                    || extents.Min.X > extents.Max.X
+                    || extents.Min.Y > extents.Max.Y
+                    || extents.Min.Z > extents.Max.Z
+                )
+                {
+                    return false;
+                }
+
+                min = extents.Min;
+                max = extents.Max;
+                return true;
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Scales the view: nX scales it as it is about its centre; n alone keeps the current centre and sets
+        /// <c>VIEWSIZE</c> from the space's limits fitted to the view aspect divided by n, matching AutoCAD 2021.
+        /// </summary>
+        internal static void Scaled(CadView view, DisplayBox limits, DisplayBox extents, double factor, bool relative)
+        {
+            if (relative)
+            {
+                view.ZoomAt(view.Width / 2.0, view.Height / 2.0, factor);
+                return;
+            }
+
+            DisplayBox basis = !limits.IsEmpty ? limits : extents;
+
+            if (basis.IsEmpty)
+            {
+                view.ZoomAt(view.Width / 2.0, view.Height / 2.0, factor);
+                return;
+            }
+
+            double aspect = LayoutViewAspect(view);
+            double baseHeight = Math.Max(basis.Height, basis.Width / aspect);
+            view.ZoomToHeight(view.CenterX, view.CenterY, baseHeight / factor);
         }
 
         /// <summary>The box two corners make, whichever corner comes first.</summary>
@@ -540,10 +941,11 @@ namespace OpenCAD2D
 
         /// <summary>
         /// ZOOM through a viewport by a scale factor: nXP sets the viewport's scale, n paper units to the model unit; nX scales
-        /// its view as it is; n alone scales the view of the extents.
+        /// its view as it is; n alone keeps the current centre and sets view height from model limits fitted to the viewport aspect divided by n.
         /// </summary>
         internal static void ScaleViewport(
             DxfViewport viewport,
+            DisplayBox limits,
             DisplayBox extents,
             double factor,
             bool paper,
@@ -556,14 +958,24 @@ namespace OpenCAD2D
             {
                 height = viewport.Height / factor;
             }
+            else if (relative)
+            {
+                height /= factor;
+            }
             else
             {
-                if (!relative && !extents.IsEmpty)
-                {
-                    CadViewports.Fit(viewport, extents, out center, out height);
-                }
+                DisplayBox basis = !limits.IsEmpty ? limits : extents;
 
-                height /= factor;
+                if (!basis.IsEmpty && viewport.Width > 0.0 && viewport.Height > 0.0)
+                {
+                    double aspect = viewport.Width / viewport.Height;
+                    double baseHeight = Math.Max(basis.Height, basis.Width / aspect);
+                    height = baseHeight / factor;
+                }
+                else
+                {
+                    height /= factor;
+                }
             }
         }
 

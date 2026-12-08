@@ -112,9 +112,8 @@ namespace OpenCAD2D
         public IReadOnlyList<DisplayItem2> Items => _view ?? (_view = new ItemView(this));
 
         /// <summary>
-        /// Gets the box that holds every item, of a <see cref="DisplayRay2"/> its base point alone, as AutoCAD's ZOOM Extents
-        /// takes an XLINE or a RAY: a line 100 by 50 from the origin and an XLINE through (200, 300) are held from (0, 0) to
-        /// (200, 300).
+        /// Gets the box that holds every finite item, leaving out <see cref="DisplayRay2"/> (XLINE and RAY), as AutoCAD
+        /// 2021's ZOOM Extents ignores infinite construction lines and rays.
         /// </summary>
         public DisplayBox Bounds => _bounds;
 
@@ -167,9 +166,9 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The box an item adds to the list's: its visible bounds, of a ray its base point alone.</summary>
+        /// <summary>The box an item adds to the list's: its visible bounds, or empty for an infinite ray or xline.</summary>
         private static DisplayBox BoxOf(DisplayItem2 item) =>
-            item is DisplayRay2 ray ? DisplayBox.Empty.Add(ray.X, ray.Y) : item.VisibleBounds;
+            item is DisplayRay2 ? DisplayBox.Empty : item.VisibleBounds;
 
         private void GrowItems(int least)
         {

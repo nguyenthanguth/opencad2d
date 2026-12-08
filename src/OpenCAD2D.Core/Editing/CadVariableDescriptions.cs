@@ -112,6 +112,11 @@ namespace OpenCAD2D
             ["LIMCHECK"] = "1 refuses a point outside the limits, 0 allows it.",
             ["VIEWCTR"] = "The point at the centre of the view, in the current coordinate system.",
             ["VIEWSIZE"] = "The height of the view, in drawing units.",
+            ["VIEWTWIST"] = "The view twist angle of the current viewport, in radians.",
+            ["VIEWDIR"] = "The viewing direction of the current viewport, in world coordinates.",
+            ["SCREENSIZE"] = "The pixel width and height of the current viewport.",
+            ["VSMIN"] = "The lower-left corner of the current viewport's virtual screen, in the current UCS.",
+            ["VSMAX"] = "The upper-right corner of the current viewport's virtual screen, in the current UCS.",
             ["INSBASE"] =
                 "The base point of the drawing, which is the point it is placed by when inserted as a block into another.",
             ["ELEVATION"] =
@@ -260,6 +265,8 @@ namespace OpenCAD2D
             ["SPLMETHOD"] = "Whether SPLINE makes its curve from fit points (0) or control vertices (1).",
             ["SORTENTS"] =
                 "Which operations draw objects in the order they were made, as a sum of bits. 127 sorts for all of them.",
+            ["DRAWORDERCTL"] =
+                "Controls draw order display and inheritance for edited objects (0 to 3; 3 enables full draw order).",
             ["IMAGEFRAME"] = "Whether the frames of attached images are shown (1) or hidden (0).",
             ["WIPEOUTFRAME"] = "Whether the frame of a wipeout is shown (1), hidden (0) or shown but not plotted (2).",
             ["XCLIPFRAME"] = "Whether the boundary of a clipped reference is shown (1) or hidden (0).",

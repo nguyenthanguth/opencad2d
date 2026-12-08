@@ -110,7 +110,17 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="echo">Whether "N found" is written for the objects selected before the command.</param>
         /// <returns>The prompts to yield.</returns>
-        internal IEnumerable<CadPrompt> SelectObjectsWithEcho(bool echo)
+        internal IEnumerable<CadPrompt> SelectObjectsWithEcho(bool echo) => SelectObjectsCore(echo, false);
+
+        /// <summary>
+        /// <see cref="SelectObjectsWithEcho"/> that keeps objects on locked layers without rejecting them, as AutoCAD
+        /// 2021's <c>ZOOM Object</c> and <c>DRAWORDER</c> do.
+        /// </summary>
+        /// <param name="echo">Whether "N found" is written for the objects selected before the command.</param>
+        /// <returns>The prompts to yield.</returns>
+        internal IEnumerable<CadPrompt> SelectObjectsIncludingLocked(bool echo = true) => SelectObjectsCore(echo, true);
+
+        private IEnumerable<CadPrompt> SelectObjectsCore(bool echo, bool allowLocked)
         {
             IReadOnlyList<string> handles;
 
@@ -128,13 +138,13 @@ namespace OpenCAD2D
             }
             else
             {
-                yield return AskingObjects();
+                yield return allowLocked ? CadPrompt.ForSelection() : AskingObjects();
                 handles = Input.Handles;
                 _pickedInOrder = Input.PickOrder.Count == handles.Count ? Input.PickOrder : handles;
             }
 
             RawSelected = handles;
-            Selected = Unlocked(handles);
+            Selected = allowLocked ? handles : Unlocked(handles);
             ClearsSelection = true;
         }
 

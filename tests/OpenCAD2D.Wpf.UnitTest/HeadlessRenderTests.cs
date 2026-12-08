@@ -99,7 +99,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 }
             );
             var view = new CadView(1000, 679);
-            view.ZoomTo(document.GetDisplay(document.ModelSpace).Bounds, 0.05);
+            view.ZoomTo(document.GetDisplay(document.ModelSpace).Bounds, CadZoom.ExtentsMarginFraction);
             var rgb = new byte[1000 * 679 * 3];
 
             using (

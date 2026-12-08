@@ -197,6 +197,9 @@ namespace OpenCAD2D
         /// <summary>Whether entity, ByBlock, layer, xref and viewport transparency is resolved onto styles (true only for plots with plot transparency enabled; false on screen builds so entity.Transparency is never read).</summary>
         private readonly bool _resolveAlpha;
 
+        /// <summary>Whether this build follows <see cref="DxfDrawOrderTable"/> according to AutoCAD's <c>SORTENTS</c> bits (16 for REGENs, 32 for plotting).</summary>
+        private bool UsesDrawOrder => _database == null || (_database.SortEnts & (_resolveAlpha ? 32 : 16)) != 0;
+
         public DisplayBuilder(DxfDatabase database, CadDocument document = null, bool resolveAlpha = false)
             : this(database, document, null, null, null, resolveAlpha) { }
 
@@ -749,13 +752,16 @@ namespace OpenCAD2D
 
                 if (hidden == null && shown == null)
                 {
-                    try
+                    if (UsesDrawOrder)
                     {
-                        content = space.DrawOrderTable?.GetFullDrawOrder();
-                    }
-                    catch (Exception)
-                    {
-                        // A draw order that cannot be read leaves the block in its own order.
+                        try
+                        {
+                            content = space.DrawOrderTable?.GetFullDrawOrder();
+                        }
+                        catch (Exception)
+                        {
+                            // A draw order that cannot be read leaves the block in its own order.
+                        }
                     }
                 }
                 else
@@ -1822,13 +1828,16 @@ namespace OpenCAD2D
 
             IReadOnlyList<DxfEntity> ordered = null;
 
-            try
+            if (UsesDrawOrder)
             {
-                ordered = block.DrawOrderTable?.GetFullDrawOrder();
-            }
-            catch (Exception)
-            {
-                // A draw order that cannot be read leaves the block in its own order.
+                try
+                {
+                    ordered = block.DrawOrderTable?.GetFullDrawOrder();
+                }
+                catch (Exception)
+                {
+                    // A draw order that cannot be read leaves the block in its own order.
+                }
             }
 
             if (ordered == null)

@@ -1442,7 +1442,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>An angle in the angle units of the session's drawing, as AutoCAD shows SNAPANG: 30, or 0.52r at AUNITS 3.</summary>
-        private static string ShowAngle(CadCommandSession session, double radians)
+        internal static string ShowAngle(CadCommandSession session, double radians)
         {
             DxfDatabase database = session.Document.Database;
             return CadUnits.Angle(radians, database.Aunits, database.Auprec);

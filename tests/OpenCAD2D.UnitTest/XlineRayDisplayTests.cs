@@ -88,11 +88,11 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(-20.0, ray.Bounds.MinY, 9);
             Assert.Equal(double.PositiveInfinity, ray.Bounds.MaxY);
 
-            // The extents reach the base points (200, 300) and (-50, -20), and no further.
-            Assert.Equal(-50.0, list.Bounds.MinX, 9);
-            Assert.Equal(-20.0, list.Bounds.MinY, 9);
-            Assert.Equal(200.0, list.Bounds.MaxX, 9);
-            Assert.Equal(300.0, list.Bounds.MaxY, 9);
+            // AutoCAD 2021 excludes XLINE and RAY completely from extents; only the finite line (0, 0)-(100, 50) counts.
+            Assert.Equal(0.0, list.Bounds.MinX, 9);
+            Assert.Equal(0.0, list.Bounds.MinY, 9);
+            Assert.Equal(100.0, list.Bounds.MaxX, 9);
+            Assert.Equal(50.0, list.Bounds.MaxY, 9);
         }
 
         [Fact]
