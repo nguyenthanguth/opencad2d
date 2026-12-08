@@ -2329,7 +2329,7 @@ namespace OpenCAD2D
             // centred on it and at a jog; and outside, the short lines the arrowheads stand on and the line run on to words there.
             var segments = new List<KeyValuePair<GeoPoint2, GeoPoint2>>();
 
-            if (layout.ArrowsInside || style.Dimtofl)
+            if ((layout.ArrowsInside && !layout.TailOnly) || (style.Dimtofl && !(style.Dimsd1 || style.Dimsd2)))
             {
                 GeoPoint2? splitFirst = null;
                 GeoPoint2? splitSecond = null;
@@ -2576,6 +2576,9 @@ namespace OpenCAD2D
 
             /// <summary>Whether the arrowheads are left out, as DIMSOXD leaves them out where they do not fit.</summary>
             public bool ArrowsSuppressed { get; set; }
+
+            /// <summary>Whether tight-span DIMSD1 keeps only the second side's arrow tail (or tick) without running under text or between extension lines.</summary>
+            public bool TailOnly { get; set; }
 
             /// <summary>The point of the line the words stand centred on, and half the length taken out of the line for them; nought for none.</summary>
             public GeoPoint2 Middle { get; set; }
@@ -3036,6 +3039,8 @@ namespace OpenCAD2D
             GeoPoint2 start = outerSide == 1 ? q1 : q2;
             GeoVector2 away = outerSide == 1 ? -along : along;
             bool outerSuppressed = (outerSide == 1 && style.Dimsd1) || (outerSide == 2 && style.Dimsd2);
+            bool tailOnly = !outerSuppressed && outerSide == 2 && style.Dimsd1;
+            layout.TailOnly = tailOnly;
             double clear =
                 arrowsOut ? 2.0 * arrow
                 : ticks && !hasTicks ? 0.0
@@ -3060,7 +3065,7 @@ namespace OpenCAD2D
                 var upright = new GeoVector2(0.0, 1.0);
                 layout.At = start + away * clear + runs * half + upright * Lifted(upright, false);
 
-                if (!outerSuppressed)
+                if (!outerSuppressed && (!tailOnly || arrowsOut))
                 {
                     layout.Outside.Add(
                         new KeyValuePair<GeoPoint2, GeoPoint2>(
@@ -3096,7 +3101,7 @@ namespace OpenCAD2D
                     : tad == 0 ? arrow
                     : width + gap + (box ? gap : 0.0);
 
-                if (!outerSuppressed)
+                if (!outerSuppressed && (!tailOnly || arrowsOut))
                 {
                     if (clear > (arrowsOut ? arrow : 0.0))
                     {
@@ -3105,7 +3110,7 @@ namespace OpenCAD2D
                         );
                     }
 
-                    if (landed)
+                    if (landed && !tailOnly)
                     {
                         layout.Outside.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(bend, bend + flat * landing));
                     }
@@ -3120,11 +3125,11 @@ namespace OpenCAD2D
 
             bool onLine = tad == 0;
             double centre = clear + width / 2.0 + gap;
-            double reach = onLine ? clear : centre + width / 2.0 + gap;
+            double reach = onLine || tailOnly ? clear : centre + width / 2.0 + gap;
             layout.At =
                 start + away * centre + (onLine ? above * raised : above * (Side(tad, above, p1, p2, middle) * lift));
 
-            if (!outerSuppressed)
+            if (!outerSuppressed && (!tailOnly || arrowsOut))
             {
                 layout.Outside.Add(
                     new KeyValuePair<GeoPoint2, GeoPoint2>(

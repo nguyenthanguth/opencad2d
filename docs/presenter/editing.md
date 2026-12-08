@@ -1428,7 +1428,7 @@ a landing on to the words. Words DIMTOH keeps level stand DIMEXE, half DIMGAP an
 the middle of the line and level at any angle of it: that "4" 6.5625 below, and the "0.5000" of a continued dimension
 of 0.5 in acad.dwt's Standard on a leader straight up from the middle to 0.4088 (Arial's 0.1838 high words, acad.dwt's Standard text style being Arial), a level
 landing two gaps long on away from the line, the words a gap past it; DIMTEDIT draws a leader to words at or beyond a DIMGAP plus the larger of an arrowhead and half the words' height with DIMEXE from the line (probed over arrowheads of 1.5 to 6, words 2.5 and 4 high, gaps of 0.3 to 1.5 and DIMEXE 0 to 2.5), 3.15 with ISO-25's sizes and 4.625 with arrowheads of 4, the words starting at the point, and none to words nearer.
-DIMTEDIT Left, Right and Center set the dimension's horizontal justification (`DIMJUST` override 1, 2 or 0) with default text placement restored (without setting a manual text position) on linear, angular, arc length, radial and diametric dimensions — and refuse ordinate dimensions with `Cannot justify text.` — while Center preserves any explicit text angle and Home resets explicit text rotation back to 0 (and resets radial/diametric leader length to 0) without clearing `DIMJUST`, matching AutoCAD 2021. Under
+DIMTEDIT Left, Right and Center set the dimension's horizontal justification (`DIMJUST` override 1, 2 or 0, chosen on linear dimensions from the world X span between extension-line origins so mirrored and `-Z`-normal dimensions match AutoCAD 2021, while walking `ACAD` `DSTYLE` overrides in code/value pairs so a `1070` value of `280` such as `DIMDSEP` is kept intact) with default text placement restored (without setting a manual text position) on linear, angular, arc length, radial and diametric dimensions — and refuse ordinate dimensions with `Cannot justify text.` — while Center preserves any explicit text angle and Home resets explicit text rotation back to 0 (and resets radial/diametric leader length to 0) without clearing `DIMJUST`, matching AutoCAD 2021. Under
 DIMTIH they stand level, centred on the line, which is broken about them: 6.895 in on that line. Under DIMTMOVE 1 words
 put past an end of the line, on its way, have the line run on from the end to them, to the near edge of words on it and
 to the far edge of words above it, a gap past each: "100" 5 wide put 20 past the end of a line 100 long has it run on to
@@ -2019,11 +2019,16 @@ marks and centre lines (`DIMCEN` `-0.5` styles all six centre-line segments). `D
 linetypes of dimension lines and arcs, extension lines and ordinate leaders (`DIMORDINATE` takes `DIMLTEX2`, and `DIMBREAK`
 preserves those linetypes). `DIMSD1` and `DIMSD2` drop each half's dimension line or arc and arrowhead on linear, aligned,
 inside-arrow angular and arc-length, inside diameter and inside radius (`DIMSD1` drops the centre-side half) dimensions, run
-the kept half under text off the line for `DIMTAD` 1–4, move tight-span linear text left when `DIMSD2` is on, keep both
+the kept half under text off the line for `DIMTAD` 1–4, move tight-span linear text left when `DIMSD2` is on, keep only the
+second side's arrow tail (or tick when `DIMTSZ > 0`) on tight-span `DIMSD1` dimensions even under `DIMTAD` 1–4 (omitting
+AutoCAD's stray back-shoot line past the suppressed extension line, and omitting the `DIMTOFL` half-line between extension
+lines when arrows are outside and either `DIMSD1` or `DIMSD2` is on), keep both
 outside arrows and arcs on narrow angular and arc-length dimensions unless both are on, and leave outside radial and diameter
 dimensions unchanged. `DIMTSZ` (> 0) overrides `DIMBLK`/`DIMSAH` to draw oblique ticks oriented along the readable dimension
 direction — `DIMTSZ` `0.25` on a 10-long `DIMLINEAR` draws ticks from `(-0.25, 4.75)` to `(0.25, 5.25)` and `(9.75, 4.75)` to
-`(10.25, 5.25)` — extends linear, aligned and inside radial/diameter lines by `DIMDLE` (as a separate line starting at the
+`(10.25, 5.25)` — draws both ticks on `DIMJOGGED` (at the chord point and at the inner text break, or at the jog end when
+text is off the line) while applying `DIMDLE` to both ends, extends linear, aligned and inside radial/diameter lines by
+`DIMDLE` (as a separate line starting at the
 tick when one half is suppressed by `DIMSD1`/`DIMSD2`), and uses `2 * DIMTSZ` for radial and diameter landings, `QDIM`
 radial/diameter leaders, `DIMTEDIT` left/right insets, ordinate jog legs and closed-filled arrowheads on angular and
 arc-length dimensions.
