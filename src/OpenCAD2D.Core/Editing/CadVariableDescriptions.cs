@@ -31,6 +31,8 @@ namespace OpenCAD2D
                 "The error number the last failing AutoLISP function left, 0 at the start. A routine reads it and may set it.",
             ["EXPERT"] =
                 "How many of the \"are you sure\" questions are skipped, 0 to 5. OpenCAD2D keeps the value but does not act on it.",
+            ["EXPLMODE"] =
+                "Whether EXPLODE and XPLODE explode non-uniformly or negatively scaled block references (1, default) or refuse them (0).",
             ["CMDECHO"] =
                 "1 echoes the prompts and answers of a command a routine runs to the command line; 0 keeps it quiet.",
             ["CMDDIA"] = "1 opens a dialog where a command has one, 0 asks on the command line.",

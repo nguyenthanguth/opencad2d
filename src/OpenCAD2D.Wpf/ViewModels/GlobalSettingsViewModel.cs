@@ -575,6 +575,7 @@ namespace OpenCAD2D.Wpf
             ["EDITTABLECELL"] = "Insert a formula in a table cell",
             ["ERASE"] = "Delete objects",
             ["EXPLODE"] = "Break objects into their parts",
+            ["XPLODE"] = "Break objects into their parts, setting their properties",
             ["U"] = "Undo the last step",
             ["REDO"] = "Redo the step undone",
             ["PROPERTIES"] = "Show or hide Properties",
