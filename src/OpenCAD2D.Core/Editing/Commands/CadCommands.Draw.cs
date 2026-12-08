@@ -914,18 +914,20 @@ namespace OpenCAD2D
             GeoPoint2 firstPicked = default;
             double elevation = DrawingElevation(c);
 
-            string OrderDefault(int shown) =>
-                MLeaderOrderDefaultName((int)c.Remembered("mleader.default." + shown, 3.0));
+            string OrderDefault(int promptSlot) =>
+                MLeaderOrderDefaultName((int)c.Remembered("mleader.default." + promptSlot, 3.0));
 
-            void RememberOrderDefault(int shown, int keywordCode) =>
-                c.Remember("mleader.default." + shown, keywordCode);
+            void RememberOrderDefault(int promptSlot, int keywordCode) =>
+                c.Remember("mleader.default." + promptSlot, keywordCode);
 
             // AutoCAD 2021's first prompt offers the order the parts are asked in and Options, remembering the order chosen
-            // and the last keyword picked at each of the three placement-order prompts independently.
+            // and the last keyword picked at each of the four first-prompts (arrowhead, landing, MText content, block content)
+            // independently (01b-mleader.utf8.txt:417, 737, 864).
             while (true)
             {
                 int shownOrder = order == 2 && contentType == DxfContentType.NoneContent ? 0 : order;
-                string firstDefault = OrderDefault(shownOrder);
+                int promptSlot = shownOrder == 2 && contentType == DxfContentType.BlockContent ? 3 : shownOrder;
+                string firstDefault = OrderDefault(promptSlot);
                 string styleDefaultText = Style().DefaultMText?.Contents;
                 bool hasDefaultTextInContentFirst =
                     shownOrder == 2
@@ -1001,7 +1003,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("leader arrowHead first"))
                 {
-                    RememberOrderDefault(shownOrder, 0);
+                    RememberOrderDefault(promptSlot, 0);
                     order = 0;
                     c.Remember("mleader.order", 0.0);
                     continue;
@@ -1009,7 +1011,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("leader Landing first"))
                 {
-                    RememberOrderDefault(shownOrder, 1);
+                    RememberOrderDefault(promptSlot, 1);
                     order = 1;
                     c.Remember("mleader.order", 1.0);
                     continue;
@@ -1017,7 +1019,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Content first"))
                 {
-                    RememberOrderDefault(shownOrder, 2);
+                    RememberOrderDefault(promptSlot, 2);
 
                     if (contentType == DxfContentType.NoneContent)
                     {
@@ -1031,7 +1033,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Options") || (c.Input.IsNone && firstDefault == "Options"))
                 {
-                    RememberOrderDefault(shownOrder, 3);
+                    RememberOrderDefault(promptSlot, 3);
                     string optDefault = "eXit options";
                     string[] optionWords =
                     {
@@ -1710,7 +1712,7 @@ namespace OpenCAD2D
                     double back = (activeStyle.LandingGap + (effectiveDogleg ? effectiveDoglegLen : 0.0)) * scale;
                     double scaledHeight = activeStyle.TextHeight * scale;
                     string textStyleName = activeStyle.TextStyle != null ? activeStyle.TextStyle.Name : "Standard";
-                    bool measured = CadMLeaderStyleEditor.MeasureMLeaderWords(
+                    CadMLeaderStyleEditor.MeasureMLeaderWords(
                         c.Database,
                         textStyleName,
                         words,
@@ -1719,7 +1721,7 @@ namespace OpenCAD2D
                         out double depth
                     );
                     double actualWidth =
-                        measured && measuredWidth > 0.0
+                        measuredWidth > 0.0
                             ? (
                                 textWidth.HasValue && textWidth.Value > 0.0
                                     ? Math.Min(measuredWidth, textWidth.Value)
@@ -1741,10 +1743,11 @@ namespace OpenCAD2D
                         depth
                     );
                     double midX = actualWidth > 0.0 ? boxLeft + (actualWidth / 2.0) : (boxLeft + boxRight) / 2.0;
+                    double equalPoint = c.Session.Tolerance.EqualPoint;
 
                     GeoPoint2 MTextContentLanding(GeoPoint2 picked)
                     {
-                        double side = picked.X <= midX ? 1.0 : -1.0;
+                        double side = picked.X <= midX + equalPoint ? 1.0 : -1.0;
                         return side > 0.0
                             ? new GeoPoint2(boxLeft - back, boxTop - leftBelow)
                             : new GeoPoint2(boxLeft + actualWidth + back, boxTop - rightBelow);
@@ -1833,7 +1836,8 @@ namespace OpenCAD2D
                     leaderTypeSet ? leaderType : (DxfLeaderType?)null,
                     useLandingSet ? useLanding : (bool?)null,
                     landingDistSet && useLanding ? landingDist : (double?)null,
-                    sideReference
+                    sideReference,
+                    c.Session.Tolerance
                 );
 
                 if (textWidth.HasValue && textWidth.Value > 0.0 && made.MText != null)
@@ -2006,7 +2010,8 @@ namespace OpenCAD2D
             DxfLeaderType? leaderTypeOverride = null,
             bool? useLandingOverride = null,
             double? landingDistOverride = null,
-            GeoPoint3? sideReference = null
+            GeoPoint3? sideReference = null,
+            Tolerance? tolerance = null
         )
         {
             DxfContentType effectiveContent = contentOverride ?? found.ContentType;
@@ -2148,7 +2153,15 @@ namespace OpenCAD2D
             // The words, at their scale, landed where the second point says, measured by the drawing's fonts.
             if (words != null)
             {
-                CadMLeaderStyleEditor.LandWords(mleader, arrow, landing, scope.Database, found, sideReference);
+                CadMLeaderStyleEditor.LandWords(
+                    mleader,
+                    arrow,
+                    landing,
+                    scope.Database,
+                    found,
+                    sideReference,
+                    tolerance
+                );
                 mleader.AsTheCommandMakesIt(found.Scale, annotative);
             }
 

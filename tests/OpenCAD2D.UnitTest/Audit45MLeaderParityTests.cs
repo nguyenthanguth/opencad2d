@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -38,6 +39,63 @@ namespace OpenCAD2D.UnitTest
             configure(style);
             document.Database.MLeaderstyle = name;
             return style;
+        }
+
+        private static GeoPoint3 ReadContextBasePoint(DxfDatabase database, string handle)
+        {
+            string[] lines = database.ToText().Replace("\r\n", "\n").Split('\n');
+
+            for (int i = 0; i + 1 < lines.Length; i += 2)
+            {
+                if (lines[i].Trim() != "0" || lines[i + 1].Trim() != "MULTILEADER")
+                {
+                    continue;
+                }
+
+                bool matched = false;
+                bool inContext = false;
+                double x = double.NaN;
+                double y = double.NaN;
+                double z = double.NaN;
+
+                for (int j = i + 2; j + 1 < lines.Length; j += 2)
+                {
+                    string code = lines[j].Trim();
+                    string value = lines[j + 1].Trim();
+
+                    if (code == "0")
+                    {
+                        break;
+                    }
+
+                    if (!inContext && code == "5" && string.Equals(value, handle, StringComparison.OrdinalIgnoreCase))
+                    {
+                        matched = true;
+                    }
+                    else if (matched && code == "300" && value == "CONTEXT_DATA{")
+                    {
+                        inContext = true;
+                    }
+                    else if (inContext)
+                    {
+                        if (code == "10" && double.IsNaN(x))
+                        {
+                            x = double.Parse(value, CultureInfo.InvariantCulture);
+                        }
+                        else if (code == "20" && double.IsNaN(y))
+                        {
+                            y = double.Parse(value, CultureInfo.InvariantCulture);
+                        }
+                        else if (code == "30" && double.IsNaN(z))
+                        {
+                            z = double.Parse(value, CultureInfo.InvariantCulture);
+                            return new GeoPoint3(x, y, z);
+                        }
+                    }
+                }
+            }
+
+            throw new InvalidOperationException($"CONTEXT_DATA 10 not found for MULTILEADER {handle}.");
         }
 
         #region Row 1 - Style defaults (MaxPoints, Angles, DefaultMText)
@@ -145,32 +203,63 @@ namespace OpenCAD2D.UnitTest
                 s.SetTextAttachmentType(DxfTextAttachmentType.AttachmentCenter, DxfLeaderDirectionType.TopLeader);
             });
 
-            // Above (landing.Y >= arrow.Y): TopCenter at (10, 10 + 0.09 + 0.18 = 10.27), no horizontal dogleg.
+            // Above (landing.Y >= arrow.Y): TopCenter at (10, 10 + 0.09 + 0.18 = 10.27), CONTEXT_DATA 10 at (10, 10), no horizontal dogleg.
             Run(Session(document), "MLEADER", P(0, 0), P(10, 10), "B-12");
             DxfMLeader above = All<DxfMLeader>(document.ModelSpace).Last();
             Assert.Equal(DxfAttachmentPoint.TopCenter, above.MText.Attachment);
-            Assert.Equal(10.0, above.MText.Location.X, 6);
-            Assert.Equal(10.27, above.MText.Location.Y, 4);
+            Near(new GeoPoint3(10.0, 10.27, 0.0), above.MText.Location, Tolerance.Default.EqualPoint);
+            Near(
+                new GeoPoint3(10.0, 10.0, 0.0),
+                ReadContextBasePoint(document.Database, above.Handle),
+                Tolerance.Default.EqualPoint
+            );
             Assert.Equal(new GeoPoint3(0, 0, 0), above.GetFirstVertex(0));
             Assert.Equal(new GeoPoint3(10, 10, 0), above.GetLastVertex(0));
             // Explode draws no dogleg DxfLine and a single leader polyline.
             Assert.Empty(above.Explode().OfType<DxfLine>());
             Assert.Single(above.Explode().OfType<DxfPolyline>());
 
-            // Below (landing.Y < arrow.Y): TopCenter at (10, 10 - 0.09 = 9.91), dogleg dir (-1, 0, 0).
+            // Below (landing.Y < arrow.Y): TopCenter at (10, 9.91), CONTEXT_DATA 10 at (10, 9.64) (AutoCAD probe2b:223), dogleg dir (-1, 0, 0).
             Run(Session(document), "MLEADER", P(0, 20), P(10, 10), "B-12");
             DxfMLeader below = All<DxfMLeader>(document.ModelSpace).Last();
             Assert.Equal(DxfAttachmentPoint.TopCenter, below.MText.Attachment);
-            Assert.Equal(10.0, below.MText.Location.X, 6);
-            Assert.Equal(9.91, below.MText.Location.Y, 4);
+            Near(new GeoPoint3(10.0, 9.91, 0.0), below.MText.Location, Tolerance.Default.EqualPoint);
+            Near(
+                new GeoPoint3(10.0, 9.64, 0.0),
+                ReadContextBasePoint(document.Database, below.Handle),
+                Tolerance.Default.EqualPoint
+            );
             Assert.Equal(new GeoVector3(-1, 0, 0), below.GetDogleg(0));
 
-            // 2-line above: whole = 0.18 + 5/3 * 0.18 = 0.48 -> Y = 10 + 0.09 + 0.48 = 10.57.
+            // 2-line above and below: whole = 0.18 + 5/3 * 0.18 = 0.48 -> above Y = 10.57, 10 = (10, 10); below Y = 9.91, 10 = (10, 9.34) (probe2b:577).
             Run(Session(document), "MLEADER", P(0, 0), P(10, 10), "L1\\PL2");
             DxfMLeader above2 = All<DxfMLeader>(document.ModelSpace).Last();
-            Assert.Equal(10.57, above2.MText.Location.Y, 4);
+            Near(new GeoPoint3(10.0, 10.57, 0.0), above2.MText.Location, Tolerance.Default.EqualPoint);
+            Near(
+                new GeoPoint3(10.0, 10.0, 0.0),
+                ReadContextBasePoint(document.Database, above2.Handle),
+                Tolerance.Default.EqualPoint
+            );
 
-            // Vertical + TextAlignAlwaysLeft = true: TopLeft shifted left by half width.
+            Run(Session(document), "MLEADER", P(0, 20), P(10, 10), "L1\\PL2");
+            DxfMLeader below2 = All<DxfMLeader>(document.ModelSpace).Last();
+            Near(new GeoPoint3(10.0, 9.91, 0.0), below2.MText.Location, Tolerance.Default.EqualPoint);
+            Near(
+                new GeoPoint3(10.0, 9.34, 0.0),
+                ReadContextBasePoint(document.Database, below2.Handle),
+                Tolerance.Default.EqualPoint
+            );
+
+            // Vertical + TextAlignAlwaysLeft = true: TopLeft shifted left by exact half measured width.
+            Assert.True(
+                CadDimensionWords.TryMeasure(
+                    document.Database.TextStyleTable["Standard"],
+                    "B-12",
+                    0.18,
+                    out double b12Width,
+                    out _
+                )
+            );
             AddCustomStyle(document, "CMLSV_AL", s =>
             {
                 s.TextAttachmentDirection = DxfTextAttachmentDirection.AttachmentVertical;
@@ -179,8 +268,34 @@ namespace OpenCAD2D.UnitTest
             Run(Session(document), "MLEADER", P(0, 0), P(10, 10), "B-12");
             DxfMLeader vertAl = All<DxfMLeader>(document.ModelSpace).Last();
             Assert.Equal(DxfAttachmentPoint.TopLeft, vertAl.MText.Attachment);
-            Assert.True(vertAl.MText.Location.X < 10.0, $"Expected X < 10.0, got {vertAl.MText.Location.X}");
-            Assert.Equal(10.27, vertAl.MText.Location.Y, 4);
+            Near(
+                new GeoPoint3(10.0 - (b12Width / 2.0), 10.27, 0.0),
+                vertAl.MText.Location,
+                Tolerance.Default.EqualPoint
+            );
+            Near(
+                new GeoPoint3(10.0, 10.0, 0.0),
+                ReadContextBasePoint(document.Database, vertAl.Handle),
+                Tolerance.Default.EqualPoint
+            );
+
+            // Default txt style (unmeasured -> 0.7 * 0.18 * 5 = 0.63 -> half = 0.315 -> X = 9.685; AutoCAD txt.shx gives 9.58).
+            CadDocument defaultDoc = BlankWithMLeaderStyle();
+            AddCustomStyle(defaultDoc, "CMLSV_AL_TXT", s =>
+            {
+                s.TextAttachmentDirection = DxfTextAttachmentDirection.AttachmentVertical;
+                s.TextAlignAlwaysLeft = true;
+            });
+            Run(Session(defaultDoc), "MLEADER", P(0, 0), P(10, 10), "HELLO");
+            DxfMLeader vertAlTxt = Assert.Single(All<DxfMLeader>(defaultDoc.ModelSpace));
+            Assert.Equal(DxfAttachmentPoint.TopLeft, vertAlTxt.MText.Attachment);
+            Near(new GeoPoint3(9.685, 10.27, 0.0), vertAlTxt.MText.Location, Tolerance.Default.EqualPoint);
+            Near(
+                new GeoPoint3(10.0, 10.0, 0.0),
+                ReadContextBasePoint(defaultDoc.Database, vertAlTxt.Handle),
+                Tolerance.Default.EqualPoint
+            );
+            AssertReopens(defaultDoc);
             AssertReopens(document);
         }
 
@@ -206,16 +321,21 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("B-12", rightSide.MText.Contents);
 
             // Left of arrow (RightLeader = AllLine, TextAlignAlwaysLeft = true):
-            // \L prepended, Y = 10 + 0.18 + 0.18/5 = 10.216, TopLeft, X < 40 - 1.29 (= 38.71) by measured width.
+            // \L prepended, Y = 10 + 0.18 + 0.18/5 = 10.216, TopLeft at exact 40 - 1.29 - measuredWidth.
+            Assert.True(
+                CadDimensionWords.TryMeasure(
+                    document.Database.TextStyleTable["Standard"],
+                    "B-12",
+                    0.18,
+                    out double b12Width,
+                    out _
+                )
+            );
             Run(Session(document), "MLEADER", P(50, 0), P(40, 10), "B-12");
             DxfMLeader leftSide = All<DxfMLeader>(document.ModelSpace).Last();
             Assert.Equal(DxfAttachmentPoint.TopLeft, leftSide.MText.Attachment);
             Assert.StartsWith("\\L", leftSide.MText.Contents, StringComparison.Ordinal);
-            Assert.Equal(10.216, leftSide.MText.Location.Y, 4);
-            Assert.True(
-                leftSide.MText.Location.X < 38.71 - 0.1,
-                $"Expected X shifted left by text width below 38.71, got {leftSide.MText.Location.X}"
-            );
+            Near(new GeoPoint3(38.71 - b12Width, 10.216, 0.0), leftSide.MText.Location, Tolerance.Default.EqualPoint);
 
             // AttachmentMiddle (2) on 2-line text: whole = 0.48 -> Y = 10 + 0.24 = 10.24.
             AddCustomStyle(document, "CMLS_MID", s =>
@@ -238,6 +358,134 @@ namespace OpenCAD2D.UnitTest
             DxfMLeader bot2 = All<DxfMLeader>(document.ModelSpace).Last();
             Assert.Equal(10.48, bot2.MText.Location.Y, 4);
             AssertReopens(document);
+        }
+
+        [Fact]
+        public void Row02_LandWords_ArialDescenders_VerticalAndHorizontalAttachmentsMatchAutoCad()
+        {
+            // AutoCAD 2021 probe4-arial-descenders.utf8.txt (arial.ttf, h=0.18, gap=0.09, dogleg=0.36, landing=(10,10)):
+            // "gjpqy" has descender depth 0.05292 (> h/5 = 0.036); last line's depth governs both vertical and horizontal 1..8.
+            CadDocument document = BlankWithMLeaderStyle();
+            document.Database.TextStyleTable["Standard"].FileName = "arial.ttf";
+            AddCustomStyle(document, "VA_ARIAL", s =>
+            {
+                s.TextAttachmentDirection = DxfTextAttachmentDirection.AttachmentVertical;
+                s.SetTextAttachmentType(DxfTextAttachmentType.AttachmentCenter, DxfLeaderDirectionType.BottomLeader);
+                s.SetTextAttachmentType(DxfTextAttachmentType.AttachmentCenter, DxfLeaderDirectionType.TopLeader);
+            });
+
+            // Vertical above/below: gjpqy, L1\Pgjpqy (bottom line descender), gjpqy\PL2 (top line descender only).
+            Run(Session(document), "MLEADER", P(0, 0), P(10, 10), "gjpqy");
+            DxfMLeader vAbove = All<DxfMLeader>(document.ModelSpace).Last();
+            Near(new GeoPoint3(10.0, 10.32292, 0.0), vAbove.MText.Location, 1E-4);
+            Near(
+                new GeoPoint3(10.0, 10.0, 0.0),
+                ReadContextBasePoint(document.Database, vAbove.Handle),
+                Tolerance.Default.EqualPoint
+            );
+
+            Run(Session(document), "MLEADER", P(0, 20), P(10, 10), "gjpqy");
+            DxfMLeader vBelow = All<DxfMLeader>(document.ModelSpace).Last();
+            Near(new GeoPoint3(10.0, 9.91, 0.0), vBelow.MText.Location, Tolerance.Default.EqualPoint);
+            Near(new GeoPoint3(10.0, 9.58708, 0.0), ReadContextBasePoint(document.Database, vBelow.Handle), 1E-4);
+
+            Run(Session(document), "MLEADER", P(0, 0), P(10, 10), "L1\\Pgjpqy");
+            DxfMLeader vBottomDescAbove = All<DxfMLeader>(document.ModelSpace).Last();
+            Near(new GeoPoint3(10.0, 10.62292, 0.0), vBottomDescAbove.MText.Location, 1E-4);
+
+            Run(Session(document), "MLEADER", P(0, 20), P(10, 10), "L1\\Pgjpqy");
+            DxfMLeader vBottomDescBelow = All<DxfMLeader>(document.ModelSpace).Last();
+            Near(
+                new GeoPoint3(10.0, 9.28708, 0.0),
+                ReadContextBasePoint(document.Database, vBottomDescBelow.Handle),
+                1E-4
+            );
+
+            Run(Session(document), "MLEADER", P(0, 0), P(10, 10), "gjpqy\\PL2");
+            DxfMLeader vTopDescAbove = All<DxfMLeader>(document.ModelSpace).Last();
+            Near(new GeoPoint3(10.0, 10.57, 0.0), vTopDescAbove.MText.Location, 1E-4);
+
+            Run(Session(document), "MLEADER", P(0, 20), P(10, 10), "gjpqy\\PL2");
+            DxfMLeader vTopDescBelow = All<DxfMLeader>(document.ModelSpace).Last();
+            Near(new GeoPoint3(10.0, 9.34, 0.0), ReadContextBasePoint(document.Database, vTopDescBelow.Handle), 1E-4);
+
+            // Horizontal ATT=1, 5, 6, 8 with gjpqy, gjpqy\PL2, L1\Pgjpqy (probe4:210-332).
+            var cases = new (DxfTextAttachmentType Att, string Text, double ExpectedY)[]
+            {
+                (DxfTextAttachmentType.AttachmentMiddleOfTop, "gjpqy", 10.11646),
+                (DxfTextAttachmentType.AttachmentMiddleOfTop, "gjpqy\\PL2", 10.09),
+                (DxfTextAttachmentType.AttachmentMiddleOfTop, "L1\\Pgjpqy", 10.11646),
+                (DxfTextAttachmentType.AttachmentBottomLine, "gjpqy", 10.23292),
+                (DxfTextAttachmentType.AttachmentBottomLine, "gjpqy\\PL2", 10.516),
+                (DxfTextAttachmentType.AttachmentBottomLine, "L1\\Pgjpqy", 10.53292),
+                (DxfTextAttachmentType.AttachmentBottomOfTopLine, "gjpqy", 10.23292),
+                (DxfTextAttachmentType.AttachmentBottomOfTopLine, "gjpqy\\PL2", 10.216),
+                (DxfTextAttachmentType.AttachmentBottomOfTopLine, "L1\\Pgjpqy", 10.23292),
+                (DxfTextAttachmentType.AttachmentAllLine, "gjpqy", 10.23292),
+                (DxfTextAttachmentType.AttachmentAllLine, "gjpqy\\PL2", 10.216),
+                (DxfTextAttachmentType.AttachmentAllLine, "L1\\Pgjpqy", 10.23292),
+            };
+
+            foreach (var item in cases)
+            {
+                string styleName = "HA_" + (int)item.Att;
+
+                if (CadMLeaderStyleEditor.Find(document.Database, styleName) == null)
+                {
+                    AddCustomStyle(document, styleName, s =>
+                    {
+                        s.SetTextAttachmentType(item.Att, DxfLeaderDirectionType.LeftLeader);
+                        s.SetTextAttachmentType(item.Att, DxfLeaderDirectionType.RightLeader);
+                    });
+                }
+                else
+                {
+                    document.Database.MLeaderstyle = styleName;
+                }
+
+                Run(Session(document), "MLEADER", P(0, 0), P(10, 10), item.Text);
+                DxfMLeader ml = All<DxfMLeader>(document.ModelSpace).Last();
+                Near(new GeoPoint3(10.45, item.ExpectedY, 0.0), ml.MText.Location, 1E-4);
+            }
+
+            AssertReopens(document);
+        }
+
+        [Fact]
+        public void Row02_StandardStyle_RightAttachmentDefaultsToBottomOfTopLine()
+        {
+            // AutoCAD 2021 Standard style sets 178 = 6 (AttachmentBottomOfTopLine, underline top line; 01-mleader.utf8.txt:82).
+            Assert.Equal(
+                DxfTextAttachmentType.AttachmentBottomOfTopLine,
+                new CadMLeaderStyleSettings().RightAttachment
+            );
+
+            CadDocument blank = Blank();
+            Run(Session(blank), "MLEADER", P(50, 0), P(30, 20), "B-12");
+            DxfMLeaderStyle createdStandard = CadMLeaderStyleEditor.Find(blank.Database, "Standard");
+            Assert.Equal(
+                DxfTextAttachmentType.AttachmentBottomOfTopLine,
+                createdStandard.GetTextAttachmentType(DxfLeaderDirectionType.RightLeader)
+            );
+            DxfMLeader leftMade = Assert.Single(All<DxfMLeader>(blank.ModelSpace));
+            Near(
+                new GeoPoint3(
+                    30.0 - createdStandard.DoglegLength - createdStandard.LandingGap,
+                    20.0 + createdStandard.TextHeight + (createdStandard.TextHeight / 5.0),
+                    0.0
+                ),
+                leftMade.MText.Location,
+                Tolerance.Default.EqualPoint
+            );
+
+            // Fixture BlankWithMLeaderStyle also matches AutoCAD Standard 178 = 6.
+            CadDocument fixture = BlankWithMLeaderStyle();
+            DxfMLeaderStyle fixtureStandard = CadMLeaderStyleEditor.Find(fixture.Database, "Standard");
+            Assert.Equal(
+                DxfTextAttachmentType.AttachmentBottomOfTopLine,
+                fixtureStandard.GetTextAttachmentType(DxfLeaderDirectionType.RightLeader)
+            );
+            AssertReopens(blank);
         }
 
         #endregion
@@ -364,15 +612,48 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row03_ContentFirst_MTextArrowOnRightAndBlockAngleFromLanding()
         {
+            // Fixture's default txt style (unmeasured when txt.shx is not on disk -> 0.7 * h * chars = 1.008 fallback width,
+            // Standard RightAttachment = 6 -> rightBelow = 0.18 + 0.036 = 0.216). AutoCAD txt.shx gives (101.26, 100) / (101.71, 99.76).
+            CadDocument defaultDoc = BlankWithMLeaderStyle();
+            DxfMLeaderStyle defaultStd = CadMLeaderStyleEditor.Find(defaultDoc.Database, "Standard");
+            defaultStd.TextHeight = 0.18;
+            defaultStd.DoglegLength = 0.36;
+            defaultStd.LandingGap = 0.09;
+
+            CadCommandSession defaultSession = Start(
+                defaultDoc,
+                "MLEADER",
+                "C",
+                P(100, 100),
+                P(115, 90),
+                "RightArr",
+                P(130, 110)
+            );
+            Assert.False(defaultSession.IsRunning);
+            DxfMLeader cfDefault = Assert.Single(All<DxfMLeader>(defaultDoc.ModelSpace));
+            Assert.Equal(DxfAttachmentPoint.TopRight, cfDefault.MText.Attachment);
+            Near(new GeoPoint3(101.008, 100.0, 0.0), cfDefault.MText.Location, Tolerance.Default.EqualPoint);
+            Near(new GeoPoint3(101.458, 99.784, 0.0), cfDefault.GetLastVertex(0), Tolerance.Default.EqualPoint);
+            AssertReopens(defaultDoc);
+
+            // Measured TrueType font (arial.ttf): exact measured width and descender depth from 'g' (depth 0.05292 -> rightBelow 0.23292 -> landing Y 99.76708).
             CadDocument document = BlankWithMLeaderStyle();
             document.Database.TextStyleTable["Standard"].FileName = "arial.ttf";
             DxfMLeaderStyle std = CadMLeaderStyleEditor.Find(document.Database, "Standard");
             std.TextHeight = 0.18;
             std.DoglegLength = 0.36;
             std.LandingGap = 0.09;
+            Assert.True(
+                CadDimensionWords.TryMeasure(
+                    document.Database.TextStyleTable["Standard"],
+                    "RightArr",
+                    0.18,
+                    out double arialWidth,
+                    out _,
+                    out double arialDepth
+                )
+            );
 
-            // Content first MText box (100,100)-(115,90), "RightArr", arrow on right at (130,110).
-            // Text stays anchored near boxLeft=100 (NOT boxRight=115), landing is right of actual text width (<< 115).
             CadCommandSession session = Start(
                 document,
                 "MLEADER",
@@ -385,12 +666,13 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
             DxfMLeader cfRight = Assert.Single(All<DxfMLeader>(document.ModelSpace));
             Assert.Equal(DxfAttachmentPoint.TopRight, cfRight.MText.Attachment);
-            Assert.True(
-                cfRight.MText.Location.X > 100.0 && cfRight.MText.Location.X < 105.0,
-                $"Expected MText right edge near boxLeft + actualWidth, got {cfRight.MText.Location.X}"
+            Near(new GeoPoint3(100.0 + arialWidth, 100.0, 0.0), cfRight.MText.Location, Tolerance.Default.EqualPoint);
+            Near(
+                new GeoPoint3(100.0 + arialWidth + 0.45, 100.0 - (0.18 + arialDepth), 0.0),
+                cfRight.GetLastVertex(0),
+                Tolerance.Default.EqualPoint
             );
-            Assert.Equal(100.0, cfRight.MText.Location.Y, 4);
-            Assert.Equal(cfRight.MText.Location.X + 0.45, cfRight.GetLastVertex(0).X, 4);
+            Assert.True(Math.Abs(cfRight.GetLastVertex(0).Y - 99.7671) < 1E-3);
 
             // Content first Block with First angle = 45:
             // AutoCAD 2021 01b:799-804: circle radius 2 at (50,80), dogleg 0.36 -> landing (47.64,80),
@@ -525,6 +807,35 @@ namespace OpenCAD2D.UnitTest
             Run(session, "MLEADER", "O", "C", "N", "X");
             Assert.Equal(
                 "Specify leader arrowhead location or [leader Landing first/Content first/Options] <Content first>:",
+                session.PromptText
+            );
+            Run(session, Esc);
+        }
+
+        [Fact]
+        public void Row16_MLeaderPrompts_BlockAndMTextContentFirstKeepSeparateDefaults()
+        {
+            // AutoCAD 2021 01b-mleader.utf8.txt:417, 737, 864: picking H at MText Content-first leaves Block Content-first at <Options>,
+            // and picking L at Block Content-first leaves MText Content-first at <leader arrowHead first>.
+            CadDocument document = BlankWithMLeaderStyle();
+            CadCommandSession session = Start(document, "CIRCLE", P(0, 0), "2", "-BLOCK", "BLK1", P(0, 0), "L", Enter);
+
+            Run(session, "MLEADER", "C", "H");
+            Run(session, "O", "C", "B", "BLK1", "X", "C");
+            Assert.Equal(
+                "Specify insertion point for block or [leader arrowHead first/leader Landing first/Options] <Options>:",
+                session.PromptText
+            );
+
+            Run(session, "L", "C");
+            Assert.Equal(
+                "Specify insertion point for block or [leader arrowHead first/leader Landing first/Options] <leader Landing first>:",
+                session.PromptText
+            );
+
+            Run(session, "O", "C", "M", "X");
+            Assert.Equal(
+                "Specify first corner of text or [leader arrowHead first/leader Landing first/Options] <leader arrowHead first>:",
                 session.PromptText
             );
             Run(session, Esc);

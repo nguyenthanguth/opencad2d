@@ -106,7 +106,7 @@ namespace OpenCAD2D
         public DxfTextAttachmentType LeftAttachment { get; set; } = DxfTextAttachmentType.AttachmentMiddleOfTop;
 
         /// <summary>Gets or sets where a leader on the right meets the text.</summary>
-        public DxfTextAttachmentType RightAttachment { get; set; } = DxfTextAttachmentType.AttachmentMiddleOfTop;
+        public DxfTextAttachmentType RightAttachment { get; set; } = DxfTextAttachmentType.AttachmentBottomOfTopLine;
 
         /// <summary>Gets or sets where a leader at the top meets the text.</summary>
         public DxfTextAttachmentType TopAttachment { get; set; } = DxfTextAttachmentType.AttachmentCenter;
@@ -815,7 +815,7 @@ namespace OpenCAD2D
         internal static DxfMLeaderStyle StandardApart(DxfDatabase database)
         {
             CadMLeaderStyleSettings settings = StandardSettings(database);
-            return new DxfMLeaderStyle
+            var style = new DxfMLeaderStyle
             {
                 ArrowSize = settings.ArrowSize,
                 BreakSize = settings.BreakSize,
@@ -823,6 +823,9 @@ namespace OpenCAD2D
                 TextHeight = settings.TextHeight,
                 LandingGap = settings.LandingGap,
             };
+            style.SetTextAttachmentType(settings.LeftAttachment, DxfLeaderDirectionType.LeftLeader);
+            style.SetTextAttachmentType(settings.RightAttachment, DxfLeaderDirectionType.RightLeader);
+            return style;
         }
 
         /// <summary>
@@ -993,7 +996,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Measures multileader MText words using <see cref="CadDimensionWords"/>, returning true when the
-        /// drawing's font produced a measurement.
+        /// drawing's font produced a measurement (with <paramref name="depth"/> set to the last line's baseline depth, as
+        /// AutoCAD 2021's MLEADER uses). When the font cannot be read, falls back to the 0.7 × height per character width
+        /// estimate (matching <see cref="CadDimensionWords"/>) with zero depth and returns false.
         /// </summary>
         internal static bool MeasureMLeaderWords(
             DxfDatabase database,
@@ -1007,20 +1012,87 @@ namespace OpenCAD2D
             width = 0.0;
             depth = 0.0;
             string font = string.IsNullOrEmpty(textStyleName) ? "Standard" : textStyleName;
+            DxfTextStyleTableRecord textStyle =
+                database != null && database.TextStyleTable.Has(font) ? database.TextStyleTable[font] : null;
 
-            if (database == null || !database.TextStyleTable.Has(font))
+            if (
+                textStyle != null
+                && CadDimensionWords.TryMeasure(textStyle, contents, height, out width, out _, out _, out depth)
+            )
             {
-                return false;
+                return true;
             }
 
-            return CadDimensionWords.TryMeasure(
-                database.TextStyleTable[font],
-                contents,
-                height,
-                out width,
-                out _,
-                out depth
-            );
+            width = EstimateWordsWidth(contents, height, textStyle);
+            depth = 0.0;
+            return false;
+        }
+
+        private static double EstimateWordsWidth(string contents, double height, DxfTextStyleTableRecord textStyle)
+        {
+            if (string.IsNullOrEmpty(contents) || !(height > 0.0) || double.IsInfinity(height))
+            {
+                return 0.0;
+            }
+
+            double factor = 1.0;
+
+            if (textStyle != null)
+            {
+                try
+                {
+                    if (textStyle.XScale > 0.0 && !double.IsInfinity(textStyle.XScale))
+                    {
+                        factor = textStyle.XScale;
+                    }
+                }
+                catch (Exception exception)
+                    when (exception is InvalidOperationException || exception is ArgumentException)
+                {
+                    factor = 1.0;
+                }
+            }
+
+            CadMTextContent parsed = CadMTextContent.Parse(contents, height, factor);
+            int maxChars = 0;
+
+            foreach (CadMTextParagraph paragraph in parsed.Paragraphs)
+            {
+                int count = 0;
+
+                foreach (CadMTextRun run in paragraph.Runs)
+                {
+                    if (!string.IsNullOrEmpty(run.Text))
+                    {
+                        count += run.Text.Length;
+                    }
+                }
+
+                if (count > maxChars)
+                {
+                    maxChars = count;
+                }
+            }
+
+            return 0.7 * height * factor * maxChars;
+        }
+
+        /// <summary>
+        /// Total height of MText with paragraph breaks and optional last-line descender <paramref name="depth"/>,
+        /// also returning <paramref name="baseStack"/> (height plus paragraph spacing without descender).
+        /// </summary>
+        internal static double TextStackHeight(
+            string contents,
+            double height,
+            double lineSpacingFactor,
+            double depth,
+            out double baseStack
+        )
+        {
+            int breaks = ParagraphBreaks(contents);
+            double spacing = lineSpacingFactor >= 0.25 && lineSpacingFactor <= 4.0 ? lineSpacingFactor : 1.0;
+            baseStack = height + (breaks * 5.0 / 3.0 * height * spacing);
+            return baseStack + (depth > 0.0 ? depth : 0.0);
         }
 
         /// <summary>
@@ -1035,15 +1107,9 @@ namespace OpenCAD2D
             double depth
         )
         {
-            int breaks = ParagraphBreaks(contents);
-            double spacing = lineSpacingFactor >= 0.25 && lineSpacingFactor <= 4.0 ? lineSpacingFactor : 1.0;
-            double whole = height + (breaks * 5.0 / 3.0 * height * spacing);
-            double line = height + depth;
-
-            if (breaks == 0 && depth > 0.0)
-            {
-                whole = line;
-            }
+            double whole = TextStackHeight(contents, height, lineSpacingFactor, depth, out double baseStack);
+            double descender = depth > 0.0 ? depth : 0.0;
+            double line = height + descender;
 
             switch (attachment)
             {
@@ -1058,12 +1124,10 @@ namespace OpenCAD2D
                 case DxfTextAttachmentType.AttachmentBottomOfBottom:
                     return whole;
                 case DxfTextAttachmentType.AttachmentBottomLine:
-                    return breaks == 0 && depth > 0.0
-                        ? Math.Max(whole, height + (height / 5.0))
-                        : whole + (height / 5.0);
+                    return baseStack + Math.Max(descender, height / 5.0);
                 case DxfTextAttachmentType.AttachmentBottomOfTopLine:
                 case DxfTextAttachmentType.AttachmentAllLine:
-                    return depth > 0.0 ? Math.Max(line, height + (height / 5.0)) : height + (height / 5.0);
+                    return height + Math.Max(descender, height / 5.0);
                 case DxfTextAttachmentType.AttachmentBottomOfTop:
                     return line;
                 default:
@@ -1075,7 +1139,8 @@ namespace OpenCAD2D
         /// Gives a multileader of words, made by <see cref="Make"/>, its leader and lands it as AutoCAD 2021's MLEADER does:
         /// horizontally with dogleg, gap, left/right attachment offset, underline-all (<c>\L</c>), and
         /// <see cref="DxfMLeaderStyle.TextAlignAlwaysLeft"/>; or vertically (<see cref="DxfTextAttachmentDirection.AttachmentVertical"/>)
-        /// with no horizontal dogleg and text centred (or left-aligned when <c>TextAlignAlwaysLeft</c> is set) above or below the landing.
+        /// with no horizontal dogleg, <c>CONTEXT_DATA</c> base point (group 10) at the landing (above) or below the text less
+        /// the gap (below), and text centred (or left-aligned when <c>TextAlignAlwaysLeft</c> is set) above or below the landing.
         /// </summary>
         internal static void LandWords(
             DxfMLeader mleader,
@@ -1083,7 +1148,8 @@ namespace OpenCAD2D
             GeoPoint3 landing,
             DxfDatabase database = null,
             DxfMLeaderStyle style = null,
-            GeoPoint3? sideReference = null
+            GeoPoint3? sideReference = null,
+            Tolerance? tolerance = null
         )
         {
             DxfMText words = mleader.MText;
@@ -1114,6 +1180,7 @@ namespace OpenCAD2D
                 out double depth
             );
             GeoPoint3 approach = sideReference ?? arrow;
+            double equalPoint = (tolerance ?? Tolerance.Default).EqualPoint;
 
             if (direction == DxfTextAttachmentDirection.AttachmentVertical)
             {
@@ -1122,22 +1189,25 @@ namespace OpenCAD2D
                     mleader.TextAttachmentDirection = direction;
                 }
 
-                bool above = landing.Y >= approach.Y;
+                bool above = landing.Y >= approach.Y - equalPoint;
                 double gap = mleader.LandingGap * mleader.Scale;
-                int breaks = ParagraphBreaks(words.Contents);
-                double spacing =
-                    words.LineSpacingFactor >= 0.25 && words.LineSpacingFactor <= 4.0 ? words.LineSpacingFactor : 1.0;
-                double whole = height + (breaks * 5.0 / 3.0 * height * spacing);
-
-                if (breaks == 0 && depth > 0.0)
-                {
-                    whole = height + depth;
-                }
-
+                double whole = TextStackHeight(words.Contents, height, words.LineSpacingFactor, depth, out _);
                 double textX = alwaysLeft ? landing.X - (width / 2.0) : landing.X;
                 double textY = above ? landing.Y + gap + whole : landing.Y - gap;
-                words.Location = new GeoPoint3(textX, textY, landing.Z);
+                var contentBase = new GeoPoint3(
+                    landing.X,
+                    above ? landing.Y : landing.Y - (2.0 * gap) - whole,
+                    landing.Z
+                );
+                var textLocation = new GeoPoint3(textX, textY, landing.Z);
                 words.Attachment = alwaysLeft ? DxfAttachmentPoint.TopLeft : DxfAttachmentPoint.TopCenter;
+
+                // Resetting MText while loose and vertical (271 = 1) lets DxfMLeader.Based record CONTEXT_DATA 10 at
+                // contentBase before placing MText 12 at textLocation (AutoCAD 2021 probe2b:105, 223, 577).
+                words.Location = contentBase;
+                mleader.MText = null;
+                mleader.MText = words;
+                words.Location = textLocation;
                 mleader.MText = words;
 
                 int leader = mleader.AddLeader();
@@ -1153,7 +1223,7 @@ namespace OpenCAD2D
                 return;
             }
 
-            double side = landing.X >= approach.X ? 1.0 : -1.0;
+            double side = landing.X >= approach.X - equalPoint ? 1.0 : -1.0;
             DxfLeaderDirectionType leaderSide =
                 side > 0.0 ? DxfLeaderDirectionType.LeftLeader : DxfLeaderDirectionType.RightLeader;
             DxfTextAttachmentType attachment =
