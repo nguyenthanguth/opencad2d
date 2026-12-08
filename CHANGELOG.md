@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Opening and saving drawings with many fields now updates existing `FIELD` records in place instead of rebuilding them per text, cutting open time for a DXF with 4 000 mixed `TEXT`, `MTEXT` and attribute fields (`AcVar`, date/time, `AcObjProp` and `AcDiesel`) from 33.4 s to 0.30 s on .NET 8 and from 35.9 s to 0.17 s on .NET Framework 4.8 (median of 3; 0.27 s and 0.23 s when values change on open) while keeping every field result and `FIELD` handle unchanged (`docs/presenter/editing.md`).
+
 - **FIXED.** `-TABLE` by a window (Auto columns, a fixed row count) shares the spare height equally across the rows and makes a table at the minimum row heights for a window at or below them, zero height included, as AutoCAD 2021 does; TABLE's Specify window uses the same rule.
 - **NEW.** Plugin API 1.6: `CadEditor.Check(edit, ignoreLockedLayers)` dry-runs an edit leaving locked layers out of the check; a plugin that uses it states `[assembly: CadPluginApi("1.6")]`.
 - **FIXED.** Saving drawings, settings, exports and external references (`QSAVE`, `SAVEAS`, `DXFOUT`, `REFCLOSE Save`, `WMFOUT`, `PSOUT`, `SVGOUT`, `TABLEEXPORT`, `ATTEXT`, `MASSPROP`, `PNGOUT`, `JPGOUT`, `BMPOUT`, Remote export and eTransmit) now writes safely without losing both the old file and the new save if writing fails partway, restores saved timestamps and `SaveDate` fields on failure, and supports folders deeper than 260 characters and directory junctions (`docs/presenter/app.md`).
