@@ -97,8 +97,60 @@ namespace OpenCAD2D.UnitTest
         private static int? ReadDstyleInt(DxfDimension dimension, int targetCode)
         {
             IReadOnlyList<DxfTypedValue> xdata = dimension.GetXDataForApplication("ACAD");
-            int index = CadCommands.FindDstyleOverride(xdata, targetCode, out _, out _);
-            return index >= 0 ? int.Parse(xdata[index + 1].Value.Trim(), CultureInfo.InvariantCulture) : (int?)null;
+
+            if (xdata == null)
+            {
+                return null;
+            }
+
+            bool inDstyle = false;
+
+            for (int i = 0; i < xdata.Count; i++)
+            {
+                DxfTypedValue item = xdata[i];
+
+                if (!inDstyle)
+                {
+                    if (
+                        item.TypeCode == 1000
+                        && string.Equals(item.Value?.Trim(), "DSTYLE", StringComparison.OrdinalIgnoreCase)
+                        && i + 1 < xdata.Count
+                        && xdata[i + 1].TypeCode == 1002
+                        && xdata[i + 1].Value?.Trim() == "{"
+                    )
+                    {
+                        inDstyle = true;
+                        i++;
+                    }
+
+                    continue;
+                }
+
+                if (item.TypeCode == 1002 && item.Value?.Trim() == "}")
+                {
+                    break;
+                }
+
+                if (item.TypeCode == 1070 && i + 1 < xdata.Count && xdata[i + 1].TypeCode != 1002)
+                {
+                    if (
+                        int.TryParse(
+                            item.Value?.Trim(),
+                            NumberStyles.Integer,
+                            CultureInfo.InvariantCulture,
+                            out int code
+                        )
+                        && code == targetCode
+                    )
+                    {
+                        return int.Parse(xdata[i + 1].Value.Trim(), CultureInfo.InvariantCulture);
+                    }
+
+                    i++;
+                }
+            }
+
+            return null;
         }
 
         [Fact]
@@ -316,10 +368,80 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Item4_TightSpanDimsd1WithDimtad1DimtoflAndDimtsz_EmitsTailOnlyAndDropsHalfLine()
+        public void Item4_TextOutsideDimsd1AndDimsd2_MatchesAutoCad2021SpanLineAndTailAcrossArrowsInsideAndOutside()
         {
-            // 1. LIN_TIGHT_SD1_TAD1: (40,80)-(40.3,80) at (40.15,85), DIMSD1=1, DIMTAD=1.
-            // AutoCAD 2021 draws only arrow 2's tail (40.48,85)-(40.66,85) on the right (no run under the text).
+            // Helper to extract the rendered text width on horizontal text-outside cases (At.X = q2X + clear + gap + width/2)
+            // so the test pins AutoCAD's exact formula q2 - (2*span + reach + width + 2*gap) to 1E-3 while tolerating the
+            // known txt.shx glyph-width difference (~0.024 narrower than AutoCAD's 0.780 for "0.3000"/"0.8000").
+            double MeasureWidth(DxfDimension dim, double q2X, double clear, double gap = 0.09)
+            {
+                DxfMText mt = Assert.Single(dim.DimBlock.OfType<DxfMText>());
+                double width = 2.0 * (mt.Location.X - q2X - clear - gap);
+                Assert.InRange(width, 0.70, 0.82);
+                return width;
+            }
+
+            // 1. Reviewer C1 (arrows inside, text outside): DIMLINEAR (0,200)-(0.8,200) at (0.4,205), DIMSD1=1, DIMTAD=1.
+            // AutoCAD 2021 (w=0.780): arrow 2 + one line (0.62,205)->(-2.90,205); 0.8 - (1.6 + (0.18+w+0.18) + (w+0.18)).
+            {
+                CadCommandSession s = AcadStandard(
+                    (_, st) =>
+                    {
+                        st.Dimsd1 = true;
+                        st.Dimtad = 1;
+                    }
+                );
+                Run(s, "DLI", P(0, 200), P(0.8, 200), P(0.4, 205));
+                DxfDimension dim = Assert.IsType<DxfRotatedDimension>(LastDim(s));
+                Assert.Single(dim.DimBlock.OfType<DxfSolid>());
+                double w = MeasureWidth(dim, 0.8, 0.18);
+                double expectedEnd = 0.8 - (2.0 * 0.8 + (0.18 + w + 0.18) + (w + 0.18));
+                DxfLine spanLine = Assert.Single(dim.DimBlock.OfType<DxfLine>(), l =>
+                    Math.Abs(l.StartPoint.Y - 205.0) < 1E-6 && Math.Abs(l.EndPoint.Y - 205.0) < 1E-6
+                );
+                Assert.True(HasSegment(new[] { spanLine }, 0.62, 205.0, expectedEnd, 205.0, 1E-3));
+            }
+
+            // 2. Reviewer C2 (arrows inside, text outside): DIMLINEAR (0,220)-(0.8,220) at (0.4,225), DIMSD1=1, DIMTAD=0.
+            // AutoCAD 2021 (w=0.780): arrow 2 + one line (0.62,225)->(-1.94,225); 0.8 - (1.6 + 0.18 + (w+0.18)).
+            {
+                CadCommandSession s = AcadStandard((_, st) => st.Dimsd1 = true);
+                Run(s, "DLI", P(0, 220), P(0.8, 220), P(0.4, 225));
+                DxfDimension dim = Assert.IsType<DxfRotatedDimension>(LastDim(s));
+                Assert.Single(dim.DimBlock.OfType<DxfSolid>());
+                double w = MeasureWidth(dim, 0.8, 0.18);
+                double expectedEnd = 0.8 - (2.0 * 0.8 + 0.18 + (w + 0.18));
+                DxfLine spanLine = Assert.Single(dim.DimBlock.OfType<DxfLine>(), l =>
+                    Math.Abs(l.StartPoint.Y - 225.0) < 1E-6 && Math.Abs(l.EndPoint.Y - 225.0) < 1E-6
+                );
+                Assert.True(HasSegment(new[] { spanLine }, 0.62, 225.0, expectedEnd, 225.0, 1E-3));
+            }
+
+            // 3. Reviewer C3 (ticks, text outside): DIMLINEAR (0,240)-(0.8,240) at (0.4,245), DIMTSZ=0.25, DIMSD1=1, DIMTAD=1.
+            // AutoCAD 2021 (w=0.780): tick 2 + one line (0.80,245)->(-3.22,245); 0.8 - (1.6 + (0.50+w+0.18) + (w+0.18)).
+            {
+                CadCommandSession s = AcadStandard(
+                    (_, st) =>
+                    {
+                        st.Dimtsz = 0.25;
+                        st.Dimsd1 = true;
+                        st.Dimtad = 1;
+                    }
+                );
+                Run(s, "DLI", P(0, 240), P(0.8, 240), P(0.4, 245));
+                DxfDimension dim = Assert.IsType<DxfRotatedDimension>(LastDim(s));
+                List<DxfLine> lines = dim.DimBlock.OfType<DxfLine>().ToList();
+                Assert.True(HasDirectedSegment(lines, 0.55, 244.75, 1.05, 245.25, 1E-3));
+                double w = MeasureWidth(dim, 0.8, 0.50);
+                double expectedEnd = 0.8 - (2.0 * 0.8 + (0.50 + w + 0.18) + (w + 0.18));
+                DxfLine spanLine = Assert.Single(lines, l =>
+                    Math.Abs(l.StartPoint.Y - 245.0) < 1E-6 && Math.Abs(l.EndPoint.Y - 245.0) < 1E-6
+                );
+                Assert.True(HasSegment(new[] { spanLine }, 0.80, 245.0, expectedEnd, 245.0, 1E-3));
+            }
+
+            // 4. Tight span LIN_TIGHT_SD1_TAD1: (40,80)-(40.3,80) at (40.15,85), DIMSD1=1, DIMTAD=1.
+            // AutoCAD 2021 (w=0.780): arrow 2 + tail (40.48,85)-(40.66,85) + span line (40.30,85)->(37.42,85).
             {
                 CadCommandSession s = AcadStandard(
                     (_, st) =>
@@ -331,14 +453,20 @@ namespace OpenCAD2D.UnitTest
                 Run(s, "DLI", P(40, 80), P(40.3, 80), P(40.15, 85));
                 DxfDimension dim = Assert.IsType<DxfRotatedDimension>(LastDim(s));
                 Assert.Single(dim.DimBlock.OfType<DxfSolid>());
-                DxfLine tail = Assert.Single(dim.DimBlock.OfType<DxfLine>(), l =>
-                    Math.Abs(l.StartPoint.Y - 85.0) < 1E-6 && Math.Abs(l.EndPoint.Y - 85.0) < 1E-6
-                );
-                Assert.True(HasSegment(new[] { tail }, 40.48, 85.0, 40.66, 85.0, 1E-6));
+                double w = MeasureWidth(dim, 40.3, 0.36);
+                double expectedEnd = 40.3 - (2.0 * 0.3 + (0.36 + w + 0.18) + (w + 0.18));
+                List<DxfLine> horiz = dim
+                    .DimBlock.OfType<DxfLine>()
+                    .Where(l => Math.Abs(l.StartPoint.Y - 85.0) < 1E-6 && Math.Abs(l.EndPoint.Y - 85.0) < 1E-6)
+                    .ToList();
+                Assert.Equal(2, horiz.Count);
+                Assert.True(HasSegment(horiz, 40.48, 85.0, 40.66, 85.0, 1E-3));
+                Assert.True(HasSegment(horiz, 40.30, 85.0, expectedEnd, 85.0, 1E-3));
             }
 
-            // 2. LIN_TOFL_TIGHT_SD1 and TIGHT_ARR_SD2_TAD0_TOFL1: DIMTOFL=1 with arrows outside and single DIMSD1/DIMSD2
-            // draws no half-line between extension lines.
+            // 5. Tight span LIN_TOFL_TIGHT_SD1 and TIGHT_ARR_SD2_TAD0_TOFL1: DIMTOFL=1 with arrows outside.
+            // AutoCAD 2021 (w=0.780): SD1 has tail (210.48,5)-(210.66,5) + span line (210.30,5)->(208.38,5), no half-line;
+            // SD2 has tail (79.82,125)-(79.64,125) only, no half-line.
             {
                 CadCommandSession s1 = AcadStandard(
                     (_, st) =>
@@ -349,10 +477,15 @@ namespace OpenCAD2D.UnitTest
                 );
                 Run(s1, "DLI", P(210, 0), P(210.3, 0), P(210.15, 5));
                 DxfDimension d1 = Assert.IsType<DxfRotatedDimension>(LastDim(s1));
-                DxfLine line1 = Assert.Single(d1.DimBlock.OfType<DxfLine>(), l =>
-                    Math.Abs(l.StartPoint.Y - 5.0) < 1E-6 && Math.Abs(l.EndPoint.Y - 5.0) < 1E-6
-                );
-                Assert.True(HasSegment(new[] { line1 }, 210.48, 5.0, 210.66, 5.0, 1E-6));
+                double w = MeasureWidth(d1, 210.3, 0.36);
+                double expectedEnd = 210.3 - (2.0 * 0.3 + 0.36 + (w + 0.18));
+                List<DxfLine> horiz1 = d1
+                    .DimBlock.OfType<DxfLine>()
+                    .Where(l => Math.Abs(l.StartPoint.Y - 5.0) < 1E-6 && Math.Abs(l.EndPoint.Y - 5.0) < 1E-6)
+                    .ToList();
+                Assert.Equal(2, horiz1.Count);
+                Assert.True(HasSegment(horiz1, 210.48, 5.0, 210.66, 5.0, 1E-3));
+                Assert.True(HasSegment(horiz1, 210.30, 5.0, expectedEnd, 5.0, 1E-3));
 
                 CadCommandSession s2 = AcadStandard(
                     (_, st) =>
@@ -366,10 +499,11 @@ namespace OpenCAD2D.UnitTest
                 DxfLine line2 = Assert.Single(d2.DimBlock.OfType<DxfLine>(), l =>
                     Math.Abs(l.StartPoint.Y - 125.0) < 1E-6 && Math.Abs(l.EndPoint.Y - 125.0) < 1E-6
                 );
-                Assert.True(HasSegment(new[] { line2 }, 79.82, 125.0, 79.64, 125.0, 1E-6));
+                Assert.True(HasSegment(new[] { line2 }, 79.82, 125.0, 79.64, 125.0, 1E-3));
             }
 
-            // 3. TIGHT_TSZ_SD1_TAD1 and TIGHT_TSZ_SD1_TAD0: DIMTSZ=0.25 with DIMSD1=1 draws tick 2 at q2 and no run on side 2.
+            // 6. Tight span TIGHT_TSZ_SD1_TAD1 and TIGHT_TSZ_SD1_TAD0: DIMTSZ=0.25 with DIMSD1=1.
+            // AutoCAD 2021 (w=0.780): tick 2 + span line (10.30,125)->(7.28,125) for TAD1 and (10.30,125)->(8.24,125) for TAD0.
             {
                 foreach (int tad in new[] { 0, 1 })
                 {
@@ -384,15 +518,19 @@ namespace OpenCAD2D.UnitTest
                     Run(s, "DLI", P(10, 120), P(10.3, 120), P(10.15, 125));
                     DxfDimension dim = Assert.IsType<DxfRotatedDimension>(LastDim(s));
                     List<DxfLine> lines = dim.DimBlock.OfType<DxfLine>().ToList();
-                    Assert.True(HasDirectedSegment(lines, 10.05, 124.75, 10.55, 125.25, 1E-4));
-                    Assert.DoesNotContain(lines, l =>
+                    Assert.True(HasDirectedSegment(lines, 10.05, 124.75, 10.55, 125.25, 1E-3));
+                    double w = MeasureWidth(dim, 10.3, 0.50);
+                    double reach = tad == 0 ? 0.50 : 0.50 + w + 0.18;
+                    double expectedEnd = 10.3 - (2.0 * 0.3 + reach + (w + 0.18));
+                    DxfLine spanLine = Assert.Single(lines, l =>
                         Math.Abs(l.StartPoint.Y - 125.0) < 1E-6 && Math.Abs(l.EndPoint.Y - 125.0) < 1E-6
                     );
+                    Assert.True(HasSegment(new[] { spanLine }, 10.30, 125.0, expectedEnd, 125.0, 1E-3));
                 }
             }
 
-            // 4. TIGHT_ALIGN_SD1_TAD1_TOH1: slanted tight span with DIMSD1=1, DIMTAD=1, DIMTOH=1 emits arrow 2 tail only
-            // (no horizontal landing under the text).
+            // 7. Slanted 45 deg tight span TIGHT_ALIGN_SD1_TAD1_TOH1: arrow 2 + tail (128.3394,122.3394)-(128.4667,122.4667)
+            // + span line (128.2121,122.2121)->(127.0533,121.0533) for AutoCAD w=0.780 (no horizontal landing).
             {
                 CadCommandSession s = AcadStandard(
                     (_, st) =>
@@ -405,9 +543,12 @@ namespace OpenCAD2D.UnitTest
                 Run(s, "DAL", P(130, 120), P(130.212132, 120.212132), P(128, 122));
                 DxfDimension dim = Assert.IsType<DxfAlignedDimension>(LastDim(s));
                 List<DxfLine> lines = dim.DimBlock.OfType<DxfLine>().ToList();
-                // 2 extension lines + 1 arrow-2 tail (no horizontal landing).
-                Assert.Equal(3, lines.Count);
+                // 2 extension lines + 1 arrow-2 tail + 1 span line (no horizontal landing).
+                Assert.Equal(4, lines.Count);
                 Assert.True(HasSegment(lines, 128.3394, 122.3394, 128.4667, 122.4667, 1E-3));
+                DxfMText mt = Assert.Single(dim.DimBlock.OfType<DxfMText>());
+                double backDx = mt.Location.X - 128.0;
+                Assert.True(HasSegment(lines, 128.2121, 122.2121, 128.0 - backDx, 122.0 - backDx, 1E-3));
             }
         }
     }

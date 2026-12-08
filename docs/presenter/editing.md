@@ -2019,10 +2019,10 @@ marks and centre lines (`DIMCEN` `-0.5` styles all six centre-line segments). `D
 linetypes of dimension lines and arcs, extension lines and ordinate leaders (`DIMORDINATE` takes `DIMLTEX2`, and `DIMBREAK`
 preserves those linetypes). `DIMSD1` and `DIMSD2` drop each half's dimension line or arc and arrowhead on linear, aligned,
 inside-arrow angular and arc-length, inside diameter and inside radius (`DIMSD1` drops the centre-side half) dimensions, run
-the kept half under text off the line for `DIMTAD` 1–4, move tight-span linear text left when `DIMSD2` is on, keep only the
-second side's arrow tail (or tick when `DIMTSZ > 0`) on tight-span `DIMSD1` dimensions even under `DIMTAD` 1–4 (omitting
-AutoCAD's stray back-shoot line past the suppressed extension line, and omitting the `DIMTOFL` half-line between extension
-lines when arrows are outside and either `DIMSD1` or `DIMSD2` is on), keep both
+the kept half under text off the line for `DIMTAD` 1–4, move outside linear text left when `DIMSD2` is on, draw the single
+dimension line from the kept end (or the back of its inside arrowhead) back across the span on text-outside `DIMSD1`
+dimensions (with only the kept arrow's tail when arrows are outside, and no `DIMTOFL` half-line when either `DIMSD1` or
+`DIMSD2` is on), keep both
 outside arrows and arcs on narrow angular and arc-length dimensions unless both are on, and leave outside radial and diameter
 dimensions unchanged. `DIMTSZ` (> 0) overrides `DIMBLK`/`DIMSAH` to draw oblique ticks oriented along the readable dimension
 direction — `DIMTSZ` `0.25` on a 10-long `DIMLINEAR` draws ticks from `(-0.25, 4.75)` to `(0.25, 5.25)` and `(9.75, 4.75)` to
