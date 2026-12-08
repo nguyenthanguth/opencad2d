@@ -352,7 +352,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void TheFiltersAutoCadMakes_AreAllUsedLayers_NoUnreconciledOnes_AndTheLayersThatHaveViewportOverrides()
+        public void TheFiltersAutoCadMakes_AreAllUsedLayers_UnreconciledOnesUntilReconciled_AndTheLayersThatHaveViewportOverrides()
         {
             CadDocument document = Probe();
             document.Database.ModelSpace.AppendEntity(

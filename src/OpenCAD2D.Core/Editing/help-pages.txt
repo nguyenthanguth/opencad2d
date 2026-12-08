@@ -22,6 +22,7 @@
 -INSERT editing.html#the-commands
 -LAYDEL editing.html#the-commands
 -LAYER editing.html#the-commands
+-LAYMCH editing.html#the-commands
 -LAYMRG editing.html#the-commands
 -LAYOUT editing.html#the-commands
 -LWEIGHT editing.html#the-commands
@@ -215,6 +216,8 @@ LAYERSTATE editing.html#the-commands
 LAYFRZ editing.html#the-commands
 LAYISO editing.html#the-commands
 LAYLCK editing.html#the-commands
+LAYMCH editing.html#the-commands
+LAYMCUR editing.html#the-commands
 LAYMRG editing.html#the-commands
 LAYOFF editing.html#the-commands
 LAYON editing.html#the-commands
