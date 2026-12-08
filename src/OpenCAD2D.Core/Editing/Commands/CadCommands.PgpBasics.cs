@@ -101,13 +101,14 @@ namespace OpenCAD2D
 
         /// <summary>
         /// -LWEIGHT: the lineweight of new objects ($CELWEIGHT), as AutoCAD 2021 asks it: ByLayer, ByBlock, Default or a width
-        /// in millimetres, rounded to the nearest of AutoCAD's with a word where it is not one ("0.33" gives 0.35 mm); ? lists
-        /// them. One undo step; Enter keeps it.
+        /// in millimetres (LWUNITS = 1) or inches (LWUNITS = 0), rounded to the nearest of AutoCAD's with a word where it is
+        /// not one ("0.33" gives 0.35 mm); ? lists them. One undo step; Enter keeps it.
         /// </summary>
         private static IEnumerable<CadPrompt> LineweightTyped(CadCommandContext c)
         {
             DxfLineWeight old = c.Database.Celweight;
-            c.Write("Current lineweight: " + LineweightShown(old));
+            bool inches = LineweightsInInches(c.Session);
+            c.Write("Current lineweight: " + LineweightShown(old, inches));
 
             while (true)
             {
@@ -119,11 +120,23 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("?"))
                 {
-                    c.Write("ByLayer   ByBlock      Default");
-                    c.Write("0.00 mm 0.05 mm  0.09 mm    0.13 mm 0.15 mm  0.18 mm");
-                    c.Write("0.20 mm 0.25 mm  0.30 mm    0.35 mm 0.40 mm  0.50 mm");
-                    c.Write("0.53 mm 0.60 mm  0.70 mm    0.80 mm 0.90 mm  1.00 mm");
-                    c.Write("1.06 mm 1.20 mm  1.40 mm    1.58 mm 2.00 mm  2.11 mm");
+                    if (inches)
+                    {
+                        c.Write("ByLayer ByBlock  Default");
+                        c.Write(" 0.000\"  0.002\"   0.004\"     0.005\"  0.006\"   0.007\"");
+                        c.Write(" 0.008\"  0.010\"   0.012\"     0.014\"  0.016\"   0.020\"");
+                        c.Write(" 0.021\"  0.024\"   0.028\"     0.031\"  0.035\"   0.039\"");
+                        c.Write(" 0.042\"  0.047\"   0.055\"     0.062\"  0.079\"   0.083\"");
+                    }
+                    else
+                    {
+                        c.Write("ByLayer   ByBlock      Default");
+                        c.Write("0.00 mm 0.05 mm  0.09 mm    0.13 mm 0.15 mm  0.18 mm");
+                        c.Write("0.20 mm 0.25 mm  0.30 mm    0.35 mm 0.40 mm  0.50 mm");
+                        c.Write("0.53 mm 0.60 mm  0.70 mm    0.80 mm 0.90 mm  1.00 mm");
+                        c.Write("1.06 mm 1.20 mm  1.40 mm    1.58 mm 2.00 mm  2.11 mm");
+                    }
+
                     continue;
                 }
 
@@ -133,47 +146,9 @@ namespace OpenCAD2D
                 }
 
                 string typed = c.Input.Text.Trim().TrimStart('_');
-                DxfLineWeight weight;
 
-                if (string.Equals(typed, "BYLAYER", StringComparison.OrdinalIgnoreCase))
+                if (!ChangeWeight(c, typed, out DxfLineWeight weight))
                 {
-                    weight = DxfLineWeight.ByLayer;
-                }
-                else if (string.Equals(typed, "BYBLOCK", StringComparison.OrdinalIgnoreCase))
-                {
-                    weight = DxfLineWeight.ByBlock;
-                }
-                else if (string.Equals(typed, "DEFAULT", StringComparison.OrdinalIgnoreCase))
-                {
-                    weight = DxfLineWeight.ByLineWeightDefault;
-                }
-                else if (
-                    double.TryParse(typed, NumberStyles.Float, CultureInfo.InvariantCulture, out double millimetres)
-                    && !double.IsNaN(millimetres)
-                    && !double.IsInfinity(millimetres)
-                )
-                {
-                    if (millimetres < 0.0)
-                    {
-                        c.Write("Invalid lweight number.");
-                        continue;
-                    }
-
-                    int nearest = NearestLineweight(millimetres * 100.0);
-
-                    if (Math.Abs(nearest - millimetres * 100.0) > 1E-9)
-                    {
-                        c.Write(
-                            "Lineweight rounded to nearest valid value of "
-                                + LineweightShown((DxfLineWeight)nearest).Replace("None", "0.00 mm")
-                        );
-                    }
-
-                    weight = (DxfLineWeight)nearest;
-                }
-                else
-                {
-                    c.Write("A weight in lineweight units is required.");
                     continue;
                 }
 
@@ -198,23 +173,56 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>A lineweight as -LWEIGHT writes the current one: BYLAYER, BYBLOCK, Default, None for nought, else "0.35 mm".</summary>
-        private static string LineweightShown(DxfLineWeight weight)
+        /// <summary>Whether LWUNITS is 0 (inches); 1 (millimetres) by default.</summary>
+        private static bool LineweightsInInches(CadCommandSession session) =>
+            (int)Kept(session, LineweightUnitsKey, 1.0) == 0;
+
+        /// <summary>AutoCAD's 3-decimal inch width corresponding to a lineweight in hundredths of a millimetre.</summary>
+        private static double LineweightInches(int hundredths) =>
+            Math.Round(hundredths / 2540.0, 3, MidpointRounding.AwayFromZero);
+
+        /// <summary>
+        /// A lineweight formatted in the active LWUNITS: BYLAYER/ByLayer, BYBLOCK/ByBlock, Default, None for 0,
+        /// else "0.35 mm" (LWUNITS = 1) or " 0.012\"" (LWUNITS = 0).
+        /// </summary>
+        private static string LineweightShown(DxfLineWeight weight, bool inches = false, bool titleBy = false)
         {
             switch (weight)
             {
                 case DxfLineWeight.ByLayer:
-                    return "BYLAYER";
+                    return titleBy ? "ByLayer" : "BYLAYER";
                 case DxfLineWeight.ByBlock:
-                    return "BYBLOCK";
+                    return titleBy ? "ByBlock" : "BYBLOCK";
                 case DxfLineWeight.ByLineWeightDefault:
                     return "Default";
                 case DxfLineWeight.LineWeight000:
                     return "None";
                 default:
-                    return ((int)weight / 100.0).ToString("0.00", CultureInfo.InvariantCulture) + " mm";
+                    return inches
+                        ? " " + LineweightInches((int)weight).ToString("0.000", CultureInfo.InvariantCulture) + "\""
+                        : ((int)weight / 100.0).ToString("0.00", CultureInfo.InvariantCulture) + " mm";
             }
         }
+
+        /// <summary>A lineweight formatted for the rounding notice ("0.00 mm" or " 0.000\"" for zero).</summary>
+        private static string LineweightRoundedText(DxfLineWeight weight, bool inches) =>
+            weight == DxfLineWeight.LineWeight000 ? (inches ? " 0.000\"" : "0.00 mm") : LineweightShown(weight, inches);
+
+        /// <summary>Prompt message for -LAYER / VPLAYER LWeight in the active LWUNITS.</summary>
+        private static string LineweightPromptRange(bool inches) =>
+            inches ? "Enter lineweight (0.0\" - 0.08\")" : "Enter lineweight (0.0mm - 2.11mm)";
+
+        /// <summary>Lineweight label in -LAYER LWeight's layer-list prompt ("Default", "0.30mm", or "0.01\"").</summary>
+        private static string LineweightLayerPromptLabel(DxfLineWeight weight, bool inches) =>
+            weight == DxfLineWeight.ByLineWeightDefault ? "Default"
+            : inches ? ((int)weight / 2540.0).ToString("0.00", CultureInfo.InvariantCulture) + "\""
+            : ((int)weight / 100.0).ToString("0.00", CultureInfo.InvariantCulture) + "mm";
+
+        /// <summary>Lineweight column in -LAYER ? ("  Default", " 0.300 mm.", or " 0.012 \".").</summary>
+        private static string LineweightLayerRow(DxfLineWeight weight, bool inches) =>
+            weight == DxfLineWeight.ByLineWeightDefault || (int)weight < 0 ? "  Default"
+            : inches ? " " + LineweightInches((int)weight).ToString("0.000", CultureInfo.InvariantCulture) + " \"."
+            : " " + ((int)weight / 100.0).ToString("0.000", CultureInfo.InvariantCulture) + " mm.";
 
         /// <summary>The lineweight of AutoCAD's nearest a width in hundredths of a millimetre; the thinner of two as near.</summary>
         private static int NearestLineweight(double hundredths)

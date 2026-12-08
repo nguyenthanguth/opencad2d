@@ -938,23 +938,40 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> MatchProperties(CadCommandContext c)
         {
-            yield return CadPrompt.ForEntity("Select source object");
+            string source;
 
-            if (c.Input.Kind != CadInputKind.Selection)
+            if (c.PreSelected.Count == 1)
             {
-                yield break;
+                source = c.PreSelected[0];
+                c.ClearsSelection = true;
+            }
+            else
+            {
+                c.ClearsSelection = c.PreSelected.Count > 0;
+                yield return CadPrompt.ForEntity("Select source object");
+
+                if (c.Input.Kind != CadInputKind.Selection)
+                {
+                    yield break;
+                }
+
+                source = c.Input.Handles[0];
             }
 
-            string source = c.Input.Handles[0];
-            c.Write("Current active settings: " + CadPropertyMatcher.Describe(c.Session.MatchProperties));
+            bool namedPlotStyles = !c.Database.PlotStyleMode;
+            c.Write(
+                "Current active settings: " + CadPropertyMatcher.Describe(c.Session.MatchProperties, namedPlotStyles)
+            );
 
             while (true)
             {
-                yield return CadPrompt.ForSelection("Select destination object(s)", new[] { "Settings" });
+                yield return CadPrompt
+                    .ForSelection("Select destination object(s)", new[] { "Settings" })
+                    .WhenFound(found => ApplyMatchTargets(c, source, found));
 
                 if (!c.Input.Is("Settings"))
                 {
-                    break;
+                    yield break;
                 }
 
                 // The window's Property Settings dialog, given the source's handle to show its values, sets the session's
@@ -964,25 +981,26 @@ namespace OpenCAD2D
                     c.Write("The Property Settings dialog is shown by the window.");
                 }
 
-                c.Write("Current active settings: " + CadPropertyMatcher.Describe(c.Session.MatchProperties));
+                c.Write(
+                    "Current active settings: "
+                        + CadPropertyMatcher.Describe(c.Session.MatchProperties, namedPlotStyles)
+                );
             }
+        }
 
-            if (c.Input.Kind != CadInputKind.Selection)
-            {
-                yield break;
-            }
-
+        private static void ApplyMatchTargets(CadCommandContext c, string source, IReadOnlyList<string> found)
+        {
             List<string> targets = c.Unlocked(
-                    c.Input.Handles.Where(h => !string.Equals(h, source, StringComparison.OrdinalIgnoreCase)).ToList()
+                    found.Where(h => !string.Equals(h, source, StringComparison.OrdinalIgnoreCase)).ToList()
                 )
                 .ToList();
 
             if (targets.Count == 0)
             {
-                yield break;
+                return;
             }
 
-            var planned = new List<CadEditRecord>();
+            var planned = new List<CadEditRecord>(targets.Count);
 
             foreach (string handle in targets)
             {

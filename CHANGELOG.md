@@ -4,6 +4,15 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `SETBYLAYERMODE` now maps bit 32 to Change ByBlock to ByLayer, bit 64 to Include blocks and bit 128 to Transparency; registered `-SETBYLAYER`, stopped before the Yes/No prompts when no properties are active, and removed `(empty)` and `<done>` to match AutoCAD 2021 (`docs/presenter/editing.md`).
+- **FIXED.** `CHPROP` and `CHANGE` `Properties` now offer the shared value of selected objects (or `<varies>`) instead of drawing defaults and keep existing values when pressing Enter (`docs/presenter/editing.md`).
+- **FIXED.** `MSLTSCALE` now scales dashed linetypes in Model Space by `1 / CANNOSCALEVALUE` (without affecting Paper Space or viewports) and triggers display redraws on `MSLTSCALE` and `CANNOSCALE` changes (`docs/presenter/display.md`, `docs/presenter/editing.md`).
+- **FIXED.** `-LWEIGHT`, `-LAYER` (`LWeight` and `?`), `VPLAYER` `LWeight`, `CHPROP` and `CHANGE` `LWeight` now honour `LWUNITS = 0` (inches) for prompts, parsing, rounding and table output, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+- **FIXED.** `-LINETYPE` `Load` now prompts to reload already-loaded linetypes (`Reload it? <Y>`) and updates them in place, `Set` auto-loads built-in linetypes from `OpenCAD2D.lin`, and `?`, `Create` (including `Creating new file` and `Overwrite? <N>`) and `Load` match AutoCAD 2021 wording (`docs/presenter/editing.md`).
+- **FIXED.** `LTSCALE` now re-prompts on non-positive (`<= 0`) and non-numeric input, and `-LAYER` / `CHPROP` / `CHANGE` `Color` `Truecolor` now print `Invalid color.  Type three comma separated values from 0 to 255.` and re-prompt `Red,Green,Blue:` (`docs/presenter/editing.md`).
+- **FIXED.** `MATCHPROP` now omits `PlotStyle` from `Current active settings:` on CTB drawings (`PSTYLEMODE = 1`), accepts a single pre-selected source object, and applies destination picks immediately so `Settings` can change mid-command (`docs/presenter/editing.md`).
+- **FIXED.** AutoLISP `(setvar)` on `PSLTSCALE` and `MSLTSCALE` now coerces whole numbers outside `0..1` to `0` while command-line prompts still refuse them with `Requires 0 or 1 only.`, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
 - **FIXED.** `-TABLE` by a window (Auto columns, a fixed row count) shares the spare height equally across the rows and makes a table at the minimum row heights for a window at or below them, zero height included, as AutoCAD 2021 does; TABLE's Specify window uses the same rule.
 - **FIXED.** `PSLTSCALE` is now stored per layout in `AcDbLayout` group 70 bit 1 (syncing `$PSLTSCALE` on tab switch) and scales model-space linetypes inside layout viewports to paper units on screen and PDF (`docs/presenter/editing.md`).
 - **FIXED.** `-PAGESETUP` and `-PLOT` now persist paper units (group 72), `None` (`none_device`, accepted by `-PAGESETUP` and refused by `-PLOT`), `Shade plot` (group 76), `Plot paper space first?` (group 70 bit 512) and `Hide paperspace objects?` (group 70 bit 8), matching AutoCAD 2021 (`docs/presenter/plot.md`).

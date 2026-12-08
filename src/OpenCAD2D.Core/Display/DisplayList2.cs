@@ -525,6 +525,9 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the annotation scale annotative objects were drawn at when the list was made, with ANNOALLVISIBLE; null for none.</summary>
         internal string AnnotationKey { get; set; }
 
+        /// <summary>Gets or sets the model-space linetype scale factor (1 / CANNOSCALEVALUE when MSLTSCALE is on, else 1) baked into this list's dashes.</summary>
+        internal double ModelSpaceLinetypeScale { get; set; } = 1.0;
+
         /// <summary>Gets or sets whether an annotative object was met when the list was made, which a viewport of another scale draws model space again for.</summary>
         internal bool AnnotativeSeen { get; set; }
 

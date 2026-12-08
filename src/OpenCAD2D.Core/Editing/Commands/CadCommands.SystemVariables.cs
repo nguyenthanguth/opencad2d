@@ -79,9 +79,10 @@ namespace OpenCAD2D
                     )
                     .Asking(LinetypeScale)
             );
-            registry.AddVariable(Flag("PSLTSCALE", ReadPsltscale, WritePsltscale, "$PSLTSCALE"));
+            registry.AddVariable(Flag("PSLTSCALE", ReadPsltscale, WritePsltscale, "$PSLTSCALE").CoercingLispToBit());
             registry.AddVariable(
                 Flag("MSLTSCALE", s => s.Document.Database.MsLtScale, (c, v) => c.Database.MsLtScale = v, "MSLTSCALE")
+                    .CoercingLispToBit()
             );
 
             // Dimensions and text.

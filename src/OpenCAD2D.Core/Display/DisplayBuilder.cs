@@ -89,6 +89,7 @@ namespace OpenCAD2D
             StringComparer.OrdinalIgnoreCase
         );
         private readonly double _ltScale;
+        private readonly bool _msLtScale = true;
         private readonly int _pdmode;
         private readonly int _attmode;
         private readonly double _pdsize;
@@ -166,9 +167,14 @@ namespace OpenCAD2D
         /// <summary>The name of the space being built; null outside <see cref="Patch"/> (for example in <see cref="BuildLoose(IEnumerable{DxfEntity})"/>).</summary>
         private string _spaceName;
         private bool _psltscale;
+        private double _msLtFactor = 1.0;
 
         /// <summary>The name of the space being drawn, carried through external references from the host builder.</summary>
         private string SpaceName => _host != null ? _host.SpaceName : _spaceName;
+
+        /// <summary>The model-space linetype scale factor (from MSLTSCALE and CANNOSCALE) for the space being built.</summary>
+        private double ActiveModelSpaceLinetypeScale =>
+            _host != null ? _host.ActiveModelSpaceLinetypeScale : _msLtFactor;
 
         /// <summary>The folder references are found from: of the drawing referenced, or of the document's own as it stands now (saved since this builder was made, or not).</summary>
         private string Folder => _host == null ? _document?.DrawingFolder : _folder;
@@ -239,6 +245,15 @@ namespace OpenCAD2D
             }
 
             _ltScale = scale > 0.0 && !double.IsInfinity(scale) ? scale : 1.0;
+
+            try
+            {
+                _msLtScale = host == null ? database.MsLtScale : host._msLtScale;
+            }
+            catch (Exception)
+            {
+                _msLtScale = true;
+            }
 
             // How points are drawn and whether fills are, read once as LTSCALE is: a change of PDMODE, PDSIZE or FILLMODE makes a new builder.
             try
@@ -494,6 +509,27 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The model-space linetype scale multiplier (1 / CANNOSCALEVALUE = DrawingUnits / PaperUnits) when building Model
+        /// Space with MSLTSCALE enabled; 1.0 in Paper Space, viewports, or when MSLTSCALE is off.
+        /// </summary>
+        private double ModelSpaceLinetypeScaleFactor(bool isModel)
+        {
+            if (
+                !isModel
+                || !_msLtScale
+                || _annotationScale == null
+                || !(_annotationScale.PaperUnits > 0.0)
+                || !(_annotationScale.DrawingUnits > 0.0)
+            )
+            {
+                return 1.0;
+            }
+
+            double factor = _annotationScale.DrawingUnits / _annotationScale.PaperUnits;
+            return factor > 0.0 && !double.IsInfinity(factor) && !double.IsNaN(factor) ? factor : 1.0;
+        }
+
+        /// <summary>
         /// Whether an annotative object of a space is drawn, and the number its sizes are multiplied by to be those at the scale
         /// of the space (<see cref="DxfDBObject.TryFactorAt"/>); an object of a block, which AutoCAD draws at its INSERT's scale,
         /// is drawn as it is read.
@@ -689,6 +725,7 @@ namespace OpenCAD2D
 
             string fontFolder = _document?.FontFolder;
             string annotation = AnnotationScaleOf(space);
+            double msLtFactor = ModelSpaceLinetypeScaleFactor(isModel);
 
             if (
                 older != null
@@ -696,6 +733,7 @@ namespace OpenCAD2D
                     older.PointViewHeight != _pointViewHeight
                     || !string.Equals(older.FontFolder, fontFolder, StringComparison.Ordinal)
                     || !string.Equals(older.AnnotationKey, annotation, StringComparison.Ordinal)
+                    || older.ModelSpaceLinetypeScale != msLtFactor
                 )
             )
             {
@@ -712,14 +750,17 @@ namespace OpenCAD2D
                 PointViewHeight = _pointViewHeight,
                 FontFolder = fontFolder,
                 AnnotationKey = annotation,
+                ModelSpaceLinetypeScale = msLtFactor,
             };
             var root = new Frame(_rootMatrix, _defaultWeight);
             string previousSpace = _spaceName;
             HashSet<string> previousMaximizedOff = _maximizedOff;
             bool previousPsltscale = _psltscale;
+            double previousMsLtFactor = _msLtFactor;
             _spaceName = space?.Name;
             _maximizedOff = MaximizedTurnedOff(space);
             _psltscale = !isModel && LayoutPsltscaleOf(space);
+            _msLtFactor = msLtFactor;
 
             // The per-build caches are kept for this build only: an edit between two builds may have changed a hatch or a block.
             ClearBuildCaches();
@@ -924,6 +965,7 @@ namespace OpenCAD2D
                 _spaceName = previousSpace;
                 _maximizedOff = previousMaximizedOff;
                 _psltscale = previousPsltscale;
+                _msLtFactor = previousMsLtFactor;
                 _building = null;
                 _refHidden = null;
                 ClearBuildCaches();
@@ -2299,7 +2341,9 @@ namespace OpenCAD2D
             {
                 double entityScale = entity.LinetypeScale;
                 double resolvedScale =
-                    (entityScale > 0.0 && !double.IsInfinity(entityScale) ? entityScale : 1.0) * frame.Matrix.Scale;
+                    (entityScale > 0.0 && !double.IsInfinity(entityScale) ? entityScale : 1.0)
+                    * frame.Matrix.Scale
+                    * ActiveModelSpaceLinetypeScale;
                 dashes = (linetypeSource ?? this).DashesOf(linetype, resolvedScale, out reusedDashes);
             }
 

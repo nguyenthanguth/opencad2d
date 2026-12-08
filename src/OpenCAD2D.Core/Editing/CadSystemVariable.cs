@@ -640,6 +640,22 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// For a 0/1 switch whose AutoLISP <c>(setvar)</c> maps any whole number outside 0..1 to 0 while command-line
+        /// prompts still refuse it with "Requires 0 or 1 only." (AutoCAD 2021's PSLTSCALE and MSLTSCALE).
+        /// </summary>
+        internal CadSystemVariable CoercingLispToBit()
+        {
+            Func<CadCommandContext, object, bool> inner = _setFromLisp;
+
+            if (inner != null)
+            {
+                _setFromLisp = (c, v) => TryWhole(v, out int whole) && inner(c, whole == 1 ? 1 : 0);
+            }
+
+            return this;
+        }
+
+        /// <summary>
         /// The number or the point the variable holds, as CAL's <c>getvar</c> takes it: one value for a whole or real number
         /// (an angle in radians, a switch 0 or 1), three for a point (Z nought where the variable has two coordinates); null
         /// for a text, which <c>getvar</c> refuses.

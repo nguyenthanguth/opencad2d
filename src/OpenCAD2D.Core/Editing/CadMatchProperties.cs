@@ -105,13 +105,18 @@ namespace OpenCAD2D
             new KeyValuePair<CadMatchProperties, string>(CadMatchProperties.Multileader, "Multileader"),
         };
 
-        /// <summary>The settings as AutoCAD lists them: "Color Layer Ltype Ltscale ...".</summary>
-        internal static string Describe(CadMatchProperties which)
+        /// <summary>The settings as AutoCAD lists them: "Color Layer Ltype Ltscale ...", omitting PlotStyle on CTB drawings.</summary>
+        internal static string Describe(CadMatchProperties which, bool includePlotStyle = true)
         {
             var words = new List<string>();
 
             foreach (KeyValuePair<CadMatchProperties, string> word in Words)
             {
+                if (word.Key == CadMatchProperties.PlotStyle && !includePlotStyle)
+                {
+                    continue;
+                }
+
                 if ((which & word.Key) != 0)
                 {
                     words.Add(word.Value);

@@ -592,16 +592,18 @@ namespace OpenCAD2D
             c.Write("    Layer name        State          Color         Linetype     Lineweight");
             c.Write("------------------ ----------- ------------------ ------------ ------------");
 
+            bool inches = LineweightsInInches(c.Session);
+
             foreach (string name in matched.Value)
             {
-                c.Write(FormatLayerRow(c.Database.LayerTable[name]));
+                c.Write(FormatLayerRow(c.Database.LayerTable[name], inches));
             }
 
             c.Write(string.Empty);
             c.Write("Current layer: \"" + c.Database.Clayer + "\"");
         }
 
-        private static string FormatLayerRow(DxfLayerTableRecord layer)
+        private static string FormatLayerRow(DxfLayerTableRecord layer, bool inches)
         {
             string nameCol = ("\"" + layer.Name + "\"").PadRight(18);
             string baseState = (
@@ -622,10 +624,7 @@ namespace OpenCAD2D
                 : 0;
             string colorCol = (new string(' ', pad) + IndexWords(layer.Color)).PadRight(18);
             string linetypeCol = ("\"" + (layer.LinetypeName ?? "Continuous") + "\"").PadRight(12);
-            string weightCol =
-                layer.LineWeight == DxfLineWeight.ByLineWeightDefault || (int)layer.LineWeight < 0
-                    ? "  Default"
-                    : " " + ((int)layer.LineWeight / 100.0).ToString("0.000", CultureInfo.InvariantCulture) + " mm.";
+            string weightCol = LineweightLayerRow(layer.LineWeight, inches);
             return nameCol + " " + stateCol + " " + colorCol + " " + linetypeCol + " " + weightCol;
         }
 
@@ -703,10 +702,7 @@ namespace OpenCAD2D
 
             DxfLineWeight weight = chosen.Value.Value;
 
-            string words =
-                weight == DxfLineWeight.ByLineWeightDefault
-                    ? "Default"
-                    : ((int)weight / 100.0).ToString("0.00", CultureInfo.InvariantCulture) + "mm";
+            string words = LineweightLayerPromptLabel(weight, LineweightsInInches(c.Session));
             yield return CadPrompt.ForString("Enter name list of layers(s) for lineweight " + words, c.Database.Clayer);
             string names =
                 c.Input.Kind == CadInputKind.Text ? c.Input.Text
@@ -868,22 +864,20 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Truecolor"))
                 {
-                    yield return CadPrompt.ForString("Red,Green,Blue");
-                    typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : null;
+                    var rgb = new Ref<DxfColor>();
 
-                    if (typed == null)
+                    foreach (CadPrompt prompt in AskTrueColor(c, rgb))
+                    {
+                        yield return prompt;
+                    }
+
+                    if (rgb.Value == null)
                     {
                         yield break;
                     }
 
-                    if (CadPropertyEditor.ParseColor(typed, out DxfColor rgb) != null || !rgb.IsByColor)
-                    {
-                        c.Write("Invalid color number.");
-                        continue;
-                    }
-
-                    colour = rgb;
-                    words = CadPropertyEditor.ColorName(rgb);
+                    colour = rgb.Value;
+                    words = CadPropertyEditor.ColorName(rgb.Value);
                     continue;
                 }
 
@@ -937,6 +931,35 @@ namespace OpenCAD2D
             {
                 DxfColor given = colour;
                 LayersEach(c, names, name => CadLayerEditor.SetColor(c.Document, name, given));
+            }
+        }
+
+        /// <summary>
+        /// Prompts "Red,Green,Blue:" until three comma-separated 0..255 values are given, printing AutoCAD 2021's exact
+        /// error message on invalid or empty input. Shared by -LAYER Color and CHPROP/CHANGE Color.
+        /// </summary>
+        private static IEnumerable<CadPrompt> AskTrueColor(CadCommandContext c, Ref<DxfColor> colour)
+        {
+            while (true)
+            {
+                yield return CadPrompt.ForString("Red,Green,Blue");
+
+                if (c.Input.Kind == CadInputKind.Text)
+                {
+                    string typed = c.Input.Text.Trim();
+
+                    if (CadPropertyEditor.ParseColor(typed, out DxfColor rgb) == null && rgb.IsByColor)
+                    {
+                        colour.Value = rgb;
+                        yield break;
+                    }
+                }
+                else if (!c.Input.IsNone)
+                {
+                    yield break;
+                }
+
+                c.Write("Invalid color.  Type three comma separated values from 0 to 255.");
             }
         }
 
