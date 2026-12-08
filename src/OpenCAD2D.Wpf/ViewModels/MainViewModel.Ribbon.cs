@@ -422,7 +422,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Gets or sets whether a pick adds to the selection (PICKADD not 0), as the Toggle value of PICKADD button of Properties
-        /// shows it; setting it writes PICKADD 1 or 0, as the button does, with nothing said.
+        /// shows it; setting it writes PICKADD 2 or 0, as the button does, with nothing said.
         /// </summary>
         public bool IsPickAddOn
         {
@@ -431,7 +431,7 @@ namespace OpenCAD2D.Wpf
             {
                 if (_current != null && value != IsPickAddOn)
                 {
-                    _current.Document.PickAdd = value ? 1 : 0;
+                    _current.Document.PickAdd = value ? 2 : 0;
                     Raise(nameof(IsPickAddOn));
                 }
             }

@@ -619,7 +619,8 @@ namespace OpenCAD2D.Wpf
                     document.CurrentSpace,
                     plan,
                     at,
-                    ScaleFor(plan)
+                    ScaleFor(plan),
+                    _main.Session
                 );
                 Record(sheet.Id, plan, result);
                 return true;

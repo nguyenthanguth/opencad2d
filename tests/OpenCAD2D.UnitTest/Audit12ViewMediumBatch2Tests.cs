@@ -121,7 +121,8 @@ namespace OpenCAD2D.UnitTest
             Assert.False(zero.Succeeded);
         }
 
-        // Row 48: Angular dim Precision with Dimadec == -1 must use Dimdec, and ParsePrecision must reject "0.".
+        // Row 48: Angular dim Precision with Dimadec == -1 (stored via style/SetDimstyleData, while entity setter refuses -1
+        // as AutoCAD 2021 .NET does and SETVAR DIMADEC -1 stays allowed) must use Dimdec, and ParsePrecision must reject "0.".
         [Fact]
         public void CadProperties_AngularPrecision_UsesDimdecWhenDimadecIsMinusOneAndRejectsTrailingDot()
         {
@@ -132,19 +133,29 @@ namespace OpenCAD2D.UnitTest
             DxfLine[] lines = All<DxfLine>(doc.ModelSpace).ToArray();
             Run(session, "DIMANGULAR", new[] { lines[0].Handle }, new[] { lines[1].Handle }, P(8, 2));
             DxfDimension ang = All<DxfDimension>(doc.ModelSpace).Single();
-            doc.ApplyEdit(
+            CadEditResult edit = doc.ApplyEdit(
                 "SET",
                 new[] { new CadEditRecord(CadEditRecordKind.PropertyChanged, ang.Handle, "Precision", null, null) },
                 s =>
                 {
                     var d = (DxfDimension)s.Document.FindEntity(ang.Handle);
-                    d.Dimdec = 4;
-                    d.Dimadec = -1;
+                    Assert.Throws<ArgumentOutOfRangeException>(() => d.Dimadec = -1);
+                    DxfDimStyleTableRecord stored = d.GetDimstyleData();
+                    stored.Dimdec = 4;
+                    stored.Dimadec = -1;
+                    d.SetDimstyleData(stored);
                 }
             );
+            Assert.True(edit.Succeeded, edit.Message);
+            Assert.Equal(-1, Entity<DxfDimension>(doc, ang.Handle).Dimadec);
 
             string shown = FindRow(CadProperties.Describe(doc, doc.ModelSpace, new[] { ang.Handle }), "Precision");
             Assert.Equal("0.0000", shown);
+
+            // SETVAR path keeps DIMADEC -1 allowed (copies current DIMDEC, as AutoCAD 2021 does).
+            Run(session, "SETVAR", "DIMDEC", "4");
+            Run(session, "SETVAR", "DIMADEC", "-1");
+            Assert.Equal(4, doc.Database.Dimadec);
 
             CadEditResult bad = CadPropertyEditor.Set(doc, new[] { ang.Handle }, "Precision", "0.");
             Assert.False(bad.Succeeded);

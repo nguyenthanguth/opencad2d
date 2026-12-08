@@ -522,8 +522,9 @@ namespace OpenCAD2D.UnitTest
 
             CadCommandSession session = Start(document, "EXPLODE", new[] { handle }, Enter);
 
-            Assert.Contains("1 was not able to be exploded.", session.History);
-            Assert.Equal("None found.", session.History.Last());
+            Assert.Equal("1 could not be exploded.", session.History.Last());
+            Assert.DoesNotContain("1 was not able to be exploded.", session.History);
+            Assert.DoesNotContain("None found.", session.History);
             Assert.NotNull(document.FindEntity(handle));
         }
 
@@ -581,7 +582,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Start(document, "-ATE", Enter, Enter, "GR*", Enter, new[] { handle }, Enter);
             Assert.Contains("1 attributes selected.", session.History);
             Assert.Equal(
-                "Enter an option [Value/Position/Height/Angle/Style/Layer/Color/Next] <Next>:",
+                "Enter an option [Value/Position/Height/Angle/Style/Layer/Color/Next] <N>:",
                 session.PromptText
             );
             Run(session, "V", "R", "E", "P", P(10, 40), Enter);

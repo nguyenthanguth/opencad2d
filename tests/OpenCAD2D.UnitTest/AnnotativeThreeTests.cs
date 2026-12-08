@@ -331,7 +331,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Scaled();
             DxfDatabase db = document.Database;
-            var block = new DxfBlockTableRecord { Name = "BA" };
+            var block = new DxfBlockTableRecord { Name = "BA", Units = DxfUnits.Millimeters };
             db.BlockTable.Add(block);
             block.AppendEntity(new DxfCircle(new GeoPoint3(0, 0, 0), new GeoVector3(0, 0, 1), 20.0));
             block.AppendEntity(

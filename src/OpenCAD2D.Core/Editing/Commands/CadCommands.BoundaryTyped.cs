@@ -35,6 +35,8 @@ namespace OpenCAD2D
             IReadOnlyCollection<string> candidates = null
         )
         {
+            var run = new HatchRun { Candidates = candidates?.ToList() };
+
             while (true)
             {
                 yield return typed
@@ -43,7 +45,7 @@ namespace OpenCAD2D
 
                 if (typed && c.Input.Is("Advanced options"))
                 {
-                    foreach (CadPrompt prompt in BoundaryAdvanced(c))
+                    foreach (CadPrompt prompt in BoundaryAdvanced(c, run))
                     {
                         yield return prompt;
                     }
@@ -58,7 +60,11 @@ namespace OpenCAD2D
 
                 if (typed)
                 {
-                    c.Write("Selecting everything visible...");
+                    if (run.Candidates == null)
+                    {
+                        c.Write("Selecting everything visible...");
+                    }
+
                     c.Write("Analyzing the selected data...");
                     c.Write("Analyzing internal islands...");
                 }
@@ -69,7 +75,10 @@ namespace OpenCAD2D
                     c.Input.Point,
                     c.Session.Tolerance,
                     c.Session.WorkView?.VisibleBox,
-                    candidates
+                    run.Candidates,
+                    0.0,
+                    0.0,
+                    includeText: false
                 );
 
                 if (found == null)
@@ -78,46 +87,75 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                bool region = c.Remembered(BoundaryRegionKey, 0.0) != 0.0;
+                bool region = IsBoundaryRegion(c);
 
                 List<CadBoundaryLoop> loops =
                     c.Remembered(BoundaryIslandsKey, 1.0) != 0.0
                         ? found.ToList()
                         : found.Where(l => l.Depth == 0).ToList();
 
-                // A region holds a whole ellipse, but no spline and no piece of an ellipse that the loop's corners only follow.
+                if (region)
+                {
+                    var regionCurves = new List<KeyValuePair<List<DxfCurve>, List<List<DxfCurve>>>>(loops.Count);
+                    bool unsupported = false;
+
+                    foreach (CadBoundaryLoop loop in loops)
+                    {
+                        List<DxfCurve> curves = BoundaryRegionCurves(c, loop);
+
+                        if (curves == null || curves.Count == 0)
+                        {
+                            unsupported = true;
+                            break;
+                        }
+
+                        // Verify the curves form a valid region whose area agrees with the traced boundary loop.
+                        try
+                        {
+                            DxfRegionShape check = DxfRegionShape.Create(curves, null, c.Session.Tolerance);
+                            double tol = Math.Max(c.Session.Tolerance.EqualPoint, 1E-9);
+                            double areaTol = Math.Max(
+                                tol * tol + tol * Math.Sqrt(Math.Max(loop.Area, 1.0)) * 10.0,
+                                loop.Area * 1E-4
+                            );
+
+                            if (loop.Area > 0.0 && Math.Abs(check.Area - loop.Area) > areaTol)
+                            {
+                                unsupported = true;
+                                break;
+                            }
+                        }
+                        catch (ArgumentException)
+                        {
+                            unsupported = true;
+                            break;
+                        }
+
+                        regionCurves.Add(new KeyValuePair<List<DxfCurve>, List<List<DxfCurve>>>(curves, null));
+                    }
+
+                    if (unsupported)
+                    {
+                        c.Write("Spline or ellipse detected. Cannot create boundary.");
+                        continue;
+                    }
+
+                    int made = MakeRegions(c, regionCurves);
+                    c.Write(made > 0 ? "BOUNDARY created " + Count(made, "region", "regions") : "No region was made.");
+                    continue;
+                }
+
                 if (
                     loops.Any(l =>
-                        region
-                            ? (l.Curve != null && !(l.Curve is GeoEllipse3))
-                                || l.Sources.Any(h => c.Document.FindEntity(h) is DxfSpline)
-                                || (l.Curve == null && l.Sources.Any(h => c.Document.FindEntity(h) is DxfEllipse))
-                            : l.Curve != null
-                                || l.Sources.Any(h =>
-                                    c.Document.FindEntity(h) is DxfEllipse || c.Document.FindEntity(h) is DxfSpline
-                                )
+                        l.Curve != null
+                        || (l.Edges != null && l.Edges.Count > 0)
+                        || l.Sources.Any(h =>
+                            c.Document.FindEntity(h) is DxfEllipse || c.Document.FindEntity(h) is DxfSpline
+                        )
                     )
                 )
                 {
                     c.Write("Spline or ellipse detected. Cannot create boundary.");
-                    continue;
-                }
-
-                if (region)
-                {
-                    int made = MakeRegions(
-                        c,
-                        loops.Select(l => new KeyValuePair<List<DxfCurve>, List<List<DxfCurve>>>(
-                            new List<DxfCurve>
-                            {
-                                l.Curve is GeoEllipse3
-                                    ? (DxfCurve)c.Document.FindEntity(l.Sources[0])
-                                    : LoopPolyline(l),
-                            },
-                            null
-                        ))
-                    );
-                    c.Write(made > 0 ? "BOUNDARY created " + Count(made, "region", "regions") : "No region was made.");
                     continue;
                 }
 
@@ -137,17 +175,96 @@ namespace OpenCAD2D
             }
         }
 
-        private const string BoundaryIslandsKey = "boundary.islands";
-        private const string BoundaryRegionKey = "boundary.region";
+        /// <summary>
+        /// The closed curves of a traced boundary loop for REGION creation: a whole ellipse, exact traced edges
+        /// (lines, arcs and partial elliptic arcs), or the loop's closed polyline. Never rebuilds from raw source
+        /// entities (which would ignore cuts on a whole ellipse). Null for loops involving a spline or a faceted
+        /// ellipse fallback.
+        /// </summary>
+        private static List<DxfCurve> BoundaryRegionCurves(CadCommandContext c, CadBoundaryLoop loop)
+        {
+            if (loop.Curve is GeoEllipse3 geoEllipse)
+            {
+                return new List<DxfCurve> { CadHatchBoundaries.EllipseOf(geoEllipse) };
+            }
 
-        /// <summary>Advanced options of -BOUNDARY: island detection and the object type, each asked as AutoCAD asks it, until Enter.</summary>
-        private static IEnumerable<CadPrompt> BoundaryAdvanced(CadCommandContext c)
+            if (loop.Curve != null)
+            {
+                return null;
+            }
+
+            if (loop.Edges != null && loop.Edges.Count > 0)
+            {
+                var curves = new List<DxfCurve>(loop.Edges.Count);
+
+                foreach (object edge in loop.Edges)
+                {
+                    switch (edge)
+                    {
+                        case CadEllipticArcEdge ellArc:
+                            curves.Add(ellArc.ToDxfEllipse());
+                            break;
+                        case GeoEllipse3 e3:
+                            curves.Add(CadHatchBoundaries.EllipseOf(e3));
+                            break;
+                        case GeoLine3 line:
+                            curves.Add(new DxfLine(line.StartPoint, line.EndPoint));
+                            break;
+                        case GeoEdge3 ge when !ge.IsArc:
+                            curves.Add(new DxfLine(ge.StartPoint, ge.EndPoint));
+                            break;
+                        case GeoEdge3 ge:
+                            curves.Add(CadHatchBoundaries.EdgePolyline(ge));
+                            break;
+                        case GeoArc3 arc:
+                            curves.Add(CadHatchBoundaries.EdgePolyline(new GeoEdge3(arc)));
+                            break;
+                        default:
+                            return null;
+                    }
+                }
+
+                return curves;
+            }
+
+            if (
+                loop.Vertices.Count == 0
+                || loop.Sources.Any(h =>
+                    c.Document.FindEntity(h) is DxfSpline || c.Document.FindEntity(h) is DxfEllipse
+                )
+            )
+            {
+                return null;
+            }
+
+            return new List<DxfCurve> { LoopPolyline(loop) };
+        }
+
+        private const string BoundaryIslandsKey = "boundary.islands";
+
+        /// <summary>The session key backing HPBOUND: 1 polyline (default), 0 region.</summary>
+        internal const string BoundaryObjectTypeKey = "hpbound";
+
+        private static bool IsBoundaryRegion(CadCommandContext c) => c.Remembered(BoundaryObjectTypeKey, 1.0) == 0.0;
+
+        /// <summary>Advanced options of -BOUNDARY: boundary set, island detection and object type (HPBOUND), until Enter.</summary>
+        private static IEnumerable<CadPrompt> BoundaryAdvanced(CadCommandContext c, HatchRun run)
         {
             while (true)
             {
-                yield return CadPrompt.ForKeyword("Enter an option", new[] { "Island detection", "Object type" });
+                yield return CadPrompt.ForKeyword(
+                    "Enter an option",
+                    new[] { "Boundary set", "Island detection", "Object type" }
+                );
 
-                if (c.Input.Is("Island detection"))
+                if (c.Input.Is("Boundary set"))
+                {
+                    foreach (CadPrompt prompt in HatchBoundarySet(c, run))
+                    {
+                        yield return prompt;
+                    }
+                }
+                else if (c.Input.Is("Island detection"))
                 {
                     bool islands = c.Remembered(BoundaryIslandsKey, 1.0) != 0.0;
                     yield return CadPrompt.ForKeyword(
@@ -163,7 +280,7 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Object type"))
                 {
-                    bool region = c.Remembered(BoundaryRegionKey, 0.0) != 0.0;
+                    bool region = IsBoundaryRegion(c);
                     yield return CadPrompt.ForKeyword(
                         "Enter type of boundary object",
                         new[] { "Region", "Polyline" },
@@ -172,7 +289,7 @@ namespace OpenCAD2D
 
                     if (c.Input.Is("Region") || c.Input.Is("Polyline"))
                     {
-                        c.Remember(BoundaryRegionKey, c.Input.Is("Region") ? 1.0 : 0.0);
+                        c.Remember(BoundaryObjectTypeKey, c.Input.Is("Region") ? 0.0 : 1.0);
                     }
                 }
                 else

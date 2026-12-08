@@ -149,7 +149,7 @@ namespace OpenCAD2D.UnitTest
 
             // A pick of the line takes the circle with it; with PICKSTYLE 0 the line alone.
             Run(session, "ERASE", new[] { a });
-            Assert.Equal("2 found", session.History.Last());
+            Assert.Equal("2 found, 1 group", session.History.Last());
             Run(session, Esc);
 
             session.TogglePickStyle();
@@ -172,7 +172,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(((DxfGroup)document.Database.GroupDictionary.GetAt("*A1")).IsAnonymous);
 
             Run(session, "UNGROUP", new[] { c });
-            Assert.Equal("Group \"*A1\" has been exploded.", session.History.Last());
+            Assert.Equal("Group exploded.", session.History.Last());
             Assert.False(document.Database.GroupDictionary.Contains("*A1"));
         }
 
@@ -210,7 +210,7 @@ namespace OpenCAD2D.UnitTest
                 session.PromptText
             );
             Run(session, Enter, "PLATE", "Plate P1", new[] { a }, Enter);
-            Assert.Equal("Group \"PLATE\" has been created.", session.History.Last());
+            Assert.True(document.Database.GroupDictionary.Contains("PLATE"));
 
             Run(session, "-GROUP", "A", "PLATE", new[] { b, c }, Enter);
             Run(session, "-GROUP", "R", "PLATE", new[] { b }, Enter);
@@ -222,10 +222,7 @@ namespace OpenCAD2D.UnitTest
             Assert.False(document.Database.GroupDictionary.Contains("PLATE"));
 
             Run(session, "-GROUP", "S", "P1");
-            Assert.Equal(
-                "This group is selectable. Do you want to make it unselectable? [Yes/No] <Yes>:",
-                session.PromptText
-            );
+            Assert.Equal("This group is selectable, do you want to change it [Yes/No]? <Y>", session.PromptText);
             Run(session, Enter);
             Assert.False(((DxfGroup)document.Database.GroupDictionary.GetAt("P1")).Selectable);
 
@@ -234,8 +231,12 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("1 found", session.History.Last());
             Run(session, Esc);
 
+            int beforeList = session.History.Count;
             Run(session, "-GROUP", "?", Enter);
-            Assert.Equal("P1  Plate P1", session.History.Last());
+            string[] listOut = session.History.Skip(beforeList).ToArray();
+            Assert.Contains("Defined groups.                 Selectable", listOut);
+            Assert.Contains("  P1                              No", listOut);
+            Assert.Contains("Description: Plate P1", listOut);
             AssertReopens(document);
         }
 
@@ -271,7 +272,6 @@ namespace OpenCAD2D.UnitTest
                 Enter
             );
 
-            Assert.Equal("Group \"PLATE\" has been created.", session.History.Last());
             var group = (DxfGroup)document.Database.GroupDictionary.GetAt("PLATE");
             Assert.Equal(new[] { "A1", "A2" }, group.GetAllEntityIds().Select(e => e.Handle));
             AssertReopens(document);

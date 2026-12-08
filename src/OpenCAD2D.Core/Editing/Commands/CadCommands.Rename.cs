@@ -138,7 +138,7 @@ namespace OpenCAD2D
 
             bool NotStandard(string n) => !string.Equals(n, "Standard", StringComparison.OrdinalIgnoreCase);
 
-            names["Blocks"] = Sorted(CadBlocks.Named(db).Select(b => b.Name));
+            names["Blocks"] = Sorted(CadBlocks.Renameable(db).Select(b => b.Name));
             names["Dimension styles"] = Sorted(CadDimStyleEditor.Styles(db).Select(s => s.Name));
             names["Layers"] = Sorted(
                 db.LayerTable.Where(l => !l.IsDependent && l.Name != "0" && l.Name.IndexOf('|') < 0).Select(l => l.Name)
@@ -260,6 +260,17 @@ namespace OpenCAD2D
                     yield break;
                 }
 
+                if (kind == "Block")
+                {
+                    DxfBlockTableRecord found = CadBlocks.FindRenameable(c.Database, old);
+
+                    if (found != null && found.IsFromExternalReference)
+                    {
+                        c.Write("Caution! \"" + found.Name + "\" is an externally referenced block.");
+                        c.Write("Renaming it will also rename its dependent symbols.");
+                    }
+                }
+
                 break;
             }
 
@@ -343,9 +354,7 @@ namespace OpenCAD2D
             switch (kind)
             {
                 case "Block":
-                    return CadBlocks
-                        .Named(db)
-                        .Any(b => string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase));
+                    return CadBlocks.FindRenameable(db, name) != null;
                 case "Dimstyle":
                     return db.DimStyleTable.Has(name);
                 case "LAyer":

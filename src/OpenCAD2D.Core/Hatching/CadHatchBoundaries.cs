@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -7,14 +8,127 @@ using GeometryHelper.Geometry;
 namespace OpenCAD2D
 {
     /// <summary>
+    /// Exact partial elliptic arc edge carried on a <see cref="CadBoundaryLoop"/> so HATCH writes DXF group <c>72 = 3</c>
+    /// (elliptic arc) rather than degenerating to a spline, and BOUNDARY / HATCHGENERATEBOUNDARY / -HATCHEDIT recreate
+    /// Boundary preserve exact <see cref="DxfEllipse"/> geometry.
+    /// </summary>
+    internal sealed class CadEllipticArcEdge
+    {
+        internal CadEllipticArcEdge(GeoEllipse3 ellipse, double paramFrom, double paramTo, bool ccw)
+        {
+            Ellipse = ellipse;
+            ParamFrom = paramFrom;
+            ParamTo = paramTo;
+            Ccw = ccw;
+        }
+
+        internal GeoEllipse3 Ellipse { get; }
+
+        internal double ParamFrom { get; }
+
+        internal double ParamTo { get; }
+
+        internal bool Ccw { get; }
+
+        internal GeoPoint3 StartPoint => PointAtParam(Ccw ? ParamFrom : ParamTo);
+
+        internal GeoPoint3 EndPoint => PointAtParam(Ccw ? ParamTo : ParamFrom);
+
+        internal GeoPoint3 PointAtParam(double param)
+        {
+            GeoVector3 major = Ellipse.MajorAxis * Ellipse.MajorRadius;
+            GeoVector3 minor = Ellipse.Normal.CrossProduct(Ellipse.MajorAxis) * Ellipse.MinorRadius;
+            return Ellipse.Center + major * Math.Cos(param) + minor * Math.Sin(param);
+        }
+
+        internal CadEllipticArcEdge Reversed() => new CadEllipticArcEdge(Ellipse, ParamFrom, ParamTo, !Ccw);
+
+        internal DxfEllipse ToDxfEllipse()
+        {
+            GeoVector3 major = Ellipse.MajorAxis * Ellipse.MajorRadius;
+            double ratio = Ellipse.MinorRadius / Ellipse.MajorRadius;
+            var entity = new DxfEllipse(Ellipse.Center, Ellipse.Normal, major, ratio, 0.0, 2.0 * Math.PI);
+            double span = ParamTo - ParamFrom;
+
+            if (span < 2.0 * Math.PI - 1E-9)
+            {
+                entity.StartParam = ParamFrom;
+                entity.EndParam = ParamTo;
+            }
+
+            return entity;
+        }
+
+        internal GeoSpline3 ToGeoSpline3()
+        {
+            GeoSpline3 spline = ToDxfEllipse().ToGeoSpline3();
+            return Ccw ? spline : spline.Reverse();
+        }
+
+        /// <summary>Encodes this elliptic arc as DXF HATCH edge groups (<c>72 = 3</c>) matching AutoCAD 2021 and GeometryHelper.</summary>
+        internal List<KeyValuePair<int, string>> ToHatchGroups()
+        {
+            double ratio = Ellipse.MinorRadius / Ellipse.MajorRadius;
+            GeoVector3 major = Ellipse.MajorAxis * Ellipse.MajorRadius;
+            double span = ParamTo - ParamFrom;
+            double g50;
+            double g51;
+
+            if (span >= 2.0 * Math.PI - 1E-9)
+            {
+                g50 = 0.0;
+                g51 = 360.0;
+            }
+            else
+            {
+                double startDeg = PolarDeg(ParamFrom, ratio);
+                double endDeg = PolarDeg(ParamTo, ratio);
+                g50 = Ccw ? startDeg : NormDeg(360.0 - endDeg);
+                g51 = Ccw ? endDeg : NormDeg(360.0 - startDeg);
+            }
+
+            return new List<KeyValuePair<int, string>>(9)
+            {
+                new KeyValuePair<int, string>(72, "3"),
+                new KeyValuePair<int, string>(10, NumStr(Ellipse.Center.X)),
+                new KeyValuePair<int, string>(20, NumStr(Ellipse.Center.Y)),
+                new KeyValuePair<int, string>(11, NumStr(major.X)),
+                new KeyValuePair<int, string>(21, NumStr(major.Y)),
+                new KeyValuePair<int, string>(40, NumStr(ratio)),
+                new KeyValuePair<int, string>(50, NumStr(g50)),
+                new KeyValuePair<int, string>(51, NumStr(g51)),
+                new KeyValuePair<int, string>(73, Ccw ? "1" : "0"),
+            };
+        }
+
+        private static double PolarDeg(double param, double ratio) =>
+            NormDeg(Math.Atan2(Math.Sin(param) * ratio, Math.Cos(param)) * (180.0 / Math.PI));
+
+        private static double NormDeg(double deg)
+        {
+            deg %= 360.0;
+            return deg < 0.0 ? deg + 360.0 : deg;
+        }
+
+        private static string NumStr(double value) => value.ToString("G17", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
     /// The boundaries of a hatch read back as shapes and made into objects, for HATCHGENERATEBOUNDARY, the Recreate of
     /// -HATCHEDIT and the Hatch Editor tab. A loop of a polyline, or of lines and arcs that run end to end, is a closed chain
-    /// of corners and bulges; a loop that is one whole circle is a circle. A loop with an ellipse or a spline edge, or a loop
-    /// of a hatch that does not lie flat to the plan, is no shape here and is passed over (HATCH takes such an area, BOUNDARY
-    /// refuses it).
+    /// of corners and bulges; a loop that is one whole circle is a circle; an ellipse or spline loop (or composite loop with
+    /// ellipse or spline edges) becomes the corresponding ellipse, spline and polyline entities. A loop of a hatch that does
+    /// not lie flat to the plan is passed over.
     /// </summary>
     internal static class CadHatchBoundaries
     {
+        /// <summary>Whether a hatch lies flat to the XY plan (+Z normal).</summary>
+        private static bool IsFlatPlan(DxfHatch hatch)
+        {
+            GeoVector3 normal = hatch.Normal;
+            return normal.Z > 0.0 && Math.Abs(normal.X) <= 1E-6 && Math.Abs(normal.Y) <= 1E-6;
+        }
+
         /// <summary>
         /// The loops of a hatch as shapes, one for each loop in the order the hatch has them; null where a loop is no shape
         /// (<see cref="CadGrips.BoundaryOf"/> says which).
@@ -24,9 +138,8 @@ namespace OpenCAD2D
         internal static CadGrips.HatchBoundary[] Shapes(DxfHatch hatch)
         {
             var shapes = new CadGrips.HatchBoundary[hatch.NumberOfLoops];
-            GeoVector3 normal = hatch.Normal;
 
-            if (normal.Z <= 0.0 || Math.Abs(normal.X) > 1E-6 || Math.Abs(normal.Y) > 1E-6)
+            if (!IsFlatPlan(hatch))
             {
                 return shapes;
             }
@@ -44,6 +157,509 @@ namespace OpenCAD2D
             }
 
             return shapes;
+        }
+
+        /// <summary>A whole <see cref="DxfEllipse"/> matching <paramref name="ellipse"/>, in no drawing yet.</summary>
+        internal static DxfEllipse EllipseOf(GeoEllipse3 ellipse) =>
+            new DxfEllipse(
+                ellipse.Center,
+                ellipse.Normal,
+                ellipse.MajorAxis * ellipse.MajorRadius,
+                ellipse.MinorRadius / ellipse.MajorRadius,
+                0.0,
+                2.0 * Math.PI
+            );
+
+        /// <summary>A <see cref="DxfSpline"/> matching <paramref name="spline"/>, in no drawing yet.</summary>
+        internal static DxfSpline SplineOf(GeoSpline3 spline, Tolerance tolerance)
+        {
+            bool closed = spline.StartPoint.IsEqualTo(spline.EndPoint, tolerance);
+            return new DxfSpline(
+                spline.Degree,
+                spline.IsRational,
+                closed,
+                false,
+                spline.ControlPoints,
+                spline.Knots,
+                spline.IsRational ? spline.Weights : null,
+                1E-10,
+                1E-10
+            );
+        }
+
+        /// <summary>
+        /// Builds a <see cref="DxfHatchLoop"/> from <paramref name="edges"/>, preserving any <see cref="CadEllipticArcEdge"/>
+        /// as an exact DXF <c>72 = 3</c> elliptic arc group in the loop's raw groups while keeping all other loops on the
+        /// standard <see cref="DxfHatchLoop"/> constructor.
+        /// </summary>
+        internal static DxfHatchLoop BuildEdgeLoop(DxfHatchLoopTypes type, IReadOnlyList<object> edges)
+        {
+            bool hasEllipticArc = false;
+
+            for (int i = 0; i < edges.Count; i++)
+            {
+                if (edges[i] is CadEllipticArcEdge)
+                {
+                    hasEllipticArc = true;
+                    break;
+                }
+            }
+
+            if (!hasEllipticArc)
+            {
+                return new DxfHatchLoop(type, edges);
+            }
+
+            DxfHatchLoopTypes cleanType = type & ~DxfHatchLoopTypes.Polyline;
+            var curves = new List<object>(edges.Count);
+            var groups = new List<KeyValuePair<int, string>>
+            {
+                new KeyValuePair<int, string>(92, ((int)cleanType).ToString(CultureInfo.InvariantCulture)),
+                new KeyValuePair<int, string>(93, edges.Count.ToString(CultureInfo.InvariantCulture)),
+            };
+
+            foreach (object edge in edges)
+            {
+                if (edge is CadEllipticArcEdge ellArc)
+                {
+                    curves.Add(ellArc.ToGeoSpline3());
+                    groups.AddRange(ellArc.ToHatchGroups());
+                    continue;
+                }
+
+                curves.Add(edge);
+                var tmp = new DxfHatch();
+                tmp.AppendLoop(new DxfHatchLoop(DxfHatchLoopTypes.NotClosed, new[] { edge }));
+                DxfHatchLoop encoded = tmp.GetLoopAt(0);
+                List<KeyValuePair<int, string>> raw = encoded.Groups;
+                int start = raw.FindIndex(g => g.Key == 72);
+                int end = raw.Count;
+
+                while (end > 1 && raw[end - 1].Key == 330)
+                {
+                    end--;
+                }
+
+                if (end > 1 && raw[end - 1].Key == 97)
+                {
+                    end--;
+                }
+
+                if (start >= 0 && end > start)
+                {
+                    for (int i = start; i < end; i++)
+                    {
+                        groups.Add(raw[i]);
+                    }
+                }
+            }
+
+            groups.Add(new KeyValuePair<int, string>(97, "0"));
+            return new DxfHatchLoop(cleanType, null, curves.AsReadOnly(), groups, GeoVector3.ZAxis, 0.0);
+        }
+
+        /// <summary>
+        /// The boundary entities of an in-memory <see cref="CadBoundaryLoop"/> (for HPBOUNDRETAIN fallback when ACIS
+        /// region creation is unavailable, such as closed splines or R12 drawings).
+        /// </summary>
+        internal static List<DxfEntity> BoundaryEntitiesOfLoop(CadBoundaryLoop loop, Tolerance tolerance)
+        {
+            if (loop.Curve is GeoEllipse3 geoEllipse)
+            {
+                return new List<DxfEntity> { EllipseOf(geoEllipse) };
+            }
+
+            if (loop.Curve is GeoSpline3 geoSpline)
+            {
+                return new List<DxfEntity> { SplineOf(geoSpline, tolerance) };
+            }
+
+            if (loop.Edges != null && loop.Edges.Count > 0)
+            {
+                var entities = new List<DxfEntity>(loop.Edges.Count);
+
+                foreach (object edge in loop.Edges)
+                {
+                    switch (edge)
+                    {
+                        case CadEllipticArcEdge ellArc:
+                            entities.Add(ellArc.ToDxfEllipse());
+                            break;
+                        case GeoEllipse3 e3:
+                            entities.Add(EllipseOf(e3));
+                            break;
+                        case GeoSpline3 s3:
+                            entities.Add(SplineOf(s3, tolerance));
+                            break;
+                        case GeoLine3 line:
+                            entities.Add(SegmentPolyline(line.StartPoint, line.EndPoint, 0.0));
+                            break;
+                        case GeoArc3 arc:
+                            entities.Add(EdgePolyline(new GeoEdge3(arc)));
+                            break;
+                        case GeoEdge3 ge:
+                            entities.Add(EdgePolyline(ge));
+                            break;
+                        default:
+                            return null;
+                    }
+                }
+
+                return entities;
+            }
+
+            return null;
+        }
+
+        /// <summary>Splits a non-polyline <see cref="DxfHatchLoop"/>'s raw DXF groups into one block per edge (starting at group 72).</summary>
+        private static List<List<KeyValuePair<int, string>>> EdgeGroupBlocks(DxfHatchLoop loop)
+        {
+            List<KeyValuePair<int, string>> raw = loop.Groups;
+
+            if (raw == null || raw.Count == 0)
+            {
+                return null;
+            }
+
+            int body = raw.Count;
+
+            while (body > 1 && raw[body - 1].Key == 330)
+            {
+                body--;
+            }
+
+            if (body > 1 && raw[body - 1].Key == 97)
+            {
+                body--;
+            }
+
+            var blocks = new List<List<KeyValuePair<int, string>>>();
+            List<KeyValuePair<int, string>> current = null;
+
+            for (int i = 1; i < body; i++)
+            {
+                if (raw[i].Key == 72)
+                {
+                    if (current != null)
+                    {
+                        blocks.Add(current);
+                    }
+
+                    current = new List<KeyValuePair<int, string>>();
+                }
+
+                current?.Add(raw[i]);
+            }
+
+            if (current != null)
+            {
+                blocks.Add(current);
+            }
+
+            return blocks;
+        }
+
+        /// <summary>Reconstructs an exact <see cref="DxfEllipse"/> (whole or partial arc) from a DXF <c>72 = 3</c> edge group block.</summary>
+        private static DxfEllipse TryEllipseFromEdgeGroups(
+            List<KeyValuePair<int, string>> groups,
+            GeoVector3 normal,
+            double elevation
+        )
+        {
+            if (groups == null || groups.Count == 0 || groups[0].Key != 72 || groups[0].Value.Trim() != "3")
+            {
+                return null;
+            }
+
+            double cx = 0.0;
+            double cy = 0.0;
+            double mx = 0.0;
+            double my = 0.0;
+            double ratio = 1.0;
+            double a = 0.0;
+            double b = 360.0;
+            bool ccw = true;
+
+            foreach (KeyValuePair<int, string> g in groups)
+            {
+                switch (g.Key)
+                {
+                    case 10:
+                        double.TryParse(g.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out cx);
+                        break;
+                    case 20:
+                        double.TryParse(g.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out cy);
+                        break;
+                    case 11:
+                        double.TryParse(g.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out mx);
+                        break;
+                    case 21:
+                        double.TryParse(g.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out my);
+                        break;
+                    case 40:
+                        double.TryParse(g.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out ratio);
+                        break;
+                    case 50:
+                        double.TryParse(g.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out a);
+                        break;
+                    case 51:
+                        double.TryParse(g.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out b);
+                        break;
+                    case 73:
+                        if (int.TryParse(g.Value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int v))
+                        {
+                            ccw = v != 0;
+                        }
+
+                        break;
+                }
+            }
+
+            double majorLen = Math.Sqrt(mx * mx + my * my);
+
+            if (!(majorLen > 0.0) || !(ratio > 0.0))
+            {
+                return null;
+            }
+
+            double startDeg = ccw ? a : 360.0 - b;
+            double endDeg = ccw ? b : 360.0 - a;
+            double spanDeg = (endDeg - startDeg) % 360.0;
+
+            if (spanDeg <= 0.0)
+            {
+                spanDeg += 360.0;
+            }
+
+            GeoPoint3 center = new GeoPoint3(cx, cy, elevation);
+            GeoVector3 majorVec = new GeoVector3(mx, my, 0.0);
+
+            if (ratio > 1.0)
+            {
+                // Swap axes if an external DXF stored ratio > 1.0 (keeping ratio <= 1.0 as DxfEllipse requires).
+                majorVec = new GeoVector3(-my * ratio, mx * ratio, 0.0);
+                ratio = 1.0 / ratio;
+                startDeg -= 90.0;
+                endDeg -= 90.0;
+            }
+
+            var ellipse = new DxfEllipse(center, normal, majorVec, ratio, 0.0, 2.0 * Math.PI);
+
+            if (spanDeg < 360.0 - 1E-9)
+            {
+                double sRad = startDeg * (Math.PI / 180.0);
+                double eRad = endDeg * (Math.PI / 180.0);
+                double from = Math.Atan2(Math.Sin(sRad) / ratio, Math.Cos(sRad));
+                double to = Math.Atan2(Math.Sin(eRad) / ratio, Math.Cos(eRad));
+
+                while (to <= from)
+                {
+                    to += 2.0 * Math.PI;
+                }
+
+                ellipse.StartParam = from;
+                ellipse.EndParam = to;
+            }
+
+            return ellipse;
+        }
+
+        /// <summary>
+        /// The boundary entities of loop <paramref name="loopIndex"/> of <paramref name="hatch"/>, in no drawing yet:
+        /// a circle (when <paramref name="wholeCircle"/> is true) or closed polyline for plain polyline/line+arc loops,
+        /// a <see cref="DxfEllipse"/> or <see cref="DxfSpline"/> for single-curve loops, or individual polylines and
+        /// ellipses/splines for composite curve loops (matching AutoCAD 2021 HATCHGENERATEBOUNDARY and -HATCHEDIT recreate
+        /// Boundary). Null when the hatch is tilted or the loop cannot be converted.
+        /// </summary>
+        internal static List<DxfEntity> BoundaryEntitiesOf(
+            DxfHatch hatch,
+            int loopIndex,
+            bool wholeCircle,
+            Tolerance tolerance
+        )
+        {
+            if (!IsFlatPlan(hatch))
+            {
+                return null;
+            }
+
+            DxfHatchLoop loop;
+
+            try
+            {
+                loop = hatch.GetLoopAt(loopIndex);
+            }
+            catch (InvalidOperationException)
+            {
+                return null;
+            }
+
+            CadGrips.HatchBoundary shape = CadGrips.BoundaryOf(loop, loopIndex);
+
+            if (shape != null)
+            {
+                DxfEntity circle = wholeCircle ? WholeCircle(shape, tolerance) : null;
+                return new List<DxfEntity> { circle ?? PolylineOf(shape) };
+            }
+
+            if (loop.IsPolyline || loop.Curves.Count == 0)
+            {
+                return null;
+            }
+
+            List<List<KeyValuePair<int, string>>> edgeBlocks = EdgeGroupBlocks(loop);
+
+            if (loop.Curves.Count == 1)
+            {
+                if (edgeBlocks != null && edgeBlocks.Count == 1)
+                {
+                    DxfEllipse fromGroup = TryEllipseFromEdgeGroups(edgeBlocks[0], loop.Normal, loop.Elevation);
+
+                    if (fromGroup != null)
+                    {
+                        return new List<DxfEntity> { fromGroup };
+                    }
+                }
+
+                switch (loop.Curves[0])
+                {
+                    case GeoEllipse3 ellipse:
+                        return new List<DxfEntity> { EllipseOf(ellipse) };
+                    case GeoSpline3 spline:
+                        return new List<DxfEntity> { SplineOf(spline, tolerance) };
+                    default:
+                        return null;
+                }
+            }
+
+            var entities = new List<DxfEntity>(loop.Curves.Count);
+
+            for (int k = 0; k < loop.Curves.Count; k++)
+            {
+                if (edgeBlocks != null && k < edgeBlocks.Count)
+                {
+                    DxfEllipse fromGroup = TryEllipseFromEdgeGroups(edgeBlocks[k], loop.Normal, loop.Elevation);
+
+                    if (fromGroup != null)
+                    {
+                        entities.Add(fromGroup);
+                        continue;
+                    }
+                }
+
+                switch (loop.Curves[k])
+                {
+                    case GeoLine3 line:
+                        entities.Add(SegmentPolyline(line.StartPoint, line.EndPoint, 0.0));
+                        break;
+                    case GeoArc3 arc:
+                        entities.Add(EdgePolyline(new GeoEdge3(arc)));
+                        break;
+                    case GeoEdge3 edge:
+                        entities.Add(EdgePolyline(edge));
+                        break;
+                    case GeoEllipse3 ellipse:
+                        entities.Add(EllipseOf(ellipse));
+                        break;
+                    case GeoSpline3 spline:
+                        entities.Add(SplineOf(spline, tolerance));
+                        break;
+                    default:
+                        return null;
+                }
+            }
+
+            return entities;
+        }
+
+        /// <summary>
+        /// The boundary curves of loop <paramref name="loopIndex"/> of <paramref name="hatch"/> suitable for
+        /// <see cref="DxfRegionShape.Create"/> (polylines, lines, arcs, whole ellipses and partial elliptic arcs);
+        /// null when the hatch is tilted or the loop contains a spline edge (not supported in ACIS region creation by
+        /// GeometryHelper).
+        /// </summary>
+        internal static List<DxfCurve> RegionCurvesOf(DxfHatch hatch, int loopIndex)
+        {
+            if (!IsFlatPlan(hatch))
+            {
+                return null;
+            }
+
+            DxfHatchLoop loop;
+
+            try
+            {
+                loop = hatch.GetLoopAt(loopIndex);
+            }
+            catch (InvalidOperationException)
+            {
+                return null;
+            }
+
+            CadGrips.HatchBoundary shape = CadGrips.BoundaryOf(loop, loopIndex);
+
+            if (shape != null)
+            {
+                return new List<DxfCurve> { PolylineOf(shape) };
+            }
+
+            if (loop.IsPolyline || loop.Curves.Count == 0)
+            {
+                return null;
+            }
+
+            List<List<KeyValuePair<int, string>>> edgeBlocks = EdgeGroupBlocks(loop);
+            var curves = new List<DxfCurve>(loop.Curves.Count);
+
+            for (int k = 0; k < loop.Curves.Count; k++)
+            {
+                if (edgeBlocks != null && k < edgeBlocks.Count)
+                {
+                    DxfEllipse fromGroup = TryEllipseFromEdgeGroups(edgeBlocks[k], loop.Normal, loop.Elevation);
+
+                    if (fromGroup != null)
+                    {
+                        curves.Add(fromGroup);
+                        continue;
+                    }
+                }
+
+                switch (loop.Curves[k])
+                {
+                    case GeoEllipse3 ellipse:
+                        curves.Add(EllipseOf(ellipse));
+                        break;
+                    case GeoLine3 line:
+                        curves.Add(new DxfLine(line.StartPoint, line.EndPoint));
+                        break;
+                    case GeoArc3 arc:
+                        curves.Add(EdgePolyline(new GeoEdge3(arc)));
+                        break;
+                    case GeoEdge3 edge:
+                        curves.Add(EdgePolyline(edge));
+                        break;
+                    default:
+                        return null;
+                }
+            }
+
+            return curves;
+        }
+
+        internal static DxfPolyline EdgePolyline(GeoEdge3 edge)
+        {
+            double bulge = edge.Bulge != 0.0 ? edge.Bulge * (edge.Normal.Z < 0.0 ? -1.0 : 1.0) : 0.0;
+            return SegmentPolyline(edge.StartPoint, edge.EndPoint, bulge);
+        }
+
+        private static DxfPolyline SegmentPolyline(GeoPoint3 start, GeoPoint3 end, double bulge)
+        {
+            var polyline = new DxfPolyline();
+            polyline.AddVertexAt(0, new GeoPoint2(start.X, start.Y), bulge, 0.0, 0.0);
+            polyline.AddVertexAt(1, new GeoPoint2(end.X, end.Y), 0.0, 0.0, 0.0);
+            polyline.Closed = false;
+            polyline.Elevation = start.Z;
+            return polyline;
         }
 
         /// <summary>
@@ -297,6 +913,53 @@ namespace OpenCAD2D
             }
 
             return any;
+        }
+
+        /// <summary>
+        /// Measures a hatch's filled area matching AutoCAD 2021's <c>AREA</c>: <see cref="DxfHatchLoopTypes.Textbox"/>
+        /// mask loops are excluded (both inside an outer boundary and when moved outside as <c>External | Textbox</c>).
+        /// </summary>
+        internal static double MeasureArea(DxfHatch hatch)
+        {
+            int count = hatch.NumberOfLoops;
+
+            if (count == 0)
+            {
+                return 0.0;
+            }
+
+            bool hasTextbox = false;
+
+            for (int i = 0; i < count; i++)
+            {
+                if ((hatch.LoopTypeAt(i) & DxfHatchLoopTypes.Textbox) != 0)
+                {
+                    hasTextbox = true;
+                    break;
+                }
+            }
+
+            if (!hasTextbox)
+            {
+                return hatch.Area;
+            }
+
+            var probe = new DxfHatch
+            {
+                Normal = hatch.Normal,
+                Elevation = hatch.Elevation,
+                HatchStyle = hatch.HatchStyle,
+            };
+
+            for (int i = 0; i < count; i++)
+            {
+                if ((hatch.LoopTypeAt(i) & DxfHatchLoopTypes.Textbox) == 0)
+                {
+                    probe.AppendLoop(hatch.GetLoopAt(i));
+                }
+            }
+
+            return probe.NumberOfLoops == 0 ? 0.0 : probe.Area;
         }
     }
 }
