@@ -796,6 +796,46 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(File.Exists(cleanZip));
         }
 
+        [Fact]
+        public void Round3_R2_1_PlaceDropped_UsesSessionInsunitsDefSourceAndTarget()
+        {
+            SheetSetManagerViewModel palette = Opened(out MainViewModel model);
+            model.SettingsPath = Path.Combine(_folder.FullPath, "settings.json");
+
+            // Create a unitless resource drawing (INSUNITS = 0) with a named model view.
+            var ulDb = new DxfDatabase("AC1032") { Insunits = DxfUnits.Undefined };
+            ulDb.ModelSpace.AppendEntity(new DxfLine(GeoPoint3.Origin, new GeoPoint3(100, 0, 0)));
+            ulDb.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(100, 0, 0), new GeoPoint3(100, 50, 0)));
+            ulDb.ViewTable.Add(
+                new DxfViewTableRecord
+                {
+                    Name = "PlanView",
+                    CenterPoint = new GeoPoint2(50, 25),
+                    Width = 100,
+                    Height = 50,
+                }
+            );
+            string ulPath = Path.Combine(ModelFolder, "ul_drop.dwg");
+            CadDocument.From(ulDb, "ul_drop.dwg").SaveAs(ulPath);
+
+            CadDocument sheet = ShowSheet(model);
+            sheet.Database.Insunits = DxfUnits.Millimeters;
+
+            // Default INSUNITSDEFSOURCE = 1 (Inches): dragging unitless drawing onto mm sheet scales by 25.4.
+            string payload = SheetSetModelViewDrag.Write(ulPath, "PlanView");
+            Assert.True(palette.PlaceDropped(payload, new GeoPoint2(200, 150)));
+            DxfBlockReference droppedDefault = sheet.ModelSpace.Block.OfType<DxfBlockReference>().Single();
+            Assert.Equal(25.4, droppedDefault.ScaleFactors.X, 9);
+
+            // Undo, set INSUNITSDEFSOURCE = 4 (Millimeters), and drop again -> scales by 1.0.
+            Assert.True(sheet.Undo());
+            model.Execute("INSUNITSDEFSOURCE");
+            model.Execute("4");
+            Assert.True(palette.PlaceDropped(payload, new GeoPoint2(200, 150)));
+            DxfBlockReference droppedMm = sheet.ModelSpace.Block.OfType<DxfBlockReference>().Single();
+            Assert.Equal(1.0, droppedMm.ScaleFactors.X, 9);
+        }
+
         private DxfDatabase ReadZipDrawing(string zipPath, string entryName)
         {
             string copy = Path.Combine(_folder.FullPath, "peek-" + Guid.NewGuid().ToString("N") + ".dwg");

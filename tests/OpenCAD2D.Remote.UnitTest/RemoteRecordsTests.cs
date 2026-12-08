@@ -311,5 +311,37 @@ namespace OpenCAD2D.Remote.UnitTest
                 Assert.Throws<ArgumentNullException>(() => remote.CurrentDimensionStyle = null);
             }
         }
+
+        [Fact]
+        public void Round3_R2_3_RemoteCommitOfBlock_PreservesUnits()
+        {
+            var (harness, document, remote) = Start(CadDocument.From(new DxfDatabase("AC1027"), "A-101.dxf"));
+            using (harness)
+            {
+                var scratch = new DxfDatabase("AC1027");
+                var plate = new DxfBlockTableRecord { Name = "PLATE", Origin = new GeoPoint3(1, 2, 0) };
+                scratch.BlockTable.Add(plate);
+                plate.Units = DxfUnits.Millimeters;
+                plate.Explodable = false;
+                plate.BlockScaling = DxfBlockScaling.Uniform;
+                plate.Comments = "Metric plate";
+                plate.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+
+                remote.Insert(new DxfBlockReference(new GeoPoint3(100, 50, 0), plate));
+                remote.CommitChanges();
+
+                DxfBlockTableRecord committed = document.Database.BlockTable["PLATE"];
+                Assert.Equal(DxfUnits.Millimeters, committed.Units);
+                Assert.False(committed.Explodable);
+                Assert.Equal(DxfBlockScaling.Uniform, committed.BlockScaling);
+                Assert.Equal("Metric plate", committed.Comments);
+
+                DxfBlockTableRecord readBack = remote.Blocks.Single(b => b.Name == "PLATE");
+                Assert.Equal(DxfUnits.Millimeters, readBack.Units);
+                Assert.False(readBack.Explodable);
+                Assert.Equal(DxfBlockScaling.Uniform, readBack.BlockScaling);
+                Assert.Equal("Metric plate", readBack.Comments);
+            }
+        }
     }
 }

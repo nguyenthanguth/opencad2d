@@ -133,6 +133,7 @@ namespace OpenCAD2D
             DxfBlockTableRecord from = source.BlockTable[name];
             var copy = new DxfBlockTableRecord { Name = from.Name, Origin = from.Origin };
             target.BlockTable.Add(copy);
+            CadCommands.CopyBlockProperties(from, copy);
             source.WblockCloneObjects(new List<DxfEntity>(from), copy);
             return true;
         }

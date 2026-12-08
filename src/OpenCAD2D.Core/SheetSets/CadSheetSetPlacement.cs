@@ -36,7 +36,7 @@ namespace OpenCAD2D.SheetSets
         public DisplayBox Box { get; }
     }
 
-    /// <summary>What <see cref="CadSheetSetPlacement.Place"/> made on the sheet, which the caller records in the sheet set.</summary>
+    /// <summary>What <see cref="CadSheetSetPlacement.Place(CadDocument, CadSpace, CadPlaceOnSheetPlan, GeoPoint2, string)"/> made on the sheet, which the caller records in the sheet set.</summary>
     public sealed class CadPlaceOnSheetResult
     {
         internal CadPlaceOnSheetResult(
@@ -207,6 +207,20 @@ namespace OpenCAD2D.SheetSets
             CadPlaceOnSheetPlan plan,
             GeoPoint2 at,
             string scale
+        ) => Place(document, layout, plan, at, scale, null);
+
+        /// <summary>
+        /// Places a view on a layout of the sheet's drawing as <see cref="Place(CadDocument, CadSpace, CadPlaceOnSheetPlan, GeoPoint2, string)"/>,
+        /// resolving unitless xref insertion scaling from <paramref name="session"/>'s <c>INSUNITSDEFSOURCE</c>/<c>INSUNITSDEFTARGET</c>
+        /// when a live command session is supplied.
+        /// </summary>
+        internal static CadPlaceOnSheetResult Place(
+            CadDocument document,
+            CadSpace layout,
+            CadPlaceOnSheetPlan plan,
+            GeoPoint2 at,
+            string scale,
+            CadCommandSession session
         )
         {
             if (document == null)
@@ -229,7 +243,7 @@ namespace OpenCAD2D.SheetSets
                 throw new ArgumentNullException(nameof(scale));
             }
 
-            Prepared prepared = Prepare(document, layout, plan, scale, null);
+            Prepared prepared = Prepare(document, layout, plan, scale, session);
             CadPlaceOnSheetResult result = null;
             CadEditResult edit = document.ApplyEdit("PLACEONSHEET", prepared.Planned, s =>
                 result = Write(s, layout, plan, prepared, at)
@@ -308,7 +322,7 @@ namespace OpenCAD2D.SheetSets
         /// <summary>
         /// The command Place on Sheet runs on the command line: "Specify insertion point or [Scale]:" with the outline of the
         /// view at the scale following the cursor, the Scale option listing the drawing's scales, the click placing the view
-        /// as <see cref="Place"/> does. Run it with <see cref="CadCommandSession.Start(CadCommand)"/>.
+        /// as <see cref="Place(CadDocument, CadSpace, CadPlaceOnSheetPlan, GeoPoint2, string)"/> does. Run it with <see cref="CadCommandSession.Start(CadCommand)"/>.
         /// </summary>
         /// <param name="plan">What is placed.</param>
         /// <param name="scale">The scale it starts at, as 1:100.</param>

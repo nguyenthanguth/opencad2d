@@ -453,5 +453,67 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(DxfUnits.Undefined, unitless.Database.BlockTable["NEW_UL"].Units);
             Assert.True(unitless.CloseBlockEditor(false).Succeeded);
         }
+
+        [Fact]
+        public void Round3_R2_2_XbindBlock_PreservesSourceBlockUnits()
+        {
+            string xrefPath = Path.Combine(_folder, "grid.dxf");
+            DxfDatabase xrefDb = CadTemplate.CreateMetric();
+            var tag = new DxfBlockTableRecord { Name = "TAG", Units = DxfUnits.Millimeters };
+            xrefDb.BlockTable.Add(tag);
+            tag.AppendEntity(new DxfLine(GeoPoint3.Origin, new GeoPoint3(10, 0, 0)));
+            xrefDb.ModelSpace.AppendEntity(new DxfBlockReference(GeoPoint3.Origin, tag));
+            xrefDb.Save(xrefPath);
+
+            CadDocument host = CadDocument.From(CadTemplate.CreateMetric(), Path.Combine(_folder, "host_xbind.dxf"));
+            CadCommandSession session = Start(host, "-XREF", "A", xrefPath, P(0, 0), "1", "1", "0");
+            Run(session, "-XBIND", "B", "grid|TAG", Enter);
+
+            Assert.True(host.Database.BlockTable.Has("grid$0$TAG"));
+            Assert.Equal(DxfUnits.Millimeters, host.Database.BlockTable["grid$0$TAG"].Units);
+
+            // Inserting the bound mm block into a mm host must scale 1.0 (not 25.4).
+            Run(session, "-INSERT", "grid$0$TAG", P(50, 0), "1", "1", "0");
+            DxfBlockReference inserted = All<DxfBlockReference>(host.ModelSpace).Last();
+            Assert.Equal("grid$0$TAG", inserted.Name);
+            Assert.Equal(1.0, inserted.ScaleFactors.X, 9);
+        }
+
+        [Fact]
+        public void Round3_Sweep_SymbolCopyBlockDefinition_PreservesSourceBlockUnits()
+        {
+            DxfDatabase source = CadTemplate.CreateMetric();
+            var sym = new DxfBlockTableRecord
+            {
+                Name = "SYM_MM",
+                Units = DxfUnits.Millimeters,
+                Explodable = false,
+                BlockScaling = DxfBlockScaling.Uniform,
+                Comments = "Metric symbol",
+            };
+            source.BlockTable.Add(sym);
+            sym.AppendEntity(new DxfLine(GeoPoint3.Origin, new GeoPoint3(10, 0, 0)));
+
+            CadDocument target = MetricDoc();
+            Assert.True(CadSymbolCopy.BlockDefinition(target.Database, source, "SYM_MM"));
+
+            DxfBlockTableRecord copied = target.Database.BlockTable["SYM_MM"];
+            Assert.Equal(DxfUnits.Millimeters, copied.Units);
+            Assert.False(copied.Explodable);
+            Assert.Equal(DxfBlockScaling.Uniform, copied.BlockScaling);
+            Assert.Equal("Metric symbol", copied.Comments);
+
+            CadCommandSession session = Start(target, "-INSERT", "SYM_MM", P(0, 0), "1", "0");
+            DxfBlockReference inserted = All<DxfBlockReference>(target.ModelSpace).Single();
+            Assert.Equal(1.0, inserted.ScaleFactors.X, 9);
+        }
+
+        [Fact]
+        public void Round3_Sweep_SheetSetSampleTitleBlock_HasMillimetersUnits()
+        {
+            DxfDatabase template = CadSheetSetExamples.CreateTemplate();
+            Assert.Equal(DxfUnits.Millimeters, template.Insunits);
+            Assert.Equal(DxfUnits.Millimeters, template.BlockTable["OpenCAD2D Title Block"].Units);
+        }
     }
 }

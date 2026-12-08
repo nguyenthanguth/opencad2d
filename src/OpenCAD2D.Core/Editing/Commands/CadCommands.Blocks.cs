@@ -1583,6 +1583,20 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Copies the block record properties that older drawing versions may omit (<c>Comments</c>, <c>Units</c>,
+        /// <c>Explodable</c>, <c>BlockScaling</c>) from one block record to another, leaving out any property the
+        /// target drawing version cannot hold.
+        /// </summary>
+        internal static void CopyBlockProperties(DxfBlockTableRecord from, DxfBlockTableRecord to)
+        {
+            string comments = from.Comments ?? string.Empty;
+            Keep(() => to.Comments = comments, (to.Comments ?? string.Empty) != comments);
+            Keep(() => to.Units = from.Units, to.Units != from.Units);
+            Keep(() => to.Explodable = from.Explodable, to.Explodable != from.Explodable);
+            Keep(() => to.BlockScaling = from.BlockScaling, to.BlockScaling != from.BlockScaling);
+        }
+
+        /// <summary>
         /// Places one INSERT: the point, scale and rotation asked where they are to be specified on screen, as AutoCAD's INSERT
         /// asks them, then the values of its attributes (ATTREQ 1; with ATTREQ 0 their defaults), then the INSERT made, exploded
         /// where asked.
