@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `-TABLE` now applies the `Height` line count to title and header rows as well as data rows (including `Auto` row fitting), prompts `Enter table style name <...>:` refusing unknown names and `?` with `Invalid table style name.`, leaves `CTABLESTYLE` unchanged when choosing a style, preserves remembered column/row defaults across `Auto` runs, and exits immediately on `from Style` when no style holds a table; `TABLEDIT` ends silently on empty space, and invalid values for `MLEADERSCALE`, `CMLEADERSTYLE` and `CTABLESTYLE` follow `Cannot set <VAR> to that value.` with `*Invalid*`, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
 - **FIXED.** `-TABLE` by a window (Auto columns, a fixed row count) shares the spare height equally across the rows and makes a table at the minimum row heights for a window at or below them, zero height included, as AutoCAD 2021 does; TABLE's Specify window uses the same rule.
 - **FIXED.** `PSLTSCALE` is now stored per layout in `AcDbLayout` group 70 bit 1 (syncing `$PSLTSCALE` on tab switch) and scales model-space linetypes inside layout viewports to paper units on screen and PDF (`docs/presenter/editing.md`).
 - **FIXED.** `-PAGESETUP` and `-PLOT` now persist paper units (group 72), `None` (`none_device`, accepted by `-PAGESETUP` and refused by `-PLOT`), `Shade plot` (group 76), `Plot paper space first?` (group 70 bit 512) and `Hide paperspace objects?` (group 70 bit 8), matching AutoCAD 2021 (`docs/presenter/plot.md`).

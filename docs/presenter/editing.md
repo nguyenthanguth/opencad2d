@@ -2291,8 +2291,8 @@ window, without changing the remembered cell width in -TABLE.
 A table is drawn with its first row in the Title cell style of its table style, its second in the Header and the rest in
 the Data, each look a cell does not give of its own; where the table or its style leaves the title out, the first row is
 the header, and where the header is left out too, every row is data, as AutoCAD 2021 reads such a table.
--TABLE prints the current style banner (`Current table style: Standard  Cell width: 63.5000  Cell height: 1 line(s)`), asks the columns (`Auto` to fit columns across a picked window, `from Style`, or `data Link`), the rows of data (`Auto` to fit rows into the picked window, or 1 to 32767, re-prompting with `Value must be positive and nonzero.` on non-positive values, as in AutoCAD 2021) and the insertion point or first/second corner (`Style`, `Width` — `Enter cell width`, `Height` — `Enter minimum cell height`) on the command line, setting `CTABLESTYLE` in the same undo step as the new table, and TABLEDIT a cell
-to type in (refusing tables on locked layers and stopping rather than opening a content-locked cell); a double click or F2 on a cell runs it. TABLESTYLE (TS) shows the Table Style dialog
+-TABLE prints the current style banner (`Current table style: Standard  Cell width: 63.5000  Cell height: 1 line(s)`), asks the columns (`Auto` to fit columns across a picked window without overwriting the remembered column count, `from Style` — which ends immediately when no style holds a starting table, or `data Link`), the rows of data (`Auto` to fit rows into the picked window without overwriting the remembered row count, or 1 to 32767, re-prompting with `Value must be positive and nonzero.` on non-positive values, as in AutoCAD 2021) and the insertion point or first/second corner (`Style` — prompting `Enter table style name <Standard>:`, refusing unknown names and `?` with `Invalid table style name.`, and leaving `CTABLESTYLE` unchanged, `Width` — `Enter cell width`, `Height` — `Enter minimum cell height`, multiplying the title, header and data row heights by the chosen line count) on the command line, and TABLEDIT a cell
+to type in (returning silently when empty space or a table on a locked layer is picked, and stopping rather than opening a content-locked cell); a double click or F2 on a cell runs it. TABLESTYLE (TS) shows the Table Style dialog
 ([`CadTableStyleEditor`](xref:OpenCAD2D.CadTableStyleEditor)); a style changed draws its tables anew. A double click on a style in the list of the Table Style dialog, as in the Text Style, Dimension Style, Multileader Style and Multiline Style dialogs, makes it current, as Set Current does; Modify… is its own button. The Format of a cell style in the Modify Table Style dialog opens the Table Cell Format dialog and keeps the kind of data, its unit and the format string in the style (`DxfTableStyle.DataType`, `SetDataType`, `Format` and `SetFormat`, groups 90, 91 and 1 of each cell style, written by a file of AutoCAD 2007 or later); the starting table and the type of a cell style stay grey. A
 click in a cell selects it with the Table Cell tab ([`CadTableEditor`](xref:OpenCAD2D.CadTableEditor)):
 rows and columns put in and taken out, cells merged and unmerged, their alignment, fill and borders, the arrows moving
@@ -2557,7 +2557,7 @@ MLEADERSCALE is the scale of the multileaders drawn next, as in AutoCAD 2021: ma
 `CMLEADERSTYLE`, gives it the style's scale (nought for an annotative style), even for the style already current; set by
 itself it leaves the style alone, so that with a style of scale 5 current, MLEADERSCALE 2 draws words 4 high at 8 while
 the style keeps 5. Nought draws at 1, or through a viewport of 1:10 at 10; a value below nought says `Cannot set
-MLEADERSCALE to that value.`, and a name of no style at CMLEADERSTYLE `Cannot set CMLEADERSTYLE to that value.`. A scale
+MLEADERSCALE to that value.` followed by `*Invalid*`, and a name of no style at CMLEADERSTYLE `Cannot set CMLEADERSTYLE to that value.` followed by `*Invalid*`. A scale
 other than the style's is the multileader's own, as AutoCAD writes it. The variable is kept in the drawing's
 DICTIONARYVAR MLEADERSCALE, which AutoCAD 2021 reads (a `$MLEADERSCALE` of the header it ignores), and reads 1 in a drawing
 that has none, whatever its current style's scale.
@@ -4357,7 +4357,7 @@ SEQEND, then EOF, `20 objects in extract file.` for 5 blocks of 2 attributes. Co
 files are the same record for record, the handles apart; the file is UTF-8 without a mark where AutoCAD writes the system's code
 page, the SEQEND carries no handle, a quote inside a CDF value is written as it is, and a block nested in another is not read, as
 AutoCAD does not. CTABLESTYLE (CT) is the table style new tables take: "Enter new value for CTABLESTYLE <"Standard">:" makes the style
-of that name current, one undo step, and a name of no style says `Cannot set CTABLESTYLE to that value.`, as CMLEADERSTYLE does.
+of that name current, one undo step, and a name of no style says `Cannot set CTABLESTYLE to that value.` followed by `*Invalid*`, as CMLEADERSTYLE does.
 
 In the window, IMAGEADJUST shows the Image Adjust dialog once the images are selected: Brightness, Contrast and Fade, each a
 slider and a box from 0 to 100 (150 is kept as 100), a preview of the first image's picture adjusted as the canvas draws it

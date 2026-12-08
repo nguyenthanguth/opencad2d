@@ -118,7 +118,7 @@ namespace OpenCAD2D
                     false,
                     s => s.Document.Database.MLeaderscale,
                     (c, v) => c.Database.MLeaderscale = v,
-                    check: v => v < 0.0 ? "Cannot set MLEADERSCALE to that value." : null
+                    check: v => v < 0.0 ? CannotSetInvalid("MLEADERSCALE") : null
                 )
             );
             registry.AddVariable(
@@ -1030,6 +1030,9 @@ namespace OpenCAD2D
             return null;
         }
 
+        /// <summary>AutoCAD 2021's two-line refusal for invalid system variable values such as MLEADERSCALE, CMLEADERSTYLE and CTABLESTYLE.</summary>
+        private static string CannotSetInvalid(string name) => "Cannot set " + name + " to that value.\n*Invalid*";
+
         /// <summary>
         /// CMLEADERSTYLE: a multileader style of the drawing made current, letters of either case alike, as Set Current makes it,
         /// one undo step; MLEADERSCALE then the style's scale. A name the drawing has no style of is refused as AutoCAD 2021
@@ -1039,7 +1042,7 @@ namespace OpenCAD2D
         {
             if (CadMLeaderStyleEditor.Find(c.Database, typed) == null)
             {
-                return "Cannot set CMLEADERSTYLE to that value.";
+                return CannotSetInvalid("CMLEADERSTYLE");
             }
 
             c.OpenUndoStep();

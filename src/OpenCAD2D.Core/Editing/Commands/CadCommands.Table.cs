@@ -277,7 +277,7 @@ namespace OpenCAD2D
                     c.Write(
                         "There are no table styles containing tables.  Add a table to a table style by using the TABLESTYLE command."
                     );
-                    continue;
+                    yield break;
                 }
 
                 if (c.Input.Is("data Link"))
@@ -428,23 +428,16 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Style"))
                 {
-                    yield return CadPrompt.ForString("Enter a table style name or [?]", style);
+                    yield return CadPrompt.ForString("Enter table style name", style);
                     string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
 
-                    if (typed == "?")
-                    {
-                        foreach (string name in CadTableStyleEditor.Styles(c.Database))
-                        {
-                            c.Write("  " + name);
-                        }
-                    }
-                    else if (typed.Length > 0)
+                    if (typed.Length > 0)
                     {
                         DxfTableStyle found = CadTableStyleEditor.Find(c.Database, typed);
 
                         if (found == null)
                         {
-                            c.Write("Cannot find table style \"" + typed + "\".");
+                            c.Write("Invalid table style name.");
                         }
                         else
                         {
@@ -528,41 +521,43 @@ namespace OpenCAD2D
                     Math.Max(firstCorner.Y, secondCorner.Y)
                 );
                 DxfTableStyle styleRecord = TableStyleFor(c, style);
-                double cellWidth = width;
+                int madeColumns = autoColumns
+                    ? Math.Max(1, Math.Min(MaxTableCount, (int)Math.Floor(winW / width)))
+                    : columns;
+                double cellWidth = autoColumns
+                    ? width
+                    : Math.Max(winW / madeColumns, MinTableColumnWidth(styleRecord, madeColumns));
 
-                if (autoColumns)
+                if (!autoColumns)
                 {
-                    columns = Math.Max(1, Math.Min(MaxTableCount, (int)Math.Floor(winW / width)));
+                    c.Remember("table.columns", columns);
                 }
-                else
+
+                c.Remember("table.width", width);
+
+                if (!autoRows)
                 {
-                    cellWidth = Math.Max(winW / columns, MinTableColumnWidth(styleRecord, columns));
+                    c.Remember("table.rows", rows);
                 }
+
+                c.Remember("table.lines", lines);
 
                 if (autoRows)
                 {
-                    double titleH = TableRowHeight(styleRecord, DxfRowType.TitleRow, 1);
-                    double headerH = TableRowHeight(styleRecord, DxfRowType.HeaderRow, 1);
+                    double titleH = TableRowHeight(styleRecord, DxfRowType.TitleRow, lines);
+                    double headerH = TableRowHeight(styleRecord, DxfRowType.HeaderRow, lines);
                     double dataH = TableRowHeight(styleRecord, DxfRowType.DataRow, lines);
                     double remaining = winH - titleH - headerH;
-                    rows =
+                    int madeRows =
                         dataH > 1E-9 && remaining > 0.0
                             ? Math.Max(1, Math.Min(MaxTableCount, (int)Math.Floor(remaining / dataH)))
                             : 1;
-                    c.Remember("table.columns", columns);
-                    c.Remember("table.width", width);
-                    c.Remember("table.rows", rows);
-                    c.Remember("table.lines", lines);
-                    MakeTable(c, style, topLeft, null, columns, cellWidth, rows, lines, PointElevation(c));
+                    MakeTable(c, style, topLeft, null, madeColumns, cellWidth, madeRows, lines, PointElevation(c));
                 }
                 else
                 {
-                    c.Remember("table.columns", columns);
-                    c.Remember("table.width", width);
-                    c.Remember("table.rows", rows);
-                    c.Remember("table.lines", lines);
-                    var fitted = new GeoPoint2(topLeft.X + columns * cellWidth, topLeft.Y - winH);
-                    MakeTable(c, style, topLeft, fitted, columns, cellWidth, rows, 1, PointElevation(c));
+                    var fitted = new GeoPoint2(topLeft.X + madeColumns * cellWidth, topLeft.Y - winH);
+                    MakeTable(c, style, topLeft, fitted, madeColumns, cellWidth, rows, 1, PointElevation(c));
                 }
 
                 yield break;
@@ -601,7 +596,6 @@ namespace OpenCAD2D
 
             if (!CadTableEditor.TryCellAt(c.Space, c.Input.Point, out string handle, out int row, out int column))
             {
-                c.Write("No table cell was picked.");
                 yield break;
             }
 
@@ -663,8 +657,8 @@ namespace OpenCAD2D
 
             int rows = dataRows + 2;
             heights = new double[rows];
-            heights[0] = TableRowHeight(style, DxfRowType.TitleRow, 1);
-            heights[1] = TableRowHeight(style, DxfRowType.HeaderRow, 1);
+            heights[0] = TableRowHeight(style, DxfRowType.TitleRow, lines);
+            heights[1] = TableRowHeight(style, DxfRowType.HeaderRow, lines);
 
             for (int r = 2; r < rows; r++)
             {
@@ -819,10 +813,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Makes a table at a corner, or filling a window, of the style given: a title, a header and the data rows, the title
-        /// and header one line of their text high and the data the lines given, each line 4/3 of the text height and the margins
-        /// above and below, as AutoCAD lays out a new table; one undo step. The style is made current where the drawing can hold
-        /// it. Gives the table's handle, or null where it was not made.
+        /// Makes a table at a corner, or filling a window, of the style given: a title, a header and the data rows, each
+        /// taking the lines given (each line 4/3 of its row's text height and the margins above and below, as AutoCAD 2021
+        /// lays out a new table); one undo step. Leaves <c>CTABLESTYLE</c> unchanged. Gives the table's handle, or null
+        /// where it was not made.
         /// </summary>
         private static string MakeTable(
             CadCommandContext c,
@@ -854,37 +848,6 @@ namespace OpenCAD2D
                     elevation
                 );
                 handle = table.Handle;
-
-                string previousStyle = CadTableStyleEditor.Current(s.Database);
-
-                if (!string.Equals(previousStyle, styleName, StringComparison.OrdinalIgnoreCase))
-                {
-                    // Make the chosen style current inside the same undo step where the drawing can hold CTABLESTYLE,
-                    // recording the setting change so listeners see it; a drawing with no DICTIONARYVAR keeps its own
-                    // style without rolling back the new table.
-                    DxfTableStyle chosen = CadTableStyleEditor.Find(s.Database, styleName);
-
-                    if (chosen != null)
-                    {
-                        try
-                        {
-                            s.Database.Tablestyle = chosen.Name;
-                            s.Record(
-                                new CadEditRecord(
-                                    CadEditRecordKind.SettingChanged,
-                                    null,
-                                    "CTABLESTYLE",
-                                    previousStyle,
-                                    chosen.Name
-                                )
-                            );
-                        }
-                        catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
-                        {
-                            // Drawing cannot store CTABLESTYLE; keep the table.
-                        }
-                    }
-                }
             });
 
             c.CloseUndoStep();
