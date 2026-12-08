@@ -97,8 +97,11 @@ namespace OpenCAD2D.UnitTest
             Assert.True(hexagon.Closed);
             Assert.Equal(6, hexagon.NumberOfVertices);
             Assert.Equal(1.5 * Math.Sqrt(3.0) * 100.0, hexagon.Area, 9);
-            Near(P(5, -5 * Math.Sqrt(3.0)), hexagon.GetPoint2dAt(0));
-            Near(P(-5, -5 * Math.Sqrt(3.0)), hexagon.GetPoint2dAt(5));
+            // AutoCAD 2021 starts an even-sided typed-radius polygon at +90 deg + step/2 (top-left, (-5, 5*sqrt(3)))
+            // so the bottom edge runs horizontally from vertex 2 to vertex 3.
+            Near(P(-5, 5 * Math.Sqrt(3.0)), hexagon.GetPoint2dAt(0));
+            Near(P(-5, -5 * Math.Sqrt(3.0)), hexagon.GetPoint2dAt(2));
+            Near(P(5, -5 * Math.Sqrt(3.0)), hexagon.GetPoint2dAt(3));
             AssertReopens(document);
 
             // The number of sides is offered again.

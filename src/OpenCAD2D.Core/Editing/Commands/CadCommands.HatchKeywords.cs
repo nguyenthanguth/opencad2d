@@ -932,12 +932,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Boundary set, of Advanced: "Specify candidate set for boundary [New/Everything] &lt;Everything&gt;:"; New asks "Select
-        /// objects:" and then looks for an area among those alone, Everything among every object of the space. A point whose area
-        /// the set does not hold is told "Valid hatch boundary not found." and the search goes on among every object, as AutoCAD
-        /// 2021's console does: with the set of one square, a point in another square hatches that one all the same.
+        /// Boundary set, of Advanced in -HATCH and -BOUNDARY: "Specify candidate set for boundary [New/Everything] &lt;Everything&gt;:";
+        /// New asks "Select objects:" and passes the selected handles to <paramref name="setCandidates"/>, Everything clears them to null.
         /// </summary>
-        private static IEnumerable<CadPrompt> HatchBoundarySet(CadCommandContext c, HatchRun run)
+        private static IEnumerable<CadPrompt> AskBoundarySet(CadCommandContext c, Action<List<string>> setCandidates)
         {
             yield return CadPrompt.ForKeyword(
                 "Specify candidate set for boundary",
@@ -947,7 +945,7 @@ namespace OpenCAD2D
 
             if (c.Input.Is("Everything"))
             {
-                run.Candidates = null;
+                setCandidates(null);
             }
             else if (c.Input.Is("New"))
             {
@@ -955,11 +953,20 @@ namespace OpenCAD2D
 
                 if (c.Input.Kind == CadInputKind.Selection && c.Input.Handles.Count > 0)
                 {
-                    run.Candidates = c.Input.Handles.ToList();
+                    setCandidates(c.Input.Handles.ToList());
                     c.Write("Analyzing the selected data...");
                 }
             }
         }
+
+        /// <summary>
+        /// Boundary set, of Advanced: "Specify candidate set for boundary [New/Everything] &lt;Everything&gt;:"; New asks "Select
+        /// objects:" and then looks for an area among those alone, Everything among every object of the space. A point whose area
+        /// the set does not hold is told "Valid hatch boundary not found." and the search goes on among every object, as AutoCAD
+        /// 2021's console does: with the set of one square, a point in another square hatches that one all the same.
+        /// </summary>
+        private static IEnumerable<CadPrompt> HatchBoundarySet(CadCommandContext c, HatchRun run) =>
+            AskBoundarySet(c, handles => run.Candidates = handles);
 
         /// <summary>
         /// Gap tolerance, of Advanced: "Specify a boundary gap tolerance value &lt;0&gt;:", from 0 to 5000, kept as HPGAPTOL is

@@ -14,10 +14,10 @@ namespace OpenCAD2D
     {
         /// <summary>
         /// -BOUNDARY: "Specify internal point or [Advanced options]:", each point's area made as BOUNDARY makes it, until
-        /// Enter; Advanced options asks "Enter an option [Island detection/Object type]:" until Enter. The settings are the
-        /// session's, shared with BOUNDARY: island detection on and polylines as AutoCAD starts. The area is found among
-        /// everything visible, as AutoCAD's default Boundary set: the objects that have any part in the view, each taken whole,
-        /// or all those of the space where no view is shown; a set of objects selected anew is not built.
+        /// Enter; Advanced options asks "Enter an option [Boundary set/Island detection/Object type]:" until Enter. The settings are the
+        /// session's, shared with BOUNDARY and HPBOUND: island detection on and polylines (HPBOUND=1) as AutoCAD starts.
+        /// Boundary set New limits the search to the selected objects; Everything looks among everything visible (or all objects
+        /// of the space where no view is shown).
         /// </summary>
         private static IEnumerable<CadPrompt> BoundaryTyped(CadCommandContext c) => BoundaryPoints(c, true);
 
@@ -43,7 +43,7 @@ namespace OpenCAD2D
 
                 if (typed && c.Input.Is("Advanced options"))
                 {
-                    foreach (CadPrompt prompt in BoundaryAdvanced(c))
+                    foreach (CadPrompt prompt in BoundaryAdvanced(c, selected => candidates = selected))
                     {
                         yield return prompt;
                     }
@@ -58,7 +58,11 @@ namespace OpenCAD2D
 
                 if (typed)
                 {
-                    c.Write("Selecting everything visible...");
+                    if (candidates == null)
+                    {
+                        c.Write("Selecting everything visible...");
+                    }
+
                     c.Write("Analyzing the selected data...");
                     c.Write("Analyzing internal islands...");
                 }
@@ -78,7 +82,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                bool region = c.Remembered(BoundaryRegionKey, 0.0) != 0.0;
+                bool region = BoundaryIsRegion(c.Session);
 
                 List<CadBoundaryLoop> loops =
                     c.Remembered(BoundaryIslandsKey, 1.0) != 0.0
@@ -138,16 +142,33 @@ namespace OpenCAD2D
         }
 
         private const string BoundaryIslandsKey = "boundary.islands";
-        private const string BoundaryRegionKey = "boundary.region";
+        private const string HpBoundKey = "hpbound";
 
-        /// <summary>Advanced options of -BOUNDARY: island detection and the object type, each asked as AutoCAD asks it, until Enter.</summary>
-        private static IEnumerable<CadPrompt> BoundaryAdvanced(CadCommandContext c)
+        /// <summary>Whether BOUNDARY, -BOUNDARY and HATCHEDIT recreate Boundary create regions (HPBOUND = 0) rather than polylines (HPBOUND = 1).</summary>
+        private static bool BoundaryIsRegion(CadCommandSession session) => Kept(session, HpBoundKey, 1.0) == 0.0;
+
+        /// <summary>Updates HPBOUND (0 for Region, 1 for Polyline).</summary>
+        private static void SetBoundaryIsRegion(CadCommandContext c, bool region) =>
+            c.Remember(HpBoundKey, region ? 0.0 : 1.0);
+
+        /// <summary>Advanced options of -BOUNDARY: boundary set, island detection and the object type (HPBOUND), each asked as AutoCAD asks it, until Enter.</summary>
+        private static IEnumerable<CadPrompt> BoundaryAdvanced(CadCommandContext c, Action<List<string>> setCandidates)
         {
             while (true)
             {
-                yield return CadPrompt.ForKeyword("Enter an option", new[] { "Island detection", "Object type" });
+                yield return CadPrompt.ForKeyword(
+                    "Enter an option",
+                    new[] { "Boundary set", "Island detection", "Object type" }
+                );
 
-                if (c.Input.Is("Island detection"))
+                if (c.Input.Is("Boundary set"))
+                {
+                    foreach (CadPrompt prompt in AskBoundarySet(c, setCandidates))
+                    {
+                        yield return prompt;
+                    }
+                }
+                else if (c.Input.Is("Island detection"))
                 {
                     bool islands = c.Remembered(BoundaryIslandsKey, 1.0) != 0.0;
                     yield return CadPrompt.ForKeyword(
@@ -163,7 +184,7 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Object type"))
                 {
-                    bool region = c.Remembered(BoundaryRegionKey, 0.0) != 0.0;
+                    bool region = BoundaryIsRegion(c.Session);
                     yield return CadPrompt.ForKeyword(
                         "Enter type of boundary object",
                         new[] { "Region", "Polyline" },
@@ -172,7 +193,7 @@ namespace OpenCAD2D
 
                     if (c.Input.Is("Region") || c.Input.Is("Polyline"))
                     {
-                        c.Remember(BoundaryRegionKey, c.Input.Is("Region") ? 1.0 : 0.0);
+                        SetBoundaryIsRegion(c, c.Input.Is("Region"));
                     }
                 }
                 else

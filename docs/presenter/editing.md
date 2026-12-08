@@ -830,8 +830,10 @@ next (after a triangle, the third corner twice), until Enter; the whole command 
 (0, 10), (10, 10), (0, 20), (10, 20) is two solids, the second from (0, 10) and (10, 10).
 
 -BOUNDARY asks `Specify internal point or [Advanced options]:` and makes the area round each point and its islands as closed
-polylines, `BOUNDARY created 2 polylines`. Advanced options asks `Enter an option [Island detection/Object type]:` until
-Enter: island detection off makes the outer loop alone, and BOUNDARY takes the same settings for the rest of the session.
+polylines, `BOUNDARY created 2 polylines`. Advanced options asks `Enter an option [Boundary set/Island detection/Object type]:` until
+Enter: Boundary set asks `Specify candidate set for boundary [New/Everything] <Everything>:` (New restricts the search to the objects
+selected, Everything searches everything visible), island detection off makes the outer loop alone, and Object type (shared with the
+`HPBOUND` system variable: `1` Polyline, `0` Region) and BOUNDARY take the same settings for the rest of the session.
 BOUNDARY (`BO`) shows the window's Boundary Creation dialog first, as AutoCAD 2021's: Pick Points, Island detection, Boundary
 retention (Retain boundaries, always on, and the object type, Polyline or Region) and the boundary set: Current viewport,
 every object shown, or Existing set. New closes the dialog, asks `Select objects:` and shows it again with Existing set
@@ -841,9 +843,9 @@ point:` until Enter; Cancel ends the command with nothing kept. The request is a
 [`CadBoundaryRequest`](xref:OpenCAD2D.CadBoundaryRequest); with no window BOUNDARY asks the points at once.
 An area with an ellipse or a spline in it, as a side of the area or as an island, makes no polyline either: `Spline or
 ellipse detected. Cannot create boundary.`, as AutoCAD refuses it (HATCH takes such an area). An ellipse or spline elsewhere
-in the drawing does not stop it. With the object type Region, -BOUNDARY and BOUNDARY make a region of each loop instead
+in the drawing does not stop it. With the object type Region (`HPBOUND` = 0), -BOUNDARY and BOUNDARY make a region of each loop instead
 (`BOUNDARY created 2 regions`), an island a region of its own and not a hole in the outer one; a whole ellipse is a region, a
-spline still refuses. AutoCAD's Boundary set is not built for -BOUNDARY.
+spline still refuses.
 
 REGION asks `Select objects:` and makes a region of every closed loop the objects make: a circle, a whole ellipse and a closed
 polyline each alone, and lines, arcs, elliptical arcs and open polylines (the old heavy 2D POLYLINE too) whose ends meet two and two (four LINEs round a
@@ -3250,11 +3252,11 @@ default shown, and Enter takes the factor used last (1 at first).
 
 DIVIDE and MEASURE put points, or a block with Block (refusing empty Enter and layout or anonymous block names such as `*Model_Space`
 with `Invalid block name.` and asking again; turned along the curve unless `Align block with object? [Yes/No]
-<Y>:` is answered No), at equal lengths along a line, arc, circle, ellipse, polyline or spline, as AutoCAD 2021 does:
+<Y>:` is answered No), at equal lengths along a line, arc, circle, ellipse, polyline or spline, as AutoCAD 2021 does (and refuse unsupported objects such as rays or xlines with `Cannot divide that object.*Invalid*` / `Cannot measure that object.*Invalid*`):
 DIVIDE asks for 2 to 32767 segments and puts one between each, and on a closed curve one at its start too, so a circle
 of 50 about (400, 0) divided in 4 has points at (450, 0), (400, 50), (350, 0) and (400, -50); MEASURE steps the length
-given from the end nearest the pick, a closed curve from its start, says `Object isn't that long.` for a length past
-the curve and `Object is too long.` when the curve would require more than 32 767 segments: a line from (0, 0) to (100, 0) measured by 30 from its far end has points at 70, 40 and 10. DIMCENTER draws
+given from the end nearest the pick (including the final endpoint when the step divides the curve length evenly), a closed curve from its start, says `Object isn't that long.` for a length past
+the curve and `Object is too long.` when the curve would require more than 32 767 segments: a line from (0, 0) to (100, 0) measured by 30 from its far end has points at 70, 40 and 10, and a line of length 20 measured by 5 has 4 points at 5, 10, 15 and 20. Both DIVIDE and MEASURE place the newly created points or block references into the `Previous` selection set (`ssget "_P"`). DIMCENTER draws
 the centre mark of DIMCEN on a circle or an arc as lines of the current layer, colour, linetype and lineweight (AutoCAD
 2021 gave its lines those of the drawing, and none of DIMCLRD, DIMLTYPE or DIMLWD): a cross DIMCEN long each way, and below
 nought centre lines from twice DIMCEN out to DIMCEN past the rim, only where the radius is over twice DIMCEN (a circle of
@@ -3923,7 +3925,7 @@ asks `Enter sketch type [Lines/Polyline/Spline] <Lines>:` (SKPOLY 0, 1 or 2), In
 of a piece, SKETCHINC; nought or less is `Value must be positive.`), toLerance `Specify spline fit tolerance <0.5000>:` (SKTOLERANCE, 0 to 1;
 others `Requires a value between 0 and 1.`). A point given puts the pen down at the current elevation (or snapped Z): the cursor then records a point each time it has moved the
 increment from the last one, and Enter lifts the pen, making the stroke as a LINE for each piece, as one polyline or as one spline through
-the points; Enter with the pen up ends. AutoCAD lifts the pen with a click; here a click feeds a point like a move, so Enter lifts it. The
+the points; Enter with the pen up before sketching asks `Specify sketch:` and a second Enter exits with `Nothing recorded.` (ending after lifting the pen with nothing recorded also writes `Nothing recorded.`). When invoked from AutoLISP `(command "_.SKETCH" ...)`, SKETCH uses AutoCAD's classic `Record increment <...>` and `Sketch.  Pen eXit Quit Record Erase Connect .` prompts. AutoCAD lifts the pen with a click; here a click feeds a point like a move, so Enter lifts it. The
 tolerance (`SKTOLERANCE`, 0.5 by default) is kept for the session and passed as the spline fit tolerance when fitting the points;
 if a spline cannot be fitted through the recorded points, SKETCH writes `*Invalid* The spline cannot be made through those points.`
 and leaves no entity for that stroke. The command's strokes are one undo step.
@@ -4500,15 +4502,15 @@ The units variables are the header's and what UNITS sets, so that LUPREC 2 write
 LUNITS takes 1 to 5, LUPREC and AUPREC 0 to 8, AUNITS 0 to 4, INSUNITS 0 to 24 (a drawing of R12 has no `$INSUNITS` or
 `$MEASUREMENT` and says so) and ANGBASE any angle, kept from 0 up to a turn and taken as typed, `-5` being `355`, whatever
 ANGBASE and ANGDIR are. PLINEWID is the width PLINE starts at (`Current line-width is 5.0000`), a negative one refused with
-`Cannot set PLINEWID to that value.` and not asked again; PLINEGEN 1 gives the polylines PLINE, RECTANG and POLYGON make the
-linetype generation of the whole polyline. FILLMODE 0 draws a SOLID and a wide polyline by its outline and draws nothing for
+`Cannot set PLINEWID to that value.` and not asked again (and PLINE's Undo restores `PLINEWID` and the active width to the initial `PLINEWID` when all remaining segments keep the initial uniform width or to `0` once any remaining segment carries a custom width, while PLINE Arc Radius refuses `0` with `Value must be nonzero.` and re-prompts); PLINEGEN 1 gives the polylines PLINE, RECTANG, POLYGON and DONUT make the
+linetype generation of the whole polyline. PDMODE accepts only AutoCAD's valid point-display bitmasks (`0`–`4`, `32`–`36`, `64`–`68`, `96`–`100`), refusing intermediate values like `5` or `10` with `Cannot set PDMODE to that value.`. FILLMODE 0 draws a SOLID and a wide polyline by its outline and draws nothing for
 hatches (solid, gradient or patterned, keeping their extents), every space drawn again; 1 fills and draws them. HPNAME takes SOLID, `_USER`, `_U` or `U`, and any pattern
 of the presenter's set or a custom `.pat` file on the support path (each with an optional `,N`, `,O` or `,I` island-style suffix that updates HPISLANDDETECTION), `xyz` being `Cannot set HPNAME to that value.`; HPSCALE above nought, HPANG, HPLAYER (`.` for the
 current layer, any valid name taken, creating a new default layer when a hatch is made if the drawing does not yet have it), HPASSOC, HPDOUBLE,
 HPGAPTOL 0 to 5000, HPISLANDDETECTION 0 to 2 (the island style, 1 Outer at the start) and HPORIGINMODE 0 to 5 are the settings the next HATCH makes its hatch with, which the hatch dialog and
 -HATCH hold too. DIMLAYER is the layer new dimensions go on (`.` for the current layer), the same DIM's LAyer sets. TEXTLAYER is the layer new text goes on (`.` for the current layer): TEXT and MTEXT put the text on it where the drawing has that layer, whatever layer is current, and the Text Layer box of Annotate sets it. CETRANSPARENCY, the transparency of new objects, takes ByLayer, ByBlock or a whole number from 0, solid, to 90 per cent, one undo step, and says `Requires ByLayer, ByBlock or an integer between 0 and 90.` and asks again for anything else; in a drawing of R2004 or later each new object carries it.
-CIRCLERAD is the radius CIRCLE offers (`Specify radius of circle or [Diameter] <12.5000>:`), POLYSIDES the number of sides
-POLYGON offers, 3 to 1024, TRIMEXTENDMODE 1 Quick or 0 Standard the mode TRIM and EXTEND start in, and ARRAYASSOCIATIVITY
+CIRCLERAD is the radius CIRCLE offers (`Specify radius of circle or [Diameter] <12.5000>:`; CIRCLE Ttr also accepts typed `_TAN`/`TAN` prefixes headless), POLYSIDES the number of sides
+POLYGON offers, 3 to 1024 (a typed radius places vertex 0 at `+90°` for odd sides and `+90° + step/2` for even sides, matching AutoCAD 2021), DONUTID (default `0.5`, `>= 0`) and DONUTOD (default `1.0`, `> 0`) the inside and outside diameters DONUT offers (automatically swapped when inside exceeds outside), HPBOUND (`1` Polyline, `0` Region) the object type for BOUNDARY and -BOUNDARY, TRIMEXTENDMODE 1 Quick or 0 Standard the mode TRIM and EXTEND start in, and ARRAYASSOCIATIVITY
 1 associative or 0 separate objects whether ARRAYRECT, ARRAYPOLAR and ARRAYPATH (and ARRAY) make associative arrays by
 default (kept in Global settings as `GlobalSettings.ArrayAssociativity` across open drawings and restarts, undone by U as in AutoCAD 2021;
 `ASsociative` inside those commands updates it; `-ARRAY` is unaffected; drawings older than R2010 still make separate

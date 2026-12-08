@@ -233,6 +233,8 @@ namespace OpenCAD2D
                 "Which kind of polyline PLINE makes: 0 the old kind, 1 the lightweight kind; 2 also converts an old one when it is opened.",
             ["PEDITACCEPT"] = "1 turns an object into a polyline when PEDIT is told to without asking, 0 asks first.",
             ["POLYSIDES"] = "The number of sides POLYGON starts with, 3 to 1024.",
+            ["DONUTID"] = "The default inside diameter DONUT starts with, 0 or above.",
+            ["DONUTOD"] = "The default outside diameter DONUT starts with, above 0.",
             ["CIRCLERAD"] = "The radius CIRCLE offers as its default, in drawing units. 0 offers none.",
             ["CHAMFERA"] = "The first distance CHAMFER cuts back each line, in drawing units.",
             ["CHAMFERB"] = "The second distance CHAMFER cuts back, in drawing units.",
@@ -323,6 +325,7 @@ namespace OpenCAD2D
                 "Where the pattern of the next hatch starts from: 0 the origin you set, 1 the lower left of the boundary, 2 lower right, 3 upper right, 4 upper left, 5 the centre.",
             ["HPDLGMODE"] =
                 "How HATCH asks for its settings: 0 on the command line, 1 in a dialog, 2 on the Hatch Creation tab.",
+            ["HPBOUND"] = "The object type BOUNDARY and -BOUNDARY make: 1 polyline, 0 region.",
             ["HPBOUNDRETAIN"] = "1 keeps a polyline of each boundary a hatch found, 0 discards it.",
             ["HPSPACE"] = "The spacing between lines of a user-defined hatch pattern, in drawing units.",
             ["HPORIGIN"] = "The default origin point for new hatches, as x,y.",

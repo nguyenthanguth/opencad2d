@@ -225,7 +225,7 @@ namespace OpenCAD2D
                 )
             );
 
-            // Points.
+            // Points. AutoCAD accepts only 0..4 plus optional bitmasks 32 (circle), 64 (square) or 96 (both).
             registry.AddVariable(
                 CadSystemVariable.Whole(
                     "PDMODE",
@@ -233,7 +233,8 @@ namespace OpenCAD2D
                     0,
                     100,
                     s => s.Document.Database.Pdmode,
-                    (c, v) => c.Database.Pdmode = v
+                    (c, v) => c.Database.Pdmode = v,
+                    check: (_, v) => (v & 31) <= 4 ? null : "Cannot set PDMODE to that value."
                 )
             );
             registry.AddVariable(

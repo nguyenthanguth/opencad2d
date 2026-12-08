@@ -179,6 +179,28 @@ namespace OpenCAD2D
                 )
             );
             registry.AddVariable(
+                CadSystemVariable.Number(
+                    "DONUTID",
+                    false,
+                    CadSystemVariable.RealBound.Finite,
+                    false,
+                    s => Kept(s, DonutInsideKey, 0.5),
+                    (c, v) => c.Remember(DonutInsideKey, v),
+                    check: v => v < 0.0 ? "Cannot set DONUTID to that value." : null
+                )
+            );
+            registry.AddVariable(
+                CadSystemVariable.Number(
+                    "DONUTOD",
+                    false,
+                    CadSystemVariable.RealBound.Finite,
+                    false,
+                    s => Kept(s, DonutOutsideKey, 1.0),
+                    (c, v) => c.Remember(DonutOutsideKey, v),
+                    check: v => v <= 0.0 ? "Cannot set DONUTOD to that value." : null
+                )
+            );
+            registry.AddVariable(
                 CadSystemVariable
                     .Whole(
                         "TRIMEXTENDMODE",
@@ -204,6 +226,9 @@ namespace OpenCAD2D
 
             // How HATCH shows its settings: the command line alone (0), the Hatch dialog (1) or the Hatch Creation tab (2).
             registry.AddVariable(KeptWhole("HPDLGMODE", 0, 2, HatchDialogModeKey, 2).KeptIn(CadVariableStorage.App));
+
+            // Object type created by BOUNDARY, -BOUNDARY and HATCHEDIT Recreate boundary: 1 polyline, 0 region.
+            registry.AddVariable(KeptWhole("HPBOUND", 0, 1, HpBoundKey, 1));
 
             // Whether HATCH keeps a polyline of each boundary it found, which -HATCH's Retain boundary sets too.
             registry.AddVariable(KeptWhole("HPBOUNDRETAIN", 0, 1, HatchRetainKey, 0));

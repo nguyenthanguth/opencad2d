@@ -254,7 +254,7 @@ namespace OpenCAD2D
 
             if (!(total > 0.0))
             {
-                c.Write(measure ? "Cannot measure that object." : "Cannot divide that object.");
+                c.Write(measure ? "Cannot measure that object.*Invalid*" : "Cannot divide that object.*Invalid*");
                 yield break;
             }
 
@@ -354,7 +354,7 @@ namespace OpenCAD2D
                     distances.Add(total * k / segments);
                 }
             }
-            else if (answer > total)
+            else if (answer > total + 1E-10 * total)
             {
                 c.Write("Object isn't that long.");
                 yield break;
@@ -373,9 +373,10 @@ namespace OpenCAD2D
                     && Flat(curve.EndPoint).DistanceTo(pickedAt.Value)
                         < Flat(curve.StartPoint).DistanceTo(pickedAt.Value);
 
-                for (int k = 1; k * answer < total - 1E-10 * total; k++)
+                for (int k = 1; k * answer <= total + 1E-10 * total; k++)
                 {
-                    distances.Add(fromEnd ? total - k * answer : k * answer);
+                    double step = Math.Min(total, k * answer);
+                    distances.Add(fromEnd ? Math.Max(0.0, total - step) : step);
                 }
             }
 
@@ -385,6 +386,7 @@ namespace OpenCAD2D
             }
 
             CadSpace space = c.Space;
+            var created = new List<string>(distances.Count);
             c.Apply(null, s =>
             {
                 foreach (double distance in distances)
@@ -393,7 +395,14 @@ namespace OpenCAD2D
 
                     if (block == null)
                     {
-                        s.Append(space, Current(c, new DxfDBPoint(at)));
+                        var point = Current(c, new DxfDBPoint(at));
+                        s.Append(space, point);
+
+                        if (!string.IsNullOrEmpty(point.Handle))
+                        {
+                            created.Add(point.Handle);
+                        }
+
                         continue;
                     }
 
@@ -407,8 +416,18 @@ namespace OpenCAD2D
                     }
 
                     s.Append(space, insert);
+
+                    if (!string.IsNullOrEmpty(insert.Handle))
+                    {
+                        created.Add(insert.Handle);
+                    }
                 }
             });
+
+            if (created.Count > 0)
+            {
+                c.Session.RememberSelection(created);
+            }
         }
 
         /// <summary>The length of a curve, nought where it cannot be measured.</summary>

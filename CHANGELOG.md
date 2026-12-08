@@ -4,6 +4,14 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `MEASURE` now places the final point or block when the segment length divides the curve length evenly, both `DIVIDE` and `MEASURE` populate the `Previous` selection set (`ssget "_P"`) with the created objects, and unsupported objects report `Cannot divide that object.*Invalid*` / `Cannot measure that object.*Invalid*` (`docs/presenter/editing.md`).
+- **FIXED.** `DONUT` now registers and syncs `DONUTID` (default `0.5`, `>= 0`) and `DONUTOD` (default `1.0`, `> 0`), swaps them when inside exceeds outside, and honours `PLINEGEN` (`docs/presenter/editing.md`).
+- **FIXED.** `PLINE` `Undo` now restores active width and `PLINEWID` after `Width`/`Halfwidth` matching AutoCAD 2021, and `PLINE` `Arc` `Radius` `0` now writes `Value must be nonzero.` and re-prompts (`docs/presenter/editing.md`).
+- **FIXED.** `CIRCLE` `Ttr` now accepts typed `_TAN`/`TAN` snap prefixes in headless sessions (`docs/presenter/editing.md`).
+- **FIXED.** `PDMODE` now rejects invalid bitmask values outside `0..4`, `32..36`, `64..68` and `96..100` (such as `5` or `10`) with `Cannot set PDMODE to that value.` (`docs/presenter/editing.md`).
+- **FIXED.** `-BOUNDARY` `Advanced options` now offers `Boundary set` (`New`/`Everything`) and shares object type with the new `HPBOUND` system variable (`1` Polyline, `0` Region; `docs/presenter/editing.md`).
+- **FIXED.** `POLYGON` with a typed radius now starts vertex 0 at `+90°` (odd sides) or `+90° + step/2` (even sides), matching AutoCAD 2021 (`docs/presenter/editing.md`).
+- **FIXED.** `SKETCH` Enter at the first prompt now asks `Specify sketch:` and exits with `Nothing recorded.`, and AutoLISP `(command "_.SKETCH" ...)` runs the classic `Record increment` / `Sketch.  Pen eXit Quit Record Erase Connect .` prompt loop (`docs/presenter/editing.md`).
 - **FIXED.** `-TABLE` by a window (Auto columns, a fixed row count) shares the spare height equally across the rows and makes a table at the minimum row heights for a window at or below them, zero height included, as AutoCAD 2021 does; TABLE's Specify window uses the same rule.
 - **FIXED.** `PSLTSCALE` is now stored per layout in `AcDbLayout` group 70 bit 1 (syncing `$PSLTSCALE` on tab switch) and scales model-space linetypes inside layout viewports to paper units on screen and PDF (`docs/presenter/editing.md`).
 - **FIXED.** `-PAGESETUP` and `-PLOT` now persist paper units (group 72), `None` (`none_device`, accepted by `-PAGESETUP` and refused by `-PLOT`), `Shade plot` (group 76), `Plot paper space first?` (group 70 bit 512) and `Hide paperspace objects?` (group 70 bit 8), matching AutoCAD 2021 (`docs/presenter/plot.md`).

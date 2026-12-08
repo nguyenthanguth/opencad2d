@@ -754,7 +754,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> HatchRecreate(CadCommandContext c, List<DxfHatch> hatches)
         {
-            bool region = c.Remembered(BoundaryRegionKey, 0.0) != 0.0;
+            bool region = BoundaryIsRegion(c.Session);
             yield return CadPrompt.ForKeyword(
                 "Enter type of boundary object",
                 new[] { "Region", "Polyline" },
@@ -764,7 +764,7 @@ namespace OpenCAD2D
             if (c.Input.Is("Region") || c.Input.Is("Polyline"))
             {
                 region = c.Input.Is("Region");
-                c.Remember(BoundaryRegionKey, region ? 1.0 : 0.0);
+                SetBoundaryIsRegion(c, region);
             }
 
             yield return CadPrompt.ForKeyword("Reassociate hatch with new boundary?", new[] { "Yes", "No" }, "N");

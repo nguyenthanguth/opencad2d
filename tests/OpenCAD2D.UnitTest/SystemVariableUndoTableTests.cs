@@ -35,6 +35,8 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "SETBYLAYERMODE", "0", 0, true };
             yield return new object[] { "CIRCLERAD", "5", 5.0, true };
             yield return new object[] { "POLYSIDES", "6", 6, true };
+            yield return new object[] { "DONUTID", "2.5", 2.5, true };
+            yield return new object[] { "DONUTOD", "5", 5.0, true };
             yield return new object[] { "TRIMEXTENDMODE", "0", 0, true };
             yield return new object[] { "ARRAYASSOCIATIVITY", "0", 0, true };
             yield return new object[] { "CMDECHO", "0", 0, true };
@@ -44,6 +46,7 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "PICKDRAG", "0", 0, true };
             yield return new object[] { "OSNAPZ", "1", 1, true };
             yield return new object[] { "HPDLGMODE", "0", 0, true };
+            yield return new object[] { "HPBOUND", "0", 0, true };
             yield return new object[] { "HPBOUNDRETAIN", "1", 1, true };
             yield return new object[] { "HPNAME", "SOLID", "SOLID", true };
             yield return new object[] { "HPSCALE", "2", 2.0, true };
