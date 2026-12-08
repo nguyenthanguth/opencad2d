@@ -16,7 +16,7 @@ namespace OpenCAD2D.UnitTest
     /// RAY and XLINE; AREA Object re-ask, REGION Trimmed area and Add/Subtract Total area on exit; LIST DIMENSION
     /// horizontal/vertical/oblique/text angle tolerance; and ID, DIST and LIST ARC spacing details.
     /// </summary>
-    public class Audit50InquiryUnitsParityTests
+    public class Audit50InquiryOutputParityTests
     {
         private static CadCommandSession Start(CadDocument document, params object[] inputs)
         {
@@ -630,6 +630,121 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "LIST", new[] { arc.Handle }, Enter);
             Assert.Contains("            length   15.7080", session.History);
+        }
+
+        // ==================== ROUND 2 REVIEW FIXES ====================
+
+        [Fact]
+        public void Round2_ListClosedSpline_OmitsZeroAreaLineUntilLibComputesSplineArea()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Start(document, "SPLINE", P(0, 20), P(10, 20), P(10, 30), P(0, 30), "Close");
+            DxfSpline spline = Assert.Single(All<DxfSpline>(document.ModelSpace));
+            Assert.True(spline.Closed);
+
+            Run(session, "LIST", new[] { spline.Handle }, Enter);
+            Assert.Contains(session.History, l => l.TrimStart().StartsWith("Circumference:", StringComparison.Ordinal));
+            Assert.DoesNotContain(session.History, l => l.TrimStart().StartsWith("Area:", StringComparison.Ordinal));
+        }
+
+        [Fact]
+        public void Round2_ListEndSequence_WritesSeqEndHandleForSessionCreatedHeavyPolylineAndInsertWithAttributes()
+        {
+            CadDocument document = Blank();
+
+            // Heavy 2D POLYLINE created by commands in the session (PLINE -> PEDIT Fit)
+            CadCommandSession session = Start(document, "PLINE", P(0, 0), P(10, 0), P(10, 10), Enter);
+            string plHandle = Assert.Single(All<DxfPolyline>(document.ModelSpace)).Handle;
+            Run(session, "PEDIT", new[] { plHandle }, "Fit", Enter);
+            DxfPolyline2d heavy = Assert.Single(All<DxfPolyline2d>(document.ModelSpace));
+
+            Run(session, "LIST", new[] { heavy.Handle }, Enter);
+            List<string> plLines = session.History.ToList();
+            int plSeqIdx = plLines.FindLastIndex(l => l.Contains("END SEQUENCE"));
+            Assert.True(plSeqIdx >= 0, "Expected END SEQUENCE for heavy 2D POLYLINE.");
+            string plSeqHandleLine = plLines
+                .Skip(plSeqIdx + 1)
+                .FirstOrDefault(l => l.TrimStart().StartsWith("Handle = ", StringComparison.Ordinal));
+            Assert.NotNull(plSeqHandleLine);
+            string plSeqHandle = plSeqHandleLine.Trim().Substring("Handle = ".Length);
+            Assert.False(string.IsNullOrWhiteSpace(plSeqHandle));
+            Assert.NotEqual(heavy.Handle.ToLowerInvariant(), plSeqHandle);
+
+            // INSERT with attributes created by commands in the session (-ATTDEF -> -BLOCK -> -INSERT)
+            Run(session, "-ATTDEF", Enter, "TAG_R2", "Prompt_R2", "Def_R2", P(0, 0), "2.5", "0");
+            string attDefHandle = Assert.Single(All<DxfAttributeDefinition>(document.ModelSpace)).Handle;
+            Run(session, "-BLOCK", "BLK_R2", P(0, 0), new[] { attDefHandle }, Enter);
+            Run(session, "-INSERT", "BLK_R2", P(20, 20), "1", "1", "0", "Val_R2");
+            DxfBlockReference insert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
+
+            Run(session, "LIST", new[] { insert.Handle }, Enter);
+            List<string> insLines = session.History.ToList();
+            int insSeqIdx = insLines.FindLastIndex(l => l.Contains("END SEQUENCE"));
+            Assert.True(insSeqIdx >= 0, "Expected END SEQUENCE for INSERT with attributes.");
+            string insSeqHandleLine = insLines
+                .Skip(insSeqIdx + 1)
+                .FirstOrDefault(l => l.TrimStart().StartsWith("Handle = ", StringComparison.Ordinal));
+            Assert.NotNull(insSeqHandleLine);
+            string insSeqHandle = insSeqHandleLine.Trim().Substring("Handle = ".Length);
+            Assert.False(string.IsNullOrWhiteSpace(insSeqHandle));
+            Assert.NotEqual(insert.Handle.ToLowerInvariant(), insSeqHandle);
+        }
+
+        [Fact]
+        public void Round2_ListMTextFlowDirectionAndAttachment_WriteAutoCad2021Words()
+        {
+            CadDocument document = Blank();
+            var cases = new[]
+            {
+                (DxfFlowDirection.LeftToRight, DxfAttachmentPoint.TopLeft, "LtoR", "TopLeft"),
+                (DxfFlowDirection.RightToLeft, DxfAttachmentPoint.MiddleCenter, "RtoL", "MiddleCenter"),
+                (DxfFlowDirection.TopToBottom, DxfAttachmentPoint.BottomRight, "TtoB", "BottomRight"),
+                (DxfFlowDirection.BottomToTop, DxfAttachmentPoint.TopRight, "BtoT", "TopRight"),
+                (DxfFlowDirection.ByStyle, DxfAttachmentPoint.BottomLeft, "ByStyle", "BottomLeft"),
+                (DxfFlowDirection.NotSet, DxfAttachmentPoint.TopCenter, "ByStyle", "TopCenter"),
+            };
+
+            foreach (var item in cases)
+            {
+                var mtext = new DxfMText
+                {
+                    Location = new GeoPoint3(0, 0, 0),
+                    TextHeight = 2.5,
+                    Width = 20.0,
+                    FlowDirection = item.Item1,
+                    Attachment = item.Item2,
+                    Contents = "Test",
+                };
+                document.Database.ModelSpace.AppendEntity(mtext);
+                document.Regen();
+
+                CadCommandSession session = Start(document, "LIST", new[] { mtext.Handle }, Enter);
+                Assert.Contains("Attachment:      " + item.Item4, session.History);
+                Assert.Contains("Flow direction:  " + item.Item3, session.History);
+                Assert.DoesNotContain(session.History, l => l.Contains("NotSet"));
+            }
+        }
+
+        [Fact]
+        public void Round2_ListAndCommandLengthDefault_HonourUnitmodeThroughOneFormatter()
+        {
+            CadDocument document = Blank();
+            document.Database.Lunits = 4;
+            document.Database.Luprec = 4;
+            document.Database.Unitmode = 1;
+
+            var line = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(14.5, 0, 0));
+            document.Database.ModelSpace.AppendEntity(line);
+            document.Regen();
+
+            // LIST honours UNITMODE=1 (verified in AutoCAD 2021 03-probe:179-240)
+            CadCommandSession session = Start(document, "LIST", new[] { line.Handle }, Enter);
+            Assert.Contains("                to point, X= 1'2-1/2\"  Y=     0'0\"  Z=     0'0\"", session.History);
+
+            // SCALE Reference prompt uses CadCommands.Length(c, ...) and shares the same UNITMODE-aware formatter
+            Run(session, "SCALE", new[] { line.Handle }, Enter, P(0, 0), "Reference");
+            Assert.Equal("Specify reference length <0'1\">:", session.PromptText);
+            Run(session, Esc);
         }
     }
 }

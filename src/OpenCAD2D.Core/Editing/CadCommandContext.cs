@@ -377,12 +377,8 @@ namespace OpenCAD2D
         /// Writes a length in the drawing's LUNITS, LUPREC and UNITMODE, ignoring DIMZIN (zero feet and zero inches kept,
         /// as AutoCAD 2021's inquiry commands DIST, ID, AREA, LIST, MEASUREGEOM and STATUS write lengths).
         /// </summary>
-        internal static string FormatLength(DxfDatabase database, double value)
-        {
-            int lunits = ClampLunits(database.Lunits);
-            int luprec = ClampPrecision(database.Luprec, 8);
-            return Lisp.LispUnits.Rtos(value, lunits, luprec, dimzin: 1, unitmode: database.Unitmode != 0);
-        }
+        internal static string FormatLength(DxfDatabase database, double value) =>
+            CadUnits.Length(value, database.Lunits, database.Luprec, database.Unitmode != 0);
 
         /// <summary>Writes a length in the current drawing's LUNITS, LUPREC and UNITMODE.</summary>
         internal string FormatLength(double value) => FormatLength(Database, value);
@@ -425,7 +421,7 @@ namespace OpenCAD2D
 
             if (lunits != 3 && lunits != 4)
             {
-                string plain = Lisp.LispUnits.Rtos(value, lunits, luprec, dimzin: 1, unitmode: database.Unitmode != 0);
+                string plain = FormatLength(database, value);
                 return style == AreaStyle.Circle ? plain.PadLeft(9) : plain;
             }
 

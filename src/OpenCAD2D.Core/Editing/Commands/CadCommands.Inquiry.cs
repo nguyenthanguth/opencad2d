@@ -541,6 +541,7 @@ namespace OpenCAD2D
 
         private static IEnumerable<string> ListedLine(CadCommandContext c, DxfLine line)
         {
+            Tolerance tol = c.Session.Tolerance;
             GeoPoint3 startUcs = ToUcs(c, line.StartPoint);
             GeoPoint3 endUcs = ToUcs(c, line.EndPoint);
             GeoVector3 d = endUcs - startUcs;
@@ -550,11 +551,11 @@ namespace OpenCAD2D
             yield return "              from point, " + At(c, line.StartPoint);
             yield return "                to point, " + At(c, line.EndPoint);
 
-            if (Math.Abs(d.Z) > 1E-12)
+            if (Math.Abs(d.Z) > tol.EqualPoint)
             {
                 string ucsLine = "          In Current UCS, Length = " + c.FormatLength(xyLen).PadLeft(8);
 
-                if (xyLen > 1E-12)
+                if (xyLen > tol.EqualPoint)
                 {
                     ucsLine +=
                         ",  Angle in XY Plane = "
@@ -585,6 +586,7 @@ namespace OpenCAD2D
 
         private static IEnumerable<string> ListedLwPolyline(CadCommandContext c, DxfPolyline polyline)
         {
+            Tolerance tol = c.Session.Tolerance;
             int count = polyline.NumberOfVertices;
             bool constantWidth = true;
             double firstWidth = count > 0 ? polyline.GetStartWidthAt(0) : polyline.ConstantWidth;
@@ -592,8 +594,8 @@ namespace OpenCAD2D
             for (int i = 0; i < count; i++)
             {
                 if (
-                    Math.Abs(polyline.GetStartWidthAt(i) - firstWidth) > 1E-12
-                    || Math.Abs(polyline.GetEndWidthAt(i) - firstWidth) > 1E-12
+                    Math.Abs(polyline.GetStartWidthAt(i) - firstWidth) > tol.EqualPoint
+                    || Math.Abs(polyline.GetEndWidthAt(i) - firstWidth) > tol.EqualPoint
                 )
                 {
                     constantWidth = false;
@@ -626,7 +628,7 @@ namespace OpenCAD2D
 
                 double bulge = polyline.GetBulgeAt(i);
 
-                if (Math.Abs(bulge) >= 1E-12)
+                if (Math.Abs(bulge) > tol.EqualVector)
                 {
                     yield return "             bulge " + c.FormatLength(bulge).PadLeft(9);
 
@@ -645,9 +647,13 @@ namespace OpenCAD2D
 
         private static IEnumerable<string> ListedPolyline2d(CadCommandContext c, DxfPolyline2d poly2d, CadSpace space)
         {
+            Tolerance tol = c.Session.Tolerance;
             yield return poly2d.Closed ? "            Closed" : "              Open";
 
-            if (Math.Abs(poly2d.DefaultStartWidth) > 1E-12 || Math.Abs(poly2d.DefaultEndWidth) > 1E-12)
+            if (
+                Math.Abs(poly2d.DefaultStartWidth) > tol.EqualPoint
+                || Math.Abs(poly2d.DefaultEndWidth) > tol.EqualPoint
+            )
             {
                 yield return "    starting width " + c.FormatLength(poly2d.DefaultStartWidth).PadLeft(9);
                 yield return "      ending width " + c.FormatLength(poly2d.DefaultEndWidth).PadLeft(9);
@@ -659,9 +665,11 @@ namespace OpenCAD2D
 
             List<DxfVertex2d> vertices = CadProperties.VerticesOf(poly2d);
             bool anyWidth =
-                Math.Abs(poly2d.DefaultStartWidth) > 1E-12
-                || Math.Abs(poly2d.DefaultEndWidth) > 1E-12
-                || vertices.Exists(v => Math.Abs(v.StartWidth) > 1E-12 || Math.Abs(v.EndWidth) > 1E-12);
+                Math.Abs(poly2d.DefaultStartWidth) > tol.EqualPoint
+                || Math.Abs(poly2d.DefaultEndWidth) > tol.EqualPoint
+                || vertices.Exists(v =>
+                    Math.Abs(v.StartWidth) > tol.EqualPoint || Math.Abs(v.EndWidth) > tol.EqualPoint
+                );
 
             for (int i = 0; i < vertices.Count; i++)
             {
@@ -690,7 +698,7 @@ namespace OpenCAD2D
                     yield return "      ending width " + c.FormatLength(vertex.EndWidth).PadLeft(9);
                 }
 
-                if (Math.Abs(vertex.Bulge) >= 1E-12)
+                if (Math.Abs(vertex.Bulge) > tol.EqualVector)
                 {
                     yield return "             bulge " + c.FormatLength(vertex.Bulge).PadLeft(9);
 
@@ -859,9 +867,18 @@ namespace OpenCAD2D
 
         private static IEnumerable<string> ListedSpline(CadCommandContext c, DxfSpline spline)
         {
+            Tolerance tol = c.Session.Tolerance;
+            bool planar = IsSplinePlanar(spline, tol);
+
             if (spline.Closed)
             {
-                yield return Labelled("Area", c.FormatArea(spline.Area, CadCommandContext.AreaStyle.Ellipse));
+                double area = spline.Area;
+
+                if (planar && area > tol.EqualVector)
+                {
+                    yield return Labelled("Area", c.FormatArea(area, CadCommandContext.AreaStyle.Ellipse));
+                }
+
                 yield return Labelled("Circumference", c.FormatLength(spline.GetDistanceAtParameter(spline.EndParam)));
             }
             else
@@ -872,7 +889,7 @@ namespace OpenCAD2D
             yield return Labelled("Order", (spline.Degree + 1).ToString(CultureInfo.InvariantCulture));
             yield return Labelled(
                 "Properties",
-                (IsSplinePlanar(spline, c.Session.Tolerance) ? "Planar" : "Non-Planar")
+                (planar ? "Planar" : "Non-Planar")
                     + ", "
                     + (spline.IsRational ? "Rational" : "Non-Rational")
                     + ", "
@@ -912,14 +929,14 @@ namespace OpenCAD2D
                     spline.FitTolerance.ToString("0.0000E+00", CultureInfo.InvariantCulture)
                 );
 
-                if (spline.StartFitTangent.Length > 1E-12)
+                if (spline.StartFitTangent.Length > tol.EqualVector)
                 {
                     yield return string.Empty;
                     yield return new string(' ', 35) + "Start Tangent";
                     yield return new string(' ', 35) + SpacedVector(c, spline.StartFitTangent);
                 }
 
-                if (spline.EndFitTangent.Length > 1E-12)
+                if (spline.EndFitTangent.Length > tol.EqualVector)
                 {
                     yield return string.Empty;
                     yield return new string(' ', 35) + "End Tangent";
@@ -1103,9 +1120,54 @@ namespace OpenCAD2D
                 + "x = "
                 + c.FormatLength(distance).PadLeft(9)
                 + ")";
-            yield return "Attachment:      " + mtext.Attachment.ToString();
-            yield return "Flow direction:  " + mtext.FlowDirection.ToString();
+            yield return "Attachment:      " + MTextAttachmentText(mtext.Attachment);
+            yield return "Flow direction:  " + MTextFlowDirectionText(mtext.FlowDirection);
             yield return "Contents:        " + (mtext.Contents ?? string.Empty);
+        }
+
+        private static string MTextAttachmentText(DxfAttachmentPoint attachment)
+        {
+            switch (attachment)
+            {
+                case DxfAttachmentPoint.TopLeft:
+                    return "TopLeft";
+                case DxfAttachmentPoint.TopCenter:
+                    return "TopCenter";
+                case DxfAttachmentPoint.TopRight:
+                    return "TopRight";
+                case DxfAttachmentPoint.MiddleLeft:
+                    return "MiddleLeft";
+                case DxfAttachmentPoint.MiddleCenter:
+                    return "MiddleCenter";
+                case DxfAttachmentPoint.MiddleRight:
+                    return "MiddleRight";
+                case DxfAttachmentPoint.BottomLeft:
+                    return "BottomLeft";
+                case DxfAttachmentPoint.BottomCenter:
+                    return "BottomCenter";
+                case DxfAttachmentPoint.BottomRight:
+                    return "BottomRight";
+                default:
+                    return "TopLeft";
+            }
+        }
+
+        private static string MTextFlowDirectionText(DxfFlowDirection flowDirection)
+        {
+            switch (flowDirection)
+            {
+                case DxfFlowDirection.LeftToRight:
+                    return "LtoR";
+                case DxfFlowDirection.RightToLeft:
+                    return "RtoL";
+                case DxfFlowDirection.TopToBottom:
+                    return "TtoB";
+                case DxfFlowDirection.BottomToTop:
+                    return "BtoT";
+                case DxfFlowDirection.ByStyle:
+                default:
+                    return "ByStyle";
+            }
         }
 
         private static IEnumerable<string> ListedBlockReference(
@@ -1195,7 +1257,7 @@ namespace OpenCAD2D
             yield return "                   angle in XY plane = "
                 + c.FormatAngle(c.Session.CountAngle(Math.Atan2(dir.Y, dir.X))).PadLeft(9);
 
-            if (Math.Abs(dir.Z) > 1E-12)
+            if (Math.Abs(dir.Z) > c.Session.Tolerance.EqualVector)
             {
                 yield return "                   angle from XY plane = "
                     + c.FormatAngle(c.Session.CountAngle(Math.Atan2(dir.Z, xyLen))).PadLeft(9);
