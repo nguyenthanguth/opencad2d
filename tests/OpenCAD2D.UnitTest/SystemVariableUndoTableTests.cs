@@ -63,7 +63,6 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "HPANNOTATIVE", "1", 1, true };
             yield return new object[] { "HPCOLOR", "1", "1", true };
             yield return new object[] { "HPISLANDDETECTIONMODE", "0", 0, true };
-            yield return new object[] { "HPBOUND", "0", 0, true };
             yield return new object[] { "GFANG", "45", 0.7853981633974483, true };
             yield return new object[] { "GFCLR1", "1", "1", true };
             yield return new object[] { "GFCLR2", "3", "3", true };

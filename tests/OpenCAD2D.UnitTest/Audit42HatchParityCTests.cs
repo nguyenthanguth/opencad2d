@@ -100,7 +100,7 @@ namespace OpenCAD2D.UnitTest
             session.Registry.FindVariable(name).SetFromLisp(session, value);
 
         [Fact]
-        public void Row08_AllSeventeenHatchAndGradientVariables_AreRegisteredWithAutoCadDefaultsAndBounds()
+        public void Row08_AllSixteenHatchAndGradientVariables_AreRegisteredWithAutoCadDefaultsAndBounds()
         {
             CadDocument document = Blank();
             CadCommandSession session = StartSession(document);
@@ -116,7 +116,6 @@ namespace OpenCAD2D.UnitTest
                 "HPANNOTATIVE",
                 "HPCOLOR",
                 "HPISLANDDETECTIONMODE",
-                "HPBOUND",
                 "GFANG",
                 "GFCLR1",
                 "GFCLR2",
@@ -141,7 +140,6 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(0, LispGet(session, "HPANNOTATIVE"));
             Assert.Equal(".", LispGet(session, "HPCOLOR"));
             Assert.Equal(1, LispGet(session, "HPISLANDDETECTIONMODE"));
-            Assert.Equal(1, LispGet(session, "HPBOUND"));
             Assert.Equal(0.0, (double)LispGet(session, "GFANG"), 9);
             Assert.Equal(1.0, (double)LispGet(session, "GFCLRLUM"), 9);
             Assert.Equal(0, LispGet(session, "GFCLRSTATE"));
@@ -160,7 +158,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(10.0, document.HatchSettings.OriginX, 9);
             Assert.Equal(20.0, document.HatchSettings.OriginY, 9);
 
-            // HPSEPARATE (0..1), HPDRAWORDER (0..4), HPISLANDDETECTIONMODE (0..1), HPBOUND (0..1), HPANNOTATIVE (0..1)
+            // HPSEPARATE (0..1), HPDRAWORDER (0..4), HPISLANDDETECTIONMODE (0..1), HPANNOTATIVE (0..1)
             Assert.False(LispSet(session, "HPSEPARATE", 2));
             Assert.True(LispSet(session, "HPSEPARATE", 1));
             Assert.Equal(1, LispGet(session, "HPSEPARATE"));
@@ -172,10 +170,6 @@ namespace OpenCAD2D.UnitTest
             Assert.False(LispSet(session, "HPISLANDDETECTIONMODE", 2));
             Assert.True(LispSet(session, "HPISLANDDETECTIONMODE", 0));
             Assert.Equal(0, LispGet(session, "HPISLANDDETECTIONMODE"));
-
-            Assert.False(LispSet(session, "HPBOUND", 2));
-            Assert.True(LispSet(session, "HPBOUND", 0));
-            Assert.Equal(0, LispGet(session, "HPBOUND"));
 
             Assert.True(LispSet(session, "HPANNOTATIVE", 1));
             Assert.True(document.HatchSettings.Annotative);
@@ -258,6 +252,40 @@ namespace OpenCAD2D.UnitTest
             Assert.False(LispSet(session, "GFSHIFT", 2));
             Assert.True(LispSet(session, "GFSHIFT", 1));
             Assert.False(document.HatchSettings.GradientCentered);
+        }
+
+        [Fact]
+        public void Row08_Gfang_IsIndependentOfHpang_AndEachDrivesItsOwnFillCommand()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = StartSession(document);
+            Run(session, "RECTANG", "0,0", "40,30");
+
+            Assert.Equal(0.0, (double)LispGet(session, "HPANG"), 9);
+            Assert.Equal(0.0, (double)LispGet(session, "GFANG"), 9);
+
+            // Setting GFANG must not mutate HPANG.
+            Assert.True(LispSet(session, "GFANG", Math.PI / 6.0));
+            Assert.Equal(Math.PI / 6.0, (double)LispGet(session, "GFANG"), 9);
+            Assert.Equal(0.0, (double)LispGet(session, "HPANG"), 9);
+
+            // Setting HPANG must not mutate GFANG.
+            Assert.True(LispSet(session, "HPANG", Math.PI / 4.0));
+            Assert.Equal(Math.PI / 4.0, (double)LispGet(session, "HPANG"), 9);
+            Assert.Equal(Math.PI / 6.0, (double)LispGet(session, "GFANG"), 9);
+
+            // HATCH uses HPANG while GRADIENT uses GFANG.
+            Run(session, "-HATCH", "20,15", Enter);
+            DxfHatch patternHatch = document.ModelSpace.Block.OfType<DxfHatch>().Last();
+            Assert.False(patternHatch.IsGradient);
+            Assert.Equal(Math.PI / 4.0, patternHatch.PatternAngle, 6);
+
+            Run(session, "GRADIENT", "20,15", Enter);
+            DxfHatch gradientHatch = document.ModelSpace.Block.OfType<DxfHatch>().Last();
+            Assert.True(gradientHatch.IsGradient);
+            Assert.Equal(Math.PI / 6.0, gradientHatch.GradientAngle, 6);
+            Assert.Equal(Math.PI / 4.0, (double)LispGet(session, "HPANG"), 9);
+            Assert.Equal(Math.PI / 6.0, (double)LispGet(session, "GFANG"), 9);
         }
 
         #endregion
@@ -409,7 +437,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new[] { 15.0, 25.0 }, (double[])LispGet(session, "HPORIGIN"));
             Assert.Equal(0, LispGet(session, "HPORIGINMODE"));
 
-            // Default to boundary extents -> Center -> Store as default origin? Yes -> HPORIGIN=(50,50), MODE=0
+            // Default to boundary extents -> Center -> Store as default origin? Yes -> HPORIGIN=(50,50), preserves HPORIGINMODE=1 (AutoCAD 2021)
+            Assert.True(LispSet(session, "HPORIGINMODE", 1));
             Run(session, "-HATCHEDIT", new[] { hatch.Handle }, "O", "D");
             Assert.Equal("[bottom Left/bottom Right/top rIght/top lEft/Center] <bottom Left>:", session.PromptText);
             Run(session, "C");
@@ -420,7 +449,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(50.0, CadHatchOrigin.Of(hatch).X, 6);
             Assert.Equal(50.0, CadHatchOrigin.Of(hatch).Y, 6);
             Assert.Equal(new[] { 50.0, 50.0 }, (double[])LispGet(session, "HPORIGIN"));
-            Assert.Equal(0, LispGet(session, "HPORIGINMODE"));
+            Assert.Equal(1, LispGet(session, "HPORIGINMODE"));
 
             // Set new origin -> Store as default origin? No -> keeps HPORIGIN unchanged
             Run(session, "-HATCHEDIT", new[] { hatch.Handle }, "O", "S", "12,34", "N");

@@ -72,7 +72,23 @@ namespace OpenCAD2D.Wpf
 
             _hatchKept = handles.ToList();
             _hatchKeptFile = _current;
-            StartCommand(command);
+
+            if (answers != null)
+            {
+                _current.Session.BatchHatchHandles = handles;
+            }
+
+            try
+            {
+                StartCommand(command);
+            }
+            finally
+            {
+                if (_current != null)
+                {
+                    _current.Session.BatchHatchHandles = null;
+                }
+            }
 
             // If StartCommand did not start a command (and did not finish synchronously), drop the pending handles.
             if (!IsCommandRunning && _hatchKept != null)
@@ -82,7 +98,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            // HATCHEDIT and -HATCHEDIT ask for one hatch when more than one was selected before them.
+            // HATCHEDIT (dialog) asks for one hatch when more than one was selected before it.
             if (IsCommandRunning && _current.Session.Prompt?.Kind == CadPromptKind.Entity)
             {
                 _current.Session.FeedSelection(new[] { handles[0] });

@@ -130,8 +130,39 @@ namespace OpenCAD2D
         /// </summary>
         public string PatternFile { get; set; }
 
+        private double _patternAngle;
+        private double _gradientAngle;
+
         /// <summary>Gets or sets the angle of the pattern or the gradient, in degrees.</summary>
-        public double Angle { get; set; }
+        public double Angle
+        {
+            get => _type == CadHatchType.Gradient ? _gradientAngle : _patternAngle;
+            set
+            {
+                if (_type == CadHatchType.Gradient)
+                {
+                    _gradientAngle = value;
+                }
+                else
+                {
+                    _patternAngle = value;
+                }
+            }
+        }
+
+        /// <summary>Gets or sets the pattern angle in degrees, held apart from <see cref="GradientAngle"/> so <c>HPANG</c> and <c>GFANG</c> stay independent.</summary>
+        internal double PatternAngle
+        {
+            get => _patternAngle;
+            set => _patternAngle = value;
+        }
+
+        /// <summary>Gets or sets the gradient angle in degrees, held apart from <see cref="PatternAngle"/> so <c>GFANG</c> and <c>HPANG</c> stay independent.</summary>
+        internal double GradientAngle
+        {
+            get => _gradientAngle;
+            set => _gradientAngle = value;
+        }
 
         /// <summary>Gets or sets the scale of a pattern of a file: 2 draws its lines twice as far apart.</summary>
         public double Scale { get; set; } = 1.0;

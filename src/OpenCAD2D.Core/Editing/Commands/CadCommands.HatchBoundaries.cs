@@ -258,46 +258,95 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> HatchEditTyped(CadCommandContext c)
         {
-            foreach (
-                CadPrompt first in c.SelectOneFirst(
-                    CadPrompt
-                        .ForEntity("Select hatch object")
-                        .Expecting("Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon"),
-                    e => e is DxfHatch
+            var hatches = new List<DxfHatch>();
+            IReadOnlyList<string> batch = c.Session.BatchHatchHandles;
+            c.Session.BatchHatchHandles = null;
+
+            if (batch != null && batch.Count > 0)
+            {
+                c.ClearsSelection = true;
+                int locked = 0;
+
+                foreach (string h in batch)
+                {
+                    if (!(c.Document.FindEntity(h) is DxfHatch candidate))
+                    {
+                        continue;
+                    }
+
+                    if (CadLayerEditor.IsLocked(c.Database, candidate.Layer))
+                    {
+                        locked++;
+                        continue;
+                    }
+
+                    var candidateRecord = new CadEditRecord(CadEditRecordKind.PropertyChanged, h, "Hatch");
+
+                    if (!c.Document.EditGate.Allows(c.Document, candidate, candidateRecord, out string gateReason))
+                    {
+                        c.Write(gateReason ?? "The hatch " + h + " may not be changed.");
+                        continue;
+                    }
+
+                    hatches.Add(candidate);
+                }
+
+                if (locked > 0)
+                {
+                    c.Write(
+                        locked.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                            + (locked == 1 ? " was on a locked layer." : " were on a locked layer.")
+                    );
+                }
+
+                if (hatches.Count == 0)
+                {
+                    yield break;
+                }
+            }
+            else
+            {
+                foreach (
+                    CadPrompt first in c.SelectOneFirst(
+                        CadPrompt
+                            .ForEntity("Select hatch object")
+                            .Expecting("Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon"),
+                        e => e is DxfHatch
+                    )
                 )
-            )
-            {
-                yield return first;
+                {
+                    yield return first;
+                }
+
+                string handle = c.Input.Handles.FirstOrDefault();
+
+                if (handle == null)
+                {
+                    yield break;
+                }
+
+                if (!(c.Document.FindEntity(handle) is DxfHatch hatch))
+                {
+                    c.Write("Selected object is not a hatch.");
+                    yield break;
+                }
+
+                if (CadLayerEditor.IsLocked(c.Database, hatch.Layer))
+                {
+                    c.Write("1 was on a locked layer.");
+                    yield break;
+                }
+
+                var record = new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "Hatch");
+
+                if (!c.Document.EditGate.Allows(c.Document, hatch, record, out string reason))
+                {
+                    c.Write(reason ?? "The hatch " + handle + " may not be changed.");
+                    yield break;
+                }
+
+                hatches.Add(hatch);
             }
-
-            string handle = c.Input.Handles.FirstOrDefault();
-
-            if (handle == null)
-            {
-                yield break;
-            }
-
-            if (!(c.Document.FindEntity(handle) is DxfHatch hatch))
-            {
-                c.Write("Selected object is not a hatch.");
-                yield break;
-            }
-
-            if (CadLayerEditor.IsLocked(c.Database, hatch.Layer))
-            {
-                c.Write("1 was on a locked layer.");
-                yield break;
-            }
-
-            var record = new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "Hatch");
-
-            if (!c.Document.EditGate.Allows(c.Document, hatch, record, out string reason))
-            {
-                c.Write(reason ?? "The hatch " + handle + " may not be changed.");
-                yield break;
-            }
-
-            var hatches = new List<DxfHatch> { hatch };
 
             yield return CadPrompt.ForKeyword("Enter hatch option", HatchEditOptions, "Properties");
             IEnumerable<CadPrompt> option;
@@ -328,7 +377,7 @@ namespace OpenCAD2D
             }
             else if (c.Input.Is("ASsociate"))
             {
-                option = HatchAssociate(c, hatches[0]);
+                option = HatchAssociate(c, hatches);
             }
             else if (c.Input.Is("separate Hatches"))
             {
@@ -535,8 +584,15 @@ namespace OpenCAD2D
             CadCommandContext c,
             DxfHatch hatch,
             List<IReadOnlyList<CadBoundaryLoop>> picks
+        ) => HatchPicked(c, new[] { hatch.Handle }, picks);
+
+        private static IEnumerable<CadPrompt> HatchPicked(
+            CadCommandContext c,
+            IEnumerable<string> excludedHandles,
+            List<IReadOnlyList<CadBoundaryLoop>> picks
         )
         {
+            var excluded = new HashSet<string>(excludedHandles, StringComparer.OrdinalIgnoreCase);
             double gap = c.Document.HatchSettings.GapTolerance;
 
             while (true)
@@ -570,7 +626,7 @@ namespace OpenCAD2D
                     yield return CadPrompt.ForSelection();
                     IReadOnlyList<CadBoundaryLoop> loops = CadBoundaryFinder.FromObjects(
                         c.Document,
-                        c.Input.Handles.Where(h => !string.Equals(h, hatch.Handle, StringComparison.OrdinalIgnoreCase)),
+                        c.Input.Handles.Where(h => !excluded.Contains(h)),
                         c.Session.Tolerance,
                         out int passed
                     );
@@ -778,27 +834,32 @@ namespace OpenCAD2D
         /// found, each of its loops the objects of the loop of the same corners; "Valid hatch boundary not found." where none
         /// of its loops is one of them.
         /// </summary>
-        private static IEnumerable<CadPrompt> HatchAssociate(CadCommandContext c, DxfHatch hatch)
+        private static IEnumerable<CadPrompt> HatchAssociate(CadCommandContext c, List<DxfHatch> hatches)
         {
             var picks = new List<IReadOnlyList<CadBoundaryLoop>>();
 
-            foreach (CadPrompt prompt in HatchPicked(c, hatch, picks))
+            foreach (CadPrompt prompt in HatchPicked(c, hatches.Select(h => h.Handle), picks))
             {
                 yield return prompt;
             }
 
             List<CadBoundaryLoop> found = picks.SelectMany(p => p).ToList();
             Tolerance tolerance = c.Session.Tolerance;
-            CadGrips.HatchBoundary[] preShapes = CadHatchBoundaries.Shapes(hatch);
-            bool matched = preShapes.Any(shape => found.Any(l => CadHatchBoundaries.Same(shape, l, tolerance)));
+            var matched = hatches
+                .Where(h =>
+                    CadHatchBoundaries
+                        .Shapes(h)
+                        .Any(shape => found.Any(l => CadHatchBoundaries.Same(shape, l, tolerance)))
+                )
+                .ToList();
 
-            if (!matched)
+            if (matched.Count == 0)
             {
                 c.Write("Valid hatch boundary not found.");
                 yield break;
             }
 
-            HatchEditApply(c, new List<DxfHatch> { hatch }, (s, h) =>
+            HatchEditApply(c, matched, (s, h) =>
             {
                 CadGrips.HatchBoundary[] shapes = CadHatchBoundaries.Shapes(h);
                 var objects = new List<IReadOnlyList<DxfEntity>>();
@@ -1109,7 +1170,6 @@ namespace OpenCAD2D
                 CadHatchSettings settings = c.Document.HatchSettings.Clone();
                 settings.OriginX = storedOrigin.Value.X;
                 settings.OriginY = storedOrigin.Value.Y;
-                settings.OriginMode = CadHatchOriginMode.Current;
                 c.Document.HatchSettings = settings;
             }
         }

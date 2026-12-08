@@ -233,8 +233,8 @@ namespace OpenCAD2D
                 CadSystemVariable.Angle(
                     "HPANG",
                     false,
-                    s => s.Document.HatchSettings.Angle * Math.PI / 180.0,
-                    (c, v) => c.Document.HatchSettings.Angle = Math.Round(v * 180.0 / Math.PI, 9),
+                    s => s.Document.HatchSettings.PatternAngle * Math.PI / 180.0,
+                    (c, v) => c.Document.HatchSettings.PatternAngle = Math.Round(v * 180.0 / Math.PI, 9),
                     null,
                     true
                 )
@@ -423,21 +423,11 @@ namespace OpenCAD2D
             );
             registry.AddVariable(KeptWhole("HPISLANDDETECTIONMODE", 0, 1, HatchIslandsKey, 1));
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "HPBOUND",
-                    false,
-                    0,
-                    1,
-                    s => Kept(s, BoundaryRegionKey, 0.0) != 0.0 ? 0 : 1,
-                    (c, v) => c.Remember(BoundaryRegionKey, v == 0 ? 1.0 : 0.0)
-                )
-            );
-            registry.AddVariable(
                 CadSystemVariable.Angle(
                     "GFANG",
                     false,
-                    s => s.Document.HatchSettings.Angle * Math.PI / 180.0,
-                    (c, v) => c.Document.HatchSettings.Angle = Math.Round(v * 180.0 / Math.PI, 9),
+                    s => s.Document.HatchSettings.GradientAngle * Math.PI / 180.0,
+                    (c, v) => c.Document.HatchSettings.GradientAngle = Math.Round(v * 180.0 / Math.PI, 9),
                     null,
                     true
                 )

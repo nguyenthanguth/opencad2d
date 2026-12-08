@@ -330,7 +330,6 @@ namespace OpenCAD2D
             ["HPCOLOR"] =
                 "The colour of new hatches: ByLayer, ByBlock, an index, colour name, RGB:r,g,b, or a period for the current colour.",
             ["HPISLANDDETECTIONMODE"] = "1 detects internal islands when hatching, 0 ignores them.",
-            ["HPBOUND"] = "The object type BOUNDARY and HATCH retain: 1 polyline, 0 region.",
             ["GFANG"] = "The angle of a gradient fill, in the angle units of the drawing.",
             ["GFCLR1"] = "The first colour of a gradient fill, as an index, colour name or RGB:r,g,b.",
             ["GFCLR2"] = "The second colour of a gradient fill, as an index, colour name or RGB:r,g,b.",

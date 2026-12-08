@@ -4,22 +4,14 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** `EXPLODE` now writes `Cannot explode HATCH` for solid, gradient and other non-explodable hatches (instead of `1 was not able to be exploded.`) and writes `Hatch boundary associativity removed.` when exploding an associative hatch, matching AutoCAD 2021 (`docs/presenter/editing.md`).
-
-- **FIXED.** `GRADIENT` now prompts `Pick internal point or [Select objects/remove Boundaries]:` (both interactively and from AutoLISP), matching AutoCAD 2021 (`docs/presenter/editing.md`).
-
-- **FIXED.** Calling `HATCH` from AutoLISP `(command "_.HATCH" ...)` now runs AutoCAD 2021's classic prompt sequence (`Enter a pattern name or [?/Solid/User defined/Gradient] <...>:`, scale/angle or user/gradient prompts, then `Select objects to define hatch boundary or <direct hatch>,` with direct-hatch polyline drawing on empty Enter, creating a non-associative hatch) instead of redirecting to `-HATCH` (`docs/presenter/editing.md`).
-
-- **FIXED.** `LIST` on hatches now prints AutoCAD 2021's dedicated hatch report (`Hatch pattern`, `Annotative`, `Hatch scale` / `Hatch spacing for user pattern` / `Gradient Angle` / `Gradient Centered` or `Gradient Not Centered`, `Hatch angle`, `Associative` / `Not associative`, `Area`, and OCS `Origin`) instead of falling back to generic Properties rows (`docs/presenter/editing.md`).
-
-- **FIXED.** `-HATCHEDIT` now asks `Select hatch object:` (single-object selection matching AutoCAD 2021, accepting `L`/`Last` and a single pre-selected hatch without an extra Enter), uses AutoCAD's bracketed `Origin` prompts (`[Use current origin/Set new origin/Default to boundary extents]` and `[bottom Left/bottom Right/top rIght/top lEft/Center]`), and asks `Store as default origin? [Yes/No] <N>:` to update `HPORIGIN` on `Yes` (`docs/presenter/editing.md`).
-
-- **FIXED.** `HPNAME` and `-HATCH` -> `Properties` now accept `_U` for user-defined patterns, island-style suffixes `,N` / `,O` / `,I` (updating `HPISLANDDETECTION` and reprompting with AutoCAD 2021's `Improper hatch style.` message on invalid suffixes in `-HATCH`), and custom `.pat` files on the support path (`docs/presenter/editing.md`).
-
-- **FIXED.** Added the 17 missing hatch, boundary and gradient system variables (`HPSPACE`, `HPORIGIN`, `HPSEPARATE`, `HPDRAWORDER`, `HPTRANSPARENCY`, `HPBACKGROUNDCOLOR`, `HPANNOTATIVE`, `HPCOLOR`, `HPISLANDDETECTIONMODE`, `HPBOUND`, `GFANG`, `GFCLR1`, `GFCLR2`, `GFCLRLUM`, `GFCLRSTATE`, `GFNAME` and `GFSHIFT`) to `SETVAR`, AutoLISP `getvar`/`setvar` and `SYSVDLG`, matching AutoCAD 2021 defaults, bounds, formatting and `GFNAME` 1–9 order (`docs/presenter/editing.md`).
-
-- **FIXED.** `AREA` -> `Object` (and `Add area` / `Subtract area`) now measures hatches (`DxfHatch`), reporting filled area and active loop perimeter according to the hatch's island detection style (`Normal`, `Outer` or `Ignore`) and updating the `AREA` and `PERIMETER` variables.
-
+- **FIXED.** `EXPLODE` writes `Cannot explode HATCH` for solid/gradient/non-explodable hatches and `Hatch boundary associativity removed.` for associative hatches, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+- **FIXED.** `GRADIENT` prompts `Pick internal point or [Select objects/remove Boundaries]:`, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+- **FIXED.** `HATCH` from AutoLISP `(command "_.HATCH" ...)` runs AutoCAD 2021's classic pattern/select-objects/direct-hatch prompt flow instead of redirecting to `-HATCH` (`docs/presenter/editing.md`).
+- **FIXED.** `LIST` on hatches prints AutoCAD 2021's dedicated hatch report (`Hatch pattern`, `Annotative`, scale/spacing/gradient fields, `Hatch angle`, associativity, `Area` and OCS `Origin`) (`docs/presenter/editing.md`).
+- **FIXED.** `-HATCHEDIT` uses single-object `Select hatch object:` selection, AutoCAD 2021's bracketed `Origin` prompts and `Store as default origin? [Yes/No]` (`HPORIGIN`), while the Hatch Editor ribbon tab still edits all selected hatches in one undo step (`docs/presenter/editing.md`).
+- **FIXED.** `HPNAME` and `-HATCH` -> `Properties` accept `_U`, island-style suffixes `,N`/`,O`/`,I` (with `Improper hatch style.` reprompting in `-HATCH`) and custom `.pat` files on the support path (`docs/presenter/editing.md`).
+- **FIXED.** Added the 16 missing hatch and gradient system variables (`HPSPACE`, `HPORIGIN`, `HPSEPARATE`, `HPDRAWORDER`, `HPTRANSPARENCY`, `HPBACKGROUNDCOLOR`, `HPANNOTATIVE`, `HPCOLOR`, `HPISLANDDETECTIONMODE`, `GFANG` independent of `HPANG`, `GFCLR1`, `GFCLR2`, `GFCLRLUM`, `GFCLRSTATE`, `GFNAME` 1–9 and `GFSHIFT`) to `SETVAR`, AutoLISP and `SYSVDLG` (`docs/presenter/editing.md`).
+- **FIXED.** `AREA` -> `Object` (including `Add`/`Subtract`) measures hatches according to island detection style (`Normal`/`Outer`/`Ignore`) and updates `AREA` and `PERIMETER`.
 - **FIXED.** `REGION` leaves out a `LINE` whose ends meet, as AutoCAD 2021 does, and still makes the region of the other lines: a square of four lines with a line of no length at one corner extracts 1 loop (it extracted 0, the corner being a meeting of four ends), and its region measures area 100 and perimeter 40 in `MASSPROP`, as AutoCAD's console gives it. `Audit8Batch1Tests.MassProperties_ZeroLengthLineInLoop_ReturnsValidArea` (red before).
 - **NEW.** Remote: a `dryRun` request (`action` `begin` or `end`, feature `dryRun`) makes the app refuse every write of the drawing's file while a program tries out a plan; the MCP server uses it for its dry runs.
 - **FIXED.** `STRETCH` now supports the standard `Select objects:` options (except `Group`, matching AutoCAD 2021) and lists them on invalid input while keeping crossing-window and crossing-polygon stretching and first-pick semantics (`docs/presenter/editing.md`).
