@@ -57,11 +57,13 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Session(document);
 
             Run(session, "CMLEADERSTYLE", "Nope");
-            Assert.Equal("Cannot set CMLEADERSTYLE to that value.", session.History.Last());
+            Assert.Equal("Cannot set CMLEADERSTYLE to that value.", session.History[session.History.Count - 2]);
+            Assert.Equal("*Invalid*", session.History.Last());
             Assert.False(session.IsRunning);
 
             Run(session, "MLEADERSCALE", "-1");
-            Assert.Equal("Cannot set MLEADERSCALE to that value.", session.History.Last());
+            Assert.Equal("Cannot set MLEADERSCALE to that value.", session.History[session.History.Count - 2]);
+            Assert.Equal("*Invalid*", session.History.Last());
             Assert.False(session.IsRunning);
             Assert.Equal(1.0, document.Database.MLeaderscale);
         }

@@ -178,7 +178,12 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> Attach(CadCommandContext c, CadAttachKind kind)
         {
-            var request = new CadAttachRequest(c.Document, kind);
+            var request = new CadAttachRequest(c.Document, kind, c.Session);
+
+            if (kind == CadAttachKind.Xref)
+            {
+                request.IsOverlay = Kept(c.Session, XrefTypeKey, 0.0) != 0.0;
+            }
 
             if (!c.Session.FileDialogs)
             {
@@ -229,7 +234,11 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                foreach (CadPrompt prompt in kind == CadAttachKind.Xref ? AttachTyped(c, false) : ImageAttachTyped(c))
+                foreach (
+                    CadPrompt prompt in kind == CadAttachKind.Xref
+                        ? AttachTyped(c, request.IsOverlay)
+                        : ImageAttachTyped(c)
+                )
                 {
                     yield return prompt;
                 }
@@ -1178,6 +1187,10 @@ namespace OpenCAD2D
                 {
                     CadXrefLayers.Bring(s.Database, name, referenced, true);
                 }
+                else if (wasUnloaded)
+                {
+                    CadXrefLayers.SetBlockUnloaded(s.Database, name, false, true);
+                }
             });
             return edit.Succeeded;
         }
@@ -1289,7 +1302,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            var request = new CadAttachRequest(c.Document, CadAttachKind.Xref)
+            var request = new CadAttachRequest(c.Document, CadAttachKind.Xref, c.Session)
             {
                 IsOverlay = overlay,
                 SpecifyScaleOnScreen = true,
@@ -1544,6 +1557,10 @@ namespace OpenCAD2D
                 if (referenced != null)
                 {
                     CadXrefLayers.Bring(s.Database, name, referenced, true);
+                }
+                else if (wasUnloaded)
+                {
+                    CadXrefLayers.SetBlockUnloaded(s.Database, name, false, true);
                 }
 
                 var insert = new DxfBlockReference(point, block);

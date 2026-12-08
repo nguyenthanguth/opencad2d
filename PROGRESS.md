@@ -449,12 +449,18 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     Document.FieldVariable; csharpier; review nits). F3INT31B: build; unit 21000/21001; wpf over its 40 min under load
     twice, rerun alone 4972/4974 (NewFromTemplate CtrlShiftN reads the real keyboard state, 11/11 alone); plugins
     170+135; remote 483; pystubs 77; mcp 859; python 1879 (both); csharpier green. MERGED to main.
-  - (running, 2026-12-08 night) int32 next (approved): fu9, fld2, b44a, b44b, b44c (row parked by the three-rounds
-    rule), b44d, m45c, m45b, s47b; then the Lib from GH main 081f5abb (ghfu6-ghfu9) with its four fixes. GH ghint6:
-    ghfu10 (multiline attributes R2000-R2018). In review/rounds: hat42a r5 (last), m45a r3, l46a r2, l46b, s47a,
-    i48, md48a/b/c (audit48 modify commands), ghfu11 r2, ghfu12 (GH); audit49 (draw commands) running. Parked:
-    hatch follow cost grows with drawing size (50 ms a hatch at 300 000 LINEs). Waiting on the maintainer: a
-    viewport on a layout's first visit (LAYOUTCREATEVIEWPORT, audit43 row 12) vs MCP/API-built sheets.
+  - fix3/int32 (from main 82220b0c): fu9, fld2, b44a, b44b, b44c (row parked by the three-rounds rule), b44d, m45c,
+    m45b, s47b, sel49, i48, m45a, l46a, hat42a, dr49a, lib32 (Lib from GH main 081f5abb, ghfu6-ghfu10, four fixes),
+    lead fixes (-ATTDEF Multiple lines on an R12/R14 drawing asks as AC1015; CadRender's letter measure restored
+    after the l46a fade test; Shortcuts page descriptions for -LAYMCH and AIMLEADEREDITADD/REMOVE). F3INT32: build;
+    unit 21158/21162 (3 from the measure leak, fixed, rerun 21161/21162); wpf over its 40 min, rerun alone
+    4974/4977 (Shortcut descriptions, fixed, 118/118); plugins 170; remote 484; pystubs 77; mcp 862; python 1880
+    (both); csharpier green. MERGED to main.
+  - (running, 2026-12-09) int33 next (approved): l46b, s47a, md48a, md48c, dr49b, in50a, in50b, in50c, un51a, un51b,
+    vw52b, tx54a, tx54b; Lib from GH main 4564f8fd (ghfu11, ghfu12, ghfu13). In review/rounds: md48b, vw52a, im53a,
+    im53b, dm55a, dm55b, dm55c; GH ghfu14, ghfu15 (approved), ghfu16, ghfu17. Parked: hatch follow cost grows with
+    drawing size (50 ms a hatch at 300 000 LINEs). Waiting on the maintainer: a viewport on a layout's first visit
+    (LAYOUTCREATEVIEWPORT, audit43 row 12) vs MCP/API-built sheets.
   - (running) Read-only audits 2026-12-06 (from main 4638eba5), each turned into fix packages after: audit9 draw/modify
     commands in Editing/Commands (other1), audit10 Rendering + Mcp (G3; G1 quota), audit11 Wpf + Remote client (G3; G2, G4 quota), audit12 Core top-level files, Plugins/Pythons/Lisps/Spatial/Standards/
     ToolPalettes/Owners/DrawingTemplates/Hatches and src/python (other1); audit13 docs/ guides and CHANGELOG against

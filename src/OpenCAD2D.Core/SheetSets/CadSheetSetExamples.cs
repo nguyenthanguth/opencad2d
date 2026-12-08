@@ -176,6 +176,7 @@ namespace OpenCAD2D.SheetSets
         {
             var block = new DxfBlockTableRecord { Name = BlockName };
             database.BlockTable.Add(block);
+            block.Units = database.Insunits;
             var frame = new DxfPolyline();
             GeoPoint2[] corners =
             {

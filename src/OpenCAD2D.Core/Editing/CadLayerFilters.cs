@@ -249,8 +249,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Whether a layer passes one of the filters AutoCAD makes, by its name: All Used Layers, Unreconciled New Layers (none, as
-        /// the library does not reconcile) and Viewport Overrides.
+        /// Whether a layer passes one of the filters AutoCAD makes, by its name: All Used Layers, Unreconciled New Layers
+        /// (layers without <c>ADSK_XREC_LAYER_RECONCILED</c>) and Viewport Overrides.
         /// </summary>
         /// <param name="name">The name of the filter.</param>
         /// <param name="layer">The layer.</param>

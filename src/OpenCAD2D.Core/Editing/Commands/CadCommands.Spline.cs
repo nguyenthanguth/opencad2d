@@ -98,7 +98,7 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Object"))
                 {
-                    foreach (CadPrompt prompt in SplineObjects(c))
+                    foreach (CadPrompt prompt in SplineObjects(c, vertices))
                     {
                         yield return prompt;
                     }
@@ -124,10 +124,10 @@ namespace OpenCAD2D
             GeoVector2? endTangent = null;
             double tolerance = 0.0;
 
-            DxfSpline Made(IReadOnlyList<GeoPoint3> through, bool close) =>
+            DxfSpline Made(IReadOnlyList<GeoPoint3> through, bool close, GeoVector2? closeTangent = null) =>
                 cv
                     ? ControlSpline(c, through, order, close)
-                    : FitSpline(c, through, parameters, tolerance, startTangent, endTangent, close);
+                    : FitSpline(c, through, parameters, tolerance, startTangent, endTangent, close, closeTangent);
 
             while (true)
             {
@@ -216,8 +216,29 @@ namespace OpenCAD2D
                 }
 
                 bool close = c.Input.Is("Close");
+                GeoVector2? closeTangent = null;
 
-                if (c.Input.Is("end Tangency"))
+                if (!cv && close)
+                {
+                    GeoPoint2 seam = P2(points[0]);
+
+                    GeoVector2? CloseTangentOf(GeoPoint2 picked)
+                    {
+                        GeoVector2 way = seam - picked;
+                        return way.Length > c.Session.Tolerance.EqualPoint ? way / way.Length : (GeoVector2?)null;
+                    }
+
+                    yield return CadPrompt
+                        .ForPoint("Specify tangent", seam)
+                        .Refusing("Invalid point.")
+                        .Previewing(CadPreview.MakingOne(c, input => Made(points, true, CloseTangentOf(input.Point))));
+
+                    if (c.Input.IsPoint)
+                    {
+                        closeTangent = CloseTangentOf(c.Input.Point);
+                    }
+                }
+                else if (c.Input.Is("end Tangency"))
                 {
                     yield return CadPrompt.ForPoint("Specify end tangent", P2(points[count - 1]));
 
@@ -235,7 +256,7 @@ namespace OpenCAD2D
 
                 try
                 {
-                    spline = Made(points, close);
+                    spline = Made(points, close, closeTangent);
                 }
                 catch (Exception e) when (e is ArgumentException || e is InvalidOperationException)
                 {
@@ -264,7 +285,8 @@ namespace OpenCAD2D
             double tolerance,
             GeoVector2? start,
             GeoVector2? end,
-            bool close
+            bool close,
+            GeoVector2? closeTangent = null
         )
         {
             if (points.Count < (close ? 3 : 2))
@@ -272,16 +294,51 @@ namespace OpenCAD2D
                 return null;
             }
 
+            DxfKnotParameterizationEnum knotParam =
+                knots == 1 ? DxfKnotParameterizationEnum.SqrtChord
+                : knots == 2 ? DxfKnotParameterizationEnum.Uniform
+                : DxfKnotParameterizationEnum.Chord;
+
+            if (close && closeTangent.HasValue)
+            {
+                var ring = new List<GeoPoint3>(points);
+
+                if (!ring[0].IsEqualTo(ring[ring.Count - 1], c.Session.Tolerance))
+                {
+                    ring.Add(ring[0]);
+                }
+
+                // Mark the spline closed first so FitData's setter passes closed=true, periodic=false and keeps the explicit seam tangent.
+                var closedSpline = new DxfSpline(
+                    1,
+                    false,
+                    true,
+                    false,
+                    new[] { ring[0], ring[1] },
+                    new[] { 0.0, 0.0, 1.0, 1.0 },
+                    null,
+                    1E-10,
+                    1E-10
+                );
+                var seamDir = new GeoVector3(closeTangent.Value.X, closeTangent.Value.Y, 0.0);
+                closedSpline.FitData = new DxfFitData(ring, 3, tolerance)
+                {
+                    KnotParam = knotParam,
+                    StartTangent = seamDir,
+                    EndTangent = seamDir,
+                    TangentsExist = true,
+                    Periodic = false,
+                };
+                return Current(c, closedSpline);
+            }
+
             var spline = new DxfSpline();
             spline.FitData = new DxfFitData(points, 3, tolerance)
             {
-                KnotParam =
-                    knots == 1 ? DxfKnotParameterizationEnum.SqrtChord
-                    : knots == 2 ? DxfKnotParameterizationEnum.Uniform
-                    : DxfKnotParameterizationEnum.Chord,
-                StartTangent = start.HasValue ? new GeoVector3(start.Value.X, start.Value.Y, 0.0) : default,
-                EndTangent = end.HasValue ? new GeoVector3(end.Value.X, end.Value.Y, 0.0) : default,
-                TangentsExist = start.HasValue || end.HasValue,
+                KnotParam = knotParam,
+                StartTangent = !close && start.HasValue ? new GeoVector3(start.Value.X, start.Value.Y, 0.0) : default,
+                EndTangent = !close && end.HasValue ? new GeoVector3(end.Value.X, end.Value.Y, 0.0) : default,
+                TangentsExist = !close && (start.HasValue || end.HasValue),
                 Periodic = close,
             };
             return Current(c, spline);
@@ -353,9 +410,9 @@ namespace OpenCAD2D
         /// and "Unable to convert the selected object." (or "Unable to convert 3 selected objects."); nothing picked is "None
         /// found.".
         /// </summary>
-        private static IEnumerable<CadPrompt> SplineObjects(CadCommandContext c)
+        private static IEnumerable<CadPrompt> SplineObjects(CadCommandContext c, bool cv)
         {
-            yield return CadPrompt.ForSelection("Select polyline");
+            yield return CadPrompt.ForSelection(cv ? "Select polyline" : "Select spline-fit polyline");
             IReadOnlyList<string> picked =
                 c.Input.Kind == CadInputKind.Selection ? c.Input.Handles : Array.Empty<string>();
 
@@ -365,6 +422,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            bool erase = EraseDefiningObjects(c.Session);
             var convert = new List<string>();
             int refused = 0;
 
@@ -378,7 +436,7 @@ namespace OpenCAD2D
                     )
                 )
                 {
-                    if (CanChange(c, handle, "converted"))
+                    if (!erase || CanChange(c, handle, "converted"))
                     {
                         convert.Add(handle);
                     }
@@ -391,7 +449,10 @@ namespace OpenCAD2D
 
             if (convert.Count > 0)
             {
-                c.Apply(convert.Select(h => new CadEditRecord(CadEditRecordKind.Erased, h)).ToList(), s =>
+                List<CadEditRecord> planned = erase
+                    ? convert.Select(h => new CadEditRecord(CadEditRecordKind.Erased, h)).ToList()
+                    : null;
+                c.Apply(planned, s =>
                 {
                     foreach (string handle in convert)
                     {
@@ -399,7 +460,12 @@ namespace OpenCAD2D
                         DxfSpline spline = polyline.Spline;
                         spline.SetPropertiesFrom(polyline);
                         CadSpace where = s.Document.FindSpace(handle);
-                        polyline.Erase();
+
+                        if (erase)
+                        {
+                            polyline.Erase();
+                        }
+
                         s.Append(where, spline);
                     }
                 });

@@ -8,10 +8,10 @@ namespace OpenCAD2D
     public sealed partial class CadDocument
     {
         /// <summary>
-        /// Gets or sets PICKSTYLE, as AutoCAD's: 1 (the default) picks a selectable group whole when one of its objects is
-        /// picked, 0 picks the object alone; 2 and 3 are AutoCAD's associative hatch selection, which the presenter takes as 0
-        /// and 1. Ctrl+Shift+A switches between 0 and 1. Kept by the presenter, not in the drawing, as AutoCAD keeps it in the
-        /// registry.
+        /// Gets or sets PICKSTYLE, as AutoCAD's: bit 1 (values 1 and 3) picks a selectable group whole when one of its objects
+        /// is picked, bit 2 (values 2 and 3) includes the boundary objects of an associative hatch when the hatch is selected,
+        /// and 0 selects each object alone. Default is 1. Ctrl+Shift+A switches bit 1 on and off. Kept by the presenter, not in
+        /// the drawing, as AutoCAD keeps it in the registry.
         /// </summary>
         public int PickStyle { get; set; } = 1;
 
@@ -32,13 +32,12 @@ namespace OpenCAD2D
         public int PickFirst { get; set; } = 1;
 
         /// <summary>
-        /// Gets or sets PICKADD, as AutoCAD's: 1 (the default) and 2 add each object picked, or taken by a window, to those
-        /// selected, Shift taking it out; 0 makes what is picked last the selection, Shift adding to it. So with 0, a click on
-        /// line A and then on line B leaves B alone selected, and a click on B with Shift held leaves both. AutoCAD's 2 keeps what
-        /// its SELECT command took selected after it, which the presenter, with no SELECT, takes as 1. Kept by the presenter,
-        /// not in the drawing, as AutoCAD keeps it in the registry; the variable PICKADD sets it.
+        /// Gets or sets PICKADD, as AutoCAD's: 2 (the default) and 1 add each object picked, or taken by a window, to those
+        /// selected, Shift taking it out, and 2 also keeps objects selected after a typed SELECT command; 0 makes what is picked
+        /// last the selection, Shift adding to it. Kept by the presenter, not in the drawing, as AutoCAD keeps it in the
+        /// registry; the variable PICKADD sets it.
         /// </summary>
-        public int PickAdd { get; set; } = 1;
+        public int PickAdd { get; set; } = 2;
 
         /// <summary>
         /// Gets or sets ANNOAUTOSCALE, as AutoCAD's: whether the annotative objects of model space are shown at the scale CANNOSCALE is
@@ -51,67 +50,207 @@ namespace OpenCAD2D
         public int AnnoAutoScale { get; set; } = -4;
 
         /// <summary>
-        /// Gets the objects a pick takes with PICKSTYLE on: those given, then the other members of each selectable group any of
-        /// them is in, in ordinal order of their handles. A line and a circle of the group G1 and a text of none: picking the
-        /// line gives the line and the circle. With PICKSTYLE off, those given. Either way a viewport clipped by an entity is taken
-        /// with it, and the entity with its viewport (<see cref="CadViewportClips.WithPartners"/>).
+        /// Gets the objects a pick takes with PICKSTYLE: those given, then (when bit 1 is set) the other eligible members of
+        /// each selectable group any of them is in, and (when bit 2 is set) the eligible boundary objects of any associative
+        /// hatch among them, in ordinal order of their handles. Members or boundaries on globally frozen or viewport-frozen
+        /// layers or in another space are left out. Either way a viewport clipped by an entity is taken with it, and the entity
+        /// with its viewport (<see cref="CadViewportClips.WithPartners"/>).
         /// </summary>
         /// <param name="handles">The handles picked.</param>
-        /// <returns>The handles with the members of their groups, each once.</returns>
+        /// <returns>The handles with the members of their groups and associative hatch boundaries, each once.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the handles are null.</exception>
-        public IReadOnlyList<string> WithGroups(IEnumerable<string> handles)
+        public IReadOnlyList<string> WithGroups(IEnumerable<string> handles) => WithGroups(handles, out _);
+
+        /// <summary>
+        /// Expands <paramref name="handles"/> according to <see cref="PickStyle"/> (bit 1: selectable groups, bit 2: associative
+        /// hatch boundaries) and reports how many distinct selectable groups were matched.
+        /// </summary>
+        internal IReadOnlyList<string> WithGroups(IEnumerable<string> handles, out int groupCount)
         {
             if (handles == null)
             {
                 throw new ArgumentNullException(nameof(handles));
             }
 
+            groupCount = 0;
+
             // A viewport clipped by an entity and the entity are one object to a pick, whatever PICKSTYLE says.
             var given = new List<string>(CadViewportClips.WithPartners(this, handles));
+            bool expandGroups = (PickStyle & 1) != 0;
+            bool expandHatches = (PickStyle & 2) != 0;
 
-            if ((PickStyle & 1) == 0 || given.Count == 0)
+            if ((!expandGroups && !expandHatches) || given.Count == 0)
             {
                 return given;
             }
 
+            CadSpace targetSpace = FindSpace(given[0]) ?? WorkingSpace;
+            ISet<string> viewportFrozen = CadViewportSnap.FrozenIn(ActiveViewport);
             var taken = new HashSet<string>(given, StringComparer.OrdinalIgnoreCase);
             var added = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (DxfGroup group in Groups())
+            if (expandGroups)
             {
-                if (!group.Selectable)
+                foreach (DxfGroup group in Groups())
                 {
-                    continue;
-                }
-
-                DxfEntity[] members = group.GetAllEntityIds();
-                bool hit = false;
-
-                foreach (DxfEntity member in members)
-                {
-                    if (member.Handle != null && taken.Contains(member.Handle))
+                    if (!group.Selectable)
                     {
-                        hit = true;
-                        break;
+                        continue;
+                    }
+
+                    DxfEntity[] members = group.GetAllEntityIds();
+                    bool hit = false;
+
+                    foreach (DxfEntity member in members)
+                    {
+                        if (member.Handle != null && taken.Contains(member.Handle))
+                        {
+                            hit = true;
+                            break;
+                        }
+                    }
+
+                    if (!hit)
+                    {
+                        continue;
+                    }
+
+                    groupCount++;
+
+                    foreach (DxfEntity member in members)
+                    {
+                        if (
+                            member.Handle != null
+                            && !taken.Contains(member.Handle)
+                            && IsExpandableCandidate(member.Handle, targetSpace, viewportFrozen)
+                        )
+                        {
+                            added.Add(member.Handle);
+                        }
                     }
                 }
+            }
 
-                if (!hit)
-                {
-                    continue;
-                }
+            if (expandHatches)
+            {
+                var toInspect = new List<string>(given);
+                toInspect.AddRange(added);
 
-                foreach (DxfEntity member in members)
+                foreach (string handle in toInspect)
                 {
-                    if (member.Handle != null && !taken.Contains(member.Handle) && FindEntity(member.Handle) != null)
+                    if (!(FindEntity(handle) is DxfHatch hatch) || hatch.IsErased || !hatch.Associative)
                     {
-                        added.Add(member.Handle);
+                        continue;
+                    }
+
+                    for (int i = 0; i < hatch.NumberOfLoops; i++)
+                    {
+                        foreach (DxfEntity boundary in hatch.GetAssociatedObjectsAt(i))
+                        {
+                            if (
+                                boundary != null
+                                && boundary.Handle != null
+                                && !taken.Contains(boundary.Handle)
+                                && IsExpandableCandidate(boundary.Handle, targetSpace, viewportFrozen)
+                            )
+                            {
+                                added.Add(boundary.Handle);
+                            }
+                        }
                     }
                 }
             }
 
             given.AddRange(added);
             return given;
+        }
+
+        private bool IsExpandableCandidate(string handle, CadSpace targetSpace, ISet<string> viewportFrozen)
+        {
+            DxfEntity entity = FindEntity(handle);
+            return entity != null
+                && !entity.IsErased
+                && ReferenceEquals(FindSpace(handle), targetSpace)
+                && !IsLayerFrozenInWorkingSpace(entity.Layer, viewportFrozen);
+        }
+
+        /// <summary>Whether <paramref name="layer"/> is frozen globally or frozen in the active viewport.</summary>
+        internal bool IsLayerFrozenInWorkingSpace(string layer, ISet<string> viewportFrozen = null)
+        {
+            if (string.IsNullOrEmpty(layer))
+            {
+                return false;
+            }
+
+            DxfLayerTable layers = Database.LayerTable;
+
+            if (layers.Has(layer) && layers[layer].IsFrozen)
+            {
+                return true;
+            }
+
+            ISet<string> vp = viewportFrozen ?? CadViewportSnap.FrozenIn(ActiveViewport);
+            return vp != null && vp.Contains(layer);
+        }
+
+        /// <summary>
+        /// The handle of the last selectable entity created in the working space (highest hex handle): skips paper viewport 1
+        /// and entities on off, frozen or viewport-frozen layers, while keeping entities hidden via HIDEOBJECTS (group 60 = 1),
+        /// matching AutoCAD 2021's <c>SELECT _L</c> and <c>(ssget "_L")</c>. Null when none qualifies.
+        /// </summary>
+        internal string LastSelectableHandle()
+        {
+            DxfLayerTable layers = Database.LayerTable;
+            ISet<string> viewportFrozen = CadViewportSnap.FrozenIn(ActiveViewport);
+            string last = null;
+            ulong highest = 0;
+
+            foreach (DxfEntity entity in WorkingSpace.Block)
+            {
+                if (
+                    entity.IsErased
+                    || string.IsNullOrEmpty(entity.Handle)
+                    || (entity is DxfViewport viewport && viewport.Number == 1)
+                )
+                {
+                    continue;
+                }
+
+                string layer = entity.Layer;
+
+                if (!string.IsNullOrEmpty(layer))
+                {
+                    if (layers.Has(layer) && (layers[layer].IsOff || layers[layer].IsFrozen))
+                    {
+                        continue;
+                    }
+
+                    if (viewportFrozen != null && viewportFrozen.Contains(layer))
+                    {
+                        continue;
+                    }
+                }
+
+                if (
+                    !ulong.TryParse(
+                        entity.Handle,
+                        System.Globalization.NumberStyles.HexNumber,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out ulong value
+                    )
+                )
+                {
+                    continue;
+                }
+
+                if (last == null || value > highest)
+                {
+                    last = entity.Handle;
+                    highest = value;
+                }
+            }
+
+            return last;
         }
 
         /// <summary>The groups of the drawing in the order of their dictionary; none where it has no ACAD_GROUP.</summary>

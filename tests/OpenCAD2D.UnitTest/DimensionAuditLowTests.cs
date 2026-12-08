@@ -402,8 +402,12 @@ namespace OpenCAD2D.UnitTest
                 CadCommands.FormatDimensionWords(dim, Math.PI / 2.0, dim.DimensionText, string.Empty)
             );
 
-            // When SetDimstyleData throws (e.g., unsupported DIMAUNIT 4 on a style copy), fallback formats degrees ("90"), not radians ("1.57").
-            var badStyle = new DxfDimStyleTableRecord { Name = "Bad", Dimaunit = 4 };
+            // When SetDimstyleData throws (e.g., an invalid stored DIMLWD in a loaded style record), fallback formats degrees ("90"), not radians ("1.57").
+            var styleDb = new DxfDatabase("AC1027");
+            styleDb.DimStyleTable["Standard"].Dimlwd = DxfLineWeight.LineWeight025;
+            string badDxf = styleDb.ToText().Replace("\n371\n25\n", "\n371\n7\n");
+            DxfDimStyleTableRecord badStyle = DxfDatabase.Parse(badDxf).DimStyleTable["Standard"];
+            Assert.Throws<ArgumentOutOfRangeException>(() => ((DxfDimension)dim.Clone()).SetDimstyleData(badStyle));
             Assert.Equal(
                 "A=90",
                 CadCommands.FormatDimensionWords(dim, Math.PI / 2.0, dim.DimensionText, string.Empty, badStyle)

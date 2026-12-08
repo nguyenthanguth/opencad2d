@@ -888,6 +888,11 @@ namespace OpenCAD2D
                 case CadPromptKind.Point:
                 case CadPromptKind.Distance:
                 case CadPromptKind.Angle:
+                    if (Prompt.Kind == CadPromptKind.Distance && Prompt.NumericOnly)
+                    {
+                        return Invalid(Refused(Prompt));
+                    }
+
                     return AnswerPoint(point, Prompt.Text, control);
                 case CadPromptKind.Selection:
                 case CadPromptKind.Entity:
@@ -1289,7 +1294,7 @@ namespace OpenCAD2D
                         return AnswerDistance(distance, default, typed, echo, null);
                     }
 
-                    if (Prompt.BasePoint != null && TryPoint(typed, out GeoPoint2 far))
+                    if (!Prompt.NumericOnly && Prompt.BasePoint != null && TryPoint(typed, out GeoPoint2 far))
                     {
                         if (!TrySnapTypedPoint(ref far, echo, Refused(Prompt), out bool result))
                         {
@@ -1300,7 +1305,7 @@ namespace OpenCAD2D
                     }
 
                     // AutoCAD 2021's words: a distance asked with no base point is given by a number or two points.
-                    if (TryPoint(typed, out GeoPoint2 first))
+                    if (!Prompt.NumericOnly && TryPoint(typed, out GeoPoint2 first))
                     {
                         if (!TrySnapTypedPoint(ref first, echo, Refused(Prompt), out bool result))
                         {
@@ -1431,7 +1436,7 @@ namespace OpenCAD2D
 
             if (Prompt.Kind != CadPromptKind.Selection)
             {
-                return false;
+                return Prompt.NumericOnly ? Invalid(Refused(Prompt)) : false;
             }
 
             // A box that ends the implied window was written with the window's prompt (EndWindow).
@@ -1441,7 +1446,7 @@ namespace OpenCAD2D
             }
 
             _windowWritten = false;
-            var gathered = new List<string>(Document.WithGroups(found));
+            var gathered = new List<string>(Document.WithGroups(found, out int groupCount));
 
             // With PICKADD 0 what is picked last replaces those gathered, and Shift adds to them, as AutoCAD's.
             if (Document.PickAdd == 0 && !_removing)
@@ -1456,7 +1461,7 @@ namespace OpenCAD2D
 
             if (remove || _removing)
             {
-                return Gather(gathered, true);
+                return Gather(gathered, true, groupCount);
             }
 
             // The object a click picked is kept with the click's point, as -ATTEDIT takes the one attribute clicked; any
@@ -1499,7 +1504,7 @@ namespace OpenCAD2D
                 }
             }
 
-            return Gather(gathered, false);
+            return Gather(gathered, false, groupCount);
         }
 
         /// <summary>
@@ -2016,10 +2021,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Adds objects to those gathered, "2 found (1 duplicate), 3 total", or takes them out, "1 found, 1 removed, 2 total";
+        /// Adds objects to those gathered, "2 found (1 duplicate), 1 group, 3 total", or takes them out, "1 found, 1 removed, 2 total";
         /// the change kept for Undo. With SIngle, the first objects added end the selection.
         /// </summary>
-        private bool Gather(List<string> handles, bool remove)
+        private bool Gather(List<string> handles, bool remove, int groupCount = 0, int selectedPrefix = 0)
         {
             // An interactive ssget with a filter counts only the objects that match it; a command selection prompt with
             // FiltersSelection (such as DIMBREAK Multiple's "Select dimensions:") likewise drops unlocked non-matching
@@ -2130,16 +2135,44 @@ namespace OpenCAD2D
                 );
             }
 
-            string foundText = found.ToString(CultureInfo.InvariantCulture) + " found";
+            string foundText =
+                (
+                    selectedPrefix > 0
+                        ? selectedPrefix.ToString(CultureInfo.InvariantCulture) + " selected, "
+                        : string.Empty
+                )
+                + found.ToString(CultureInfo.InvariantCulture)
+                + " found";
 
-            if (remove)
+            if (Prompt != null && Prompt.RemovesFromGroup)
             {
-                foundText +=
-                    ", "
-                    + changed.Count.ToString(CultureInfo.InvariantCulture)
-                    + " removed, "
-                    + _gathered.Count.ToString(CultureInfo.InvariantCulture)
-                    + " total";
+                if (found > 0)
+                {
+                    foundText +=
+                        changed.Count > 0
+                            ? ", " + changed.Count.ToString(CultureInfo.InvariantCulture) + " removed"
+                            : ", unable to remove";
+                }
+            }
+            else if (remove)
+            {
+                if (changed.Count > 0)
+                {
+                    foundText += ", " + changed.Count.ToString(CultureInfo.InvariantCulture) + " removed";
+                }
+
+                if (groupCount > 0)
+                {
+                    foundText +=
+                        ", "
+                        + groupCount.ToString(CultureInfo.InvariantCulture)
+                        + (groupCount == 1 ? " group" : " groups");
+                }
+
+                if (changed.Count > 0 || before > 0)
+                {
+                    foundText += ", " + _gathered.Count.ToString(CultureInfo.InvariantCulture) + " total";
+                }
             }
             else
             {
@@ -2148,7 +2181,15 @@ namespace OpenCAD2D
                     foundText += " (" + duplicates.ToString(CultureInfo.InvariantCulture) + " duplicate)";
                 }
 
-                if (before > 0 || duplicates > 0 || lockedBefore || rejectedBefore)
+                if (groupCount > 0)
+                {
+                    foundText +=
+                        ", "
+                        + groupCount.ToString(CultureInfo.InvariantCulture)
+                        + (groupCount == 1 ? " group" : " groups");
+                }
+
+                if (before > 0 || (duplicates > 0 && selectedPrefix == 0) || lockedBefore || rejectedBefore)
                 {
                     foundText += ", " + _gathered.Count.ToString(CultureInfo.InvariantCulture) + " total";
                 }

@@ -130,7 +130,7 @@ namespace OpenCAD2D.Mcp
                     d["angle"] = EntityDescriber.WrapDegrees(hatch.PatternAngle);
                     d["scale"] = R(hatch.PatternScale);
                     d["associative"] = hatch.Associative;
-                    d["area"] = SafeMeasure(() => hatch.Area, abs: true);
+                    d["area"] = CadEntityMeasure.Area(hatch) is double hatchArea ? R(hatchArea) : (double?)null;
                     break;
                 case DxfMLeader mleader:
                     d["style"] = mleader.MLeaderStyle;

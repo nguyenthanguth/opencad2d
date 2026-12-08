@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -213,22 +215,261 @@ namespace OpenCAD2D
             return changes;
         }
 
-        /// <summary>Flags the block of an external reference resolved (70 of 36) or not (4), as AutoCAD 2021 writes it loaded and unloaded; gives whether it changes.</summary>
-        private static bool Resolve(DxfDatabase host, string xref, bool resolved, bool write)
-        {
-            DxfBlockTableRecord block = host.BlockTable.Has(xref) ? host.BlockTable[xref] : null;
+        // The groups of AcDbBlockBegin in the order AutoCAD 2021 writes them, with group 71 (unloaded flag) right after 70.
+        private static readonly IReadOnlyList<int> BlockHeadOrder = Array.AsReadOnly(
+            new[] { 100, 2, 70, 71, 10, 20, 30, 3, 1, 4 }
+        );
 
-            if (block == null || !block.IsFromExternalReference || block.IsResolved == resolved)
+        // The leading groups of a symbol table record in the order AutoCAD writes them.
+        private static readonly IReadOnlyList<int> RecordGroups = Array.AsReadOnly(new[] { 100, 100, 2, 70 });
+
+        private static readonly string[] DependentTables = { "LAYER", "LTYPE", "STYLE", "DIMSTYLE" };
+
+        /// <summary>
+        /// Renames every symbol dependent on an external reference (<c>old|*</c> to <c>new|*</c>) across layers, linetypes,
+        /// text styles, dimension styles and dependent blocks, updating every reference to them while keeping their xref
+        /// dependence flags intact, as AutoCAD 2021's -RENAME Block does.
+        /// </summary>
+        internal static void RenameDependents(DxfDatabase host, string oldXref, string newXref)
+        {
+            if (host == null || string.IsNullOrEmpty(oldXref) || string.IsNullOrEmpty(newXref))
+            {
+                return;
+            }
+
+            string oldPrefix = oldXref + "|";
+            string newPrefix = newXref + "|";
+            DxfFile file = host.File;
+
+            foreach (string table in DependentTables)
+            {
+                var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (DxfItem item in file.TableItems(table).ToArray())
+                {
+                    if (item.IsRemoved)
+                    {
+                        continue;
+                    }
+
+                    string oldName = DxfReader.NameOf(file.ValueOf(item, 2) ?? string.Empty);
+
+                    if (!oldName.StartsWith(oldPrefix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    string newName = newPrefix + oldName.Substring(oldPrefix.Length);
+
+                    if (string.Equals(oldName, newName, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    map[oldName] = newName;
+                    file.SetValues(item, new[] { new KeyValuePair<int, string>(2, newName) }, RecordGroups, false);
+                }
+
+                if (map.Count == 0)
+                {
+                    continue;
+                }
+
+                if (table == "LAYER")
+                {
+                    file.Rename(
+                        new[] { "TABLES", "ENTITIES", "BLOCKS", "OBJECTS" },
+                        (type, code) => code == 8 && type != "XRECORD",
+                        1003,
+                        map
+                    );
+                    RenameHeaderSymbol(file, "$CLAYER", 8, map);
+                }
+                else if (table == "LTYPE")
+                {
+                    file.Rename(
+                        new[] { "TABLES", "ENTITIES", "BLOCKS", "OBJECTS" },
+                        (type, code) => code == 6 && type != "XRECORD" && type != "LTYPE" && type != "DIMSTYLE",
+                        -1,
+                        map
+                    );
+                }
+                else if (table == "STYLE")
+                {
+                    file.Rename(new[] { "ENTITIES", "BLOCKS", "OBJECTS" }, DxfTextStyleTableRecord.NamesStyle, -1, map);
+                    RenameHeaderSymbol(file, "$TEXTSTYLE", 7, map);
+                    RenameHeaderSymbol(file, "$DIMTXSTY", 7, map);
+                }
+                else if (table == "DIMSTYLE")
+                {
+                    file.Rename(new[] { "ENTITIES", "BLOCKS" }, DxfDimStyleTableRecord.NamesDimStyle, -1, map);
+                    RenameHeaderSymbol(file, "$DIMSTYLE", 2, map);
+                }
+            }
+
+            var blockMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfBlockTableRecord block in host.BlockTable)
+            {
+                if (
+                    block.IsDependent
+                    && !block.IsLayout
+                    && !block.IsErased
+                    && block.Name.StartsWith(oldPrefix, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    string newName = newPrefix + block.Name.Substring(oldPrefix.Length);
+
+                    if (!string.Equals(block.Name, newName, StringComparison.Ordinal))
+                    {
+                        blockMap[block.Name] = newName;
+                    }
+                }
+            }
+
+            if (blockMap.Count > 0)
+            {
+                file.Rename(
+                    new[] { "TABLES", "ENTITIES", "BLOCKS" },
+                    (type, code) =>
+                        (
+                            code == 2
+                            && (DxfBlockTableRecord.NamesBlockEntity(type) || type == "BLOCK" || type == "BLOCK_RECORD")
+                        )
+                        || (code == 3 && type == "BLOCK")
+                        || (type == "DIMSTYLE" && code >= 5 && code <= 7),
+                    0,
+                    blockMap,
+                    true
+                );
+
+                foreach (KeyValuePair<string, string> pair in blockMap)
+                {
+                    if (file.Blocks.TryGetValue(pair.Key, out DxfFileBlock dependentBlock))
+                    {
+                        file.Renamed(dependentBlock, pair.Value);
+                    }
+                }
+
+                host.BlockTable.Renamed();
+            }
+        }
+
+        private static void RenameHeaderSymbol(DxfFile file, string variable, int code, Dictionary<string, string> map)
+        {
+            IReadOnlyList<DxfTypedValue> groups = file.HeaderOf(variable);
+
+            if (groups == null || groups.Count != 1)
+            {
+                return;
+            }
+
+            string current = DxfReader.NameOf(groups[0].Value ?? string.Empty);
+
+            if (map.TryGetValue(current, out string renamed))
+            {
+                file.SetHeader(variable, new[] { new DxfTypedValue(code, renamed) });
+            }
+        }
+
+        /// <summary>Gets whether an external reference's BLOCK carries DXF group 71 != 0 (AutoCAD 2021's unloaded flag).</summary>
+        internal static bool IsBlockUnloaded(DxfDatabase host, string xref)
+        {
+            if (host == null || string.IsNullOrEmpty(xref) || !host.BlockTable.Has(xref))
+            {
+                return false;
+            }
+
+            DxfBlockTableRecord record = host.BlockTable[xref];
+
+            if (!record.IsFromExternalReference || record.IsErased)
+            {
+                return false;
+            }
+
+            if (
+                !host.File.Blocks.TryGetValue(record.Name, out DxfFileBlock block)
+                || block.Head == null
+                || block.Head.IsRemoved
+            )
+            {
+                return false;
+            }
+
+            string raw = host.File.ValueOf(block.Head, 71);
+            return int.TryParse(raw?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int flag)
+                && flag != 0;
+        }
+
+        /// <summary>
+        /// Writes DXF group 71 = 1 on an external reference's BLOCK when unloaded, or removes group 71 when loaded, as AutoCAD
+        /// 2021 does on -XREF Unload and Reload; gives whether the group changed.
+        /// </summary>
+        internal static bool SetBlockUnloaded(DxfDatabase host, string xref, bool unloaded, bool write)
+        {
+            if (host == null || string.IsNullOrEmpty(xref) || !host.BlockTable.Has(xref))
+            {
+                return false;
+            }
+
+            DxfBlockTableRecord record = host.BlockTable[xref];
+
+            if (!record.IsFromExternalReference || record.IsErased)
+            {
+                return false;
+            }
+
+            if (
+                !host.File.Blocks.TryGetValue(record.Name, out DxfFileBlock block)
+                || block.Head == null
+                || block.Head.IsRemoved
+            )
+            {
+                return false;
+            }
+
+            if (IsBlockUnloaded(host, record.Name) == unloaded)
             {
                 return false;
             }
 
             if (write)
             {
-                block.SetXrefResolved(resolved);
+                host.File.SetValues(
+                    block.Head,
+                    new[] { new KeyValuePair<int, string>(71, unloaded ? "1" : null) },
+                    BlockHeadOrder,
+                    false
+                );
             }
 
             return true;
+        }
+
+        /// <summary>Flags the block of an external reference resolved (70 of 36, no 71) or unloaded (70 of 4, 71 of 1), as AutoCAD 2021 writes it; gives whether it changes.</summary>
+        private static bool Resolve(DxfDatabase host, string xref, bool resolved, bool write)
+        {
+            DxfBlockTableRecord block = host.BlockTable.Has(xref) ? host.BlockTable[xref] : null;
+
+            if (block == null || !block.IsFromExternalReference)
+            {
+                return false;
+            }
+
+            bool changes = false;
+
+            if (block.IsResolved != resolved)
+            {
+                changes = true;
+
+                if (write)
+                {
+                    block.SetXrefResolved(resolved);
+                }
+            }
+
+            changes |= SetBlockUnloaded(host, xref, !resolved, write);
+            return changes;
         }
 
         /// <summary>Adds the record of a layer of a drawing referenced, as <see cref="Bring"/> says.</summary>

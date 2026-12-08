@@ -808,323 +808,41 @@ namespace OpenCAD2D
             GeoPoint2 a = c.Input.Point;
             double elevation = PointElevation(c);
             CadUcs ucs = c.Session.Ucs;
-            string attach = "TL";
+            var box = new MTextBox(
+                style,
+                height,
+                c.Remembered("mtext.exactly", 0.0) != 0.0 ? "Exactly" : "At least",
+                c.Remembered("mtext.spacing", 1.0)
+            );
 
-            // The line spacing lasts from one MTEXT to the next, as AutoCAD 2021 keeps it, until Height or Style is chosen.
-            string spacing = c.Remembered("mtext.exactly", 0.0) != 0.0 ? "Exactly" : "At least";
-            double factor = c.Remembered("mtext.spacing", 1.0);
-            double rotation = 0.0;
-            double? width = null;
-            DxfColumnType columns = DxfColumnType.NoColumns;
-            double columnWidth = 0.0;
-            double gutter = 0.0;
-            int count = 0;
-            double columnHeight = 0.0;
-            string[] options = { "Height", "Justify", "Line spacing", "Rotation", "Style", "Width", "Columns" };
-
-            while (true)
+            foreach (CadPrompt prompt in AskMTextBox(c, a, allowColumns: true, box))
             {
-                // The frame of the text the opposite corner at the cursor would give, square to the text's rotation in the UCS,
-                // as AutoCAD 2021 draws it while the corner is asked.
-                double framed = rotation;
-                yield return CadPrompt
-                    .ForPoint("Specify opposite corner", a, options)
-                    .Refusing("2D point or option keyword required.")
-                    .Previewing(CadPreview.MakingOne(c, input =>
-                        {
-                            GeoPoint2 from = ucs.ToUcs(a);
-                            GeoVector2 way = ucs.ToUcs(input.Point) - from;
-                            var along = new GeoVector2(Math.Cos(framed), Math.Sin(framed));
-                            var up = new GeoVector2(-along.Y, along.X);
-                            double w = way.X * along.X + way.Y * along.Y;
-                            double h = way.X * up.X + way.Y * up.Y;
-                            var frame = new DxfPolyline();
-                            frame.AddVertexAt(0, ucs.ToWorld(from), 0.0, 0.0, 0.0);
-                            frame.AddVertexAt(1, ucs.ToWorld(from + along * w), 0.0, 0.0, 0.0);
-                            frame.AddVertexAt(2, ucs.ToWorld(from + along * w + up * h), 0.0, 0.0, 0.0);
-                            frame.AddVertexAt(3, ucs.ToWorld(from + up * h), 0.0, 0.0, 0.0);
-                            frame.Closed = true;
-                            return Current(c, frame);
-                        }));
-
-                if (c.Input.IsNone)
-                {
-                    c.Write("2D point or option keyword required.");
-                    continue;
-                }
-
-                if (c.Input.Is("Height") || c.Input.Is("Style"))
-                {
-                    spacing = "At least";
-                    factor = 1.0;
-                    RememberSpacing(c, false, factor);
-                }
-
-                if (c.Input.Is("Height"))
-                {
-                    yield return CadPrompt
-                        .ForDistance("Specify height", a, null, Length(height))
-                        .Refusing("Requires numeric distance or second point.")
-                        .PositiveOnly();
-
-                    if (c.Input.Kind == CadInputKind.Number)
-                    {
-                        height = c.Input.Number;
-                    }
-                }
-                else if (c.Input.Is("Justify"))
-                {
-                    yield return CadPrompt.ForKeyword("Enter justification", MTextJustifications, attach);
-
-                    if (c.Input.Kind == CadInputKind.Keyword)
-                    {
-                        attach = c.Input.Text;
-                    }
-                }
-                else if (c.Input.Is("Line spacing"))
-                {
-                    yield return CadPrompt.ForKeyword(
-                        "Enter line spacing type",
-                        new[] { "At least", "Exactly" },
-                        spacing
-                    );
-
-                    if (c.Input.Kind == CadInputKind.Keyword)
-                    {
-                        spacing = c.Input.Text;
-                    }
-
-                    // A number with an x after it is a factor of the spacing of the height; one without is the distance between lines.
-                    double unit = height * 5.0 / 3.0;
-                    string rangeMessage =
-                        "Please specify a line spacing value between "
-                        + Length(0.25 * unit)
-                        + " (0.25x) and "
-                        + Length(4.0 * unit)
-                        + " (4x), inclusive.";
-
-                    while (true)
-                    {
-                        yield return CadPrompt.ForString("Enter line spacing factor or distance", Number(factor) + "x");
-
-                        if (c.Input.IsNone || (c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length == 0))
-                        {
-                            break;
-                        }
-
-                        if (c.Input.Kind != CadInputKind.Text)
-                        {
-                            break;
-                        }
-
-                        string typed = c.Input.Text.Trim();
-                        bool times = typed.EndsWith("x", StringComparison.OrdinalIgnoreCase);
-
-                        if (
-                            double.TryParse(
-                                times ? typed.Substring(0, typed.Length - 1) : typed,
-                                NumberStyles.Float,
-                                CultureInfo.InvariantCulture,
-                                out double value
-                            )
-                            && !double.IsNaN(value)
-                            && !double.IsInfinity(value)
-                        )
-                        {
-                            if (value < 0.0)
-                            {
-                                c.Write("Value must be positive.");
-                                continue;
-                            }
-
-                            double asked = times ? value : value / unit;
-
-                            if (asked < 0.25 - 1E-9 || asked > 4.0 + 1E-9)
-                            {
-                                c.Write(rangeMessage);
-                                continue;
-                            }
-
-                            factor = Math.Max(0.25, Math.Min(4.0, asked));
-                            break;
-                        }
-
-                        c.Write(rangeMessage);
-                    }
-
-                    RememberSpacing(c, spacing == "Exactly", factor);
-                }
-                else if (c.Input.Is("Rotation"))
-                {
-                    yield return CadPrompt.ForAngle("Specify rotation angle", a, null, Counted(c, rotation));
-
-                    if (c.Input.Kind == CadInputKind.Number)
-                    {
-                        rotation = c.Input.Number;
-                    }
-                }
-                else if (c.Input.Is("Style"))
-                {
-                    foreach (CadPrompt prompt in AskTextStyle(c, mtext: true))
-                    {
-                        yield return prompt;
-                    }
-
-                    style = TextStyle(c);
-                    record = StyleRecord(c, style);
-
-                    if (record != null && record.TextSize > 0.0)
-                    {
-                        height = record.TextSize;
-                    }
-                }
-                else if (c.Input.Is("Width"))
-                {
-                    yield return CadPrompt
-                        .ForDistance("Specify width", a)
-                        .Refusing("Requires numeric distance or second point.")
-                        .RefusingNumbers(4);
-
-                    if (c.Input.Kind != CadInputKind.Number)
-                    {
-                        yield break;
-                    }
-
-                    width = c.Input.Number;
-                    break;
-                }
-                else if (c.Input.Is("Columns"))
-                {
-                    yield return CadPrompt.ForKeyword(
-                        "Enter column type",
-                        new[] { "Dynamic", "Static", "No columns" },
-                        "Dynamic"
-                    );
-
-                    if (c.Input.Is("No columns"))
-                    {
-                        columns = DxfColumnType.NoColumns;
-                        continue;
-                    }
-
-                    bool fixedCount = c.Input.Is("Static");
-
-                    if (!fixedCount && !c.Input.Is("Dynamic"))
-                    {
-                        yield break;
-                    }
-
-                    // AutoCAD offers sizes of the height: 80 times it across all, 30 a column, 5 a gutter and 10 high.
-                    double total = 80.0 * height;
-                    count = 2;
-                    columnWidth = 30.0 * height;
-                    gutter = 5.0 * height;
-                    columnHeight = 10.0 * height;
-
-                    if (fixedCount)
-                    {
-                        yield return CadPrompt
-                            .ForDistance("Specify total width:", a, null, Length(total))
-                            .Refusing("Requires numeric value.")
-                            .PositiveOnly();
-                        total = c.Input.Kind == CadInputKind.Number ? c.Input.Number : total;
-
-                        while (true)
-                        {
-                            yield return CadPrompt
-                                .ForInteger("Specify number of columns:", null, "2")
-                                .Refusing(string.Empty);
-
-                            if (c.Input.Kind == CadInputKind.Number)
-                            {
-                                if (c.Input.Number < 1.0)
-                                {
-                                    continue;
-                                }
-
-                                count = (int)c.Input.Number;
-                                break;
-                            }
-
-                            if (c.Input.IsNone)
-                            {
-                                break;
-                            }
-
-                            yield break;
-                        }
-                    }
-                    else
-                    {
-                        yield return CadPrompt
-                            .ForDistance("Specify column width:", a, null, Length(columnWidth))
-                            .Refusing("Requires numeric value.")
-                            .PositiveOnly();
-                        columnWidth = c.Input.Kind == CadInputKind.Number ? c.Input.Number : columnWidth;
-                    }
-
-                    yield return CadPrompt
-                        .ForDistance("Specify gutter width:", a, null, Length(gutter))
-                        .Refusing("Requires numeric value.")
-                        .RefusingNumbers(4);
-                    gutter = c.Input.Kind == CadInputKind.Number ? c.Input.Number : gutter;
-                    yield return CadPrompt
-                        .ForDistance("Specify column height:", a, null, Length(columnHeight))
-                        .Refusing("Requires numeric value.")
-                        .PositiveOnly();
-                    columnHeight = c.Input.Kind == CadInputKind.Number ? c.Input.Number : columnHeight;
-
-                    if (fixedCount)
-                    {
-                        // The columns share the total width with the gutters between them.
-                        columnWidth = (total - gutter * (count - 1)) / count;
-
-                        if (columnWidth <= 0.0)
-                        {
-                            c.Write("*Invalid* The gutters take the whole width.");
-                            yield break;
-                        }
-                    }
-
-                    columns = fixedCount ? DxfColumnType.StaticColumns : DxfColumnType.DynamicColumns;
-                    width = fixedCount ? count * columnWidth + (count - 1) * gutter : columnWidth;
-                    break;
-                }
-                else
-                {
-                    break;
-                }
+                yield return prompt;
             }
 
-            if (!width.HasValue && !c.Input.IsPoint)
+            if (!box.Accepted)
             {
                 yield break;
             }
 
-            // The box lies along the text's rotation in the UCS, as the frame previewed and as AutoCAD 2021 measures it: corners
-            // picked 30 across and 20 down with a rotation of 30 degrees give a box 15.98 wide. The MTEXT stands at the point of
-            // the box its justification names.
-            double turn = ucs.AngleToWorld(rotation);
-            GeoPoint2 ua = ucs.ToUcs(a);
-            GeoVector2 diagonal = width.HasValue ? new GeoVector2(0.0, 0.0) : ucs.ToUcs(c.Input.Point) - ua;
-            var way = new GeoVector2(Math.Cos(rotation), Math.Sin(rotation));
-            var upward = new GeoVector2(-way.Y, way.X);
-            double across = diagonal.X * way.X + diagonal.Y * way.Y;
-            double rise = diagonal.X * upward.X + diagonal.Y * upward.Y;
-            double boxWidth = width ?? Math.Abs(across);
-            double left = Math.Min(0.0, across);
-            double top = Math.Max(0.0, rise);
-            double bottom = Math.Min(0.0, rise);
-            int place = Array.IndexOf(MTextJustifications, attach);
-            double x = width.HasValue ? 0.0 : left + boxWidth * (place % 3) / 2.0;
-            double y = width.HasValue ? 0.0 : top - (top - bottom) * (place / 3) / 2.0;
-            GeoPoint2 corner = ucs.ToWorld(ua + way * left + upward * top);
-            GeoPoint2 location = ucs.ToWorld(ua + way * x + upward * y);
-            var attachment = (DxfAttachmentPoint)(place + 1);
-
             // Re-read the current text style in case a transparent 'STYLE renamed or switched it while waiting for corners.
             style = TextStyle(c);
             record = StyleRecord(c, style);
+            height = box.Height;
+            double rotation = box.Rotation;
+            double turn = box.Turn;
+            double boxWidth = box.BoxWidth;
+            GeoPoint2 corner = box.Corner;
+            GeoPoint2 location = box.Location;
+            int place = box.Place;
+            DxfAttachmentPoint attachment = box.Attachment;
+            string spacing = box.Spacing;
+            double factor = box.Factor;
+            DxfColumnType columns = box.Columns;
+            double columnWidth = box.ColumnWidth;
+            double gutter = box.Gutter;
+            int count = box.Count;
+            double columnHeight = box.ColumnHeight;
 
             // The window writes the words in the MTEXT editor over the box; the command line takes them typed.
             var edit = new CadInPlaceEdit(
@@ -1290,6 +1008,392 @@ namespace OpenCAD2D
         {
             c.Remember("mtext.exactly", exactly ? 1.0 : 0.0);
             c.Remember("mtext.spacing", factor);
+        }
+
+        /// <summary>The box and options collected by <see cref="AskMTextBox"/> for MTEXT and multiline -ATTDEF.</summary>
+        private sealed class MTextBox
+        {
+            public MTextBox(string style, double height, string spacing, double factor)
+            {
+                Style = style;
+                Height = height;
+                Spacing = spacing;
+                Factor = factor;
+            }
+
+            public string Style { get; set; }
+
+            public double Height { get; set; }
+
+            public string Spacing { get; set; }
+
+            public double Factor { get; set; }
+
+            public double Rotation { get; set; }
+
+            public double Turn { get; set; }
+
+            public double BoxWidth { get; set; }
+
+            public GeoPoint2 Corner { get; set; }
+
+            public GeoPoint2 Location { get; set; }
+
+            public int Place { get; set; }
+
+            public DxfAttachmentPoint Attachment { get; set; } = DxfAttachmentPoint.TopLeft;
+
+            public DxfColumnType Columns { get; set; } = DxfColumnType.NoColumns;
+
+            public double ColumnWidth { get; set; }
+
+            public double Gutter { get; set; }
+
+            public int Count { get; set; }
+
+            public double ColumnHeight { get; set; }
+
+            public bool Accepted { get; set; }
+        }
+
+        /// <summary>
+        /// Asks the opposite corner and MTEXT options ("Height", "Justify", "Line spacing", "Rotation", "Style", "Width",
+        /// and optionally "Columns") starting from <paramref name="a"/>, filling <paramref name="box"/> with the resulting
+        /// box geometry and settings. Shared by MTEXT and multiline -ATTDEF.
+        /// </summary>
+        private static IEnumerable<CadPrompt> AskMTextBox(
+            CadCommandContext c,
+            GeoPoint2 a,
+            bool allowColumns,
+            MTextBox box
+        )
+        {
+            CadUcs ucs = c.Session.Ucs;
+            string attach = "TL";
+            double? width = null;
+            string[] options = allowColumns
+                ? new[] { "Height", "Justify", "Line spacing", "Rotation", "Style", "Width", "Columns" }
+                : new[] { "Height", "Justify", "Line spacing", "Rotation", "Style", "Width" };
+
+            while (true)
+            {
+                // The frame of the text the opposite corner at the cursor would give, square to the text's rotation in the UCS,
+                // as AutoCAD 2021 draws it while the corner is asked.
+                double framed = box.Rotation;
+                yield return CadPrompt
+                    .ForPoint("Specify opposite corner", a, options)
+                    .Refusing("2D point or option keyword required.")
+                    .Previewing(CadPreview.MakingOne(c, input =>
+                        {
+                            GeoPoint2 from = ucs.ToUcs(a);
+                            GeoVector2 way = ucs.ToUcs(input.Point) - from;
+                            var along = new GeoVector2(Math.Cos(framed), Math.Sin(framed));
+                            var up = new GeoVector2(-along.Y, along.X);
+                            double w = way.X * along.X + way.Y * along.Y;
+                            double h = way.X * up.X + way.Y * up.Y;
+                            var frame = new DxfPolyline();
+                            frame.AddVertexAt(0, ucs.ToWorld(from), 0.0, 0.0, 0.0);
+                            frame.AddVertexAt(1, ucs.ToWorld(from + along * w), 0.0, 0.0, 0.0);
+                            frame.AddVertexAt(2, ucs.ToWorld(from + along * w + up * h), 0.0, 0.0, 0.0);
+                            frame.AddVertexAt(3, ucs.ToWorld(from + up * h), 0.0, 0.0, 0.0);
+                            frame.Closed = true;
+                            return Current(c, frame);
+                        }));
+
+                if (c.Input.IsNone)
+                {
+                    c.Write("2D point or option keyword required.");
+                    continue;
+                }
+
+                if (c.Input.Is("Height") || c.Input.Is("Style"))
+                {
+                    box.Spacing = "At least";
+                    box.Factor = 1.0;
+
+                    if (allowColumns)
+                    {
+                        RememberSpacing(c, false, box.Factor);
+                    }
+                }
+
+                if (c.Input.Is("Height"))
+                {
+                    yield return CadPrompt
+                        .ForDistance("Specify height", a, null, Length(box.Height))
+                        .Refusing("Requires numeric distance or second point.")
+                        .PositiveOnly();
+
+                    if (c.Input.Kind == CadInputKind.Number)
+                    {
+                        box.Height = c.Input.Number;
+                    }
+                }
+                else if (c.Input.Is("Justify"))
+                {
+                    yield return CadPrompt.ForKeyword("Enter justification", MTextJustifications, attach);
+
+                    if (c.Input.Kind == CadInputKind.Keyword)
+                    {
+                        attach = c.Input.Text;
+                    }
+                }
+                else if (c.Input.Is("Line spacing"))
+                {
+                    yield return CadPrompt.ForKeyword(
+                        "Enter line spacing type",
+                        new[] { "At least", "Exactly" },
+                        box.Spacing
+                    );
+
+                    if (c.Input.Kind == CadInputKind.Keyword)
+                    {
+                        box.Spacing = c.Input.Text;
+                    }
+
+                    // A number with an x after it is a factor of the spacing of the height; one without is the distance between lines.
+                    double unit = box.Height * 5.0 / 3.0;
+                    string rangeMessage =
+                        "Please specify a line spacing value between "
+                        + Length(0.25 * unit)
+                        + " (0.25x) and "
+                        + Length(4.0 * unit)
+                        + " (4x), inclusive.";
+
+                    while (true)
+                    {
+                        yield return CadPrompt.ForString(
+                            "Enter line spacing factor or distance",
+                            Number(box.Factor) + "x"
+                        );
+
+                        if (c.Input.IsNone || (c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length == 0))
+                        {
+                            break;
+                        }
+
+                        if (c.Input.Kind != CadInputKind.Text)
+                        {
+                            break;
+                        }
+
+                        string typed = c.Input.Text.Trim();
+                        bool times = typed.EndsWith("x", StringComparison.OrdinalIgnoreCase);
+
+                        if (
+                            double.TryParse(
+                                times ? typed.Substring(0, typed.Length - 1) : typed,
+                                NumberStyles.Float,
+                                CultureInfo.InvariantCulture,
+                                out double value
+                            )
+                            && !double.IsNaN(value)
+                            && !double.IsInfinity(value)
+                        )
+                        {
+                            if (value < 0.0)
+                            {
+                                c.Write("Value must be positive.");
+                                continue;
+                            }
+
+                            double asked = times ? value : value / unit;
+
+                            if (asked < 0.25 - 1E-9 || asked > 4.0 + 1E-9)
+                            {
+                                c.Write(rangeMessage);
+                                continue;
+                            }
+
+                            box.Factor = Math.Max(0.25, Math.Min(4.0, asked));
+                            break;
+                        }
+
+                        c.Write(rangeMessage);
+                    }
+
+                    if (allowColumns)
+                    {
+                        RememberSpacing(c, box.Spacing == "Exactly", box.Factor);
+                    }
+                }
+                else if (c.Input.Is("Rotation"))
+                {
+                    yield return CadPrompt.ForAngle("Specify rotation angle", a, null, Counted(c, box.Rotation));
+
+                    if (c.Input.Kind == CadInputKind.Number)
+                    {
+                        box.Rotation = c.Input.Number;
+                    }
+                }
+                else if (c.Input.Is("Style"))
+                {
+                    foreach (CadPrompt prompt in AskTextStyle(c, mtext: true))
+                    {
+                        yield return prompt;
+                    }
+
+                    box.Style = TextStyle(c);
+
+                    if (!allowColumns)
+                    {
+                        // AutoCAD 2021 -ATTDEF multiline box: choosing Style resets height to the style's height (or TEXTSIZE when 0).
+                        box.Height = AttributeHeight(c, box.Style);
+                    }
+                    else
+                    {
+                        DxfTextStyleTableRecord styled = StyleRecord(c, box.Style);
+
+                        if (styled != null && styled.TextSize > 0.0)
+                        {
+                            box.Height = styled.TextSize;
+                        }
+                    }
+                }
+                else if (c.Input.Is("Width"))
+                {
+                    yield return CadPrompt
+                        .ForDistance("Specify width", a)
+                        .Refusing("Requires numeric distance or second point.")
+                        .RefusingNumbers(4);
+
+                    if (c.Input.Kind != CadInputKind.Number)
+                    {
+                        yield break;
+                    }
+
+                    width = c.Input.Number;
+                    break;
+                }
+                else if (allowColumns && c.Input.Is("Columns"))
+                {
+                    yield return CadPrompt.ForKeyword(
+                        "Enter column type",
+                        new[] { "Dynamic", "Static", "No columns" },
+                        "Dynamic"
+                    );
+
+                    if (c.Input.Is("No columns"))
+                    {
+                        box.Columns = DxfColumnType.NoColumns;
+                        continue;
+                    }
+
+                    bool fixedCount = c.Input.Is("Static");
+
+                    if (!fixedCount && !c.Input.Is("Dynamic"))
+                    {
+                        yield break;
+                    }
+
+                    // AutoCAD offers sizes of the height: 80 times it across all, 30 a column, 5 a gutter and 10 high.
+                    double total = 80.0 * box.Height;
+                    box.Count = 2;
+                    box.ColumnWidth = 30.0 * box.Height;
+                    box.Gutter = 5.0 * box.Height;
+                    box.ColumnHeight = 10.0 * box.Height;
+
+                    if (fixedCount)
+                    {
+                        yield return CadPrompt
+                            .ForDistance("Specify total width:", a, null, Length(total))
+                            .Refusing("Requires numeric value.")
+                            .PositiveOnly();
+                        total = c.Input.Kind == CadInputKind.Number ? c.Input.Number : total;
+
+                        while (true)
+                        {
+                            yield return CadPrompt
+                                .ForInteger("Specify number of columns:", null, "2")
+                                .Refusing(string.Empty);
+
+                            if (c.Input.Kind == CadInputKind.Number)
+                            {
+                                if (c.Input.Number < 1.0)
+                                {
+                                    continue;
+                                }
+
+                                box.Count = (int)c.Input.Number;
+                                break;
+                            }
+
+                            if (c.Input.IsNone)
+                            {
+                                break;
+                            }
+
+                            yield break;
+                        }
+                    }
+                    else
+                    {
+                        yield return CadPrompt
+                            .ForDistance("Specify column width:", a, null, Length(box.ColumnWidth))
+                            .Refusing("Requires numeric value.")
+                            .PositiveOnly();
+                        box.ColumnWidth = c.Input.Kind == CadInputKind.Number ? c.Input.Number : box.ColumnWidth;
+                    }
+
+                    yield return CadPrompt
+                        .ForDistance("Specify gutter width:", a, null, Length(box.Gutter))
+                        .Refusing("Requires numeric value.")
+                        .RefusingNumbers(4);
+                    box.Gutter = c.Input.Kind == CadInputKind.Number ? c.Input.Number : box.Gutter;
+                    yield return CadPrompt
+                        .ForDistance("Specify column height:", a, null, Length(box.ColumnHeight))
+                        .Refusing("Requires numeric value.")
+                        .PositiveOnly();
+                    box.ColumnHeight = c.Input.Kind == CadInputKind.Number ? c.Input.Number : box.ColumnHeight;
+
+                    if (fixedCount)
+                    {
+                        // The columns share the total width with the gutters between them.
+                        box.ColumnWidth = (total - box.Gutter * (box.Count - 1)) / box.Count;
+
+                        if (box.ColumnWidth <= 0.0)
+                        {
+                            c.Write("*Invalid* The gutters take the whole width.");
+                            yield break;
+                        }
+                    }
+
+                    box.Columns = fixedCount ? DxfColumnType.StaticColumns : DxfColumnType.DynamicColumns;
+                    width = fixedCount ? box.Count * box.ColumnWidth + (box.Count - 1) * box.Gutter : box.ColumnWidth;
+                    break;
+                }
+                else
+                {
+                    break;
+                }
+            }
+
+            if (!width.HasValue && !c.Input.IsPoint)
+            {
+                yield break;
+            }
+
+            // The box lies along the text's rotation in the UCS, as the frame previewed and as AutoCAD 2021 measures it: corners
+            // picked 30 across and 20 down with a rotation of 30 degrees give a box 15.98 wide. The MTEXT stands at the point of
+            // the box its justification names.
+            box.Turn = ucs.AngleToWorld(box.Rotation);
+            GeoPoint2 ua = ucs.ToUcs(a);
+            GeoVector2 diagonal = width.HasValue ? new GeoVector2(0.0, 0.0) : ucs.ToUcs(c.Input.Point) - ua;
+            var way = new GeoVector2(Math.Cos(box.Rotation), Math.Sin(box.Rotation));
+            var upward = new GeoVector2(-way.Y, way.X);
+            double across = diagonal.X * way.X + diagonal.Y * way.Y;
+            double rise = diagonal.X * upward.X + diagonal.Y * upward.Y;
+            box.BoxWidth = width ?? Math.Abs(across);
+            double left = Math.Min(0.0, across);
+            double top = Math.Max(0.0, rise);
+            double bottom = Math.Min(0.0, rise);
+            box.Place = Array.IndexOf(MTextJustifications, attach);
+            double x = width.HasValue ? 0.0 : left + box.BoxWidth * (box.Place % 3) / 2.0;
+            double y = width.HasValue ? 0.0 : top - (top - bottom) * (box.Place / 3) / 2.0;
+            box.Corner = ucs.ToWorld(ua + way * left + upward * top);
+            box.Location = ucs.ToWorld(ua + way * x + upward * y);
+            box.Attachment = (DxfAttachmentPoint)(box.Place + 1);
+            box.Accepted = true;
         }
     }
 }

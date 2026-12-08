@@ -36,14 +36,21 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "CIRCLERAD", "5", 5.0, true };
             yield return new object[] { "POLYSIDES", "6", 6, true };
             yield return new object[] { "TRIMEXTENDMODE", "0", 0, true };
+            yield return new object[] { "INSUNITSDEFSOURCE", "4", 4, true };
+            yield return new object[] { "INSUNITSDEFTARGET", "4", 4, true };
             yield return new object[] { "ARRAYASSOCIATIVITY", "0", 0, true };
+            yield return new object[] { "EXPLMODE", "0", 0, true };
+            yield return new object[] { "DELOBJ", "0", 0, true };
             yield return new object[] { "CMDECHO", "0", 0, true };
             yield return new object[] { "EXPERT", "1", 1, true };
             yield return new object[] { "HIGHLIGHT", "0", 0, true };
             yield return new object[] { "PICKAUTO", "0", 0, true };
             yield return new object[] { "PICKDRAG", "0", 0, true };
             yield return new object[] { "OSNAPZ", "1", 1, true };
+            yield return new object[] { "XREFTYPE", "1", 1, true };
+            yield return new object[] { "XLOADCTL", "0", 0, true };
             yield return new object[] { "HPDLGMODE", "0", 0, true };
+            yield return new object[] { "HPBOUND", "0", 0, true };
             yield return new object[] { "HPBOUNDRETAIN", "1", 1, true };
             yield return new object[] { "HPNAME", "SOLID", "SOLID", true };
             yield return new object[] { "HPSCALE", "2", 2.0, true };
@@ -80,6 +87,7 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "OLEHIDE", "1", 1, true };
             yield return new object[] { "OLEQUALITY", "0", 0, true };
             yield return new object[] { "XFADECTL", "50", 50, true };
+            yield return new object[] { "LAYLOCKFADECTL", "70", 70, true };
             yield return new object[] { "SELECTSIMILARMODE", "0", 0, true };
             yield return new object[] { "SSLOCATE", "0", 0, true };
             yield return new object[] { "SSMAUTOOPEN", "0", 0, true };
@@ -97,6 +105,7 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "PICKFIRST", "0", 0, true };
             yield return new object[] { "PICKADD", "0", 0, true };
             yield return new object[] { "ATTREQ", "0", 0, true };
+            yield return new object[] { "ATTMULTI", "0", 0, true };
             yield return new object[] { "OBJECTISOLATIONMODE", "1", 1, true };
             yield return new object[] { "ATTDIA", "1", 1, true };
             yield return new object[] { "BINDTYPE", "1", 1, true };
@@ -220,7 +229,7 @@ namespace OpenCAD2D.UnitTest
             // Undo Step 2 restores PICKADD (and removes LINE) while keeping PICKSTYLE 0.
             Assert.True(document.Undo());
             Assert.Empty(All<DxfLine>(document.ModelSpace));
-            Assert.Equal(1, document.PickAdd);
+            Assert.Equal(2, document.PickAdd);
             Assert.Equal(0, document.PickStyle);
 
             // Redo Step 2 restores LINE and PICKADD 0.
@@ -232,13 +241,13 @@ namespace OpenCAD2D.UnitTest
             // Multi-step UNDO 2 restores both PICKADD and PICKSTYLE together.
             Run(session, "UNDO", "2");
             Assert.Empty(All<DxfLine>(document.ModelSpace));
-            Assert.Equal(1, document.PickAdd);
+            Assert.Equal(2, document.PickAdd);
             Assert.Equal(1, document.PickStyle);
 
             // Redoing both steps brings both variables and the LINE back.
             Assert.True(document.Redo());
             Assert.Equal(0, document.PickStyle);
-            Assert.Equal(1, document.PickAdd);
+            Assert.Equal(2, document.PickAdd);
             Assert.True(document.Redo());
             Assert.Equal(2, All<DxfLine>(document.ModelSpace).Count);
             Assert.Equal(0, document.PickAdd);

@@ -439,5 +439,11 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Null(failure);
             Assert.True(dragging);
         }
+
+        [Fact]
+        public void XPlodeHasACommandDescriptionInGlobalSettings()
+        {
+            Assert.False(string.IsNullOrWhiteSpace(GlobalSettingsViewModel.DescriptionOf("XPLODE")));
+        }
     }
 }
