@@ -918,7 +918,12 @@ namespace OpenCAD2D
                 return;
             }
 
-            string words = dimension.FormatMeasurement(dimension.Measurement, text);
+            string words = CadCommands.FormatDimensionWords(
+                dimension,
+                dimension.Measurement,
+                text,
+                CadCommands.DimensionPrefix(dimension)
+            );
 
             foreach (DxfEntity entity in picture)
             {
