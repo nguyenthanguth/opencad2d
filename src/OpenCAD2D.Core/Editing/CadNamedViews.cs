@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Runtime.CompilerServices;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -56,10 +59,61 @@ namespace OpenCAD2D
 
         internal static DisplayBox Box(GeoPoint2 a, GeoPoint2 b) => CadZoom.Window(a, b);
 
-        /// <summary>A view of a box saved in the space on screen, an edit of the command's step: made, or redefined where the name has one; its layer snapshot saved where asked.</summary>
-        internal static void Save(CadCommandContext c, string name, DisplayBox box, bool snapshot)
+        /// <summary>The group order of AcDbViewTableRecord in AutoCAD 2021 DXF, used to read and write UCS groups 72/110-112/79/146/345.</summary>
+        private static readonly IReadOnlyList<int> ViewRecordOrder = Array.AsReadOnly(
+            new[]
+            {
+                100,
+                100,
+                2,
+                70,
+                40,
+                10,
+                20,
+                41,
+                11,
+                21,
+                31,
+                12,
+                22,
+                32,
+                42,
+                43,
+                44,
+                50,
+                71,
+                281,
+                72,
+                110,
+                120,
+                130,
+                111,
+                121,
+                131,
+                112,
+                122,
+                132,
+                79,
+                146,
+                345,
+                346,
+                73,
+                332,
+                334,
+                348,
+                361,
+            }
+        );
+
+        /// <summary>Named UCS remembered for a view saved before <see cref="CadUcsManager.WriteTo"/> adds its UCS table record on save.</summary>
+        private static readonly ConditionalWeakTable<DxfViewTableRecord, string> SavedUcsNames =
+            new ConditionalWeakTable<DxfViewTableRecord, string>();
+
+        /// <summary>A view of a box saved in the space on screen, an edit of the command's step: made, or redefined where the name has one; its layer snapshot and current UCS saved where asked.</summary>
+        internal static void Save(CadCommandContext c, string name, DisplayBox box, bool snapshot, bool saveUcs = false)
         {
             bool paper = !c.Document.CurrentSpace.IsModel;
+            CadUcs ucsToSave = saveUcs ? c.Document.Ucs.Current : null;
             CadEditResult saved = c.Apply(
                 new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "View", null, name) },
                 s =>
@@ -86,6 +140,7 @@ namespace OpenCAD2D
 
                     // A view saved in a layout remembers the layout, as AutoCAD's -VIEW Save does; one of model space has none.
                     view.Layout = paper ? c.Document.CurrentSpace.Layout : null;
+                    WriteUcs(view, s.Database, ucsToSave);
                 }
             );
 
@@ -97,6 +152,153 @@ namespace OpenCAD2D
                 {
                     Snapshot(c, savedView.Name, true);
                 }
+            }
+        }
+
+        private static string FormatReal(double value) =>
+            (value + 0.0).ToString("0.0###############", CultureInfo.InvariantCulture);
+
+        private static bool TryReadReal(DxfFile file, DxfItem item, int code, out double value)
+        {
+            string raw = file.ValueOf(item, code);
+            return double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out value)
+                && Guard.IsFinite(value);
+        }
+
+        /// <summary>Writes or clears DXF groups 72, 110-132, 79, 146 and 345 on a VIEW record (R2000+).</summary>
+        internal static void WriteUcs(DxfViewTableRecord view, DxfDatabase database, CadUcs ucs)
+        {
+            if (view?.Item?.File == null || !view.Item.File.Supports(1015))
+            {
+                return;
+            }
+
+            DxfFile file = view.Item.File;
+
+            if (ucs == null)
+            {
+                SavedUcsNames.Remove(view);
+                file.SetValues(
+                    view.Item,
+                    new[]
+                    {
+                        new KeyValuePair<int, string>(72, "0"),
+                        new KeyValuePair<int, string>(110, null),
+                        new KeyValuePair<int, string>(120, null),
+                        new KeyValuePair<int, string>(130, null),
+                        new KeyValuePair<int, string>(111, null),
+                        new KeyValuePair<int, string>(121, null),
+                        new KeyValuePair<int, string>(131, null),
+                        new KeyValuePair<int, string>(112, null),
+                        new KeyValuePair<int, string>(122, null),
+                        new KeyValuePair<int, string>(132, null),
+                        new KeyValuePair<int, string>(79, null),
+                        new KeyValuePair<int, string>(146, null),
+                        new KeyValuePair<int, string>(345, null),
+                    },
+                    ViewRecordOrder,
+                    false
+                );
+                return;
+            }
+
+            string ucsHandle =
+                !string.IsNullOrEmpty(ucs.Name) && database.UcsTable.Has(ucs.Name)
+                    ? database.UcsTable[ucs.Name].Handle
+                    : null;
+
+            SavedUcsNames.Remove(view);
+
+            if (!string.IsNullOrEmpty(ucs.Name))
+            {
+                SavedUcsNames.Add(view, ucs.Name);
+            }
+
+            file.SetValues(
+                view.Item,
+                new[]
+                {
+                    new KeyValuePair<int, string>(72, "1"),
+                    new KeyValuePair<int, string>(110, FormatReal(ucs.Origin.X)),
+                    new KeyValuePair<int, string>(120, FormatReal(ucs.Origin.Y)),
+                    new KeyValuePair<int, string>(130, FormatReal(ucs.Origin.Z)),
+                    new KeyValuePair<int, string>(111, FormatReal(ucs.XAxis.X)),
+                    new KeyValuePair<int, string>(121, FormatReal(ucs.XAxis.Y)),
+                    new KeyValuePair<int, string>(131, FormatReal(ucs.XAxis.Z)),
+                    new KeyValuePair<int, string>(112, FormatReal(ucs.YAxis.X)),
+                    new KeyValuePair<int, string>(122, FormatReal(ucs.YAxis.Y)),
+                    new KeyValuePair<int, string>(132, FormatReal(ucs.YAxis.Z)),
+                    new KeyValuePair<int, string>(79, "0"),
+                    new KeyValuePair<int, string>(146, "0.0"),
+                    new KeyValuePair<int, string>(345, ucsHandle),
+                },
+                ViewRecordOrder,
+                false
+            );
+        }
+
+        /// <summary>Reads the UCS saved with a VIEW record (group 72 == 1); null when none is associated or data is invalid.</summary>
+        internal static CadUcs ReadUcs(CadCommandContext c, DxfViewTableRecord view)
+        {
+            if (view?.Item?.File == null)
+            {
+                return null;
+            }
+
+            DxfFile file = view.Item.File;
+            string flag = file.ValueOf(view.Item, 72)?.Trim();
+
+            if (!string.Equals(flag, "1", StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            if (
+                !TryReadReal(file, view.Item, 110, out double ox)
+                || !TryReadReal(file, view.Item, 120, out double oy)
+                || !TryReadReal(file, view.Item, 130, out double oz)
+                || !TryReadReal(file, view.Item, 111, out double xx)
+                || !TryReadReal(file, view.Item, 121, out double xy)
+                || !TryReadReal(file, view.Item, 131, out double xz)
+                || !TryReadReal(file, view.Item, 112, out double yx)
+                || !TryReadReal(file, view.Item, 122, out double yy)
+                || !TryReadReal(file, view.Item, 132, out double yz)
+            )
+            {
+                return null;
+            }
+
+            string ucsName = null;
+            string handle345 = file.ValueOf(view.Item, 345)?.Trim();
+
+            if (!string.IsNullOrEmpty(handle345))
+            {
+                foreach (DxfUcsTableRecord rec in c.Database.UcsTable)
+                {
+                    if (string.Equals(rec.Handle, handle345, StringComparison.OrdinalIgnoreCase))
+                    {
+                        ucsName = c.Document.Ucs.Find(rec.Name)?.Name;
+                        break;
+                    }
+                }
+            }
+            else if (SavedUcsNames.TryGetValue(view, out string remembered))
+            {
+                ucsName = c.Document.Ucs.Find(remembered)?.Name;
+            }
+
+            try
+            {
+                return new CadUcs(
+                    new GeoPoint3(ox, oy, oz),
+                    new GeoVector3(xx, xy, xz),
+                    new GeoVector3(yx, yy, yz),
+                    ucsName
+                );
+            }
+            catch (ArgumentException)
+            {
+                return null;
             }
         }
 
@@ -271,6 +473,18 @@ namespace OpenCAD2D
             }
 
             RestoreLayers(c, view);
+            RestoreUcs(c, view);
+        }
+
+        /// <summary>A view's associated UCS restored into the active space, in the same undo step; non-planar or absent UCS is skipped.</summary>
+        private static void RestoreUcs(CadCommandContext c, DxfViewTableRecord view)
+        {
+            CadUcs saved = ReadUcs(c, view);
+
+            if (saved != null && saved.IsPlanar)
+            {
+                c.Document.Ucs.SetCurrent(saved);
+            }
         }
 
         /// <summary>A view of model space shown through a viewport of the layout on screen, which is then the one worked through.</summary>
@@ -303,6 +517,7 @@ namespace OpenCAD2D
 
             c.Document.WorkThrough(handle, c.Command.Name);
             RestoreLayers(c, view);
+            RestoreUcs(c, view);
         }
 
         /// <summary>A view's layer snapshot restored, as an edit of the command's step; nothing where the view keeps none.</summary>

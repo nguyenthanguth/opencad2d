@@ -63,7 +63,19 @@ namespace OpenCAD2D.UnitTest
         public void ViewLayerSnapshot_IsTheHiddenStateAcadViews_AndRestoreBringsTheViewAndItsLayersBack()
         {
             CadDocument document = Plan();
-            CadCommandSession session = Run(Viewing(document), "-VIEW", "S", "V1", "-VIEW", "E", "L", "V1", "S");
+            CadCommandSession session = Run(
+                Viewing(document),
+                "-VIEW",
+                "S",
+                "V1",
+                "-VIEW",
+                "E",
+                "L",
+                "V1",
+                "S",
+                Enter,
+                Enter
+            );
             Assert.False(session.IsRunning);
             DxfViewTableRecord view = document.Database.ViewTable["V1"];
             Assert.Equal("ACAD_VIEWS_V1", view.LayerState);
@@ -121,7 +133,19 @@ namespace OpenCAD2D.UnitTest
         public void ViewRestoreWithLayerSnapshot_UndoesBothTheViewAndTheLayersInOneStep()
         {
             CadDocument document = Plan();
-            CadCommandSession session = Run(Viewing(document), "-VIEW", "S", "V1", "-VIEW", "E", "L", "V1", "S");
+            CadCommandSession session = Run(
+                Viewing(document),
+                "-VIEW",
+                "S",
+                "V1",
+                "-VIEW",
+                "E",
+                "L",
+                "V1",
+                "S",
+                Enter,
+                Enter
+            );
             CadLayerEditor.SetOn(document, "A", false);
             session.View.ZoomTo(new DisplayBox(1000, 1000, 1100, 1075), 0.0);
             DisplayBox before = session.View.VisibleBox;

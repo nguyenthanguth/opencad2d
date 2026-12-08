@@ -502,6 +502,13 @@ namespace OpenCAD2D
                 "How a new dimension is tied to what it dimensions: 0 exploded into pieces, 1 not associative, 2 associative.",
             ["DIMCONTINUEMODE"] =
                 "What a row of continued or baseline dimensions is drawn in: 1 the style and layer of the dimension it goes on from, 0 the current style and layer.",
+            ["WORLDUCS"] = "1 when the current UCS is the world coordinate system, 0 otherwise.",
+            ["UCSVIEW"] = "1 saves the current UCS with a named view saved by -VIEW Save, 0 does not.",
+            ["VIEWTWIST"] = "The view twist angle of the current viewport, in radians.",
+            ["VIEWDIR"] = "The viewing direction of the current viewport in the current UCS.",
+            ["SCREENSIZE"] = "The width and height of the current viewport, in pixels.",
+            ["VSMIN"] = "The lower-left corner of the current viewport's virtual screen in the current UCS.",
+            ["VSMAX"] = "The upper-right corner of the current viewport's virtual screen in the current UCS.",
         };
 
         /// <summary>The line for a variable; empty for one that has none.</summary>

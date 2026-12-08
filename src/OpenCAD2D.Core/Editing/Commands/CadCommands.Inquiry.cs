@@ -52,8 +52,8 @@ namespace OpenCAD2D
             if (c.Input.IsPoint)
             {
                 // In the coordinates of the UCS, as AutoCAD's ID.
-                GeoPoint2 at = c.Session.Ucs.ToUcs(c.Input.Point);
-                c.Write("X = " + Length(at.X) + "     Y = " + Length(at.Y) + "     Z = " + Length(0.0));
+                GeoPoint3 at = c.Session.Ucs.ToUcs(InputPoint3(c));
+                c.Write("X = " + Length(at.X) + "     Y = " + Length(at.Y) + "     Z = " + Length(at.Z));
             }
         }
 
@@ -397,9 +397,42 @@ namespace OpenCAD2D
                     }
 
                     yield break;
+                case DxfSpline spline:
+                    yield return "                           Length: "
+                        + Length(spline.GetDistanceAtParameter(spline.EndParam));
+                    yield return "                            Order: "
+                        + (spline.Degree + 1).ToString(CultureInfo.InvariantCulture);
+                    yield return "         Number of control points: "
+                        + spline.NumControlPoints.ToString(CultureInfo.InvariantCulture);
+
+                    for (int i = 0; i < spline.NumControlPoints; i++)
+                    {
+                        yield return (
+                            i == 0 ? "                   Control Points: " : "                                   "
+                        ) + At(c, spline.GetControlPointAt(i));
+                    }
+
+                    if (spline.NumFitPoints > 0)
+                    {
+                        yield return "             Number of fit points: "
+                            + spline.NumFitPoints.ToString(CultureInfo.InvariantCulture);
+
+                        for (int i = 0; i < spline.NumFitPoints; i++)
+                        {
+                            yield return (
+                                i == 0 ? "                       Fit Points: " : "                                   "
+                            ) + At(c, spline.GetFitPointAt(i));
+                        }
+                    }
+
+                    yield break;
             }
 
-            foreach (CadPropertyGroup group in CadProperties.Describe(c.Document, space, new[] { handle }).Groups)
+            foreach (
+                CadPropertyGroup group in CadProperties
+                    .Describe(c.Document, space, new[] { handle }, null, c.Session.Ucs)
+                    .Groups
+            )
             {
                 if (group.Title == "General" || group.Title == "Plot style" || group.Title == "View")
                 {

@@ -1749,7 +1749,7 @@ namespace OpenCAD2D
             }
 
             GeoPoint3 old = get(c.Session);
-            GeoPoint2 last = c.Session.LastPoint;
+            GeoPoint3 last = c.Session.LastPoint3;
             CadPrompt prompt = CadPrompt
                 .ForPoint(variable.Message, null, null, Show(old, withZ))
                 .MeasuringFromLastPoint();
@@ -1758,7 +1758,7 @@ namespace OpenCAD2D
             yield return withZ ? prompt : prompt.Planar().Refusing("Invalid 2D point.");
 
             // The point typed is the variable's value, not a point given: AutoCAD 2021 leaves LASTPOINT where it was.
-            c.Session.LastPoint = last;
+            c.Session.SetLastPoint(last);
 
             if (!c.Input.IsPoint)
             {

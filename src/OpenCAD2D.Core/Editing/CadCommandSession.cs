@@ -401,6 +401,19 @@ namespace OpenCAD2D
         /// <summary>Gets the last point given to a prompt, which a typed @dx,dy is measured from (AutoCAD's LASTPOINT).</summary>
         public GeoPoint2 LastPoint { get; internal set; } = GeoPoint2.Origin;
 
+        /// <summary>The world Z coordinate of <see cref="LastPoint"/>, kept alongside it for 3D typed points, ID and LASTPOINT.</summary>
+        internal double LastPointZ { get; set; }
+
+        /// <summary>Gets <see cref="LastPoint"/> in 3D world coordinates.</summary>
+        internal GeoPoint3 LastPoint3 => new GeoPoint3(LastPoint.X, LastPoint.Y, LastPointZ);
+
+        /// <summary>Sets <see cref="LastPoint"/> and <see cref="LastPointZ"/> together.</summary>
+        internal void SetLastPoint(GeoPoint3 point)
+        {
+            LastPoint = new GeoPoint2(point.X, point.Y);
+            LastPointZ = point.Z;
+        }
+
         /// <summary>
         /// Gets the direction an angle override typed at the prompt holds the next point to, in radians counter-clockwise from
         /// the world's X axis; null where none was typed. &lt;30 typed at a prompt for a point that has a base point, as LINE's
@@ -1224,7 +1237,7 @@ namespace OpenCAD2D
                         return Answer(new CadInput(CadInputKind.Point, needed, 0.0, typed, null), echo, needed);
                     }
 
-                    if (TryPoint(typed, out GeoPoint2 point))
+                    if (TryPoint(typed, out GeoPoint2 point, out double? worldZ))
                     {
                         TypedSnapResult snapped = SnapTyped(
                             ref point,
@@ -1250,7 +1263,11 @@ namespace OpenCAD2D
                         }
 
                         return Answer(
-                            new CadInput(CadInputKind.Point, point, 0.0, typed, null) { Snap = snapResult },
+                            new CadInput(CadInputKind.Point, point, 0.0, typed, null)
+                            {
+                                Snap = snapResult,
+                                TypedZ = snapResult == null ? worldZ : null,
+                            },
                             echo,
                             point
                         );
@@ -2342,6 +2359,11 @@ namespace OpenCAD2D
             if (point.HasValue)
             {
                 LastPoint = point.Value;
+                LastPointZ = input.TypedZ
+                    ?? (
+                        Ucs.Origin.Z
+                        + (Document.WorkingSpace.IsModel ? Document.Database.Elevation : Document.Database.Pelevation)
+                    );
             }
 
             AngleOverride = null;
@@ -2896,9 +2918,12 @@ namespace OpenCAD2D
 
         private void Changed() => PromptChanged?.Invoke(this, EventArgs.Empty);
 
-        private bool TryPoint(string typed, out GeoPoint2 point)
+        private bool TryPoint(string typed, out GeoPoint2 point) => TryPoint(typed, out point, out _);
+
+        private bool TryPoint(string typed, out GeoPoint2 point, out double? worldZ)
         {
             point = default;
+            worldZ = null;
             string text = typed.Trim();
             bool relative = text.StartsWith("@", StringComparison.Ordinal);
 
@@ -2909,6 +2934,7 @@ namespace OpenCAD2D
                 if (text.Length == 0)
                 {
                     point = LastPoint;
+                    worldZ = LastPointZ;
                     return true;
                 }
             }
@@ -2919,6 +2945,7 @@ namespace OpenCAD2D
             CadUcs ucs = world ? CadUcs.World : Ucs;
             int polar = text.IndexOf('<');
             GeoVector2 offset;
+            double? parsedZ = null;
 
             if (polar > 0)
             {
@@ -2936,19 +2963,30 @@ namespace OpenCAD2D
             {
                 string[] parts = text.Split(',');
                 bool planar = Prompt?.IsPlanar == true;
+                double z = 0.0;
 
                 if (
                     parts.Length < 2
                     || parts.Length > (planar ? 2 : 3)
                     || !TryLength(parts[0], out double x)
                     || !TryLength(parts[1], out double y)
-                    || (parts.Length == 3 && !TryLength(parts[2], out _))
+                    || (parts.Length == 3 && !TryLength(parts[2], out z))
                 )
                 {
                     return false;
                 }
 
                 offset = new GeoVector2(x, y);
+
+                if (parts.Length == 3)
+                {
+                    if (!Guard.IsFinite(z))
+                    {
+                        return false;
+                    }
+
+                    parsedZ = z;
+                }
             }
 
             if (!Guard.IsFinite(offset.X) || !Guard.IsFinite(offset.Y))
@@ -2959,6 +2997,24 @@ namespace OpenCAD2D
             GeoPoint2 candidate = relative ? LastPoint + ucs.ToWorld(offset) : ucs.ToWorld(GeoPoint2.Origin + offset);
 
             if (!candidate.IsValid)
+            {
+                return false;
+            }
+
+            if (parsedZ.HasValue)
+            {
+                worldZ = relative ? LastPointZ + parsedZ.Value : ucs.Origin.Z + parsedZ.Value;
+            }
+            else if (relative)
+            {
+                worldZ = LastPointZ;
+            }
+            else if (world)
+            {
+                worldZ = 0.0;
+            }
+
+            if (worldZ.HasValue && !Guard.IsFinite(worldZ.Value))
             {
                 return false;
             }

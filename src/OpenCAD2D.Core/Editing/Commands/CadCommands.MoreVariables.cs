@@ -550,8 +550,8 @@ namespace OpenCAD2D
                         "LASTPOINT",
                         false,
                         true,
-                        s => P3(s.Ucs.ToUcs(s.LastPoint)),
-                        (c, v) => c.Session.LastPoint = c.Session.Ucs.ToWorld(v),
+                        s => s.Ucs.ToUcs(s.LastPoint3),
+                        (c, v) => c.Session.SetLastPoint(c.Session.Ucs.ToWorld(new GeoPoint3(v.X, v.Y, 0.0))),
                         null
                     )
                     .KeptIn(CadVariableStorage.NotSaved)
@@ -615,6 +615,75 @@ namespace OpenCAD2D
                     )
                     .KeptIn(CadVariableStorage.Drawing)
             );
+            registry.AddVariable(
+                CadSystemVariable
+                    .ReadOnly(
+                        "VIEWTWIST",
+                        CadVariableKind.Real,
+                        s => CadUnits.Angle(ViewTwist(s), s.Document.Database.Aunits, s.Document.Database.Auprec),
+                        s => new[] { ViewTwist(s) }
+                    )
+                    .KeptIn(CadVariableStorage.Drawing)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .ReadOnly(
+                        "VIEWDIR",
+                        CadVariableKind.Point,
+                        s => CadSystemVariable.Show(ViewDirectionInUcs(s), true),
+                        s => CoordinatesOf(ViewDirectionInUcs(s))
+                    )
+                    .KeptIn(CadVariableStorage.Drawing)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .ReadOnly(
+                        "SCREENSIZE",
+                        CadVariableKind.Point,
+                        s =>
+                        {
+                            CadView view = ActiveView(s);
+                            return CadSystemVariable.Show(new GeoPoint3(view.Width, view.Height, 0.0), false);
+                        },
+                        s =>
+                        {
+                            CadView view = ActiveView(s);
+                            return new[] { view.Width, view.Height };
+                        }
+                    )
+                    .KeptIn(CadVariableStorage.NotSaved)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .ReadOnly(
+                        "VSMIN",
+                        CadVariableKind.Point,
+                        s => CadSystemVariable.Show(VirtualScreenCorner(s, max: false), true),
+                        s => CoordinatesOf(VirtualScreenCorner(s, max: false))
+                    )
+                    .KeptIn(CadVariableStorage.Drawing)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .ReadOnly(
+                        "VSMAX",
+                        CadVariableKind.Point,
+                        s => CadSystemVariable.Show(VirtualScreenCorner(s, max: true), true),
+                        s => CoordinatesOf(VirtualScreenCorner(s, max: true))
+                    )
+                    .KeptIn(CadVariableStorage.Drawing)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .ReadOnly(
+                        "WORLDUCS",
+                        CadVariableKind.Integer,
+                        s => s.Ucs.IsWorld ? "1" : "0",
+                        s => new double[] { s.Ucs.IsWorld ? 1 : 0 }
+                    )
+                    .KeptIn(CadVariableStorage.NotSaved)
+            );
+            registry.AddVariable(KeptWhole("UCSVIEW", 0, 1, UcsViewKey, 1).KeptIn(CadVariableStorage.App));
             registry.AddVariable(
                 CadSystemVariable.ReadOnly(
                     "UNDOCTL",
@@ -707,6 +776,59 @@ namespace OpenCAD2D
             CadView view = ActiveView(session);
             return view.Height / view.PixelsPerUnit;
         }
+
+        /// <summary>VIEWTWIST: the view twist angle of the current viewport, in radians.</summary>
+        private static double ViewTwist(CadCommandSession session)
+        {
+            if (session.Document.ActiveViewport is DxfViewport viewport)
+            {
+                return viewport.TwistAngle;
+            }
+
+            return ActiveView(session).Twist;
+        }
+
+        /// <summary>VIEWDIR: the view direction vector in the current UCS.</summary>
+        private static GeoPoint3 ViewDirectionInUcs(CadCommandSession session)
+        {
+            GeoVector3 world =
+                session.Document.ActiveViewport is DxfViewport viewport && viewport.ViewDirection.Length > 1E-12
+                    ? viewport.ViewDirection
+                    : GeoVector3.ZAxis;
+            CadUcs ucs = session.Ucs;
+            return new GeoPoint3(world.DotProduct(ucs.XAxis), world.DotProduct(ucs.YAxis), world.DotProduct(ucs.ZAxis));
+        }
+
+        /// <summary>VSMIN / VSMAX: the lower-left or upper-right corner of the active virtual screen in the current UCS.</summary>
+        private static GeoPoint3 VirtualScreenCorner(CadCommandSession session, bool max)
+        {
+            DisplayBox box;
+
+            if (
+                session.Document.ActiveViewport is DxfViewport viewport
+                && viewport.ViewHeight > 0.0
+                && viewport.Height > 0.0
+                && viewport.Width > 0.0
+            )
+            {
+                GeoPoint2 center = CadViewports.FromView(viewport, viewport.ViewCenter);
+                double halfH = viewport.ViewHeight / 2.0;
+                double halfW = halfH * viewport.Width / viewport.Height;
+                box = new DisplayBox(center.X - halfW, center.Y - halfH, center.X + halfW, center.Y + halfH);
+            }
+            else
+            {
+                box = ActiveView(session).VisibleBox;
+            }
+
+            return session.Ucs.ToUcs(new GeoPoint3(max ? box.MaxX : box.MinX, max ? box.MaxY : box.MinY, 0.0));
+        }
+
+        /// <summary>The key of UCSVIEW in <see cref="CadCommandSession.Remembered"/>: 1 saves current UCS with named views, 0 does not.</summary>
+        internal const string UcsViewKey = "ucsview";
+
+        /// <summary>Whether UCSVIEW is currently enabled (1 by default).</summary>
+        internal static bool UcsViewEnabled(CadCommandSession session) => Kept(session, UcsViewKey, 1.0) != 0.0;
 
         /// <summary>UNDOCTL: the bits of UNDO's state, 0 where Control is None.</summary>
         private static int UndoBits(CadDocument document) =>

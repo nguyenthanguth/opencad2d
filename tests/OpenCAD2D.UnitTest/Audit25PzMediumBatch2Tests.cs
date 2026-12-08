@@ -613,7 +613,7 @@ namespace OpenCAD2D.UnitTest
             Assert.False(document.Database.ViewTable.Has("V_INF"));
 
             Run(session, "-VIEW", "S", "V1");
-            Run(session, "-VIEW", "E", "L", "V1", "C");
+            Run(session, "-VIEW", "E", "L", "V1", "C", Enter, Enter);
             Assert.False(session.IsRunning);
             Assert.DoesNotContain("Invalid option keyword.", session.History);
         }

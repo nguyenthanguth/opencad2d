@@ -467,7 +467,10 @@ namespace OpenCAD2D
                 if (Keywords.Count > 0)
                 {
                     bool noOr = Kind == CadPromptKind.Keyword || _noOr;
-                    text.Append(_breaksBeforeKeywords ? (noOr ? "\n[" : " or\n[") : (noOr ? " [" : " or ["))
+                    string prefix = _breaksBeforeKeywords
+                        ? (noOr ? "\n[" : " or\n[")
+                        : (_keywordsTight ? "[" : (noOr ? " [" : " or ["));
+                    text.Append(prefix)
                         .Append(string.Join("/", Keywords))
                         .Append(_note)
                         .Append(']')
@@ -682,6 +685,16 @@ namespace OpenCAD2D
         internal CadPrompt ShowingEmptyDefault()
         {
             _showsEmptyDefault = true;
+            return this;
+        }
+
+        // Whether the brackets follow the message with no space, as AutoCAD writes "Save current UCS with named views?[Yes/No]<Yes>:".
+        private bool _keywordsTight;
+
+        /// <summary>Writes the brackets straight after the message with no space, as AutoCAD writes "Save current UCS with named views?[Yes/No]&lt;Yes&gt;:".</summary>
+        internal CadPrompt WithKeywordsTight()
+        {
+            _keywordsTight = true;
             return this;
         }
 
@@ -1238,6 +1251,9 @@ namespace OpenCAD2D
 
         /// <summary>The object snap a point answer was picked with (<see cref="CadCommandSession.Feed(CadSnapResult, bool)"/>), which an associative dimension ties its point to; null for a point typed or picked with none.</summary>
         internal CadSnapResult Snap { get; set; }
+
+        /// <summary>The world Z coordinate explicitly parsed from a typed 3D, WCS or relative point; null when a 2D point should take its Z from an object snap or the current construction elevation.</summary>
+        internal double? TypedZ { get; set; }
 
         /// <summary>Gets whether the answer is Enter with nothing typed.</summary>
         public bool IsNone => Kind == CadInputKind.None;

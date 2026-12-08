@@ -170,11 +170,11 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "UCS", "W", "UCS", "NA", "R", "tilted30");
             Assert.Equal("Tilted30", systems.Current.Name);
-            Run(session, "UCS", "NA", "R", "Nothing");
-            Assert.Equal("Cannot find UCS Nothing.", session.History.Last());
+            Run(session, "UCS", "NA", "R", "Nothing", Enter);
+            Assert.Contains("Cannot find UCS \"Nothing\".", session.History);
 
             Run(session, "UCS", "NA", "D", "T*");
-            Assert.Equal("1 UCS deleted.", session.History.Last());
+            Assert.Equal("Deleted 1 UCS name.", session.History.Last());
             Assert.Empty(systems.Named);
             Assert.Null(systems.Current.Name);
             Assert.Equal(Math.PI / 6.0, systems.Current.Angle, 12);

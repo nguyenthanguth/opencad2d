@@ -436,6 +436,11 @@ namespace OpenCAD2D
         /// </summary>
         private static double PointElevation(CadCommandContext c, CadInput input)
         {
+            if (input?.TypedZ != null)
+            {
+                return input.TypedZ.Value;
+            }
+
             if (
                 input?.Snap == null
                 || string.IsNullOrEmpty(input.Snap.Handle)
