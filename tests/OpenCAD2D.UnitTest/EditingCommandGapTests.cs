@@ -251,7 +251,7 @@ namespace OpenCAD2D.UnitTest
 
             CadCommandSession session = Start(document, "LAYISO", new[] { "A1" }, Enter);
 
-            Assert.Equal("Layer \"Steel\" has been isolated.", session.History.Last());
+            Assert.Equal("Layer Steel has been isolated.", session.History.Last());
             Assert.False(document.Database.LayerTable["Steel"].IsOff);
             Assert.True(document.Database.LayerTable["0"].IsOff);
             Assert.True(document.Database.LayerTable["Locked"].IsOff);
@@ -262,7 +262,7 @@ namespace OpenCAD2D.UnitTest
             Assert.False(document.Database.LayerTable["Locked"].IsOff);
 
             Run(session, "LAYUNISO");
-            Assert.Equal("No layers were isolated by LAYISO.", session.History.Last());
+            Assert.Equal("No layers to restore from LAYISO command.", session.History.Last());
         }
 
         [Fact]

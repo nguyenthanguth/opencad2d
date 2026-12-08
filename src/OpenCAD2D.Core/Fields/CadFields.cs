@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using GeometryHelper;
 using GeometryHelper.Dxf;
+using GeometryHelper.Export;
 using GeometryHelper.Geometry;
 using OpenCAD2D.SheetSets;
 
@@ -52,6 +53,17 @@ namespace OpenCAD2D
 
         /// <summary>Gets or sets what a system variable holds as text, for the command line's session; null to read the header only.</summary>
         internal Func<string, string> Variable { get; set; }
+
+        /// <summary>Gets or sets whether read-only drawing metadata (such as <see cref="DxfDatabase.SummaryInfo"/>) may be cached across one evaluation pass.</summary>
+        internal bool CachePass { get; set; }
+
+        private DxfDatabaseSummaryInfo _summaryInfo;
+
+        /// <summary>Reads <see cref="DxfDatabase.SummaryInfo"/>, cached across a single pass when <see cref="CachePass"/> is set.</summary>
+        internal DxfDatabaseSummaryInfo GetSummaryInfo() =>
+            CachePass
+                ? (_summaryInfo ?? (_summaryInfo = Document.Database.SummaryInfo))
+                : Document.Database.SummaryInfo;
     }
 
     /// <summary>
@@ -66,6 +78,12 @@ namespace OpenCAD2D
     {
         private const string NoValue = "----";
         internal const string Error = "####";
+
+        /// <summary>How many texts fell back to tearing down and rebuilding their FIELD tree in the last <see cref="UpdateAll"/> call.</summary>
+        internal static int LastUpdateFullRebuilds { get; private set; }
+
+        /// <summary>How many FIELD DXF records were read in the last <see cref="UpdateAll"/> call.</summary>
+        internal static int LastUpdateRecordReads { get; private set; }
 
         /// <summary>Whether a drawing can hold fields: AutoCAD 2004 (AC1018) and later.</summary>
         internal static bool CanHold(DxfDatabase database) =>
@@ -110,11 +128,17 @@ namespace OpenCAD2D
         {
             if (entity is DxfMText mtext)
             {
-                mtext.Contents = words;
+                if (!string.Equals(mtext.Contents, words, StringComparison.Ordinal))
+                {
+                    mtext.Contents = words;
+                }
             }
             else if (entity is DxfDBText text)
             {
-                text.TextString = words;
+                if (!string.Equals(text.TextString, words, StringComparison.Ordinal))
+                {
+                    text.TextString = words;
+                }
             }
             else if (entity is DxfDimension dimension)
             {
@@ -147,15 +171,17 @@ namespace OpenCAD2D
         }
 
         /// <summary>Whether a TEXT or an MTEXT holds a field.</summary>
-        internal static bool Has(DxfEntity entity)
+        internal static bool Has(DxfEntity entity) => GetFieldSafe(entity) != null;
+
+        private static DxfField GetFieldSafe(DxfEntity entity)
         {
             try
             {
-                return IsText(entity) && entity.GetField() != null;
+                return IsText(entity) ? entity.GetField() : null;
             }
             catch (InvalidOperationException)
             {
-                return false;
+                return null;
             }
         }
 
@@ -535,7 +561,7 @@ namespace OpenCAD2D
         /// <returns>Whether the words changed.</returns>
         internal static bool Update(DxfEntity entity, CadFieldContext context, out int found, out int updated)
         {
-            DxfField field = Has(entity) ? entity.GetField() : null;
+            DxfField field = GetFieldSafe(entity);
             found = 0;
             updated = 0;
 
@@ -544,16 +570,55 @@ namespace OpenCAD2D
                 return false;
             }
 
-            DxfFieldDraft draft = field.ToDraft();
-            PreserveStored(field, draft);
+            int recordReads = 0;
+            int fullRebuilds = 0;
+            DxfFile file = context.Document.Database.File;
+            FieldNode node = ReadFieldNode(field, ref recordReads);
+
+            if (node == null)
+            {
+                return false;
+            }
+
+            return UpdateLoaded(
+                entity,
+                node,
+                context,
+                file,
+                file.Supports(1021),
+                out found,
+                out updated,
+                ref fullRebuilds
+            );
+        }
+
+        private static bool UpdateLoaded(
+            DxfEntity entity,
+            FieldNode node,
+            CadFieldContext context,
+            DxfFile file,
+            bool r2007,
+            out int found,
+            out int updated,
+            ref int fullRebuilds
+        )
+        {
+            DxfFieldDraft draft = node.Draft;
             context.Entity = entity;
             string was = Words(entity);
             string words = Evaluate(draft, context, entity is DxfMText);
-            entity.SetField("TEXT", draft);
+
+            if (!TryWriteInPlace(file, node, r2007))
+            {
+                entity.SetField("TEXT", draft);
+                fullRebuilds++;
+            }
+
             SetWords(entity, words);
             List<DxfFieldDraft> fields =
                 draft.Evaluator == "_text" ? draft.Children : new List<DxfFieldDraft> { draft };
             found = fields.Count;
+            updated = 0;
 
             foreach (DxfFieldDraft one in fields)
             {
@@ -577,15 +642,22 @@ namespace OpenCAD2D
         /// <returns>How many fields the edit changed.</returns>
         internal static int Rewrite(DxfEntity entity, Func<DxfFieldDraft, int> edit, CadFieldContext context)
         {
-            DxfField field = Has(entity) ? entity.GetField() : null;
+            DxfField field = GetFieldSafe(entity);
 
             if (field == null)
             {
                 return 0;
             }
 
-            DxfFieldDraft draft = field.ToDraft();
-            PreserveStored(field, draft);
+            int recordReads = 0;
+            FieldNode node = ReadFieldNode(field, ref recordReads);
+
+            if (node == null)
+            {
+                return 0;
+            }
+
+            DxfFieldDraft draft = node.Draft;
             int changed = edit(draft);
 
             if (changed == 0)
@@ -595,7 +667,13 @@ namespace OpenCAD2D
 
             context.Entity = entity;
             string words = Evaluate(draft, context, entity is DxfMText);
-            entity.SetField("TEXT", draft);
+            DxfFile file = context.Document.Database.File;
+
+            if (!TryWriteInPlace(file, node, file.Supports(1021)))
+            {
+                entity.SetField("TEXT", draft);
+            }
+
             SetWords(entity, words);
             return changed;
         }
@@ -617,6 +695,8 @@ namespace OpenCAD2D
             IList<Action> undo = null
         )
         {
+            LastUpdateFullRebuilds = 0;
+            LastUpdateRecordReads = 0;
             DxfDatabase database = document.Database;
 
             if (!CanHold(database) || (Eval(database) & reason) == 0)
@@ -625,22 +705,33 @@ namespace OpenCAD2D
             }
 
             var changed = 0;
+            int recordReads = 0;
+            int fullRebuilds = 0;
+            DxfFile file = database.File;
+            bool r2007 = file.Supports(1021);
+            var context = new CadFieldContext(document, reason) { Variable = variable, CachePass = true };
+            List<string> textHandles = TextsWithFields(document);
+
+            if (textHandles.Count > 0)
+            {
+                file.AddClass("FIELD", "AcDbField", 1152);
+            }
 
             Dictionary<string, DxfAttributeReference> attributes = null;
 
-            foreach (string handle in TextsWithFields(document))
+            foreach (string handle in textHandles)
             {
                 DxfEntity entity = TextOf(document, handle, ref attributes);
+                DxfField currentField = entity == null ? null : GetFieldSafe(entity);
 
-                if (entity == null || !Has(entity))
+                if (currentField == null)
                 {
                     continue;
                 }
 
-                DxfField currentField = entity.GetField();
-                DxfFieldDraft draft = currentField.ToDraft();
+                FieldNode node = ReadFieldNode(currentField, ref recordReads);
 
-                if (!Holds(draft, reason))
+                if (node == null || !Holds(node.Draft, reason))
                 {
                     continue;
                 }
@@ -648,31 +739,51 @@ namespace OpenCAD2D
                 try
                 {
                     string priorWords = undo != null ? Words(entity) : null;
+                    List<FieldRecordSnapshot> priorRecords = null;
                     DxfFieldDraft priorDraft = null;
 
                     if (undo != null)
                     {
-                        priorDraft = currentField.ToDraft();
-                        PreserveStored(currentField, priorDraft);
+                        if (CanWriteInPlace(node))
+                        {
+                            priorRecords = new List<FieldRecordSnapshot>();
+                            SnapshotNode(node, priorRecords);
+                        }
+                        else
+                        {
+                            priorDraft = currentField.ToDraft();
+                            PreserveStored(currentField, priorDraft);
+                        }
                     }
 
-                    bool textChanged = Update(entity, new CadFieldContext(document, reason) { Variable = variable });
+                    bool textChanged = UpdateLoaded(entity, node, context, file, r2007, out _, out _, ref fullRebuilds);
 
                     if (textChanged)
                     {
                         changed++;
                     }
 
-                    // Update always rewrites the entity's FIELD record (e.g. stored value/timestamp on MTEXT, TEXT, ATTRIB, ATTDEF),
+                    // Update always writes the entity's FIELD record when its evaluated state/value changes,
                     // so record an undo entry whenever Update ran even when the shown words stayed the same.
                     if (undo != null)
                     {
                         DxfEntity capturedEntity = entity;
+                        List<FieldRecordSnapshot> capturedRecords = priorRecords;
                         DxfFieldDraft capturedDraft = priorDraft;
                         string capturedWords = priorWords;
                         undo.Add(() =>
                         {
-                            if (capturedDraft != null)
+                            if (capturedRecords != null)
+                            {
+                                foreach (FieldRecordSnapshot snap in capturedRecords)
+                                {
+                                    if (!snap.Item.IsRemoved)
+                                    {
+                                        file.ReplaceTail(snap.Item, snap.TailFrom, snap.Groups);
+                                    }
+                                }
+                            }
+                            else if (capturedDraft != null)
                             {
                                 capturedEntity.SetField("TEXT", capturedDraft);
                             }
@@ -687,6 +798,9 @@ namespace OpenCAD2D
                     GeometryHelperLog.Err("CadFields: the fields of " + handle + " were not updated.", exception);
                 }
             }
+
+            LastUpdateFullRebuilds = fullRebuilds;
+            LastUpdateRecordReads = recordReads;
 
             // The formulas and fields of the cells of tables, worked out from the cells and the drawing.
             foreach (string handle in TablesWithFields(document))
@@ -730,6 +844,448 @@ namespace OpenCAD2D
 
             return changed;
         }
+
+        private sealed class FieldNode
+        {
+            internal FieldNode(
+                DxfItem item,
+                int tailFrom,
+                List<DxfTypedValue> tail,
+                DxfFieldDraft draft,
+                List<FieldNode> children,
+                bool canUpdateInPlace
+            )
+            {
+                Item = item;
+                TailFrom = tailFrom;
+                Tail = tail;
+                Draft = draft;
+                Children = children;
+                CanUpdateInPlace = canUpdateInPlace;
+            }
+
+            internal DxfItem Item { get; }
+
+            internal int TailFrom { get; }
+
+            internal List<DxfTypedValue> Tail { get; }
+
+            internal DxfFieldDraft Draft { get; }
+
+            internal List<FieldNode> Children { get; }
+
+            internal bool CanUpdateInPlace { get; }
+        }
+
+        private readonly struct FieldRecordSnapshot
+        {
+            internal FieldRecordSnapshot(DxfItem item, int tailFrom, List<KeyValuePair<int, string>> groups)
+            {
+                Item = item;
+                TailFrom = tailFrom;
+                Groups = groups;
+            }
+
+            internal DxfItem Item { get; }
+
+            internal int TailFrom { get; }
+
+            internal List<KeyValuePair<int, string>> Groups { get; }
+        }
+
+        /// <summary>Reads an existing <see cref="DxfField"/> tree into a draft with its stored records and DXF handles in one pass per FIELD record.</summary>
+        private static FieldNode ReadFieldNode(DxfField field, ref int recordReads)
+        {
+            if (field?.Item == null)
+            {
+                return null;
+            }
+
+            var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            if (field.Item.Handle != null)
+            {
+                visited.Add(field.Item.Handle);
+            }
+
+            return ReadFieldItem(field.Item.File, field.Item, null, visited, 0, ref recordReads);
+        }
+
+        private static FieldNode ReadFieldItem(
+            DxfFile file,
+            DxfItem item,
+            string expectedOwner,
+            HashSet<string> visited,
+            int depth,
+            ref int recordReads
+        )
+        {
+            if (item == null || item.IsRemoved || depth > MaxFieldDepth)
+            {
+                return null;
+            }
+
+            List<DxfTypedValue> tail = file.TailOf(item, 0);
+            recordReads++;
+            bool braced = false;
+            string owner = null;
+            int tailFrom = -1;
+
+            for (int g = 0; g < tail.Count; g++)
+            {
+                DxfTypedValue group = tail[g];
+
+                if (group.TypeCode == 102)
+                {
+                    braced = group.Value.Trim().StartsWith("{", StringComparison.Ordinal);
+                }
+                else if (!braced && group.TypeCode == 330 && owner == null)
+                {
+                    owner = group.Value.Trim();
+                }
+                else if (!braced && group.TypeCode == 100 && group.Value.Trim() == "AcDbField")
+                {
+                    tailFrom = g + 1;
+                    break;
+                }
+            }
+
+            bool canUpdateInPlace =
+                tailFrom >= 0
+                && (expectedOwner == null || string.Equals(owner, expectedOwner, StringComparison.OrdinalIgnoreCase));
+            var draft = new DxfFieldDraft();
+            string evaluator = null;
+            var codeText = new StringBuilder();
+            bool seen90 = false;
+            bool formatted = false;
+            int optionIndex = -1;
+            string last301 = string.Empty;
+            List<string> childHandles = null;
+
+            for (int g = tailFrom; tailFrom >= 0 && g < tail.Count; g++)
+            {
+                DxfTypedValue group = tail[g];
+                int code = group.TypeCode;
+
+                if (evaluator == null && code == 1)
+                {
+                    evaluator = group.Value;
+                }
+
+                if (!seen90)
+                {
+                    if (code == 90)
+                    {
+                        seen90 = true;
+                    }
+                    else if (code == 2 || code == 3)
+                    {
+                        codeText.Append(group.Value);
+                    }
+                }
+
+                if (code == 360)
+                {
+                    (childHandles ?? (childHandles = new List<string>())).Add(group.Value);
+                }
+                else if (code == 331)
+                {
+                    draft.Objects.Add(group.Value.Trim());
+                }
+                else if (code == 4 && !formatted && optionIndex < 0)
+                {
+                    formatted = true;
+                    draft.Format = group.Value;
+                }
+                else if (code == 91 && optionIndex < 0)
+                {
+                    optionIndex = g;
+                    draft.Option = ParseInt(group.Value, DxfFieldDraft.Automatic);
+                }
+
+                if (code == 301)
+                {
+                    last301 = group.Value;
+                }
+            }
+
+            draft.Evaluator = evaluator ?? string.Empty;
+            draft.Code = codeText.ToString();
+
+            if (draft.Evaluator != "_text")
+            {
+                draft.Shown = last301;
+
+                if (optionIndex >= 0)
+                {
+                    CopyStoredRecordGroups(tail, optionIndex, draft);
+                }
+            }
+
+            var children = new List<FieldNode>(childHandles == null ? 0 : childHandles.Count);
+
+            if (childHandles != null)
+            {
+                foreach (string childHandle in childHandles)
+                {
+                    DxfItem childItem = file.ObjectItem(childHandle);
+
+                    if (childItem == null || childItem.Type != "FIELD")
+                    {
+                        canUpdateInPlace = false;
+                        continue;
+                    }
+
+                    string key = childItem.Handle ?? childHandle.Trim();
+
+                    if (!visited.Add(key))
+                    {
+                        canUpdateInPlace = false;
+                    }
+
+                    FieldNode childNode = ReadFieldItem(
+                        file,
+                        childItem,
+                        item.Handle,
+                        visited,
+                        depth + 1,
+                        ref recordReads
+                    );
+
+                    if (childNode != null)
+                    {
+                        children.Add(childNode);
+                        draft.Children.Add(childNode.Draft);
+
+                        if (!childNode.CanUpdateInPlace)
+                        {
+                            canUpdateInPlace = false;
+                        }
+                    }
+                    else
+                    {
+                        canUpdateInPlace = false;
+                    }
+                }
+            }
+
+            return new FieldNode(item, tailFrom, tail, draft, children, canUpdateInPlace);
+        }
+
+        private static bool CanWriteInPlace(FieldNode node)
+        {
+            if (
+                node == null
+                || !node.CanUpdateInPlace
+                || node.Item == null
+                || node.Item.IsRemoved
+                || node.TailFrom < 0
+                || node.Children.Count != node.Draft.Children.Count
+            )
+            {
+                return false;
+            }
+
+            for (int i = 0; i < node.Children.Count; i++)
+            {
+                if (
+                    !ReferenceEquals(node.Children[i].Draft, node.Draft.Children[i])
+                    || !CanWriteInPlace(node.Children[i])
+                )
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool TryWriteInPlace(DxfFile file, FieldNode node, bool r2007)
+        {
+            if (!CanWriteInPlace(node))
+            {
+                return false;
+            }
+
+            WriteNodeInPlace(file, node, r2007);
+            return true;
+        }
+
+        private static void WriteNodeInPlace(DxfFile file, FieldNode node, bool r2007)
+        {
+            List<KeyValuePair<int, string>> groups = BuildOwnGroups(node, r2007);
+
+            if (!SameTailGroups(node.Tail, node.TailFrom, groups))
+            {
+                file.ReplaceTail(node.Item, node.TailFrom, groups);
+            }
+
+            for (int i = 0; i < node.Children.Count; i++)
+            {
+                WriteNodeInPlace(file, node.Children[i], r2007);
+            }
+        }
+
+        private static void SnapshotNode(FieldNode node, List<FieldRecordSnapshot> snapshots)
+        {
+            var groups = new List<KeyValuePair<int, string>>(Math.Max(0, node.Tail.Count - node.TailFrom));
+
+            for (int i = node.TailFrom; i < node.Tail.Count; i++)
+            {
+                groups.Add(new KeyValuePair<int, string>(node.Tail[i].TypeCode, node.Tail[i].Value));
+            }
+
+            snapshots.Add(new FieldRecordSnapshot(node.Item, node.TailFrom, groups));
+
+            for (int i = 0; i < node.Children.Count; i++)
+            {
+                SnapshotNode(node.Children[i], snapshots);
+            }
+        }
+
+        private static bool SameTailGroups(
+            List<DxfTypedValue> tail,
+            int tailFrom,
+            List<KeyValuePair<int, string>> groups
+        )
+        {
+            if (tail.Count - tailFrom != groups.Count)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < groups.Count; i++)
+            {
+                DxfTypedValue existing = tail[tailFrom + i];
+
+                if (
+                    existing.TypeCode != groups[i].Key
+                    || !string.Equals(existing.Value, groups[i].Value, StringComparison.Ordinal)
+                )
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>Builds the groups after <c>100 AcDbField</c> matching <see cref="DxfField"/>'s R2004/R2007+ layout, preserving existing child handles.</summary>
+        private static List<KeyValuePair<int, string>> BuildOwnGroups(FieldNode node, bool r2007)
+        {
+            DxfFieldDraft draft = node.Draft;
+            var groups = new List<KeyValuePair<int, string>>(32);
+            groups.Add(G(1, draft.Evaluator));
+            string code = draft.Code;
+            groups.Add(G(2, code.Length > 250 ? code.Substring(0, 250) : code));
+
+            for (int from = 250; from < code.Length; from += 250)
+            {
+                groups.Add(G(3, code.Substring(from, Math.Min(250, code.Length - from))));
+            }
+
+            groups.Add(G(90, node.Children.Count.ToString(CultureInfo.InvariantCulture)));
+
+            for (int i = 0; i < node.Children.Count; i++)
+            {
+                groups.Add(G(360, node.Children[i].Item.Handle));
+            }
+
+            groups.Add(G(97, draft.Objects.Count.ToString(CultureInfo.InvariantCulture)));
+
+            foreach (string handle in draft.Objects)
+            {
+                groups.Add(G(331, handle));
+            }
+
+            if (!r2007)
+            {
+                groups.Add(G(4, draft.Format));
+            }
+
+            groups.Add(G(91, draft.Option.ToString(CultureInfo.InvariantCulture)));
+            groups.Add(G(92, draft.Filing.ToString(CultureInfo.InvariantCulture)));
+            groups.Add(G(94, draft.State.ToString(CultureInfo.InvariantCulture)));
+            groups.Add(G(95, draft.Status.ToString(CultureInfo.InvariantCulture)));
+            groups.Add(G(96, draft.Error.ToString(CultureInfo.InvariantCulture)));
+            groups.Add(G(300, draft.Message));
+            groups.Add(G(93, draft.Data.Count.ToString(CultureInfo.InvariantCulture)));
+
+            foreach (KeyValuePair<string, DxfFieldValue> data in draft.Data)
+            {
+                groups.Add(G(6, data.Key));
+                AddFieldValueGroups(groups, data.Value, r2007);
+            }
+
+            groups.Add(G(7, "ACFD_FIELD_VALUE"));
+            AddFieldValueGroups(groups, draft.Value, r2007);
+            groups.Add(G(301, draft.Shown));
+            groups.Add(G(98, draft.Shown.Length.ToString(CultureInfo.InvariantCulture)));
+            return groups;
+        }
+
+        private static void AddFieldValueGroups(List<KeyValuePair<int, string>> groups, DxfFieldValue value, bool r2007)
+        {
+            if (r2007)
+            {
+                groups.Add(G(93, value.Flags.ToString(CultureInfo.InvariantCulture)));
+            }
+
+            groups.Add(G(90, value.Type.ToString(CultureInfo.InvariantCulture)));
+
+            if (!r2007 || (value.Flags & 1) == 0)
+            {
+                switch (value.Type)
+                {
+                    case 0:
+                    case 1:
+                        groups.Add(G(91, value.Long.ToString(CultureInfo.InvariantCulture)));
+                        break;
+                    case 2:
+                        groups.Add(G(140, FormatFieldNumber(value.Double)));
+                        break;
+                    case 8:
+                        string bytes = DxfField.DateBytes(value.Date, r2007, TimeZoneInfo.Local);
+                        groups.Add(G(92, (bytes.Length / 2).ToString(CultureInfo.InvariantCulture)));
+                        groups.Add(G(310, bytes));
+                        break;
+                    case 16:
+                    case 32:
+                        groups.Add(G(11, FormatFieldNumber(value.X)));
+                        groups.Add(G(21, FormatFieldNumber(value.Y)));
+
+                        if (value.Type == 32)
+                        {
+                            groups.Add(G(31, FormatFieldNumber(value.Z)));
+                        }
+
+                        break;
+                    case 64:
+                        groups.Add(G(330, value.Handle));
+                        break;
+                    default:
+                        groups.Add(G(1, value.Text));
+                        break;
+                }
+            }
+
+            if (r2007)
+            {
+                groups.Add(G(94, value.Unit.ToString(CultureInfo.InvariantCulture)));
+                groups.Add(G(300, value.Format));
+                groups.Add(G(302, value.Shown));
+                groups.Add(G(304, "ACVALUE_END"));
+            }
+        }
+
+        private static string FormatFieldNumber(double value)
+        {
+            string text = Numbers.Exact(value + 0.0);
+            return text.IndexOf('.') < 0 && text.IndexOf('E') < 0 ? text + ".0" : text;
+        }
+
+        private static KeyValuePair<int, string> G(int code, string value) =>
+            new KeyValuePair<int, string>(code, value);
 
         /// <summary>Copies each field's stored evaluation state, status, data, value and shown text from its <see cref="DxfField"/> tree into its draft so fields skipped by evaluation reason keep their cached record intact.</summary>
         private static void PreserveStored(DxfField field, DxfFieldDraft draft, int depth = 0)
@@ -797,6 +1353,17 @@ namespace OpenCAD2D
             {
                 return;
             }
+
+            CopyStoredRecordGroups(own, i, draft);
+        }
+
+        private static void CopyStoredRecordGroups(
+            IReadOnlyList<DxfTypedValue> own,
+            int optionIndex,
+            DxfFieldDraft draft
+        )
+        {
+            int i = optionIndex;
 
             // Skip group 91 (Option, already read by ToDraft).
             i++;
@@ -1474,7 +2041,6 @@ namespace OpenCAD2D
             field.Data.Add(new KeyValuePair<string, DxfFieldValue>("Variable", DxfFieldValue.Named(name)));
             CadDocument document = context.Document;
             DxfDatabase database = document.Database;
-            DxfDatabaseSummaryInfo info = database.SummaryInfo;
             CadFieldFormat parsed = CadFieldFormat.Parse(format);
 
             switch (name.ToUpperInvariant())
@@ -1553,28 +2119,28 @@ namespace OpenCAD2D
                     );
                     return;
                 case "AUTHOR":
-                    Summary(field, format, info.Author);
+                    Summary(field, format, context.GetSummaryInfo().Author);
                     return;
                 case "TITLE":
-                    Summary(field, format, info.Title);
+                    Summary(field, format, context.GetSummaryInfo().Title);
                     return;
                 case "SUBJECT":
-                    Summary(field, format, info.Subject);
+                    Summary(field, format, context.GetSummaryInfo().Subject);
                     return;
                 case "KEYWORDS":
-                    Summary(field, format, info.Keywords);
+                    Summary(field, format, context.GetSummaryInfo().Keywords);
                     return;
                 case "COMMENTS":
-                    Summary(field, format, info.Comments);
+                    Summary(field, format, context.GetSummaryInfo().Comments);
                     return;
                 case "HYPERLINKBASE":
-                    Summary(field, format, info.HyperlinkBase);
+                    Summary(field, format, context.GetSummaryInfo().HyperlinkBase);
                     return;
                 case "LASTSAVEDBY":
-                    Summary(field, format, info.LastSavedBy);
+                    Summary(field, format, context.GetSummaryInfo().LastSavedBy);
                     return;
                 case "REVISIONNUMBER":
-                    Summary(field, format, info.RevisionNumber);
+                    Summary(field, format, context.GetSummaryInfo().RevisionNumber);
                     return;
                 case "LOGIN":
                     Text(field, format, context.Login ?? string.Empty);

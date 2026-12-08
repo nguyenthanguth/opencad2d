@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -17,8 +18,167 @@ namespace OpenCAD2D
         private static void AddLayerCopyTo(CadCommandRegistry registry)
         {
             registry.Add(new CadCommand("LAYCUR", LayerToCurrent, true));
+            registry.Add(new CadCommand("LAYMCUR", MakeLayerCurrent, true));
+            registry.Add(new CadCommand("LAYMCH", MatchLayer, true));
+            registry.Add(new CadCommand("-LAYMCH", MatchLayer, true));
             registry.Add(new CadCommand("COPYTOLAYER", CopyToLayer, true));
             registry.Add(new CadCommand("-COPYTOLAYER", CopyToLayer, true));
+        }
+
+        /// <summary>LAYMCUR: the layer of the object selected, or of one picked, becomes current.</summary>
+        private static IEnumerable<CadPrompt> MakeLayerCurrent(CadCommandContext c)
+        {
+            string handle = c.PreSelected.OrderBy(h => h, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+
+            if (handle == null)
+            {
+                yield return CadPrompt.ForEntity("Select object whose layer will become current");
+
+                if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)
+                {
+                    yield break;
+                }
+
+                handle = c.Input.Handles[0];
+            }
+
+            DxfEntity entity = c.Document.FindEntity(handle);
+
+            if (entity == null)
+            {
+                yield break;
+            }
+
+            c.OpenUndoStep();
+            CadEditResult result = CadLayerEditor.SetCurrent(c.Document, entity.Layer);
+            c.Write(result.Succeeded ? entity.Layer + " is now the current layer." : result.Message);
+            c.ClearsSelection = true;
+        }
+
+        /// <summary>
+        /// LAYMCH and -LAYMCH: changes the layer of selected objects to match a picked object's layer or a named layer
+        /// (offering to create the layer if it does not exist), as AutoCAD 2021 asks on the command line.
+        /// </summary>
+        private static IEnumerable<CadPrompt> MatchLayer(CadCommandContext c)
+        {
+            foreach (CadPrompt prompt in c.SelectObjectsOf("Select objects to be changed", e => true))
+            {
+                yield return prompt;
+            }
+
+            if (c.Selected.Count == 0)
+            {
+                yield break;
+            }
+
+            string dest = null;
+            bool create = false;
+
+            while (dest == null)
+            {
+                yield return CadPrompt
+                    .ForEntity("Select object on destination layer", new[] { "Name" })
+                    .Expecting("Last/Name");
+
+                if (c.Input.IsNone)
+                {
+                    yield break;
+                }
+
+                if (c.Input.Is("Name"))
+                {
+                    yield return CadPrompt.ForString("Enter layer name");
+
+                    if (c.Input.IsNone || c.Input.Kind != CadInputKind.Text)
+                    {
+                        yield break;
+                    }
+
+                    string typed = c.Input.Text.Trim();
+
+                    if (typed.Length == 0)
+                    {
+                        yield break;
+                    }
+
+                    if (c.Database.LayerTable.Has(typed))
+                    {
+                        DxfLayerTableRecord existing = c.Database.LayerTable[typed];
+
+                        if (existing.IsDependent)
+                        {
+                            c.Write("Invalid layer name.");
+                            continue;
+                        }
+
+                        dest = existing.Name;
+                    }
+                    else
+                    {
+                        yield return CadPrompt.ForKeyword(
+                            "Layer does not exist. Would you like to create it?",
+                            new[] { "Yes", "No" },
+                            "Yes"
+                        );
+
+                        if (!c.Input.Is("Yes"))
+                        {
+                            c.Write("Error in executing the command.");
+                            yield break;
+                        }
+
+                        dest = typed;
+                        create = true;
+                    }
+                }
+                else if (c.Input.Kind == CadInputKind.Selection)
+                {
+                    string picked = LayerOf(c);
+
+                    if (picked == null)
+                    {
+                        continue;
+                    }
+
+                    if (c.Database.LayerTable.Has(picked) && c.Database.LayerTable[picked].IsDependent)
+                    {
+                        c.Write("Invalid layer name.");
+                        continue;
+                    }
+
+                    dest = c.Database.LayerTable.Has(picked) ? c.Database.LayerTable[picked].Name : picked;
+                }
+            }
+
+            c.OpenUndoStep();
+
+            if (create)
+            {
+                CadEditResult added = CadLayerEditor.Add(c.Document, dest);
+
+                if (!added.Succeeded)
+                {
+                    c.Write(added.Message);
+                    yield break;
+                }
+            }
+
+            CadEditResult result = CadPropertyEditor.Set(c.Document, c.Selected, "Layer", dest);
+
+            if (!result.Succeeded)
+            {
+                c.Write(result.Message);
+                yield break;
+            }
+
+            c.Write(
+                c.Selected.Count == 1
+                    ? "One object changed to layer \"" + dest + "\""
+                    : c.Selected.Count.ToString(CultureInfo.InvariantCulture)
+                        + " objects changed to layer \""
+                        + dest
+                        + "\""
+            );
         }
 
         /// <summary>LAYCUR: "Select objects to be changed to the current layer:", then "2 objects changed to layer "B" (the current layer)."</summary>

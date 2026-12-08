@@ -162,17 +162,15 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal(8.31778, autoColsFixedRows.RowHeight(r), 4);
             }
 
-            // from Style prints the notice and asks the columns prompt again when no style holds a starting table.
+            // from Style prints the notice and ends the command when no style holds a starting table (AutoCAD 2021).
             int beforeStyle = session.History.Count;
             Run(session, "-TABLE", "S");
-            Assert.True(session.IsRunning);
-            Assert.Contains("Enter number of columns", session.PromptText);
+            Assert.False(session.IsRunning);
             Assert.Contains(session.History.Skip(beforeStyle), l =>
                 l.Contains(
                     "There are no table styles containing tables.  Add a table to a table style by using the TABLESTYLE command."
                 )
             );
-            Run(session, Esc);
         }
 
         private static void AnswerInsertTable(CadCommandSession session, Action<CadInsertTableRequest> fill)

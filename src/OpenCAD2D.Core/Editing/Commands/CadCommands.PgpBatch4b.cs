@@ -535,38 +535,39 @@ namespace OpenCAD2D
         /// [Block/Dimstyle/LAyer/LType/Style]:", then "Enter dependent Layer name(s):", names with wildcards parted by commas,
         /// as AutoCAD 2021 asks them; a layer, linetype, text style or dimension style an external reference brought
         /// (<c>grid|WALL</c>) is renamed <c>grid$0$WALL</c> and is the drawing's own, a block of the reference's drawing becomes
-        /// the block <c>grid$0$BLK</c>. "1 Layer(s) bound." or "No matching Layer names found.", and the first question again,
-        /// until Enter, the whole command one undo step.
+        /// the block <c>grid$0$BLK</c>. Prints "1 Layer(s) bound." or "No matching Layer names found." and ends the command
+        /// immediately, as AutoCAD 2021 does, the whole command one undo step.
         /// </summary>
         private static IEnumerable<CadPrompt> XBind(CadCommandContext c)
         {
-            while (true)
+            yield return CadPrompt.ForKeyword("Enter symbol type to bind", XbindKinds.Select(k => k[0]).ToArray());
+
+            string[] kind = c.Input.Kind == CadInputKind.Keyword ? XbindKinds.First(k => c.Input.Is(k[0])) : null;
+
+            if (kind == null)
             {
-                yield return CadPrompt.ForKeyword("Enter symbol type to bind", XbindKinds.Select(k => k[0]).ToArray());
-
-                string[] kind = c.Input.Kind == CadInputKind.Keyword ? XbindKinds.First(k => c.Input.Is(k[0])) : null;
-
-                if (kind == null)
-                {
-                    yield break;
-                }
-
-                yield return CadPrompt.ForString("Enter dependent " + kind[2] + " name(s)");
-
-                if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Trim().Length == 0)
-                {
-                    continue;
-                }
-
-                string[] patterns = c.Input.Text.Split(',').Select(p => p.Trim()).Where(p => p.Length > 0).ToArray();
-                int bound = kind[1] == "BLOCK" ? BindBlocks(c, patterns) : BindSymbols(c, kind[1], patterns);
-
-                c.Write(
-                    bound == 0
-                        ? "No matching " + kind[2] + " names found."
-                        : bound.ToString(CultureInfo.InvariantCulture) + " " + kind[2] + "(s) bound."
-                );
+                yield break;
             }
+
+            yield return CadPrompt.ForString("Enter dependent " + kind[2] + " name(s)");
+
+            if (c.Input.Kind != CadInputKind.Text && c.Input.Kind != CadInputKind.None)
+            {
+                yield break;
+            }
+
+            string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text : string.Empty;
+            string[] patterns = typed.Split(',').Select(p => p.Trim()).Where(p => p.Length > 0).ToArray();
+            int bound =
+                patterns.Length == 0 ? 0
+                : kind[1] == "BLOCK" ? BindBlocks(c, patterns)
+                : BindSymbols(c, kind[1], patterns);
+
+            c.Write(
+                bound == 0
+                    ? "No matching " + kind[2] + " names found."
+                    : bound.ToString(CultureInfo.InvariantCulture) + " " + kind[2] + "(s) bound."
+            );
         }
 
         /// <summary>The names of the records of a table that an external reference brought, in ordinal order.</summary>
@@ -698,6 +699,7 @@ namespace OpenCAD2D
 
                         var made = new DxfBlockTableRecord { Name = name, Origin = step.Item2.Origin };
                         s.Database.BlockTable.Add(made);
+                        CopyBlockProperties(step.Item2, made);
                         var had = new SymbolNames(s.Database);
                         step.Item3.WblockCloneObjects(new List<DxfEntity>(step.Item2), made);
                         BindSymbolsUsedBy(

@@ -137,7 +137,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.False(session.IsRunning);
             Assert.Equal("1 found", Assert.Single(FoundLines(session)));
-            Assert.Equal("Layer \"Steel\" has been isolated.", session.History.Last());
+            Assert.Equal("Layer Steel has been isolated.", session.History.Last());
             Assert.True(document.Database.LayerTable["0"].IsOff);
             Assert.False(document.Database.LayerTable["Steel"].IsOff);
             Assert.Empty(document.Selection.Handles);
@@ -151,7 +151,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadCommandSession session = Started("LAYISO", Array.Empty<string>(), out CadDocument document);
 
-            Assert.Equal("Select objects on the layer(s) to be isolated:", session.PromptText);
+            Assert.Equal("Select objects on the layer(s) to be isolated or [Settings]:", session.PromptText);
             Run(session, new[] { "A1" }, Enter);
             Assert.False(session.IsRunning);
             Assert.True(document.Database.LayerTable["0"].IsOff);
@@ -162,7 +162,7 @@ namespace OpenCAD2D.UnitTest
         public void WithPickfirstZero_LayisoAsksWhateverWasSelected()
         {
             CadCommandSession session = Started("LAYISO", new[] { "A1" }, out CadDocument document, "PICKFIRST", "0");
-            Assert.Equal("Select objects on the layer(s) to be isolated:", session.PromptText);
+            Assert.Equal("Select objects on the layer(s) to be isolated or [Settings]:", session.PromptText);
             Run(session, Esc);
         }
 

@@ -727,10 +727,15 @@ namespace OpenCAD2D.UnitTest
         #region MEDIUM #23 - SPLINE Object
 
         [Fact]
-        public void Row23_Spline_ObjectPrompt_SaysSelectPolyline()
+        public void Row23_Spline_ObjectPrompt_MatchesMethodFitAndCv()
         {
             CadDocument document = Blank();
             CadCommandSession session = Start(document, "SPLINE", "O");
+            Assert.True(session.IsRunning);
+            Assert.Equal("Select spline-fit polyline:", session.PromptText);
+            Run(session, Esc);
+
+            Run(session, "SPLINE", "M", "CV", "O");
             Assert.True(session.IsRunning);
             Assert.Equal("Select polyline:", session.PromptText);
             Run(session, Esc);

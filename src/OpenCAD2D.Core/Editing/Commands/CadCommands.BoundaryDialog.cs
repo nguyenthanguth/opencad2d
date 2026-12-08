@@ -17,7 +17,7 @@ namespace OpenCAD2D
             var request = new CadBoundaryRequest
             {
                 IslandDetection = c.Remembered(BoundaryIslandsKey, 1.0) != 0.0,
-                IsRegion = BoundaryIsRegion(c.Session),
+                IsRegion = IsBoundaryRegion(c),
             };
 
             while (true)
@@ -38,7 +38,7 @@ namespace OpenCAD2D
                     }
 
                     c.Remember(BoundaryIslandsKey, request.IslandDetection ? 1.0 : 0.0);
-                    SetBoundaryIsRegion(c, request.IsRegion);
+                    c.Remember(BoundaryObjectTypeKey, request.IsRegion ? 0.0 : 1.0);
                     break;
                 }
 

@@ -33,7 +33,19 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            List<List<DxfCurve>> loops = RegionLoops(c.Document, c.Selected, c.Session.Tolerance, out int splines);
+            List<List<DxfCurve>> loops = RegionLoops(
+                c.Document,
+                c.Selected,
+                c.Session.Tolerance,
+                out int splines,
+                out bool allOpenCollinear
+            );
+
+            if (allOpenCollinear)
+            {
+                c.Write("All open edges cannot be colinear.");
+            }
+
             c.Write(Count(loops.Count, "loop", "loops") + " extracted.");
 
             if (splines > 0)
@@ -48,7 +60,7 @@ namespace OpenCAD2D
             int made = MakeRegions(
                 c,
                 loops.Select(l => new KeyValuePair<List<DxfCurve>, List<List<DxfCurve>>>(l, null)),
-                eraseSources: true
+                eraseSources: EraseDefiningObjects(c.Session)
             );
             c.Write(Count(made, "Region", "Regions") + " created.");
         }
@@ -164,6 +176,14 @@ namespace OpenCAD2D
             IEnumerable<string> handles,
             Tolerance tolerance,
             out int splines
+        ) => RegionLoops(document, handles, tolerance, out splines, out _);
+
+        internal static List<List<DxfCurve>> RegionLoops(
+            CadDocument document,
+            IEnumerable<string> handles,
+            Tolerance tolerance,
+            out int splines,
+            out bool allOpenCollinear
         )
         {
             var loops = new List<List<DxfCurve>>();
@@ -219,13 +239,53 @@ namespace OpenCAD2D
                 }
             }
 
+            allOpenCollinear = AllCollinearLines(open, tolerance);
             loops.AddRange(Joined(open, tolerance.EqualPoint));
             return loops;
         }
 
+        /// <summary>True when there is at least one open edge and every open edge is a <see cref="DxfLine"/> on one 3D line.</summary>
+        private static bool AllCollinearLines(List<DxfCurve> open, Tolerance tolerance)
+        {
+            if (open.Count == 0 || !(open[0] is DxfLine first))
+            {
+                return false;
+            }
+
+            GeoPoint3 origin = first.StartPoint;
+            GeoVector3 span = first.EndPoint - origin;
+            double length = span.Length;
+
+            if (!(length > tolerance.EqualPoint))
+            {
+                return false;
+            }
+
+            GeoVector3 dir = span / length;
+
+            foreach (DxfCurve curve in open)
+            {
+                if (!(curve is DxfLine line))
+                {
+                    return false;
+                }
+
+                if (
+                    (line.StartPoint - origin).CrossProduct(dir).Length > tolerance.EqualPoint
+                    || (line.EndPoint - origin).CrossProduct(dir).Length > tolerance.EqualPoint
+                )
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         /// <summary>
         /// The sets of curves that make one closed loop: ends are gathered into points within <paramref name="tolerance"/> of one
-        /// another, and a set of curves joined through those points is a loop where every point holds exactly two ends.
+        /// another via <see cref="CadBoundaryFinder.ChainClosedLoops"/>, and a set of curves joined through those points is a
+        /// loop where every point holds exactly two ends.
         /// </summary>
         private static List<List<DxfCurve>> Joined(List<DxfCurve> curves, double tolerance)
         {
@@ -236,149 +296,25 @@ namespace OpenCAD2D
                 return loops;
             }
 
-            double cell = Math.Max(tolerance, 1E-9);
-            const double MaxCells = 1E15;
-            bool FitsGrid(GeoPoint3 anchor)
-            {
-                foreach (DxfCurve curve in curves)
-                {
-                    GeoPoint3 a = curve.StartPoint;
-                    GeoPoint3 b = curve.EndPoint;
-
-                    if (
-                        Math.Abs((a.X - anchor.X) / cell) > MaxCells
-                        || Math.Abs((a.Y - anchor.Y) / cell) > MaxCells
-                        || Math.Abs((a.Z - anchor.Z) / cell) > MaxCells
-                        || Math.Abs((b.X - anchor.X) / cell) > MaxCells
-                        || Math.Abs((b.Y - anchor.Y) / cell) > MaxCells
-                        || Math.Abs((b.Z - anchor.Z) / cell) > MaxCells
-                    )
-                    {
-                        return false;
-                    }
-                }
-
-                return true;
-            }
-
-            // Keep cells anchored at the world origin for ordinary drawings; shift only when coordinates would overflow long.
-            GeoPoint3 origin = GeoPoint3.Origin;
-            bool useGrid = FitsGrid(origin);
-
-            if (!useGrid)
-            {
-                origin = curves[0].StartPoint;
-                useGrid = FitsGrid(origin);
-            }
-
-            var grid = useGrid ? new Dictionary<(long, long, long), List<int>>() : null;
-            var points = new List<GeoPoint3>();
-            var parent = new List<int>();
-            int Find(int i)
-            {
-                while (parent[i] != i)
-                {
-                    parent[i] = parent[parent[i]];
-                    i = parent[i];
-                }
-
-                return i;
-            }
-
-            int Node(GeoPoint3 p)
-            {
-                if (!useGrid)
-                {
-                    for (int n = 0; n < points.Count; n++)
-                    {
-                        if (points[n].DistanceTo(p) <= tolerance)
-                        {
-                            return n;
-                        }
-                    }
-
-                    int added = points.Count;
-                    points.Add(p);
-                    parent.Add(added);
-                    return added;
-                }
-
-                long cx = (long)Math.Floor((p.X - origin.X) / cell);
-                long cy = (long)Math.Floor((p.Y - origin.Y) / cell);
-                long cz = (long)Math.Floor((p.Z - origin.Z) / cell);
-
-                for (long x = cx - 1; x <= cx + 1; x++)
-                {
-                    for (long y = cy - 1; y <= cy + 1; y++)
-                    {
-                        for (long z = cz - 1; z <= cz + 1; z++)
-                        {
-                            if (grid.TryGetValue((x, y, z), out List<int> near))
-                            {
-                                foreach (int n in near)
-                                {
-                                    if (points[n].DistanceTo(p) <= tolerance)
-                                    {
-                                        return n;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                int made = points.Count;
-                points.Add(p);
-                parent.Add(made);
-
-                if (!grid.TryGetValue((cx, cy, cz), out List<int> own))
-                {
-                    own = new List<int>();
-                    grid.Add((cx, cy, cz), own);
-                }
-
-                own.Add(made);
-                return made;
-            }
-
-            var ends = new List<(int First, int Last)>();
-
-            foreach (DxfCurve curve in curves)
-            {
-                ends.Add((Node(curve.StartPoint), Node(curve.EndPoint)));
-            }
-
-            // Curves are joined through their points; a point holds the count of the ends that meet at it.
-            var degree = new int[points.Count];
-
-            foreach ((int first, int last) in ends)
-            {
-                degree[first]++;
-                degree[last]++;
-                parent[Find(first)] = Find(last);
-            }
-
-            var sets = new Dictionary<int, List<int>>();
+            var starts = new GeoPoint3[curves.Count];
+            var ends = new GeoPoint3[curves.Count];
 
             for (int i = 0; i < curves.Count; i++)
             {
-                int root = Find(ends[i].First);
-
-                if (!sets.TryGetValue(root, out List<int> members))
-                {
-                    members = new List<int>();
-                    sets.Add(root, members);
-                }
-
-                members.Add(i);
+                starts[i] = curves[i].StartPoint;
+                ends[i] = curves[i].EndPoint;
             }
 
-            foreach (List<int> members in sets.Values.OrderBy(m => m[0]))
+            foreach (
+                List<(int Index, bool Reversed)> chain in CadBoundaryFinder.ChainClosedLoops(
+                    starts,
+                    ends,
+                    tolerance,
+                    requireSimpleDegree2: true
+                )
+            )
             {
-                if (members.All(i => degree[ends[i].First] == 2 && degree[ends[i].Last] == 2))
-                {
-                    loops.Add(members.Select(i => curves[i]).ToList());
-                }
+                loops.Add(chain.Select(entry => curves[entry.Index]).ToList());
             }
 
             return loops;

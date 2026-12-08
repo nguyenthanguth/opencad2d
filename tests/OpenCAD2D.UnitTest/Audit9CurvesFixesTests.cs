@@ -74,7 +74,7 @@ namespace OpenCAD2D.UnitTest
             // Closed 3-point fit spline (4 knot-fit entries with repeated seam): AutoCAD 2021 prints "Cannot delete beyond this."
             CadDocument closedDoc = Blank();
             CadCommandSession closedSession = Session(closedDoc);
-            Run(closedSession, "SPLINE", P(0, 0), P(10, 0), P(5, 10), "C");
+            Run(closedSession, "SPLINE", P(0, 0), P(10, 0), P(5, 10), "C", Enter);
             DxfSpline closedSpline = Assert.Single(All<DxfSpline>(closedDoc.ModelSpace));
             int beforeClosed3 = closedSpline.NumFitPoints;
 
@@ -87,7 +87,7 @@ namespace OpenCAD2D.UnitTest
             // Closed 4-point fit spline: deletes one down to 3 distinct points, then prints "Cannot delete beyond this."
             CadDocument closed4Doc = Blank();
             CadCommandSession closed4Session = Session(closed4Doc);
-            Run(closed4Session, "SPLINE", P(0, 0), P(10, 0), P(5, 10), P(0, 10), "C");
+            Run(closed4Session, "SPLINE", P(0, 0), P(10, 0), P(5, 10), P(0, 10), "C", Enter);
             DxfSpline closed4Spline = Assert.Single(All<DxfSpline>(closed4Doc.ModelSpace));
             int beforeClosed4 = closed4Spline.NumFitPoints;
 
@@ -154,7 +154,7 @@ namespace OpenCAD2D.UnitTest
             // AutoCAD 2021: SPLINE 0,0 10,0 5,10 0,10 C, then SPLINEDIT F M 0,0 X X X leaves the spline unchanged (N73=7).
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
-            Run(session, "SPLINE", P(0, 0), P(10, 0), P(5, 10), P(0, 10), "C");
+            Run(session, "SPLINE", P(0, 0), P(10, 0), P(5, 10), P(0, 10), "C", Enter);
             DxfSpline spline = Assert.Single(All<DxfSpline>(document.ModelSpace));
             int fitBefore = spline.NumFitPoints;
             int cvBefore = spline.NumControlPoints;

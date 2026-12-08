@@ -67,18 +67,25 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                foreach (CadGrips.HatchBoundary shape in CadHatchBoundaries.Shapes(hatch))
+                for (int i = 0; i < hatch.NumberOfLoops; i++)
                 {
-                    if (shape == null)
+                    List<DxfEntity> entities = CadHatchBoundaries.BoundaryEntitiesOf(
+                        hatch,
+                        i,
+                        true,
+                        c.Session.Tolerance
+                    );
+
+                    if (entities == null || entities.Count == 0)
                     {
                         passed++;
                     }
                     else
                     {
-                        DxfEntity circle = CadHatchBoundaries.WholeCircle(shape, c.Session.Tolerance);
-                        made.Add(
-                            circle != null ? Current(c, circle) : Current(c, CadHatchBoundaries.PolylineOf(shape))
-                        );
+                        foreach (DxfEntity entity in entities)
+                        {
+                            made.Add(Current(c, entity));
+                        }
                     }
                 }
             }
@@ -118,9 +125,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// HATCHSETBOUNDARY: "Select hatch object:", "Select objects to be used for the new boundary:" and "Erase selected
-        /// linework? [Yes/No] &lt;N&gt;:" (probed in AutoCAD 2021's console): the hatch's loops are taken out and made anew of
-        /// the closed objects selected, the outer loops and the islands as HATCH finds them, the hatch following them where it
-        /// followed its old ones, and the objects erased where the answer is Yes (the hatch then follows nothing). One undo step.
+        /// linework? [Yes/No] &lt;N&gt;:" (probed in AutoCAD 2021's console): accepts a single closed boundary loop (multiple
+        /// nested or disjoint loops answer "Unable to hatch the boundary." and leave the hatch unchanged), replaces the
+        /// hatch's loops and seed points, follows the new boundary where associative, and erases the selected objects when
+        /// answered Yes (the hatch then follows nothing). One undo step.
         /// </summary>
         private static IEnumerable<CadPrompt> HatchSetBoundary(CadCommandContext c)
         {
@@ -182,6 +190,13 @@ namespace OpenCAD2D
 
             yield return CadPrompt.ForKeyword("Erase selected linework?", new[] { "Yes", "No" }, "N");
             bool erase = c.Input.Is("Yes");
+
+            if (loops.Count > 1)
+            {
+                c.Write("Unable to hatch the boundary.");
+                yield break;
+            }
+
             var sources = loops
                 .SelectMany(l => l.Sources)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -199,18 +214,24 @@ namespace OpenCAD2D
             {
                 var edited = (DxfHatch)s.Document.FindEntity(handle);
                 bool follow = edited.Associative && !erase;
-                List<CadBoundaryLoop> kept = CadBoundaryFinder.Kept(loops, edited.HatchStyle).ToList();
+                List<CadBoundaryLoop> allLoops = loops.ToList();
 
                 for (int i = edited.NumberOfLoops - 1; i >= 0; i--)
                 {
                     edited.RemoveLoopAt(i);
                 }
 
-                AppendLoops(edited, kept);
+                for (int i = edited.NumSeedPoints - 1; i >= 0; i--)
+                {
+                    edited.RemoveSeedPointAt(i);
+                }
+
+                AppendLoops(edited, allLoops);
+                AppendSeeds(edited, allLoops);
 
                 if (follow)
                 {
-                    edited.SetAssociatedObjects(FollowedBy(s.Document, kept));
+                    edited.SetAssociatedObjects(FollowedBy(s.Document, allLoops));
                 }
 
                 if (erasable.Count > 0)
@@ -569,7 +590,25 @@ namespace OpenCAD2D
                 }
 
                 List<CadBoundaryLoop> added = KeptLoops(picks);
+                var existingSeeds = new List<GeoPoint2>(h.NumSeedPoints);
+
+                for (int i = 0; i < h.NumSeedPoints; i++)
+                {
+                    existingSeeds.Add(h.GetSeedPointAt(i));
+                }
+
+                for (int i = h.NumSeedPoints - 1; i >= 0; i--)
+                {
+                    h.RemoveSeedPointAt(i);
+                }
+
                 AppendLoops(h, added);
+                AppendSeeds(h, added);
+
+                foreach (GeoPoint2 seed in existingSeeds)
+                {
+                    h.AppendSeedPoint(seed);
+                }
 
                 if (follow)
                 {
@@ -752,9 +791,11 @@ namespace OpenCAD2D
         /// round each loop of each hatch, the hatch following the polylines where the answer is Yes. A loop that is no shape
         /// here is passed over and said.
         /// </summary>
+        private const string HatchRecreateRegionKey = "hatchedit.recreate.region";
+
         private static IEnumerable<CadPrompt> HatchRecreate(CadCommandContext c, List<DxfHatch> hatches)
         {
-            bool region = BoundaryIsRegion(c.Session);
+            bool region = c.Remembered(HatchRecreateRegionKey, 0.0) != 0.0;
             yield return CadPrompt.ForKeyword(
                 "Enter type of boundary object",
                 new[] { "Region", "Polyline" },
@@ -764,7 +805,7 @@ namespace OpenCAD2D
             if (c.Input.Is("Region") || c.Input.Is("Polyline"))
             {
                 region = c.Input.Is("Region");
-                SetBoundaryIsRegion(c, region);
+                c.Remember(HatchRecreateRegionKey, region ? 1.0 : 0.0);
             }
 
             yield return CadPrompt.ForKeyword("Reassociate hatch with new boundary?", new[] { "Yes", "No" }, "N");
@@ -777,20 +818,17 @@ namespace OpenCAD2D
 
                 foreach (DxfHatch hatch in hatches)
                 {
-                    foreach (CadGrips.HatchBoundary shape in CadHatchBoundaries.Shapes(hatch))
+                    for (int i = 0; i < hatch.NumberOfLoops; i++)
                     {
-                        if (shape == null)
+                        List<DxfCurve> loopCurves = CadHatchBoundaries.RegionCurvesOf(hatch, i);
+
+                        if (loopCurves == null || loopCurves.Count == 0)
                         {
                             passed++;
                         }
                         else
                         {
-                            curves.Add(
-                                new KeyValuePair<List<DxfCurve>, List<List<DxfCurve>>>(
-                                    new List<DxfCurve> { CadHatchBoundaries.PolylineOf(shape) },
-                                    null
-                                )
-                            );
+                            curves.Add(new KeyValuePair<List<DxfCurve>, List<List<DxfCurve>>>(loopCurves, null));
                         }
                     }
                 }
@@ -803,25 +841,31 @@ namespace OpenCAD2D
 
             HatchEditApply(c, hatches, (s, h) =>
             {
-                CadGrips.HatchBoundary[] shapes = CadHatchBoundaries.Shapes(h);
                 var objects = new List<IReadOnlyList<DxfEntity>>();
 
-                foreach (CadGrips.HatchBoundary shape in shapes)
+                for (int i = 0; i < h.NumberOfLoops; i++)
                 {
-                    if (shape == null)
+                    List<DxfEntity> entities = CadHatchBoundaries.BoundaryEntitiesOf(h, i, false, c.Session.Tolerance);
+
+                    if (entities == null || entities.Count == 0)
                     {
                         passed++;
                         objects.Add(new List<DxfEntity>());
                     }
                     else
                     {
-                        objects.Add(
-                            new List<DxfEntity> { s.Append(c.Space, Current(c, CadHatchBoundaries.PolylineOf(shape))) }
-                        );
+                        var appended = new List<DxfEntity>(entities.Count);
+
+                        foreach (DxfEntity entity in entities)
+                        {
+                            appended.Add(s.Append(c.Space, Current(c, entity)));
+                        }
+
+                        objects.Add(appended);
                     }
                 }
 
-                if (follow && shapes.Length > 0)
+                if (follow && h.NumberOfLoops > 0)
                 {
                     h.SetAssociatedObjects(objects);
                 }

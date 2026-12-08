@@ -17,6 +17,9 @@ namespace OpenCAD2D
         /// <summary>Gets whether a line of AutoLISP waits for its closing parenthesis, which a value set for a window would end.</summary>
         internal bool IsAwaitingLisp => _lispText != null;
 
+        /// <summary>Gets whether <paramref name="context"/> belongs to the command currently running on this session (false for AutoLISP <c>setvar</c>).</summary>
+        internal bool IsActiveContext(CadCommandContext context) => ReferenceEquals(_context, context);
+
         /// <summary>
         /// Runs SETVAR for <paramref name="variable"/> with <paramref name="text"/> typed at its prompt, as the command line would
         /// take it, and says what SETVAR said if it refused it. The command is the one SETVAR runs (its prompt, its refusals, its
@@ -27,7 +30,7 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="variable">The variable.</param>
         /// <param name="text">The text typed.</param>
-        /// <returns>Null where the value was taken or kept; else the last line SETVAR wrote.</returns>
+        /// <returns>Null where the value was taken or kept; else the last refusal line SETVAR wrote (skipping a trailing <c>*Invalid*</c> line where a reason precedes it).</returns>
         internal string SetVariableFromText(CadSystemVariable variable, string text)
         {
             if (IsRunning)
@@ -62,20 +65,17 @@ namespace OpenCAD2D
                 {
                     Feed(text);
 
-                    // Asked again after a refusal, or refused where the prompt stays: SETVAR's sentence is the last line it wrote.
+                    // Asked again after a refusal, or refused where the prompt stays: SETVAR's sentence is the last refusal line it wrote.
                     if (IsRunning)
                     {
-                        refused =
-                            lines.Count > 0
-                                ? lines[lines.Count - 1]
-                                : "Cannot set " + variable.Name + " to that value.";
+                        refused = LastRefusalLine(lines) ?? "Cannot set " + variable.Name + " to that value.";
                         EscapeAll();
                         return refused;
                     }
                 }
 
                 // A command that ended with a line written said why it set nothing, as a variable read only says its value.
-                return lines.Count > 0 ? lines[lines.Count - 1] : null;
+                return LastRefusalLine(lines);
             }
             finally
             {
@@ -84,6 +84,23 @@ namespace OpenCAD2D
                 _refeeding = refeeding;
                 LastOutcome = outcome;
             }
+        }
+
+        private static string LastRefusalLine(List<string> lines)
+        {
+            if (lines.Count == 0)
+            {
+                return null;
+            }
+
+            int last = lines.Count - 1;
+
+            if (last > 0 && string.Equals(lines[last], "*Invalid*", System.StringComparison.Ordinal))
+            {
+                return lines[last - 1];
+            }
+
+            return lines[last];
         }
     }
 }

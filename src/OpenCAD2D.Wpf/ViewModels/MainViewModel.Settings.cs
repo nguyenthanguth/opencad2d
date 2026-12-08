@@ -235,6 +235,7 @@ namespace OpenCAD2D.Wpf
         {
             "ANNOAUTOSCALE",
             "ATTDIA",
+            "ATTMULTI",
             "ATTREQ",
             "AUTOSNAP",
             "BLIPMODE",
@@ -254,6 +255,9 @@ namespace OpenCAD2D.Wpf
             "HPDLGMODE",
             "HPGAPTOL",
             "HPORIGINMODE",
+            "INSUNITSDEFSOURCE",
+            "INSUNITSDEFTARGET",
+            "LAYLOCKFADECTL",
             "LISPINIT",
             "OBJECTISOLATIONMODE",
             "OLEHIDE",
@@ -280,6 +284,8 @@ namespace OpenCAD2D.Wpf
             "TRIMEXTENDMODE",
             "UCSSELECTMODE",
             "XFADECTL",
+            "XLOADCTL",
+            "XREFTYPE",
         };
 
         private readonly Dictionary<string, string> _lastAppVariables = new Dictionary<string, string>(
@@ -1518,8 +1524,6 @@ namespace OpenCAD2D.Wpf
             }
 
             CadCommandRegistry registry = CadCommandRegistry.CreateDefault();
-            registry.Add(new CadCommand("LAYMCUR", MakeCurrent, true));
-            registry.Add(new CadCommand("LAYMCH", MatchLayer, true));
             AddWindowCommands(registry);
 
             foreach (CadWorkspaceExtension extension in _extensions)

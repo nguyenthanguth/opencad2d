@@ -527,6 +527,7 @@ namespace OpenCAD2D
             };
             bool onLine = style.Dimtad == 0 || (level && (style.Dimtad == 1 || style.Dimtad == 4));
             GeoPoint2 wordsAt = at;
+            GeoPoint2 tick2 = back;
 
             if (onLine)
             {
@@ -542,17 +543,56 @@ namespace OpenCAD2D
                     along += along > radius + 1E-9 ? half : -half;
                 }
 
-                GeoPoint2 middle = center + u * along;
-                run = Broken(run, middle, u, half);
-
-                // Words reaching past the back of the arrowhead: AutoCAD 2021 still draws the line from the back out to the edge of
-                // their box on the far side, over the arrowhead (a radius of 8 at 30 degrees, "R8" put 4 out: from 5.5 to 6.708).
-                double end = Dot(arrowBack - center, u);
-
-                if (along - half < end - 1E-9 && along + half > end + 1E-9)
+                if (hasTicks)
                 {
-                    double edge = Dot(back - center, u) < end ? along + half : along - half;
-                    run.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(arrowBack, center + u * edge));
+                    // Under DIMTSZ > 0, AutoCAD 2021 draws a second oblique tick at the inner text break (or at back when
+                    // unbroken) and pulls the inner segment back from that tick by DIMDLE while extending chord by DIMDLE.
+                    double tBack = Dot(back - center, u);
+                    double tMin = Math.Min(tBack, radius);
+                    double tMax = Math.Max(tBack, radius);
+
+                    if (along + half > tMin + 1E-9 && along - half < tMax - 1E-9)
+                    {
+                        if (along - half < tBack - 1E-9 && along + half > tBack + 1E-9)
+                        {
+                            along += side * half;
+                        }
+
+                        double tInner = along - side * half;
+                        double tOuter = along + side * half;
+                        double tTick2 =
+                            side > 0.0
+                                ? Math.Max(tBack, Math.Min(radius, tInner))
+                                : Math.Min(tBack, Math.Max(radius, tInner));
+                        tick2 = center + u * tTick2;
+                        run.Clear();
+                        GeoPoint2 innerEnd = tick2 - u * (side * dle);
+
+                        if ((innerEnd - back).Length > 1E-9)
+                        {
+                            run.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(back, innerEnd));
+                        }
+
+                        if (side * (Dot(arrowBack - center, u) - tOuter) > 1E-9)
+                        {
+                            run.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(center + u * tOuter, arrowBack));
+                        }
+                    }
+                }
+                else
+                {
+                    GeoPoint2 middle = center + u * along;
+                    run = Broken(run, middle, u, half);
+
+                    // Words reaching past the back of the arrowhead: AutoCAD 2021 still draws the line from the back out to the edge of
+                    // their box on the far side, over the arrowhead (a radius of 8 at 30 degrees, "R8" put 4 out: from 5.5 to 6.708).
+                    double end = Dot(arrowBack - center, u);
+
+                    if (along - half < end - 1E-9 && along + half > end + 1E-9)
+                    {
+                        double edge = Dot(back - center, u) < end ? along + half : along - half;
+                        run.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(arrowBack, center + u * edge));
+                    }
                 }
             }
             else
@@ -584,6 +624,11 @@ namespace OpenCAD2D
             }
 
             AddArrow(picture, style, DxfDimArrowFlag.FirstArrow, chord, u * side, arrow);
+
+            if (hasTicks)
+            {
+                AddArrow(picture, style, DxfDimArrowFlag.SecondArrow, tick2, -u * side, arrow);
+            }
             ((DxfMText)text).Location = P3(wordsAt);
             picture.Add(text);
             AddFrame(picture, style, wordsAt, ((DxfMText)text).Rotation, width, height, gap);

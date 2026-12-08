@@ -5,10 +5,11 @@ namespace OpenCAD2D
 {
     /// <summary>
     /// GROUPEDIT, as AutoCAD 2021 asks it: "Select group or [Name]:" (an object of the group, or the group by name), then
-    /// "Enter an option [Add objects/Remove objects/REName]:" again and again until Enter. Add and Remove ask the objects as
-    /// -GROUP's options do (picked one by one, a group not taken whole); REName asks the new name. A pick that is in no group
-    /// is told so and the group asked again. An object in more than one group asks "Object is a member of more than one group
-    /// [Accept/Next] &lt;Accept&gt;", as UNGROUP does (checked in accoreconsole), and the one reached is edited.
+    /// "Enter an option [Add objects/Remove objects/REName]:" once, exiting after the chosen option finishes. Add keeps
+    /// PICKSTYLE expansion while Remove picks objects individually and filters non-members; REName asks
+    /// "Enter a new name for group or [?] &lt;currentName&gt;:". A pick that is in no group is told so and the group asked
+    /// again. An object in more than one group asks "Object is a member of more than one group [Accept/Next] &lt;Accept&gt;",
+    /// as UNGROUP does (checked in accoreconsole), and the one reached is edited.
     /// </summary>
     internal static partial class CadCommands
     {
@@ -71,34 +72,32 @@ namespace OpenCAD2D
                 }
             }
 
-            while (FindGroup(c, name) != null)
+            if (FindGroup(c, name) == null)
             {
-                yield return CadPrompt.ForKeyword(
-                    "Enter an option",
-                    new[] { "Add objects", "Remove objects", "REName" }
-                );
+                yield break;
+            }
 
-                if (c.Input.Kind != CadInputKind.Keyword)
-                {
-                    yield break;
-                }
+            yield return CadPrompt.ForKeyword("Enter an option", new[] { "Add objects", "Remove objects", "REName" });
 
-                IEnumerable<CadPrompt> rest;
+            if (c.Input.Kind != CadInputKind.Keyword)
+            {
+                yield break;
+            }
 
-                if (c.Input.Is("REName"))
-                {
-                    string current = name;
-                    rest = RenameKnownGroup(c, current, renamed => name = renamed);
-                }
-                else
-                {
-                    rest = PickMembers(c, name, c.Input.Is("Add objects"));
-                }
+            IEnumerable<CadPrompt> rest;
 
-                foreach (CadPrompt prompt in rest)
-                {
-                    yield return prompt;
-                }
+            if (c.Input.Is("REName"))
+            {
+                rest = RenameKnownGroup(c, name, null, defaultName: name);
+            }
+            else
+            {
+                rest = PickMembers(c, name, c.Input.Is("Add objects"));
+            }
+
+            foreach (CadPrompt prompt in rest)
+            {
+                yield return prompt;
             }
         }
     }

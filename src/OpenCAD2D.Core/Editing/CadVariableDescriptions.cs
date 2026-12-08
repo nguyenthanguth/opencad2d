@@ -31,6 +31,8 @@ namespace OpenCAD2D
                 "The error number the last failing AutoLISP function left, 0 at the start. A routine reads it and may set it.",
             ["EXPERT"] =
                 "How many of the \"are you sure\" questions are skipped, 0 to 5. OpenCAD2D keeps the value but does not act on it.",
+            ["EXPLMODE"] =
+                "Whether EXPLODE and XPLODE explode non-uniformly or negatively scaled block references (1, default) or refuse them (0).",
             ["CMDECHO"] =
                 "1 echoes the prompts and answers of a command a routine runs to the command line; 0 keeps it quiet.",
             ["CMDDIA"] = "1 opens a dialog where a command has one, 0 asks on the command line.",
@@ -85,6 +87,10 @@ namespace OpenCAD2D
             // Units and measuring.
             ["INSUNITS"] =
                 "The unit the drawing is in: 0 unitless, 1 inches, 2 feet, 4 millimetres, 5 centimetres, 6 metres. Blocks are scaled by it when inserted.",
+            ["INSUNITSDEFSOURCE"] =
+                "The default source content units (0 to 24, 1 inches at the start) used when inserting a unitless block or external reference.",
+            ["INSUNITSDEFTARGET"] =
+                "The default target drawing units (0 to 24, 1 inches at the start) used when inserting a block or external reference into a unitless drawing.",
             ["LUNITS"] =
                 "How lengths are written: 1 scientific, 2 decimal, 3 engineering, 4 architectural, 5 fractional.",
             ["LUPREC"] = "The decimal places a length is written to, 0 to 8: at 2 a length of 12.5 is written 12.50.",
@@ -215,6 +221,8 @@ namespace OpenCAD2D
 
             // New objects: the layer, colour, linetype and styles they take.
             ["CLAYER"] = "The current layer, the one new objects are drawn on.",
+            ["LAYLOCKFADECTL"] =
+                "How much objects on locked layers are faded on screen, -90 to 90 percent (negative turns fading off while keeping the value).",
             ["CECOLOR"] = "The colour new objects take: BYLAYER, BYBLOCK, or a colour name or number.",
             ["CELTYPE"] = "The linetype new objects take: ByLayer, ByBlock or a loaded linetype's name.",
             ["CELWEIGHT"] =
@@ -229,6 +237,8 @@ namespace OpenCAD2D
             ["MSLTSCALE"] = "1 scales linetypes in model space by the annotation scale, 0 leaves them at LTSCALE.",
             ["PLINEWID"] = "The width a new polyline starts with, in drawing units. 0 draws a thin line.",
             ["PLINEGEN"] = "1 runs the linetype along the whole polyline, 0 restarts it at each vertex.",
+            ["PELLIPSE"] =
+                "0 makes ELLIPSE draw a true ellipse (and offers Arc); 1 draws a closed 16-vertex heavy 2D polyline of circular arcs.",
             ["PLINETYPE"] =
                 "Which kind of polyline PLINE makes: 0 the old kind, 1 the lightweight kind; 2 also converts an old one when it is opened.",
             ["PEDITACCEPT"] = "1 turns an object into a polyline when PEDIT is told to without asking, 0 asks first.",
@@ -307,6 +317,7 @@ namespace OpenCAD2D
             ["ANNOAUTOSCALE"] =
                 "Whether annotative objects gain the annotation scale you change to as one of their scales. Not saved.",
             ["ATTMODE"] = "How attributes are shown: 0 hidden, 1 as the block says, 2 all shown.",
+            ["ATTMULTI"] = "1 (ON) enables multiline attribute definitions, 0 (OFF) hides the Multiple lines option.",
             ["ATTDIA"] =
                 "1 asks attribute values in a dialog when a block with attributes is inserted, 0 on the command line.",
             ["ATTREQ"] = "1 asks for attribute values when a block is inserted, 0 inserts it with the default ones.",
@@ -325,7 +336,7 @@ namespace OpenCAD2D
                 "Where the pattern of the next hatch starts from: 0 the origin you set, 1 the lower left of the boundary, 2 lower right, 3 upper right, 4 upper left, 5 the centre.",
             ["HPDLGMODE"] =
                 "How HATCH asks for its settings: 0 on the command line, 1 in a dialog, 2 on the Hatch Creation tab.",
-            ["HPBOUND"] = "The object type BOUNDARY and -BOUNDARY make: 1 polyline, 0 region.",
+            ["HPBOUND"] = "The object type BOUNDARY and -BOUNDARY create: 1 polyline, 0 region.",
             ["HPBOUNDRETAIN"] = "1 keeps a polyline of each boundary a hatch found, 0 discards it.",
             ["HPSPACE"] = "The spacing between lines of a user-defined hatch pattern, in drawing units.",
             ["HPORIGIN"] = "The default origin point for new hatches, as x,y.",
@@ -390,8 +401,17 @@ namespace OpenCAD2D
             ["PARAMETERSSTATUS"] = "1 while the Parameters Manager is open, 0 when it is closed. Read only.",
             ["ARRAYASSOCIATIVITY"] =
                 "1 makes a new array one object that can be edited as a whole, 0 breaks it into single objects.",
+            ["DELOBJ"] =
+                "Whether REGION and SPLINE Object erase their defining source objects: 0 keeps them, non-zero (-3 to 3, default 3) erases them.",
             ["BINDTYPE"] =
                 "How a reference is bound in: 0 gives its layers and blocks names of their own ($0$ in front), 1 merges them with the drawing's.",
+            ["VISRETAIN"] =
+                "1 keeps changes made to external reference layers across reload and reopen, 0 restores them from the referenced drawing.",
+            ["XEDIT"] =
+                "1 lets this drawing be edited in place with REFEDIT when attached as an external reference, 0 prevents it.",
+            ["XLOADCTL"] =
+                "Controls external reference demand-loading: 0 off, 1 enabled (original file locked), 2 enabled using a copy. OpenCAD2D keeps the value but does not act on it.",
+            ["XREFTYPE"] = "The default reference type in the Attach External Reference dialog: 0 Attach, 1 Overlay.",
 
             // Dimension variables: the style of the dimensions new dimensions take.
             ["DIMSTYLE"] = "The current dimension style, the one new dimensions are drawn in. Change it with DIMSTYLE.",

@@ -11,8 +11,9 @@ using static OpenCAD2D.UnitTest.EditingDrawings;
 namespace OpenCAD2D.UnitTest
 {
     /// <summary>
-    /// Draw parity fixes from audit49 package dr49b (rows 3, 5, 6, 7, 8, 9, 11 and DIVIDE/MEASURE/SKETCH of row 12),
-    /// each verified against headless AutoCAD 2021 (<c>accoreconsole.exe</c>).
+    /// Draw parity fixes from audit49 package dr49b (rows 3, 5, 6, 7, 8, 11 and DIVIDE/MEASURE/SKETCH of row 12;
+    /// row 9 is covered by hat42a in <see cref="HatchAudit42BoundaryTests"/>), each verified against headless AutoCAD 2021
+    /// (<c>accoreconsole.exe</c>).
     /// </summary>
     public sealed class Audit49DrawParityBTests : IDisposable
     {
@@ -352,55 +353,6 @@ namespace OpenCAD2D.UnitTest
 
             Assert.True(LispSet(session, "PDMODE", good));
             Assert.Equal(good, document.Database.Pdmode);
-        }
-
-        #endregion
-
-        #region Row 9 - -BOUNDARY Advanced Boundary set and HPBOUND
-
-        [Fact]
-        public void Row9_BoundaryTyped_AdvancedBoundarySet_AndHpboundVariable()
-        {
-            // Two disjoint squares: left [0..100, 0..100] and right [200..300, 0..100].
-            CadDocument document = Blank();
-            CadCommandSession session = Start(document);
-            Run(session, "RECTANG", P(0, 0), P(100, 100));
-            string leftHandle = LastHandle(document);
-            Run(session, "RECTANG", P(200, 0), P(300, 100));
-
-            // HPBOUND defaults to 1 (Polyline), accepts 0 (Region) and 1, refuses 2.
-            Assert.Equal(1, Convert.ToInt32(LispGet(session, "HPBOUND"), CultureInfo.InvariantCulture));
-            Assert.False(LispSet(session, "HPBOUND", 2));
-            Assert.False(LispSet(session, "HPBOUND", -1));
-
-            Run(session, "-BOUNDARY", "A");
-            Assert.Equal("Enter an option [Boundary set/Island detection/Object type]:", session.PromptText);
-
-            // Boundary set -> New selects only the left rectangle.
-            Run(session, "B");
-            Assert.Equal("Specify candidate set for boundary [New/Everything] <Everything>:", session.PromptText);
-            Run(session, "N", new[] { leftHandle }, Enter);
-            Assert.Equal("Enter an option [Boundary set/Island detection/Object type]:", session.PromptText);
-
-            // Object type -> Region updates HPBOUND to 0.
-            Run(session, "O", "R");
-            Assert.Equal(0, Convert.ToInt32(LispGet(session, "HPBOUND"), CultureInfo.InvariantCulture));
-            Run(session, Enter);
-
-            // Picking inside right square fails because it is not in the boundary set.
-            Run(session, P(250, 50));
-            Assert.Contains("Valid hatch boundary not found.", session.History);
-
-            // Picking inside left square creates a REGION (since HPBOUND = 0).
-            Run(session, P(50, 50), Enter);
-            Assert.Contains("BOUNDARY created 1 region", session.History);
-            Assert.Single(document.ModelSpace.Block.OfType<DxfUnknownEntity>(), e => e.DxfName == "REGION");
-
-            // Setting HPBOUND = 1 switches -BOUNDARY back to Polyline.
-            Assert.True(LispSet(session, "HPBOUND", 1));
-            Run(session, "-BOUNDARY", "A", "O");
-            Assert.Equal("Enter type of boundary object [Region/Polyline] <Polyline>:", session.PromptText);
-            Run(session, Esc);
         }
 
         #endregion
