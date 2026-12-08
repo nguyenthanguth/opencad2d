@@ -230,6 +230,8 @@ namespace OpenCAD2D
                     )
                     .KeptIn(CadVariableStorage.App)
             );
+            registry.AddVariable(KeptWhole("EDGEMODE", 0, 1, EdgeKey, 0).KeptIn(CadVariableStorage.App));
+            registry.AddVariable(KeptWhole("PROJMODE", 0, 2, ProjectionKey, 1).KeptIn(CadVariableStorage.App));
             registry.AddVariable(
                 KeptWhole("ARRAYASSOCIATIVITY", 0, 1, ArrayAssociativityKey, 1).KeptIn(CadVariableStorage.App)
             );

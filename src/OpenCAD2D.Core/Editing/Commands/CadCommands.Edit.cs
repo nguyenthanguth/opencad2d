@@ -662,12 +662,67 @@ namespace OpenCAD2D
         /// <summary>Whether EXPLMODE is 0, refusing non-uniformly or negatively scaled block references.</summary>
         private static bool IsExplodeModeOff(CadCommandContext c) => c.Remembered("explmode", 1.0) < 0.5;
 
-        /// <summary>Whether a block reference has positive and equal X, Y and Z scale factors within tolerance.</summary>
+        /// <summary>
+        /// Whether a block reference has equal absolute scale factors and a positive product (|sx| == |sy| == |sz| &gt; 0
+        /// and sx*sy*sz &gt; 0, so (-2,-2,2) explodes while reflections and non-uniform scales do not), as AutoCAD 2021 checks
+        /// under EXPLMODE=0.
+        /// </summary>
         private static bool IsUniformPositiveScale(DxfBlockReference insert, Tolerance tolerance)
         {
             GeoVector3 s = insert.ScaleFactors;
+            double ax = Math.Abs(s.X);
+            double ay = Math.Abs(s.Y);
+            double az = Math.Abs(s.Z);
             double tol = tolerance.EqualPoint;
-            return s.X > 0.0 && s.Y > 0.0 && s.Z > 0.0 && Math.Abs(s.X - s.Y) <= tol && Math.Abs(s.X - s.Z) <= tol;
+            return ax > tol
+                && Math.Abs(ax - ay) <= tol * Math.Max(1.0, Math.Max(ax, ay))
+                && Math.Abs(ax - az) <= tol * Math.Max(1.0, Math.Max(ax, az))
+                && s.X * s.Y * s.Z > 0.0;
+        }
+
+        private static bool HasPolylineWidth(DxfEntity entity)
+        {
+            if (entity is DxfPolyline lw)
+            {
+                return lw.HasWidth;
+            }
+
+            if (entity is DxfPolyline2d heavy)
+            {
+                if (heavy.DefaultStartWidth > 0.0 || heavy.DefaultEndWidth > 0.0)
+                {
+                    return true;
+                }
+
+                foreach (DxfVertex2d vertex in heavy)
+                {
+                    if (vertex.StartWidth > 0.0 || vertex.EndWidth > 0.0)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private static string CannotExplodeTypeName(DxfEntity entity)
+        {
+            switch (entity)
+            {
+                case DxfTolerance _:
+                    return "TOLERANCE";
+                case DxfEllipse _:
+                    return "ELLIPSE";
+                case DxfSpline _:
+                    return "SPLINE";
+                case DxfRay _:
+                    return "RAY";
+                case DxfXline _:
+                    return "XLINE";
+                default:
+                    return null;
+            }
         }
 
         /// <summary>Whether EXPLMODE=0 refuses exploding <paramref name="entity"/> (a non-uniform or negatively scaled INSERT).</summary>
@@ -720,12 +775,13 @@ namespace OpenCAD2D
             return pieces;
         }
 
-        /// <summary>Commits exploded entities, adds any SHX text styles, redraws exploded dimensions and reports disassociated hatches.</summary>
+        /// <summary>Commits exploded entities, adds any SHX text styles, redraws exploded dimensions and reports warnings.</summary>
         private static CadEditResult ApplyExplodedParts(
             CadCommandContext c,
             List<KeyValuePair<string, IReadOnlyList<DxfEntity>>> parts,
             Dictionary<string, string> styles,
-            int disassociatedHatches
+            int disassociatedHatches,
+            int widePolylines = 0
         )
         {
             var planned = new List<CadEditRecord>(parts.Count);
@@ -766,6 +822,12 @@ namespace OpenCAD2D
 
             if (applied.Succeeded)
             {
+                for (int i = 0; i < widePolylines; i++)
+                {
+                    c.Write("Exploding this polyline has lost width information.");
+                    c.Write("The UNDO command will restore it.");
+                }
+
                 for (int i = 0; i < disassociatedHatches; i++)
                 {
                     c.Write("Hatch boundary associativity removed.");
@@ -829,10 +891,10 @@ namespace OpenCAD2D
                                 continue;
                             }
 
-                            // Keep TOLERANCE, HATCH and owner-restricted objects in the selection so the body writes
-                            // their dedicated messages after Enter.
+                            // Keep TOLERANCE, ELLIPSE, SPLINE, RAY, XLINE, HATCH and owner-restricted objects in the
+                            // selection so the body writes their dedicated messages after Enter.
                             if (
-                                entity is DxfTolerance
+                                CannotExplodeTypeName(entity) != null
                                 || entity is DxfHatch
                                 || c.Document.Owners.GetEditRule(entity) != CadEditRule.Free
                             )
@@ -933,6 +995,7 @@ namespace OpenCAD2D
             int couldNotExplode = 0;
             int minserted = 0;
             int nonUniform = 0;
+            int widePolylines = 0;
             int disassociatedHatches = 0;
 
             foreach (string handle in chosen)
@@ -980,10 +1043,12 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                // A feature control frame is refused by name, as AutoCAD 2021's EXPLODE refuses it (probe GHTQ1).
-                if (entity is DxfTolerance)
+                // Entities refused by DXF type name after Enter (ELLIPSE, SPLINE, RAY, XLINE, TOLERANCE).
+                string cannotName = CannotExplodeTypeName(entity);
+
+                if (cannotName != null)
                 {
-                    c.Write("Cannot explode TOLERANCE");
+                    c.Write("Cannot explode " + cannotName);
                     continue;
                 }
 
@@ -1008,6 +1073,11 @@ namespace OpenCAD2D
                     }
 
                     continue;
+                }
+
+                if (HasPolylineWidth(entity))
+                {
+                    widePolylines++;
                 }
 
                 parts.Add(new KeyValuePair<string, IReadOnlyList<DxfEntity>>(handle, pieces));
@@ -1050,7 +1120,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            ApplyExplodedParts(c, parts, styles, disassociatedHatches);
+            ApplyExplodedParts(c, parts, styles, disassociatedHatches, widePolylines);
         }
 
         private static readonly string[] XPlodeOptions =
