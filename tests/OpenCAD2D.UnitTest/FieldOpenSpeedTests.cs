@@ -348,6 +348,42 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void UpdateAll_DoesNotAddFieldClassWhenNoFieldHoldsEvaluationReason()
+        {
+            var db = new DxfDatabase("AC1032");
+            var text = new DxfDBText
+            {
+                Position = new GeoPoint3(0, 0, 0),
+                Height = 2.5,
+                TextString = "date",
+            };
+            db.ModelSpace.AppendEntity(text);
+            CadDocument doc = CadDocument.From(db, "date-field.dxf");
+            CadCommandSession session = Session(doc);
+            Assert.True(
+                CadFields.Set(
+                    text,
+                    "%<\\AcVar Date \\f \"yyyy-MM-dd\">%",
+                    CadCommands.FieldContext(session, CadFieldContexts.Demand)
+                )
+            );
+
+            // Strip the FIELD class entry from CLASSES to simulate a drawing that lacks it.
+            string dxf = db.ToText();
+            int fieldClass = dxf.IndexOf("  0\nCLASS\n  1\nFIELD\n", StringComparison.Ordinal);
+            Assert.True(fieldClass >= 0);
+            int nextEntry = dxf.IndexOf("  0\n", fieldClass + 10, StringComparison.Ordinal);
+            Assert.True(nextEntry > fieldClass);
+            string withoutClass = dxf.Substring(0, fieldClass) + dxf.Substring(nextEntry);
+            Assert.DoesNotContain("\n  1\nFIELD\n", withoutClass);
+
+            CadDocument stripped = CadDocument.From(DxfDatabase.Parse(withoutClass), "date-field.dxf");
+            int changed = CadFields.UpdateAll(stripped, CadFieldContexts.Open);
+            Assert.Equal(0, changed);
+            Assert.DoesNotContain("\n  1\nFIELD\n", stripped.Database.ToText());
+        }
+
+        [Fact]
         [Trait("Category", "Timing")]
         public void OpeningADrawingWithFourThousandMixedFields_FinishesWellUnderFiveSeconds()
         {

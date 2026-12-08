@@ -631,7 +631,7 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
             Assert.Equal(original, Members(doc, "G4"));
 
-            // AutoCAD 2021 (probe-r2b.utf8.txt:258-263): maxMany=1 still prompts (1 - 1) and Enter cancels.
+            // AutoCAD 2021 (probe-r2b.utf8.txt:258-263): maxMany=1 still prompts (1 - 1); Enter cancelling is assumed from the measured (1 - 2) case.
             Run(session, "-GROUP", "_O", "G4", "0", "3");
             Assert.Equal("Enter number of objects to reorder (1 - 1):", session.PromptText);
             Run(session, Enter);

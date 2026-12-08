@@ -549,7 +549,7 @@ len(drawing.commit())                          # 5
 [(h.net.PatternName, round(h.net.Area, 1)) for h in drawing.entities("HATCH")]   # [('ANSI31', 6000.0), ('EARTH', 8743.4), ('SOLID', 600.0)]
 ```
 
-`blocks.add(name, entities, base_point)` queues a block made of copies of the objects given (`GeometryHelper.Dxf` entities or
+`blocks.add(name, entities, base_point)` queues a block (taking the drawing's `INSUNITS`) made of copies of the objects given (`GeometryHelper.Dxf` entities or
 `Entity` objects; they are not added to the drawing by this), and `add_insert(name, insert, scale, rotation, layout, attributes)` places a block the
 drawing has or one made in the same commit, in model space or in `layout`, optionally filling block attributes by tag. A commit that makes the styles, the linetype, the block and the objects that use them
 is one undo step, and one `Undo()` takes all of it back:

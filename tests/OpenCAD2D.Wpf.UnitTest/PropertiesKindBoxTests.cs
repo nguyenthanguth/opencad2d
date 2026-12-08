@@ -178,7 +178,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void ThePickAddToggle_SwitchesPickAddBetweenOneAndNought_AndFollowsSetvar()
+        public void ThePickAddToggle_SwitchesPickAddBetweenTwoAndNought_AndFollowsSetvar()
         {
             using (var folder = new TestFolder())
             {

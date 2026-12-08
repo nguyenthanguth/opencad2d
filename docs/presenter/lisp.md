@@ -1206,8 +1206,9 @@ several calls (a POLYLINE, a block reference with attributes, a BLOCK) gives `ni
 
 The words of a text are written to the drawing in the caret form of a DXF, as AutoCAD 2021 writes them: a line break as `^J`, a tab as
 `^I`, any other control character as the caret and the letter 64 above it, and a literal caret as `^` and a space, so that a string of
-`a`, a line break and `b` is `a^Jb` in the file; `entget` gives the characters back. The groups that hold words are group 1 of a TEXT, an
-ATTRIB, an ATTDEF and a TOLERANCE, groups 1 and 3 of an MTEXT, groups 1, 3 and 300 to 309 of an XRECORD, and the strings of group 1000 of
+`a`, a line break and `b` is `a^Jb` in the file; `entget` gives the characters back. The groups that hold words are group 1 of a TEXT
+and a TOLERANCE, groups 1 and 2 of an ATTRIB, groups 1, 2 and 3 of an ATTDEF, groups 1 and 3 of an MTEXT, group 304 of a MULTILEADER,
+groups 1, 3 and 300 to 309 of an XRECORD, and the strings of group 1000 of
 extended data. Groups 1 and 3 of other records hold names and paths (an IMAGEDEF's file, a DIMENSION's style, a font file) and are kept
 as they are, a `^` in a path staying one. A name or another string group with a control character makes `entmake`, `entmakex` and
 `entmod` give `nil`, and so does a real that is infinite or not a number (including `LTYPE` dash lengths whose sum overflows),

@@ -79,11 +79,25 @@ namespace OpenCAD2D
         private const string NoValue = "----";
         internal const string Error = "####";
 
-        /// <summary>How many texts fell back to tearing down and rebuilding their FIELD tree in the last <see cref="UpdateAll"/> call.</summary>
-        internal static int LastUpdateFullRebuilds { get; private set; }
+        [ThreadStatic]
+        private static int _lastUpdateFullRebuilds;
 
-        /// <summary>How many FIELD DXF records were read in the last <see cref="UpdateAll"/> call.</summary>
-        internal static int LastUpdateRecordReads { get; private set; }
+        [ThreadStatic]
+        private static int _lastUpdateRecordReads;
+
+        /// <summary>How many texts fell back to tearing down and rebuilding their FIELD tree in the last <see cref="UpdateAll"/> call on this thread.</summary>
+        internal static int LastUpdateFullRebuilds
+        {
+            get => _lastUpdateFullRebuilds;
+            private set => _lastUpdateFullRebuilds = value;
+        }
+
+        /// <summary>How many FIELD DXF records were read in the last <see cref="UpdateAll"/> call on this thread.</summary>
+        internal static int LastUpdateRecordReads
+        {
+            get => _lastUpdateRecordReads;
+            private set => _lastUpdateRecordReads = value;
+        }
 
         /// <summary>Whether a drawing can hold fields: AutoCAD 2004 (AC1018) and later.</summary>
         internal static bool CanHold(DxfDatabase database) =>
@@ -680,8 +694,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Updates the fields of every text of a drawing for a reason (FIELDEVAL's open, save, plot or regen): those whose
-        /// evaluation option holds it, which the drawing's FIELDEVAL allows, found by the drawing's list of fields. Nothing is
-        /// done where the drawing has no list or cannot hold fields; a field that cannot be evaluated keeps what it showed.
+        /// evaluation option holds it, which the drawing's FIELDEVAL allows, found by the drawing's list of fields. One
+        /// <see cref="CadFieldContext"/> (and therefore one <c>Now</c>, <c>Login</c> and cached summary info) is shared
+        /// across the pass. Nothing is done where the drawing has no list or cannot hold fields; a field that cannot be
+        /// evaluated keeps what it showed.
         /// </summary>
         /// <param name="document">The drawing.</param>
         /// <param name="reason">One of <see cref="CadFieldContexts"/>.</param>
@@ -711,12 +727,6 @@ namespace OpenCAD2D
             bool r2007 = file.Supports(1021);
             var context = new CadFieldContext(document, reason) { Variable = variable, CachePass = true };
             List<string> textHandles = TextsWithFields(document);
-
-            if (textHandles.Count > 0)
-            {
-                file.AddClass("FIELD", "AcDbField", 1152);
-            }
-
             Dictionary<string, DxfAttributeReference> attributes = null;
 
             foreach (string handle in textHandles)
@@ -1113,7 +1123,23 @@ namespace OpenCAD2D
 
         private static void WriteNodeInPlace(DxfFile file, FieldNode node, bool r2007)
         {
-            List<KeyValuePair<int, string>> groups = BuildOwnGroups(node, r2007);
+            string[] childHandles;
+
+            if (node.Children.Count == 0)
+            {
+                childHandles = Array.Empty<string>();
+            }
+            else
+            {
+                childHandles = new string[node.Children.Count];
+
+                for (int i = 0; i < childHandles.Length; i++)
+                {
+                    childHandles[i] = node.Children[i].Item.Handle;
+                }
+            }
+
+            List<KeyValuePair<int, string>> groups = DxfField.LayoutGroups(node.Draft, r2007, childHandles);
 
             if (!SameTailGroups(node.Tail, node.TailFrom, groups))
             {
@@ -1169,123 +1195,6 @@ namespace OpenCAD2D
 
             return true;
         }
-
-        /// <summary>Builds the groups after <c>100 AcDbField</c> matching <see cref="DxfField"/>'s R2004/R2007+ layout, preserving existing child handles.</summary>
-        private static List<KeyValuePair<int, string>> BuildOwnGroups(FieldNode node, bool r2007)
-        {
-            DxfFieldDraft draft = node.Draft;
-            var groups = new List<KeyValuePair<int, string>>(32);
-            groups.Add(G(1, draft.Evaluator));
-            string code = draft.Code;
-            groups.Add(G(2, code.Length > 250 ? code.Substring(0, 250) : code));
-
-            for (int from = 250; from < code.Length; from += 250)
-            {
-                groups.Add(G(3, code.Substring(from, Math.Min(250, code.Length - from))));
-            }
-
-            groups.Add(G(90, node.Children.Count.ToString(CultureInfo.InvariantCulture)));
-
-            for (int i = 0; i < node.Children.Count; i++)
-            {
-                groups.Add(G(360, node.Children[i].Item.Handle));
-            }
-
-            groups.Add(G(97, draft.Objects.Count.ToString(CultureInfo.InvariantCulture)));
-
-            foreach (string handle in draft.Objects)
-            {
-                groups.Add(G(331, handle));
-            }
-
-            if (!r2007)
-            {
-                groups.Add(G(4, draft.Format));
-            }
-
-            groups.Add(G(91, draft.Option.ToString(CultureInfo.InvariantCulture)));
-            groups.Add(G(92, draft.Filing.ToString(CultureInfo.InvariantCulture)));
-            groups.Add(G(94, draft.State.ToString(CultureInfo.InvariantCulture)));
-            groups.Add(G(95, draft.Status.ToString(CultureInfo.InvariantCulture)));
-            groups.Add(G(96, draft.Error.ToString(CultureInfo.InvariantCulture)));
-            groups.Add(G(300, draft.Message));
-            groups.Add(G(93, draft.Data.Count.ToString(CultureInfo.InvariantCulture)));
-
-            foreach (KeyValuePair<string, DxfFieldValue> data in draft.Data)
-            {
-                groups.Add(G(6, data.Key));
-                AddFieldValueGroups(groups, data.Value, r2007);
-            }
-
-            groups.Add(G(7, "ACFD_FIELD_VALUE"));
-            AddFieldValueGroups(groups, draft.Value, r2007);
-            groups.Add(G(301, draft.Shown));
-            groups.Add(G(98, draft.Shown.Length.ToString(CultureInfo.InvariantCulture)));
-            return groups;
-        }
-
-        private static void AddFieldValueGroups(List<KeyValuePair<int, string>> groups, DxfFieldValue value, bool r2007)
-        {
-            if (r2007)
-            {
-                groups.Add(G(93, value.Flags.ToString(CultureInfo.InvariantCulture)));
-            }
-
-            groups.Add(G(90, value.Type.ToString(CultureInfo.InvariantCulture)));
-
-            if (!r2007 || (value.Flags & 1) == 0)
-            {
-                switch (value.Type)
-                {
-                    case 0:
-                    case 1:
-                        groups.Add(G(91, value.Long.ToString(CultureInfo.InvariantCulture)));
-                        break;
-                    case 2:
-                        groups.Add(G(140, FormatFieldNumber(value.Double)));
-                        break;
-                    case 8:
-                        string bytes = DxfField.DateBytes(value.Date, r2007, TimeZoneInfo.Local);
-                        groups.Add(G(92, (bytes.Length / 2).ToString(CultureInfo.InvariantCulture)));
-                        groups.Add(G(310, bytes));
-                        break;
-                    case 16:
-                    case 32:
-                        groups.Add(G(11, FormatFieldNumber(value.X)));
-                        groups.Add(G(21, FormatFieldNumber(value.Y)));
-
-                        if (value.Type == 32)
-                        {
-                            groups.Add(G(31, FormatFieldNumber(value.Z)));
-                        }
-
-                        break;
-                    case 64:
-                        groups.Add(G(330, value.Handle));
-                        break;
-                    default:
-                        groups.Add(G(1, value.Text));
-                        break;
-                }
-            }
-
-            if (r2007)
-            {
-                groups.Add(G(94, value.Unit.ToString(CultureInfo.InvariantCulture)));
-                groups.Add(G(300, value.Format));
-                groups.Add(G(302, value.Shown));
-                groups.Add(G(304, "ACVALUE_END"));
-            }
-        }
-
-        private static string FormatFieldNumber(double value)
-        {
-            string text = Numbers.Exact(value + 0.0);
-            return text.IndexOf('.') < 0 && text.IndexOf('E') < 0 ? text + ".0" : text;
-        }
-
-        private static KeyValuePair<int, string> G(int code, string value) =>
-            new KeyValuePair<int, string>(code, value);
 
         /// <summary>Copies each field's stored evaluation state, status, data, value and shown text from its <see cref="DxfField"/> tree into its draft so fields skipped by evaluation reason keep their cached record intact.</summary>
         private static void PreserveStored(DxfField field, DxfFieldDraft draft, int depth = 0)
