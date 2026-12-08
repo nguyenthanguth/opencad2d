@@ -166,6 +166,10 @@ namespace OpenCAD2D
                 "The running object snaps, as a sum of bits: 1 end, 2 mid, 4 centre, 8 node, 16 quadrant, 32 intersection, 64 insertion, 128 perpendicular, 256 tangent, 512 nearest. 16384 keeps them ticked but off.",
             ["OSNAPZ"] =
                 "Whether object snaps work at the elevation of the drawing (1) or at the height of the object (0).",
+            ["OSNAPCOORD"] =
+                "Whether coordinates typed on the command line override running object snaps: 0 snaps override, 1 keyboard overrides, 2 keyboard overrides except scripts.",
+            ["OSOPTIONS"] =
+                "Object snap options, as a sum of bits: 1 ignores hatch objects, 2 ignores negative Z with Dynamic UCS, 4 ignores dimension extension line endpoints.",
             ["QPMODE"] =
                 "Quick Properties: 1 shows the panel for any objects selected, 2 only for kinds with their own quick-property list; 0 and below keep it off.",
             ["QPLOCATION"] = "Where the Quick Properties panel goes: 0 by the cursor, 1 where it was left.",

@@ -47,13 +47,14 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> Id(CadCommandContext c)
         {
-            yield return CadPrompt.ForPoint("Specify point");
+            yield return CadPrompt.ForPoint("Specify point").SnappingFrom(c.Session.LastPoint);
 
             if (c.Input.IsPoint)
             {
                 // In the coordinates of the UCS, as AutoCAD's ID.
                 GeoPoint2 at = c.Session.Ucs.ToUcs(c.Input.Point);
-                c.Write("X = " + Length(at.X) + "     Y = " + Length(at.Y) + "     Z = " + Length(0.0));
+                double z = PointElevation(c);
+                c.Write("X = " + Length(at.X) + "     Y = " + Length(at.Y) + "     Z = " + Length(z));
             }
         }
 

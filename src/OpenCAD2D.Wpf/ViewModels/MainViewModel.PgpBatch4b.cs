@@ -63,25 +63,6 @@ namespace OpenCAD2D.Wpf
             IsCommandLineShown = false;
         }
 
-        // The object snaps -OSNAP names in "Current osnap modes", as AutoCAD 2021 writes them (probed: 167 is End,Mid,Cen,Int,Perp; 16383 is End,Mid,Cen,Node,Quad,Int,Ins,Perp,Tan,Near,Gcen,App Int,Ext,Par).
-        private static readonly KeyValuePair<CadSnapModes, string>[] SnapShortNames =
-        {
-            new KeyValuePair<CadSnapModes, string>(CadSnapModes.Endpoint, "End"),
-            new KeyValuePair<CadSnapModes, string>(CadSnapModes.Midpoint, "Mid"),
-            new KeyValuePair<CadSnapModes, string>(CadSnapModes.Center, "Cen"),
-            new KeyValuePair<CadSnapModes, string>(CadSnapModes.Node, "Node"),
-            new KeyValuePair<CadSnapModes, string>(CadSnapModes.Quadrant, "Quad"),
-            new KeyValuePair<CadSnapModes, string>(CadSnapModes.Intersection, "Int"),
-            new KeyValuePair<CadSnapModes, string>(CadSnapModes.Insertion, "Ins"),
-            new KeyValuePair<CadSnapModes, string>(CadSnapModes.Perpendicular, "Perp"),
-            new KeyValuePair<CadSnapModes, string>(CadSnapModes.Tangent, "Tan"),
-            new KeyValuePair<CadSnapModes, string>(CadSnapModes.Nearest, "Near"),
-            new KeyValuePair<CadSnapModes, string>(CadSnapModes.GeometricCenter, "Gcen"),
-            new KeyValuePair<CadSnapModes, string>(CadSnapModes.ApparentIntersection, "App Int"),
-            new KeyValuePair<CadSnapModes, string>(CadSnapModes.Extension, "Ext"),
-            new KeyValuePair<CadSnapModes, string>(CadSnapModes.Parallel, "Par"),
-        };
-
         // Which of Properties, the Drawings list and the command line were shown when HIDEPALETTES hid them; null while none is hidden by it.
         private bool[] _palettesHiddenFrom;
 
@@ -101,7 +82,6 @@ namespace OpenCAD2D.Wpf
             registry.Add(new CadCommand("COMMANDLINEHIDE", c => RunWindow(() => IsCommandLineShown = false)));
             registry.Add(new CadCommand("HIDEPALETTES", c => RunWindow(HidePalettes)));
             registry.Add(new CadCommand("SHOWPALETTES", c => RunWindow(ShowPalettes)));
-            registry.Add(new CadCommand("-OSNAP", OsnapTyped));
         }
 
         private static IEnumerable<CadPrompt> RunWindow(Action action)
@@ -197,84 +177,6 @@ namespace OpenCAD2D.Wpf
             IsFileListShown = was[1];
             IsCommandLineShown = was[2];
             Raise(nameof(ArePalettesHidden));
-        }
-
-        /// <summary>
-        /// -OSNAP: "Current osnap modes: End,Mid" where any are on, then "Enter list of object snap modes:", END,MID or NONe,
-        /// the running snaps replaced by those named, each by its first three letters or more of its word; a list with a name
-        /// that is none of them is refused, "Invalid object snap modes.", and asked again. Enter ends it, the snaps kept; whether
-        /// OSNAP is on is left as it is.
-        /// </summary>
-        private IEnumerable<CadPrompt> OsnapTyped(CadCommandContext c)
-        {
-            string current = string.Join(
-                ",",
-                SnapShortNames.OrderBy(n => (int)n.Key).Where(n => (SnapModes & n.Key) == n.Key).Select(n => n.Value)
-            );
-
-            if (current.Length > 0)
-            {
-                c.Write("Current osnap modes: " + current);
-            }
-
-            while (true)
-            {
-                yield return CadPrompt.ForString("Enter list of object snap modes");
-
-                if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Trim().Length == 0)
-                {
-                    yield break;
-                }
-
-                var modes = CadSnapModes.None;
-                var unbuilt = new List<string>();
-                bool valid = true;
-
-                foreach (string token in c.Input.Text.Split(','))
-                {
-                    string typed = WithoutUnderscore(token.Trim().ToUpperInvariant());
-
-                    if (typed.Length >= 3 && "NONE".StartsWith(typed, StringComparison.Ordinal))
-                    {
-                        continue;
-                    }
-
-                    SnapModeInfo info = SnapModeTable.FirstOrDefault(i =>
-                        typed.Length >= 3
-                        && typed.StartsWith(i.Keyword, StringComparison.Ordinal)
-                        && i.Word.StartsWith(typed, StringComparison.Ordinal)
-                    );
-
-                    if (info == null)
-                    {
-                        valid = false;
-                        break;
-                    }
-
-                    if (info.IsBuilt)
-                    {
-                        modes |= info.Mode;
-                    }
-                    else
-                    {
-                        unbuilt.Add(info.Name);
-                    }
-                }
-
-                if (!valid)
-                {
-                    c.Write("Invalid object snap modes.");
-                    continue;
-                }
-
-                foreach (string name in unbuilt)
-                {
-                    c.Write(name + " object snap is not built yet.");
-                }
-
-                SnapModes = modes;
-                yield break;
-            }
         }
     }
 }

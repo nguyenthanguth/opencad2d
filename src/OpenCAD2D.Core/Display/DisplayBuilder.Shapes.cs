@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -168,12 +169,70 @@ namespace OpenCAD2D
             }
 
             bool isSampled = shape is GeoEllipse3 || shape is GeoSpline3;
+            DisplaySnapMeta snapMeta = null;
 
-            list.Add(
+            if (shape is GeoEllipse3 geoEllipse)
+            {
+                GeoPoint3 c = geoEllipse.Center;
+                GeoVector3 maj = geoEllipse.MajorAxis * geoEllipse.MajorRadius;
+                GeoVector3 min = geoEllipse.MinorAxis * geoEllipse.MinorRadius;
+                snapMeta = new DisplaySnapMeta
+                {
+                    Ellipse = new DisplaySnapEllipse(
+                        new GeoPoint2(m.X(c.X, c.Y), m.Y(c.X, c.Y)),
+                        new GeoVector2(m.A * maj.X + m.C * maj.Y, m.B * maj.X + m.D * maj.Y),
+                        new GeoVector2(m.A * min.X + m.C * min.Y, m.B * min.X + m.D * min.Y),
+                        0.0,
+                        2.0 * Math.PI,
+                        true
+                    ),
+                };
+            }
+            else if (shape is GeoSpline3 geoSpline)
+            {
+                snapMeta = new DisplaySnapMeta
+                {
+                    Spline = new DisplaySnapSpline(geoSpline, m, geoSpline.IsClosed(Tolerance.Default)),
+                };
+            }
+
+            DisplayPolyline2 added =
                 xy.Count == 4 && !closed
                     ? new DisplayPolyline2(xy[0], xy[1], xy[2], xy[3], style, handle, layer) { IsSampled = isSampled }
-                    : new DisplayPolyline2(xy.ToArray(), closed, style, handle, layer) { IsSampled = isSampled }
-            );
+                    : new DisplayPolyline2(xy.ToArray(), closed, style, handle, layer) { IsSampled = isSampled };
+
+            if (snapMeta != null)
+            {
+                added.SnapMeta = snapMeta;
+            }
+
+            list.Add(added);
+        }
+
+        /// <summary>
+        /// Builds the parametric 2D <see cref="DisplaySnapEllipse"/> for a <see cref="DxfEllipse"/> (full ellipse or
+        /// elliptical arc) without altering its drawn vertices.
+        /// </summary>
+        private static DisplaySnapEllipse BuildSnapEllipse(DxfEllipse ellipse, Affine2 m, GeoTransform3 projection)
+        {
+            GeoPoint3 center = ellipse.Center;
+            GeoVector3 major = ellipse.MajorAxis;
+            GeoVector3 minor = ellipse.MinorAxis;
+
+            if (projection != null)
+            {
+                GeoPoint3 cProj = projection.Transform(center);
+                GeoPoint3 majEnd = projection.Transform(center + major);
+                GeoPoint3 minEnd = projection.Transform(center + minor);
+                center = cProj;
+                major = majEnd - cProj;
+                minor = minEnd - cProj;
+            }
+
+            var c2 = new GeoPoint2(m.X(center.X, center.Y), m.Y(center.X, center.Y));
+            var u2 = new GeoVector2(m.A * major.X + m.C * major.Y, m.B * major.X + m.D * major.Y);
+            var v2 = new GeoVector2(m.A * minor.X + m.C * minor.Y, m.B * minor.X + m.D * minor.Y);
+            return new DisplaySnapEllipse(c2, u2, v2, ellipse.StartParam, ellipse.EndParam, ellipse.Closed);
         }
 
         /// <summary>
@@ -1153,12 +1212,13 @@ namespace OpenCAD2D
             IReadOnlyList<double[]> rings,
             DisplayStyle style,
             string handle,
-            string layer
+            string layer,
+            bool hatchFill = false
         )
         {
             if (_fill)
             {
-                list.Add(new DisplayFill2(rings, false, style, handle, layer));
+                list.Add(new DisplayFill2(rings, false, style, handle, layer) { IsHatchFill = hatchFill });
                 return;
             }
 

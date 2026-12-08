@@ -90,12 +90,31 @@ namespace OpenCAD2D
         /// </summary>
         public GeoPoint2? SnapFrom { get; private set; }
 
-        /// <summary>
-        /// Whether a number typed at a prompt for a point with no base point is a distance from the last point given
+        /// <summary>Whether a number typed at a prompt for a point with no base point is a distance from the last point given
         /// (LASTPOINT) towards the cursor, as SETVAR's points take it in AutoCAD 2021: GRIDUNIT 5 with the last point at
         /// (10, 20) is the point 5 from it. False for every other prompt, which refuses a number alone.
         /// </summary>
         internal bool FromLastPoint { get; private set; }
+
+        /// <summary>Whether this point prompt supports deferred Perpendicular/Tangent snap (e.g. LINE's first point).</summary>
+        internal bool SupportsDeferredSnap { get; private set; }
+
+        /// <summary>The deferred Perpendicular/Tangent target picked at the preceding point prompt, if any.</summary>
+        internal CadDeferredSnap DeferredFrom { get; private set; }
+
+        /// <summary>Marks this point prompt as supporting deferred Perpendicular/Tangent snap.</summary>
+        internal CadPrompt WithDeferredSnap()
+        {
+            SupportsDeferredSnap = true;
+            return this;
+        }
+
+        /// <summary>Carries a deferred Perpendicular/Tangent constraint from the previous point to this prompt.</summary>
+        internal CadPrompt WithDeferredFrom(CadDeferredSnap deferred)
+        {
+            DeferredFrom = deferred;
+            return this;
+        }
 
         /// <summary>
         /// The numeric refusal bits in force for a distance or angle prompt, matching AutoLISP <c>initget</c>: bit 2 refuses

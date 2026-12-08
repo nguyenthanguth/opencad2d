@@ -643,6 +643,14 @@ namespace OpenCAD2D
             Func<CadCommandSession, double[]> numbers = null
         ) => new CadSystemVariable(name, kind, false, show) { _numbers = numbers };
 
+        /// <summary>Reuses <see cref="SetWhole"/> for a custom AutoLISP setter that wraps the normal whole-number write.</summary>
+        internal Func<CadCommandContext, object, bool> SetWholeFromLisp(
+            int least,
+            int most,
+            Func<CadCommandSession, int> get,
+            Action<CadCommandContext, int> set
+        ) => (c, v) => SetWhole(c, this, least, most, get, (ctx, _, n) => set(ctx, n), null, null, v);
+
         /// <summary>
         /// Allows AutoLISP <c>setvar</c> to write a variable that remains read-only in SETVAR and the System Variables
         /// window, as AutoCAD 2021 allows <c>(setvar "TEXTJUSTIFY" "MC")</c> while reporting <c>TEXTJUSTIFY</c> read-only.

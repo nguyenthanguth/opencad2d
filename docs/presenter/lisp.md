@@ -1284,6 +1284,8 @@ Variables added for routines:
 | `ACADVER` | `"24.0"`, read-only: the AutoCAD version whose behaviour the presenter follows, so a routine that checks the version takes AutoCAD 2021's path |
 | `ERRNO` | `0` to `32767` in `SETVAR` (`-32768` to `32767` in AutoLISP `setvar`), 0 at first, kept for the session without undo |
 | `OSMODE` (headless) | `0` to `32767`, `167` at first, registered automatically when a session has no window (replaced by the window's own `OSMODE` when hosted in WPF) |
+| `OSNAPCOORD`, `OSOPTIONS` | `OSNAPCOORD` (`0`–`2`, default `2`) controls running object snap priority over scripted/typed coordinates; `OSOPTIONS` (`0`–`7`, default `7`) suppresses hatch-line snapping when bit `1` is set; both undone by `U` |
+| `PICKSTYLE` | `0` to `3` in `SETVAR`; AutoLISP `(setvar "PICKSTYLE" n)` accepts any integer without error and keeps the previous value when outside `0..3`, matching AutoCAD 2021 |
 | `CMDACTIVE` | read-only: 1 while a command runs, 2 transparent, 4 a script |
 | `CMDNAMES` | read-only: the name of the command running, `""` for none |
 | `UCSXDIR`, `UCSYDIR` | read-only: the axes of the UCS |
@@ -1328,9 +1330,9 @@ Command: (trans '(1 2 0) 1 0 T)
 ```
 
 `(osnap pt modes)` gives the nearest snap of the modes, comma separated and with or without the `_` (`end`, `mid`, `cen`, `nod`,
-`qua`, `int`, `ins`, `per`, `tan`, `nea`, `app`, `non`), from any object whose visible geometry enters a square box of
+`qua`, `int`, `ins`, `per`, `tan`, `nea`, `gce`/`gcen`/`gcenter`, `app`, `non`; `"geometric"` is not a valid prefix and returns `nil`), from any object whose visible geometry enters a square box of
 `APERTURE` pixels around `pt` at the current view's scale (`APERTURE / PixelsPerUnit`, returning the snap point however far
-from `pt` it lies), or `nil`. A session with no window registers `APERTURE` (1 to 50, 10 by default) and starts its 942 by
+from `pt` it lies, keeping the snapped entity's Z unless `OSNAPZ` is `1`, and honouring `OSOPTIONS` bit `1` for hatch lines), or `nil`. A session with no window registers `APERTURE` (1 to 50, 10 by default) and starts its 942 by
 534 console view from the drawing's saved `*Active` VPORT centre and height (falling back to 10 units high about the origin
 when none is saved), as AutoCAD 2021's console does, so `(osnap)` on an opened drawing uses the saved view scale without
 zooming first (for example, with `*Active` VPORT at `(5000, 5000)` and height `1000`, `(osnap '(5050 5005) "_end")` returns

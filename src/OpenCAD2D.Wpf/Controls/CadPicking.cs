@@ -190,6 +190,7 @@ namespace OpenCAD2D.Wpf
             // The snaps of plugins ask the drawing for the entity under the cursor and hand it to their finders.
             snap.Document = document;
             snap.EntityOf = document.FindEntity;
+            snap.IgnoreHatchObjects = (document.OsnapOptions & 1) != 0;
 
             try
             {

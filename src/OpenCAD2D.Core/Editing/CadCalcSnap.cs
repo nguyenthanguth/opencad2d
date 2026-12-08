@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -122,12 +123,20 @@ namespace OpenCAD2D
             return Math.Max(session.SnapAperture, 1E-9);
         }
 
+        /// <summary>Whether hatch pattern lines are ignored by object snaps (OSOPTIONS bit 1, default on).</summary>
+        internal static bool IgnoreHatchObjects(CadCommandSession session)
+        {
+            CadSystemVariable variable = session?.Registry.FindVariable("OSOPTIONS");
+            double[] numbers = variable?.GetNumbers(session);
+            int flags = numbers != null && numbers.Length > 0 ? (int)numbers[0] : 7;
+            return (flags & 1) != 0;
+        }
+
         /// <summary>
-        /// The nearest snap point of <paramref name="modes"/> from any object whose visible geometry enters the APERTURE box
-        /// around <paramref name="at"/> at the current view's scale, however far from <paramref name="at"/> the snap point
-        /// lies (AutoCAD 2021's <c>(osnap)</c> and CAL's <c>int</c>).
+        /// The nearest snap result of <paramref name="modes"/> from any object whose visible geometry enters the APERTURE box
+        /// around <paramref name="at"/> at the current view's scale.
         /// </summary>
-        internal static GeoPoint2? SnapAt(
+        internal static CadSnapResult SnapAtResult(
             CadCommandSession session,
             CadSnapModes modes,
             GeoPoint2 at,
@@ -149,9 +158,75 @@ namespace OpenCAD2D
                 SnapOnHit = true,
                 Ucs = session.Ucs,
                 HiddenLayers = space == null ? CadViewportSnap.FrozenIn(session.Document.ActiveViewport) : null,
+                EntityOf = session.Document.FindEntity,
+                IgnoreHatchObjects = IgnoreHatchObjects(session),
             };
             CadSnapResult found = snap.SnapToObjects(whole, at, aperture, from, null);
-            return found != null && found.Kind != CadSnapKind.None ? found.Point : (GeoPoint2?)null;
+            return found != null && found.Kind != CadSnapKind.None ? found : null;
+        }
+
+        /// <summary>
+        /// The nearest snap point of <paramref name="modes"/> from any object whose visible geometry enters the APERTURE box
+        /// around <paramref name="at"/> at the current view's scale, however far from <paramref name="at"/> the snap point
+        /// lies (AutoCAD 2021's <c>(osnap)</c> and CAL's <c>int</c>).
+        /// </summary>
+        internal static GeoPoint2? SnapAt(
+            CadCommandSession session,
+            CadSnapModes modes,
+            GeoPoint2 at,
+            GeoPoint2? from,
+            PickIndex space = null
+        )
+        {
+            CadSnapResult found = SnapAtResult(session, modes, at, from, space);
+            return found != null ? found.Point : (GeoPoint2?)null;
+        }
+
+        /// <summary>As <see cref="SnapAt"/>, preserving the 3D world Z of the snapped entity (or ELEVATION when OSNAPZ=1).</summary>
+        internal static GeoPoint3? SnapAt3(
+            CadCommandSession session,
+            CadSnapModes modes,
+            GeoPoint2 at,
+            GeoPoint2? from,
+            PickIndex space = null
+        )
+        {
+            CadSnapResult found = SnapAtResult(session, modes, at, from, space);
+
+            if (found == null)
+            {
+                return null;
+            }
+
+            double z = 0.0;
+            CadSystemVariable osnapzVar = session.Registry.FindVariable("OSNAPZ");
+            double[] osnapzVals = osnapzVar?.GetNumbers(session);
+            bool replaceZ = osnapzVals != null && osnapzVals.Length > 0 && osnapzVals[0] != 0.0;
+
+            if (replaceZ)
+            {
+                z = session.Document.Database.Elevation;
+            }
+            else if (found.ExplicitZ.HasValue)
+            {
+                z = found.ExplicitZ.Value;
+            }
+            else if (!string.IsNullOrEmpty(found.Handle))
+            {
+                DxfEntity entity = session.Document.FindEntity(found.Handle);
+                DisplayList2 list = (space ?? session.Document.GetPickIndex(session.Document.WorkingSpace)).List;
+                bool preferOrigin = found.Kind == CadSnapKind.Insertion;
+
+                if (
+                    entity != null
+                    && CadCommands.TryEntityZAt(entity, found.Point, out double entityZ, list, preferOrigin)
+                )
+                {
+                    z = entityZ;
+                }
+            }
+
+            return new GeoPoint3(found.Point.X, found.Point.Y, z);
         }
 
         /// <summary>
@@ -199,6 +274,8 @@ namespace OpenCAD2D
                 Override = ModeOf(kind),
                 Ucs = session.Ucs,
                 HiddenLayers = space == null ? CadViewportSnap.FrozenIn(session.Document.ActiveViewport) : null,
+                EntityOf = session.Document.FindEntity,
+                IgnoreHatchObjects = IgnoreHatchObjects(session),
             };
             CadSnapResult found = snap.Snap(index, pick, aperture, from);
 
@@ -250,6 +327,8 @@ namespace OpenCAD2D
                 Override = ModeOf(kind),
                 Ucs = session.Ucs,
                 HiddenLayers = space == null ? CadViewportSnap.FrozenIn(session.Document.ActiveViewport) : null,
+                EntityOf = session.Document.FindEntity,
+                IgnoreHatchObjects = IgnoreHatchObjects(session),
             };
             // Extended/apparent intersections between two picked objects can lie far outside their bounding boxes.
             double searchAperture = Math.Max(aperture, 1E9);
@@ -377,5 +456,370 @@ namespace OpenCAD2D
             refusal = StraightSegment;
             return null;
         }
+
+        /// <summary>
+        /// Finds the nearest object under <paramref name="pick"/> that supports deferred <paramref name="kind"/>
+        /// (Perpendicular or Tangent), returning its handle and closest point on the object.
+        /// </summary>
+        internal static bool FindDeferredTarget(
+            CadCommandSession session,
+            CadSnapKind kind,
+            IReadOnlyList<string> handles,
+            GeoPoint2 pick,
+            out string bestHandle,
+            out GeoPoint2 bestPoint
+        )
+        {
+            bestHandle = null;
+            bestPoint = default;
+            double nearest = double.MaxValue;
+            PickIndex whole = session.Document.GetPickIndex(session.Document.WorkingSpace);
+            bool ignoreHatch = IgnoreHatchObjects(session);
+
+            foreach (string handle in handles)
+            {
+                foreach (DisplayItem2 item in whole.List.Items)
+                {
+                    if (!string.Equals(item.Handle, handle, StringComparison.Ordinal) || item.IsClipFrame)
+                    {
+                        continue;
+                    }
+
+                    if (!ItemSupportsDeferred(item, kind, ignoreHatch))
+                    {
+                        continue;
+                    }
+
+                    double d = item.DistanceTo(pick.X, pick.Y);
+
+                    if (d < nearest)
+                    {
+                        nearest = d;
+                        bestHandle = handle;
+                        GeoPoint2? on = Snap(session, CadSnapKind.Nearest, handle, pick, null);
+                        bestPoint = on ?? pick;
+                    }
+                }
+            }
+
+            return bestHandle != null;
+        }
+
+        private static bool ItemSupportsDeferred(DisplayItem2 item, CadSnapKind kind, bool ignoreHatch)
+        {
+            if (kind == CadSnapKind.Tangent)
+            {
+                return item is DisplayArc2
+                    || (
+                        item is DisplayPolyline2 poly
+                        && (poly.SnapMeta?.Ellipse != null || poly.SnapMeta?.Spline != null)
+                    );
+            }
+
+            if (kind == CadSnapKind.Perpendicular)
+            {
+                if (item is DisplayFill2 fill)
+                {
+                    return !fill.IsHatchFill;
+                }
+
+                if (item is DisplaySegments2)
+                {
+                    return !ignoreHatch;
+                }
+
+                return item is DisplayPolyline2 || item is DisplayArc2 || item is DisplayRay2;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Solves a two-object deferred Perpendicular/Tangent pair (e.g. LINE _TAN -> _TAN, _TAN -> _PER, _PER -> _TAN,
+        /// _PER -> _PER on a circle/arc) and picks the solution closest to the two pick points.
+        /// </summary>
+        internal static bool ResolveDeferredPair(
+            CadCommandSession session,
+            CadDeferredSnap first,
+            CadSnapKind secondKind,
+            IReadOnlyList<string> secondHandles,
+            GeoPoint2 secondPick,
+            out GeoPoint2 resolvedStart,
+            out GeoPoint2 resolvedEnd,
+            out string bestHandle
+        )
+        {
+            GeoPoint2 foundStart = default;
+            GeoPoint2 foundEnd = default;
+            string foundHandle = null;
+            double bestScore = double.MaxValue;
+            PickIndex whole = session.Document.GetPickIndex(session.Document.WorkingSpace);
+            var firstItems = new List<DisplayItem2>();
+
+            foreach (DisplayItem2 item in whole.List.Items)
+            {
+                if (string.Equals(item.Handle, first.Handle, StringComparison.Ordinal) && !item.IsClipFrame)
+                {
+                    firstItems.Add(item);
+                }
+            }
+
+            void ConsiderPair(GeoPoint2 p1, GeoPoint2 p2, string handle)
+            {
+                double score = (p1 - first.Pick).Length + (p2 - secondPick).Length;
+
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    foundStart = p1;
+                    foundEnd = p2;
+                    foundHandle = handle;
+                }
+            }
+
+            foreach (string handle2 in secondHandles)
+            {
+                foreach (DisplayItem2 item2 in whole.List.Items)
+                {
+                    if (!string.Equals(item2.Handle, handle2, StringComparison.Ordinal) || item2.IsClipFrame)
+                    {
+                        continue;
+                    }
+
+                    foreach (DisplayItem2 item1 in firstItems)
+                    {
+                        SolveItemPair(item1, first.Kind, item2, secondKind, session.Tolerance, (p1, p2) =>
+                            ConsiderPair(p1, p2, handle2)
+                        );
+                    }
+                }
+            }
+
+            resolvedStart = foundStart;
+            resolvedEnd = foundEnd;
+            bestHandle = foundHandle;
+            return foundHandle != null;
+        }
+
+        private static void SolveItemPair(
+            DisplayItem2 item1,
+            CadSnapKind kind1,
+            DisplayItem2 item2,
+            CadSnapKind kind2,
+            GeometryHelper.Tolerance tolerance,
+            Action<GeoPoint2, GeoPoint2> emit
+        )
+        {
+            // TAN + TAN between two arcs/circles.
+            if (
+                kind1 == CadSnapKind.Tangent
+                && kind2 == CadSnapKind.Tangent
+                && item1 is DisplayArc2 a1
+                && item2 is DisplayArc2 a2
+            )
+            {
+                var c1 = new GeoPoint2(a1.Cx, a1.Cy);
+                var c2 = new GeoPoint2(a2.Cx, a2.Cy);
+                double dx = c2.X - c1.X;
+                double dy = c2.Y - c1.Y;
+                double d = Math.Sqrt(dx * dx + dy * dy);
+
+                if (d <= tolerance.EqualPoint)
+                {
+                    return;
+                }
+
+                double baseAngle = Math.Atan2(dy, dx);
+
+                // External common tangents: cos(alpha) = (r1 - r2) / d.
+                double extCos = (a1.Radius - a2.Radius) / d;
+
+                if (Math.Abs(extCos) <= 1.0 - 1E-12)
+                {
+                    double alpha = Math.Acos(extCos);
+
+                    foreach (double theta in new[] { baseAngle + alpha, baseAngle - alpha })
+                    {
+                        a1.PointAt(theta, out double x1, out double y1);
+                        a2.PointAt(theta, out double x2, out double y2);
+
+                        if (ArcCovers(a1, theta) && ArcCovers(a2, theta))
+                        {
+                            emit(new GeoPoint2(x1, y1), new GeoPoint2(x2, y2));
+                        }
+                    }
+                }
+
+                // Internal common tangents: cos(alpha) = (r1 + r2) / d.
+                double intCos = (a1.Radius + a2.Radius) / d;
+
+                if (Math.Abs(intCos) <= 1.0 - 1E-12)
+                {
+                    double alpha = Math.Acos(intCos);
+
+                    foreach (double theta in new[] { baseAngle + alpha, baseAngle - alpha })
+                    {
+                        double opp = theta + Math.PI;
+                        a1.PointAt(theta, out double x1, out double y1);
+                        a2.PointAt(opp, out double x2, out double y2);
+
+                        if (ArcCovers(a1, theta) && ArcCovers(a2, opp))
+                        {
+                            emit(new GeoPoint2(x1, y1), new GeoPoint2(x2, y2));
+                        }
+                    }
+                }
+
+                return;
+            }
+
+            // TAN (arc/circle) + PER (line/ray/polyline segment), or symmetric PER + TAN.
+            if (kind1 == CadSnapKind.Tangent && kind2 == CadSnapKind.Perpendicular && item1 is DisplayArc2 tanArc)
+            {
+                EachLineOf(item2, (origin, unitDir) =>
+                {
+                    double dirAngle = Math.Atan2(unitDir.Y, unitDir.X);
+
+                    foreach (double theta in new[] { dirAngle, dirAngle + Math.PI })
+                    {
+                        if (!ArcCovers(tanArc, theta))
+                        {
+                            continue;
+                        }
+
+                        tanArc.PointAt(theta, out double tx, out double ty);
+                        var p1 = new GeoPoint2(tx, ty);
+                        double proj = (p1.X - origin.X) * unitDir.X + (p1.Y - origin.Y) * unitDir.Y;
+                        var p2 = new GeoPoint2(origin.X + proj * unitDir.X, origin.Y + proj * unitDir.Y);
+                        emit(p1, p2);
+                    }
+                });
+                return;
+            }
+
+            if (kind1 == CadSnapKind.Perpendicular && kind2 == CadSnapKind.Tangent && item2 is DisplayArc2 tanArc2)
+            {
+                EachLineOf(item1, (origin, unitDir) =>
+                {
+                    double dirAngle = Math.Atan2(unitDir.Y, unitDir.X);
+
+                    foreach (double theta in new[] { dirAngle, dirAngle + Math.PI })
+                    {
+                        if (!ArcCovers(tanArc2, theta))
+                        {
+                            continue;
+                        }
+
+                        tanArc2.PointAt(theta, out double tx, out double ty);
+                        var p2 = new GeoPoint2(tx, ty);
+                        double proj = (p2.X - origin.X) * unitDir.X + (p2.Y - origin.Y) * unitDir.Y;
+                        var p1 = new GeoPoint2(origin.X + proj * unitDir.X, origin.Y + proj * unitDir.Y);
+                        emit(p1, p2);
+                    }
+                });
+                return;
+            }
+
+            // PER (arc/circle) + PER (arc/circle): line joining centers.
+            if (
+                kind1 == CadSnapKind.Perpendicular
+                && kind2 == CadSnapKind.Perpendicular
+                && item1 is DisplayArc2 pArc1
+                && item2 is DisplayArc2 pArc2
+            )
+            {
+                double dx = pArc2.Cx - pArc1.Cx;
+                double dy = pArc2.Cy - pArc1.Cy;
+
+                if (Math.Sqrt(dx * dx + dy * dy) <= tolerance.EqualPoint)
+                {
+                    return;
+                }
+
+                double angle = Math.Atan2(dy, dx);
+
+                foreach (double a in new[] { angle, angle + Math.PI })
+                {
+                    if (!ArcCovers(pArc1, a))
+                    {
+                        continue;
+                    }
+
+                    pArc1.PointAt(a, out double x1, out double y1);
+
+                    foreach (double b in new[] { angle, angle + Math.PI })
+                    {
+                        if (!ArcCovers(pArc2, b))
+                        {
+                            continue;
+                        }
+
+                        pArc2.PointAt(b, out double x2, out double y2);
+                        emit(new GeoPoint2(x1, y1), new GeoPoint2(x2, y2));
+                    }
+                }
+            }
+        }
+
+        private static bool ArcCovers(DisplayArc2 arc, double angle)
+        {
+            if (arc.IsCircle)
+            {
+                return true;
+            }
+
+            double from = arc.Sweep >= 0.0 ? arc.Start : arc.Start + arc.Sweep;
+            double len = Math.Abs(arc.Sweep);
+            double twoPi = 2.0 * Math.PI;
+            double delta = angle - from;
+            delta -= Math.Floor(delta / twoPi) * twoPi;
+            return delta <= len + 1E-7 || delta >= twoPi - 1E-7;
+        }
+
+        private static void EachLineOf(DisplayItem2 item, Action<GeoPoint2, GeoVector2> visit)
+        {
+            if (item is DisplayRay2 ray)
+            {
+                visit(new GeoPoint2(ray.X, ray.Y), new GeoVector2(ray.Dx, ray.Dy));
+                return;
+            }
+
+            if (item is DisplayPolyline2 poly && !poly.IsSampled && poly.Count >= 2)
+            {
+                IReadOnlyList<double> xy = poly.Xy;
+                int count = poly.Count;
+                int segs = poly.Closed && count > 2 ? count : count - 1;
+
+                for (int i = 0; i < segs; i++)
+                {
+                    int j = (i + 1) % count;
+                    double dx = xy[2 * j] - xy[2 * i];
+                    double dy = xy[2 * j + 1] - xy[2 * i + 1];
+                    double len = Math.Sqrt(dx * dx + dy * dy);
+
+                    if (len > 1E-12)
+                    {
+                        visit(new GeoPoint2(xy[2 * i], xy[2 * i + 1]), new GeoVector2(dx / len, dy / len));
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>Deferred Perpendicular or Tangent constraint captured at the first point of a command like LINE.</summary>
+    internal sealed class CadDeferredSnap
+    {
+        public CadDeferredSnap(CadSnapKind kind, string handle, GeoPoint2 pick)
+        {
+            Kind = kind;
+            Handle = handle;
+            Pick = pick;
+        }
+
+        public CadSnapKind Kind { get; }
+
+        public string Handle { get; }
+
+        public GeoPoint2 Pick { get; }
     }
 }

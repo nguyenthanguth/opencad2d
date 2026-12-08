@@ -3026,6 +3026,22 @@ namespace OpenCAD2D
                         );
                     }
 
+                    // AutoCAD 2021: INS snaps to the dimension's single text position (DXF group 11).
+                    if (frame.RootHandle == null && forcedHandle == null)
+                    {
+                        GeoPoint3 tp = dimension.TextPosition;
+
+                        if (frame.Depth == 0 && _projection != null)
+                        {
+                            tp = _projection.Transform(tp);
+                            list.AddInsertionPoint(handle, tp.X, tp.Y);
+                        }
+                        else
+                        {
+                            list.AddInsertionPoint(handle, frame.Matrix.X(tp.X, tp.Y), frame.Matrix.Y(tp.X, tp.Y));
+                        }
+                    }
+
                     return;
                 }
                 case DxfBlockReference reference:
@@ -3274,6 +3290,8 @@ namespace OpenCAD2D
                 under = Affine2.Identity;
             }
 
+            int beforeShapes = list.Count;
+
             // The one shape most entities have is taken bare, and a list is walked by place: neither makes an enumerator.
             if (shapes == null)
             {
@@ -3284,6 +3302,24 @@ namespace OpenCAD2D
                 for (int i = 0; i < shapes.Count; i++)
                 {
                     AddShape(Projected(shapes[i], projection), under, list, style, handle, layerName, fill, mask);
+                }
+            }
+
+            // Attach the parametric ellipse snap metadata without changing the base display vertices (including elliptical arcs,
+            // which GeometryOrOne represents as a GeoSpline3).
+            if (entity is DxfEllipse ellipseEntity && !ellipseEntity.IsNull && list.Count > beforeShapes)
+            {
+                DisplaySnapMeta meta = new DisplaySnapMeta
+                {
+                    Ellipse = BuildSnapEllipse(ellipseEntity, under, projection),
+                };
+
+                for (int i = beforeShapes; i < list.Count; i++)
+                {
+                    if (list.Items[i] is DisplayPolyline2 poly)
+                    {
+                        poly.SnapMeta = meta;
+                    }
                 }
             }
 
@@ -5913,6 +5949,7 @@ namespace OpenCAD2D
                     )
                     {
                         IsReflected = reflected,
+                        IsHatchFill = true,
                     }
                 );
                 return;
@@ -5920,7 +5957,7 @@ namespace OpenCAD2D
 
             if (hatch.IsSolidFill)
             {
-                AddFilled(list, rings, style, handle, layerName);
+                AddFilled(list, rings, style, handle, layerName, hatchFill: true);
                 return;
             }
 
@@ -5930,7 +5967,7 @@ namespace OpenCAD2D
             {
                 // Past MaxHatchLines (ours; AutoCAD's HPMAXLINES is 100 000), a pattern is drawn as AutoCAD 2021 draws one past
                 // its limit: a solid fill when FILLMODE is 1 (FILLMODE 0 already returned above with extents only).
-                AddFilled(list, rings, style, handle, layerName);
+                AddFilled(list, rings, style, handle, layerName, hatchFill: true);
                 return;
             }
 
@@ -5942,7 +5979,14 @@ namespace OpenCAD2D
             if (hasBackground)
             {
                 ResolveColor(background, frame, layer, out int bgRgb, out int bgIndex);
-                AddFilled(list, rings, PlainStyleOf(bgRgb, style.LineWeight, bgIndex, style.Alpha), handle, layerName);
+                AddFilled(
+                    list,
+                    rings,
+                    PlainStyleOf(bgRgb, style.LineWeight, bgIndex, style.Alpha),
+                    handle,
+                    layerName,
+                    hatchFill: true
+                );
             }
 
             if (pattern.Kind == HatchPatternKind.Empty)

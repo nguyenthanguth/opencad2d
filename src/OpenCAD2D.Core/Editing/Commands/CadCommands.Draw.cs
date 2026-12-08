@@ -18,6 +18,7 @@ namespace OpenCAD2D
         {
             var points = new List<GeoPoint3>();
             var made = new List<string>();
+            CadDeferredSnap deferred = null;
 
             // What was drawn last before this LINE and after each line of it, put back where U takes a line back: a line of no length
             // leaves what it found, so that it is not read from the lines.
@@ -45,10 +46,11 @@ namespace OpenCAD2D
             {
                 while (points.Count == 0)
                 {
-                    yield return CadPrompt.ForPoint("Specify first point");
+                    yield return CadPrompt.ForPoint("Specify first point").WithDeferredSnap();
 
                     if (c.Input.IsPoint)
                     {
+                        deferred = c.Input.Snap?.DeferredSnap;
                         points.Add(InputPoint3(c));
                     }
                     else if (c.Input.IsNone)
@@ -106,11 +108,40 @@ namespace OpenCAD2D
 
                 GeoPoint3 last = points[points.Count - 1];
                 string[] keywords = made.Count >= 2 ? new[] { "Close", "Undo" } : new[] { "Undo" };
-                yield return CadPrompt.ForPoint("Specify next point", P2(last), keywords);
+                yield return CadPrompt.ForPoint("Specify next point", P2(last), keywords).WithDeferredFrom(deferred);
 
                 if (c.Input.IsPoint)
                 {
-                    Draw(last, InputPoint3(c));
+                    GeoPoint3 next = InputPoint3(c);
+
+                    if (deferred != null)
+                    {
+                        if (c.Input.Snap?.DeferredStart is GeoPoint2 pairStart)
+                        {
+                            last = P3(pairStart, last.Z);
+                            points[points.Count - 1] = last;
+                        }
+                        else
+                        {
+                            GeoPoint2? resolved = CadCalcSnap.Snap(
+                                c.Session,
+                                deferred.Kind,
+                                deferred.Handle,
+                                deferred.Pick,
+                                P2(next)
+                            );
+
+                            if (resolved.HasValue)
+                            {
+                                last = P3(resolved.Value, last.Z);
+                                points[points.Count - 1] = last;
+                            }
+                        }
+
+                        deferred = null;
+                    }
+
+                    Draw(last, next);
                 }
                 else if (c.Input.Is("Undo"))
                 {
