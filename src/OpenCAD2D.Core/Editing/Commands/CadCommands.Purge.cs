@@ -1,18 +1,20 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
 {
     /// <summary>
     /// -PURGE, in AutoCAD's words: the named objects of a kind nothing uses, those whose names match a pattern, each asked
     /// about where the names are to be verified, then deleted in one undo step, again and again until nothing more is, so
-    /// that a block holding the only INSERT of another takes that one with it; or the lines, arcs and polylines of no length
-    /// and the texts of no content. What AutoCAD keeps is never purged: layer 0 and Defpoints, the linetypes ByLayer, ByBlock
-    /// and Continuous, the styles Standard and the current ones, the blocks of the spaces and layouts, the plot style Normal
-    /// and every visual style, as <see cref="DxfDatabase.Purge"/> keeps them. A group is purged when it holds nothing, named
-    /// or not: one never given a member, or whose members were all erased.
+    /// that a block holding the only INSERT of another takes that one with it; or the curves (LINE, ARC, CIRCLE, ELLIPSE,
+    /// LWPOLYLINE, heavy 2D/3D POLYLINE, SPLINE) of no length and the texts of no content. What AutoCAD keeps is never
+    /// purged: layer 0, the linetypes ByLayer, ByBlock and Continuous, the styles Standard and the current ones, the blocks
+    /// of the spaces and layouts, the plot style Normal and every visual style. A group is purged when it holds nothing,
+    /// named or not: one never given a member, or whose members were all erased.
     /// </summary>
     internal static partial class CadCommands
     {
@@ -42,7 +44,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The named kinds -PURGE All goes through, in the order AutoCAD 2021 says them, each its keyword, its name and its name of
-        /// several. Mlinestyles, MAterials, DEtailviewstyles and SEctionviewstyles are asked and said, and the presenter purges
+        /// several. MAterials, DEtailviewstyles and SEctionviewstyles are asked and said, and the presenter purges
         /// none of them; Regapps is purged by its own option (left out of All as AutoCAD leaves it), removing registered
         /// applications whose names no extended data in the drawing uses and keeping ACAD.
         /// </summary>
@@ -68,9 +70,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// -PURGE, as AutoCAD 2021 asks it: "Nested items = Off    Orphaned data = Off", "Enter type of unused objects to purge
-        /// [...]:", then for a named kind "Enter name(s) to purge &lt;*&gt;:" and "Verify each name to be purged? [Yes/No] &lt;Y&gt;:",
-        /// each name then asked <c>Purge layer "X"? &lt;N&gt;</c>; at the end each kind says what it deleted, or that it found none.
-        /// Orphaned data says "No orphaned data found.".
+        /// [...]:", then for a named kind "Enter name(s) to purge &lt;*&gt;:" and "Verify each name to be purged? [Yes/No] &lt;Y&gt;:".
+        /// With Verify = Yes each unreferenced name is asked <c>Purge layer "X"? &lt;N&gt;</c> in a single pass with inline
+        /// "No unreferenced ... found." lines and no "Deleting ..." / count lines; with Verify = No it purges nested passes and
+        /// lists what each kind deleted (or that it found none) in alphabetical order. Orphaned data says "No orphaned data found.".
         /// </summary>
         private static IEnumerable<CadPrompt> PurgeTyped(CadCommandContext c)
         {
@@ -96,10 +99,18 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            if (option == "All")
+            {
+                PurgeEntities(c, true);
+                PurgeEntities(c, false);
+            }
+
             yield return CadPrompt.ForString("Enter name(s) to purge", "*");
             string pattern =
                 c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim() : "*";
-            yield return CadPrompt.ForKeyword("Verify each name to be purged?", new[] { "Yes", "No" }, "Y");
+            yield return CadPrompt
+                .ForKeyword("Verify each name to be purged?", new[] { "Yes", "No" }, "Y")
+                .Refusing("Yes or No, please.");
 
             if (c.Input.Kind != CadInputKind.Keyword)
             {
@@ -117,11 +128,53 @@ namespace OpenCAD2D
                 }
             }
 
-            // Each name purged, its kind and its name, over every pass; and the names the user kept, not asked again. A pass
-            // finds what nothing uses, asks, and purges it; the next finds what that purge left unused, as a block holding the
-            // only INSERT of another, until a pass purges nothing.
+            // In Verify = Yes mode, AutoCAD 2021 runs a single pass over what is unreferenced at the start, prints
+            // "No unreferenced ... found." inline per kind, and writes neither "Deleting ..." nor "N ... deleted.".
+            if (verify)
+            {
+                var verified = new List<KeyValuePair<string[], string>>();
+
+                foreach (string[] kind in kinds)
+                {
+                    List<KeyValuePair<string, DxfDBObject>> unused = Unused(c, kind[0], pattern);
+
+                    if (unused.Count == 0)
+                    {
+                        c.Write("No unreferenced " + kind[2] + " found.");
+                        continue;
+                    }
+
+                    foreach (KeyValuePair<string, DxfDBObject> item in unused)
+                    {
+                        yield return CadPrompt
+                            .ForKeyword("Purge " + kind[1] + " \"" + item.Key + "\"?", new string[0], "N")
+                            .Hiding("Yes", "No")
+                            .WithoutColon()
+                            .Refusing("Yes or No, please.");
+
+                        if (c.Input.Kind != CadInputKind.Keyword)
+                        {
+                            yield break;
+                        }
+
+                        if (c.Input.Is("Yes"))
+                        {
+                            verified.Add(new KeyValuePair<string[], string>(kind, item.Key));
+                        }
+                    }
+                }
+
+                if (verified.Count > 0)
+                {
+                    ErasePurged(c, verified);
+                }
+
+                yield break;
+            }
+
+            // Verify = No: each pass finds what nothing uses and purges it, repeating until a pass purges nothing, so
+            // nested blocks and layers referenced only by purged blocks are deleted in the same command.
             var purged = new List<KeyValuePair<string[], string>>();
-            var declined = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var found = new HashSet<string[]>();
 
             while (true)
@@ -139,30 +192,6 @@ namespace OpenCAD2D
 
                     foreach (KeyValuePair<string, DxfDBObject> item in unused)
                     {
-                        if (declined.Contains(kind[0] + "|" + item.Key))
-                        {
-                            continue;
-                        }
-
-                        if (verify)
-                        {
-                            yield return CadPrompt
-                                .ForKeyword("Purge " + kind[1] + " \"" + item.Key + "\"?", new string[0], "N")
-                                .Hiding("Yes", "No")
-                                .WithoutColon();
-
-                            if (c.Input.Kind != CadInputKind.Keyword)
-                            {
-                                yield break;
-                            }
-
-                            if (!c.Input.Is("Yes"))
-                            {
-                                declined.Add(kind[0] + "|" + item.Key);
-                                continue;
-                            }
-                        }
-
                         chosen.Add(new KeyValuePair<string[], string>(kind, item.Key));
                     }
                 }
@@ -212,23 +241,42 @@ namespace OpenCAD2D
         {
             foreach (string[] kind in kinds)
             {
-                int count = 0;
+                var names = new List<string>();
 
                 foreach (KeyValuePair<string[], string> pair in purged)
                 {
                     if (pair.Key == kind)
                     {
-                        c.Write("Deleting " + kind[1] + " \"" + pair.Value + "\".");
-                        count++;
+                        names.Add(pair.Value);
                     }
                 }
 
-                if (count > 0)
+                if (names.Count > 0)
                 {
+                    if (kind[0] == "Regapps")
+                    {
+                        names.Sort(CompareRegAppNames);
+                    }
+                    else
+                    {
+                        names.Sort(
+                            (a, b) =>
+                            {
+                                int byName = StringComparer.OrdinalIgnoreCase.Compare(a, b);
+                                return byName != 0 ? byName : string.CompareOrdinal(a, b);
+                            }
+                        );
+                    }
+
+                    foreach (string name in names)
+                    {
+                        c.Write("Deleting " + kind[1] + " \"" + name + "\".");
+                    }
+
                     c.Write(
-                        count.ToString(CultureInfo.InvariantCulture)
+                        names.Count.ToString(CultureInfo.InvariantCulture)
                             + " "
-                            + (count == 1 ? kind[1] : kind[2])
+                            + (names.Count == 1 ? kind[1] : kind[2])
                             + " deleted."
                     );
                 }
@@ -253,7 +301,12 @@ namespace OpenCAD2D
         };
 
         /// <summary>The objects of a kind nothing uses whose names match a pattern, in ordinal order of their names, those AutoCAD keeps left out.</summary>
-        private static List<KeyValuePair<string, DxfDBObject>> Unused(CadCommandContext c, string kind, string pattern)
+        private static List<KeyValuePair<string, DxfDBObject>> Unused(
+            CadCommandContext c,
+            string kind,
+            string pattern,
+            bool includeAnonymousBlocks = true
+        )
         {
             if (kind == "Regapps")
             {
@@ -287,7 +340,10 @@ namespace OpenCAD2D
                 case "Blocks":
                     foreach (DxfBlockTableRecord block in db.BlockTable)
                     {
-                        if (!block.IsLayout && !block.Name.StartsWith("*", StringComparison.Ordinal))
+                        if (
+                            !block.IsLayout
+                            && (includeAnonymousBlocks || !block.Name.StartsWith("*", StringComparison.Ordinal))
+                        )
                         {
                             candidates.Add(new KeyValuePair<string, DxfDBObject>(block.Name, block));
                         }
@@ -339,6 +395,9 @@ namespace OpenCAD2D
                     }
 
                     break;
+                case "Mlinestyles":
+                    Dictionary(db.MLStyleDictionary, CurrentMlineStyleName(db));
+                    break;
                 case "MUltileaderstyles":
                     Dictionary(db.MLeaderStyleDictionary, db.MLeaderstyle);
                     break;
@@ -376,6 +435,22 @@ namespace OpenCAD2D
 
             var free = new HashSet<DxfDBObject>(empty ? objects : db.Purge(objects));
 
+            if (kind == "LAyers")
+            {
+                foreach (KeyValuePair<string, DxfDBObject> candidate in candidates)
+                {
+                    if (
+                        candidate.Value is DxfLayerTableRecord layer
+                        && string.Equals(layer.Name, "Defpoints", StringComparison.OrdinalIgnoreCase)
+                        && !free.Contains(layer)
+                        && CanPurgeDefpoints(db, layer)
+                    )
+                    {
+                        free.Add(layer);
+                    }
+                }
+            }
+
             foreach (KeyValuePair<string, DxfDBObject> candidate in candidates)
             {
                 if (free.Contains(candidate.Value) && CadWildcard.IsMatch(candidate.Key, pattern, true))
@@ -406,10 +481,23 @@ namespace OpenCAD2D
                     db.DimStyleTable[name].Erase();
                     break;
                 case "LAyers":
-                    db.LayerTable[name].Erase();
+                    DxfLayerTableRecord layer = db.LayerTable[name];
+
+                    if (string.Equals(layer.Name, "Defpoints", StringComparison.OrdinalIgnoreCase))
+                    {
+                        db.File.RemoveTableRecord(layer.Item, "LAYER");
+                    }
+                    else
+                    {
+                        layer.Erase();
+                    }
+
                     break;
                 case "LTypes":
                     db.LinetypeTable[name].Erase();
+                    break;
+                case "Mlinestyles":
+                    db.MLStyleDictionary.Remove(name);
                     break;
                 case "textSTyles":
                     db.TextStyleTable[name].Erase();
@@ -656,13 +744,35 @@ namespace OpenCAD2D
             return false;
         }
 
+        /// <summary>
+        /// Whether layer Defpoints has no references and can be purged (AutoCAD 2021 purges Defpoints when nothing in
+        /// the drawing references it, even though GeometryHelper's <see cref="DxfDatabase.Purge"/> keeps it).
+        /// </summary>
+        private static bool CanPurgeDefpoints(DxfDatabase db, DxfLayerTableRecord layer)
+        {
+            if (
+                layer == null
+                || layer.IsErased
+                || layer.IsDependent
+                || string.Equals(layer.Name, db.Clayer, StringComparison.OrdinalIgnoreCase)
+                || db.File.PointedAt(layer.Handle)
+            )
+            {
+                return false;
+            }
+
+            var counts = new int[1];
+            db.CountHardReferences(new DxfDBObject[] { layer }, counts);
+            return counts[0] == 0;
+        }
+
         /// <summary>-PURGE Zero-length geometry and Empty text objects: the entities of every space and block of no length, or of no text, erased.</summary>
         private static void PurgeEntities(CadCommandContext c, bool geometry)
         {
             List<string> found = FoundEntities(c, geometry);
             string what = geometry ? "zero-length geometry object" : "empty text object";
 
-            if (EraseEntities(c, found, what))
+            if (found.Count > 0 && EraseEntities(c, found, what))
             {
                 c.Write(
                     found.Count.ToString(CultureInfo.InvariantCulture)
@@ -750,14 +860,409 @@ namespace OpenCAD2D
                 case DxfLine line:
                     return line.StartPoint.DistanceTo(line.EndPoint) <= tolerance;
                 case DxfArc arc:
-                    return arc.Radius <= tolerance || arc.Length <= tolerance;
+                    return arc.Radius <= 0.0 || arc.Length <= tolerance;
                 case DxfCircle circle:
-                    return circle.Radius <= tolerance;
+                    return circle.Radius <= 0.0 || 2.0 * Math.PI * circle.Radius <= tolerance;
+                case DxfEllipse ellipse:
+                    return IsZeroLengthEllipse(ellipse, tolerance);
                 case DxfPolyline polyline:
                     return polyline.Length <= tolerance;
+                case DxfPolyline2d polyline2d:
+                    return polyline2d.Length <= tolerance;
+                case DxfPolyline3d polyline3d:
+                    return polyline3d.Length <= tolerance;
+                case DxfSpline spline:
+                    return IsZeroLengthSpline(spline, tolerance);
                 default:
                     return false;
             }
+        }
+
+        private static bool IsZeroLengthEllipse(DxfEllipse ellipse, double tolerance)
+        {
+            const double Turn = 2.0 * Math.PI;
+            double major;
+            double ratio;
+            double start;
+            double end;
+
+            if (ellipse.Item != null)
+            {
+                // Read 11/21/31 (major axis), 40 (ratio), 41 (start) and 42 (end) in one pass instead of five property scans.
+                double mx = 1.0;
+                double my = 0.0;
+                double mz = 0.0;
+                ratio = 1.0;
+                start = 0.0;
+                end = Turn;
+
+                foreach (DxfTypedValue group in ellipse.Item.Groups)
+                {
+                    int code = group.TypeCode;
+
+                    if (code == 1001)
+                    {
+                        break;
+                    }
+
+                    switch (code)
+                    {
+                        case 11:
+                            mx = ParseDxfDouble(group.Value, 1.0);
+                            break;
+                        case 21:
+                            my = ParseDxfDouble(group.Value, 0.0);
+                            break;
+                        case 31:
+                            mz = ParseDxfDouble(group.Value, 0.0);
+                            break;
+                        case 40:
+                            ratio = ParseDxfDouble(group.Value, 1.0);
+                            break;
+                        case 41:
+                            start = ParseDxfDouble(group.Value, 0.0);
+                            break;
+                        case 42:
+                            end = ParseDxfDouble(group.Value, Turn);
+                            break;
+                    }
+                }
+
+                major = Math.Sqrt(mx * mx + my * my + mz * mz);
+
+                if (end <= start)
+                {
+                    double turns = Math.Floor((start - end) / Turn) + 1.0;
+                    end += turns * Turn;
+
+                    if (end <= start)
+                    {
+                        end += Turn;
+                    }
+                }
+            }
+            else
+            {
+                major = ellipse.MajorRadius;
+                ratio = ellipse.RadiusRatio;
+                start = ellipse.StartParam;
+                end = ellipse.EndParam;
+            }
+
+            if (major <= 0.0 || ratio <= 0.0)
+            {
+                return true;
+            }
+
+            double swept = end - start;
+
+            if (swept <= 0.0)
+            {
+                return true;
+            }
+
+            // Arc length is at least min(major, minor) * swept; reject non-zero ellipses in O(1) before trig or integration.
+            double minor = major * ratio;
+
+            if (Math.Min(major, minor) * swept > tolerance)
+            {
+                return false;
+            }
+
+            GeoPoint3 startPoint = ellipse.GetPointAtParameter(start);
+
+            if (
+                startPoint.DistanceTo(ellipse.GetPointAtParameter(end)) > tolerance
+                || startPoint.DistanceTo(ellipse.GetPointAtParameter(start + 0.5 * swept)) > tolerance
+                || startPoint.DistanceTo(ellipse.GetPointAtParameter(start + 0.25 * swept)) > tolerance
+            )
+            {
+                return false;
+            }
+
+            return ellipse.GetDistanceAtParameter(end) <= tolerance;
+        }
+
+        private static double ParseDxfDouble(string text, double fallback) =>
+            double.TryParse(
+                text,
+                NumberStyles.Float | NumberStyles.AllowLeadingSign,
+                CultureInfo.InvariantCulture,
+                out double value
+            )
+                ? value
+                : fallback;
+
+        private static bool IsZeroLengthSpline(DxfSpline spline, double tolerance)
+        {
+            // Fast clamped-endpoint reject in one scan of the DXF groups (avoids building DxfNurbs for open non-rational
+            // control-point splines whose start and end control points are already farther apart than tolerance).
+            if (spline.Item != null && FastRejectOpenClampedSpline(spline.Item, tolerance))
+            {
+                return false;
+            }
+
+            try
+            {
+                double start = spline.StartParam;
+                double end = spline.EndParam;
+
+                if (end > start)
+                {
+                    // A curve is at least as long as the straight distance between any two of its points:
+                    // reject open splines by start/end chord and closed or returning splines by interior samples
+                    // before calling numerical arc-length integration.
+                    GeoPoint3 startPoint = spline.GetPointAtParameter(start);
+
+                    if (startPoint.DistanceTo(spline.GetPointAtParameter(end)) > tolerance)
+                    {
+                        return false;
+                    }
+
+                    double span = end - start;
+
+                    if (
+                        startPoint.DistanceTo(spline.GetPointAtParameter(start + 0.5 * span)) > tolerance
+                        || startPoint.DistanceTo(spline.GetPointAtParameter(start + 0.25 * span)) > tolerance
+                        || startPoint.DistanceTo(spline.GetPointAtParameter(start + 0.75 * span)) > tolerance
+                    )
+                    {
+                        return false;
+                    }
+
+                    return spline.GetDistanceAtParameter(end) <= tolerance;
+                }
+            }
+            catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
+            {
+                // Fall back to control/fit point collapse for degenerate splines with unusable knots.
+            }
+
+            return PointsWithinTolerance(spline.ControlPoints, spline.FitPoints, tolerance);
+        }
+
+        /// <summary>
+        /// Returns true when the raw SPLINE record is a valid clamped, non-periodic, non-rational control-point B-spline
+        /// with no fit points whose first and last control points (= exact curve endpoints) are farther apart than
+        /// <paramref name="tolerance"/>. This hand parser only ever answers "not zero-length" (true); any other spline
+        /// returns false and falls through to the NURBS path.
+        /// </summary>
+        private static bool FastRejectOpenClampedSpline(DxfItem item, double tolerance)
+        {
+            int flags = 0;
+            bool sawFlags = false;
+            int degree = 3;
+            bool sawDegree = false;
+            int controlCount = 0;
+            double firstX = 0.0;
+            double firstY = 0.0;
+            double firstZ = 0.0;
+            string lastXText = null;
+            string lastYText = null;
+            string lastZText = null;
+            int knotCount = 0;
+            double firstKnot = 0.0;
+            double prevKnot = double.NegativeInfinity;
+            int startKnotMult = 0;
+            bool inStartKnotRun = true;
+            double lastKnot = 0.0;
+            int endKnotMult = 0;
+
+            foreach (DxfTypedValue group in item.Groups)
+            {
+                int code = group.TypeCode;
+
+                if (code == 1001)
+                {
+                    break;
+                }
+
+                switch (code)
+                {
+                    case 70:
+                        if (!sawFlags)
+                        {
+                            sawFlags = true;
+
+                            if (
+                                int.TryParse(
+                                    group.Value.Trim(),
+                                    NumberStyles.Integer,
+                                    CultureInfo.InvariantCulture,
+                                    out int parsedFlags
+                                )
+                            )
+                            {
+                                flags = parsedFlags;
+                            }
+
+                            // Periodic (2), rational (4) or fit-by-knots (1024): fall through to exact NURBS path.
+                            if ((flags & (2 | 4 | 1024)) != 0)
+                            {
+                                return false;
+                            }
+                        }
+
+                        break;
+                    case 71:
+                        if (!sawDegree)
+                        {
+                            sawDegree = true;
+
+                            if (
+                                int.TryParse(
+                                    group.Value.Trim(),
+                                    NumberStyles.Integer,
+                                    CultureInfo.InvariantCulture,
+                                    out int parsedDegree
+                                )
+                            )
+                            {
+                                degree = parsedDegree;
+                            }
+                        }
+
+                        break;
+                    case 11:
+                    case 41:
+                        // Fit points or explicit weights: fall through to exact NURBS path.
+                        return false;
+                    case 10:
+                        controlCount++;
+                        lastXText = group.Value;
+                        lastYText = null;
+                        lastZText = null;
+
+                        if (controlCount == 1)
+                        {
+                            firstX = ParseDxfDouble(group.Value, 0.0);
+                        }
+
+                        break;
+                    case 20:
+                        if (controlCount > 0)
+                        {
+                            lastYText = group.Value;
+
+                            if (controlCount == 1)
+                            {
+                                firstY = ParseDxfDouble(group.Value, 0.0);
+                            }
+                        }
+
+                        break;
+                    case 30:
+                        if (controlCount > 0)
+                        {
+                            lastZText = group.Value;
+
+                            if (controlCount == 1)
+                            {
+                                firstZ = ParseDxfDouble(group.Value, 0.0);
+                            }
+                        }
+
+                        break;
+                    case 40:
+                        double knot = ParseDxfDouble(group.Value, double.NaN);
+
+                        if (double.IsNaN(knot) || double.IsInfinity(knot) || knot < prevKnot)
+                        {
+                            return false;
+                        }
+
+                        if (knotCount == 0)
+                        {
+                            firstKnot = knot;
+                            startKnotMult = 1;
+                            lastKnot = knot;
+                            endKnotMult = 1;
+                        }
+                        else
+                        {
+                            if (inStartKnotRun)
+                            {
+                                if (knot == firstKnot)
+                                {
+                                    startKnotMult++;
+                                }
+                                else
+                                {
+                                    inStartKnotRun = false;
+                                }
+                            }
+
+                            if (knot == lastKnot)
+                            {
+                                endKnotMult++;
+                            }
+                            else
+                            {
+                                lastKnot = knot;
+                                endKnotMult = 1;
+                            }
+                        }
+
+                        prevKnot = knot;
+                        knotCount++;
+                        break;
+                }
+            }
+
+            if (
+                degree < 1
+                || controlCount < degree + 1
+                || knotCount != controlCount + degree + 1
+                || startKnotMult < degree + 1
+                || endKnotMult < degree + 1
+                || lastKnot <= firstKnot
+            )
+            {
+                return false;
+            }
+
+            double dx = ParseDxfDouble(lastXText, 0.0) - firstX;
+            double dy = (lastYText != null ? ParseDxfDouble(lastYText, 0.0) : 0.0) - firstY;
+            double dz = (lastZText != null ? ParseDxfDouble(lastZText, 0.0) : 0.0) - firstZ;
+            return dx * dx + dy * dy + dz * dz > tolerance * tolerance;
+        }
+
+        private static bool PointsWithinTolerance(
+            IReadOnlyList<GeoPoint3> firstSet,
+            IReadOnlyList<GeoPoint3> secondSet,
+            double tolerance
+        )
+        {
+            bool hasFirst = false;
+            GeoPoint3 first = default;
+
+            foreach (GeoPoint3 point in firstSet)
+            {
+                if (!hasFirst)
+                {
+                    first = point;
+                    hasFirst = true;
+                }
+                else if (first.DistanceTo(point) > tolerance)
+                {
+                    return false;
+                }
+            }
+
+            foreach (GeoPoint3 point in secondSet)
+            {
+                if (!hasFirst)
+                {
+                    first = point;
+                    hasFirst = true;
+                }
+                else if (first.DistanceTo(point) > tolerance)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private static bool IsEmptyText(DxfEntity entity)
