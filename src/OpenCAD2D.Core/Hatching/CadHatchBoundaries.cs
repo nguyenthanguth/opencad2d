@@ -959,8 +959,10 @@ namespace OpenCAD2D
 
                     if (entity is DxfHatch && record.Kind == CadEditRecordKind.Transformed)
                     {
-                        (transformedHatches ?? (transformedHatches = new HashSet<string>(StringComparer.OrdinalIgnoreCase)))
-                            .Add(record.Handle);
+                        (
+                            transformedHatches
+                            ?? (transformedHatches = new HashSet<string>(StringComparer.OrdinalIgnoreCase))
+                        ).Add(record.Handle);
                         continue;
                     }
 

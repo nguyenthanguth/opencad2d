@@ -4,21 +4,14 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** `HATCH` / `-HATCH` (`Pick internal point` and `Select objects`) now detects `TEXT` and `MTEXT` inside hatched areas as padded `Textbox` / `TextIsland` islands (measured with the drawing's font metrics and associated with the text entity) and extracts boundary geometry from `BLOCK` (`INSERT` and `MINSERT`) references (`docs/presenter/editing.md`).
-
-- **FIXED.** `HATCH` / `-HATCH` `Pick internal point` now preserves exact analytic `ELLIPSE` (including `72 = 3` elliptic arc edges for whole ellipses cut by other curves and open elliptic arcs) and `SPLINE` edges with exact curve intersections instead of approximating them as 64-segment polylines (`docs/presenter/editing.md`).
-
-- **FIXED.** `HATCH` / `-HATCH` `Select objects` (and `HATCHSETBOUNDARY` / `-HATCHEDIT` `ADd boundaries`) now chains separate open objects (such as lines, arcs, open polylines, elliptic arcs and splines) whose endpoints meet into closed hatch loops, and accepts standalone open polylines as `NotClosed` loops (`docs/presenter/editing.md`).
-
-- **FIXED.** `BOUNDARY` and `-BOUNDARY` now read and write the `HPBOUND` system variable (`1` polyline, `0` region), `-BOUNDARY` `Advanced options` includes `Boundary set` (`[New/Everything]`), and `Region` mode creates exact regions for whole ellipses, cut ellipses and elliptic-arc loops (`docs/presenter/editing.md`).
-
-- **FIXED.** `HATCHGENERATEBOUNDARY` and `-HATCHEDIT` `recreate Boundary` now generate `ELLIPSE` (whole and partial elliptic arcs) and `SPLINE` entities (and composite polyline + curve entities, plus `REGION` for ellipse and elliptic-arc loops) instead of skipping ellipse and spline hatch loops (`docs/presenter/editing.md`).
-
-- **FIXED.** `HATCH` / `-HATCH` with `HPBOUNDRETAIN = 1` no longer duplicates boundaries chosen with `Select objects`, retains derived polylines (or `REGION` for picked ellipse/elliptic-arc boundaries, matching AutoCAD 2021, and `SPLINE` fallback where ACIS spline surfaces are unsupported), and associates the hatch with the newly retained boundary (`docs/presenter/editing.md`).
-
-- **FIXED.** `HATCHSETBOUNDARY` now refuses multiple nested or disjoint boundaries with `Unable to hatch the boundary.` leaving the hatch unchanged (matching AutoCAD 2021), while replacing the old seed points with `(0, 0)` when given a single closed boundary (`docs/presenter/editing.md`).
-
-- **FIXED.** `-HATCHEDIT` `ADd boundaries` now prepends seed points for each newly picked or selected area ahead of existing seeds, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+- **FIXED.** `HATCH` / `-HATCH` now detects `TEXT`/`MTEXT` islands (following moves in associative hatches) and `INSERT`/`MINSERT` block boundaries (`docs/presenter/editing.md`).
+- **FIXED.** `HATCH` / `-HATCH` `Pick internal point` preserves exact analytic `ELLIPSE` (`72 = 3` elliptic arcs) and `SPLINE` edges with exact curve intersections (`docs/presenter/editing.md`).
+- **FIXED.** `HATCH` / `-HATCH` `Select objects` chains open curves into closed loops and accepts standalone open polylines as `NotClosed` loops (`docs/presenter/editing.md`).
+- **FIXED.** `BOUNDARY` / `-BOUNDARY` reads and writes `HPBOUND`, adds `Boundary set`, and creates exact regions for whole, cut and arc ellipses (`docs/presenter/editing.md`).
+- **FIXED.** `HATCHGENERATEBOUNDARY` and `-HATCHEDIT` `recreate Boundary` generate `ELLIPSE`, `SPLINE` and `REGION` boundaries for ellipse and spline loops (`docs/presenter/editing.md`).
+- **FIXED.** `HPBOUNDRETAIN = 1` does not duplicate selected boundaries, retains `REGION` for picked ellipse loops (`SPLINE` for splines), and associates the hatch with the retained boundary (`docs/presenter/editing.md`).
+- **FIXED.** `HATCHSETBOUNDARY` refuses multiple or nested boundaries with `Unable to hatch the boundary.` and resets seed points to `(0, 0)` on a single boundary (`docs/presenter/editing.md`).
+- **FIXED.** `-HATCHEDIT` `ADd boundaries` prepends new seed points ahead of existing seeds (`docs/presenter/editing.md`).
 
 - **NEW.** Plugin API 1.6: `CadEditor.Check(edit, ignoreLockedLayers)` dry-runs an edit leaving locked layers out of the check; a plugin that uses it states `[assembly: CadPluginApi("1.6")]`.
 - **FIXED.** Saving drawings, settings, exports and external references (`QSAVE`, `SAVEAS`, `DXFOUT`, `REFCLOSE Save`, `WMFOUT`, `PSOUT`, `SVGOUT`, `TABLEEXPORT`, `ATTEXT`, `MASSPROP`, `PNGOUT`, `JPGOUT`, `BMPOUT`, Remote export and eTransmit) now writes safely without losing both the old file and the new save if writing fails partway, restores saved timestamps and `SaveDate` fields on failure, and supports folders deeper than 260 characters and directory junctions (`docs/presenter/app.md`).

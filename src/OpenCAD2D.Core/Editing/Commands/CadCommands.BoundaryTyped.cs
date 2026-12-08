@@ -113,8 +113,13 @@ namespace OpenCAD2D
                         try
                         {
                             DxfRegionShape check = DxfRegionShape.Create(curves, null, c.Session.Tolerance);
+                            double tol = Math.Max(c.Session.Tolerance.EqualPoint, 1E-9);
+                            double areaTol = Math.Max(
+                                tol * tol + tol * Math.Sqrt(Math.Max(loop.Area, 1.0)) * 10.0,
+                                loop.Area * 1E-4
+                            );
 
-                            if (loop.Area > 0.0 && Math.Abs(check.Area - loop.Area) > Math.Max(1E-2, loop.Area * 1E-3))
+                            if (loop.Area > 0.0 && Math.Abs(check.Area - loop.Area) > areaTol)
                             {
                                 unsupported = true;
                                 break;

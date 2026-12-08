@@ -297,7 +297,16 @@ namespace OpenCAD2D
 
                     if (deferredInserts.Count > 0)
                     {
-                        AppendInserts(deferredInserts, hidden, within, tolerance, tol, fullRaws, fullCurves, textEntities);
+                        AppendInserts(
+                            deferredInserts,
+                            hidden,
+                            within,
+                            tolerance,
+                            tol,
+                            fullRaws,
+                            fullCurves,
+                            textEntities
+                        );
                     }
 
                     if (fullCurves.Count > 0)
@@ -1427,96 +1436,194 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Chains open curves whose endpoints meet within <paramref name="tol"/> into closed loops using a spatial
-        /// endpoint grid, a work-queue loose-end pruner and adjacency-list chain walks (O(n) average); leftover
-        /// standalone open polylines become <see cref="DxfHatchLoopTypes.NotClosed"/> loops (matching AutoCAD 2021
-        /// Select objects), and remaining unclosed curves increment <paramref name="passed"/>.
+        /// Shared endpoint-clustering and closed-chain extractor used by both <see cref="CadCommands.RegionLoops"/>
+        /// (3D, <paramref name="requireSimpleDegree2"/> = true: components where every vertex has degree 2) and
+        /// <see cref="FromObjects"/> open-curve chaining (2D, <paramref name="requireSimpleDegree2"/> = false:
+        /// O(n) queue-based loose-end pruning followed by ordered closed-chain walks).
         /// </summary>
-        private static void ChainOpenPieces(
-            List<OpenPiece> pieces,
-            double tol,
-            List<CadBoundaryLoop> loops,
-            ref int passed
+        internal static List<List<(int Index, bool Reversed)>> ChainClosedLoops(
+            IReadOnlyList<GeoPoint3> starts,
+            IReadOnlyList<GeoPoint3> ends,
+            double tolerance,
+            bool requireSimpleDegree2
         )
         {
-            int count = pieces.Count;
+            var chains = new List<List<(int Index, bool Reversed)>>();
+            int count = starts.Count;
 
             if (count == 0)
             {
-                return;
+                return chains;
             }
 
-            // Spatial endpoint clustering within tol (4*tol grid cells, matching Graph.Node).
-            double cellSize = 4.0 * Math.Max(tol, 1E-9);
-            double originX = pieces[0].Start.X;
-            double originY = pieces[0].Start.Y;
-            var nodes = new List<GeoPoint2>(count + 1);
-            var cells = new Dictionary<(long, long), List<int>>(count + 1);
+            double cell = Math.Max(tolerance, 1E-9);
+            const double MaxCells = 1E15;
 
-            int MergeEndpoint(GeoPoint2 pt)
+            bool FitsGrid(GeoPoint3 anchor)
             {
-                long cx = CellCoordStatic(pt.X - originX, cellSize);
-                long cy = CellCoordStatic(pt.Y - originY, cellSize);
-                int found = -1;
-                double best = double.MaxValue;
-
-                for (long gx = cx - 1; gx <= cx + 1; gx++)
+                for (int i = 0; i < count; i++)
                 {
-                    for (long gy = cy - 1; gy <= cy + 1; gy++)
+                    GeoPoint3 a = starts[i];
+                    GeoPoint3 b = ends[i];
+
+                    if (
+                        Math.Abs((a.X - anchor.X) / cell) > MaxCells
+                        || Math.Abs((a.Y - anchor.Y) / cell) > MaxCells
+                        || Math.Abs((a.Z - anchor.Z) / cell) > MaxCells
+                        || Math.Abs((b.X - anchor.X) / cell) > MaxCells
+                        || Math.Abs((b.Y - anchor.Y) / cell) > MaxCells
+                        || Math.Abs((b.Z - anchor.Z) / cell) > MaxCells
+                    )
                     {
-                        if (!cells.TryGetValue((gx, gy), out List<int> bucket))
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
+            // Anchor cells at the world origin for ordinary drawings; shift only when coordinates would overflow long.
+            GeoPoint3 origin = GeoPoint3.Origin;
+            bool useGrid = FitsGrid(origin);
+
+            if (!useGrid)
+            {
+                origin = starts[0];
+                useGrid = FitsGrid(origin);
+            }
+
+            var grid = useGrid ? new Dictionary<(long, long, long), List<int>>(count + 1) : null;
+            var points = new List<GeoPoint3>(count + 1);
+
+            int MergeNode(GeoPoint3 p)
+            {
+                if (!useGrid)
+                {
+                    for (int n = 0; n < points.Count; n++)
+                    {
+                        if (points[n].DistanceTo(p) <= tolerance)
                         {
-                            continue;
+                            return n;
                         }
+                    }
 
-                        for (int k = 0; k < bucket.Count; k++)
+                    int added = points.Count;
+                    points.Add(p);
+                    return added;
+                }
+
+                long cx = (long)Math.Floor((p.X - origin.X) / cell);
+                long cy = (long)Math.Floor((p.Y - origin.Y) / cell);
+                long cz = (long)Math.Floor((p.Z - origin.Z) / cell);
+
+                for (long x = cx - 1; x <= cx + 1; x++)
+                {
+                    for (long y = cy - 1; y <= cy + 1; y++)
+                    {
+                        for (long z = cz - 1; z <= cz + 1; z++)
                         {
-                            int n = bucket[k];
-                            double d = nodes[n].DistanceTo(pt);
-
-                            if (d <= tol && (d < best || (d == best && n < found)))
+                            if (grid.TryGetValue((x, y, z), out List<int> near))
                             {
-                                found = n;
-                                best = d;
+                                for (int k = 0; k < near.Count; k++)
+                                {
+                                    int n = near[k];
+
+                                    if (points[n].DistanceTo(p) <= tolerance)
+                                    {
+                                        return n;
+                                    }
+                                }
                             }
                         }
                     }
                 }
 
-                if (found >= 0)
+                int made = points.Count;
+                points.Add(p);
+
+                if (!grid.TryGetValue((cx, cy, cz), out List<int> own))
                 {
-                    return found;
+                    own = new List<int>(2);
+                    grid.Add((cx, cy, cz), own);
                 }
 
-                int id = nodes.Count;
-                nodes.Add(pt);
-
-                if (!cells.TryGetValue((cx, cy), out List<int> cell))
-                {
-                    cells.Add((cx, cy), cell = new List<int>(2));
-                }
-
-                cell.Add(id);
-                return id;
+                own.Add(made);
+                return made;
             }
 
             var startNode = new int[count];
             var endNode = new int[count];
-            var active = new bool[count];
 
             for (int i = 0; i < count; i++)
             {
-                startNode[i] = MergeEndpoint(pieces[i].Start);
-                endNode[i] = MergeEndpoint(pieces[i].End);
-                active[i] = true;
+                startNode[i] = MergeNode(starts[i]);
+                endNode[i] = MergeNode(ends[i]);
             }
 
-            int nodeCount = nodes.Count;
+            int nodeCount = points.Count;
             var degree = new int[nodeCount];
+
+            if (requireSimpleDegree2)
+            {
+                var parent = new int[nodeCount];
+
+                for (int v = 0; v < nodeCount; v++)
+                {
+                    parent[v] = v;
+                }
+
+                int Find(int i)
+                {
+                    while (parent[i] != i)
+                    {
+                        parent[i] = parent[parent[i]];
+                        i = parent[i];
+                    }
+
+                    return i;
+                }
+
+                for (int i = 0; i < count; i++)
+                {
+                    int a = startNode[i];
+                    int b = endNode[i];
+                    degree[a]++;
+                    degree[b]++;
+                    parent[Find(a)] = Find(b);
+                }
+
+                var sets = new Dictionary<int, List<int>>();
+
+                for (int i = 0; i < count; i++)
+                {
+                    int root = Find(startNode[i]);
+
+                    if (!sets.TryGetValue(root, out List<int> members))
+                    {
+                        members = new List<int>();
+                        sets.Add(root, members);
+                    }
+
+                    members.Add(i);
+                }
+
+                foreach (List<int> members in sets.Values.OrderBy(m => m[0]))
+                {
+                    if (members.All(i => degree[startNode[i]] == 2 && degree[endNode[i]] == 2))
+                    {
+                        chains.Add(members.Select(i => (i, false)).ToList());
+                    }
+                }
+
+                return chains;
+            }
+
+            var active = new bool[count];
             var adj = new List<int>[nodeCount];
 
             for (int i = 0; i < count; i++)
             {
+                active[i] = true;
                 int a = startNode[i];
                 int b = endNode[i];
                 degree[a]++;
@@ -1529,7 +1636,6 @@ namespace OpenCAD2D
                 }
             }
 
-            // O(n) work-queue loose-end pruning (replaces O(n^3) iterative all-pairs pruning).
             var loose = new Queue<int>();
 
             for (int v = 0; v < nodeCount; v++)
@@ -1585,8 +1691,7 @@ namespace OpenCAD2D
                 }
 
                 stamp++;
-                var chainIndices = new List<int> { first };
-                var chain = new List<OpenPiece> { pieces[first] };
+                var chain = new List<(int Index, bool Reversed)> { (first, false) };
                 inChainStamp[first] = stamp;
                 int targetNode = startNode[first];
                 int curNode = endNode[first];
@@ -1637,8 +1742,7 @@ namespace OpenCAD2D
                     }
 
                     inChainStamp[next] = stamp;
-                    chainIndices.Add(next);
-                    chain.Add(reverse ? pieces[next].Reversed() : pieces[next]);
+                    chain.Add((next, reverse));
                     curNode = reverse ? startNode[next] : endNode[next];
                 }
 
@@ -1647,11 +1751,68 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                CadBoundaryLoop made = LoopFromChain(chain);
+                foreach ((int idx, _) in chain)
+                {
+                    consumed[idx] = true;
+                }
+
+                chains.Add(chain);
+            }
+
+            return chains;
+        }
+
+        /// <summary>
+        /// Chains open curves whose endpoints meet within <paramref name="tol"/> into closed loops via
+        /// <see cref="ChainClosedLoops"/>; leftover standalone open polylines become
+        /// <see cref="DxfHatchLoopTypes.NotClosed"/> loops (matching AutoCAD 2021 Select objects), and remaining
+        /// unclosed curves increment <paramref name="passed"/>.
+        /// </summary>
+        private static void ChainOpenPieces(
+            List<OpenPiece> pieces,
+            double tol,
+            List<CadBoundaryLoop> loops,
+            ref int passed
+        )
+        {
+            int count = pieces.Count;
+
+            if (count == 0)
+            {
+                return;
+            }
+
+            var starts = new GeoPoint3[count];
+            var ends = new GeoPoint3[count];
+
+            for (int i = 0; i < count; i++)
+            {
+                starts[i] = new GeoPoint3(pieces[i].Start.X, pieces[i].Start.Y, 0.0);
+                ends[i] = new GeoPoint3(pieces[i].End.X, pieces[i].End.Y, 0.0);
+            }
+
+            List<List<(int Index, bool Reversed)>> chains = ChainClosedLoops(
+                starts,
+                ends,
+                tol,
+                requireSimpleDegree2: false
+            );
+            var consumed = new bool[count];
+
+            foreach (List<(int Index, bool Reversed)> chainIndices in chains)
+            {
+                var ordered = new List<OpenPiece>(chainIndices.Count);
+
+                foreach ((int idx, bool reversed) in chainIndices)
+                {
+                    ordered.Add(reversed ? pieces[idx].Reversed() : pieces[idx]);
+                }
+
+                CadBoundaryLoop made = LoopFromChain(ordered);
 
                 if (made != null)
                 {
-                    foreach (int idx in chainIndices)
+                    foreach ((int idx, _) in chainIndices)
                     {
                         consumed[idx] = true;
                     }
@@ -1687,23 +1848,6 @@ namespace OpenCAD2D
 
                 passed++;
             }
-        }
-
-        private static long CellCoordStatic(double delta, double size)
-        {
-            double q = Math.Floor(delta / size);
-
-            if (double.IsNaN(q) || q <= -4E18)
-            {
-                return -4000000000000000000L;
-            }
-
-            if (q >= 4E18)
-            {
-                return 4000000000000000000L;
-            }
-
-            return (long)q;
         }
 
         private static CadBoundaryLoop LoopFromChain(List<OpenPiece> chain)
@@ -2878,8 +3022,7 @@ namespace OpenCAD2D
                 nearCurves.Clear();
                 curveBoxes?.Near(qMinX, qMaxX, qMinY, qMaxY, nearCurves);
 
-                bool hasOtherCurve =
-                    nearCurves.Count > 1 || (nearCurves.Count == 1 && nearCurves[0] != ci);
+                bool hasOtherCurve = nearCurves.Count > 1 || (nearCurves.Count == 1 && nearCurves[0] != ci);
 
                 if (nearPlain.Count == 0 && !hasOtherCurve)
                 {
@@ -4900,14 +5043,7 @@ namespace OpenCAD2D
             }
 
             /// <summary>Builds a box index over precomputed axis-aligned boxes (reused by <see cref="EmitCurveRaws"/>).</summary>
-            public PieceBoxes(
-                double[] minX,
-                double[] maxX,
-                double[] minY,
-                double[] maxY,
-                bool alongX,
-                double longer
-            )
+            public PieceBoxes(double[] minX, double[] maxX, double[] minY, double[] maxY, bool alongX, double longer)
             {
                 _alongX = alongX;
                 _minX = minX;
