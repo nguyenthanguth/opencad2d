@@ -1365,10 +1365,19 @@ namespace OpenCAD2D
         /// <summary>Whether an entity is a 2D lightweight or heavy polyline.</summary>
         private static bool IsPolyline2d(DxfEntity entity) => entity is DxfPolyline || entity is DxfPolyline2d;
 
+        /// <summary>Whether an entity is a curve-fit or spline-fit old-style 2D polyline.</summary>
+        private static bool IsFittedHeavyPolyline(DxfEntity entity) =>
+            entity is DxfPolyline2d heavy && heavy.PolyType != DxfPoly2dType.SimplePoly;
+
+        /// <summary>Whether an entity is a quadratic or cubic spline-fit old-style 2D polyline.</summary>
+        private static bool IsSplineFitHeavyPolyline(DxfEntity entity) =>
+            entity is DxfPolyline2d heavy
+            && (heavy.PolyType == DxfPoly2dType.QuadSplinePoly || heavy.PolyType == DxfPoly2dType.CubicSplinePoly);
+
         /// <summary>
-        /// Converts a <see cref="DxfPolyline"/> (by cloning) or a <see cref="DxfPolyline2d"/> (via
-        /// <see cref="DxfPolyline.ConvertFrom"/> with <see cref="DxfPolyline2d.ToGeoPolylineArc3"/> fallback for spline-fit
-        /// polylines) into an isolated working <see cref="DxfPolyline"/>.
+        /// Converts a <see cref="DxfPolyline"/> (by cloning) or a <see cref="DxfPolyline2d"/> (directly for simple/curve-fit
+        /// polylines, or by copying the non-control drawn vertices 1-to-1 for spline-fit polylines) into an isolated working
+        /// <see cref="DxfPolyline"/>.
         /// </summary>
         private static bool TryAsLightweight(DxfEntity entity, out DxfPolyline light)
         {
@@ -1380,29 +1389,48 @@ namespace OpenCAD2D
 
             if (entity is DxfPolyline2d heavy)
             {
+                if (IsSplineFitHeavyPolyline(heavy))
+                {
+                    var drawn = new DxfPolyline
+                    {
+                        Normal = heavy.Normal,
+                        Elevation = heavy.Elevation,
+                        Thickness = heavy.Thickness,
+                        Closed = heavy.Closed,
+                        Plinegen = heavy.LinetypeGenerationOn,
+                    };
+                    drawn.SetPropertiesFrom(heavy);
+                    int idx = 0;
+
+                    foreach (DxfVertex2d vertex in heavy)
+                    {
+                        if (vertex.VertexType == DxfVertex2dType.SplineControlVertex)
+                        {
+                            continue;
+                        }
+
+                        GeoPoint3 pos = vertex.Position;
+                        drawn.AddVertexAt(
+                            idx++,
+                            new GeoPoint2(pos.X, pos.Y),
+                            vertex.Bulge,
+                            vertex.StartWidth,
+                            vertex.EndWidth
+                        );
+                    }
+
+                    light = drawn;
+                    return light.NumberOfVertices >= 2;
+                }
+
                 var converted = new DxfPolyline();
 
                 try
                 {
                     converted.ConvertFrom(heavy, false);
                 }
-                catch (ArgumentException)
-                {
-                    try
-                    {
-                        converted.Normal = heavy.Normal;
-                        converted.Elevation = heavy.Elevation;
-                        converted.SetFromGeCurve(heavy.ToGeoPolylineArc3());
-                        converted.SetPropertiesFrom(heavy);
-                    }
-                    catch (Exception exception)
-                        when (exception is InvalidOperationException || exception is ArgumentException)
-                    {
-                        light = null;
-                        return false;
-                    }
-                }
-                catch (InvalidOperationException)
+                catch (Exception exception)
+                    when (exception is InvalidOperationException || exception is ArgumentException)
                 {
                     light = null;
                     return false;
@@ -1419,6 +1447,27 @@ namespace OpenCAD2D
         /// <summary>Returns the updated polyline as a heavy <see cref="DxfPolyline2d"/> when requested, else lightweight.</summary>
         private static DxfEntity ToPolylineKind(DxfPolyline updated, bool asHeavy) =>
             asHeavy ? (DxfEntity)updated.ConvertTo(false) : updated;
+
+        /// <summary>
+        /// Rebuilds the target polyline entity for the given corners: updates a spline-fit <see cref="DxfPolyline2d"/> in
+        /// place so group 70 (<c>f70=4</c>) and <c>f16</c> control frame vertices stay intact, and converts simple polylines
+        /// back to their original heavy/lightweight kind.
+        /// </summary>
+        private static DxfEntity RebuildTargetPolyline(
+            DxfEntity original,
+            DxfPolyline working,
+            IReadOnlyList<PolyCorner> corners,
+            bool fillet
+        )
+        {
+            if (original is DxfPolyline2d splineHeavy && IsSplineFitHeavyPolyline(splineHeavy))
+            {
+                return RebuildSplineHeavyPolyline(splineHeavy, working, corners, fillet);
+            }
+
+            DxfPolyline rebuilt = RebuildPolyline(working, corners, fillet);
+            return ToPolylineKind(rebuilt, original is DxfPolyline2d);
+        }
 
         /// <summary>
         /// FILLET or CHAMFER where at least one picked object is a 2D polyline (lightweight or heavy): handles two segments
@@ -1459,6 +1508,14 @@ namespace OpenCAD2D
             }
 
             DxfEntity entity = c.Document.FindEntity(first);
+
+            if (entity is DxfPolyline2d fitHeavy && fitHeavy.PolyType == DxfPoly2dType.FitCurvePoly)
+            {
+                c.Write(
+                    fillet ? "Cannot fillet polyline arc segments." : "Chamfer requires 2 lines (not arc segments)."
+                );
+                return false;
+            }
 
             if (!TryAsLightweight(entity, out DxfPolyline polyline))
             {
@@ -1565,8 +1622,7 @@ namespace OpenCAD2D
                 return Write(c, new List<Trimmed>(), apart, preview);
             }
 
-            DxfPolyline rebuilt = RebuildPolyline(polyline, new[] { corner }, fillet);
-            DxfEntity updated = ToPolylineKind(rebuilt, entity is DxfPolyline2d);
+            DxfEntity updated = RebuildTargetPolyline(entity, polyline, new[] { corner }, fillet);
 
             if (preview != null)
             {
@@ -1604,7 +1660,12 @@ namespace OpenCAD2D
             List<DxfEntity> preview
         )
         {
-            if (polyline.Closed || polyline.GetBulgeAt(segFirst) != 0.0 || polyline.GetBulgeAt(segSecond) != 0.0)
+            if (
+                IsFittedHeavyPolyline(original)
+                || polyline.Closed
+                || polyline.GetBulgeAt(segFirst) != 0.0
+                || polyline.GetBulgeAt(segSecond) != 0.0
+            )
             {
                 c.Write(
                     fillet ? "Cannot fillet between these two entities." : "Cannot chamfer between these two entities."
@@ -1751,6 +1812,28 @@ namespace OpenCAD2D
                 c.Write(
                     fillet ? "Cannot fillet between these two entities." : "Cannot chamfer between these two entities."
                 );
+                return false;
+            }
+
+            if (IsFittedHeavyPolyline(a) || IsFittedHeavyPolyline(b))
+            {
+                if (a is DxfLine || b is DxfLine)
+                {
+                    c.Write(
+                        fillet
+                            ? "Cannot fillet a line with a splined or curved polyline."
+                            : "Cannot chamfer a line with a splined or curved polyline."
+                    );
+                }
+                else
+                {
+                    c.Write(
+                        fillet
+                            ? "Cannot fillet between these two entities."
+                            : "Cannot chamfer between these two entities."
+                    );
+                }
+
                 return false;
             }
 
@@ -2392,6 +2475,12 @@ namespace OpenCAD2D
                 return false;
             }
 
+            if (entity is DxfPolyline2d fitHeavy && fitHeavy.PolyType == DxfPoly2dType.FitCurvePoly)
+            {
+                c.Write("0 lines were " + (fillet ? "filleted" : "chamfered"));
+                return false;
+            }
+
             if (!TryAsLightweight(entity, out DxfPolyline polyline))
             {
                 c.Write("Object is not a polyline.");
@@ -2412,6 +2501,7 @@ namespace OpenCAD2D
             var cutOut = new double[count];
             int done = 0;
             int tooShort = 0;
+            int parallel = 0;
             double slack = c.Session.Tolerance.EqualPoint;
 
             for (int k = closed ? 0 : 1; k < (closed ? count : count - 1); k++)
@@ -2428,11 +2518,15 @@ namespace OpenCAD2D
                         false,
                         c.Session.Tolerance,
                         out PolyCorner corner
-                    )
-                    || corner.Straight
-                    || corner.InvalidAngle
+                    ) || corner.InvalidAngle
                 )
                 {
+                    continue;
+                }
+
+                if (corner.Straight)
+                {
+                    parallel++;
                     continue;
                 }
 
@@ -2461,21 +2555,7 @@ namespace OpenCAD2D
 
             if (corners.Count == 0)
             {
-                c.Write(
-                    done.ToString(CultureInfo.InvariantCulture)
-                        + (done == 1 ? " line was " : " lines were ")
-                        + (fillet ? "filleted" : "chamfered")
-                );
-
-                if (tooShort > 0)
-                {
-                    c.Write(
-                        tooShort.ToString(CultureInfo.InvariantCulture)
-                            + (tooShort == 1 ? " was" : " were")
-                            + " too short"
-                    );
-                }
-
+                WritePolylineCounts(c, fillet, done, tooShort, parallel);
                 return false;
             }
 
@@ -2503,8 +2583,7 @@ namespace OpenCAD2D
             }
             else
             {
-                DxfPolyline rebuilt = RebuildPolyline(polyline, corners, fillet);
-                DxfEntity updated = ToPolylineKind(rebuilt, entity is DxfPolyline2d);
+                DxfEntity updated = RebuildTargetPolyline(entity, polyline, corners, fillet);
                 result = c.Apply(new[] { new CadEditRecord(CadEditRecordKind.Reshaped, handle, c.Command.Name) }, s =>
                     s.Document.FindEntity(handle).HandOverTo(updated, true, true)
                 );
@@ -2512,23 +2591,138 @@ namespace OpenCAD2D
 
             if (result.Succeeded)
             {
-                c.Write(
-                    done.ToString(CultureInfo.InvariantCulture)
-                        + (done == 1 ? " line was " : " lines were ")
-                        + (fillet ? "filleted" : "chamfered")
-                );
-
-                if (tooShort > 0)
-                {
-                    c.Write(
-                        tooShort.ToString(CultureInfo.InvariantCulture)
-                            + (tooShort == 1 ? " was" : " were")
-                            + " too short"
-                    );
-                }
+                WritePolylineCounts(c, fillet, done, tooShort, parallel);
             }
 
             return result.Succeeded;
+        }
+
+        private static void WritePolylineCounts(CadCommandContext c, bool fillet, int done, int tooShort, int parallel)
+        {
+            c.Write(
+                done.ToString(CultureInfo.InvariantCulture)
+                    + (done == 1 ? " line was " : " lines were ")
+                    + (fillet ? "filleted" : "chamfered")
+            );
+
+            if (tooShort > 0)
+            {
+                c.Write(
+                    tooShort.ToString(CultureInfo.InvariantCulture) + (tooShort == 1 ? " was" : " were") + " too short"
+                );
+            }
+
+            if (parallel > 0)
+            {
+                c.Write(
+                    parallel.ToString(CultureInfo.InvariantCulture) + (parallel == 1 ? " was" : " were") + " parallel"
+                );
+            }
+        }
+
+        /// <summary>
+        /// Applies fillet/chamfer corners to a cloned spline-fit <see cref="DxfPolyline2d"/> in place so its spline-fit
+        /// flags (<c>f70=4</c>, group 75) and <c>f16</c> control frame vertices remain intact, matching AutoCAD 2021.
+        /// </summary>
+        private static DxfPolyline2d RebuildSplineHeavyPolyline(
+            DxfPolyline2d source,
+            DxfPolyline working,
+            IReadOnlyList<PolyCorner> corners,
+            bool fillet
+        )
+        {
+            var updated = (DxfPolyline2d)source.Clone();
+            var drawn = new List<DxfVertex2d>();
+
+            foreach (DxfVertex2d vertex in updated)
+            {
+                if (vertex.VertexType != DxfVertex2dType.SplineControlVertex)
+                {
+                    drawn.Add(vertex);
+                }
+            }
+
+            int count = drawn.Count;
+            var byVertex = new PolyCorner[count];
+
+            foreach (PolyCorner corner in corners)
+            {
+                if (corner.Vertex >= 0 && corner.Vertex < count)
+                {
+                    byVertex[corner.Vertex] = corner;
+                }
+            }
+
+            double elevation = updated.Elevation;
+
+            for (int k = 0; k < count; k++)
+            {
+                int next = (k + 1) % count;
+                double origBulge = working.GetBulgeAt(k);
+                GeoPoint2 segStart = byVertex[k] != null ? byVertex[k].To : working.GetPoint2dAt(k);
+                GeoPoint2 segEnd =
+                    (working.Closed || next > k) && byVertex[next] != null
+                        ? byVertex[next].From
+                        : working.GetPoint2dAt(next);
+
+                double segBulge = origBulge;
+
+                if (origBulge != 0.0 && (working.Closed || next > k))
+                {
+                    GeoPoint2 origP0 = working.GetPoint2dAt(k);
+                    GeoPoint2 origP1 = working.GetPoint2dAt(next);
+
+                    if (fillet)
+                    {
+                        if (
+                            DxfBulgeChain.TryArc(
+                                origP0.X,
+                                origP0.Y,
+                                origP1.X,
+                                origP1.Y,
+                                origBulge,
+                                out double cx,
+                                out double cy,
+                                out _,
+                                out _,
+                                out _
+                            )
+                        )
+                        {
+                            segBulge = RemainingArcBulge(new GeoPoint2(cx, cy), segStart, segEnd, origBulge > 0.0);
+                        }
+                    }
+                    else
+                    {
+                        segBulge = ShortenedBulge(origBulge, (origP1 - origP0).Length, (segEnd - segStart).Length);
+                    }
+                }
+
+                if (byVertex[k] != null)
+                {
+                    DxfVertex2d v = drawn[k];
+                    double sw = v.StartWidth;
+                    double ew = v.EndWidth;
+                    v.Position = new GeoPoint3(byVertex[k].From.X, byVertex[k].From.Y, elevation);
+                    v.Bulge = fillet ? byVertex[k].Bulge : 0.0;
+                    v.SetFlags(0);
+                    var after = new DxfVertex2d(
+                        new GeoPoint3(byVertex[k].To.X, byVertex[k].To.Y, elevation),
+                        segBulge,
+                        sw,
+                        ew,
+                        0.0
+                    );
+                    after.SetFlags(8);
+                    updated.InsertVertexAt(v, after);
+                }
+                else if (origBulge != 0.0 && segBulge != origBulge)
+                {
+                    drawn[k].Bulge = segBulge;
+                }
+            }
+
+            return updated;
         }
 
         /// <summary>
@@ -2569,9 +2763,22 @@ namespace OpenCAD2D
 
                     if (fillet)
                     {
-                        if (TrySegmentArc(origP0, origP1, origBulge, out GeoPoint2 arcCenter, out _))
+                        if (
+                            DxfBulgeChain.TryArc(
+                                origP0.X,
+                                origP0.Y,
+                                origP1.X,
+                                origP1.Y,
+                                origBulge,
+                                out double cx,
+                                out double cy,
+                                out _,
+                                out _,
+                                out _
+                            )
+                        )
                         {
-                            segBulge = RemainingArcBulge(arcCenter, segStart, segEnd, origBulge > 0.0);
+                            segBulge = RemainingArcBulge(new GeoPoint2(cx, cy), segStart, segEnd, origBulge > 0.0);
                         }
                     }
                     else
@@ -2665,32 +2872,17 @@ namespace OpenCAD2D
             return (ccw ? 1.0 : -1.0) * Math.Tan(sweep / 4.0);
         }
 
-        /// <summary>Centre and radius of a polyline arc segment given its endpoints and non-zero bulge.</summary>
-        private static bool TrySegmentArc(
-            GeoPoint2 p0,
-            GeoPoint2 p1,
-            double bulge,
-            out GeoPoint2 centre,
-            out double radius
-        )
+        /// <summary>Deterministic coordinate tie-breaker banded by <paramref name="tol"/>.</summary>
+        private static bool TieBefore(GeoPoint2 a, GeoPoint2 b, Tolerance tol)
         {
-            centre = default;
-            radius = 0.0;
-            double absB = Math.Abs(bulge);
-            GeoVector2 chord = p1 - p0;
-            double len = chord.Length;
+            double dx = a.X - b.X;
 
-            if (absB <= 1E-12 || !(len > 1E-12))
+            if (Math.Abs(dx) > tol.EqualPoint)
             {
-                return false;
+                return dx < 0.0;
             }
 
-            radius = len * (1.0 + absB * absB) / (4.0 * absB);
-            GeoPoint2 mid = new GeoPoint2((p0.X + p1.X) / 2.0, (p0.Y + p1.Y) / 2.0);
-            GeoVector2 left = new GeoVector2(-chord.Y / len, chord.X / len);
-            double offset = (len / 2.0) * (1.0 - bulge * bulge) / (2.0 * bulge);
-            centre = mid + left * offset;
-            return true;
+            return a.Y < b.Y - tol.EqualPoint;
         }
 
         /// <summary>
@@ -2943,10 +3135,10 @@ namespace OpenCAD2D
                         double score = cut1 + cut2;
 
                         if (
-                            score < bestDist - 1E-12
+                            score < bestDist - tolerance.EqualPoint
                             || (
-                                Math.Abs(score - bestDist) <= 1E-12
-                                && (at.X < best.ArcCentre.X || (at.X == best.ArcCentre.X && at.Y < best.ArcCentre.Y))
+                                Math.Abs(score - bestDist) <= tolerance.EqualPoint
+                                && (best == null || TieBefore(at, best.ArcCentre, tolerance))
                             )
                         )
                         {
@@ -3009,10 +3201,25 @@ namespace OpenCAD2D
                 return true;
             }
 
-            if (!TrySegmentArc(p0, p1, bulge, out centre, out radius))
+            if (
+                !DxfBulgeChain.TryArc(
+                    p0.X,
+                    p0.Y,
+                    p1.X,
+                    p1.Y,
+                    bulge,
+                    out double cx,
+                    out double cy,
+                    out radius,
+                    out _,
+                    out _
+                )
+            )
             {
                 return false;
             }
+
+            centre = new GeoPoint2(cx, cy);
 
             double sweep = 4.0 * Math.Atan(Math.Abs(bulge));
             segLength = radius * sweep;
@@ -3253,11 +3460,8 @@ namespace OpenCAD2D
                         double score = (pt - splinePick).Length + (pt - otherPick).Length;
 
                         if (
-                            score < bestScore - 1E-12
-                            || (
-                                Math.Abs(score - bestScore) <= 1E-12
-                                && (pt.X < bestF1.X || (pt.X == bestF1.X && pt.Y < bestF1.Y))
-                            )
+                            score < bestScore - tol.EqualPoint
+                            || (Math.Abs(score - bestScore) <= tol.EqualPoint && (!found || TieBefore(pt, bestF1, tol)))
                         )
                         {
                             bestScore = score;
@@ -3626,11 +3830,8 @@ namespace OpenCAD2D
             double score = (f1 - splinePick).Length + (f2 - otherPick).Length;
 
             if (
-                score < bestScore - 1E-12
-                || (
-                    Math.Abs(score - bestScore) <= 1E-12
-                    && (centre.X < bestCentre.X || (centre.X == bestCentre.X && centre.Y < bestCentre.Y))
-                )
+                score < bestScore - tol.EqualPoint
+                || (Math.Abs(score - bestScore) <= tol.EqualPoint && (!found || TieBefore(centre, bestCentre, tol)))
             )
             {
                 found = true;

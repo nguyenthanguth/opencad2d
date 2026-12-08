@@ -454,5 +454,215 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession s5 = Start(doc5, "CHAMFER", P(23.0, 20.0));
             Assert.Contains("Chamfer requires 2 lines (not arc segments).", s5.History);
         }
+
+        // Round 2 (Decision 1): Spline-fit and curve-fit heavy 2D POLYLINEs paired with a LINE or another POLYLINE are
+        // refused with AutoCAD 2021's exact messages and left untouched (no silent flattening or erasure).
+        [Fact]
+        public void Row2_FittedHeavy2dPolyline_PairedWithLineOrPolyline_IsRefusedWithoutFlattening()
+        {
+            // (a) FILLET spline-fit heavy POLYLINE + LINE -> refused, spline-fit & control frame intact, line alive.
+            CadDocument doc1 = Blank();
+            DxfPolyline2d sp1 = AddHeavyPolyline(
+                doc1,
+                "0",
+                false,
+                (0.0, 0.0, 0.0),
+                (10.0, 0.0, 0.0),
+                (10.0, 10.0, 0.0),
+                (20.0, 10.0, 0.0)
+            );
+            sp1.SplineFit();
+            int sp1VertCount = sp1.OfType<DxfVertex2d>().Count();
+            AddLine(doc1, "0", 15.0, 0.0, 15.0, 20.0);
+            CadCommandSession s1 = Start(doc1, "FILLET", "R", "1", P(5.9375, 1.5625), P(15.0, 5.0));
+
+            Assert.Contains("Cannot fillet a line with a splined or curved polyline.", s1.History);
+            DxfPolyline2d after1 = Assert.Single(All<DxfPolyline2d>(doc1.ModelSpace));
+            Assert.Equal(DxfPoly2dType.CubicSplinePoly, after1.PolyType);
+            Assert.Equal(sp1VertCount, after1.OfType<DxfVertex2d>().Count());
+            Assert.Equal(
+                4,
+                after1.OfType<DxfVertex2d>().Count(v => v.VertexType == DxfVertex2dType.SplineControlVertex)
+            );
+            Assert.Single(All<DxfLine>(doc1.ModelSpace));
+
+            // (b) FILLET curve-fit heavy POLYLINE + LINE -> refused with same exact message, curve-fit intact.
+            CadDocument doc2 = Blank();
+            DxfPolyline2d cf2 = AddHeavyPolyline(
+                doc2,
+                "0",
+                false,
+                (0.0, 0.0, 0.0),
+                (10.0, 0.0, 0.0),
+                (10.0, 10.0, 0.0),
+                (20.0, 10.0, 0.0)
+            );
+            cf2.CurveFit();
+            int cf2VertCount = cf2.OfType<DxfVertex2d>().Count();
+            AddLine(doc2, "0", 15.0, 0.0, 15.0, 20.0);
+            CadCommandSession s2 = Start(doc2, "FILLET", "R", "1", P(5.0, -2.0711), P(15.0, 5.0));
+
+            Assert.Contains("Cannot fillet a line with a splined or curved polyline.", s2.History);
+            DxfPolyline2d after2 = Assert.Single(All<DxfPolyline2d>(doc2.ModelSpace));
+            Assert.Equal(DxfPoly2dType.FitCurvePoly, after2.PolyType);
+            Assert.Equal(cf2VertCount, after2.OfType<DxfVertex2d>().Count());
+            Assert.Single(All<DxfLine>(doc2.ModelSpace));
+
+            // (c) CHAMFER spline-fit heavy POLYLINE + LINE -> refused with AutoCAD's chamfer message, untouched.
+            CadDocument doc3 = Blank();
+            DxfPolyline2d sp3 = AddHeavyPolyline(
+                doc3,
+                "0",
+                false,
+                (0.0, 0.0, 0.0),
+                (10.0, 0.0, 0.0),
+                (10.0, 10.0, 0.0),
+                (20.0, 10.0, 0.0)
+            );
+            sp3.SplineFit();
+            AddLine(doc3, "0", 15.0, 0.0, 15.0, 20.0);
+            CadCommandSession s3 = Start(doc3, "CHAMFER", "D", "1", "1", P(5.9375, 1.5625), P(15.0, 5.0));
+
+            Assert.Contains("Cannot chamfer a line with a splined or curved polyline.", s3.History);
+            DxfPolyline2d after3 = Assert.Single(All<DxfPolyline2d>(doc3.ModelSpace));
+            Assert.Equal(DxfPoly2dType.CubicSplinePoly, after3.PolyType);
+            Assert.Single(All<DxfLine>(doc3.ModelSpace));
+
+            // (d) CHAMFER curve-fit heavy POLYLINE + LINE -> refused with same chamfer message, untouched.
+            CadDocument doc4 = Blank();
+            DxfPolyline2d cf4 = AddHeavyPolyline(
+                doc4,
+                "0",
+                false,
+                (0.0, 0.0, 0.0),
+                (10.0, 0.0, 0.0),
+                (10.0, 10.0, 0.0),
+                (20.0, 10.0, 0.0)
+            );
+            cf4.CurveFit();
+            AddLine(doc4, "0", 15.0, 0.0, 15.0, 20.0);
+            CadCommandSession s4 = Start(doc4, "CHAMFER", "D", "1", "1", P(5.0, -2.0711), P(15.0, 5.0));
+
+            Assert.Contains("Cannot chamfer a line with a splined or curved polyline.", s4.History);
+            DxfPolyline2d after4 = Assert.Single(All<DxfPolyline2d>(doc4.ModelSpace));
+            Assert.Equal(DxfPoly2dType.FitCurvePoly, after4.PolyType);
+            Assert.Single(All<DxfLine>(doc4.ModelSpace));
+
+            // (e) FILLET & CHAMFER spline-fit heavy POLYLINE + another POLYLINE -> refused, both untouched.
+            CadDocument doc5 = Blank();
+            DxfPolyline2d sp5 = AddHeavyPolyline(
+                doc5,
+                "0",
+                false,
+                (0.0, 0.0, 0.0),
+                (10.0, 0.0, 0.0),
+                (10.0, 10.0, 0.0),
+                (20.0, 10.0, 0.0)
+            );
+            sp5.SplineFit();
+            AddHeavyPolyline(doc5, "0", false, (15.0, 0.0, 0.0), (15.0, 20.0, 0.0), (25.0, 20.0, 0.0));
+            CadCommandSession s5 = Start(doc5, "FILLET", "R", "1", P(5.9375, 1.5625), P(15.0, 5.0));
+
+            Assert.Contains("Cannot fillet between these two entities.", s5.History);
+            Assert.Equal(2, All<DxfPolyline2d>(doc5.ModelSpace).Count);
+            Assert.Equal(DxfPoly2dType.CubicSplinePoly, sp5.PolyType);
+
+            Run(s5, "CHAMFER", "D", "1", "1", P(5.9375, 1.5625), P(15.0, 5.0));
+            Assert.Contains("Cannot chamfer between these two entities.", s5.History);
+            Assert.Equal(2, All<DxfPolyline2d>(doc5.ModelSpace).Count);
+            Assert.Equal(DxfPoly2dType.CubicSplinePoly, sp5.PolyType);
+        }
+
+        // Round 2 (Decision 2): FILLET _P and CHAMFER _P on a spline-fit heavy 2D POLYLINE edit drawn vertices in place
+        // keeping f70=4 (PolyType) and the f16 control frame intact, matching AutoCAD 2021; curve-fit stays untouched.
+        [Fact]
+        public void Row2_FittedHeavy2dPolyline_FilletAndChamferPolyline_PreservesSplineFitAndControlFrame()
+        {
+            // (a) FILLET R=1 _P on spline-fit (0,0)-(10,0)-(10,10)-(20,10): 6 filleted, 1 parallel, f70=4 + 4 f16 kept.
+            CadDocument doc1 = Blank();
+            DxfPolyline2d sp1 = AddHeavyPolyline(
+                doc1,
+                "0",
+                false,
+                (0.0, 0.0, 0.0),
+                (10.0, 0.0, 0.0),
+                (10.0, 10.0, 0.0),
+                (20.0, 10.0, 0.0)
+            );
+            sp1.SplineFit();
+            CadCommandSession s1 = Start(doc1, "FILLET", "R", "1", "P", P(5.9375, 1.5625));
+
+            Assert.Contains("6 lines were filleted", s1.History);
+            Assert.Contains("1 was parallel", s1.History);
+            DxfPolyline2d after1 = Assert.Single(All<DxfPolyline2d>(doc1.ModelSpace));
+            Assert.Equal(DxfPoly2dType.CubicSplinePoly, after1.PolyType);
+            List<DxfVertex2d> verts1 = after1.OfType<DxfVertex2d>().ToList();
+            Assert.Equal(19, verts1.Count);
+            Assert.Equal(4, verts1.Count(v => v.VertexType == DxfVertex2dType.SplineControlVertex));
+            Assert.Equal(6, verts1.Count(v => v.VertexType == DxfVertex2dType.SimpleVertex));
+            Assert.Equal(9, verts1.Count(v => v.VertexType == DxfVertex2dType.SplineFitVertex));
+            List<DxfVertex2d> drawn1 = verts1.Where(v => v.VertexType != DxfVertex2dType.SplineControlVertex).ToList();
+            AssertPoint(new GeoPoint2(3.1807, 0.4116), new GeoPoint2(drawn1[1].Position.X, drawn1[1].Position.Y), 1E-2);
+            Assert.NotEqual(0.0, drawn1[1].Bulge);
+            AssertPoint(new GeoPoint2(3.4495, 0.4856), new GeoPoint2(drawn1[2].Position.X, drawn1[2].Position.Y), 1E-2);
+            AssertPoint(new GeoPoint2(10.0, 5.0), new GeoPoint2(drawn1[7].Position.X, drawn1[7].Position.Y), 1E-2);
+
+            // Undo restores original 13-vertex spline-fit polyline.
+            Run(s1, "U");
+            DxfPolyline2d undone1 = Assert.Single(All<DxfPolyline2d>(doc1.ModelSpace));
+            Assert.Equal(DxfPoly2dType.CubicSplinePoly, undone1.PolyType);
+            Assert.Equal(13, undone1.OfType<DxfVertex2d>().Count());
+
+            // (b) CHAMFER D=1,1 _P on spline-fit (0,0)-(10,0)-(10,10)-(20,10): 6 chamfered, 1 parallel, f70=4 + 4 f16 kept.
+            CadDocument doc2 = Blank();
+            DxfPolyline2d sp2 = AddHeavyPolyline(
+                doc2,
+                "0",
+                false,
+                (0.0, 0.0, 0.0),
+                (10.0, 0.0, 0.0),
+                (10.0, 10.0, 0.0),
+                (20.0, 10.0, 0.0)
+            );
+            sp2.SplineFit();
+            CadCommandSession s2 = Start(doc2, "CHAMFER", "D", "1", "1", "P", P(5.9375, 1.5625));
+
+            Assert.Contains("6 lines were chamfered", s2.History);
+            Assert.Contains("1 was parallel", s2.History);
+            DxfPolyline2d after2 = Assert.Single(All<DxfPolyline2d>(doc2.ModelSpace));
+            Assert.Equal(DxfPoly2dType.CubicSplinePoly, after2.PolyType);
+            List<DxfVertex2d> verts2 = after2.OfType<DxfVertex2d>().ToList();
+            Assert.Equal(19, verts2.Count);
+            Assert.Equal(4, verts2.Count(v => v.VertexType == DxfVertex2dType.SplineControlVertex));
+            Assert.Equal(6, verts2.Count(v => v.VertexType == DxfVertex2dType.SimpleVertex));
+            Assert.Equal(9, verts2.Count(v => v.VertexType == DxfVertex2dType.SplineFitVertex));
+            List<DxfVertex2d> drawn2 = verts2.Where(v => v.VertexType != DxfVertex2dType.SplineControlVertex).ToList();
+            AssertPoint(new GeoPoint2(2.33, 0.30), new GeoPoint2(drawn2[1].Position.X, drawn2[1].Position.Y), 2E-2);
+            AssertPoint(new GeoPoint2(4.24, 0.83), new GeoPoint2(drawn2[2].Position.X, drawn2[2].Position.Y), 2E-2);
+            AssertPoint(new GeoPoint2(10.0, 5.0), new GeoPoint2(drawn2[7].Position.X, drawn2[7].Position.Y), 1E-2);
+
+            // (c) FILLET _P and CHAMFER _P on curve-fit heavy POLYLINE report 0 and leave f70=2 untouched.
+            CadDocument doc3 = Blank();
+            DxfPolyline2d cf3 = AddHeavyPolyline(
+                doc3,
+                "0",
+                false,
+                (0.0, 0.0, 0.0),
+                (10.0, 0.0, 0.0),
+                (10.0, 10.0, 0.0),
+                (20.0, 10.0, 0.0)
+            );
+            cf3.CurveFit();
+            int cf3Count = cf3.OfType<DxfVertex2d>().Count();
+            CadCommandSession s3 = Start(doc3, "FILLET", "R", "1", "P", P(5.0, -2.0711));
+            Assert.Contains("0 lines were filleted", s3.History);
+            Assert.Equal(DxfPoly2dType.FitCurvePoly, cf3.PolyType);
+            Assert.Equal(cf3Count, cf3.OfType<DxfVertex2d>().Count());
+
+            Run(s3, "CHAMFER", "D", "1", "1", "P", P(5.0, -2.0711));
+            Assert.Contains("0 lines were chamfered", s3.History);
+            Assert.Equal(DxfPoly2dType.FitCurvePoly, cf3.PolyType);
+            Assert.Equal(cf3Count, cf3.OfType<DxfVertex2d>().Count());
+        }
     }
 }
