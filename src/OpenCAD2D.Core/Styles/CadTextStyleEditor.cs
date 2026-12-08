@@ -994,91 +994,15 @@ namespace OpenCAD2D
         private static string ReadToleranceTextStyleOverrideHandle(DxfItem item)
         {
             IReadOnlyList<DxfTypedValue> xdata = item.File.XDataOf(item);
+            int index = CadCommands.FindDstyleOverride(xdata, 340, out _, out _);
 
-            if (xdata.Count == 0)
+            if (index < 0)
             {
                 return null;
             }
 
-            bool inAcad = false;
-            bool inDstyle = false;
-            bool expectingValue = false;
-
-            for (int i = 0; i < xdata.Count; i++)
-            {
-                DxfTypedValue group = xdata[i];
-
-                if (group.TypeCode == 1001)
-                {
-                    inAcad = string.Equals(group.Value?.Trim(), "ACAD", StringComparison.OrdinalIgnoreCase);
-                    inDstyle = false;
-                    expectingValue = false;
-                    continue;
-                }
-
-                if (!inAcad)
-                {
-                    continue;
-                }
-
-                if (!inDstyle)
-                {
-                    if (
-                        group.TypeCode == 1000
-                        && string.Equals(group.Value?.Trim(), "DSTYLE", StringComparison.OrdinalIgnoreCase)
-                        && i + 1 < xdata.Count
-                        && xdata[i + 1].TypeCode == 1002
-                        && xdata[i + 1].Value?.Trim() == "{"
-                    )
-                    {
-                        inDstyle = true;
-                        i++;
-                    }
-
-                    continue;
-                }
-
-                if (group.TypeCode == 1002 && group.Value?.Trim() == "}")
-                {
-                    break;
-                }
-
-                if (expectingValue)
-                {
-                    expectingValue = false;
-                    string trimmed = group.Value?.Trim();
-
-                    if (!string.IsNullOrEmpty(trimmed))
-                    {
-                        return trimmed;
-                    }
-
-                    continue;
-                }
-
-                if (group.TypeCode == 1070)
-                {
-                    if (
-                        group.Value != null
-                        && int.TryParse(
-                            group.Value.Trim(),
-                            NumberStyles.Integer,
-                            CultureInfo.InvariantCulture,
-                            out int code
-                        )
-                        && code == 340
-                    )
-                    {
-                        expectingValue = true;
-                    }
-                    else if (i + 1 < xdata.Count && xdata[i + 1].TypeCode != 1002)
-                    {
-                        i++;
-                    }
-                }
-            }
-
-            return null;
+            string trimmed = xdata[index + 1].Value?.Trim();
+            return string.IsNullOrEmpty(trimmed) ? null : trimmed;
         }
 
         private static DxfTextStyleTableRecord Find(CadDocument document, string name, out CadEditResult refused)

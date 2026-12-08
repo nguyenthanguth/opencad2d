@@ -2344,7 +2344,11 @@ namespace OpenCAD2D
             // centred on it and at a jog; and outside, the short lines the arrowheads stand on and the line run on to words there.
             var segments = new List<KeyValuePair<GeoPoint2, GeoPoint2>>();
 
-            if (layout.ArrowsInside || style.Dimtofl)
+            if (layout.SuppressedSpanLine.HasValue)
+            {
+                segments.Add(layout.SuppressedSpanLine.Value);
+            }
+            else if (layout.ArrowsInside || (style.Dimtofl && !(style.Dimsd1 || style.Dimsd2)))
             {
                 GeoPoint2? splitFirst = null;
                 GeoPoint2? splitSecond = null;
@@ -2591,6 +2595,13 @@ namespace OpenCAD2D
 
             /// <summary>Whether the arrowheads are left out, as DIMSOXD leaves them out where they do not fit.</summary>
             public bool ArrowsSuppressed { get; set; }
+
+            /// <summary>
+            /// For text-outside layouts where the opposite half is suppressed by <c>DIMSD1</c>/<c>DIMSD2</c> and text stands
+            /// on the reading side, the single dimension line AutoCAD 2021 draws from the kept end (or the back of its
+            /// inside arrowhead) across the span; null otherwise.
+            /// </summary>
+            public KeyValuePair<GeoPoint2, GeoPoint2>? SuppressedSpanLine { get; set; }
 
             /// <summary>The point of the line the words stand centred on, and half the length taken out of the line for them; nought for none.</summary>
             public GeoPoint2 Middle { get; set; }
@@ -3051,6 +3062,16 @@ namespace OpenCAD2D
             GeoPoint2 start = outerSide == 1 ? q1 : q2;
             GeoVector2 away = outerSide == 1 ? -along : along;
             bool outerSuppressed = (outerSide == 1 && style.Dimsd1) || (outerSide == 2 && style.Dimsd2);
+            bool otherSuppressed = (outerSide == 1 && style.Dimsd2) || (outerSide == 2 && style.Dimsd1);
+            bool suppressedBackLine = !outerSuppressed && otherSuppressed && Dot(away, readable) > 1E-9;
+            double keptTrim =
+                arrowsInside
+                && !hasTicks
+                && !CadArrowheads.TakesNoRoom(
+                    ArrowOf(style, outerSide == 1 ? DxfDimArrowFlag.FirstArrow : DxfDimArrowFlag.SecondArrow)
+                )
+                    ? arrow
+                    : 0.0;
             double clear =
                 arrowsOut ? 2.0 * arrow
                 : ticks && !hasTicks ? 0.0
@@ -3075,7 +3096,25 @@ namespace OpenCAD2D
                 var upright = new GeoVector2(0.0, 1.0);
                 layout.At = start + away * clear + runs * half + upright * Lifted(upright, false);
 
-                if (!outerSuppressed)
+                if (suppressedBackLine)
+                {
+                    if (arrowsOut)
+                    {
+                        layout.Outside.Add(
+                            new KeyValuePair<GeoPoint2, GeoPoint2>(start + away * arrow, start + away * clear)
+                        );
+                    }
+
+                    bool landed = Math.Abs(away.Y) > Math.Sin(Math.PI / 12.0) + 1E-12;
+                    double turnHalf = Chord(width, height, gap, landed ? inside : inside - angle);
+                    double backReach =
+                        2.0 * length + clear + 2.0 * (turnHalf + (landed ? arrow : 0.0)) * Math.Abs(away.X);
+                    layout.SuppressedSpanLine = new KeyValuePair<GeoPoint2, GeoPoint2>(
+                        start - away * keptTrim,
+                        start - away * backReach
+                    );
+                }
+                else if (!outerSuppressed)
                 {
                     layout.Outside.Add(
                         new KeyValuePair<GeoPoint2, GeoPoint2>(
@@ -3111,7 +3150,23 @@ namespace OpenCAD2D
                     : tad == 0 ? arrow
                     : width + gap + (box ? gap : 0.0);
 
-                if (!outerSuppressed)
+                if (suppressedBackLine)
+                {
+                    if (arrowsOut && clear > arrow)
+                    {
+                        layout.Outside.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(start + away * arrow, bend));
+                    }
+
+                    double backReach =
+                        2.0 * length
+                        + clear
+                        + (width + 2.0 * gap + (tad == 0 ? 2.0 * landing : 0.0)) * Math.Abs(away.X);
+                    layout.SuppressedSpanLine = new KeyValuePair<GeoPoint2, GeoPoint2>(
+                        start - away * keptTrim,
+                        start - away * backReach
+                    );
+                }
+                else if (!outerSuppressed)
                 {
                     if (clear > (arrowsOut ? arrow : 0.0))
                     {
@@ -3139,7 +3194,22 @@ namespace OpenCAD2D
             layout.At =
                 start + away * centre + (onLine ? above * raised : above * (Side(tad, above, p1, p2, middle) * lift));
 
-            if (!outerSuppressed)
+            if (suppressedBackLine)
+            {
+                if (arrowsOut)
+                {
+                    layout.Outside.Add(
+                        new KeyValuePair<GeoPoint2, GeoPoint2>(start + away * arrow, start + away * clear)
+                    );
+                }
+
+                double backReach = 2.0 * length + reach + width + 2.0 * gap;
+                layout.SuppressedSpanLine = new KeyValuePair<GeoPoint2, GeoPoint2>(
+                    start - away * keptTrim,
+                    start - away * backReach
+                );
+            }
+            else if (!outerSuppressed)
             {
                 layout.Outside.Add(
                     new KeyValuePair<GeoPoint2, GeoPoint2>(
