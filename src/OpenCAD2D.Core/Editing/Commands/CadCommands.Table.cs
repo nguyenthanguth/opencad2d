@@ -41,7 +41,7 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the number of data rows, 1 or more, under the title and the header; 4 as the design opens it.</summary>
         public int DataRows { get; set; } = 4;
 
-        /// <summary>Gets or sets the height of a data row in lines of its text, 1 or more.</summary>
+        /// <summary>Gets or sets the height of the title, header and data rows in lines of each row's text, 1 or more.</summary>
         public int RowHeightLines { get; set; } = 1;
 
         /// <summary>
@@ -220,7 +220,8 @@ namespace OpenCAD2D
                 request.ColumnWidth,
                 request.DataRows,
                 request.RowHeightLines,
-                elevation
+                elevation,
+                makeStyleCurrent: true
             );
 
             if (handle == null)
@@ -815,8 +816,9 @@ namespace OpenCAD2D
         /// <summary>
         /// Makes a table at a corner, or filling a window, of the style given: a title, a header and the data rows, each
         /// taking the lines given (each line 4/3 of its row's text height and the margins above and below, as AutoCAD 2021
-        /// lays out a new table); one undo step. Leaves <c>CTABLESTYLE</c> unchanged. Gives the table's handle, or null
-        /// where it was not made.
+        /// lays out a new table); one undo step. When <paramref name="makeStyleCurrent"/> is true (used by the <c>TABLE</c>
+        /// dialog), makes the chosen style current (<c>CTABLESTYLE</c>) in the same undo step where the drawing can hold it;
+        /// <c>-TABLE</c> leaves <c>CTABLESTYLE</c> unchanged. Gives the table's handle, or null where it was not made.
         /// </summary>
         private static string MakeTable(
             CadCommandContext c,
@@ -827,7 +829,8 @@ namespace OpenCAD2D
             double columnWidth,
             int dataRows,
             int lines,
-            double elevation
+            double elevation,
+            bool makeStyleCurrent = false
         )
         {
             c.Document.EnsureNamedObjectsDictionary();
@@ -848,6 +851,40 @@ namespace OpenCAD2D
                     elevation
                 );
                 handle = table.Handle;
+
+                if (makeStyleCurrent)
+                {
+                    string previousStyle = CadTableStyleEditor.Current(s.Database);
+
+                    if (!string.Equals(previousStyle, styleName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        // Make the chosen style current inside the same undo step where the drawing can hold CTABLESTYLE,
+                        // recording the setting change so listeners see it; a drawing with no DICTIONARYVAR keeps its own
+                        // style without rolling back the new table.
+                        DxfTableStyle chosen = CadTableStyleEditor.Find(s.Database, styleName);
+
+                        if (chosen != null)
+                        {
+                            try
+                            {
+                                s.Database.Tablestyle = chosen.Name;
+                                s.Record(
+                                    new CadEditRecord(
+                                        CadEditRecordKind.SettingChanged,
+                                        null,
+                                        "CTABLESTYLE",
+                                        previousStyle,
+                                        chosen.Name
+                                    )
+                                );
+                            }
+                            catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
+                            {
+                                // Drawing cannot store CTABLESTYLE; keep the table.
+                            }
+                        }
+                    }
+                }
             });
 
             c.CloseUndoStep();

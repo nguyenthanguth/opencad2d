@@ -85,6 +85,43 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Row07_TableDialog_WithNonCurrentStyle_MakesStyleCurrentInSameUndoStep()
+        {
+            CadDocument document = MetricWithCustomStyles();
+            CadCommandSession session = Session(document);
+            Assert.Equal("Standard", CadTableStyleEditor.Current(document.Database));
+
+            session.UiRequested += (sender, e) =>
+            {
+                if (e.Name == "TABLE" && e.Payload is CadInsertTableRequest request)
+                {
+                    request.TableStyle = "MYTS";
+                    request.Columns = 2;
+                    request.DataRows = 1;
+                    request.Action = CadDialogAction.Ok;
+                    e.Handled = true;
+                }
+            };
+
+            Run(session, "TABLE", P(0, 0), Esc);
+            Assert.False(session.IsRunning);
+            DxfTable table = Assert.Single(All<DxfTable>(document.ModelSpace));
+            Assert.Equal("MYTS", table.TableStyleName);
+            Assert.Equal("MYTS", CadTableStyleEditor.Current(document.Database));
+            Assert.NotNull(document.NextUndo);
+            Assert.Contains(document.NextUndo.Records, r =>
+                r.Kind == CadEditRecordKind.SettingChanged
+                && r.Property == "CTABLESTYLE"
+                && r.OldValue == "Standard"
+                && r.NewValue == "MYTS"
+            );
+
+            Assert.True(document.Undo());
+            Assert.Empty(All<DxfTable>(document.ModelSpace));
+            Assert.Equal("Standard", CadTableStyleEditor.Current(document.Database));
+        }
+
+        [Fact]
         public void Row11_DashTable_StylePromptRejectsUnknownAndQuestionMark_AndAutoPreservesDefaults()
         {
             CadDocument document = MetricWithCustomStyles();
@@ -176,6 +213,30 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.Registry.FindVariable("CMLEADERSTYLE").SetFromLisp(session, "NOSUCH"));
             Assert.False(session.Registry.FindVariable("CTABLESTYLE").SetFromLisp(session, "NOSUCH"));
             Assert.Equal(beforeLisp, session.History.Count);
+        }
+
+        [Fact]
+        public void Row15_SetFromText_ReturnsRefusalSentenceBeforeTrailingInvalid()
+        {
+            CadDocument document = MetricWithCustomStyles();
+            CadCommandSession session = Session(document);
+
+            Assert.Equal(
+                "Cannot set MLEADERSCALE to that value.",
+                session.Registry.FindVariable("MLEADERSCALE").SetFromText(session, "-1")
+            );
+            Assert.Equal(
+                "Cannot set CMLEADERSTYLE to that value.",
+                session.Registry.FindVariable("CMLEADERSTYLE").SetFromText(session, "NOSUCH")
+            );
+            Assert.Equal(
+                "Cannot set CTABLESTYLE to that value.",
+                session.Registry.FindVariable("CTABLESTYLE").SetFromText(session, "NOSUCH")
+            );
+            Assert.Equal(
+                "Cannot set CANNOSCALE to that value.",
+                session.Registry.FindVariable("CANNOSCALE").SetFromText(session, "NOSUCH")
+            );
         }
 
         [Fact]

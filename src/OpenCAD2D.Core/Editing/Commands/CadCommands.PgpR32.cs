@@ -42,7 +42,7 @@ namespace OpenCAD2D
         {
             if (CadTableStyleEditor.Find(c.Database, typed) == null)
             {
-                return CannotSetInvalid("CTABLESTYLE");
+                return RefuseInvalidValue(c, "CTABLESTYLE");
             }
 
             c.OpenUndoStep();

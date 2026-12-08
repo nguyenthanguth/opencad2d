@@ -1373,7 +1373,7 @@ namespace OpenCAD2D
 
                 if (refused != null)
                 {
-                    WriteRefusal(c, refused);
+                    c.Write(refused);
                     yield break;
                 }
 
@@ -1552,7 +1552,7 @@ namespace OpenCAD2D
                 // An edit refused has said why already; the reason given is written where there is one.
                 if (!string.IsNullOrEmpty(refused))
                 {
-                    WriteRefusal(c, refused);
+                    c.Write(refused);
 
                     if (reprompt)
                     {
@@ -1588,7 +1588,7 @@ namespace OpenCAD2D
 
                 if (!string.IsNullOrEmpty(refused))
                 {
-                    WriteRefusal(c, refused);
+                    c.Write(refused);
 
                     if (reprompt)
                     {

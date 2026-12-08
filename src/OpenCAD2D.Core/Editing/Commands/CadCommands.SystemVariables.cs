@@ -118,7 +118,7 @@ namespace OpenCAD2D
                     false,
                     s => s.Document.Database.MLeaderscale,
                     (c, v) => c.Database.MLeaderscale = v,
-                    check: v => v < 0.0 ? CannotSetInvalid("MLEADERSCALE") : null
+                    check: v => v < 0.0 ? "Cannot set MLEADERSCALE to that value.\n*Invalid*" : null
                 )
             );
             registry.AddVariable(
@@ -1030,8 +1030,19 @@ namespace OpenCAD2D
             return null;
         }
 
-        /// <summary>AutoCAD 2021's two-line refusal for invalid system variable values such as MLEADERSCALE, CMLEADERSTYLE and CTABLESTYLE.</summary>
-        private static string CannotSetInvalid(string name) => "Cannot set " + name + " to that value.\n*Invalid*";
+        /// <summary>
+        /// Refuses a text system variable value with AutoCAD 2021's two-line message ("Cannot set &lt;VAR&gt; to that value."
+        /// followed by "*Invalid*") on interactive/SETVAR calls while keeping AutoLISP <c>setvar</c> silent.
+        /// </summary>
+        private static string RefuseInvalidValue(CadCommandContext c, string name)
+        {
+            if (c.Session.IsActiveContext(c))
+            {
+                c.Write("Cannot set " + name + " to that value.");
+            }
+
+            return "*Invalid*";
+        }
 
         /// <summary>
         /// CMLEADERSTYLE: a multileader style of the drawing made current, letters of either case alike, as Set Current makes it,
@@ -1042,7 +1053,7 @@ namespace OpenCAD2D
         {
             if (CadMLeaderStyleEditor.Find(c.Database, typed) == null)
             {
-                return CannotSetInvalid("CMLEADERSTYLE");
+                return RefuseInvalidValue(c, "CMLEADERSTYLE");
             }
 
             c.OpenUndoStep();
@@ -1068,8 +1079,7 @@ namespace OpenCAD2D
             // A name the drawing's list does not hold is refused as AutoCAD refuses it, not with the library's exception text.
             if (scale == null)
             {
-                c.Write("Cannot set CANNOSCALE to that value.");
-                return "*Invalid*";
+                return RefuseInvalidValue(c, "CANNOSCALE");
             }
 
             string canonical = scale.Name;
