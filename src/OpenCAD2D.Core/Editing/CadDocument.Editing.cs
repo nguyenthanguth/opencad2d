@@ -1514,7 +1514,11 @@ namespace OpenCAD2D
             Times.StampSaved();
             var said = new List<string>();
             List<DxfEntity> hidden = ShowIsolated();
-            UpdateFields(CadFieldContexts.Save, fieldVariable ?? FieldVariable ?? CadCommands.VariableLookup(this), fieldUndo);
+            UpdateFields(
+                CadFieldContexts.Save,
+                fieldVariable ?? FieldVariable ?? CadCommands.VariableLookup(this),
+                fieldUndo
+            );
 
             try
             {

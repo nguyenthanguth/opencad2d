@@ -81,10 +81,14 @@ namespace OpenCAD2D.UnitTest
             DxfDatabase database = document.Database;
             StandardCurrent(database);
             string value = database.DimStyleTable["Standard"].Dimtxt.ToString("R", CultureInfo.InvariantCulture);
-            string text = Regex.Replace(database.ToText(), @"(\$DIMTXT?
- *40?
+            string text = Regex.Replace(
+                database.ToText(),
+                @"(\$DIMTXT?
+ *40?
 )[^
-]*", "${1}" + value);
+]*",
+                "${1}" + value
+            );
             DxfDatabase read = DxfDatabase.Parse(text);
             Assert.Equal(database.DimStyleTable["Standard"].Dimtxt, read.Dimtxt);
             return CadDocument.From(read, "blank.dxf");

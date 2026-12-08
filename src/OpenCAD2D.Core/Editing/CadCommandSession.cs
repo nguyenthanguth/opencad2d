@@ -186,7 +186,13 @@ namespace OpenCAD2D
 
             if (attachFieldVariable)
             {
-                Document.FieldVariable = CadCommands.VariableLookup(this);
+                // Held weakly: the document outlives its sessions, and a strong hold kept every closed session alive.
+                var owner = new WeakReference<CadCommandSession>(this);
+                Func<string, string> fallback = null;
+                Document.FieldVariable = name =>
+                    owner.TryGetTarget(out CadCommandSession live)
+                        ? CadCommands.VariableLookup(live)(name)
+                        : (fallback ?? (fallback = CadCommands.VariableLookup(document)))(name);
             }
         }
 
