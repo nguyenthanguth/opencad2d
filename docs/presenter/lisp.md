@@ -1009,12 +1009,12 @@ value of the wrong kind. An entity on a locked layer (or an attribute or vertex 
 changed: `nil`, and no layer the list names is made; `entdel` of it is `nil` too and the entity stays, as in AutoCAD 2021's console
 (`entmake` on a locked layer works). An `entmod` of a linear, aligned, radius, diameter or jogged radius DIMENSION to a measured
 value of 0 (`14` equal to `13`, or a chord point `15` on the centre `10`) gives the list, writes `0.0` to group `42` and draws a
-dimension reading `0` (`R0`, `%%c0`), as AutoCAD 2021 does; one whose picture cannot be drawn (parallel lines in a two-line angular
+dimension reading `0` (`R0`, `∅0`), as AutoCAD 2021 does; one whose picture cannot be drawn (parallel lines in a two-line angular
 dimension, or an arc point on the vertex) gives `nil` and leaves the dimension and the block table as they were; so does one
 whose points are so far apart that their distance overflows (a point at `1e200` and one at `-1e200`), which is OpenCAD2D's own
 choice, not something AutoCAD 2021 was seen to do. An associative radius dimension whose chord point (`15`) is put on its
 centre (`10`), or an associative diameter dimension whose `10` and `15` are both put on its circle's centre, stays tied and
-reads 0 (`R0`, `%%c0`), moving whole with the circle on `MOVE` and `SCALE` and untying on `ERASE`, as AutoCAD 2021 does
+reads 0 (`R0`, `∅0`), moving whole with the circle on `MOVE` and `SCALE` and untying on `ERASE`, as AutoCAD 2021 does
 (moving a diameter dimension's `15` to its rim point `10` puts its midpoint off the circle's centre and unties it, also as
 AutoCAD 2021 does); any other non-zero change of an associative radius dimension, a `SCALE` of the dimension alone about the
 circle's centre included, leaves it tied and fits it back to the circle, as AutoCAD 2021 does. A group code the list gives twice has the last value, as in AutoCAD: `(entmod (append (entget e) '((62 . 5) (62 . 6))))`

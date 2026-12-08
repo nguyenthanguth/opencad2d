@@ -1202,11 +1202,10 @@ namespace OpenCAD2D
             GeoPoint2 chord = center + unit * radius;
             GeoPoint2 far = center - unit * radius;
             double leader = 2.0 * ArrowSize(style, scale);
-            string prefix = diameter ? "%%c" : "R";
             DxfDimension made = diameter
                 ? (DxfDimension)new DxfDiametricDimension(P3(chord), P3(far), leader, string.Empty, null)
                 : new DxfRadialDimension(P3(center), P3(chord), leader, string.Empty, null);
-            string words = Words(style, made, diameter ? 2.0 * radius : radius, null, prefix);
+            string words = Words(style, made, diameter ? 2.0 * radius : radius, null, DimensionPrefix(made));
             List<DxfEntity> picture = Radial(
                 style,
                 Dimscale(c),

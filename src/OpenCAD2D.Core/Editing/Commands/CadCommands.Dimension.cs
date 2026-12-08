@@ -975,7 +975,6 @@ namespace OpenCAD2D
         )
         {
             double measured = diameter ? 2.0 * radius : radius;
-            string prefix = diameter ? "%%c" : "R";
             int move = style.Dimtmove;
             GeoVector2 toward =
                 move != 0 && pickedAt.HasValue && (pickedAt.Value - center).Length > c.Session.Tolerance.EqualPoint
@@ -994,7 +993,7 @@ namespace OpenCAD2D
             made = diameter
                 ? (DxfDimension)new DxfDiametricDimension(P3(chord), P3(far), 0.0, text ?? string.Empty, null)
                 : new DxfRadialDimension(P3(center), P3(chord), 0.0, text ?? string.Empty, null);
-            string words = Words(style, made, measured, text, prefix);
+            string words = Words(style, made, measured, text, DimensionPrefix(made));
             double textHeight = TextHeight(c, style);
 
             // Words of DIMTMOVE 2 stand where put; of 1 where the point falls on a line kept apart from it.
@@ -2050,11 +2049,11 @@ namespace OpenCAD2D
         ) => FormatDimensionWords(dimension, measured, typed, prefix, style);
 
         /// <summary>
-        /// The default kind prefix AutoCAD places on a dimension's formatted measurement (<c>"R"</c> on a radius or
-        /// jogged radius, <c>"%%c"</c> on a diameter, <c>null</c> on every other kind).
+        /// The default kind prefix AutoCAD 2021 places on a dimension's formatted measurement (<c>"R"</c> on a radius or
+        /// jogged radius, <c>"\u2205"</c> (<c>∅</c>) on a diameter, <c>null</c> on every other kind).
         /// </summary>
         internal static string DimensionPrefix(DxfDimension dimension) =>
-            dimension is DxfDiametricDimension ? "%%c"
+            dimension is DxfDiametricDimension ? "\u2205"
             : dimension is DxfRadialDimension || dimension is DxfRadialDimensionLarge ? "R"
             : null;
 

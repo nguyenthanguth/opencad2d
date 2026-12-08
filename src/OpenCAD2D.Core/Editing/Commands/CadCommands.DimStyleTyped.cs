@@ -319,18 +319,32 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Restore: "Enter a dimension style name, [?] or &lt;select dimension&gt;:", a style made current, or Enter to pick a
-        /// dimension, whose style and overrides become the current ones; then the current style is written.
+        /// Asks <c>Enter a dimension style name, [?] or &lt;select dimension&gt;:</c> for Restore and Variables, handling
+        /// <c>?</c>, <c>~&lt;style&gt;</c> (comparison against current settings) and invalid names by looping as AutoCAD 2021
+        /// does; sets <paramref name="styleName"/> to the chosen style name, or <c>null</c> when Enter is pressed to pick a
+        /// dimension.
         /// </summary>
-        private static IEnumerable<CadPrompt> RestoreDimStyle(CadCommandContext c)
+        private static IEnumerable<CadPrompt> AskDimStyleName(CadCommandContext c, Ref<string> styleName)
         {
-            DxfDimension dimension = null;
-
             while (true)
             {
                 yield return CadPrompt.ForString("Enter a dimension style name, [?] or <select dimension>");
 
-                if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim() == "?")
+                if (c.Input.Kind != CadInputKind.Text)
+                {
+                    styleName.Value = null;
+                    yield break;
+                }
+
+                string typed = c.Input.Text.Trim();
+
+                if (typed.Length == 0)
+                {
+                    styleName.Value = null;
+                    yield break;
+                }
+
+                if (typed == "?")
                 {
                     foreach (CadPrompt prompt in ListDimStyles(c))
                     {
@@ -340,18 +354,109 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                break;
-            }
+                if (typed[0] == '~')
+                {
+                    string compared = typed.Substring(1);
 
-            if (c.Input.Kind == CadInputKind.Text)
-            {
-                string name = c.Input.Text.Trim();
+                    if (compared.Length == 0 || !CadLayerEditor.IsLayerName(compared))
+                    {
+                        c.Write("Invalid style name.");
+                    }
+                    else if (!c.Database.DimStyleTable.Has(compared))
+                    {
+                        c.Write("Unknown dimension style.");
+                    }
+                    else
+                    {
+                        WriteDimStyleDifferences(c, c.Database.DimStyleTable[compared]);
+                    }
 
-                if (!CadLayerEditor.IsLayerName(name))
+                    continue;
+                }
+
+                if (!CadLayerEditor.IsLayerName(typed))
                 {
                     c.Write("Invalid style name.");
-                    yield break;
+                    continue;
                 }
+
+                styleName.Value = typed;
+                yield break;
+            }
+        }
+
+        /// <summary>
+        /// Writes the two-column table comparing <paramref name="style"/> against the current dimension settings (or
+        /// <c>" No Differences."</c> when none differ), matching AutoCAD 2021's <c>-DIMSTYLE</c> <c>~&lt;style&gt;</c>.
+        /// </summary>
+        private static void WriteDimStyleDifferences(CadCommandContext c, DxfDimStyleTableRecord style)
+        {
+            DxfDimStyleTableRecord current = c.Database.GetDimstyleData();
+            var rows = new List<KeyValuePair<string, KeyValuePair<string, string>>>();
+
+            foreach (DxfDimVariable variable in DxfDimVariable.All)
+            {
+                object styleValue = style.Get(variable);
+                object currentValue = current.Get(variable);
+
+                if (variable.SameValue(styleValue, currentValue))
+                {
+                    continue;
+                }
+
+                rows.Add(
+                    new KeyValuePair<string, KeyValuePair<string, string>>(
+                        DimVariableName(variable),
+                        new KeyValuePair<string, string>(
+                            Overridden(c, variable, styleValue),
+                            Overridden(c, variable, currentValue)
+                        )
+                    )
+                );
+            }
+
+            if (rows.Count == 0)
+            {
+                c.Write(" No Differences.");
+                return;
+            }
+
+            rows.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
+            string heading = style.Name.ToUpperInvariant();
+            c.Write("Differences between " + heading + " and current settings:");
+            c.Write(TwoColumnLine(string.Empty, heading, "Current Setting"));
+
+            foreach (KeyValuePair<string, KeyValuePair<string, string>> row in rows)
+            {
+                c.Write(TwoColumnLine(row.Key, row.Value.Key, row.Value.Value));
+            }
+        }
+
+        /// <summary>Formats one row of a <c>~&lt;style&gt;</c> comparison: name in 12 places, style value in 21 (or a space after a longer one), then current setting.</summary>
+        private static string TwoColumnLine(string first, string second, string third)
+        {
+            string col1 = first.PadRight(12);
+            string col2 = second.Length < 21 ? second.PadRight(21) : second + " ";
+            return (col1 + col2 + third).TrimEnd();
+        }
+
+        /// <summary>
+        /// Restore: "Enter a dimension style name, [?] or &lt;select dimension&gt;:", a style made current, <c>~&lt;style&gt;</c>
+        /// to compare a style against current settings, or Enter to pick a dimension, whose style and overrides become the
+        /// current ones; then the current style is written.
+        /// </summary>
+        private static IEnumerable<CadPrompt> RestoreDimStyle(CadCommandContext c)
+        {
+            var pickedName = new Ref<string>();
+
+            foreach (CadPrompt prompt in AskDimStyleName(c, pickedName))
+            {
+                yield return prompt;
+            }
+
+            if (pickedName.Value != null)
+            {
+                string name = pickedName.Value;
 
                 if (!c.Database.DimStyleTable.Has(name))
                 {
@@ -373,7 +478,7 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt.ForEntity("Select dimension");
-            dimension =
+            DxfDimension dimension =
                 c.Input.Kind == CadInputKind.Selection
                     ? c.Document.FindEntity(c.Input.Handles[0]) as DxfDimension
                     : null;
@@ -406,35 +511,21 @@ namespace OpenCAD2D
             WriteCurrentDimStyle(c);
         }
 
-        /// <summary>Variables: "Enter a dimension style name, [?] or &lt;select dimension&gt;:", the variables of a style, or Enter to pick a dimension and see its style and its overrides.</summary>
+        /// <summary>Variables: "Enter a dimension style name, [?] or &lt;select dimension&gt;:", the variables of a style, <c>~&lt;style&gt;</c> to compare against current settings, or Enter to pick a dimension and see its style and its overrides.</summary>
         private static IEnumerable<CadPrompt> DimStyleVariables(CadCommandContext c)
         {
-            while (true)
+            var pickedName = new Ref<string>();
+
+            foreach (CadPrompt prompt in AskDimStyleName(c, pickedName))
             {
-                yield return CadPrompt.ForString("Enter a dimension style name, [?] or <select dimension>");
-
-                if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim() == "?")
-                {
-                    foreach (CadPrompt prompt in ListDimStyles(c))
-                    {
-                        yield return prompt;
-                    }
-
-                    continue;
-                }
-
-                break;
+                yield return prompt;
             }
 
-            if (c.Input.Kind == CadInputKind.Text)
+            if (pickedName.Value != null)
             {
-                string name = c.Input.Text.Trim();
+                string name = pickedName.Value;
 
-                if (!CadLayerEditor.IsLayerName(name))
-                {
-                    c.Write("Invalid style name.");
-                }
-                else if (!c.Database.DimStyleTable.Has(name))
+                if (!c.Database.DimStyleTable.Has(name))
                 {
                     c.Write("Unknown dimension style.");
                 }

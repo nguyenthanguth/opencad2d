@@ -257,9 +257,12 @@ namespace OpenCAD2D.UnitTest
             Run(session, "DIMJOGLINE", "R");
             Assert.Equal("Select jog to remove:", session.PromptText);
             Run(session, (object)new[] { handle });
-            Assert.Null(
-                Entity<DxfRotatedDimension>(document, handle).GetXDataForApplication("ACAD_DSTYLE_DIMJAG_POSITION")
-            );
+            IReadOnlyList<DxfTypedValue> hidden = Entity<DxfRotatedDimension>(document, handle)
+                .GetXDataForApplication("ACAD_DSTYLE_DIMJAG_POSITION");
+            Assert.NotNull(hidden);
+            Assert.Equal("2", hidden[2].Value.Trim());
+            Assert.Equal(20, double.Parse(hidden[4].Value, CultureInfo.InvariantCulture), 9);
+            Assert.Equal(-30, double.Parse(hidden[5].Value, CultureInfo.InvariantCulture), 9);
             Assert.Equal(lines, PictureLines(Entity<DxfRotatedDimension>(document, handle)).Count);
 
             Assert.True(document.Undo());
@@ -283,7 +286,9 @@ namespace OpenCAD2D.UnitTest
             Assert.True(x > 0 && x < 50);
 
             Run(session, "DJL", new[] { dimensions[1].Handle });
-            Assert.Equal("Jogs can be added to linear dimensions only.", session.History.Last());
+            Assert.Equal("Object selected is not a linear dimension.", session.History.Last());
+            Assert.Equal("Select dimension to add jog or [Remove]:", session.PromptText);
+            Run(session, Enter);
 
             Run(session, "DLI", P(0, 100), P(100, 100), P(50, 70));
             DxfRotatedDimension owned = All<DxfRotatedDimension>(document.ModelSpace).Last();
