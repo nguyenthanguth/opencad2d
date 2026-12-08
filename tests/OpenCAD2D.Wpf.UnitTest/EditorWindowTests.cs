@@ -107,7 +107,8 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 context.Editor.ZoomExtents();
 
-                Assert.Equal(0.18, model.View.PixelsPerUnit, 9);
+                // AutoCAD 2021's tight ZOOM Extents margin (vw52a), no longer the old wide one that gave 0.18.
+                Assert.Equal(0.1977777778, model.View.PixelsPerUnit, 9);
             }
         }
     }
