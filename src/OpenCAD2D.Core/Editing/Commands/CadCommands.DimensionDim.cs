@@ -291,15 +291,9 @@ namespace OpenCAD2D
             string handle = MakeRadial(c, style, center, radius, diameter, at, text, textAngle, pickedAt);
             CadDimAssociation.Tie(c, handle, CadDimAssociation.CenterOf(picked));
 
-            if (handle != null)
+            if (handle != null && !IsExplodedDim(c))
             {
-                c.Write(
-                    "Dimension text = "
-                        + ((DxfDimension)c.Document.FindEntity(handle))
-                            .DimBlock.OfType<DxfMText>()
-                            .Select(m => m.Contents)
-                            .FirstOrDefault()
-                );
+                c.Write("Dimension text = " + DimTextDefault(c, style, diameter ? 2.0 * radius : radius, false));
             }
         }
 

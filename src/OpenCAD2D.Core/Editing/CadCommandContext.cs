@@ -146,8 +146,13 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="message">The message of the prompt.</param>
         /// <param name="only">Whether an object is of the kind asked for.</param>
+        /// <param name="keywords">Optional keywords accepted at the selection prompt (e.g. DIMREASSOCIATE's Disassociated).</param>
         /// <returns>The prompts to yield.</returns>
-        internal IEnumerable<CadPrompt> SelectObjectsOf(string message, Func<DxfEntity, bool> only)
+        internal IEnumerable<CadPrompt> SelectObjectsOf(
+            string message,
+            Func<DxfEntity, bool> only,
+            IReadOnlyList<string> keywords = null
+        )
         {
             var handles = new List<string>();
 
@@ -173,7 +178,7 @@ namespace OpenCAD2D
             }
             else
             {
-                yield return AskingObjects(message).Filtering(only);
+                yield return AskingObjects(message, keywords).Filtering(only);
 
                 foreach (string handle in Input.Handles ?? Array.Empty<string>())
                 {
@@ -358,10 +363,14 @@ namespace OpenCAD2D
         /// "Select objects:" (or its words as given) that says the objects on a locked layer each pick or window took right after
         /// its "N found" line, as AutoCAD 2021 says them; <see cref="Unlocked(IReadOnlyList{string})"/> then leaves them out without saying them again.
         /// </summary>
-        private CadPrompt AskingObjects(string message = null)
+        private CadPrompt AskingObjects(string message = null, IReadOnlyList<string> keywords = null)
         {
             _lockedSaid = false;
-            return CadPrompt.ForSelection(message).WhenFound(ReportLocked);
+            CadPrompt prompt =
+                keywords == null
+                    ? CadPrompt.ForSelection(message)
+                    : CadPrompt.ForSelection(message ?? "Select objects", keywords);
+            return prompt.WhenFound(ReportLocked);
         }
 
         /// <summary>

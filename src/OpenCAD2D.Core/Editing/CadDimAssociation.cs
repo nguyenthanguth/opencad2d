@@ -1058,6 +1058,45 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The references of an arc or a polyline arc segment selected in DIMREASSOCIATE for an arc length dimension:
+        /// the arc's start (0), end (1), and center (2), using the same parameter conventions as <see cref="ArcLengthEnds"/>.
+        /// </summary>
+        internal static DxfOsnapPointRef[] ArcLengthWholeEnds(
+            DxfEntity source,
+            int marker,
+            GeoPoint2 center,
+            double start,
+            double sweep
+        )
+        {
+            GeoPoint3 startPoint;
+            GeoPoint3 endPoint;
+            GeoPoint3 centerPoint;
+            DxfOsnapType startType = DxfOsnapType.StartPoint;
+            DxfOsnapType endType = DxfOsnapType.Endpoint;
+
+            if (source is DxfArc arc)
+            {
+                startPoint = arc.StartPoint;
+                endPoint = arc.EndPoint;
+                centerPoint = arc.Center;
+            }
+            else
+            {
+                var polyline = (DxfPolyline)source;
+                PolylineArcEndTypes(polyline, marker, out startPoint, out endPoint, out startType, out endType);
+                centerPoint = new GeoPoint3(center.X, center.Y, startPoint.Z);
+            }
+
+            return new[]
+            {
+                new DxfOsnapPointRef(0, startType, source.Handle, marker, start, startPoint, null),
+                new DxfOsnapPointRef(1, endType, source.Handle, marker, start + sweep, endPoint, null),
+                new DxfOsnapPointRef(2, DxfOsnapType.Center, source.Handle, marker, start, centerPoint, null),
+            };
+        }
+
+        /// <summary>
         /// The references of a circle selected for DIMANGULAR, as AutoCAD 2021 writes them: the point picked on it as its
         /// nearest point at that angle, its center as the vertex, and the second point as a nearest point of the object it was
         /// snapped to, which AutoCAD 2021 wrote so: on a line or a straight segment of a polyline at the parameter of the point
@@ -1913,6 +1952,8 @@ namespace OpenCAD2D
                         : (GeoPoint3?)null;
                 case DxfRadialDimension radial:
                     return index == 1 ? radial.Center : (GeoPoint3?)null;
+                case DxfRadialDimensionLarge jogged:
+                    return index == 1 ? jogged.Center : (GeoPoint3?)null;
                 case DxfDiametricDimension diametric:
                     return index == 1 ? Lerp(diametric.ChordPoint, diametric.FarChordPoint, 0.5) : (GeoPoint3?)null;
                 case DxfPoint3AngularDimension angular:
@@ -1972,16 +2013,20 @@ namespace OpenCAD2D
             double? oldRadius = null;
 
             if (
-                (dimension is DxfRadialDimension || dimension is DxfDiametricDimension)
-                && objects.TryGetValue(1, out DxfEntity round)
+                (
+                    dimension is DxfRadialDimension
+                    || dimension is DxfDiametricDimension
+                    || dimension is DxfRadialDimensionLarge
+                ) && objects.TryGetValue(1, out DxfEntity round)
             )
             {
                 radius =
                     round is DxfCircle circle ? circle.Radius
                     : round is DxfArc arc ? arc.Radius
                     : (double?)null;
-                oldRadius = dimension is DxfRadialDimension r
-                    ? Distance(r.ChordPoint, r.Center)
+                oldRadius =
+                    dimension is DxfRadialDimension r ? Distance(r.ChordPoint, r.Center)
+                    : dimension is DxfRadialDimensionLarge j ? Distance(j.ChordPoint, j.Center)
                     : Distance(
                         ((DxfDiametricDimension)dimension).ChordPoint,
                         ((DxfDiametricDimension)dimension).FarChordPoint
@@ -2112,6 +2157,21 @@ namespace OpenCAD2D
                     break;
                 }
 
+                case DxfRadialDimensionLarge jogged when radius.HasValue:
+                {
+                    GeoPoint3 center = points[1];
+                    GeoVector3 delta = center - jogged.Center;
+                    GeoVector3 outward = Unit(jogged.ChordPoint - jogged.Center);
+                    GeoPoint3 oldChord = jogged.ChordPoint;
+                    GeoPoint3 newChord = center + outward * radius.Value;
+                    jogged.Center = center;
+                    jogged.OverrideCenter = jogged.OverrideCenter + delta;
+                    jogged.JogPoint = jogged.JogPoint + delta;
+                    jogged.ChordPoint = newChord;
+                    jogged.TextPosition = jogged.TextPosition + (newChord - oldChord);
+                    break;
+                }
+
                 case DxfPoint3AngularDimension angular:
                 {
                     GeoPoint3 start = points.TryGetValue(0, out GeoPoint3 a) ? a : angular.XLine1Point;
@@ -2200,7 +2260,10 @@ namespace OpenCAD2D
             int[] whole =
                 dimension is DxfPoint3AngularDimension || dimension is DxfArcDimension ? new[] { 0, 1, 2 }
                 : dimension is DxfLineAngularDimension2 ? new[] { 0, 1, 2, 3 }
-                : dimension is DxfRadialDimension || dimension is DxfDiametricDimension ? new[] { 1 }
+                : dimension is DxfRadialDimension
+                || dimension is DxfDiametricDimension
+                || dimension is DxfRadialDimensionLarge
+                    ? new[] { 1 }
                 : new[] { 0, 1 };
             shift = default;
 

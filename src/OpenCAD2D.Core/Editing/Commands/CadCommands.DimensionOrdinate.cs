@@ -66,6 +66,7 @@ namespace OpenCAD2D
 
             bool? xDatum = null;
             string text = null;
+            bool textGiven = false;
             double? turn = null;
 
             while (true)
@@ -121,6 +122,7 @@ namespace OpenCAD2D
                     GeoPoint2 local = system.ToUcs(feature);
                     yield return DimTextPrompt(c, style, Math.Abs(along ? local.X : local.Y));
                     ReadDimText(c, ref text);
+                    textGiven = true;
                     continue;
                 }
 
@@ -154,6 +156,14 @@ namespace OpenCAD2D
             GeoVector2 leader = ucs.ToUcs(end - feature);
             bool alongX = xDatum ?? Math.Abs(leader.Y) > Math.Abs(leader.X);
             var origin = new GeoPoint2(ucs.Origin.X, ucs.Origin.Y);
+
+            if (IsExplodedDim(c) && !textGiven)
+            {
+                GeoPoint2 local = ucs.ToUcs(feature);
+                yield return DimTextPrompt(c, style, Math.Abs(alongX ? local.X : local.Y));
+                ReadDimText(c, ref text);
+            }
+
             CadDimAssociation.Tie(
                 c,
                 OrdinateDimension(c, style, alongX, origin, ucs.Angle, feature, end, text, turn, true),
@@ -178,7 +188,9 @@ namespace OpenCAD2D
             string text,
             double? textAngle,
             bool echo,
-            string layer = null
+            string layer = null,
+            bool allowExplode = true,
+            List<string> added = null
         )
         {
             if ((end - feature).Length <= c.Session.Tolerance.EqualPoint)
@@ -205,12 +217,22 @@ namespace OpenCAD2D
                 out string words
             );
 
-            if (echo)
+            if (echo && !(allowExplode && IsExplodedDim(c)))
             {
                 c.Write("Dimension text = " + words);
             }
 
-            return AddedHandle(Place(c, style, TextHeight(c, style), made, picture, onLayer: layer));
+            CadEditResult placed = Place(
+                c,
+                style,
+                TextHeight(c, style),
+                made,
+                picture,
+                onLayer: layer,
+                allowExplode: allowExplode
+            );
+            CollectAdded(placed, added);
+            return AddedHandle(placed);
         }
 
         /// <summary>
@@ -245,12 +267,13 @@ namespace OpenCAD2D
                 ? new GeoVector2(Math.Cos(turn), Math.Sin(turn))
                 : new GeoVector2(-Math.Sin(turn), Math.Cos(turn));
             double measured = Math.Abs((feature - origin).X * axis.X + (feature - origin).Y * axis.Y);
-            words = Words(style, made, measured, text, string.Empty);
+            string drawnWords = Words(c, style, made, measured, text, string.Empty);
+            words = DimTextDefault(c, style, measured, false);
             double textHeight = TextHeight(c, style);
             return WithTextAngle(
                 style,
                 made,
-                Ordinate(style, DrawnScale(c, style), textHeight, origin, feature, end, xDatum, turn, words),
+                Ordinate(style, DrawnScale(c, style), textHeight, origin, feature, end, xDatum, turn, drawnWords),
                 textAngle
             );
         }
