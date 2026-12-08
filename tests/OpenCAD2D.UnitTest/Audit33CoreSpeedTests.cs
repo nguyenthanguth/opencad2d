@@ -558,7 +558,7 @@ namespace OpenCAD2D.UnitTest
                 attempts: 3
             );
             _output.WriteLine(
-                $"Row #35 Anonymous reads: M=500 -> {t1:0.00} ms, M=2000 best -> {best.TotalMilliseconds:0.00} ms"
+                $"Row #35 Anonymous reads: M=500 -> {t1:0.00} ms, M=2000 first under the limit -> {best.TotalMilliseconds:0.00} ms"
             );
         }
 
