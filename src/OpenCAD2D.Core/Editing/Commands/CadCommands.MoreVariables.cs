@@ -219,6 +219,28 @@ namespace OpenCAD2D
                 )
             );
             registry.AddVariable(
+                CadSystemVariable.Number(
+                    "DONUTID",
+                    false,
+                    CadSystemVariable.RealBound.Finite,
+                    false,
+                    s => Kept(s, DonutInsideKey, 0.5),
+                    (c, v) => c.Remember(DonutInsideKey, v),
+                    check: v => v < 0.0 ? "Cannot set DONUTID to that value." : null
+                )
+            );
+            registry.AddVariable(
+                CadSystemVariable.Number(
+                    "DONUTOD",
+                    false,
+                    CadSystemVariable.RealBound.Finite,
+                    false,
+                    s => Kept(s, DonutOutsideKey, 1.0),
+                    (c, v) => c.Remember(DonutOutsideKey, v),
+                    check: v => v <= 0.0 ? "Cannot set DONUTOD to that value." : null
+                )
+            );
+            registry.AddVariable(
                 CadSystemVariable
                     .Whole(
                         "TRIMEXTENDMODE",

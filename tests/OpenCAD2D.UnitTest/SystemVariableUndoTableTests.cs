@@ -35,6 +35,8 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "SETBYLAYERMODE", "0", 0, true };
             yield return new object[] { "CIRCLERAD", "5", 5.0, true };
             yield return new object[] { "POLYSIDES", "6", 6, true };
+            yield return new object[] { "DONUTID", "2.5", 2.5, true };
+            yield return new object[] { "DONUTOD", "5", 5.0, true };
             yield return new object[] { "TRIMEXTENDMODE", "0", 0, true };
             yield return new object[] { "EDGEMODE", "1", 1, true };
             yield return new object[] { "PROJMODE", "0", 0, true };

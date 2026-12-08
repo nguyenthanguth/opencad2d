@@ -370,6 +370,8 @@ namespace OpenCAD2D.UnitTest
                     "DIMUPT",
                     "DIMZIN",
                     "DISTANCE",
+                    "DONUTID",
+                    "DONUTOD",
                     "DWGNAME",
                     "DWGPREFIX",
                     "DYNCONSTRAINTMODE",

@@ -247,6 +247,8 @@ namespace OpenCAD2D
                 "Which kind of polyline PLINE makes: 0 the old kind, 1 the lightweight kind; 2 also converts an old one when it is opened.",
             ["PEDITACCEPT"] = "1 turns an object into a polyline when PEDIT is told to without asking, 0 asks first.",
             ["POLYSIDES"] = "The number of sides POLYGON starts with, 3 to 1024.",
+            ["DONUTID"] = "The default inside diameter DONUT starts with, 0 or above.",
+            ["DONUTOD"] = "The default outside diameter DONUT starts with, above 0.",
             ["CIRCLERAD"] = "The radius CIRCLE offers as its default, in drawing units. 0 offers none.",
             ["CHAMFERA"] = "The first distance CHAMFER cuts back each line, in drawing units.",
             ["CHAMFERB"] = "The second distance CHAMFER cuts back, in drawing units.",

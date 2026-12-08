@@ -38,6 +38,12 @@ namespace OpenCAD2D
             // Whether the segment that ends at each vertex is an arc, which LINE goes on from asking a length.
             var arcEnds = new List<bool> { false };
 
+            // Whether Width or Halfwidth was applied to any segment up to each vertex: AutoCAD 2021 keeps ConstantWidth
+            // (initial PLINEWID) while no per-vertex width was set, and resets PLINEWID to 0 on Undo once any remaining
+            // segment carries a custom width, or back to initial PLINEWID when all custom-width segments are undone.
+            var customWidths = new List<bool> { false };
+            bool usedWidth = false;
+
             // What was drawn last before this PLINE, put back where U takes back every segment it drew.
             Dictionary<string, double> before = KeepLastDrawn(c);
 
@@ -157,9 +163,16 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Width") || c.Input.Is("Halfwidth"))
                 {
-                    foreach (CadPrompt prompt in AskWidths(c, c.Input.Is("Halfwidth"), last, widths))
+                    var changed = new Ref<bool>();
+
+                    foreach (CadPrompt prompt in AskWidths(c, c.Input.Is("Halfwidth"), last, widths, changed))
                     {
                         yield return prompt;
+                    }
+
+                    if (changed.Value)
+                    {
+                        usedWidth = true;
                     }
 
                     continue;
@@ -172,6 +185,10 @@ namespace OpenCAD2D
                         c.Write("All segments already undone.");
                         continue;
                     }
+
+                    customWidths.RemoveAt(customWidths.Count - 1);
+                    usedWidth = customWidths[customWidths.Count - 1];
+                    double restored = usedWidth ? 0.0 : plinewid;
 
                     string removed = handle;
                     int count = points.Count;
@@ -188,9 +205,14 @@ namespace OpenCAD2D
                             {
                                 p.RemoveVertexAt(count - 1);
                                 p.SetBulgeAt(count - 2, 0.0);
+                                SetWidths(p, count - 2, restored, restored);
                             })
                         );
                     }
+
+                    widths[0] = restored;
+                    widths[1] = restored;
+                    SetHeader(c, "$PLINEWID", c.Database.Plinewid, restored, db => db.Plinewid = restored);
 
                     points.RemoveAt(points.Count - 1);
                     tangents.RemoveAt(tangents.Count - 1);
@@ -376,6 +398,7 @@ namespace OpenCAD2D
                 points.Add(next);
                 tangents.Add(leaving);
                 arcEnds.Add(arcs);
+                customWidths.Add(usedWidth);
             }
         }
 
@@ -779,7 +802,13 @@ namespace OpenCAD2D
         /// half-widths of 1 and 2 with no segment between, the ending one as the starting one given; PLINEWID takes the ending
         /// width, as AutoCAD keeps it for the next polyline.
         /// </summary>
-        private static IEnumerable<CadPrompt> AskWidths(CadCommandContext c, bool half, GeoPoint2 from, double[] widths)
+        private static IEnumerable<CadPrompt> AskWidths(
+            CadCommandContext c,
+            bool half,
+            GeoPoint2 from,
+            double[] widths,
+            Ref<bool> changed
+        )
         {
             double scale = half ? 0.5 : 1.0;
             string word = half ? "half-width" : "width";
@@ -815,6 +844,7 @@ namespace OpenCAD2D
 
             widths[0] = current;
             widths[1] = ending;
+            changed.Value = true;
             SetHeader(c, "$PLINEWID", c.Database.Plinewid, ending, db => db.Plinewid = ending);
         }
 
@@ -1070,14 +1100,26 @@ namespace OpenCAD2D
 
                 case "Radius":
                 {
-                    yield return CadPrompt.ForDistance("Specify radius of arc", from);
+                    double radius;
 
-                    if (c.Input.Kind != CadInputKind.Number || Math.Abs(c.Input.Number) <= tolerance.EqualPoint)
+                    while (true)
                     {
-                        yield break;
-                    }
+                        yield return CadPrompt.ForDistance("Specify radius of arc", from);
 
-                    double radius = c.Input.Number;
+                        if (c.Input.Kind != CadInputKind.Number)
+                        {
+                            yield break;
+                        }
+
+                        if (Math.Abs(c.Input.Number) <= tolerance.EqualPoint)
+                        {
+                            c.Write("Value must be nonzero.");
+                            continue;
+                        }
+
+                        radius = c.Input.Number;
+                        break;
+                    }
 
                     // The shorter arc of the radius counter-clockwise, the longer where the radius is below nought; none where the
                     // end lies farther than the diameter or the sweep degenerates.
