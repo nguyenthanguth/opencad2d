@@ -99,6 +99,7 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "PICKFIRST", "0", 0, true };
             yield return new object[] { "PICKADD", "0", 0, true };
             yield return new object[] { "ATTREQ", "0", 0, true };
+            yield return new object[] { "ATTMULTI", "0", 0, true };
             yield return new object[] { "OBJECTISOLATIONMODE", "1", 1, true };
             yield return new object[] { "ATTDIA", "1", 1, true };
             yield return new object[] { "BINDTYPE", "1", 1, true };

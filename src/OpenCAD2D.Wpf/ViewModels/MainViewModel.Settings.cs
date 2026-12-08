@@ -235,6 +235,7 @@ namespace OpenCAD2D.Wpf
         {
             "ANNOAUTOSCALE",
             "ATTDIA",
+            "ATTMULTI",
             "ATTREQ",
             "AUTOSNAP",
             "BLIPMODE",

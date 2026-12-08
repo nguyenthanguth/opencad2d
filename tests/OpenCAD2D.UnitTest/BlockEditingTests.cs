@@ -222,7 +222,7 @@ namespace OpenCAD2D.UnitTest
             string insert = Assert.Single(All<DxfBlockReference>(document.ModelSpace)).Handle;
 
             CadCommandSession session = Start(document, "-ATE", Enter, Enter, Enter, Enter, P(0, 5), Enter);
-            Assert.Contains("0 attributes selected.", session.History);
+            Assert.Contains("0 attributes selected.*Invalid*", session.History);
             Assert.False(session.IsRunning);
 
             session = Start(document, "-ATE", Enter, Enter, Enter, Enter, P(16.5, 11.5), new[] { insert }, Enter);

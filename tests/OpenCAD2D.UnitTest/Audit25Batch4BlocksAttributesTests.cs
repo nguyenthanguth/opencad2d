@@ -122,7 +122,7 @@ namespace OpenCAD2D.UnitTest
 
             // -ATTEDIT individual selects 0 attributes on locked layer.
             Run(session, "-ATTEDIT", "Y", Enter, Enter, Enter, new[] { insert.Handle }, Enter);
-            Assert.Contains("0 attributes selected.", session.History);
+            Assert.Contains("0 attributes selected.*Invalid*", session.History);
 
             // -ATTEDIT global skips attributes on locked layer.
             Run(session, "-ATTEDIT", "N", "N", Enter, Enter, Enter, "OLD", "NEW");

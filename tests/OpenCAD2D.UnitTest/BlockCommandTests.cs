@@ -581,7 +581,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Start(document, "-ATE", Enter, Enter, "GR*", Enter, new[] { handle }, Enter);
             Assert.Contains("1 attributes selected.", session.History);
             Assert.Equal(
-                "Enter an option [Value/Position/Height/Angle/Style/Layer/Color/Next] <Next>:",
+                "Enter an option [Value/Position/Height/Angle/Style/Layer/Color/Next] <N>:",
                 session.PromptText
             );
             Run(session, "V", "R", "E", "P", P(10, 40), Enter);
