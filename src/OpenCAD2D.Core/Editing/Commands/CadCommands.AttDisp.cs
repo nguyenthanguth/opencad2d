@@ -89,12 +89,13 @@ namespace OpenCAD2D
                 found = MatchingAttributes(c, InsertsOfSpaces(c), blocks, tags, values, false);
             }
 
-            c.Write(found.Count.ToString(CultureInfo.InvariantCulture) + " attributes selected.");
-
             if (found.Count == 0)
             {
+                c.Write("0 attributes selected.*Invalid*");
                 yield break;
             }
+
+            c.Write(found.Count.ToString(CultureInfo.InvariantCulture) + " attributes selected.");
 
             yield return CadPrompt.ForString("Enter string to change").AllowingSpaces();
             string from = c.Input.Kind == CadInputKind.Text ? c.Input.Text : string.Empty;

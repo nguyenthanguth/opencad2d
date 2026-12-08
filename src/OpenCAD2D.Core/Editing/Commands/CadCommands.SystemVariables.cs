@@ -279,7 +279,28 @@ namespace OpenCAD2D
             // Whether INSERT asks the values of a block's attributes (1) or gives each its default (0).
             registry.AddVariable(
                 CadSystemVariable
-                    .Whole("ATTREQ", false, 0, 1, s => (int)Kept(s, "attreq", 1.0), (c, v) => c.Remember("attreq", v))
+                    .Whole(
+                        "ATTREQ",
+                        false,
+                        0,
+                        1,
+                        s => (int)Kept(s, "attreq", 1.0),
+                        (c, v) => c.Remember("attreq", v),
+                        normalizeShortFromLisp: true
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+
+            // Whether -ATTDEF offers the Multiple lines mode (1 / ON) or hides it (0 / OFF).
+            registry.AddVariable(
+                CadSystemVariable
+                    .Switch(
+                        "ATTMULTI",
+                        false,
+                        s => Kept(s, "attmulti", 1.0) != 0.0,
+                        (c, v) => c.Remember("attmulti", v ? 1.0 : 0.0),
+                        null
+                    )
                     .KeptIn(CadVariableStorage.App)
             );
 
@@ -300,7 +321,15 @@ namespace OpenCAD2D
             // Whether INSERT asks those values in the Edit Attributes dialog (1) or on the command line (0).
             registry.AddVariable(
                 CadSystemVariable
-                    .Whole("ATTDIA", false, 0, 1, s => (int)Kept(s, "attdia", 0.0), (c, v) => c.Remember("attdia", v))
+                    .Whole(
+                        "ATTDIA",
+                        false,
+                        0,
+                        1,
+                        s => (int)Kept(s, "attdia", 0.0),
+                        (c, v) => c.Remember("attdia", v),
+                        normalizeShortFromLisp: true
+                    )
                     .KeptIn(CadVariableStorage.App)
             );
             // How -XREF Bind binds an external reference: 0 Bind, its records renamed after it, 1 Insert, kept by the session.

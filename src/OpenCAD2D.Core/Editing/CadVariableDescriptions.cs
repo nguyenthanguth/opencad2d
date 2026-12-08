@@ -305,6 +305,7 @@ namespace OpenCAD2D
             ["ANNOAUTOSCALE"] =
                 "Whether annotative objects gain the annotation scale you change to as one of their scales. Not saved.",
             ["ATTMODE"] = "How attributes are shown: 0 hidden, 1 as the block says, 2 all shown.",
+            ["ATTMULTI"] = "1 (ON) enables multiline attribute definitions, 0 (OFF) hides the Multiple lines option.",
             ["ATTDIA"] =
                 "1 asks attribute values in a dialog when a block with attributes is inserted, 0 on the command line.",
             ["ATTREQ"] = "1 asks for attribute values when a block is inserted, 0 inserts it with the default ones.",

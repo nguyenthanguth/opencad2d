@@ -240,7 +240,31 @@ namespace OpenCAD2D
             {
                 for (int i = 0; i < blocks.Count; i++)
                 {
-                    lines.Append(ExtractRecord(c, template, blocks[i], numbers[i], i + 1, sdf)).Append("\r\n");
+                    string record = ExtractRecord(c, template, blocks[i], numbers[i], i + 1, sdf);
+
+                    if (record == null)
+                    {
+                        try
+                        {
+                            if (File.Exists(extractPath))
+                            {
+                                File.Delete(extractPath);
+                            }
+                        }
+                        catch (Exception exception)
+                            when (exception is IOException
+                                || exception is UnauthorizedAccessException
+                                || exception is ArgumentException
+                                || exception is NotSupportedException
+                            ) { }
+
+                        c.Write("** Error writing extract file.");
+                        c.Write("Extract file deleted.");
+                        c.Write("*Invalid*");
+                        return;
+                    }
+
+                    lines.Append(record).Append("\r\n");
                 }
 
                 written = blocks.Count;
@@ -342,7 +366,7 @@ namespace OpenCAD2D
 
                 number++;
 
-                if (insert.AttributeCollection.Any(a => !a.IsErased))
+                if (insert.AttributeCollection.Any(a => !a.IsErased) || ConstantDefinitions(insert).Any())
                 {
                     found.Add(insert);
                     numbers.Add(number);
@@ -350,6 +374,19 @@ namespace OpenCAD2D
             }
 
             return found;
+        }
+
+        /// <summary>The non-erased constant attribute definitions of a block reference's block table record, in block order.</summary>
+        private static IEnumerable<DxfAttributeDefinition> ConstantDefinitions(DxfBlockReference insert)
+        {
+            DxfBlockTableRecord record = insert.BlockTableRecord;
+
+            if (record == null || record.IsErased)
+            {
+                return Enumerable.Empty<DxfAttributeDefinition>();
+            }
+
+            return record.OfType<DxfAttributeDefinition>().Where(d => !d.IsErased && d.Constant);
         }
 
         #region The template
@@ -546,7 +583,14 @@ namespace OpenCAD2D
 
                 if (!field.IsNumber && !fixedWidth)
                 {
-                    line.Append(template.Quote).Append(cell.TrimEnd()).Append(template.Quote);
+                    string trimmed = cell.TrimEnd();
+
+                    if (HasUnquotedCdfDelimiter(trimmed, template.Quote, template.Delimiter))
+                    {
+                        return null;
+                    }
+
+                    line.Append(template.Quote).Append(trimmed).Append(template.Quote);
                 }
                 else
                 {
@@ -560,6 +604,31 @@ namespace OpenCAD2D
             }
 
             return line.ToString();
+        }
+
+        /// <summary>
+        /// Whether a CDF character field contains the field delimiter while quote parity is odd (after an unclosed quote
+        /// character), matching AutoCAD 2021's CDF extract failure on values such as <c>It's, "OK"</c> with <c>C:QUOTE '</c>.
+        /// </summary>
+        private static bool HasUnquotedCdfDelimiter(string text, char quote, char delimiter)
+        {
+            bool unquoted = false;
+
+            for (int i = 0; i < text.Length; i++)
+            {
+                char ch = text[i];
+
+                if (ch == quote)
+                {
+                    unquoted = !unquoted;
+                }
+                else if (unquoted && ch == delimiter)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>
@@ -713,14 +782,25 @@ namespace OpenCAD2D
                     DxfAttributeReference attribute = insert.AttributeCollection.FirstOrDefault(a =>
                         !a.IsErased && string.Equals(a.Tag, field.Name, StringComparison.OrdinalIgnoreCase)
                     );
+                    string text;
 
-                    if (attribute == null)
+                    if (attribute != null)
                     {
-                        numeric = 0.0;
-                        return string.Empty;
+                        text = attribute.TextString ?? string.Empty;
                     }
+                    else
+                    {
+                        DxfAttributeDefinition constant = ConstantDefinitions(insert)
+                            .FirstOrDefault(d => string.Equals(d.Tag, field.Name, StringComparison.OrdinalIgnoreCase));
 
-                    string text = attribute.TextString ?? string.Empty;
+                        if (constant == null)
+                        {
+                            numeric = 0.0;
+                            return string.Empty;
+                        }
+
+                        text = constant.TextString ?? string.Empty;
+                    }
 
                     if (text.Trim().Length == 0)
                     {
@@ -812,6 +892,24 @@ namespace OpenCAD2D
                     Group(text, 100, "AcDbAttribute");
                     Group(text, 1, attribute.TextString ?? string.Empty);
                     Group(text, 2, attribute.Tag);
+                    Group(text, 70, flags.ToString(CultureInfo.InvariantCulture).PadLeft(6));
+                    objects++;
+                }
+
+                foreach (DxfAttributeDefinition constant in ConstantDefinitions(insert))
+                {
+                    int flags =
+                        (constant.Invisible ? 1 : 0)
+                        + (constant.Constant ? 2 : 0)
+                        + (constant.Verifiable ? 4 : 0)
+                        + (constant.Preset ? 8 : 0);
+                    Group(text, 0, "ATTRIB");
+                    Group(text, 5, constant.Handle);
+                    Group(text, 100, "AcDbEntity");
+                    Group(text, 8, constant.Layer);
+                    Group(text, 100, "AcDbAttributeDefinition");
+                    Group(text, 1, constant.TextString ?? string.Empty);
+                    Group(text, 2, constant.Tag);
                     Group(text, 70, flags.ToString(CultureInfo.InvariantCulture).PadLeft(6));
                     objects++;
                 }

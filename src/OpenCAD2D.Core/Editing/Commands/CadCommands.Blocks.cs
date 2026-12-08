@@ -967,7 +967,16 @@ namespace OpenCAD2D
 
                 if (values != null && i < values.Count && values[i] != null)
                 {
-                    attribute.TextString = values[i];
+                    if (attribute.IsMTextAttribute)
+                    {
+                        DxfMText mtext = attribute.MTextAttribute;
+                        mtext.Contents = values[i];
+                        attribute.MTextAttribute = mtext;
+                    }
+                    else
+                    {
+                        attribute.TextString = values[i];
+                    }
                 }
 
                 if (string.Equals(definition.Layer, "0", StringComparison.Ordinal))
@@ -2198,7 +2207,11 @@ namespace OpenCAD2D
 
             foreach (DxfAttributeDefinition definition in definitions)
             {
-                values.Add(definition.TextString);
+                values.Add(
+                    definition.IsMTextAttributeDefinition
+                        ? definition.MTextAttributeDefinition?.Contents ?? string.Empty
+                        : definition.TextString
+                );
             }
 
             if (definitions.All(d => d.Preset))
@@ -2215,11 +2228,29 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                yield return CadPrompt.ForString(PromptOf(definitions[i]), definitions[i].TextString).AllowingSpaces();
-
-                if (c.Input.Kind == CadInputKind.Text)
+                if (definitions[i].IsMTextAttributeDefinition)
                 {
-                    values[i] = c.Input.Text;
+                    int idx = i;
+
+                    foreach (
+                        CadPrompt prompt in AskMultilineAttributeValue(c, PromptOf(definitions[i]), values[i], v =>
+                            values[idx] = v
+                        )
+                    )
+                    {
+                        yield return prompt;
+                    }
+                }
+                else
+                {
+                    yield return CadPrompt
+                        .ForString(PromptOf(definitions[i]), definitions[i].TextString)
+                        .AllowingSpaces();
+
+                    if (c.Input.Kind == CadInputKind.Text)
+                    {
+                        values[i] = c.Input.Text;
+                    }
                 }
             }
 
@@ -2237,13 +2268,83 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                yield return CadPrompt.ForString(PromptOf(definitions[i]), values[i]).AllowingSpaces();
-
-                if (c.Input.Kind == CadInputKind.Text)
+                if (definitions[i].IsMTextAttributeDefinition)
                 {
-                    values[i] = c.Input.Text;
+                    int idx = i;
+
+                    foreach (
+                        CadPrompt prompt in AskMultilineAttributeValue(c, PromptOf(definitions[i]), values[i], v =>
+                            values[idx] = v
+                        )
+                    )
+                    {
+                        yield return prompt;
+                    }
+                }
+                else
+                {
+                    yield return CadPrompt.ForString(PromptOf(definitions[i]), values[i]).AllowingSpaces();
+
+                    if (c.Input.Kind == CadInputKind.Text)
+                    {
+                        values[i] = c.Input.Text;
+                    }
                 }
             }
+        }
+
+        /// <summary>
+        /// Asks a multiline attribute's lines on the command line, as AutoCAD 2021 asks them during -INSERT:
+        /// prints "<paramref name="prompt"/> - default value:" with each current line indented four spaces when non-empty,
+        /// then asks "<paramref name="prompt"/> &lt;accept default&gt;:" (or "<paramref name="prompt"/>:" when empty) and
+        /// loops "Next line or &lt;done&gt;:" until an empty line, joining typed lines with <c>\P</c>.
+        /// </summary>
+        private static IEnumerable<CadPrompt> AskMultilineAttributeValue(
+            CadCommandContext c,
+            string prompt,
+            string current,
+            Action<string> set
+        )
+        {
+            bool hasDefault = !string.IsNullOrEmpty(current);
+
+            if (hasDefault)
+            {
+                c.Write(prompt + " - default value:");
+
+                foreach (string line in current.Split(new[] { "\\P" }, StringSplitOptions.None))
+                {
+                    c.Write("    " + line);
+                }
+
+                c.Write(string.Empty);
+                yield return CadPrompt.ForString(prompt, "accept default").AllowingSpaces();
+            }
+            else
+            {
+                yield return CadPrompt.ForString(prompt).AllowingSpaces();
+            }
+
+            if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Length == 0)
+            {
+                yield break;
+            }
+
+            var lines = new List<string> { c.Input.Text };
+
+            while (true)
+            {
+                yield return CadPrompt.ForString("Next line or", "done").AllowingSpaces();
+
+                if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Length == 0)
+                {
+                    break;
+                }
+
+                lines.Add(c.Input.Text);
+            }
+
+            set(string.Join("\\P", lines));
         }
 
         /// <summary>
@@ -2771,18 +2872,13 @@ namespace OpenCAD2D
             {
                 SpecifyOnScreen = false,
             };
-            string[] modes =
-            {
-                "Invisible",
-                "Constant",
-                "Verify",
-                "Preset",
-                "Lock position",
-                "Annotative",
-                "Multiple lines",
-            };
+            bool allowMulti = c.Remembered("attmulti", 1.0) != 0.0;
+            string[] modes = allowMulti
+                ? new[] { "Invisible", "Constant", "Verify", "Preset", "Lock position", "Annotative", "Multiple lines" }
+                : new[] { "Invisible", "Constant", "Verify", "Preset", "Lock position", "Annotative" };
 
             // The modes of the last -ATTDEF, each a bit; Lock position on until it is toggled, as AutoCAD's AFLAGS starts.
+            // Multiple line always starts N on each -ATTDEF call, as AutoCAD 2021 does.
             int kept = (int)c.Remembered("attdef.modes", 16.0);
             request.Invisible = (kept & 1) != 0;
             request.Constant = (kept & 2) != 0;
@@ -2790,7 +2886,7 @@ namespace OpenCAD2D
             request.Preset = (kept & 8) != 0;
             request.LockPosition = (kept & 16) != 0;
             request.Annotative = (kept & 32) != 0;
-            request.MultipleLines = (kept & 64) != 0;
+            request.MultipleLines = false;
 
             while (true)
             {
@@ -2808,8 +2904,7 @@ namespace OpenCAD2D
                         + YesNo(request.LockPosition)
                         + "  Annotative="
                         + YesNo(request.Annotative)
-                        + "  Multiple line="
-                        + YesNo(request.MultipleLines)
+                        + (allowMulti ? "  Multiple line=" + YesNo(request.MultipleLines) : string.Empty)
                 );
                 yield return CadPrompt.ForKeyword("Enter an option to change", modes, "done");
 
@@ -2837,7 +2932,7 @@ namespace OpenCAD2D
                 {
                     request.Annotative = !request.Annotative;
                 }
-                else if (c.Input.Is("Multiple lines"))
+                else if (allowMulti && c.Input.Is("Multiple lines"))
                 {
                     request.MultipleLines = !request.MultipleLines;
                 }
@@ -2855,7 +2950,6 @@ namespace OpenCAD2D
                     | (request.Preset ? 8 : 0)
                     | (request.LockPosition ? 16 : 0)
                     | (request.Annotative ? 32 : 0)
-                    | (request.MultipleLines ? 64 : 0)
             );
 
             while (true)
@@ -2886,6 +2980,62 @@ namespace OpenCAD2D
                 .ForString(request.Constant ? "Enter attribute value" : "Enter default attribute value")
                 .AllowingSpaces();
             request.Default = c.Input.Kind == CadInputKind.Text ? c.Input.Text : string.Empty;
+
+            if (request.MultipleLines)
+            {
+                if (request.Default.Length > 0)
+                {
+                    var lines = new List<string> { request.Default };
+
+                    while (true)
+                    {
+                        yield return CadPrompt.ForString("Next line or", "done").AllowingSpaces();
+
+                        if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Length == 0)
+                        {
+                            break;
+                        }
+
+                        lines.Add(c.Input.Text);
+                    }
+
+                    request.Default = string.Join("\\P", lines);
+                }
+
+                yield return CadPrompt.ForPoint("Specify location of multiline attribute");
+
+                if (!c.Input.IsPoint)
+                {
+                    yield break;
+                }
+
+                GeoPoint2 firstCorner = c.Input.Point;
+                double elevation = PointElevation(c);
+                var box = new MTextBox(request.TextStyle, request.Height, "At least", 1.0);
+
+                foreach (CadPrompt prompt in AskMTextBox(c, firstCorner, allowColumns: false, box))
+                {
+                    yield return prompt;
+                }
+
+                if (!box.Accepted)
+                {
+                    yield break;
+                }
+
+                request.TextStyle = box.Style;
+                request.Height = box.Height;
+                request.Rotation = box.Rotation;
+                request.Point = P3(box.Location, elevation);
+                request.Justification = box.Attachment;
+                request.BoxWidth = box.BoxWidth;
+                request.LineSpacingStyle =
+                    box.Spacing == "Exactly" ? DxfLineSpacingStyle.Exactly : DxfLineSpacingStyle.AtLeast;
+                request.LineSpacingFactor = box.Factor;
+                request.MultilineBox = true;
+                MakeAttributeDefinition(c, request);
+                yield break;
+            }
 
             // The justification chosen is kept for the next -ATTDEF, and shown as typed ("MC"), as AutoCAD 2021 does.
             int justify = (int)c.Remembered("attdef.justify", 0.0);
@@ -2990,16 +3140,10 @@ namespace OpenCAD2D
 
             if (request.Justification != DxfAttachmentPoint.BaseAlign)
             {
-                yield return CadPrompt.ForDistance("Specify height", at, null, Length(request.Height));
+                yield return CadPrompt.ForDistance("Specify height", at, null, Length(request.Height)).PositiveOnly();
 
                 if (c.Input.Kind == CadInputKind.Number)
                 {
-                    if (!(c.Input.Number > 0.0))
-                    {
-                        c.Write("Value must be positive and nonzero.");
-                        yield break;
-                    }
-
                     request.Height = c.Input.Number;
                 }
             }
@@ -3049,7 +3193,9 @@ namespace OpenCAD2D
             DxfAnnotationScale scale = request.Annotative ? CurrentScale(c.Database, c.Space.IsModel) : null;
             double drawn = scale == null ? request.Height : request.Height / scale.Scale;
             CadSpace space = c.Space;
-            string value = (request.Default ?? string.Empty).Replace("\r", string.Empty).Replace("\n", " ");
+            string value = request.MultipleLines
+                ? (request.Default ?? string.Empty).Replace("\r\n", "\\P").Replace("\n", "\\P").Replace("\r", "\\P")
+                : (request.Default ?? string.Empty).Replace("\r", string.Empty).Replace("\n", " ");
             string prompt = (request.Prompt ?? string.Empty).Replace("\r", string.Empty).Replace("\n", " ");
             c.Apply(null, s =>
             {
@@ -3057,27 +3203,70 @@ namespace OpenCAD2D
                     request.TextStyle != null && s.Database.TextStyleTable.Has(request.TextStyle)
                         ? s.Database.TextStyleTable[request.TextStyle]
                         : null;
-                var definition = new DxfAttributeDefinition(request.Point, value, tag, prompt, style);
+                var definition = new DxfAttributeDefinition(
+                    request.Point,
+                    request.MultilineBox ? string.Empty : value,
+                    tag,
+                    prompt,
+                    style
+                );
                 s.Append(space, Current(c, definition));
-                definition.Height = drawn;
-                definition.Rotation = angle;
-
-                if (request.Justification != DxfAttachmentPoint.BaseLeft)
-                {
-                    definition.Justify = request.Justification;
-                    definition.AlignmentPoint = request.Second ?? request.Point;
-                }
-
-                SetValue(definition, value, FieldContext(c.Session, CadFieldContexts.Demand));
                 definition.Invisible = request.Invisible;
                 definition.Constant = request.Constant;
                 definition.Verifiable = request.Verify;
                 definition.Preset = request.Preset;
                 definition.LockPositionInBlock = request.LockPosition;
 
-                if (request.MultipleLines)
+                if (request.MultilineBox)
                 {
-                    definition.IsMTextAttributeDefinition = true;
+                    var mtext = new DxfMText
+                    {
+                        Location = request.Point,
+                        TextHeight = drawn,
+                        Width = request.BoxWidth,
+                        Attachment = request.Justification,
+                        Contents = value,
+                    };
+
+                    if (angle != 0.0)
+                    {
+                        mtext.Rotation = angle;
+                    }
+
+                    if (style != null)
+                    {
+                        mtext.TextStyleName = style.Name;
+                    }
+
+                    if (request.LineSpacingStyle != DxfLineSpacingStyle.AtLeast)
+                    {
+                        mtext.LineSpacingStyle = request.LineSpacingStyle;
+                    }
+
+                    if (Math.Abs(request.LineSpacingFactor - 1.0) > 1E-9)
+                    {
+                        mtext.LineSpacingFactor = request.LineSpacingFactor;
+                    }
+
+                    definition.MTextAttributeDefinition = mtext;
+                }
+                else
+                {
+                    definition.Height = drawn;
+                    definition.Rotation = angle;
+
+                    if (request.Justification != DxfAttachmentPoint.BaseLeft)
+                    {
+                        definition.Justify = request.Justification;
+                        definition.AlignmentPoint = request.Second ?? request.Point;
+                    }
+
+                    SetValue(definition, value, FieldContext(c.Session, CadFieldContexts.Demand));
+
+                    if (request.MultipleLines)
+                    {
+                        definition.IsMTextAttributeDefinition = true;
+                    }
                 }
 
                 if (scale != null)
@@ -3554,6 +3743,12 @@ namespace OpenCAD2D
                 true
             );
 
+            if (found.Count == 0)
+            {
+                c.Write("0 attributes selected.*Invalid*");
+                yield break;
+            }
+
             c.Write(found.Count.ToString(CultureInfo.InvariantCulture) + " attributes selected.");
             string[] options = { "Value", "Position", "Height", "Angle", "Style", "Layer", "Color", "Next" };
 
@@ -3563,7 +3758,7 @@ namespace OpenCAD2D
                 {
                     // The attribute edited marked with a cross where it stands, as AutoCAD marks it.
                     yield return CadPrompt
-                        .ForKeyword("Enter an option", options, "Next")
+                        .ForKeyword("Enter an option", options, "N")
                         .Marking(HeldAt(c, pair.Key, pair.Value));
 
                     if (c.Input.IsNone || c.Input.Is("Next"))
@@ -3581,7 +3776,7 @@ namespace OpenCAD2D
                         yield return CadPrompt.ForKeyword(
                             "Enter type of value modification",
                             new[] { "Change", "Replace" },
-                            "Replace"
+                            "R"
                         );
 
                         if (c.Input.Is("Change"))
@@ -3646,12 +3841,14 @@ namespace OpenCAD2D
                     }
                     else if (option == "Height")
                     {
-                        yield return CadPrompt.ForDistance(
-                            "Specify new height",
-                            HeldAt(c, pair.Key, pair.Value),
-                            null,
-                            Length(row.Height)
-                        );
+                        yield return CadPrompt
+                            .ForDistance(
+                                "Specify new height",
+                                HeldAt(c, pair.Key, pair.Value),
+                                null,
+                                Length(row.Height)
+                            )
+                            .PositiveOnly();
 
                         if (c.Input.Kind == CadInputKind.Number)
                         {
@@ -3700,39 +3897,52 @@ namespace OpenCAD2D
                     }
                     else if (option == "Color")
                     {
-                        yield return CadPrompt.ForString(
-                            "Enter new color",
-                            row.ColorIndex == 256 ? "BYLAYER"
-                                : row.ColorIndex == 0 ? "BYBLOCK"
-                                : row.ColorIndex.ToString(CultureInfo.InvariantCulture)
-                        );
+                        DxfColor current = AttributeOf(c, pair.Key, pair.Value).Color;
+                        var chosen = new Ref<DxfColor>();
 
-                        if (c.Input.Kind == CadInputKind.Text)
-                        {
-                            string typed = c.Input.Text.Trim();
-
-                            if (string.Equals(typed, "BYLAYER", StringComparison.OrdinalIgnoreCase))
-                            {
-                                row.ColorIndex = 256;
-                            }
-                            else if (string.Equals(typed, "BYBLOCK", StringComparison.OrdinalIgnoreCase))
-                            {
-                                row.ColorIndex = 0;
-                            }
-                            else if (
-                                int.TryParse(typed, NumberStyles.Integer, CultureInfo.InvariantCulture, out int index)
-                                && index >= 1
-                                && index <= 255
+                        foreach (
+                            CadPrompt prompt in AskColor(
+                                c,
+                                "Enter new color",
+                                ColorOffered(current),
+                                allowByLayerByBlock: true,
+                                spaceBeforeColon: false,
+                                chosen
                             )
-                            {
-                                row.ColorIndex = index;
-                            }
-                            else
-                            {
-                                c.Write("Requires a colour from 1 to 255, BYLAYER or BYBLOCK.");
-                                continue;
-                            }
+                        )
+                        {
+                            yield return prompt;
                         }
+
+                        if (chosen.Value != null && !chosen.Value.Equals(current))
+                        {
+                            string insert = pair.Key;
+                            string attribute = pair.Value;
+                            DxfColor nextColor = chosen.Value;
+                            c.Apply(
+                                new[]
+                                {
+                                    new CadEditRecord(
+                                        CadEditRecordKind.PropertyChanged,
+                                        insert,
+                                        "Attribute color",
+                                        CadPropertyEditor.ColorName(current),
+                                        CadPropertyEditor.ColorName(nextColor)
+                                    ),
+                                },
+                                s =>
+                                {
+                                    DxfAttributeReference a = (
+                                        (DxfBlockReference)s.Document.FindEntity(insert)
+                                    ).AttributeCollection.First(x =>
+                                        string.Equals(x.Handle, attribute, StringComparison.OrdinalIgnoreCase)
+                                    );
+                                    a.Color = nextColor;
+                                }
+                            );
+                        }
+
+                        continue;
                     }
 
                     if (!Same(row, old))
@@ -3747,12 +3957,16 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>The attribute reference of an INSERT by handle.</summary>
+        private static DxfAttributeReference AttributeOf(CadCommandContext c, string insert, string attribute) =>
+            ((DxfBlockReference)c.Document.FindEntity(insert)).AttributeCollection.First(x =>
+                string.Equals(x.Handle, attribute, StringComparison.OrdinalIgnoreCase)
+            );
+
         /// <summary>The point an attribute of an INSERT is held by: its start on the baseline where it is aligned left there, else its alignment point.</summary>
         private static GeoPoint2 HeldAt(CadCommandContext c, string insert, string attribute)
         {
-            DxfAttributeReference a = ((DxfBlockReference)c.Document.FindEntity(insert)).AttributeCollection.First(x =>
-                string.Equals(x.Handle, attribute, StringComparison.OrdinalIgnoreCase)
-            );
+            DxfAttributeReference a = AttributeOf(c, insert, attribute);
             GeoPoint3 at = a.Justify == DxfAttachmentPoint.BaseLeft ? a.Position : a.AlignmentPoint;
             return new GeoPoint2(at.X, at.Y);
         }

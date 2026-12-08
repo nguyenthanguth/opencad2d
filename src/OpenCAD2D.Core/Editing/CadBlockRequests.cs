@@ -416,6 +416,18 @@ namespace OpenCAD2D
         /// <summary>The second point of a text justified Align or Fit, where -ATTDEF asked one; null where it did not.</summary>
         internal GeoPoint3? Second { get; set; }
 
+        /// <summary>Whether -ATTDEF placed a multiline attribute box via its opposite-corner/options flow.</summary>
+        internal bool MultilineBox { get; set; }
+
+        /// <summary>The reference rectangle width of a multiline attribute box.</summary>
+        internal double BoxWidth { get; set; }
+
+        /// <summary>The line spacing style of a multiline attribute box.</summary>
+        internal DxfLineSpacingStyle LineSpacingStyle { get; set; } = DxfLineSpacingStyle.AtLeast;
+
+        /// <summary>The line spacing factor of a multiline attribute box.</summary>
+        internal double LineSpacingFactor { get; set; } = 1.0;
+
         /// <summary>Gets or sets the text style; null for Standard.</summary>
         public string TextStyle { get; set; }
 

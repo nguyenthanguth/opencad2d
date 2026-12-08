@@ -400,11 +400,12 @@ command is typed; the console does not clear it between lines as long as the lin
 
 **-ATTDEF, -BLOCK, -INSERT, AUDIT and prompts of two lines.**
 
--ATTDEF writes `Current attribute modes:` and, on the next line, `Invisible=N  Constant=N  Verify=N  Preset=N  Lock position=Y  Annotative=N  Multiple line=N` (two spaces between the modes), then asks `Enter an option to change [Invisible/Constant/Verify/Preset/Lock position/Annotative/Multiple lines] <done>:` and shows the two lines again after each toggle. The modes carry to the
-next -ATTDEF of the session, as does the justification chosen with Justify, shown as typed in `Current text style:  "Standard"  Text height:  2.5000  Justify:  MC`; the point is then asked as `Specify middle point of text or [Justify/Style]:`, Justify lists
+-ATTDEF writes `Current attribute modes:` and, on the next line, `Invisible=N  Constant=N  Verify=N  Preset=N  Lock position=Y  Annotative=N  Multiple line=N` (two spaces between the modes; `Multiple line=` and the `Multiple lines` option are hidden when `ATTMULTI` is 0/OFF), then asks `Enter an option to change [Invisible/Constant/Verify/Preset/Lock position/Annotative/Multiple lines] <done>:` and shows the two lines again after each toggle. The first six modes carry to the
+next -ATTDEF of the session while `Multiple line` resets to `N` on every call, as AutoCAD 2021 does; the justification chosen with Justify carries too, shown as typed in `Current text style:  "Standard"  Text height:  2.5000  Justify:  MC`; the point is then asked as `Specify middle point of text or [Justify/Style]:`, Justify lists
 `Enter an option [Left/Center/Right/Align/Middle/Fit/TL/TC/TR/ML/MC/MR/BL/BC/BR]:` and asks the point of the choice with no options
 left (`Specify middle point of text:`), Style asks `Enter style name or [?] <Standard>:` and shows the style line again, and the
-height is `Specify height <2.5000>:`. Constant asks `Enter attribute value:` where the others ask the prompt and the default.
+height is `Specify height <2.5000>:` (non-positive values print `Value must be positive and nonzero.` and ask again). Constant asks `Enter attribute value:` where the others ask the prompt and the default.
+When `Multiple lines` is enabled, -ATTDEF loops `Next line or <done>:` after a non-empty first line (joining lines with `\P`), then asks `Specify location of multiline attribute:` and `Specify opposite corner or [Height/Justify/Line spacing/Rotation/Style/Width]:` to embed an MTEXT definition; `-INSERT` prompts multiline attributes by printing `<prompt> - default value:` with each line indented four spaces, `<prompt> <accept default>:` (or `<prompt>:` when empty) and `Next line or <done>:`.
 Annotative is shown, toggled and kept as annotative text is kept: the definition is annotative at the current annotation scale.
 -BLOCK asks the base point as `Specify insertion base point or [Annotative/mOde]:`. Annotative asks `Create annotative block [Yes/No] <Y>:` and, whatever the answer, `Orient relative to sheet in paper space viewports [Yes/No] <N>:`, then the base point
 again; mOde asks `Choose mode for selected object conversion [Convert to block/Retain/Delete] <Delete>:` and the base point
@@ -4311,10 +4312,10 @@ the property named from a list. The options area of the dialog scrolls, so the d
 
 ATTDISP asks "Enter attribute visibility setting [Normal/ON/OFF] <Normal>:": Normal shows the attributes that are not
 invisible, ON all of them and OFF none; a change says `Regenerating model.`, draws every
-space again and is one undo step. -ATTEDIT answered No to "Edit attributes one at a time?" edits the values together:
+space again and is one undo step. -ATTEDIT answered Yes edits attributes one at a time with `Enter an option [Value/Position/Height/Angle/Style/Layer/Color/Next] <N>:` and `Enter type of value modification [Change/Replace] <R>:`: Height re-asks with `Value must be positive and nonzero.` on non-positive values, and Color asks `Enter new color [Truecolor/COlorbook] <...>:`, accepting standard color names, ACI 1–255, `BYLAYER`, `BYBLOCK` and `Truecolor` (`Red,Green,Blue:`). Answered No to "Edit attributes one at a time?" it edits values together:
 "Performing global editing of attribute values.", "Edit only attributes visible on screen? [Yes/No] <Y>:" (No says `Drawing
 must be regenerated afterwards.`), then the block, tag and value specifications (`*` and `?`); Yes then asks "Select Attributes:" and takes the matching attributes shown on screen, while No takes every matching attribute across model space and layouts (invisible ones too), printing
-`6 attributes selected.`, "Enter string to change:" and "Enter new string:". Every occurrence of the string, upper and lower
+`6 attributes selected.` (or `0 attributes selected.*Invalid*` in either single or global mode when none match), "Enter string to change:" and "Enter new string:". Every occurrence of the string, upper and lower
 case kept apart, is replaced in the value of each attribute selected: `ABC` taken to `xyz` makes "HELLO ABC abc ABC" "HELLO xyz
 abc xyz"; an empty string to change puts the new one at the front of every value, an empty new string takes the old one out.
 Each INSERT changed is one edit of the command's one undo step.
@@ -4345,17 +4346,17 @@ the block references read, those with no attribute counted), `BL:HANDLE`, `BL:LA
 `C:DELIM` and `C:QUOTE` lines (`C:DELIM ;`) give a CDF file its own delimiter and quote, comma and apostrophe where it gives none.
 A line that is no field, a field twice or no field at all is told, `** Invalid field specification:` and the line,
 `** Duplicate field specification:` and the line, or `** No Attribute fields specified.`, and nothing is written. A tag the block
-has not gives blank text or nought. The blocks that have attributes are written in the order of the drawing, model space and then
+has not gives blank text or nought. The blocks that have attributes (including blocks with only Constant attribute definitions, whose constant values are extracted alongside variable attributes) are written in the order of the drawing, model space and then
 each layout (or the objects selected), one record each: with the fields of drawing `parts`, a block ITEM at (10, 20) with NAME
 `Bolt M8` and PRICE `1.5` and a template of `BL:NAME C008000`, `BL:X N007002`, `NAME C012000`, `PRICE N008002` is
 `'ITEM', 10.00,'Bolt M8', 1.50` in a CDF file, where a number keeps a place for its sign, and `ITEM      10.00Bolt M8         1.50` in an
 SDF file, text to the left and numbers to the right of their widths. A value too long for its field is cut to it and told once a
 record, `** Field overflow in record 1`; a value of a numeric field that is no number is told, `** Bad numeric value for field
 PRICE, record 3`, and written as nought; `5 records in extract file.` ends it. A DXF extract holds each block as an INSERT with
-its layer, name, insertion point, and the scales, turn and normal that are not 1, 0 and Z, its ATTRIBs (value, tag, flags) and a
+its layer, name, insertion point, and the scales, turn and normal that are not 1, 0 and Z, its ATTRIBs (including constant definitions written as `AcDbAttributeDefinition` ATTRIB records with value, tag and flags) and a
 SEQEND, then EOF, `20 objects in extract file.` for 5 blocks of 2 attributes. Compared with AutoCAD 2021's console the
 files are the same record for record, the handles apart; the file is UTF-8 without a mark where AutoCAD writes the system's code
-page, the SEQEND carries no handle, a quote inside a CDF value is written as it is, and a block nested in another is not read, as
+page, the SEQEND carries no handle, a CDF field whose delimiter appears after an unclosed `C:QUOTE` character fails with `** Error writing extract file.`, `Extract file deleted.` and `*Invalid*` (deleting the extract file) as AutoCAD 2021 does, and a block nested in another is not read, as
 AutoCAD does not. CTABLESTYLE (CT) is the table style new tables take: "Enter new value for CTABLESTYLE <"Standard">:" makes the style
 of that name current, one undo step, and a name of no style says `Cannot set CTABLESTYLE to that value.`, as CMLEADERSTYLE does.
 
@@ -4485,7 +4486,7 @@ and set where the presenter keeps it, listed in [`CadCommandRegistry.Variables`]
 |---|---|---|
 | the header of the drawing, written as AutoCAD writes it | CLAYER, CECOLOR, CELTYPE, CELWEIGHT, CETRANSPARENCY, CELTSCALE, LTSCALE, PSLTSCALE (stored per layout in bit 1 of `AcDbLayout` group 70, falling back to `$PSLTSCALE` on R12; scales model-space linetypes inside layout viewports to paper units when 1 and leaves them in model units when 0 on screen and PDF), MSLTSCALE, MAXACTVP, DIMSCALE, DIMASSOC, CMLEADERSTYLE, CTABLESTYLE, MLEADERSCALE, TEXTSIZE, TEXTSTYLE, FILLETRAD, CHAMFERA, CHAMFERB, PDMODE, PDSIZE, MIRRTEXT, SORTENTS, XCLIPFRAME, CANNOSCALE, INSBASE, LIMMIN, LIMMAX (read-only in a layout: read the layout's limits and refuse writes with AutoCAD's paper-margins message) | one undo step |
 | the drawing's named objects dictionary (`ACAD_IMAGE_VARS`, `ACAD_WIPEOUT_VARS`; refused on R12 DXF) | IMAGEFRAME, WIPEOUTFRAME | one undo step |
-| the document or the session | NOMUTT (0 or 1; AutoCAD's 1 mutes the prompts of a routine's `command`, which the presenter does not: the value is kept, and TE's `(setvar 'nomutt 1)` runs), LAYOUTREGENCTL (0 to 2), CVPORT (1 on paper space, 2+ for the active tiled or floating viewport), PICKSTYLE, SELECTIONCYCLING, SELECTSIMILARMODE, COPYMODE, SHOWPAGESETUPFORNEWLAYOUTS, PICKFIRST, PICKADD, ATTREQ, ATTDIA, BINDTYPE, FILEDIA, CMDDIA, PDFSHX, PEDITACCEPT, PLINETYPE, DIMCONTINUEMODE, REVCLOUDARCVARIANCE, REVCLOUDCREATEMODE, OFFSETDIST, OLEHIDE, OLEQUALITY, LISPINIT | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged), as AutoCAD 2021 undoes them; registry-stored variables persist in settings |
+| the document or the session | NOMUTT (0 or 1; AutoCAD's 1 mutes the prompts of a routine's `command`, which the presenter does not: the value is kept, and TE's `(setvar 'nomutt 1)` runs), LAYOUTREGENCTL (0 to 2), CVPORT (1 on paper space, 2+ for the active tiled or floating viewport), PICKSTYLE, SELECTIONCYCLING, SELECTSIMILARMODE, COPYMODE, SHOWPAGESETUPFORNEWLAYOUTS, PICKFIRST, PICKADD, ATTREQ, ATTDIA, ATTMULTI, BINDTYPE, FILEDIA, CMDDIA, PDFSHX, PEDITACCEPT, PLINETYPE, DIMCONTINUEMODE, REVCLOUDARCVARIANCE, REVCLOUDCREATEMODE, OFFSETDIST, OLEHIDE, OLEQUALITY, LISPINIT | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged), as AutoCAD 2021 undoes them; registry-stored variables persist in settings |
 | the window: the status bar, the snaps and Global settings | OSMODE, POLARANG (angle in radians in AutoLISP), POLARMODE, POLARADDANG, POLARDIST, SNAPTYPE, GRIDSTYLE, SNAPGRIDLEGACY, AUTOSNAP, DYNMODE, DYNPROMPT, PICKBOX, GRIPSIZE, GRIPMULTIFUNCTIONAL, SELECTIONPREVIEW, APERTURE, ZOOMWHEEL, TABLEINDICATOR, GRIPDYNCOLOR, SMALLTEXTBARS (OpenCAD2D's own, ON or OFF) | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged) except POLARADDANG (not undone in AutoCAD 2021) and SMALLTEXTBARS (OpenCAD2D's own); kept in the settings file |
 | the window's toggles and snap of the drawing shown | ORTHOMODE, SNAPMODE, GRIDMODE, SNAPUNIT, GRIDUNIT, GRIDDISPLAY, SNAPBASE, SNAPANG, GRIDMAJOR, SNAPSTYL, SNAPISOPAIR | written into the drawing, as AutoCAD saves them there, and one undo step that keeps no copy of the drawing (see below) |
 | the window's lineweight toggle (`LWT` on the status bar, right-click for `Lineweight Settings…`) | LWDISPLAY | one lightweight undo step (no drawing copy, marks the drawing modified); written into the drawing |
@@ -4542,7 +4543,7 @@ PICKFIRST 0 makes a command that works on objects ask `Select objects:` whatever
 selected, MOVE asks for objects rather than its base point. PICKADD 0 makes what is picked last the selection, Shift
 adding to it, at `Select objects:` and on the canvas: a click on line A, then on line B, leaves B alone; 1, the default,
 and 2 add, Shift taking out. ATTREQ 0 makes INSERT give each attribute its default without asking; ATTDIA 1, 0 by
-default, makes it ask them in the Edit Attributes dialog where there is a window. DYNMODE keeps -3 to
+default, makes it ask them in the Edit Attributes dialog where there is a window (both accept any signed 16-bit integer in AutoLISP `setvar`, normalizing non-zero values to 1, while refusing values other than 0 or 1 on the command line); ATTMULTI (ON/1 by default, 0/1 or ON/OFF) enables or hides the Multiple lines attribute mode. DYNMODE keeps -3 to
 3, negative while DYN is off, so that F12 brings the same value back: bit 1 enables Pointer Input (X, Y coordinate
 fields at the cursor), bit 2 enables Dimension Input where possible (length and angle fields beside the rubber band), 3
 enables both, and 0 turns both off. DYNPROMPT takes 0 or 1 (1 by default, `Requires 0 or 1 only.` for anything else,

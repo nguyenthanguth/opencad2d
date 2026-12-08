@@ -579,13 +579,32 @@ namespace OpenCAD2D
         /// VPLAYER Color value prompt: "New color [Truecolor/COlorbook] :" for ACI 1-255, standard color name, or Truecolor
         /// "Red,Green,Blue:"; leaves <paramref name="color"/> null when Enter or COlorbook ends it.
         /// </summary>
-        private static IEnumerable<CadPrompt> AskViewportLayerColor(CadCommandContext c, Ref<DxfColor> color)
+        private static IEnumerable<CadPrompt> AskViewportLayerColor(CadCommandContext c, Ref<DxfColor> color) =>
+            AskColor(c, "New color", null, allowByLayerByBlock: false, spaceBeforeColon: true, color);
+
+        /// <summary>
+        /// Shared color prompt ("[Truecolor/COlorbook]") for ACI 1-255, standard color names (and unique prefixes), Truecolor
+        /// "Red,Green,Blue:", and optionally BYLAYER/BYBLOCK; leaves <paramref name="color"/> null when Enter or COlorbook ends it.
+        /// </summary>
+        private static IEnumerable<CadPrompt> AskColor(
+            CadCommandContext c,
+            string message,
+            string offered,
+            bool allowByLayerByBlock,
+            bool spaceBeforeColon,
+            Ref<DxfColor> color
+        )
         {
             while (true)
             {
-                yield return CadPrompt
-                    .ForKeywordOrText("New color", new[] { "Truecolor", "COlorbook" }, null)
-                    .WithSpaceBeforeColon();
+                CadPrompt prompt = CadPrompt.ForKeywordOrText(message, new[] { "Truecolor", "COlorbook" }, offered);
+
+                if (spaceBeforeColon)
+                {
+                    prompt = prompt.WithSpaceBeforeColon();
+                }
+
+                yield return prompt;
 
                 if (c.Input.IsNone)
                 {
@@ -603,6 +622,11 @@ namespace OpenCAD2D
                     while (true)
                     {
                         yield return CadPrompt.ForString("Red,Green,Blue");
+
+                        if (allowByLayerByBlock && c.Input.IsNone)
+                        {
+                            yield break;
+                        }
 
                         if (!c.Input.IsNone && c.Input.Kind != CadInputKind.Text)
                         {
@@ -636,8 +660,16 @@ namespace OpenCAD2D
                     || string.Equals(typed, "ByBlock", StringComparison.OrdinalIgnoreCase)
                 )
                 {
-                    c.Write("Invalid color.");
-                    continue;
+                    if (!allowByLayerByBlock)
+                    {
+                        c.Write("Invalid color.");
+                        continue;
+                    }
+
+                    color.Value = string.Equals(typed, "ByLayer", StringComparison.OrdinalIgnoreCase)
+                        ? DxfColor.ByLayer
+                        : DxfColor.ByBlock;
+                    yield break;
                 }
 
                 if (int.TryParse(typed, NumberStyles.Integer, CultureInfo.InvariantCulture, out int index))

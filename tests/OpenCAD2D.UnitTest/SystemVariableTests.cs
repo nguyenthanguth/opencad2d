@@ -237,6 +237,7 @@ namespace OpenCAD2D.UnitTest
                     "ARRAYASSOCIATIVITY",
                     "ATTDIA",
                     "ATTMODE",
+                    "ATTMULTI",
                     "ATTREQ",
                     "AUNITS",
                     "AUPREC",
