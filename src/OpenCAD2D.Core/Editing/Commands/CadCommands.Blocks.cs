@@ -2128,7 +2128,7 @@ namespace OpenCAD2D
 
             if (result.Succeeded)
             {
-                c.Session.LastBlock = name;
+                c.Session.LastBlock = placing.StarExplode ? "*" + name : name;
             }
         }
 

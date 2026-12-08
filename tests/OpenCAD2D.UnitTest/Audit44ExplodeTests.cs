@@ -261,7 +261,11 @@ namespace OpenCAD2D.UnitTest
             DxfBlockReference placed = Assert.Single(All<DxfBlockReference>(doc.ModelSpace));
             Assert.Equal("B_NOEXP", placed.Name);
             Near(new GeoPoint3(10, 20, 0), placed.Position);
-            Assert.Equal(new GeoVector3(2, 3, 2), placed.ScaleFactors);
+            Near(
+                new GeoPoint3(2, 3, 2),
+                new GeoPoint3(placed.ScaleFactors.X, placed.ScaleFactors.Y, placed.ScaleFactors.Z),
+                Tolerance.Default.EqualPoint
+            );
         }
 
         [Fact]
@@ -292,6 +296,15 @@ namespace OpenCAD2D.UnitTest
             DxfLine line = Assert.Single(All<DxfLine>(doc.ModelSpace));
             Near(new GeoPoint3(5, 5, 0), line.StartPoint);
             Near(new GeoPoint3(15, 5, 0), line.EndPoint);
+
+            // Next -INSERT offers <*B_GEO> as the default, and Enter explodes it again.
+            Run(session, "-INSERT");
+            Assert.Equal("Enter block name or [?] <*B_GEO>:", session.PromptText);
+            Run(session, Enter);
+            Assert.Equal("Specify insertion point for block:", session.PromptText);
+            Run(session, P(25, 5), Enter, Enter);
+            Assert.False(session.IsRunning);
+            Assert.Equal(2, All<DxfLine>(doc.ModelSpace).Count);
 
             // Unit conversion still applies silently for *B_IN in mm drawing (1 inch -> 25.4 mm).
             CadCommandSession inchSession = Start(doc, "-INSERT", "*B_IN", P(0, 0), "1", "0");
@@ -368,7 +381,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("A color number or standard color name is required.", sGlobal.History.Last());
             Run(sGlobal, "6");
 
-            Assert.Equal("Enter new linetype name for exploded objects <ByLayer>:", sGlobal.PromptText);
+            Assert.Equal("Enter new linetype name for exploded objects <ByLayer> :", sGlobal.PromptText);
             Run(sGlobal, "NO_SUCH_LT");
             Assert.Equal("Invalid linetype name.", sGlobal.History.Last());
             Run(sGlobal, "Continuous");
@@ -448,12 +461,74 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Cannot explode that block.", sNoExp.History.Last());
             Assert.NotNull(doc.FindEntity(noExp.Handle));
 
-            // EXPLMODE=0 with non-uniform insert -> "The object is not uniformly and positively scaled."
+            // EXPLMODE=0 with non-uniform insert -> "The object is not uniformly and positively scaled.", "None found.",
+            // then loops "Select object:" (repeating on non-uniform pick) until Enter (AutoCAD 2021 transcript R1).
             DxfBlockReference nonUni = AppendInsert(doc, "B_GEO", new GeoPoint3(10, 0, 0), new GeoVector3(2, 3, 2));
             CadCommandSession sMode0 = Start(doc, "EXPLMODE", "0", "XPLODE", new[] { nonUni.Handle }, Enter, "E");
-            Assert.False(sMode0.IsRunning);
+            Assert.True(sMode0.IsRunning);
+            Assert.Equal("Select object:", sMode0.PromptText);
             Assert.Contains("The object is not uniformly and positively scaled.", sMode0.History);
+            Assert.Equal("None found.", sMode0.History.Last());
+
+            int beforeRepick = sMode0.History.Count;
+            sMode0.FeedSelection(new[] { nonUni.Handle });
+            Assert.True(sMode0.IsRunning);
+            Assert.Equal("Select object:", sMode0.PromptText);
+            List<string> repickOut = sMode0.History.Skip(beforeRepick).ToList();
+            Assert.Contains("The object is not uniformly and positively scaled.", repickOut);
+            Assert.Equal("None found.", repickOut.Last());
+
+            Run(sMode0, Enter);
+            Assert.False(sMode0.IsRunning);
             Assert.NotNull(doc.FindEntity(nonUni.Handle));
+        }
+
+        [Fact]
+        public void Row7_XPlodeColorDirectRgbAndColorbook_AndLineweightEmptyDefault_MatchAutoCad2021()
+        {
+            CadDocument doc = WithBlocks();
+            DxfBlockReference first = AppendInsert(doc, "B_GEO", GeoPoint3.Origin, new GeoVector3(1, 1, 1));
+
+            // Direct "10,20,30" at New Color is refused; COlorbook asks "Enter Color Book name:" and reports
+            // "Color book not found."; Truecolor "T" -> "Red,Green,Blue:" accepts "10,20,30".
+            CadCommandSession sColor = Start(doc, "XPLODE", new[] { first.Handle }, Enter, "C");
+            Assert.Equal("New Color [Truecolor/COlorbook] <BYLAYER>:", sColor.PromptText);
+
+            Run(sColor, "10,20,30");
+            Assert.Equal("A color number or standard color name is required.", sColor.History.Last());
+            Assert.Equal("New Color [Truecolor/COlorbook] <BYLAYER>:", sColor.PromptText);
+
+            Run(sColor, "CO");
+            Assert.Equal("Enter Color Book name:", sColor.PromptText);
+            Run(sColor, "NOSUCHBOOK");
+            Assert.Equal("Color book not found.", sColor.History.Last());
+            Assert.Equal("Enter Color Book name:", sColor.PromptText);
+            Run(sColor, Enter);
+            Assert.Equal("New Color [Truecolor/COlorbook] <BYLAYER>:", sColor.PromptText);
+
+            Run(sColor, "T", "10,20,30");
+            Assert.False(sColor.IsRunning);
+            Assert.Equal("Object exploded with color of 10,20,30.", sColor.History.Last());
+            DxfLine tcLine = Assert.Single(All<DxfLine>(doc.ModelSpace));
+            Assert.True(tcLine.Color.IsByColor);
+            Assert.Equal(10, tcLine.Color.Red);
+            Assert.Equal(20, tcLine.Color.Green);
+            Assert.Equal(30, tcLine.Color.Blue);
+
+            // LWeight prompt: <ByBlock> for CELWEIGHT=-2, and <> for numeric CELWEIGHT=25 (Enter still applies 0.25).
+            DxfBlockReference second = AppendInsert(doc, "B_GEO", new GeoPoint3(20, 0, 0), new GeoVector3(1, 1, 1));
+            CadCommandSession sByBlock = Start(doc, "CELWEIGHT", "-2", "XPLODE", new[] { second.Handle }, Enter, "LW");
+            Assert.Equal("Enter new lineweight <ByBlock>:", sByBlock.PromptText);
+            Run(sByBlock, Enter);
+            Assert.False(sByBlock.IsRunning);
+
+            DxfBlockReference third = AppendInsert(doc, "B_GEO", new GeoPoint3(40, 0, 0), new GeoVector3(1, 1, 1));
+            CadCommandSession sNum = Start(doc, "CELWEIGHT", "25", "XPLODE", new[] { third.Handle }, Enter, "LW");
+            Assert.Equal("Enter new lineweight <>:", sNum.PromptText);
+            Run(sNum, Enter);
+            Assert.False(sNum.IsRunning);
+            Assert.Equal("Object exploded with lineweight of 0.25.", sNum.History.Last());
+            Assert.Equal(DxfLineWeight.LineWeight025, All<DxfLine>(doc.ModelSpace).Last().LineWeight);
         }
     }
 }
