@@ -378,5 +378,31 @@ namespace OpenCAD2D
             BaseWidth = baseWidth;
             BaseHeight = baseHeight;
         }
+
+        /// <summary>Populates this request from an existing image definition in the drawing so -IMAGE Attach can place another instance by name.</summary>
+        internal void UseExistingImage(string name, DxfRasterImageDef definition)
+        {
+            Error = null;
+            Name = name;
+            _fileName = Document.Xrefs.Locate(definition.SourceFileName) ?? definition.SourceFileName;
+            GeoVector2 pixels = definition.Size;
+            GeoVector2 mm = definition.ResolutionMMPerPixel;
+            PixelWidth = (int)Math.Round(pixels.X);
+            PixelHeight = (int)Math.Round(pixels.Y);
+            MillimetresPerPixelX = mm.X;
+            MillimetresPerPixelY = mm.Y;
+            ResolutionUnits = definition.ResolutionUnits;
+            HasResolution = ImageBaseSize(
+                pixels.X,
+                pixels.Y,
+                mm.X,
+                mm.Y,
+                Document.Database.Insunits,
+                out double baseWidth,
+                out double baseHeight
+            );
+            BaseWidth = baseWidth;
+            BaseHeight = baseHeight;
+        }
     }
 }

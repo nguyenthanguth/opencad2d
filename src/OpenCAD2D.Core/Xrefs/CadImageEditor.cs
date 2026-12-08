@@ -114,9 +114,7 @@ namespace OpenCAD2D
         /// <param name="handles">The handles of the images.</param>
         /// <returns>What came of it.</returns>
         internal static CadEditResult RemoveClipping(CadDocument document, IReadOnlyList<string> handles) =>
-            Edit(document, handles, "IMAGECLIP", "Clip boundary", "Whole image", image =>
-                image.SetClipBoundaryToWholeImage()
-            );
+            Edit(document, handles, "IMAGECLIP", "Clip boundary", "Whole image", CadCommands.ClearImageClip);
 
         /// <summary>Whether an image is clipped by a boundary of its own rather than by its whole picture.</summary>
         /// <param name="image">The image.</param>

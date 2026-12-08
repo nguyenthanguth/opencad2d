@@ -3885,7 +3885,7 @@ namespace OpenCAD2D
             double[] ring = null;
             IReadOnlyList<GeoPoint3> corners = image.GetVertices();
 
-            if (image.IsClipped && corners.Count >= 4)
+            if (image.IsClipped && CadCommands.HasImageClipBoundary(image) && corners.Count >= 4)
             {
                 ring = new double[2 * (corners.Count - 1)];
 
