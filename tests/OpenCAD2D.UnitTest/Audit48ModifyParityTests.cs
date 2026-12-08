@@ -671,6 +671,515 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
+        [Fact]
+        public void Row1_Offset_ShortMiteredFirstSegment_KeepsOwnPerVertexWidthsForGapTypes0And2()
+        {
+            // Reviewer round-2 repro: short 0.01 mm first segment whose mitered/chamfered offset lies wholly past its
+            // shifted endpoints must still match source segment 0 and keep 0.87/0.69 (not wrap 0.24/0.24 from segment 4).
+            for (int gapType = 0; gapType <= 2; gapType += 2)
+            {
+                CadDocument doc = Blank();
+                var poly = new DxfPolyline { Closed = true };
+                poly.AddVertexAt(0, new GeoPoint2(0.0, 0.0), 0.0, 0.87, 0.69);
+                poly.AddVertexAt(1, new GeoPoint2(0.01, 0.0), 0.28, 0.43, 0.60);
+                poly.AddVertexAt(2, new GeoPoint2(3.6, 0.0), -0.17, 0.04, 0.28);
+                poly.AddVertexAt(3, new GeoPoint2(7.75, 2.7), 0.0, 0.56, 0.45);
+                poly.AddVertexAt(4, new GeoPoint2(8.95, 2.7), 0.83, 0.79, 0.24);
+                doc.Database.ModelSpace.AppendEntity(poly);
+
+                CadCommandSession session = Start(doc);
+                Run(session, "SETVAR", "OFFSETGAPTYPE", gapType.ToString(CultureInfo.InvariantCulture));
+                IReadOnlyList<DxfCurve> curves = CadCommands.OffsetCurves(
+                    session,
+                    poly.Handle,
+                    new GeoPoint2(4.0, -3.0),
+                    0.7,
+                    true
+                );
+
+                DxfPolyline actual = Assert.IsType<DxfPolyline>(Assert.Single(curves));
+                Assert.Equal(0.87, actual.GetStartWidthAt(0), 6);
+                Assert.Equal(0.69, actual.GetEndWidthAt(0), 6);
+
+                AssertWidthsMatchBruteForce(poly, actual, 0.7, Tolerance.Default, $"repro gapType={gapType}");
+            }
+        }
+
+        [Fact]
+        public void Row1_Offset_FuzzPerVertexWidths_MatchesBruteForceReferenceAcrossGapTypes()
+        {
+            const int seeds = 400;
+            double[] distances = { 0.05, 0.7, 2.5 };
+            int checkedPieces = 0;
+
+            for (int seed = 1; seed <= seeds; seed++)
+            {
+                var rng = new Random(seed * 7919 + 17);
+                bool closed = (seed & 1) == 0;
+                int n = rng.Next(closed ? 3 : 2, 12);
+                double shiftX = seed % 25 == 0 ? 100000.0 : 0.0;
+                double shiftY = seed % 25 == 0 ? -200000.0 : 0.0;
+
+                var poly = new DxfPolyline { Closed = closed };
+                double cx = shiftX;
+                double cy = shiftY;
+
+                if (closed)
+                {
+                    // Build a simple star-shaped loop around (shiftX, shiftY) with occasional very short segments.
+                    var angles = new double[n];
+
+                    for (int i = 0; i < n; i++)
+                    {
+                        angles[i] = (2.0 * Math.PI * i / n) + (rng.NextDouble() - 0.5) * (Math.PI / n) * 0.6;
+                    }
+
+                    double prevX = 0.0;
+                    double prevY = 0.0;
+
+                    for (int i = 0; i < n; i++)
+                    {
+                        double x;
+                        double y;
+
+                        if (i > 0 && rng.NextDouble() < 0.25)
+                        {
+                            // Very short 0.01..0.08 mm segment to trigger extreme miters past shifted endpoints.
+                            double dir = rng.NextDouble() * 2.0 * Math.PI;
+                            double tiny = 0.01 + rng.NextDouble() * 0.07;
+                            x = prevX + Math.Cos(dir) * tiny;
+                            y = prevY + Math.Sin(dir) * tiny;
+                        }
+                        else
+                        {
+                            double r = 2.0 + rng.NextDouble() * 8.0;
+                            x = shiftX + Math.Cos(angles[i]) * r;
+                            y = shiftY + Math.Sin(angles[i]) * r;
+                        }
+
+                        double bulge = rng.NextDouble() < 0.35 ? Math.Round((rng.NextDouble() - 0.5) * 1.4, 2) : 0.0;
+                        double sw = Math.Round(0.05 + rng.NextDouble() * 0.95, 2);
+                        double ew = Math.Round(0.05 + rng.NextDouble() * 0.95, 2);
+                        poly.AddVertexAt(i, new GeoPoint2(x, y), bulge, sw, ew);
+                        prevX = x;
+                        prevY = y;
+                    }
+                }
+                else
+                {
+                    double x = shiftX;
+                    double y = shiftY;
+                    bool horizontalWrapStress = seed % 10 == 1;
+
+                    for (int i = 0; i < n; i++)
+                    {
+                        if (i > 0)
+                        {
+                            double step =
+                                rng.NextDouble() < 0.25 ? 0.01 + rng.NextDouble() * 0.08 : 1.0 + rng.NextDouble() * 6.0;
+
+                            if (horizontalWrapStress && (i & 1) == 1)
+                            {
+                                // Exercise the theta = 0 / pi wrap-around seam with tiny +/- dy perturbations.
+                                double dirSign = rng.NextDouble() < 0.5 ? 1.0 : -1.0;
+                                x += dirSign * step;
+                                y += (rng.NextDouble() - 0.5) * 1E-5;
+                            }
+                            else
+                            {
+                                double ang = rng.NextDouble() < 0.2 ? 0.0 : (rng.NextDouble() - 0.5) * Math.PI * 1.5;
+                                x += Math.Cos(ang) * step;
+                                y += Math.Sin(ang) * step;
+                            }
+                        }
+
+                        double bulge =
+                            i < n - 1 && rng.NextDouble() < 0.3 ? Math.Round((rng.NextDouble() - 0.5) * 1.4, 2) : 0.0;
+                        double sw = Math.Round(0.05 + rng.NextDouble() * 0.95, 2);
+                        double ew = Math.Round(0.05 + rng.NextDouble() * 0.95, 2);
+                        poly.AddVertexAt(i, new GeoPoint2(x, y), bulge, sw, ew);
+                    }
+                }
+
+                CadDocument doc = Blank();
+                doc.Database.ModelSpace.AppendEntity(poly);
+                CadCommandSession session = Start(doc);
+                GeoPoint2[] sides = { new GeoPoint2(cx + 0.37, cy - 25.0), new GeoPoint2(cx + 0.11, cy + 0.13) };
+
+                for (int s = 0; s < sides.Length; s++)
+                {
+                    GeoPoint2 side = sides[s];
+
+                    // Compute the same signed offset direction that CadCommands.OffsetCurves uses.
+                    GeoPoint3 near = poly.GetClosestPointTo(new GeoPoint3(side.X, side.Y, 0.0), false);
+                    GeoVector3 way = poly.GetFirstDerivative(near);
+
+                    if (Math.Sqrt(way.X * way.X + way.Y * way.Y) <= Tolerance.Default.EqualPoint)
+                    {
+                        continue;
+                    }
+
+                    double left = way.X * (side.Y - near.Y) - way.Y * (side.X - near.X);
+                    double sign = left < 0.0 ? 1.0 : -1.0;
+
+                    for (int gapType = 0; gapType <= 2; gapType++)
+                    {
+                        Run(session, "SETVAR", "OFFSETGAPTYPE", gapType.ToString(CultureInfo.InvariantCulture));
+
+                        foreach (double dist in distances)
+                        {
+                            IReadOnlyList<DxfCurve> curves = CadCommands.OffsetCurves(
+                                session,
+                                poly.Handle,
+                                side,
+                                dist,
+                                true
+                            );
+
+                            if (curves == null || curves.Count == 0)
+                            {
+                                continue;
+                            }
+
+                            double offsetDist = sign * dist;
+
+                            for (int c = 0; c < curves.Count; c++)
+                            {
+                                DxfPolyline actual = Assert.IsType<DxfPolyline>(curves[c]);
+                                AssertWidthsMatchBruteForce(
+                                    poly,
+                                    actual,
+                                    offsetDist,
+                                    Tolerance.Default,
+                                    $"seed={seed} side={s} closed={closed} gap={gapType} dist={dist} piece={c}"
+                                );
+                                checkedPieces++;
+                            }
+                        }
+                    }
+                }
+            }
+
+            Assert.True(checkedPieces >= 4000, $"Expected at least 4000 checked offset pieces, got {checkedPieces}.");
+        }
+
+        private static void AssertWidthsMatchBruteForce(
+            DxfPolyline src,
+            DxfPolyline actual,
+            double offsetDist,
+            Tolerance tolerance,
+            string label
+        )
+        {
+            int srcCount = src.NumberOfVertices;
+            var srcPts = new GeoPoint2[srcCount];
+            var srcBulges = new double[srcCount];
+            var srcSw = new double[srcCount];
+            var srcEw = new double[srcCount];
+
+            for (int i = 0; i < srcCount; i++)
+            {
+                srcPts[i] = src.GetPoint2dAt(i);
+                srcBulges[i] = src.GetBulgeAt(i);
+                srcSw[i] = src.GetStartWidthAt(i);
+                srcEw[i] = src.GetEndWidthAt(i);
+            }
+
+            int outCount = actual.NumberOfVertices;
+            var outPts = new GeoPoint2[outCount];
+            var outBulges = new double[outCount];
+
+            for (int i = 0; i < outCount; i++)
+            {
+                outPts[i] = actual.GetPoint2dAt(i);
+                outBulges[i] = actual.GetBulgeAt(i);
+            }
+
+            MapOffsetWidthsBruteForce(
+                srcPts,
+                srcBulges,
+                srcSw,
+                srcEw,
+                src.Closed,
+                offsetDist,
+                outPts,
+                outBulges,
+                actual.Closed,
+                tolerance,
+                out double[] refSw,
+                out double[] refEw
+            );
+
+            for (int i = 0; i < outCount; i++)
+            {
+                double actSw = actual.GetStartWidthAt(i);
+                double actEw = actual.GetEndWidthAt(i);
+                Assert.True(
+                    Math.Abs(refSw[i] - actSw) <= 1E-12 && Math.Abs(refEw[i] - actEw) <= 1E-12,
+                    $"{label} vertex {i}: expected ({refSw[i]:G17}, {refEw[i]:G17}), got ({actSw:G17}, {actEw:G17})."
+                );
+            }
+        }
+
+        private static void MapOffsetWidthsBruteForce(
+            GeoPoint2[] srcPts,
+            double[] srcBulges,
+            double[] srcSw,
+            double[] srcEw,
+            bool srcClosed,
+            double offsetDist,
+            GeoPoint2[] outPts,
+            double[] outBulges,
+            bool outClosed,
+            Tolerance tolerance,
+            out double[] outSw,
+            out double[] outEw
+        )
+        {
+            int outCount = outPts.Length;
+            outSw = new double[outCount];
+            outEw = new double[outCount];
+            int outSegs = outClosed ? outCount : outCount - 1;
+            int srcCount = srcPts.Length;
+            int srcSegs = srcClosed ? srcCount : srcCount - 1;
+            var matched = new bool[outSegs];
+            double matchTol = Math.Max(tolerance.EqualPoint * 10.0, 1E-5);
+
+            for (int j = 0; j < outSegs; j++)
+            {
+                GeoPoint2 p = outPts[j];
+                GeoPoint2 q = outPts[(j + 1) % outCount];
+                double ob = outBulges[j];
+                bool outArc = TryBulgeArc(
+                    p.X,
+                    p.Y,
+                    q.X,
+                    q.Y,
+                    ob,
+                    out double ocx,
+                    out double ocy,
+                    out double orad,
+                    out double oa0,
+                    out double otheta
+                );
+                GeoVector2 ovec = q - p;
+                double olen = ovec.Length;
+
+                if (!outArc && olen <= tolerance.EqualPoint)
+                {
+                    continue;
+                }
+
+                int bestIdx = -1;
+                bool bestReversed = false;
+                double bestPrimary = double.PositiveInfinity;
+                double bestSecondary = double.PositiveInfinity;
+
+                for (int i = 0; i < srcSegs; i++)
+                {
+                    GeoPoint2 a = srcPts[i];
+                    GeoPoint2 b = srcPts[(i + 1) % srcCount];
+                    double sb = srcBulges[i];
+                    bool srcArc = TryBulgeArc(
+                        a.X,
+                        a.Y,
+                        b.X,
+                        b.Y,
+                        sb,
+                        out double scx,
+                        out double scy,
+                        out double srad,
+                        out double sa0,
+                        out double stheta
+                    );
+
+                    if (srcArc != outArc)
+                    {
+                        continue;
+                    }
+
+                    if (!srcArc)
+                    {
+                        GeoVector2 svec = b - a;
+                        double slen = svec.Length;
+
+                        if (slen <= tolerance.EqualPoint)
+                        {
+                            continue;
+                        }
+
+                        double ux = svec.X / slen;
+                        double uy = svec.Y / slen;
+                        double oux = ovec.X / olen;
+                        double ouy = ovec.Y / olen;
+                        double dot = ux * oux + uy * ouy;
+
+                        if (Math.Abs(dot) < 1.0 - 1E-5)
+                        {
+                            continue;
+                        }
+
+                        double nx = uy;
+                        double ny = -ux;
+                        double mx = (p.X + q.X) * 0.5;
+                        double my = (p.Y + q.Y) * 0.5;
+                        double perpErr = Math.Abs((mx - a.X) * nx + (my - a.Y) * ny - offsetDist);
+
+                        if (perpErr > matchTol)
+                        {
+                            continue;
+                        }
+
+                        double along = (mx - a.X) * ux + (my - a.Y) * uy;
+                        double excess =
+                            along < 0.0 ? -along
+                            : along > slen ? along - slen
+                            : 0.0;
+
+                        if (
+                            excess < bestPrimary - 1E-9
+                            || (Math.Abs(excess - bestPrimary) <= 1E-9 && perpErr < bestSecondary - 1E-12)
+                        )
+                        {
+                            bestIdx = i;
+                            bestReversed = dot < 0.0;
+                            bestPrimary = excess;
+                            bestSecondary = perpErr;
+                        }
+                    }
+                    else
+                    {
+                        double centerErr = Math.Sqrt((ocx - scx) * (ocx - scx) + (ocy - scy) * (ocy - scy));
+
+                        if (centerErr > matchTol)
+                        {
+                            continue;
+                        }
+
+                        double expectedRadius = srad + Math.Sign(sb) * offsetDist;
+                        double radErr = Math.Abs(orad - expectedRadius);
+
+                        if (expectedRadius <= tolerance.EqualPoint || radErr > matchTol)
+                        {
+                            continue;
+                        }
+
+                        double omid = oa0 + otheta * 0.5;
+                        double smid = sa0 + stheta * 0.5;
+                        double dAng = Math.Abs(Math.Atan2(Math.Sin(omid - smid), Math.Cos(omid - smid)));
+                        double err = centerErr + radErr;
+
+                        if (
+                            dAng < bestPrimary - 1E-9
+                            || (Math.Abs(dAng - bestPrimary) <= 1E-9 && err < bestSecondary - 1E-12)
+                        )
+                        {
+                            bestIdx = i;
+                            bestReversed = Math.Sign(ob) != Math.Sign(sb);
+                            bestPrimary = dAng;
+                            bestSecondary = err;
+                        }
+                    }
+                }
+
+                if (bestIdx >= 0)
+                {
+                    matched[j] = true;
+                    outSw[j] = bestReversed ? srcEw[bestIdx] : srcSw[bestIdx];
+                    outEw[j] = bestReversed ? srcSw[bestIdx] : srcEw[bestIdx];
+                }
+            }
+
+            for (int j = 0; j < outSegs; j++)
+            {
+                if (matched[j])
+                {
+                    continue;
+                }
+
+                double width = 0.0;
+
+                for (int step = 1; step <= outSegs; step++)
+                {
+                    int prev = j - step;
+
+                    if (prev < 0)
+                    {
+                        if (!outClosed)
+                        {
+                            break;
+                        }
+
+                        prev += outSegs;
+                    }
+
+                    if (matched[prev])
+                    {
+                        width = outEw[prev];
+                        break;
+                    }
+                }
+
+                outSw[j] = width;
+                outEw[j] = width;
+            }
+
+            if (!outClosed && outCount > 1)
+            {
+                double endW = outEw[outCount - 2];
+                outSw[outCount - 1] = endW;
+                outEw[outCount - 1] = endW;
+            }
+        }
+
+        private static bool TryBulgeArc(
+            double x1,
+            double y1,
+            double x2,
+            double y2,
+            double bulge,
+            out double cx,
+            out double cy,
+            out double r,
+            out double a0,
+            out double theta
+        )
+        {
+            double dx = x2 - x1;
+            double dy = y2 - y1;
+            double c = Math.Sqrt(dx * dx + dy * dy);
+
+            if (!(Math.Abs(bulge) >= 1E-8) || !(c > 0.0))
+            {
+                cx = cy = r = a0 = theta = 0.0;
+                return false;
+            }
+
+            theta = 4.0 * Math.Atan(bulge);
+            r = c / (2.0 * Math.Sin(Math.Abs(theta) / 2.0));
+            double h = c / 2.0 / Math.Tan(theta / 2.0);
+            double lx = -dy / c;
+            double ly = dx / c;
+            cx = (x1 + x2) * 0.5 + lx * h;
+            cy = (y1 + y2) * 0.5 + ly * h;
+
+            if (
+                double.IsNaN(r)
+                || double.IsInfinity(r)
+                || double.IsNaN(cx)
+                || double.IsInfinity(cx)
+                || double.IsNaN(cy)
+                || double.IsInfinity(cy)
+            )
+            {
+                cx = cy = r = a0 = theta = 0.0;
+                return false;
+            }
+
+            a0 = Math.Atan2(y1 - cy, x1 - cx);
+            return true;
+        }
+
         internal static DxfPolyline BuildZigzag(int vertices, bool withPerVertexWidths)
         {
             var poly = new DxfPolyline();

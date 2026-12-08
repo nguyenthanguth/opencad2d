@@ -711,10 +711,11 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Maps source polyline segment widths onto an offset polyline in O((M + N) log N) via <see cref="CadRTree"/>:
-        /// segments lying on a source segment's offset carrier keep that segment's start/end widths; corner-fill segments
-        /// (OFFSETGAPTYPE 1 fillet arcs or 2 chamfers) take the preceding segment's ending width as both start and end width,
-        /// matching AutoCAD 2021.
+        /// Maps source polyline segment widths onto an offset polyline in O((M + N) log N) via <see cref="CadRTree"/> and
+        /// a lazy carrier-line BVH: segments lying on a source segment's offset carrier keep that segment's start/end
+        /// widths (matching the brute-force scan identically even when miters push a segment past its source ends);
+        /// corner-fill segments (OFFSETGAPTYPE 1 fillet arcs or 2 chamfers) take the preceding segment's ending width as
+        /// both start and end width, matching AutoCAD 2021.
         /// </summary>
         private static void MapOffsetWidths(
             IReadOnlyList<GeoPoint2> srcPts,
@@ -744,11 +745,9 @@ namespace OpenCAD2D
             var srcArcs = new List<OffsetSourceArc>();
             var lineBoxes = new double[srcSegs * 4];
             var arcBoxes = new double[srcSegs * 4];
-            var lineIndexBySrc = new int[srcSegs];
 
             for (int i = 0; i < srcSegs; i++)
             {
-                lineIndexBySrc[i] = -1;
                 GeoPoint2 a = srcPts[i];
                 GeoPoint2 b = srcPts[(i + 1) % srcCount];
                 double sb = srcBulges[i];
@@ -810,7 +809,6 @@ namespace OpenCAD2D
                     double nx = uy;
                     double ny = -ux;
                     int lineSlot = srcLines.Count;
-                    lineIndexBySrc[i] = lineSlot;
                     srcLines.Add(
                         new OffsetSourceLine
                         {
@@ -837,8 +835,8 @@ namespace OpenCAD2D
 
             CadRTree lineTree = srcLines.Count > 0 ? new CadRTree(lineBoxes, srcLines.Count) : null;
             CadRTree arcTree = srcArcs.Count > 0 ? new CadRTree(arcBoxes, srcArcs.Count) : null;
+            OffsetLineCarrierIndex carrierIndex = null;
             var hits = new List<int>();
-            int lastMatchedSrc = -1;
 
             for (int j = 0; j < outSegs; j++)
             {
@@ -878,14 +876,15 @@ namespace OpenCAD2D
                     double ouy = ody / olen;
                     double mx = (p.X + q.X) * 0.5;
                     double my = (p.Y + q.Y) * 0.5;
+                    double ptTol =
+                        matchTol + 1E-6 + 1E-12 * (Math.Max(Math.Abs(mx), Math.Abs(my)) + Math.Abs(offsetDist));
                     hits.Clear();
-                    lineTree.Search(
-                        Math.Min(p.X, q.X) - matchTol,
-                        Math.Min(p.Y, q.Y) - matchTol,
-                        Math.Max(p.X, q.X) + matchTol,
-                        Math.Max(p.Y, q.Y) + matchTol,
-                        hits
-                    );
+                    lineTree.Search(mx - ptTol, my - ptTol, mx + ptTol, my + ptTol, hits);
+
+                    if (hits.Count > 1)
+                    {
+                        hits.Sort();
+                    }
 
                     for (int h = 0; h < hits.Count; h++)
                     {
@@ -904,40 +903,45 @@ namespace OpenCAD2D
                         );
                     }
 
-                    // Cover rare extreme-miter slivers trimmed completely past their source segment's shifted endpoints.
-                    if (bestPrimary > 1E-9 && lastMatchedSrc >= 0)
+                    // Any candidate with excess == 0 (or within the 1E-9 tie band of 0) lies within ptTol of (mx, my),
+                    // so lineTree already returned every line that could affect the outcome. Otherwise query the exact
+                    // carrier-line index so mitered/trimmed segments past shifted source endpoints always find their
+                    // source while corner-fill chamfers are rejected in O(log N).
+                    if (bestIdx < 0 || bestPrimary > 0.0)
                     {
-                        for (int delta = -2; delta <= 4; delta++)
+                        bestIdx = -1;
+                        bestReversed = false;
+                        bestPrimary = double.PositiveInfinity;
+                        bestSecondary = double.PositiveInfinity;
+
+                        if (carrierIndex == null)
                         {
-                            int srcIdx = lastMatchedSrc + delta;
+                            carrierIndex = new OffsetLineCarrierIndex(srcLines, lineBoxes, offsetDist);
+                        }
 
-                            if (srcClosed)
-                            {
-                                srcIdx = ((srcIdx % srcSegs) + srcSegs) % srcSegs;
-                            }
-                            else if (srcIdx < 0 || srcIdx >= srcSegs)
-                            {
-                                continue;
-                            }
+                        hits.Clear();
+                        carrierIndex.Search(mx, my, oux, ouy, matchTol, hits);
 
-                            int slot = lineIndexBySrc[srcIdx];
+                        if (hits.Count > 1)
+                        {
+                            hits.Sort();
+                        }
 
-                            if (slot >= 0)
-                            {
-                                TryMatchOffsetLine(
-                                    srcLines[slot],
-                                    oux,
-                                    ouy,
-                                    mx,
-                                    my,
-                                    offsetDist,
-                                    matchTol,
-                                    ref bestIdx,
-                                    ref bestReversed,
-                                    ref bestPrimary,
-                                    ref bestSecondary
-                                );
-                            }
+                        for (int h = 0; h < hits.Count; h++)
+                        {
+                            TryMatchOffsetLine(
+                                srcLines[hits[h]],
+                                oux,
+                                ouy,
+                                mx,
+                                my,
+                                offsetDist,
+                                matchTol,
+                                ref bestIdx,
+                                ref bestReversed,
+                                ref bestPrimary,
+                                ref bestSecondary
+                            );
                         }
                     }
                 }
@@ -950,8 +954,14 @@ namespace OpenCAD2D
 
                     double omid = oa0 + otheta * 0.5;
                     int obSign = Math.Sign(ob);
+                    double arcTol = matchTol + 1E-9 + 1E-12 * Math.Max(Math.Abs(ocx), Math.Abs(ocy));
                     hits.Clear();
-                    arcTree.Search(ocx - matchTol, ocy - matchTol, ocx + matchTol, ocy + matchTol, hits);
+                    arcTree.Search(ocx - arcTol, ocy - arcTol, ocx + arcTol, ocy + arcTol, hits);
+
+                    if (hits.Count > 1)
+                    {
+                        hits.Sort();
+                    }
 
                     for (int h = 0; h < hits.Count; h++)
                     {
@@ -974,7 +984,6 @@ namespace OpenCAD2D
                 if (bestIdx >= 0)
                 {
                     matched[j] = true;
-                    lastMatchedSrc = bestIdx;
                     outSw[j] = bestReversed ? srcEw[bestIdx] : srcSw[bestIdx];
                     outEw[j] = bestReversed ? srcSw[bestIdx] : srcEw[bestIdx];
                 }
@@ -1118,6 +1127,305 @@ namespace OpenCAD2D
                 bestReversed = obSign != arc.BulgeSign;
                 bestPrimary = dAng;
                 bestSecondary = err;
+            }
+        }
+
+        /// <summary>
+        /// Packed STR BVH over each source line's infinite offset carrier parameterized by canonical angle
+        /// <c>theta in [0, pi)</c> and signed normal distance <c>cd</c> from a local origin, reusing
+        /// <see cref="CadRTree.PackOrder"/>. Queries prune nodes with a rigorous Taylor bound on
+        /// <c>f(theta) = px * sin(theta) - py * cos(theta)</c>, guaranteeing every source line parallel within
+        /// <c>|dot| &gt;= 1 - 1E-5</c> and within <c>matchTol</c> of the query midpoint is returned regardless of how
+        /// far miter extension moved the output segment past the source endpoints.
+        /// </summary>
+        private sealed class OffsetLineCarrierIndex
+        {
+            private const int Fanout = 16;
+            private static readonly double CarrierAngleSlack = Math.Acos(1.0 - 1E-5) + 1E-6;
+
+            private readonly double _ox0;
+            private readonly double _oy0;
+            private readonly double _offsetDist;
+            private readonly double[][] _box;
+            private readonly int[][] _id;
+            private readonly int[] _count;
+
+            internal OffsetLineCarrierIndex(
+                IReadOnlyList<OffsetSourceLine> srcLines,
+                double[] lineBoxes,
+                double offsetDist
+            )
+            {
+                int count = srcLines.Count;
+                _offsetDist = offsetDist;
+
+                if (count == 0)
+                {
+                    _box = Array.Empty<double[]>();
+                    _id = Array.Empty<int[]>();
+                    _count = Array.Empty<int>();
+                    return;
+                }
+
+                double minX = double.PositiveInfinity;
+                double minY = double.PositiveInfinity;
+                double maxX = double.NegativeInfinity;
+                double maxY = double.NegativeInfinity;
+
+                for (int i = 0; i < count; i++)
+                {
+                    minX = Math.Min(minX, lineBoxes[4 * i]);
+                    minY = Math.Min(minY, lineBoxes[4 * i + 1]);
+                    maxX = Math.Max(maxX, lineBoxes[4 * i + 2]);
+                    maxY = Math.Max(maxY, lineBoxes[4 * i + 3]);
+                }
+
+                _ox0 = 0.5 * (minX + maxX);
+                _oy0 = 0.5 * (minY + maxY);
+
+                var thetas = new double[count];
+                var cds = new double[count];
+                var initialOrder = new int[count];
+
+                for (int i = 0; i < count; i++)
+                {
+                    OffsetSourceLine line = srcLines[i];
+                    double cux = line.Ux;
+                    double cuy = line.Uy;
+                    double cnx = line.Nx;
+                    double cny = line.Ny;
+                    double sign = 1.0;
+
+                    if (cuy < 0.0 || (cuy == 0.0 && cux < 0.0))
+                    {
+                        cux = -cux;
+                        cuy = -cuy;
+                        cnx = -cnx;
+                        cny = -cny;
+                        sign = -1.0;
+                    }
+
+                    double theta = Math.Atan2(cuy, cux);
+
+                    if (theta < 0.0)
+                    {
+                        theta = 0.0;
+                    }
+                    else if (theta >= Math.PI)
+                    {
+                        theta = 0.0;
+                        cnx = -cnx;
+                        cny = -cny;
+                        sign = -sign;
+                    }
+
+                    thetas[i] = theta;
+                    cds[i] = (line.Ax - _ox0) * cnx + (line.Ay - _oy0) * cny + sign * offsetDist;
+                    initialOrder[i] = i;
+                }
+
+                // Pre-sort by (theta, cd, slot) so PackOrder's tie-break keeps slices of parallel segments disjoint in cd.
+                Array.Sort(initialOrder, (a, b) =>
+                {
+                    int c = thetas[a].CompareTo(thetas[b]);
+
+                    if (c != 0)
+                    {
+                        return c;
+                    }
+
+                    c = cds[a].CompareTo(cds[b]);
+                    return c != 0 ? c : a.CompareTo(b);
+                });
+
+                var levelBox = new double[count * 4];
+                var levelId = new int[count];
+                int levelCount = count;
+
+                for (int i = 0; i < count; i++)
+                {
+                    int slot = initialOrder[i];
+                    levelBox[4 * i] = thetas[slot];
+                    levelBox[4 * i + 1] = cds[slot];
+                    levelBox[4 * i + 2] = thetas[slot];
+                    levelBox[4 * i + 3] = cds[slot];
+                    levelId[i] = slot;
+                }
+
+                var boxes = new List<double[]>();
+                var ids = new List<int[]>();
+                var counts = new List<int>();
+
+                while (true)
+                {
+                    int[] order = CadRTree.PackOrder(levelBox, levelCount, Fanout);
+                    var sortedBox = new double[levelCount * 4];
+                    var sortedId = new int[levelCount];
+
+                    for (int i = 0; i < levelCount; i++)
+                    {
+                        int from = order[i];
+                        sortedBox[4 * i] = levelBox[4 * from];
+                        sortedBox[4 * i + 1] = levelBox[4 * from + 1];
+                        sortedBox[4 * i + 2] = levelBox[4 * from + 2];
+                        sortedBox[4 * i + 3] = levelBox[4 * from + 3];
+                        sortedId[i] = levelId[from];
+                    }
+
+                    boxes.Add(sortedBox);
+                    ids.Add(sortedId);
+                    counts.Add(levelCount);
+
+                    if (levelCount <= Fanout)
+                    {
+                        break;
+                    }
+
+                    int nodes = (levelCount + Fanout - 1) / Fanout;
+                    var nodeBox = new double[nodes * 4];
+                    var nodeId = new int[nodes];
+
+                    for (int n = 0; n < nodes; n++)
+                    {
+                        int from = n * Fanout;
+                        int to = Math.Min(levelCount, from + Fanout);
+                        double t0 = double.PositiveInfinity;
+                        double d0 = double.PositiveInfinity;
+                        double t1 = double.NegativeInfinity;
+                        double d1 = double.NegativeInfinity;
+
+                        for (int e = from; e < to; e++)
+                        {
+                            t0 = Math.Min(t0, sortedBox[4 * e]);
+                            d0 = Math.Min(d0, sortedBox[4 * e + 1]);
+                            t1 = Math.Max(t1, sortedBox[4 * e + 2]);
+                            d1 = Math.Max(d1, sortedBox[4 * e + 3]);
+                        }
+
+                        nodeBox[4 * n] = t0;
+                        nodeBox[4 * n + 1] = d0;
+                        nodeBox[4 * n + 2] = t1;
+                        nodeBox[4 * n + 3] = d1;
+                        nodeId[n] = n;
+                    }
+
+                    levelBox = nodeBox;
+                    levelId = nodeId;
+                    levelCount = nodes;
+                }
+
+                _box = boxes.ToArray();
+                _id = ids.ToArray();
+                _count = counts.ToArray();
+            }
+
+            internal void Search(double mx, double my, double oux, double ouy, double matchTol, List<int> hits)
+            {
+                if (_count.Length == 0 || _count[0] == 0)
+                {
+                    return;
+                }
+
+                double coux = oux;
+                double couy = ouy;
+
+                if (couy < 0.0 || (couy == 0.0 && coux < 0.0))
+                {
+                    coux = -coux;
+                    couy = -couy;
+                }
+
+                double otheta = Math.Atan2(couy, coux);
+
+                if (otheta < 0.0 || otheta >= Math.PI)
+                {
+                    otheta = 0.0;
+                }
+
+                double px = mx - _ox0;
+                double py = my - _oy0;
+                double r = Math.Sqrt(px * px + py * py);
+                double coordScale = Math.Max(
+                    Math.Max(Math.Abs(mx), Math.Abs(my)),
+                    Math.Max(Math.Abs(_ox0), Math.Abs(_oy0))
+                );
+                double queryTol = matchTol + 1E-9 * (1.0 + r + Math.Abs(_offsetDist)) + 1E-12 * coordScale;
+
+                double lo = otheta - CarrierAngleSlack;
+                double hi = otheta + CarrierAngleSlack;
+                SearchInterval(Math.Max(0.0, lo), Math.Min(Math.PI, hi), px, py, r, queryTol, hits);
+
+                if (lo < 0.0)
+                {
+                    SearchInterval(Math.PI + lo, Math.PI, px, py, r, queryTol, hits);
+                }
+                else if (hi > Math.PI)
+                {
+                    SearchInterval(0.0, hi - Math.PI, px, py, r, queryTol, hits);
+                }
+            }
+
+            private void SearchInterval(
+                double qt0,
+                double qt1,
+                double px,
+                double py,
+                double r,
+                double queryTol,
+                List<int> hits
+            )
+            {
+                int top = _count.Length - 1;
+                var level = new int[Fanout * _count.Length + 1];
+                var node = new int[level.Length];
+                level[0] = top;
+                node[0] = 0;
+                int depth = 1;
+
+                while (depth > 0)
+                {
+                    depth--;
+                    int l = level[depth];
+                    int from = node[depth] * Fanout;
+                    int to = Math.Min(_count[l], from + Fanout);
+                    double[] box = _box[l];
+                    int[] ids = _id[l];
+
+                    for (int e = from; e < to; e++)
+                    {
+                        double ct0 = Math.Max(box[4 * e], qt0);
+                        double ct1 = Math.Min(box[4 * e + 2], qt1);
+
+                        if (ct0 > ct1)
+                        {
+                            continue;
+                        }
+
+                        double tm = 0.5 * (ct0 + ct1);
+                        double halfW = 0.5 * (ct1 - ct0);
+                        double st = Math.Sin(tm);
+                        double ct = Math.Cos(tm);
+                        double fMid = px * st - py * ct;
+                        double fpMid = px * ct + py * st;
+                        double halfSpan = Math.Abs(fpMid) * halfW + 0.5 * r * halfW * halfW + queryTol;
+
+                        if (box[4 * e + 3] < fMid - halfSpan || box[4 * e + 1] > fMid + halfSpan)
+                        {
+                            continue;
+                        }
+
+                        if (l == 0)
+                        {
+                            hits.Add(ids[e]);
+                        }
+                        else
+                        {
+                            level[depth] = l - 1;
+                            node[depth] = ids[e];
+                            depth++;
+                        }
+                    }
+                }
             }
         }
     }
