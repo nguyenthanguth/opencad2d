@@ -67,8 +67,9 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void M3_DimStyleTyped_RestoreAndVariables_SupportTildeComparisonAndRepromptOnInvalid()
         {
-            // AutoCAD 2021 (probe1.utf8.txt:212-491, probe1b:53-62, probe1c:55-65):
-            // ~style prints 2-column comparison (or " No Differences.") and re-prompts; invalid names re-prompt.
+            // AutoCAD 2021 (probe1:212-491, probe1b:53-62, probe1c:55-65, p1:432-441, probe5:CASE1-5):
+            // ~style prints 2-column comparison in DIMSTYLE group-code order (DxfDimVariable.All) or " No Differences."
+            // and re-prompts; DIMTXSTY appears on one side only when one record has null Dimtxsty (as in blank.dxf).
             CadDocument doc = Blank();
             StandardCurrent(doc.Database);
             CadCommandSession s = Start(doc);
@@ -82,15 +83,28 @@ namespace OpenCAD2D.UnitTest
 
             const string NamePrompt = "Enter a dimension style name, [?] or <select dimension>:";
 
-            // Restore: ~MYSTYLE shows differences and re-prompts.
+            // Restore: ~MYSTYLE shows differences in DXF group-code order (3, 41, 140, 271) and re-prompts.
+            int beforeDiff = s.History.Count;
             Run(s, "-DIMSTYLE", "Restore", "~MYSTYLE");
             Assert.Equal(NamePrompt, s.PromptText);
-            Assert.Contains("Differences between MYSTYLE and current settings:", s.History);
-            Assert.Contains("            MYSTYLE              Current Setting", s.History);
-            Assert.Contains("DIMASZ      2.5000               0.1800", s.History);
-            Assert.Contains("DIMDEC      2                    4", s.History);
-            Assert.Contains("DIMPOST     mm", s.History);
-            Assert.Contains("DIMTXT      2.5000               0.1800", s.History);
+            Assert.Equal(
+                new[]
+                {
+                    "Differences between MYSTYLE and current settings:",
+                    "            MYSTYLE              Current Setting",
+                    "DIMPOST     mm",
+                    "DIMASZ      2.5000               0.1800",
+                    "DIMTXT      2.5000               0.1800",
+                    "DIMDEC      2                    4",
+                },
+                s.History.Skip(beforeDiff)
+                    .Where(line =>
+                        line.StartsWith("Differences ", StringComparison.Ordinal)
+                        || line.StartsWith("            ", StringComparison.Ordinal)
+                        || line.StartsWith("DIM", StringComparison.Ordinal)
+                    )
+                    .ToArray()
+            );
 
             // Restore: ~Standard with matching settings writes " No Differences." and re-prompts.
             Run(s, "~Standard");
@@ -124,17 +138,102 @@ namespace OpenCAD2D.UnitTest
             Assert.False(s.IsRunning);
             Assert.Equal("MYSTYLE", CadDimStyleEditor.Current(doc.Database));
 
-            // Variables: override DIMTXT and DIMPOST on Standard, then compare with ~Standard and ~MYSTYLE.
+            // Exact AutoCAD 2021 p1.utf8.txt:432-441 block order (DXF group codes 3, 40, 41, 42, 77, 176, 277, 340).
+            // AutoCAD probe5 CASE 1-5 proves DIMTXSTY is only listed when the two records' Dimtxsty actually differ
+            // (in blank.dxf Standard omits group 340, so Standard vs saved S2 shows a one-sided DIMTXSTY row while
+            // two saved styles S1 vs S2 with the same Dimtxsty omit DIMTXSTY).
+            doc.Database.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = "Notes" });
             Run(s, "-DIMSTYLE", "Restore", "Standard");
-            doc.Database.Dimtxt = 3.5;
+            doc.Database.DimStyleTable["Standard"].Dimtxsty = null;
+            doc.Database.Dimscale = 2.0;
+            doc.Database.Dimexo = 1.0;
+            doc.Database.Dimtad = 1;
+            doc.Database.Dimclrd = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 1);
+            doc.Database.Dimlunit = 4;
+            doc.Database.Dimasz = 2.5;
             doc.Database.Dimpost = "mm";
+            doc.Database.Dimtxsty = doc.Database.TextStyleTable["Notes"];
+            Run(s, "-DIMSTYLE", "Save", "S2");
+            Run(s, "-DIMSTYLE", "Restore", "Standard");
+            doc.Database.Dimtxsty = doc.Database.TextStyleTable["Standard"];
 
+            int beforeS2 = s.History.Count;
+            Run(s, "-DIMSTYLE", "Restore", "~S2");
+            Assert.Equal(NamePrompt, s.PromptText);
+            Assert.Equal(
+                new[]
+                {
+                    "Differences between S2 and current settings:",
+                    "            S2                   Current Setting",
+                    "DIMPOST     mm",
+                    "DIMSCALE    2.0000               1.0000",
+                    "DIMASZ      2.5000               0.1800",
+                    "DIMEXO      1.0000               0.0625",
+                    "DIMTAD      1                    0",
+                    "DIMCLRD     1 (red)              BYBLOCK",
+                    "DIMLUNIT    4                    2",
+                    "DIMTXSTY    Notes                Standard",
+                },
+                s.History.Skip(beforeS2)
+                    .Where(line =>
+                        line.StartsWith("Differences ", StringComparison.Ordinal)
+                        || line.StartsWith("            ", StringComparison.Ordinal)
+                        || line.StartsWith("DIM", StringComparison.Ordinal)
+                    )
+                    .ToArray()
+            );
+            Run(s, "S2");
+
+            // AutoCAD 2021 probe5 CASE 2: S2 (Dimtxsty=Notes) vs ~Standard (Dimtxsty=null) writes right-side DIMTXSTY.
+            int beforeStd = s.History.Count;
             Run(s, "-DIMSTYLE", "Variables", "~Standard");
             Assert.Equal(NamePrompt, s.PromptText);
-            Assert.Contains("Differences between STANDARD and current settings:", s.History);
-            Assert.Contains("            STANDARD             Current Setting", s.History);
-            Assert.Contains("DIMPOST                          mm", s.History);
-            Assert.Contains("DIMTXT      0.1800               3.5000", s.History);
+            Assert.Equal(
+                new[]
+                {
+                    "Differences between STANDARD and current settings:",
+                    "            STANDARD             Current Setting",
+                    "DIMPOST                          mm",
+                    "DIMSCALE    1.0000               2.0000",
+                    "DIMASZ      0.1800               2.5000",
+                    "DIMEXO      0.0625               1.0000",
+                    "DIMTAD      0                    1",
+                    "DIMCLRD     BYBLOCK              1 (red)",
+                    "DIMLUNIT    2                    4",
+                    "DIMTXSTY                         Notes",
+                },
+                s.History.Skip(beforeStd)
+                    .Where(line =>
+                        line.StartsWith("Differences ", StringComparison.Ordinal)
+                        || line.StartsWith("            ", StringComparison.Ordinal)
+                        || line.StartsWith("DIM", StringComparison.Ordinal)
+                    )
+                    .ToArray()
+            );
+
+            // AutoCAD 2021 probe5 CASE 1: two saved styles with the same Dimtxsty omit DIMTXSTY.
+            Run(s, "NOPE");
+            doc.Database.Dimasz = 3.5;
+            Run(s, "-DIMSTYLE", "Save", "S3");
+            Run(s, "-DIMSTYLE", "Restore", "S2");
+            int beforeS3 = s.History.Count;
+            Run(s, "-DIMSTYLE", "Variables", "~S3");
+            Assert.Equal(NamePrompt, s.PromptText);
+            Assert.Equal(
+                new[]
+                {
+                    "Differences between S3 and current settings:",
+                    "            S3                   Current Setting",
+                    "DIMASZ      3.5000               2.5000",
+                },
+                s.History.Skip(beforeS3)
+                    .Where(line =>
+                        line.StartsWith("Differences ", StringComparison.Ordinal)
+                        || line.StartsWith("            ", StringComparison.Ordinal)
+                        || line.StartsWith("DIM", StringComparison.Ordinal)
+                    )
+                    .ToArray()
+            );
 
             // Variables: invalid name re-prompts; unknown name without ~ prints error and exits.
             Run(s, "a:b");
@@ -236,8 +335,10 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void M7_DimSpace_RepromptsOnWrongBaseAndNegativeSpacing()
         {
-            // AutoCAD 2021 (probe2:155-182, 08-deep-verify:1098-1111, 09-tiny-check:145-148):
+            // AutoCAD 2021 (probe2:155-182, p1:275-369, probe5:M7_CASE1-4):
             // non-dimension base prints "Selected object is not a dimension." and re-prompts;
+            // radial/ordinate base is accepted with no message and prints "Ignoring unsupported dimension type."
+            // after spacing value (spacing remaining linears from the first supported one);
             // negative spacing prints "Invalid spacing value, spacing value cannot be negative." and re-prompts.
             CadDocument doc = Blank();
             CadCommandSession s = Start(doc);
@@ -247,26 +348,52 @@ namespace OpenCAD2D.UnitTest
             string circle = Assert.Single(All<DxfCircle>(doc.ModelSpace)).Handle;
             Run(s, "DIMRADIUS", new[] { circle }, P(65, 40));
             string rad = Assert.Single(All<DxfRadialDimension>(doc.ModelSpace)).Handle;
+            Run(s, "DIMORDINATE", P(80, 90), P(80, 100));
+            string ord = Assert.Single(All<DxfOrdinateDimension>(doc.ModelSpace)).Handle;
             Run(s, "DIMLINEAR", P(0, 60), P(20, 60), P(10, 70));
             Run(s, "DIMLINEAR", P(0, 60), P(25, 60), P(10, 73));
             List<DxfRotatedDimension> dims = All<DxfRotatedDimension>(doc.ModelSpace);
 
+            // Non-dimension base re-prompts; radial base is accepted silently and spaces s1/s2 with message after value.
             Run(s, "DIMSPACE", new[] { line });
             Assert.Equal("Selected object is not a dimension.", s.History.Last());
             Assert.Equal("Select base dimension:", s.PromptText);
 
             Run(s, (object)new[] { rad });
-            Assert.Equal("The base dimension must be linear or angular.", s.History.Last());
-            Assert.Equal("Select base dimension:", s.PromptText);
+            Assert.Equal("Select dimensions to space:", s.PromptText);
 
-            Run(s, new[] { dims[0].Handle }, new[] { dims[1].Handle }, Enter, "-2");
+            Run(s, new[] { dims[0].Handle, dims[1].Handle }, Enter, "-2");
             Assert.Equal("Invalid spacing value, spacing value cannot be negative.", s.History.Last());
             Assert.Equal("Enter value or [Auto] <Auto>:", s.PromptText);
 
             Run(s, "5");
             Assert.False(s.IsRunning);
-            DxfRotatedDimension spaced = Entity<DxfRotatedDimension>(doc, dims[1].Handle);
-            Assert.True(Math.Abs(spaced.DimLinePoint.Y - 75.0) < Tol.EqualPoint);
+            Assert.Equal("Ignoring unsupported dimension type.", s.History.Last());
+            Assert.True(
+                Math.Abs(Entity<DxfRotatedDimension>(doc, dims[0].Handle).DimLinePoint.Y - 70.0) < Tol.EqualPoint
+            );
+            Assert.True(
+                Math.Abs(Entity<DxfRotatedDimension>(doc, dims[1].Handle).DimLinePoint.Y - 75.0) < Tol.EqualPoint
+            );
+
+            // Linear base with an ordinate selected prints "Ignoring unsupported dimension type." once and spaces the linear.
+            Run(s, "DIMLINEAR", P(0, 90), P(20, 90), P(10, 100));
+            Run(s, "DIMLINEAR", P(0, 90), P(25, 90), P(10, 103));
+            List<DxfRotatedDimension> secondPair = All<DxfRotatedDimension>(doc.ModelSpace).Skip(2).ToList();
+            int beforeOrdRun = s.History.Count;
+            Run(s, "DIMSPACE", new[] { secondPair[0].Handle }, new[] { ord, secondPair[1].Handle }, Enter, "5");
+            Assert.False(s.IsRunning);
+            List<string> ordRunLines = s.History.Skip(beforeOrdRun).ToList();
+            Assert.Single(ordRunLines, l => l == "Ignoring unsupported dimension type.");
+            Assert.DoesNotContain(ordRunLines, l => l.Contains("not parallel"));
+            Assert.True(
+                Math.Abs(Entity<DxfRotatedDimension>(doc, secondPair[1].Handle).DimLinePoint.Y - 105.0) < Tol.EqualPoint
+            );
+
+            // Radial base with only one supported dimension selected exits with "Invalid Input." (probe5 CASE 2).
+            Run(s, "DIMSPACE", new[] { rad }, new[] { dims[0].Handle }, Enter);
+            Assert.False(s.IsRunning);
+            Assert.Equal("Invalid Input.", s.History.Last());
         }
 
         [Fact]

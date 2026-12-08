@@ -385,59 +385,34 @@ namespace OpenCAD2D
             }
         }
 
+        private const int DimNameColumn = 12;
+        private const int DimValueColumn = 21;
+
         /// <summary>
-        /// Writes the two-column table comparing <paramref name="style"/> against the current dimension settings (or
-        /// <c>" No Differences."</c> when none differ), matching AutoCAD 2021's <c>-DIMSTYLE</c> <c>~&lt;style&gt;</c>.
+        /// Writes the two-column table comparing <paramref name="style"/> against the current dimension settings in
+        /// DIMSTYLE DXF group-code order (<see cref="DxfDimVariable.All"/>), or <c>" No Differences."</c> when none
+        /// differ, matching AutoCAD 2021's <c>-DIMSTYLE</c> <c>~&lt;style&gt;</c>.
         /// </summary>
         private static void WriteDimStyleDifferences(CadCommandContext c, DxfDimStyleTableRecord style)
         {
             DxfDimStyleTableRecord current = c.Database.GetDimstyleData();
-            var rows = new List<KeyValuePair<string, KeyValuePair<string, string>>>();
+            List<KeyValuePair<string, string>> styleRows = DimRows(c, style, current, false);
 
-            foreach (DxfDimVariable variable in DxfDimVariable.All)
-            {
-                object styleValue = style.Get(variable);
-                object currentValue = current.Get(variable);
-
-                if (variable.SameValue(styleValue, currentValue))
-                {
-                    continue;
-                }
-
-                rows.Add(
-                    new KeyValuePair<string, KeyValuePair<string, string>>(
-                        DimVariableName(variable),
-                        new KeyValuePair<string, string>(
-                            Overridden(c, variable, styleValue),
-                            Overridden(c, variable, currentValue)
-                        )
-                    )
-                );
-            }
-
-            if (rows.Count == 0)
+            if (styleRows.Count == 0)
             {
                 c.Write(" No Differences.");
                 return;
             }
 
-            rows.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
+            List<KeyValuePair<string, string>> currentRows = DimRows(c, current, style, false);
             string heading = style.Name.ToUpperInvariant();
             c.Write("Differences between " + heading + " and current settings:");
-            c.Write(TwoColumnLine(string.Empty, heading, "Current Setting"));
+            c.Write(DimColumns(string.Empty, heading, "Current Setting", true));
 
-            foreach (KeyValuePair<string, KeyValuePair<string, string>> row in rows)
+            for (int i = 0; i < styleRows.Count; i++)
             {
-                c.Write(TwoColumnLine(row.Key, row.Value.Key, row.Value.Value));
+                c.Write(DimColumns(styleRows[i].Key, styleRows[i].Value, currentRows[i].Value, true));
             }
-        }
-
-        /// <summary>Formats one row of a <c>~&lt;style&gt;</c> comparison: name in 12 places, style value in 21 (or a space after a longer one), then current setting.</summary>
-        private static string TwoColumnLine(string first, string second, string third)
-        {
-            string col1 = first.PadRight(12);
-            string col2 = second.Length < 21 ? second.PadRight(21) : second + " ";
-            return (col1 + col2 + third).TrimEnd();
         }
 
         /// <summary>
@@ -644,13 +619,15 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The variables of a record as AutoCAD lists them, each with its name as AutoCAD spells it (DIMFXL for the fixed
-        /// extension line's length) and its value as LIST writes one, in alphabetical order of the names; only those that differ
-        /// from <paramref name="against"/> where it is given.
+        /// extension line's length) and its value as LIST writes one; sorted alphabetically when <paramref name="sort"/> is
+        /// true (STatus/Variables/overrides) or kept in <see cref="DxfDimVariable.All"/> group-code order when false
+        /// (<c>~&lt;style&gt;</c>); only those that differ from <paramref name="against"/> where it is given.
         /// </summary>
         private static List<KeyValuePair<string, string>> DimRows(
             CadCommandContext c,
             DxfDimStyleTableRecord data,
-            DxfDimStyleTableRecord against
+            DxfDimStyleTableRecord against,
+            bool sort = true
         )
         {
             var rows = new List<KeyValuePair<string, string>>();
@@ -667,13 +644,17 @@ namespace OpenCAD2D
                 rows.Add(new KeyValuePair<string, string>(DimVariableName(variable), Overridden(c, variable, value)));
             }
 
-            rows.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
+            if (sort)
+            {
+                rows.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
+            }
+
             return rows;
         }
 
         /// <summary>A row of an override list: a space, the name set in twelve places, then the value.</summary>
         private static string OverrideLine(KeyValuePair<string, string> row) =>
-            row.Value.Length == 0 ? " " + row.Key : " " + row.Key.PadRight(12) + row.Value;
+            row.Value.Length == 0 ? " " + row.Key : " " + row.Key.PadRight(DimNameColumn) + row.Value;
 
         /// <summary>A row of the STatus and Variables listings: the name set in twelve places, the value in twenty-one, then what the variable is.</summary>
         private static string DimLine(KeyValuePair<string, string> row)
@@ -681,7 +662,17 @@ namespace OpenCAD2D
             string description = DimDescriptions.TryGetValue(DimVariableNamed(row.Key), out string said)
                 ? said
                 : string.Empty;
-            return (row.Key.PadRight(12) + row.Value.PadRight(21) + description).TrimEnd();
+            return DimColumns(row.Key, row.Value, description);
+        }
+
+        /// <summary>Formats a three-column listing row: name in 12 places, value in 21 (with an extra space when <paramref name="spaceLongSecond"/> is true and the value reaches 21), then the third column.</summary>
+        private static string DimColumns(string first, string second, string third, bool spaceLongSecond = false)
+        {
+            string col2 =
+                second.Length < DimValueColumn ? second.PadRight(DimValueColumn)
+                : spaceLongSecond ? second + " "
+                : second;
+            return (first.PadRight(DimNameColumn) + col2 + third).TrimEnd();
         }
 
         /// <summary>The library's name of a variable by AutoCAD's: DIMFXL is Dimfxlen.</summary>

@@ -278,12 +278,6 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (!IsChained(baseDimension))
-                {
-                    c.Write("The base dimension must be linear or angular.");
-                    continue;
-                }
-
                 break;
             }
 
@@ -295,6 +289,39 @@ namespace OpenCAD2D
             }
 
             IReadOnlyList<string> handles = c.Unlocked(c.Input.Handles);
+            bool unsupported = !IsChained(baseDimension);
+            DxfDimension effectiveBase = unsupported ? null : baseDimension;
+            var supportedHandles = new List<string>();
+
+            foreach (string handle in handles)
+            {
+                if (!(c.Document.FindEntity(handle) is DxfDimension candidate))
+                {
+                    continue;
+                }
+
+                if (!IsChained(candidate))
+                {
+                    unsupported = true;
+                    continue;
+                }
+
+                if (effectiveBase == null)
+                {
+                    effectiveBase = candidate;
+                }
+                else if (!string.Equals(handle, effectiveBase.Handle, StringComparison.OrdinalIgnoreCase))
+                {
+                    supportedHandles.Add(handle);
+                }
+            }
+
+            if (effectiveBase == null || (!IsChained(baseDimension) && supportedHandles.Count == 0))
+            {
+                c.Write("Invalid Input.");
+                yield break;
+            }
+
             double spacing;
 
             while (true)
@@ -303,7 +330,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Auto"))
                 {
-                    DxfDimStyleTableRecord data = baseDimension.GetDimstyleData();
+                    DxfDimStyleTableRecord data = effectiveBase.GetDimstyleData();
                     spacing = 2.0 * data.Dimtxt * (data.Dimscale > 0.0 ? data.Dimscale : 1.0);
                     break;
                 }
@@ -323,8 +350,13 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            if (unsupported)
+            {
+                c.Write("Ignoring unsupported dimension type.");
+            }
+
             var moves = new SortedDictionary<string, double>(StringComparer.OrdinalIgnoreCase);
-            int apart = Spaced(c, baseDimension, handles, spacing, moves);
+            int apart = Spaced(c, effectiveBase, supportedHandles, spacing, moves);
 
             if (apart > 0)
             {
@@ -337,7 +369,7 @@ namespace OpenCAD2D
 
             List<DxfDimension> dimensions = Changeable(c, moves.Keys.ToList(), "Dimension line position", d => true);
             ChangeDimensions(c, dimensions, "Dimension line position", Values(spacing), d =>
-                ShiftLine(d, baseDimension.Handle, moves[d.Handle], c.Document)
+                ShiftLine(d, effectiveBase.Handle, moves[d.Handle], c.Document)
             );
         }
 
