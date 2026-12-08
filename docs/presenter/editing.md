@@ -683,7 +683,7 @@ start and end widths on lightweight polylines (inserted fillet or chamfer corner
 ending width). In PEDIT Multiple, `Undo` after `Join` brings the joined polylines back into the editing set so following
 options such as `Width` apply to all restored polylines. In STRETCH, only `Crossing` boxes and `CPolygon` rings stretch
 vertices (including fit-point and CV `SPLINE` entities, simple/curve-fit/spline-fit heavy 2D `POLYLINE` entities, and
-`DxfAlignedDimension` origin and dimension-line points, matching AutoCAD 2021): a `Window` or left-to-right implied box moves
+aligned dimension origin and dimension-line points, matching AutoCAD 2021): a `Window` or left-to-right implied box moves
 its enclosed objects whole without stretching vertices of other crossed
 objects, and an object taken by both a `Crossing` box and a `Window` box keeps how it was first selected (`C` then `W` stretches;
 `W` then `C` moves whole, measured in AutoCAD 2021). `CPolygon` selects with the polygon itself rather than its bounding box,

@@ -676,6 +676,12 @@ namespace OpenCAD2D
                     }
                 }
 
+                // DxfSpline.FitData refuses CustomParameterization; fall back to Chord as DxfSpline.Refit does.
+                DxfKnotParameterizationEnum knotParam =
+                    data.KnotParam == DxfKnotParameterizationEnum.CustomParameterization
+                        ? DxfKnotParameterizationEnum.Chord
+                        : data.KnotParam;
+
                 try
                 {
                     spline.FitData = new DxfFitData(points, data.Degree, data.FitTolerance)
@@ -683,31 +689,16 @@ namespace OpenCAD2D
                         StartTangent = data.StartTangent,
                         EndTangent = data.EndTangent,
                         TangentsExist = data.TangentsExist,
-                        KnotParam = data.KnotParam,
+                        KnotParam = knotParam,
                         Periodic = data.Periodic,
                     };
-                    return;
                 }
-                catch (Exception exception)
-                    when (exception is ArgumentException
-                        || exception is InvalidOperationException
-                        || exception is NotSupportedException
-                    )
+                catch (ArgumentException exception)
                 {
-                    // Fall back to per-point fit update if custom parameterization rejects FitData assignment.
-                }
-
-                for (int i = 0; i < held.Length && i < points.Count; i++)
-                {
-                    if (held[i])
-                    {
-                        try
-                        {
-                            spline.SetFitPointAt(i, points[i]);
-                        }
-                        catch (Exception exception)
-                            when (exception is ArgumentException || exception is InvalidOperationException) { }
-                    }
+                    // FitData throws ArgumentException when stretching collapses all fit points to a single point or
+                    // yields a singular cubic system (e.g. dragging one end of a 2-point fit spline onto the other);
+                    // leave the spline atomically unchanged instead of half-moved.
+                    GeometryHelperLog.Debug("STRETCH: spline fit rebuild skipped: " + exception.Message);
                 }
 
                 return;

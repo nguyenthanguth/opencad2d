@@ -11,8 +11,8 @@ namespace OpenCAD2D
 {
     /// <summary>
     /// OFFSET as AutoCAD 2021 asks it: a distance or Through, Erase and Layer, then an object and the side, again and again,
-    /// with Multiple and Undo inside. Polylines follow OFFSETGAPTYPE (0 extend, 1 fillet, 2 chamfer) and keep per-vertex
-    /// widths; other curves use the library's <c>GetOffsetCurves</c>.
+    /// with Multiple and Undo inside. Lightweight polylines follow OFFSETGAPTYPE (0 extend, 1 fillet, 2 chamfer) and keep
+    /// per-vertex widths; heavy polylines and other curves use the library's <c>GetOffsetCurves</c>.
     /// </summary>
     internal static partial class CadCommands
     {
@@ -494,7 +494,8 @@ namespace OpenCAD2D
                 throw new ArgumentException("A polyline is offset in its own plane.", nameof(polyline));
             }
 
-            int n = polyline.NumberOfVertices;
+            List<DxfPolyVertex> srcModel = polyline.Model();
+            int n = srcModel.Count;
 
             if (n < 2)
             {
@@ -506,7 +507,7 @@ namespace OpenCAD2D
 
             for (int i = 0; i < n; i++)
             {
-                if (polyline.GetStartWidthAt(i) != constant || polyline.GetEndWidthAt(i) != constant)
+                if (srcModel[i].StartWidth != constant || srcModel[i].EndWidth != constant)
                 {
                     hasPerVertexWidths = true;
                     break;
@@ -531,10 +532,11 @@ namespace OpenCAD2D
 
             for (int i = 0; i < n; i++)
             {
-                srcPoints.Add(polyline.GetPoint2dAt(i));
-                srcBulges.Add(polyline.GetBulgeAt(i));
-                srcSw.Add(polyline.GetStartWidthAt(i));
-                srcEw.Add(polyline.GetEndWidthAt(i));
+                DxfPolyVertex v = srcModel[i];
+                srcPoints.Add(new GeoPoint2(v.X, v.Y));
+                srcBulges.Add(v.Bulge);
+                srcSw.Add(v.StartWidth);
+                srcEw.Add(v.EndWidth);
             }
 
             var chains = new List<KeyValuePair<IReadOnlyList<GeoPoint2>, KeyValuePair<IReadOnlyList<double>, bool>>>();
@@ -657,42 +659,62 @@ namespace OpenCAD2D
                     );
                 }
 
-                var made = new DxfPolyline();
+                double elevation = polyline.Elevation;
+                var model = new List<DxfPolyVertex>(pts.Count);
 
                 for (int i = 0; i < pts.Count; i++)
                 {
                     double b = i < bulges.Count ? bulges[i] : 0.0;
-                    made.AddVertexAt(
-                        i,
-                        pts[i],
-                        b,
-                        hasPerVertexWidths ? outSw[i] : 0.0,
-                        hasPerVertexWidths ? outEw[i] : 0.0
-                    );
+                    double sw = hasPerVertexWidths ? outSw[i] : 0.0;
+                    double ew = hasPerVertexWidths ? outEw[i] : 0.0;
+                    bool hasW = hasPerVertexWidths && (sw != 0.0 || ew != 0.0);
+                    model.Add(new DxfPolyVertex(pts[i].X, pts[i].Y, elevation, b, sw, ew, hasW));
                 }
 
+                var made = new DxfPolyline();
                 made.SetPropertiesFrom(polyline);
-                made.Normal = polyline.Normal;
-                made.Elevation = polyline.Elevation;
-                made.Thickness = polyline.Thickness;
-                made.Plinegen = polyline.Plinegen;
-                made.Closed = closed;
-
-                if (!hasPerVertexWidths && constant != 0.0)
-                {
-                    made.ConstantWidth = constant;
-                }
-
+                made.Take(
+                    model,
+                    closed,
+                    polyline.Normal,
+                    elevation,
+                    polyline.Thickness,
+                    polyline.Plinegen,
+                    hasPerVertexWidths ? 0.0 : constant
+                );
                 result.Add(made);
             }
 
             return result;
         }
 
+        private struct OffsetSourceLine
+        {
+            internal int Index;
+            internal double Ax;
+            internal double Ay;
+            internal double Ux;
+            internal double Uy;
+            internal double Nx;
+            internal double Ny;
+            internal double Length;
+        }
+
+        private struct OffsetSourceArc
+        {
+            internal int Index;
+            internal double Cx;
+            internal double Cy;
+            internal double ExpectedRadius;
+            internal double MidAngle;
+            internal int BulgeSign;
+        }
+
         /// <summary>
-        /// Maps source polyline segment widths onto an offset polyline: segments lying on a source segment's offset carrier
-        /// keep that segment's start/end widths; corner-fill segments (OFFSETGAPTYPE 1 fillet arcs or 2 chamfers) take the
-        /// preceding segment's ending width as both start and end width, matching AutoCAD 2021.
+        /// Maps source polyline segment widths onto an offset polyline in O((M + N) log N) via <see cref="CadRTree"/>:
+        /// segments lying on a source segment's offset carrier keep that segment's start/end widths; corner-fill segments
+        /// (OFFSETGAPTYPE 1 fillet arcs or 2 chamfers) take the preceding segment's ending width as both start and end width,
+        /// matching AutoCAD 2021.
         /// </summary>
         private static void MapOffsetWidths(
             IReadOnlyList<GeoPoint2> srcPts,
@@ -718,6 +740,106 @@ namespace OpenCAD2D
             var matched = new bool[outSegs];
             double matchTol = Math.Max(tolerance.EqualPoint * 10.0, 1E-5);
 
+            var srcLines = new List<OffsetSourceLine>(srcSegs);
+            var srcArcs = new List<OffsetSourceArc>();
+            var lineBoxes = new double[srcSegs * 4];
+            var arcBoxes = new double[srcSegs * 4];
+            var lineIndexBySrc = new int[srcSegs];
+
+            for (int i = 0; i < srcSegs; i++)
+            {
+                lineIndexBySrc[i] = -1;
+                GeoPoint2 a = srcPts[i];
+                GeoPoint2 b = srcPts[(i + 1) % srcCount];
+                double sb = srcBulges[i];
+
+                if (
+                    DxfBulgeChain.TryArc(
+                        a.X,
+                        a.Y,
+                        b.X,
+                        b.Y,
+                        sb,
+                        out double scx,
+                        out double scy,
+                        out double srad,
+                        out double sa0,
+                        out double stheta
+                    )
+                )
+                {
+                    int sign = Math.Sign(sb);
+                    double expectedRadius = srad + sign * offsetDist;
+
+                    if (expectedRadius <= tolerance.EqualPoint)
+                    {
+                        continue;
+                    }
+
+                    int arcSlot = srcArcs.Count;
+                    srcArcs.Add(
+                        new OffsetSourceArc
+                        {
+                            Index = i,
+                            Cx = scx,
+                            Cy = scy,
+                            ExpectedRadius = expectedRadius,
+                            MidAngle = sa0 + stheta * 0.5,
+                            BulgeSign = sign,
+                        }
+                    );
+                    arcBoxes[4 * arcSlot] = scx;
+                    arcBoxes[4 * arcSlot + 1] = scy;
+                    arcBoxes[4 * arcSlot + 2] = scx;
+                    arcBoxes[4 * arcSlot + 3] = scy;
+                }
+                else
+                {
+                    double dx = b.X - a.X;
+                    double dy = b.Y - a.Y;
+                    double slen = Math.Sqrt(dx * dx + dy * dy);
+
+                    if (slen <= tolerance.EqualPoint)
+                    {
+                        continue;
+                    }
+
+                    double ux = dx / slen;
+                    double uy = dy / slen;
+                    // Right-hand unit normal in OCS (positive offsetDist moves along right normal).
+                    double nx = uy;
+                    double ny = -ux;
+                    int lineSlot = srcLines.Count;
+                    lineIndexBySrc[i] = lineSlot;
+                    srcLines.Add(
+                        new OffsetSourceLine
+                        {
+                            Index = i,
+                            Ax = a.X,
+                            Ay = a.Y,
+                            Ux = ux,
+                            Uy = uy,
+                            Nx = nx,
+                            Ny = ny,
+                            Length = slen,
+                        }
+                    );
+                    double axOff = a.X + offsetDist * nx;
+                    double ayOff = a.Y + offsetDist * ny;
+                    double bxOff = b.X + offsetDist * nx;
+                    double byOff = b.Y + offsetDist * ny;
+                    lineBoxes[4 * lineSlot] = Math.Min(axOff, bxOff);
+                    lineBoxes[4 * lineSlot + 1] = Math.Min(ayOff, byOff);
+                    lineBoxes[4 * lineSlot + 2] = Math.Max(axOff, bxOff);
+                    lineBoxes[4 * lineSlot + 3] = Math.Max(ayOff, byOff);
+                }
+            }
+
+            CadRTree lineTree = srcLines.Count > 0 ? new CadRTree(lineBoxes, srcLines.Count) : null;
+            CadRTree arcTree = srcArcs.Count > 0 ? new CadRTree(arcBoxes, srcArcs.Count) : null;
+            var hits = new List<int>();
+            int lastMatchedSrc = -1;
+
             for (int j = 0; j < outSegs; j++)
             {
                 GeoPoint2 p = outPts[j];
@@ -735,169 +857,157 @@ namespace OpenCAD2D
                     out double oa0,
                     out double otheta
                 );
-                GeoVector2 ovec = q - p;
-                double olen = ovec.Length;
-
-                if (!outArc && olen <= tolerance.EqualPoint)
-                {
-                    continue;
-                }
 
                 int bestIdx = -1;
                 bool bestReversed = false;
                 double bestPrimary = double.PositiveInfinity;
                 double bestSecondary = double.PositiveInfinity;
 
-                for (int i = 0; i < srcSegs; i++)
+                if (!outArc)
                 {
-                    GeoPoint2 a = srcPts[i];
-                    GeoPoint2 b = srcPts[(i + 1) % srcCount];
-                    double sb = srcBulges[i];
-                    bool srcArc = DxfBulgeChain.TryArc(
-                        a.X,
-                        a.Y,
-                        b.X,
-                        b.Y,
-                        sb,
-                        out double scx,
-                        out double scy,
-                        out double srad,
-                        out double sa0,
-                        out double stheta
-                    );
+                    double odx = q.X - p.X;
+                    double ody = q.Y - p.Y;
+                    double olen = Math.Sqrt(odx * odx + ody * ody);
 
-                    if (srcArc != outArc)
+                    if (olen <= tolerance.EqualPoint || lineTree == null)
                     {
                         continue;
                     }
 
-                    if (!srcArc)
+                    double oux = odx / olen;
+                    double ouy = ody / olen;
+                    double mx = (p.X + q.X) * 0.5;
+                    double my = (p.Y + q.Y) * 0.5;
+                    hits.Clear();
+                    lineTree.Search(
+                        Math.Min(p.X, q.X) - matchTol,
+                        Math.Min(p.Y, q.Y) - matchTol,
+                        Math.Max(p.X, q.X) + matchTol,
+                        Math.Max(p.Y, q.Y) + matchTol,
+                        hits
+                    );
+
+                    for (int h = 0; h < hits.Count; h++)
                     {
-                        GeoVector2 svec = b - a;
-                        double slen = svec.Length;
+                        TryMatchOffsetLine(
+                            srcLines[hits[h]],
+                            oux,
+                            ouy,
+                            mx,
+                            my,
+                            offsetDist,
+                            matchTol,
+                            ref bestIdx,
+                            ref bestReversed,
+                            ref bestPrimary,
+                            ref bestSecondary
+                        );
+                    }
 
-                        if (slen <= tolerance.EqualPoint)
+                    // Cover rare extreme-miter slivers trimmed completely past their source segment's shifted endpoints.
+                    if (bestPrimary > 1E-9 && lastMatchedSrc >= 0)
+                    {
+                        for (int delta = -2; delta <= 4; delta++)
                         {
-                            continue;
-                        }
+                            int srcIdx = lastMatchedSrc + delta;
 
-                        double ux = svec.X / slen;
-                        double uy = svec.Y / slen;
-                        double oux = ovec.X / olen;
-                        double ouy = ovec.Y / olen;
-                        double dot = ux * oux + uy * ouy;
+                            if (srcClosed)
+                            {
+                                srcIdx = ((srcIdx % srcSegs) + srcSegs) % srcSegs;
+                            }
+                            else if (srcIdx < 0 || srcIdx >= srcSegs)
+                            {
+                                continue;
+                            }
 
-                        if (Math.Abs(dot) < 1.0 - 1E-5)
-                        {
-                            continue;
-                        }
+                            int slot = lineIndexBySrc[srcIdx];
 
-                        // Right-hand unit normal in OCS (positive offsetDist moves along right normal).
-                        double nx = uy;
-                        double ny = -ux;
-                        double mx = (p.X + q.X) * 0.5;
-                        double my = (p.Y + q.Y) * 0.5;
-                        double perpErr = Math.Abs((mx - a.X) * nx + (my - a.Y) * ny - offsetDist);
-
-                        if (perpErr > matchTol)
-                        {
-                            continue;
-                        }
-
-                        double along = (mx - a.X) * ux + (my - a.Y) * uy;
-                        double excess =
-                            along < 0.0 ? -along
-                            : along > slen ? along - slen
-                            : 0.0;
-
-                        if (
-                            excess < bestPrimary - 1E-9
-                            || (Math.Abs(excess - bestPrimary) <= 1E-9 && perpErr < bestSecondary - 1E-12)
-                        )
-                        {
-                            bestIdx = i;
-                            bestReversed = dot < 0.0;
-                            bestPrimary = excess;
-                            bestSecondary = perpErr;
+                            if (slot >= 0)
+                            {
+                                TryMatchOffsetLine(
+                                    srcLines[slot],
+                                    oux,
+                                    ouy,
+                                    mx,
+                                    my,
+                                    offsetDist,
+                                    matchTol,
+                                    ref bestIdx,
+                                    ref bestReversed,
+                                    ref bestPrimary,
+                                    ref bestSecondary
+                                );
+                            }
                         }
                     }
-                    else
+                }
+                else
+                {
+                    if (arcTree == null)
                     {
-                        double centerErr = Math.Sqrt((ocx - scx) * (ocx - scx) + (ocy - scy) * (ocy - scy));
+                        continue;
+                    }
 
-                        if (centerErr > matchTol)
-                        {
-                            continue;
-                        }
+                    double omid = oa0 + otheta * 0.5;
+                    int obSign = Math.Sign(ob);
+                    hits.Clear();
+                    arcTree.Search(ocx - matchTol, ocy - matchTol, ocx + matchTol, ocy + matchTol, hits);
 
-                        // A CCW arc (sb > 0) has its right normal pointing outward (radius + offsetDist); CW inward.
-                        double expectedRadius = srad + Math.Sign(sb) * offsetDist;
-                        double radErr = Math.Abs(orad - expectedRadius);
-
-                        if (expectedRadius <= tolerance.EqualPoint || radErr > matchTol)
-                        {
-                            continue;
-                        }
-
-                        double omid = oa0 + otheta * 0.5;
-                        double smid = sa0 + stheta * 0.5;
-                        double dAng = Math.Abs(Math.Atan2(Math.Sin(omid - smid), Math.Cos(omid - smid)));
-                        double err = centerErr + radErr;
-
-                        if (
-                            dAng < bestPrimary - 1E-9
-                            || (Math.Abs(dAng - bestPrimary) <= 1E-9 && err < bestSecondary - 1E-12)
-                        )
-                        {
-                            bestIdx = i;
-                            bestReversed = Math.Sign(ob) != Math.Sign(sb);
-                            bestPrimary = dAng;
-                            bestSecondary = err;
-                        }
+                    for (int h = 0; h < hits.Count; h++)
+                    {
+                        TryMatchOffsetArc(
+                            srcArcs[hits[h]],
+                            ocx,
+                            ocy,
+                            orad,
+                            omid,
+                            obSign,
+                            matchTol,
+                            ref bestIdx,
+                            ref bestReversed,
+                            ref bestPrimary,
+                            ref bestSecondary
+                        );
                     }
                 }
 
                 if (bestIdx >= 0)
                 {
                     matched[j] = true;
+                    lastMatchedSrc = bestIdx;
                     outSw[j] = bestReversed ? srcEw[bestIdx] : srcSw[bestIdx];
                     outEw[j] = bestReversed ? srcSw[bestIdx] : srcEw[bestIdx];
                 }
             }
 
-            // Fill corner-fill segments (fillets/chamfers) from the nearest preceding matched segment's ending width.
-            for (int j = 0; j < outSegs; j++)
+            // Fill corner-fill segments (fillets/chamfers) in O(M) from the nearest preceding matched segment's ending width.
+            int lastMatched = -1;
+
+            for (int j = outSegs - 1; j >= 0; j--)
             {
                 if (matched[j])
                 {
-                    continue;
+                    lastMatched = j;
+                    break;
                 }
+            }
 
-                double width = 0.0;
+            if (lastMatched >= 0)
+            {
+                double currentWidth = outClosed ? outEw[lastMatched] : 0.0;
 
-                for (int step = 1; step <= outSegs; step++)
+                for (int j = 0; j < outSegs; j++)
                 {
-                    int prev = j - step;
-
-                    if (prev < 0)
+                    if (matched[j])
                     {
-                        if (!outClosed)
-                        {
-                            break;
-                        }
-
-                        prev += outSegs;
+                        currentWidth = outEw[j];
                     }
-
-                    if (matched[prev])
+                    else
                     {
-                        width = outEw[prev];
-                        break;
+                        outSw[j] = currentWidth;
+                        outEw[j] = currentWidth;
                     }
                 }
-
-                outSw[j] = width;
-                outEw[j] = width;
             }
 
             if (!outClosed && outCount > 1)
@@ -905,6 +1015,109 @@ namespace OpenCAD2D
                 double endW = outEw[outCount - 2];
                 outSw[outCount - 1] = endW;
                 outEw[outCount - 1] = endW;
+            }
+        }
+
+        private static void TryMatchOffsetLine(
+            OffsetSourceLine line,
+            double oux,
+            double ouy,
+            double mx,
+            double my,
+            double offsetDist,
+            double matchTol,
+            ref int bestIdx,
+            ref bool bestReversed,
+            ref double bestPrimary,
+            ref double bestSecondary
+        )
+        {
+            double dot = line.Ux * oux + line.Uy * ouy;
+
+            if (Math.Abs(dot) < 1.0 - 1E-5)
+            {
+                return;
+            }
+
+            double perpErr = Math.Abs((mx - line.Ax) * line.Nx + (my - line.Ay) * line.Ny - offsetDist);
+
+            if (perpErr > matchTol)
+            {
+                return;
+            }
+
+            double along = (mx - line.Ax) * line.Ux + (my - line.Ay) * line.Uy;
+            double excess =
+                along < 0.0 ? -along
+                : along > line.Length ? along - line.Length
+                : 0.0;
+
+            if (
+                excess < bestPrimary - 1E-9
+                || (
+                    Math.Abs(excess - bestPrimary) <= 1E-9
+                    && (
+                        perpErr < bestSecondary - 1E-12
+                        || (Math.Abs(perpErr - bestSecondary) <= 1E-12 && (bestIdx < 0 || line.Index < bestIdx))
+                    )
+                )
+            )
+            {
+                bestIdx = line.Index;
+                bestReversed = dot < 0.0;
+                bestPrimary = excess;
+                bestSecondary = perpErr;
+            }
+        }
+
+        private static void TryMatchOffsetArc(
+            OffsetSourceArc arc,
+            double ocx,
+            double ocy,
+            double orad,
+            double omid,
+            int obSign,
+            double matchTol,
+            ref int bestIdx,
+            ref bool bestReversed,
+            ref double bestPrimary,
+            ref double bestSecondary
+        )
+        {
+            double dcx = ocx - arc.Cx;
+            double dcy = ocy - arc.Cy;
+            double centerErr = Math.Sqrt(dcx * dcx + dcy * dcy);
+
+            if (centerErr > matchTol)
+            {
+                return;
+            }
+
+            double radErr = Math.Abs(orad - arc.ExpectedRadius);
+
+            if (radErr > matchTol)
+            {
+                return;
+            }
+
+            double dAng = Math.Abs(Math.Atan2(Math.Sin(omid - arc.MidAngle), Math.Cos(omid - arc.MidAngle)));
+            double err = centerErr + radErr;
+
+            if (
+                dAng < bestPrimary - 1E-9
+                || (
+                    Math.Abs(dAng - bestPrimary) <= 1E-9
+                    && (
+                        err < bestSecondary - 1E-12
+                        || (Math.Abs(err - bestSecondary) <= 1E-12 && (bestIdx < 0 || arc.Index < bestIdx))
+                    )
+                )
+            )
+            {
+                bestIdx = arc.Index;
+                bestReversed = obSign != arc.BulgeSign;
+                bestPrimary = dAng;
+                bestSecondary = err;
             }
         }
     }

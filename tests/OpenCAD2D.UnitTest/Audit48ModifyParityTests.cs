@@ -1,10 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using GeometryHelper.UnitTest;
 using Xunit;
+using Xunit.Abstractions;
 using static OpenCAD2D.UnitTest.EditingDrawings;
 
 namespace OpenCAD2D.UnitTest
@@ -579,6 +583,231 @@ namespace OpenCAD2D.UnitTest
                 line.Contains("overlapping object(s) or segment(s) deleted")
             );
             Assert.True(Tol.EqualPoint > 0.0);
+        }
+
+        [Fact]
+        public void Row3_Stretch_TwoPointFitSplineCollapsedToOnePoint_LeavesSplineUnchangedAtomically()
+        {
+            CadDocument doc = Blank();
+            CadCommandSession session = Start(doc);
+            Run(session, "SPLINE", P(0, 0), P(10, 0), Enter);
+            DxfSpline spline = Assert.Single(All<DxfSpline>(doc.ModelSpace));
+
+            // Stretching (10,0) directly onto (0,0) collapses all fit points; spline stays intact instead of throwing or half-moving.
+            Run(session, "STRETCH", "C", P(8, -2), P(12, 2), Enter, P(0, 0), P(-10, 0));
+            AssertPointNear(new GeoPoint3(0, 0, 0), spline.GetFitPointAt(0));
+            AssertPointNear(new GeoPoint3(10, 0, 0), spline.GetFitPointAt(1));
+        }
+
+        [Fact]
+        public void Row1_Offset_ZigzagWithPerVertexWidths_MatchesExpectedWidthsAcrossGapTypes()
+        {
+            const int count = 40;
+
+            for (int gapType = 0; gapType <= 2; gapType++)
+            {
+                CadDocument doc = Blank();
+                var plain = BuildZigzag(count, false);
+                var wide = BuildZigzag(count, true);
+                doc.Database.ModelSpace.AppendEntity(plain);
+                doc.Database.ModelSpace.AppendEntity(wide);
+
+                CadCommandSession session = Start(doc);
+                Run(session, "SETVAR", "OFFSETGAPTYPE", gapType.ToString(CultureInfo.InvariantCulture));
+
+                IReadOnlyList<DxfCurve> plainCurves = CadCommands.OffsetCurves(
+                    session,
+                    plain.Handle,
+                    new GeoPoint2(0.5, -5.0),
+                    0.1,
+                    true
+                );
+                IReadOnlyList<DxfCurve> wideCurves = CadCommands.OffsetCurves(
+                    session,
+                    wide.Handle,
+                    new GeoPoint2(0.5, -5.0),
+                    0.1,
+                    true
+                );
+
+                DxfPolyline plainOut = Assert.IsType<DxfPolyline>(Assert.Single(plainCurves));
+                DxfPolyline wideOut = Assert.IsType<DxfPolyline>(Assert.Single(wideCurves));
+                Assert.Equal(plainOut.NumberOfVertices, wideOut.NumberOfVertices);
+
+                for (int i = 0; i < plainOut.NumberOfVertices; i++)
+                {
+                    AssertPointNear(plainOut.GetPoint2dAt(i), wideOut.GetPoint2dAt(i));
+                }
+
+                // First segment matches source segment 0: (0.25, 0.50).
+                Assert.Equal(0.25, wideOut.GetStartWidthAt(0), 6);
+                Assert.Equal(0.50, wideOut.GetEndWidthAt(0), 6);
+
+                if (gapType == 0)
+                {
+                    // Every segment maps 1-to-1 with source segment i.
+                    Assert.Equal(count, wideOut.NumberOfVertices);
+
+                    for (int i = 0; i < count - 1; i++)
+                    {
+                        double expectedSw = 0.25 + (i % 4) * 0.25;
+                        double expectedEw = expectedSw + 0.25;
+                        Assert.Equal(expectedSw, wideOut.GetStartWidthAt(i), 6);
+                        Assert.Equal(expectedEw, wideOut.GetEndWidthAt(i), 6);
+                    }
+
+                    double lastEw = 0.50 + ((count - 2) % 4) * 0.25;
+                    Assert.Equal(lastEw, wideOut.GetStartWidthAt(count - 1), 6);
+                    Assert.Equal(lastEw, wideOut.GetEndWidthAt(count - 1), 6);
+                }
+                else
+                {
+                    // Every outward corner inserts a fillet or chamfer whose width equals the preceding segment's end width.
+                    Assert.True(wideOut.NumberOfVertices > count);
+                    int outCount = wideOut.NumberOfVertices;
+                    Assert.Equal(wideOut.GetEndWidthAt(outCount - 2), wideOut.GetStartWidthAt(outCount - 1), 6);
+                    Assert.Equal(wideOut.GetEndWidthAt(outCount - 2), wideOut.GetEndWidthAt(outCount - 1), 6);
+                }
+            }
+        }
+
+        internal static DxfPolyline BuildZigzag(int vertices, bool withPerVertexWidths)
+        {
+            var poly = new DxfPolyline();
+
+            for (int i = 0; i < vertices; i++)
+            {
+                double x = i * 2.0;
+                double y = (i & 1) == 0 ? 0.0 : 2.0;
+                double sw = withPerVertexWidths ? 0.25 + (i % 4) * 0.25 : 0.0;
+                double ew = withPerVertexWidths ? sw + 0.25 : 0.0;
+                poly.AddVertexAt(i, new GeoPoint2(x, y), 0.0, sw, ew);
+            }
+
+            return poly;
+        }
+    }
+
+    /// <summary>
+    /// Timing guard ensuring OFFSET of a 4000-vertex polyline with per-vertex widths stays within 1.5x of the no-width path
+    /// (preventing quadratic width mapping during live OFFSET preview).
+    /// </summary>
+    [Collection(ViewerSpeedCollection.Name)]
+    public sealed class Audit48ModifyOffsetSpeedTests
+    {
+        private const int Runs = 3;
+        private const int MostRuns = 5;
+        private readonly ITestOutputHelper _output;
+
+        public Audit48ModifyOffsetSpeedTests(ITestOutputHelper output)
+        {
+            _output = output;
+        }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void Row1_Offset_FourThousandVertexPolylineWithWidths_IsWithinOneAndAHalfTimesNoWidthPath()
+        {
+            const int vertices = 4000;
+            CadDocument warmDoc = Blank();
+            DxfPolyline warmPlain = Audit48ModifyParityTests.BuildZigzag(20, false);
+            DxfPolyline warmWide = Audit48ModifyParityTests.BuildZigzag(20, true);
+            warmDoc.Database.ModelSpace.AppendEntity(warmPlain);
+            warmDoc.Database.ModelSpace.AppendEntity(warmWide);
+            CadCommandSession warmSession = Session(warmDoc);
+            warmSession.Tolerance = Tolerance.Default;
+            CadCommands.OffsetCurves(warmSession, warmPlain.Handle, new GeoPoint2(0.5, -5.0), 0.1, true);
+            CadCommands.OffsetCurves(warmSession, warmWide.Handle, new GeoPoint2(0.5, -5.0), 0.1, true);
+
+            CadDocument doc = Blank();
+            DxfPolyline plain = Audit48ModifyParityTests.BuildZigzag(vertices, false);
+            DxfPolyline wide = Audit48ModifyParityTests.BuildZigzag(vertices, true);
+            doc.Database.ModelSpace.AppendEntity(plain);
+            doc.Database.ModelSpace.AppendEntity(wide);
+            CadCommandSession session = Session(doc);
+            session.Tolerance = Tolerance.Default;
+
+            var plainMs = new List<double>();
+            var wideMs = new List<double>();
+            double plainBest = double.MaxValue;
+            double wideBest = double.MaxValue;
+            DxfPolyline plainOut = null;
+            DxfPolyline wideOut = null;
+
+            for (int i = 0; i < MostRuns && (i < Runs || wideBest > 1.5 * plainBest); i++)
+            {
+                double tPlain = Measure(() =>
+                    plainOut = (DxfPolyline)
+                        CadCommands.OffsetCurves(session, plain.Handle, new GeoPoint2(0.5, -5.0), 0.1, true)[0]
+                );
+                plainMs.Add(tPlain);
+                plainBest = Math.Min(plainBest, tPlain);
+
+                double tWide = Measure(() =>
+                    wideOut = (DxfPolyline)
+                        CadCommands.OffsetCurves(session, wide.Handle, new GeoPoint2(0.5, -5.0), 0.1, true)[0]
+                );
+                wideMs.Add(tWide);
+                wideBest = Math.Min(wideBest, tWide);
+            }
+
+            _output.WriteLine(
+                "OFFSET 4000-vertex zigzag: plain best "
+                    + plainBest.ToString("0.0", CultureInfo.InvariantCulture)
+                    + " ms ("
+                    + SpeedGuard.Describe(plainMs)
+                    + "), wide best "
+                    + wideBest.ToString("0.0", CultureInfo.InvariantCulture)
+                    + " ms ("
+                    + SpeedGuard.Describe(wideMs)
+                    + "), ratio "
+                    + (wideBest / plainBest).ToString("0.00", CultureInfo.InvariantCulture)
+                    + "x"
+            );
+
+            Assert.NotNull(plainOut);
+            Assert.NotNull(wideOut);
+            Assert.Equal(plainOut.NumberOfVertices, wideOut.NumberOfVertices);
+            Assert.Equal(vertices, wideOut.NumberOfVertices);
+
+            // Spot-check preserved per-vertex widths at start, middle and end.
+            foreach (int idx in new[] { 0, 1, 1999, 2000, vertices - 2 })
+            {
+                double expectedSw = 0.25 + (idx % 4) * 0.25;
+                double expectedEw = expectedSw + 0.25;
+                Assert.Equal(expectedSw, wideOut.GetStartWidthAt(idx), 6);
+                Assert.Equal(expectedEw, wideOut.GetEndWidthAt(idx), 6);
+            }
+
+            double finalEw = 0.50 + ((vertices - 2) % 4) * 0.25;
+            Assert.Equal(finalEw, wideOut.GetStartWidthAt(vertices - 1), 6);
+            Assert.Equal(finalEw, wideOut.GetEndWidthAt(vertices - 1), 6);
+
+            Assert.True(
+                wideBest <= 1.5 * plainBest,
+                "OFFSET with widths took "
+                    + wideBest.ToString("0", CultureInfo.InvariantCulture)
+                    + " ms against "
+                    + plainBest.ToString("0", CultureInfo.InvariantCulture)
+                    + " ms without widths ("
+                    + (wideBest / plainBest).ToString("0.00", CultureInfo.InvariantCulture)
+                    + "x, limit 1.50x; plain: "
+                    + SpeedGuard.Describe(plainMs)
+                    + "; wide: "
+                    + SpeedGuard.Describe(wideMs)
+                    + ")."
+            );
+        }
+
+        private static double Measure(Action work)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            var watch = Stopwatch.StartNew();
+            work();
+            watch.Stop();
+            return watch.Elapsed.TotalMilliseconds;
         }
     }
 }

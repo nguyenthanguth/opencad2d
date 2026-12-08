@@ -5,7 +5,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 ## Unreleased
 
 - **FIXED.** Registered `OFFSETGAPTYPE` (`0` extend, `1` fillet, `2` chamfer) and updated `OFFSET` to honour it on lightweight polylines while preserving per-vertex start/end widths, matching AutoCAD 2021 (`docs/presenter/editing.md`).
-- **FIXED.** `STRETCH` now stretches fit-point and CV `SPLINE` entities, simple and curve/spline-fitted heavy 2D `POLYLINE` entities, and `DxfAlignedDimension` entities partly inside a crossing window (`docs/presenter/editing.md`).
+- **FIXED.** `STRETCH` now stretches fit-point and CV `SPLINE` entities, simple and curve/spline-fitted heavy 2D `POLYLINE` entities, and aligned dimensions partly inside a crossing window (`docs/presenter/editing.md`).
 - **FIXED.** Classic `-ARRAY` now remembers its last type default (`<R>`/`<P>`) and uses the last selected object's reference point for Polar `Rotate = No`, and `-OVERKILL` with `Optimize polylines = Yes` now still merges consecutive collinear polyline segments when both Combine options are `No` (`docs/presenter/editing.md`).
 - **FIXED.** `-TABLE` by a window (Auto columns, a fixed row count) shares the spare height equally across the rows and makes a table at the minimum row heights for a window at or below them, zero height included, as AutoCAD 2021 does; TABLE's Specify window uses the same rule.
 - **FIXED.** `PSLTSCALE` is now stored per layout in `AcDbLayout` group 70 bit 1 (syncing `$PSLTSCALE` on tab switch) and scales model-space linetypes inside layout viewports to paper units on screen and PDF (`docs/presenter/editing.md`).
