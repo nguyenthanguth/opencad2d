@@ -991,7 +991,8 @@ namespace OpenCAD2D
         /// end vertex where it turns clockwise), the parameters counted on from the arc's start, the end past a turn where it
         /// crosses 0: 5.235988 and 8.028514 for the arc from 300 to 100 degrees. A partial length's are nearest points of the arc
         /// at their angles counted so, 0.349066 and 1.745329 for one from 20 to 100 degrees. Then the arc's centre, at the
-        /// parameter of the arc's start.
+        /// parameter of the arc's start. When <paramref name="dimension"/> is null (such as in DIMREASSOCIATE), the whole arc's
+        /// start (0), end (1), and centre (2) references are returned directly.
         /// </summary>
         internal static DxfOsnapPointRef[] ArcLengthEnds(
             DxfEntity source,
@@ -999,10 +1000,9 @@ namespace OpenCAD2D
             GeoPoint2 center,
             double start,
             double sweep,
-            DxfArcDimension dimension
+            DxfArcDimension dimension = null
         )
         {
-            double least = Tolerance.Default.EqualPoint;
             GeoPoint3 startPoint;
             GeoPoint3 endPoint;
             GeoPoint3 centerPoint;
@@ -1022,27 +1022,37 @@ namespace OpenCAD2D
                 centerPoint = new GeoPoint3(center.X, center.Y, startPoint.Z);
             }
 
-            GeoPoint3[] ends = { dimension.XLine1Point, dimension.XLine2Point };
             var references = new DxfOsnapPointRef[3];
 
-            for (int i = 0; i < 2; i++)
+            if (dimension == null)
             {
-                GeoPoint3 end = ends[i];
-                var at = new GeoPoint2(end.X, end.Y);
-                references[i] =
-                    !dimension.IsPartial && Distance(at, startPoint) <= least
-                        ? new DxfOsnapPointRef(i, startType, source.Handle, marker, start, startPoint, null)
-                    : !dimension.IsPartial && Distance(at, endPoint) <= least
-                        ? new DxfOsnapPointRef(i, endType, source.Handle, marker, start + sweep, endPoint, null)
-                    : new DxfOsnapPointRef(
-                        i,
-                        DxfOsnapType.Nearest,
-                        source.Handle,
-                        marker,
-                        start + Normal(AngleOf(at, center) - start),
-                        end,
-                        null
-                    );
+                references[0] = new DxfOsnapPointRef(0, startType, source.Handle, marker, start, startPoint, null);
+                references[1] = new DxfOsnapPointRef(1, endType, source.Handle, marker, start + sweep, endPoint, null);
+            }
+            else
+            {
+                double least = Tolerance.Default.EqualPoint;
+                GeoPoint3[] ends = { dimension.XLine1Point, dimension.XLine2Point };
+
+                for (int i = 0; i < 2; i++)
+                {
+                    GeoPoint3 end = ends[i];
+                    var at = new GeoPoint2(end.X, end.Y);
+                    references[i] =
+                        !dimension.IsPartial && Distance(at, startPoint) <= least
+                            ? new DxfOsnapPointRef(i, startType, source.Handle, marker, start, startPoint, null)
+                        : !dimension.IsPartial && Distance(at, endPoint) <= least
+                            ? new DxfOsnapPointRef(i, endType, source.Handle, marker, start + sweep, endPoint, null)
+                        : new DxfOsnapPointRef(
+                            i,
+                            DxfOsnapType.Nearest,
+                            source.Handle,
+                            marker,
+                            start + Normal(AngleOf(at, center) - start),
+                            end,
+                            null
+                        );
+                }
             }
 
             references[2] = new DxfOsnapPointRef(
@@ -1055,45 +1065,6 @@ namespace OpenCAD2D
                 null
             );
             return references;
-        }
-
-        /// <summary>
-        /// The references of an arc or a polyline arc segment selected in DIMREASSOCIATE for an arc length dimension:
-        /// the arc's start (0), end (1), and center (2), using the same parameter conventions as <see cref="ArcLengthEnds"/>.
-        /// </summary>
-        internal static DxfOsnapPointRef[] ArcLengthWholeEnds(
-            DxfEntity source,
-            int marker,
-            GeoPoint2 center,
-            double start,
-            double sweep
-        )
-        {
-            GeoPoint3 startPoint;
-            GeoPoint3 endPoint;
-            GeoPoint3 centerPoint;
-            DxfOsnapType startType = DxfOsnapType.StartPoint;
-            DxfOsnapType endType = DxfOsnapType.Endpoint;
-
-            if (source is DxfArc arc)
-            {
-                startPoint = arc.StartPoint;
-                endPoint = arc.EndPoint;
-                centerPoint = arc.Center;
-            }
-            else
-            {
-                var polyline = (DxfPolyline)source;
-                PolylineArcEndTypes(polyline, marker, out startPoint, out endPoint, out startType, out endType);
-                centerPoint = new GeoPoint3(center.X, center.Y, startPoint.Z);
-            }
-
-            return new[]
-            {
-                new DxfOsnapPointRef(0, startType, source.Handle, marker, start, startPoint, null),
-                new DxfOsnapPointRef(1, endType, source.Handle, marker, start + sweep, endPoint, null),
-                new DxfOsnapPointRef(2, DxfOsnapType.Center, source.Handle, marker, start, centerPoint, null),
-            };
         }
 
         /// <summary>

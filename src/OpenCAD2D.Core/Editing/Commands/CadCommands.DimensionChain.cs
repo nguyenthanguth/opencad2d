@@ -247,34 +247,60 @@ namespace OpenCAD2D
 
                     if (IsExplodedDim(c))
                     {
-                        double measured;
+                        string defaultText = null;
+                        List<DxfEntity> probe = null;
 
                         if (chain.Ordinate)
                         {
-                            var axis = chain.AlongX
-                                ? new GeoVector2(Math.Cos(chain.Turn), Math.Sin(chain.Turn))
-                                : new GeoVector2(-Math.Sin(chain.Turn), Math.Cos(chain.Turn));
-                            measured = Math.Abs(
-                                (pickedPoint - chain.Origin).X * axis.X + (pickedPoint - chain.Origin).Y * axis.Y
-                            );
+                            if ((next.LeaderEnd - pickedPoint).Length > c.Session.Tolerance.EqualPoint)
+                            {
+                                probe = OrdinateMade(
+                                    c,
+                                    style,
+                                    chain.AlongX,
+                                    chain.Origin,
+                                    chain.Turn,
+                                    pickedPoint,
+                                    next.LeaderEnd,
+                                    null,
+                                    null,
+                                    out _,
+                                    out defaultText
+                                );
+                            }
                         }
                         else if (chain.Angular)
                         {
-                            double a1 = Math.Atan2(chain.Origin.Y - chain.Vertex.Y, chain.Origin.X - chain.Vertex.X);
-                            double a2 = Math.Atan2(pickedPoint.Y - chain.Vertex.Y, pickedPoint.X - chain.Vertex.X);
-                            double turn = CadGrips.Sweep(a1, a2);
-                            measured = turn <= Math.PI ? turn : 2.0 * Math.PI - turn;
+                            probe = AngularDimensionMade(
+                                c,
+                                moving,
+                                chain.Vertex,
+                                chain.Origin,
+                                pickedPoint,
+                                next.Radius,
+                                out _,
+                                out defaultText
+                            );
                         }
                         else
                         {
-                            var along = new GeoVector2(Math.Cos(chain.Angle), Math.Sin(chain.Angle));
-                            measured = Math.Abs(
-                                (pickedPoint - chain.Origin).X * along.X + (pickedPoint - chain.Origin).Y * along.Y
+                            probe = LinearDimensionMade(
+                                c,
+                                moving,
+                                chain.Angle,
+                                chain.Origin,
+                                pickedPoint,
+                                next.Line,
+                                out _,
+                                out defaultText
                             );
                         }
 
-                        yield return DimTextPrompt(c, chain.Ordinate ? style : moving, measured, chain.Angular);
-                        ReadDimText(c, ref overrideText);
+                        if (probe != null)
+                        {
+                            yield return DimTextPrompt(defaultText);
+                            ReadDimText(c, ref overrideText);
+                        }
                     }
 
                     // AutoCAD 2021 ties the new dimension's second point to what it was snapped to, and its first to what the

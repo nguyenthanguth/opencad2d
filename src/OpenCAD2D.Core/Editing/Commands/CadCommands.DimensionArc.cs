@@ -210,7 +210,6 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 placedAt = c.Input.Point;
-            GeoPoint2? customTextAt = null;
 
             if (IsExplodedDim(c))
             {
@@ -227,7 +226,7 @@ namespace OpenCAD2D
 
                 if (c.Input.IsPoint)
                 {
-                    customTextAt = c.Input.Point;
+                    placedAt = c.Input.Point;
                 }
             }
 
@@ -244,8 +243,7 @@ namespace OpenCAD2D
                 text,
                 textAngle,
                 partial,
-                leader,
-                customTextAt
+                leader
             );
 
             // Tied to the arc, the ends of its length and its centre, as AutoCAD 2021 ties an arc length dimension.
@@ -319,8 +317,7 @@ namespace OpenCAD2D
             string text,
             double? textAngle,
             bool partial,
-            bool leader,
-            GeoPoint2? customTextAt = null
+            bool leader
         )
         {
             ArcLengthSpanAt(center, location, c.Session.Tolerance.EqualPoint, ref start, ref sweep);
@@ -392,11 +389,6 @@ namespace OpenCAD2D
             if (textAngle.HasValue)
             {
                 made.TextRotation = StoredTextRotation(made, textAngle);
-            }
-
-            if (customTextAt.HasValue && IsExplodedDim(c))
-            {
-                MoveExplodedText(picture, customTextAt.Value);
             }
 
             return AddedHandle(Place(c, style, textHeight, made, picture));

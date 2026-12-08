@@ -146,7 +146,10 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="message">The message of the prompt.</param>
         /// <param name="only">Whether an object is of the kind asked for.</param>
-        /// <param name="keywords">Optional keywords accepted at the selection prompt (e.g. DIMREASSOCIATE's Disassociated).</param>
+        /// <param name="keywords">
+        /// Optional keywords accepted at the selection prompt (e.g. DIMREASSOCIATE's Disassociated); only offered and read when
+        /// the prompt is shown (ignored when pre-selected objects are taken).
+        /// </param>
         /// <returns>The prompts to yield.</returns>
         internal IEnumerable<CadPrompt> SelectObjectsOf(
             string message,

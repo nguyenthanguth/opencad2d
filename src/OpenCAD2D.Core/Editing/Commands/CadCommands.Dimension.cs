@@ -1531,12 +1531,11 @@ namespace OpenCAD2D
                     ReadDimText(c, ref text);
                 }
 
-                GeoPoint2? customTextAt = null;
                 yield return CadPrompt.ForPoint("Enter text location (or press ENTER)");
 
                 if (c.Input.IsPoint)
                 {
-                    customTextAt = c.Input.Point;
+                    placedAt = c.Input.Point;
                 }
 
                 picture = AngularMade(placedAt, text, quadrant, textAngle, out made, out words);
@@ -1545,11 +1544,6 @@ namespace OpenCAD2D
                 {
                     c.Write("*Invalid* The angle measures nothing.");
                     yield break;
-                }
-
-                if (customTextAt.HasValue)
-                {
-                    MoveExplodedText(picture, customTextAt.Value);
                 }
             }
             else if (!IsExplodedDim(c))
@@ -1872,6 +1866,13 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Prompts for a dimension's text override with an already-formatted default value
+        /// (<c>Enter dimension text &lt;100.0000&gt;:</c>).
+        /// </summary>
+        private static CadPrompt DimTextPrompt(string defaultText) =>
+            CadPrompt.ForString("Enter dimension text", defaultText).AllowingSpaces().KeepingWhitespaceOnly();
+
+        /// <summary>
         /// Prompts for a dimension's text override, offering the measured value formatted as AutoCAD 2021 offers it
         /// (<c>Enter dimension text &lt;100.0000&gt;:</c>). Reuses <see cref="DxfDimFormat"/> with the style's
         /// DIMLUNIT/DIMDEC/DIMZIN/DIMLFAC or DIMAUNIT/DIMADEC/DIMZIN (omitting DIMPOST, DIMDSEP, DIMRND, DIMALT, MTEXT
@@ -1882,11 +1883,7 @@ namespace OpenCAD2D
             DxfDimStyleTableRecord style,
             double measured,
             bool angular = false
-        ) =>
-            CadPrompt
-                .ForString("Enter dimension text", DimTextDefault(c, style, measured, angular))
-                .AllowingSpaces()
-                .KeepingWhitespaceOnly();
+        ) => DimTextPrompt(DimTextDefault(c, style, measured, angular));
 
         /// <summary>Prompts for a dimension's text angle (<c>Specify angle of dimension text:</c>).</summary>
         private static CadPrompt DimTextAnglePrompt() => CadPrompt.ForAngle("Specify angle of dimension text");
@@ -1931,7 +1928,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Reads the answer to <see cref="DimTextPrompt"/>: typed text becomes the override, while Enter restores the
+        /// Reads the answer to <see cref="DimTextPrompt(string)"/>: typed text becomes the override, while Enter restores the
         /// associative measurement (empty override), matching AutoCAD 2021.
         /// </summary>
         private static void ReadDimText(CadCommandContext c, ref string text)
@@ -4210,19 +4207,6 @@ namespace OpenCAD2D
 
         /// <summary>Whether DIMASSOC is 0 (create exploded dimension entities directly in space).</summary>
         private static bool IsExplodedDim(CadCommandContext c) => c.Database.DimAssoc == 0;
-
-        /// <summary>Moves the MTEXT of an exploded dimension picture to a custom location chosen by the user.</summary>
-        private static void MoveExplodedText(List<DxfEntity> picture, GeoPoint2 at)
-        {
-            foreach (DxfEntity entity in picture)
-            {
-                if (entity is DxfMText mtext)
-                {
-                    mtext.Location = P3(at);
-                    break;
-                }
-            }
-        }
 
         /// <summary>Appends every entity handle added by a dimension placement edit to <paramref name="added"/>.</summary>
         private static void CollectAdded(CadEditResult result, List<string> added)

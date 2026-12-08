@@ -353,7 +353,7 @@ namespace OpenCAD2D
                             arcSweep = arcSweep <= 1E-12 ? 2.0 * Math.PI : arcSweep;
 
                             foreach (
-                                DxfOsnapPointRef reference in CadDimAssociation.ArcLengthWholeEnds(
+                                DxfOsnapPointRef reference in CadDimAssociation.ArcLengthEnds(
                                     arc,
                                     0,
                                     P2(arc.Center),
@@ -383,7 +383,7 @@ namespace OpenCAD2D
                         )
                         {
                             foreach (
-                                DxfOsnapPointRef reference in CadDimAssociation.ArcLengthWholeEnds(
+                                DxfOsnapPointRef reference in CadDimAssociation.ArcLengthEnds(
                                     polyline,
                                     marker,
                                     center,
@@ -529,8 +529,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// DIMDISASSOCIATE: the associative dimensions selected untied from their objects, keeping their points, as AutoCAD's,
-        /// which then says how many: "2 disassociated."; the others passed over.
+        /// DIMDISASSOCIATE: writes "Select dimensions to disassociate ...", unties selected associative dimensions from their
+        /// objects (keeping their points), counts non-associative selected dimensions as well ("2 disassociated."), and exits
+        /// quietly when no unlocked dimensions are selected.
         /// </summary>
         private static IEnumerable<CadPrompt> DimDisassociate(CadCommandContext c)
         {
