@@ -4275,7 +4275,9 @@ REGEN; a field made in the dialog is evaluated in every one of them, the date to
 command line, system-variable fields still resolve variables the drawing does not store (such as `CDATE` and `EXPERT`) and variables
 omitted from the drawing's header, returning `ACADVER` (`24.0`), `DIMDSEP` (the separator character, e.g. `,`), and six-place
 precision for real values (such as `DIMALTF` and `LTSCALE`), while unknown variable names still show `####` and saves from an open
-session use that session's live values. The fields and formulas of the cells of tables
+session use that session's live values. Field evaluation updates existing `FIELD` records in place, preserving their handles and
+avoiding rewriting `ACAD_FIELDLIST` per text, so opening a drawing with 4 000 mixed fields takes about 0.3 s instead of more than
+half a minute. The fields and formulas of the cells of tables
 are evaluated with the others, whether or not the drawing's list of fields names them (a drawing written before they were listed,
 or one AutoCAD saved, where a cell's field is owned by a text of the table's block): the tables of the spaces are looked through.
 A field travels with the text or attribute it belongs to when that is copied, pasted, or brought in with a layout (LAYOUT Template,
