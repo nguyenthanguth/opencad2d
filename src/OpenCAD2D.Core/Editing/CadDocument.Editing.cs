@@ -513,6 +513,9 @@ namespace OpenCAD2D
                     // A dimension or multileader broken at objects follows them: the breaks are made again where they cross it now.
                     followed.AddRange(CadBreakFollow.Follow(this, planned, seen));
 
+                    // An associative hatch follows a moved or edited TEXT, MTEXT or INSERT island in the same undo step.
+                    followed.AddRange(CadHatchBoundaries.FollowTextAndBlocks(this, planned, seen));
+
                     records = new List<CadEditRecord>(planned.Count + scope.Records.Count + followed.Count);
                     records.AddRange(planned);
                     records.AddRange(scope.Records);

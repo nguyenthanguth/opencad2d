@@ -827,9 +827,10 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void BoundaryFinder_MoveTextAndInsert_ShiftsLoopsByDelta_AndMInsertBlockProducesAllCells()
+        public void HatchAssociative_MoveTextAndInsertIslands_UpdatesHatchLoopsByDelta_AndMInsertBlockProducesAllCells()
         {
-            // 1) Moving TEXT and INSERT inside a 200x200 square by (20, 30) shifts their derived boundary loops by (20, 30)
+            // 1) Hatch a 200x200 square containing a TEXT island and an INSERT island, then MOVE both by (20, 30):
+            //    the associative hatch's textbox loop and block island loop both shift by (20, 30) in the same undo step
             //    (matching AutoCAD 2021 probe3 F8-TEXT-AFTER-MOVE and F8-BLK-AFTER-MOVE).
             var db = new DxfDatabase("AC1027");
             ClosedRect(db, 0, 0, 200, 200);
@@ -853,31 +854,67 @@ namespace OpenCAD2D.UnitTest
             CadDocument doc = CadDocument.From(db, "r4-move.dxf");
             CadCommandSession session = Fresh(doc);
 
-            CadBoundaryLoop textBefore = CadBoundaryFinder.TextBoxLoop(doc, text, text.Handle, Tolerance.Default);
-            IReadOnlyList<CadBoundaryLoop> insBefore = CadBoundaryFinder.FromObjects(
-                doc,
-                new[] { ins.Handle },
-                Tolerance.Default,
-                out _
-            );
-            Assert.NotNull(textBefore);
-            Assert.Single(insBefore);
+            Run(session, "-HATCH", P(10, 10), Enter);
+            DxfHatch hatch = Assert.Single(All<DxfHatch>(doc.ModelSpace));
+            Assert.True(hatch.Associative);
+            Assert.Equal(3, hatch.NumberOfLoops);
+
+            int textIdx = -1;
+            int insIdx = -1;
+
+            for (int i = 0; i < hatch.NumberOfLoops; i++)
+            {
+                IReadOnlyList<DxfEntity> assoc = hatch.GetAssociatedObjectsAt(i);
+                if (assoc.Count == 1 && ReferenceEquals(assoc[0], text))
+                {
+                    textIdx = i;
+                }
+                else if (assoc.Count == 1 && ReferenceEquals(assoc[0], ins))
+                {
+                    insIdx = i;
+                }
+            }
+
+            Assert.True(textIdx >= 1);
+            Assert.True(insIdx >= 1);
+
+            GeoLine3[] textEdgesBefore = hatch.GetLoopAt(textIdx).Curves.Cast<GeoLine3>().ToArray();
+            double tMinXBefore = textEdgesBefore.Min(e => e.StartPoint.X);
+            double tMaxXBefore = textEdgesBefore.Max(e => e.StartPoint.X);
+            double tMinYBefore = textEdgesBefore.Min(e => e.StartPoint.Y);
+            double tMaxYBefore = textEdgesBefore.Max(e => e.StartPoint.Y);
+
+            CadGrips.HatchBoundary insShapeBefore = CadGrips.BoundaryOf(hatch.GetLoopAt(insIdx), insIdx);
+            double bMinXBefore = insShapeBefore.Points.Min(p => p.X);
+            double bMinYBefore = insShapeBefore.Points.Min(p => p.Y);
+            double bMaxXBefore = insShapeBefore.Points.Max(p => p.X);
+            double bMaxYBefore = insShapeBefore.Points.Max(p => p.Y);
 
             Run(session, "MOVE", new[] { text.Handle, ins.Handle }, Enter, P(0, 0), P(20, 30));
 
-            CadBoundaryLoop textAfter = CadBoundaryFinder.TextBoxLoop(doc, text, text.Handle, Tolerance.Default);
-            IReadOnlyList<CadBoundaryLoop> insAfter = CadBoundaryFinder.FromObjects(
-                doc,
-                new[] { ins.Handle },
-                Tolerance.Default,
-                out _
-            );
-            Assert.NotNull(textAfter);
-            Assert.Single(insAfter);
-            Assert.Equal(textBefore.Outline[0].X + 20.0, textAfter.Outline[0].X, 4);
-            Assert.Equal(textBefore.Outline[0].Y + 30.0, textAfter.Outline[0].Y, 4);
-            Assert.Equal(insBefore[0].Outline[0].X + 20.0, insAfter[0].Outline[0].X, 4);
-            Assert.Equal(insBefore[0].Outline[0].Y + 30.0, insAfter[0].Outline[0].Y, 4);
+            Assert.True(hatch.Associative);
+            Assert.Equal(3, hatch.NumberOfLoops);
+            Assert.Same(text, Assert.Single(hatch.GetAssociatedObjectsAt(textIdx)));
+            Assert.Same(ins, Assert.Single(hatch.GetAssociatedObjectsAt(insIdx)));
+
+            GeoLine3[] textEdgesAfter = hatch.GetLoopAt(textIdx).Curves.Cast<GeoLine3>().ToArray();
+            Assert.Equal(tMinXBefore + 20.0, textEdgesAfter.Min(e => e.StartPoint.X), 4);
+            Assert.Equal(tMaxXBefore + 20.0, textEdgesAfter.Max(e => e.StartPoint.X), 4);
+            Assert.Equal(tMinYBefore + 30.0, textEdgesAfter.Min(e => e.StartPoint.Y), 4);
+            Assert.Equal(tMaxYBefore + 30.0, textEdgesAfter.Max(e => e.StartPoint.Y), 4);
+
+            CadGrips.HatchBoundary insShapeAfter = CadGrips.BoundaryOf(hatch.GetLoopAt(insIdx), insIdx);
+            Assert.Equal(bMinXBefore + 20.0, insShapeAfter.Points.Min(p => p.X), 4);
+            Assert.Equal(bMaxXBefore + 20.0, insShapeAfter.Points.Max(p => p.X), 4);
+            Assert.Equal(bMinYBefore + 30.0, insShapeAfter.Points.Min(p => p.Y), 4);
+            Assert.Equal(bMaxYBefore + 30.0, insShapeAfter.Points.Max(p => p.Y), 4);
+
+            // Single UNDO restores both the moved islands and the associative hatch loops together.
+            Assert.True(doc.Undo());
+            DxfHatch hatchUndone = Assert.Single(All<DxfHatch>(doc.ModelSpace));
+            GeoLine3[] textEdgesUndone = hatchUndone.GetLoopAt(textIdx).Curves.Cast<GeoLine3>().ToArray();
+            Assert.Equal(tMinXBefore, textEdgesUndone.Min(e => e.StartPoint.X), 4);
+            Assert.Equal(tMinYBefore, textEdgesUndone.Min(e => e.StartPoint.Y), 4);
 
             // 2) DxfMInsertBlock (2x2 array of 10x10 squares) inside 200x200 square via CadFlatten.ExpandInsertPieces:
             //    all 4 cells become islands (total island area = 400, hatch area = 39600).
