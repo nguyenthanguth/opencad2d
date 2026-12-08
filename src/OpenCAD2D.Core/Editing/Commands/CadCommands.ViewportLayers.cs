@@ -341,7 +341,7 @@ namespace OpenCAD2D
 
                 var viewportsRef = new Ref<List<string>>();
 
-                foreach (CadPrompt prompt in AskViewportTargets(c, viewportsRef))
+                foreach (CadPrompt prompt in AskViewportTargets(c, viewportsRef, includePaperViewport: true))
                 {
                     yield return prompt;
                 }
@@ -365,14 +365,25 @@ namespace OpenCAD2D
                                 viewports,
                                 new[] { layer },
                                 frozen,
-                                c.Command.Name
+                                c.Command.Name,
+                                allowPaperViewport: true
                             )
                         );
                     }
                 }
                 else
                 {
-                    Said(c, CadViewportLayerEditor.SetFrozen(c.Document, viewports, layers, freeze, c.Command.Name));
+                    Said(
+                        c,
+                        CadViewportLayerEditor.SetFrozen(
+                            c.Document,
+                            viewports,
+                            layers,
+                            freeze,
+                            c.Command.Name,
+                            allowPaperViewport: true
+                        )
+                    );
                 }
             }
         }
@@ -440,11 +451,16 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Asks "Specify viewport(s) [All/Select/Current/eXcept current] &lt;Current&gt;:" and resolves the viewport handles
-        /// (sheet viewport 1 excluded): All and eXcept current span every layout in the drawing, while Select temporarily
-        /// switches to paper space when called from MSPACE so viewport borders can be picked.
+        /// Asks "Specify viewport(s) [All/Select/Current/eXcept current] &lt;Current&gt;:" and resolves the viewport handles:
+        /// All and eXcept current span every layout in the drawing (including id-1 paper viewports when
+        /// <paramref name="includePaperViewport"/> is true, matching AutoCAD 2021's group 331 writes), while Select
+        /// temporarily switches to paper space when called from MSPACE so viewport borders can be picked.
         /// </summary>
-        private static IEnumerable<CadPrompt> AskViewportTargets(CadCommandContext c, Ref<List<string>> viewports)
+        private static IEnumerable<CadPrompt> AskViewportTargets(
+            CadCommandContext c,
+            Ref<List<string>> viewports,
+            bool includePaperViewport = false
+        )
         {
             yield return CadPrompt.ForKeyword("Specify viewport(s)", ViewportTargetOptions, "Current");
             DxfViewport current = CadViewportLayerEditor.TargetViewport(c.Document);
@@ -463,14 +479,38 @@ namespace OpenCAD2D
             else if (c.Input.Is("All") || c.Input.Is("eXcept current"))
             {
                 bool except = c.Input.Is("eXcept current");
+                DxfViewport excluded = current;
+
+                if (
+                    except
+                    && includePaperViewport
+                    && excluded == null
+                    && !c.Document.CurrentSpace.IsModel
+                    && c.Document.CurrentSpace.Block != null
+                )
+                {
+                    // In PSPACE (CVPORT = 1), AutoCAD 2021's "eXcept current" skips the active layout's id-1 viewport.
+                    foreach (DxfEntity entity in c.Document.CurrentSpace.Block)
+                    {
+                        if (entity is DxfViewport paperVp && !paperVp.IsErased && paperVp.Number == 1)
+                        {
+                            excluded = paperVp;
+                            break;
+                        }
+                    }
+                }
+
+                IReadOnlyList<DxfViewport> all = includePaperViewport
+                    ? CadViewportLayerEditor.AllLayoutViewports(c.Document)
+                    : CadViewportLayerEditor.LayoutViewports(c.Document);
                 var matched = new List<string>();
 
-                foreach (DxfViewport viewport in CadViewportLayerEditor.LayoutViewports(c.Document))
+                foreach (DxfViewport viewport in all)
                 {
                     if (
                         !except
-                        || current == null
-                        || !string.Equals(viewport.Handle, current.Handle, StringComparison.OrdinalIgnoreCase)
+                        || excluded == null
+                        || !string.Equals(viewport.Handle, excluded.Handle, StringComparison.OrdinalIgnoreCase)
                     )
                     {
                         matched.Add(viewport.Handle);

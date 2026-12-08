@@ -51,6 +51,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "MV", P(10, 10), P(110, 90));
             Run(session, "MV", P(120, 10), P(220, 90));
             var l1Vps = All<DxfViewport>(document.CurrentSpace).Where(v => v.Number != 1).ToList();
+            string l1PaperVp = All<DxfViewport>(document.CurrentSpace).Single(v => v.Number == 1).Handle;
             string vp1 = l1Vps[0].Handle;
             string vp2 = l1Vps[1].Handle;
 
@@ -58,23 +59,39 @@ namespace OpenCAD2D.UnitTest
             document.CurrentSpace = document.Spaces.Single(s => s.Name == "Zeta");
             Run(session, "MV", P(10, 10), P(110, 90));
             string zetaVp = All<DxfViewport>(document.CurrentSpace).Single(v => v.Number != 1).Handle;
+            string zetaPaperVp = All<DxfViewport>(document.CurrentSpace).Single(v => v.Number == 1).Handle;
 
             document.CurrentSpace = document.Spaces[1];
             Assert.True(document.EnterViewport(vp1));
 
-            // All freezes L1 in Layout1's viewports AND Zeta's viewport.
+            // All freezes L1 in Layout1's and Zeta's viewports (including id-1 paper viewports as AutoCAD 2021 does).
             Run(session, "VPLAYER", "F", "L1", "A", Enter);
             DxfLayerTableRecord l1 = document.Database.LayerTable["L1"];
             Assert.True(Entity<DxfViewport>(document, vp1).IsLayerFrozenInViewport(l1));
             Assert.True(Entity<DxfViewport>(document, vp2).IsLayerFrozenInViewport(l1));
+            Assert.True(Entity<DxfViewport>(document, l1PaperVp).IsLayerFrozenInViewport(l1));
             Assert.True(Entity<DxfViewport>(document, zetaVp).IsLayerFrozenInViewport(l1));
+            Assert.True(Entity<DxfViewport>(document, zetaPaperVp).IsLayerFrozenInViewport(l1));
 
-            // eXcept current freezes L2 in vp2 and Zeta's viewport, leaving current vp1 thawed.
+            // eXcept current in MSPACE freezes L2 in vp2, Layout1 id-1, Zeta vp and Zeta id-1, leaving current vp1 thawed.
             Run(session, "VPLAYER", "F", "L2", "X", Enter);
             DxfLayerTableRecord l2 = document.Database.LayerTable["L2"];
             Assert.False(Entity<DxfViewport>(document, vp1).IsLayerFrozenInViewport(l2));
             Assert.True(Entity<DxfViewport>(document, vp2).IsLayerFrozenInViewport(l2));
+            Assert.True(Entity<DxfViewport>(document, l1PaperVp).IsLayerFrozenInViewport(l2));
             Assert.True(Entity<DxfViewport>(document, zetaVp).IsLayerFrozenInViewport(l2));
+            Assert.True(Entity<DxfViewport>(document, zetaPaperVp).IsLayerFrozenInViewport(l2));
+
+            // eXcept current in PSPACE skips Layout1's id-1 paper viewport while freezing floating viewports and Zeta's id-1.
+            Assert.True(CadLayerEditor.Add(document, "L3").Succeeded);
+            document.LeaveViewport();
+            Run(session, "VPLAYER", "F", "L3", "X", Enter);
+            DxfLayerTableRecord l3 = document.Database.LayerTable["L3"];
+            Assert.False(Entity<DxfViewport>(document, l1PaperVp).IsLayerFrozenInViewport(l3));
+            Assert.True(Entity<DxfViewport>(document, vp1).IsLayerFrozenInViewport(l3));
+            Assert.True(Entity<DxfViewport>(document, vp2).IsLayerFrozenInViewport(l3));
+            Assert.True(Entity<DxfViewport>(document, zetaVp).IsLayerFrozenInViewport(l3));
+            Assert.True(Entity<DxfViewport>(document, zetaPaperVp).IsLayerFrozenInViewport(l3));
         }
 
         [Fact]
@@ -350,22 +367,39 @@ namespace OpenCAD2D.UnitTest
                 line.IndexOf("already exists", StringComparison.OrdinalIgnoreCase) >= 0
             );
 
-            // (c) LAYOUT and CTAB keep spaces when run from a .scr script.
+            // (c) Interactive typed lines (FeedLine) preserve spaces in LAYOUT and CTAB, while .scr scripts split at
+            // spaces on every LAYOUT name prompt and CTAB, matching AutoCAD 2021's measured accoreconsole behaviour.
+            session.FeedLine("LAYOUT");
+            session.FeedLine("N");
+            session.FeedLine("My Sheet");
+            session.FeedLine("CTAB");
+            session.FeedLine("My Sheet");
+            session.FeedLine("LAYOUT");
+            session.FeedLine("C");
+            session.FeedLine("My Sheet");
+            session.FeedLine("My Sheet (2)");
+            session.FeedLine("LAYOUT");
+            session.FeedLine("R");
+            session.FeedLine("My Sheet (2)");
+            session.FeedLine("My Sheet Final");
+            session.FeedLine("LAYOUT");
+            session.FeedLine("D");
+            session.FeedLine("My Sheet Final");
+            Assert.Equal("My Sheet", document.CurrentSpace.Name);
+            Assert.Contains(document.Spaces, s => s.Name == "My Sheet");
+            Assert.DoesNotContain(document.Spaces, s => s.Name == "My Sheet Final");
+
             string scriptPath = System.IO.Path.Combine(
                 System.IO.Path.GetTempPath(),
                 "oc2d-lay43b-spaces-" + Guid.NewGuid().ToString("N") + ".scr"
             );
-            System.IO.File.WriteAllText(
-                scriptPath,
-                "LAYOUT\nN\nMy Sheet\nCTAB\nMy Sheet\nLAYOUT\nC\nMy Sheet\nMy Sheet (2)\nLAYOUT\nR\nMy Sheet (2)\nMy Sheet Final\nLAYOUT\nD\nMy Sheet Final\n"
-            );
+            System.IO.File.WriteAllText(scriptPath, "LAYOUT\nN\nAA BB\n");
 
             try
             {
                 Run(session, "SCRIPT", scriptPath);
-                Assert.Equal("My Sheet", document.CurrentSpace.Name);
-                Assert.Contains(document.Spaces, s => s.Name == "My Sheet");
-                Assert.DoesNotContain(document.Spaces, s => s.Name == "My Sheet Final");
+                Assert.Contains(document.Spaces, s => s.Name == "AA");
+                Assert.DoesNotContain(document.Spaces, s => s.Name == "AA BB");
             }
             finally
             {
@@ -440,6 +474,7 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
             Assert.False(layout.DrawViewportsFirst);
             Assert.True(layout.PlotHidden);
+            Assert.Equal(DxfPlotSettingsShadePlotType.Hidden, layout.ShadePlot);
 
             Run(
                 session,
@@ -464,6 +499,7 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
             Assert.True(layout.DrawViewportsFirst);
             Assert.False(layout.PlotHidden);
+            Assert.Equal(DxfPlotSettingsShadePlotType.Wireframe, layout.ShadePlot);
 
             // (c) Model: Shade plot setting (group 76 & bit 8 for Hidden) persists and offers saved default.
             document.CurrentSpace = document.ModelSpace;
@@ -515,16 +551,28 @@ namespace OpenCAD2D.UnitTest
             Run(session, "MV", P(10, 10), P(210, 110));
             Assert.Equal("1", psltscale.GetValue(session));
 
-            // Setting PSLTSCALE 0 on Layout1 leaves Layout2 and Model at 1.
+            // Setting PSLTSCALE 0 on Layout1 leaves Layout2 and Model at 1, and $PSLTSCALE follows every tab switch.
             Run(session, "CTAB", "Layout1");
             Run(session, "PSLTSCALE", "0");
             Assert.Equal("0", psltscale.GetValue(session));
+            Assert.False(document.Database.Psltscale);
 
             Run(session, "CTAB", "Layout2");
             Assert.Equal("1", psltscale.GetValue(session));
+            Assert.True(document.Database.Psltscale);
 
             Run(session, "TILEMODE", "1");
             Assert.Equal("1", psltscale.GetValue(session));
+            Assert.True(document.Database.Psltscale);
+
+            Run(session, "PSLTSCALE", "0");
+            Assert.False(document.Database.Psltscale);
+            Run(session, "CTAB", "Layout2");
+            Assert.Equal("1", psltscale.GetValue(session));
+            Assert.True(document.Database.Psltscale);
+            Run(session, "TILEMODE", "1");
+            Run(session, "PSLTSCALE", "1");
+            Assert.True(document.Database.Psltscale);
 
             // Save and reopen preserves per-layout PSLTSCALE in AcDbLayout group 70 bit 1.
             string tempDir = System.IO.Path.Combine(

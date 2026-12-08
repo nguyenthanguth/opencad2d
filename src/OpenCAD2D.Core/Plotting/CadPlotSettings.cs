@@ -1570,9 +1570,9 @@ namespace OpenCAD2D
                 DxfPlotSettingsShadePlotType shade = layout.ModelType
                     ? ShadePlot
                     : (
-                        HidePaperSpaceObjects ? DxfPlotSettingsShadePlotType.Hidden
-                        : ShadePlot == DxfPlotSettingsShadePlotType.Hidden ? DxfPlotSettingsShadePlotType.AsDisplayed
-                        : ShadePlot
+                        HidePaperSpaceObjects
+                            ? DxfPlotSettingsShadePlotType.Hidden
+                            : DxfPlotSettingsShadePlotType.Wireframe
                     );
                 CadLayouts.SetSubclassGroups(
                     layout,

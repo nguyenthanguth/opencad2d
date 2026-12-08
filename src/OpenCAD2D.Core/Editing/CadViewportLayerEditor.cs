@@ -60,7 +60,20 @@ namespace OpenCAD2D
         /// <param name="document">The document.</param>
         /// <returns>The viewports, a new list.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>
-        public static IReadOnlyList<DxfViewport> LayoutViewports(CadDocument document)
+        public static IReadOnlyList<DxfViewport> LayoutViewports(CadDocument document) =>
+            CollectLayoutViewports(document, includePaperViewport: false);
+
+        /// <summary>
+        /// Gets every non-erased viewport of every layout including each layout's id-1 paper viewport, as AutoCAD 2021's
+        /// <c>VPLAYER</c> <c>All</c> and <c>eXcept current</c> write group 331 on them too.
+        /// </summary>
+        internal static IReadOnlyList<DxfViewport> AllLayoutViewports(CadDocument document) =>
+            CollectLayoutViewports(document, includePaperViewport: true);
+
+        private static IReadOnlyList<DxfViewport> CollectLayoutViewports(
+            CadDocument document,
+            bool includePaperViewport
+        )
         {
             if (document == null)
             {
@@ -78,7 +91,11 @@ namespace OpenCAD2D
 
                 foreach (DxfEntity entity in space.Block)
                 {
-                    if (entity is DxfViewport viewport && !viewport.IsErased && viewport.Number != 1)
+                    if (
+                        entity is DxfViewport viewport
+                        && !viewport.IsErased
+                        && (includePaperViewport || viewport.Number != 1)
+                    )
                     {
                         found.Add(viewport);
                     }
@@ -106,6 +123,15 @@ namespace OpenCAD2D
             IEnumerable<string> layers,
             bool frozen,
             string name = "LAYER"
+        ) => SetFrozen(document, viewports, layers, frozen, name, allowPaperViewport: false);
+
+        internal static CadEditResult SetFrozen(
+            CadDocument document,
+            IEnumerable<string> viewports,
+            IEnumerable<string> layers,
+            bool frozen,
+            string name,
+            bool allowPaperViewport
         )
         {
             if (document == null)
@@ -135,7 +161,11 @@ namespace OpenCAD2D
 
             foreach (string handle in viewports)
             {
-                if (!(document.FindEntity(handle) is DxfViewport viewport) || viewport.IsErased || viewport.Number == 1)
+                if (
+                    !(document.FindEntity(handle) is DxfViewport viewport)
+                    || viewport.IsErased
+                    || (!allowPaperViewport && viewport.Number == 1)
+                )
                 {
                     return CadEditResult.Refuse("The drawing has no viewport " + handle + ".");
                 }

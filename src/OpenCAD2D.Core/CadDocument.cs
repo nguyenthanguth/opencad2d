@@ -785,9 +785,24 @@ namespace OpenCAD2D
                 _lastPaperSpace = value;
             }
 
-            if (value != null && !value.IsBlockEditor && Database != null && Database.TileMode != value.IsModel)
+            if (value != null && !value.IsBlockEditor && Database != null)
             {
-                Database.TileMode = value.IsModel;
+                if (Database.TileMode != value.IsModel)
+                {
+                    Database.TileMode = value.IsModel;
+                }
+
+                DxfLayout layout = CadPlotSettings.LayoutOf(this, value);
+
+                if (layout != null)
+                {
+                    bool psltscale = CadLayouts.PaperSpaceLinetypeScaleOf(layout);
+
+                    if (Database.Psltscale != psltscale)
+                    {
+                        Database.Psltscale = psltscale;
+                    }
+                }
             }
 
             if (
@@ -814,10 +829,11 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets the active paper space layout: the layout currently shown, or the last paper layout shown while model space
-        /// is current (falling back to the last layout in <see cref="Spaces"/> before any layout has been shown, or null when
-        /// the drawing has no layouts). Shared by ActiveX <c>PaperSpace</c> and LISP <c>entnext</c>/<c>entlast</c>.
+        /// is current (falling back to the last layout in <see cref="Spaces"/> when <paramref name="preferPaperSpaceBlock"/>
+        /// is false, or the layout holding <c>*Paper_Space</c> / first layout when true; null when the drawing has no layouts).
+        /// Shared by ActiveX <c>PaperSpace</c>, LISP <c>entnext</c>/<c>entlast</c>, <c>TILEMODE 0</c> and <c>LAYOUT</c>.
         /// </summary>
-        internal CadSpace ActivePaperSpace()
+        internal CadSpace ActivePaperSpace(bool preferPaperSpaceBlock = false)
         {
             if (_currentSpace != null && !_currentSpace.IsModel && !_currentSpace.IsBlockEditor)
             {
@@ -827,6 +843,31 @@ namespace OpenCAD2D
             if (_lastPaperSpace != null && _spaces.Contains(_lastPaperSpace))
             {
                 return _lastPaperSpace;
+            }
+
+            if (preferPaperSpaceBlock)
+            {
+                CadSpace first = null;
+
+                foreach (CadSpace space in _spaces)
+                {
+                    if (space.IsModel || space.IsBlockEditor)
+                    {
+                        continue;
+                    }
+
+                    if (ReferenceEquals(space.Block, Database.PaperSpace))
+                    {
+                        return space;
+                    }
+
+                    if (first == null)
+                    {
+                        first = space;
+                    }
+                }
+
+                return first;
             }
 
             for (int i = _spaces.Count - 1; i >= 0; i--)
@@ -845,40 +886,7 @@ namespace OpenCAD2D
         /// else the last layout shown in this session, else the layout holding <c>*Paper_Space</c> (falling back to the first
         /// layout tab), matching AutoCAD 2021.
         /// </summary>
-        internal CadSpace DefaultPaperSpace()
-        {
-            if (_currentSpace != null && !_currentSpace.IsModel && !_currentSpace.IsBlockEditor)
-            {
-                return _currentSpace;
-            }
-
-            if (_lastPaperSpace != null && _spaces.Contains(_lastPaperSpace))
-            {
-                return _lastPaperSpace;
-            }
-
-            CadSpace first = null;
-
-            foreach (CadSpace space in _spaces)
-            {
-                if (space.IsModel || space.IsBlockEditor)
-                {
-                    continue;
-                }
-
-                if (ReferenceEquals(space.Block, Database.PaperSpace))
-                {
-                    return space;
-                }
-
-                if (first == null)
-                {
-                    first = space;
-                }
-            }
-
-            return first;
-        }
+        internal CadSpace DefaultPaperSpace() => ActivePaperSpace(preferPaperSpaceBlock: true);
 
         /// <summary>Gets the selection.</summary>
         public CadSelection Selection { get; }
