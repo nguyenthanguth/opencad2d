@@ -134,6 +134,24 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = CadDocument.From(db, "anon-defpoints.dxf");
             string dimBlockName = "*D0";
 
+            // PURGE dialog stays as base and excludes anonymous blocks (*D0, *U1) from both Purgeable and InUse.
+            CadPurgeRequest dialogShown = null;
+            CadCommandSession dialogSession = Session(document);
+            dialogSession.UiRequested += (sender, e) =>
+            {
+                if (e.Name == "PURGE")
+                {
+                    dialogShown = (CadPurgeRequest)e.Payload;
+                    e.Handled = true;
+                }
+            };
+            Run(dialogSession, "PURGE");
+            Assert.NotNull(dialogShown);
+            CadPurgeCategory purgeableBlocks = Assert.Single(dialogShown.Purgeable, k => k.Name == "Blocks");
+            Assert.DoesNotContain(purgeableBlocks.Items, i => i.Name.StartsWith("*", StringComparison.Ordinal));
+            CadPurgeCategory inUseBlocks = Assert.Single(dialogShown.InUse, k => k.Name == "Blocks");
+            Assert.DoesNotContain(inUseBlocks.Items, i => i.Name.StartsWith("*", StringComparison.Ordinal));
+
             // While *D0 holds points on Defpoints, Defpoints cannot be purged.
             CadCommandSession session = Start(document, "-PURGE", "LA", "Defpoints", "N");
             Assert.Equal("No unreferenced layers found.", session.History.Last());
@@ -431,6 +449,113 @@ namespace OpenCAD2D.UnitTest
             Assert.DoesNotContain("Cannot find section view style \"NO_SE\".", session.History);
             Run(session, Enter);
             Assert.False(session.IsRunning);
+        }
+
+        [Fact]
+        public void Row12_RenameTyped_MaterialDetailAndSectionViewStyles_FindAndRenameExistingObjectsWithUndo()
+        {
+            // Measured in AutoCAD 2021 (un51b probe_r2 / probe_r2b):
+            // -RENAME Material finds and renames entries in ACAD_MATERIAL (updating group 1) and refuses collisions;
+            // dEtailviewstyle and seCtionviewstyle find and rename entries in ACAD_DETAILVIEWSTYLE / ACAD_SECTIONVIEWSTYLE
+            // (updating name groups and CVIEWDETAILSTYLE / CVIEWSECTIONSTYLE when current).
+            var seed = new DxfDatabase("AC1032");
+            seed.NamedObjectsDictionary.SetAt("ACAD_MATERIAL", new DxfDBDictionary());
+            seed.MaterialDictionary.SetAt("Concrete", new DxfXrecord());
+            seed.MaterialDictionary.SetAt("Steel", new DxfXrecord());
+            seed.NamedObjectsDictionary.SetAt("ACAD_DETAILVIEWSTYLE", new DxfDBDictionary());
+            seed.DetailViewStyleDictionary.SetAt("MyDetail", new DxfXrecord());
+            seed.NamedObjectsDictionary.SetAt("ACAD_SECTIONVIEWSTYLE", new DxfDBDictionary());
+            seed.SectionViewStyleDictionary.SetAt("MySection", new DxfXrecord());
+
+            string dxf = seed.ToText();
+            dxf = ReplaceXrecord(
+                dxf,
+                seed.MaterialDictionary.GetAt("Concrete").Handle,
+                "MATERIAL",
+                "100\nAcDbMaterial\n  1\nConcrete\n  2\n"
+            );
+            dxf = ReplaceXrecord(
+                dxf,
+                seed.MaterialDictionary.GetAt("Steel").Handle,
+                "MATERIAL",
+                "100\nAcDbMaterial\n  1\nSteel\n  2\n"
+            );
+            dxf = ReplaceXrecord(
+                dxf,
+                seed.DetailViewStyleDictionary.GetAt("MyDetail").Handle,
+                "ACDBDETAILVIEWSTYLE",
+                "100\nAcDbModelDocViewStyle\n 70\n     0\n  3\nMyDetail\n290\n     0\n300\nMyDetail\n100\nAcDbDetailViewStyle\n300\nDETAIL_TEMPLATE"
+            );
+            dxf = ReplaceXrecord(
+                dxf,
+                seed.SectionViewStyleDictionary.GetAt("MySection").Handle,
+                "ACDBSECTIONVIEWSTYLE",
+                "100\nAcDbModelDocViewStyle\n 70\n     0\n  3\nMySection\n290\n     0\n300\nMySection\n100\nAcDbSectionViewStyle\n300\nSECTION_TEMPLATE"
+            );
+
+            DxfDatabase db = DxfDatabase.Parse(dxf);
+            db.DetailViewStyle = "MyDetail";
+            db.SectionViewStyle = "MySection";
+            CadDocument document = CadDocument.From(db, "rename-dict-styles.dxf");
+
+            // Material: rename Concrete -> Concrete2, check group 1 in DXF, refuse collision with Steel, undo restores Concrete.
+            CadCommandSession session = Start(document, "-RENAME", "M", "Concrete", "Concrete2");
+            Assert.False(session.IsRunning);
+            Assert.False(document.Database.MaterialDictionary.Contains("Concrete"));
+            Assert.True(document.Database.MaterialDictionary.Contains("Concrete2"));
+            Assert.Contains("\n  1\nConcrete2\n", document.Database.ToText());
+
+            Run(session, "-RENAME", "M", "Concrete2", "Steel");
+            Assert.False(session.IsRunning);
+            Assert.Contains("A material named \"Steel\" already exists.", session.History);
+            Assert.True(document.Database.MaterialDictionary.Contains("Concrete2"));
+
+            Assert.True(document.Undo());
+            Assert.True(document.Database.MaterialDictionary.Contains("Concrete"));
+            Assert.False(document.Database.MaterialDictionary.Contains("Concrete2"));
+
+            // Detail view style: rename MyDetail -> MyDetail2, preserve template group 300, update CVIEWDETAILSTYLE, undo.
+            Run(session, "-RENAME", "E", "MyDetail", "MyDetail2");
+            Assert.False(session.IsRunning);
+            Assert.False(document.Database.DetailViewStyleDictionary.Contains("MyDetail"));
+            Assert.True(document.Database.DetailViewStyleDictionary.Contains("MyDetail2"));
+            Assert.Equal("MyDetail2", document.Database.DetailViewStyle);
+            string afterDet = document.Database.ToText();
+            Assert.Contains("\n  3\nMyDetail2\n", afterDet);
+            Assert.Contains("\n300\nMyDetail2\n", afterDet);
+            Assert.Contains("\n300\nDETAIL_TEMPLATE\n", afterDet);
+
+            Assert.True(document.Undo());
+            Assert.True(document.Database.DetailViewStyleDictionary.Contains("MyDetail"));
+            Assert.Equal("MyDetail", document.Database.DetailViewStyle);
+
+            // Section view style: rename MySection -> MySection2, preserve template group 300, update CVIEWSECTIONSTYLE, undo.
+            Run(session, "-RENAME", "C", "MySection", "MySection2");
+            Assert.False(session.IsRunning);
+            Assert.False(document.Database.SectionViewStyleDictionary.Contains("MySection"));
+            Assert.True(document.Database.SectionViewStyleDictionary.Contains("MySection2"));
+            Assert.Equal("MySection2", document.Database.SectionViewStyle);
+            string afterSec = document.Database.ToText();
+            Assert.Contains("\n  3\nMySection2\n", afterSec);
+            Assert.Contains("\n300\nMySection2\n", afterSec);
+            Assert.Contains("\n300\nSECTION_TEMPLATE\n", afterSec);
+
+            Assert.True(document.Undo());
+            Assert.True(document.Database.SectionViewStyleDictionary.Contains("MySection"));
+            Assert.Equal("MySection", document.Database.SectionViewStyle);
+        }
+
+        private static string ReplaceXrecord(string dxf, string handle, string dxfType, string ownBody)
+        {
+            string marker = "  0\nXRECORD\n  5\n" + handle + "\n";
+            int start = dxf.IndexOf(marker, StringComparison.Ordinal);
+            Assert.True(start >= 0, "Expected XRECORD handle " + handle);
+            int sub = dxf.IndexOf("100\nAcDbXrecord\n", start, StringComparison.Ordinal);
+            Assert.True(sub > start);
+            int next = dxf.IndexOf("\n  0\n", sub, StringComparison.Ordinal);
+            Assert.True(next > sub);
+            string header = dxf.Substring(start, sub - start).Replace("  0\nXRECORD\n", "  0\n" + dxfType + "\n");
+            return dxf.Substring(0, start) + header + ownBody + dxf.Substring(next);
         }
 
         [Fact]

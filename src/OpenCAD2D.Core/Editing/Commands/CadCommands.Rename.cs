@@ -164,11 +164,12 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// -RENAME: asks the kind (Block, Dimstyle, LAyer, LType, multileadeRstyle, Style, Tablestyle, Ucs, VIew, VPort; Material,
-        /// dEtailviewstyle and seCtionviewstyle say they are not held), the old name, asked again where it is empty or no name,
-        /// nothing has it, or it is a Standard multileader or table style, and the new name, asked again where it is empty or no
-        /// name. Layer 0 and Continuous, and a new name another object has, end it with <c>*Invalid*</c>, as AutoCAD 2021 does;
-        /// the Standard text and dimension styles are renamed as any other. One undo step.
+        /// -RENAME: asks the kind (Block, dEtailviewstyle, Dimstyle, LAyer, LType, Material, multileadeRstyle, seCtionviewstyle,
+        /// Style, Tablestyle, Ucs, VIew, VPort), the old name, asked again where it is empty (table kinds) or no name, nothing
+        /// has it, or it is a protected dictionary name (Standard multileader/table style; Global/ByLayer/ByBlock material), and
+        /// the new name, asked again where it is empty (table kinds) or invalid. Empty Enter exits cleanly for dictionary kinds.
+        /// Layer 0 and Continuous, and a new name another object has, end it with <c>*Invalid*</c>, as AutoCAD 2021 does; the
+        /// Standard text and dimension styles are renamed as any other. One undo step.
         /// </summary>
         private static IEnumerable<CadPrompt> RenameTyped(CadCommandContext c)
         {
@@ -364,7 +365,8 @@ namespace OpenCAD2D
                 case "Material":
                 case "dEtailviewstyle":
                 case "seCtionviewstyle":
-                    return false;
+                    DxfDBDictionary dictionary = RenameDictionary(db, kind);
+                    return dictionary != null && dictionary.Contains(name);
                 case "multileadeRstyle":
                     return CadMLeaderStyleEditor.Find(db, name) != null;
                 case "Style":
@@ -403,6 +405,10 @@ namespace OpenCAD2D
                 case "LType":
                     result = CadLinetypes.Rename(c.Document, old, wanted);
                     break;
+                case "Material":
+                case "dEtailviewstyle":
+                case "seCtionviewstyle":
+                    return RenameDictionaryObject(c, kind, old, wanted);
                 case "multileadeRstyle":
                     result = CadMLeaderStyleEditor.Rename(c.Document, old, wanted);
                     break;
@@ -457,6 +463,152 @@ namespace OpenCAD2D
             }
 
             return result.Succeeded ? null : result.Message;
+        }
+
+        private static DxfDBDictionary RenameDictionary(DxfDatabase db, string kind)
+        {
+            switch (kind)
+            {
+                case "Material":
+                    return db.MaterialDictionary;
+                case "dEtailviewstyle":
+                    return db.DetailViewStyleDictionary;
+                case "seCtionviewstyle":
+                    return db.SectionViewStyleDictionary;
+                default:
+                    return null;
+            }
+        }
+
+        private static string FindDictionaryEntryKey(DxfDBDictionary dictionary, string name)
+        {
+            if (dictionary == null || string.IsNullOrEmpty(name))
+            {
+                return null;
+            }
+
+            foreach (DxfDBDictionaryEntry entry in dictionary)
+            {
+                if (string.Equals(entry.Key, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return entry.Key;
+                }
+            }
+
+            return null;
+        }
+
+        private static string RenameDictionaryObject(CadCommandContext c, string kind, string old, string wanted)
+        {
+            DxfDBDictionary dictionary = RenameDictionary(c.Database, kind);
+            string actualOld = FindDictionaryEntryKey(dictionary, old);
+            string noun = RenameNoun(kind);
+
+            if (actualOld == null)
+            {
+                return "Cannot find " + noun + " \"" + old + "\"";
+            }
+
+            if (string.Equals(actualOld, wanted, StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            if (!string.Equals(actualOld, wanted, StringComparison.OrdinalIgnoreCase) && dictionary.Contains(wanted))
+            {
+                return "A " + noun + " named \"" + wanted + "\" already exists.";
+            }
+
+            CadEditResult result = c.Apply(
+                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename " + noun, actualOld, wanted) },
+                s =>
+                {
+                    DxfDBDictionary target = RenameDictionary(s.Database, kind);
+
+                    if (target == null)
+                    {
+                        return;
+                    }
+
+                    DxfDBObject entryObject = target.GetAt(actualOld);
+                    target.SetName(actualOld, wanted);
+
+                    if (entryObject?.Item != null)
+                    {
+                        UpdateDictionaryObjectNameGroups(kind, entryObject.Item, actualOld, wanted);
+                    }
+
+                    if (
+                        kind == "dEtailviewstyle"
+                        && string.Equals(s.Database.DetailViewStyle, actualOld, StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        s.Database.DetailViewStyle = wanted;
+                    }
+                    else if (
+                        kind == "seCtionviewstyle"
+                        && string.Equals(s.Database.SectionViewStyle, actualOld, StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        s.Database.SectionViewStyle = wanted;
+                    }
+                }
+            );
+
+            return result.Succeeded ? null : result.Message;
+        }
+
+        private static readonly int[] MaterialNameOrder = { 1 };
+        private static readonly int[] ViewStyleNameOrder = { 3, 300 };
+
+        private static void UpdateDictionaryObjectNameGroups(string kind, DxfItem item, string oldName, string newName)
+        {
+            if (kind == "Material")
+            {
+                item.File.SetValues(
+                    item,
+                    new[] { new KeyValuePair<int, string>(1, newName) },
+                    MaterialNameOrder,
+                    false
+                );
+                return;
+            }
+
+            // AcDbModelDocViewStyle carries the style name in group 3 and its first group 300 (before AcDbDetailViewStyle
+            // / AcDbSectionViewStyle's own group 300 label template). Update only groups that exist and hold the style name.
+            bool hasGroup3 = false;
+            bool first300MatchesName = false;
+            bool saw300 = false;
+
+            foreach (DxfTypedValue group in item.Groups)
+            {
+                if (group.TypeCode == 3)
+                {
+                    hasGroup3 = true;
+                }
+                else if (group.TypeCode == 300 && !saw300)
+                {
+                    saw300 = true;
+                    first300MatchesName = string.Equals(group.Value, oldName, StringComparison.OrdinalIgnoreCase);
+                }
+            }
+
+            var updates = new List<KeyValuePair<int, string>>(2);
+
+            if (hasGroup3)
+            {
+                updates.Add(new KeyValuePair<int, string>(3, newName));
+            }
+
+            if (first300MatchesName)
+            {
+                updates.Add(new KeyValuePair<int, string>(300, newName));
+            }
+
+            if (updates.Count > 0)
+            {
+                item.File.SetValues(item, updates, ViewStyleNameOrder, false);
+            }
         }
     }
 }

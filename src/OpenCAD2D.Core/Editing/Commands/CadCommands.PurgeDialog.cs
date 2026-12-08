@@ -87,7 +87,12 @@ namespace OpenCAD2D
 
             foreach (KeyValuePair<string, string> kind in PurgeTree)
             {
-                List<KeyValuePair<string, DxfDBObject>> unused = Unused(c, kind.Key, "*");
+                List<KeyValuePair<string, DxfDBObject>> unused = Unused(
+                    c,
+                    kind.Key,
+                    "*",
+                    includeAnonymousBlocks: false
+                );
                 purgeable.Add(
                     new CadPurgeCategory(
                         kind.Value,
@@ -206,7 +211,9 @@ namespace OpenCAD2D
 
                 foreach (string[] kind in PurgeKinds)
                 {
-                    foreach (KeyValuePair<string, DxfDBObject> item in Unused(c, kind[0], "*"))
+                    foreach (
+                        KeyValuePair<string, DxfDBObject> item in Unused(c, kind[0], "*", includeAnonymousBlocks: false)
+                    )
                     {
                         string key = kind[0] + "|" + item.Key;
 

@@ -10,11 +10,11 @@ namespace OpenCAD2D
     /// <summary>
     /// -PURGE, in AutoCAD's words: the named objects of a kind nothing uses, those whose names match a pattern, each asked
     /// about where the names are to be verified, then deleted in one undo step, again and again until nothing more is, so
-    /// that a block holding the only INSERT of another takes that one with it; or the lines, arcs and polylines of no length
-    /// and the texts of no content. What AutoCAD keeps is never purged: layer 0 and Defpoints, the linetypes ByLayer, ByBlock
-    /// and Continuous, the styles Standard and the current ones, the blocks of the spaces and layouts, the plot style Normal
-    /// and every visual style, as <see cref="DxfDatabase.Purge"/> keeps them. A group is purged when it holds nothing, named
-    /// or not: one never given a member, or whose members were all erased.
+    /// that a block holding the only INSERT of another takes that one with it; or the curves (LINE, ARC, CIRCLE, ELLIPSE,
+    /// LWPOLYLINE, heavy 2D/3D POLYLINE, SPLINE) of no length and the texts of no content. What AutoCAD keeps is never
+    /// purged: layer 0, the linetypes ByLayer, ByBlock and Continuous, the styles Standard and the current ones, the blocks
+    /// of the spaces and layouts, the plot style Normal and every visual style. A group is purged when it holds nothing,
+    /// named or not: one never given a member, or whose members were all erased.
     /// </summary>
     internal static partial class CadCommands
     {
@@ -70,9 +70,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// -PURGE, as AutoCAD 2021 asks it: "Nested items = Off    Orphaned data = Off", "Enter type of unused objects to purge
-        /// [...]:", then for a named kind "Enter name(s) to purge &lt;*&gt;:" and "Verify each name to be purged? [Yes/No] &lt;Y&gt;:",
-        /// each name then asked <c>Purge layer "X"? &lt;N&gt;</c>; at the end each kind says what it deleted, or that it found none.
-        /// Orphaned data says "No orphaned data found.".
+        /// [...]:", then for a named kind "Enter name(s) to purge &lt;*&gt;:" and "Verify each name to be purged? [Yes/No] &lt;Y&gt;:".
+        /// With Verify = Yes each unreferenced name is asked <c>Purge layer "X"? &lt;N&gt;</c> in a single pass with inline
+        /// "No unreferenced ... found." lines and no "Deleting ..." / count lines; with Verify = No it purges nested passes and
+        /// lists what each kind deleted (or that it found none) in alphabetical order. Orphaned data says "No orphaned data found.".
         /// </summary>
         private static IEnumerable<CadPrompt> PurgeTyped(CadCommandContext c)
         {
@@ -300,7 +301,12 @@ namespace OpenCAD2D
         };
 
         /// <summary>The objects of a kind nothing uses whose names match a pattern, in ordinal order of their names, those AutoCAD keeps left out.</summary>
-        private static List<KeyValuePair<string, DxfDBObject>> Unused(CadCommandContext c, string kind, string pattern)
+        private static List<KeyValuePair<string, DxfDBObject>> Unused(
+            CadCommandContext c,
+            string kind,
+            string pattern,
+            bool includeAnonymousBlocks = true
+        )
         {
             if (kind == "Regapps")
             {
@@ -334,7 +340,10 @@ namespace OpenCAD2D
                 case "Blocks":
                     foreach (DxfBlockTableRecord block in db.BlockTable)
                     {
-                        if (!block.IsLayout)
+                        if (
+                            !block.IsLayout
+                            && (includeAnonymousBlocks || !block.Name.StartsWith("*", StringComparison.Ordinal))
+                        )
                         {
                             candidates.Add(new KeyValuePair<string, DxfDBObject>(block.Name, block));
                         }
@@ -855,10 +864,7 @@ namespace OpenCAD2D
                 case DxfCircle circle:
                     return circle.Radius <= 0.0 || 2.0 * Math.PI * circle.Radius <= tolerance;
                 case DxfEllipse ellipse:
-                    return ellipse.MajorRadius <= 0.0
-                        || ellipse.RadiusRatio <= 0.0
-                        || ellipse.EndParam <= ellipse.StartParam
-                        || ellipse.GetDistanceAtParameter(ellipse.EndParam) <= tolerance;
+                    return IsZeroLengthEllipse(ellipse, tolerance);
                 case DxfPolyline polyline:
                     return polyline.Length <= tolerance;
                 case DxfPolyline2d polyline2d:
@@ -872,13 +878,159 @@ namespace OpenCAD2D
             }
         }
 
+        private static bool IsZeroLengthEllipse(DxfEllipse ellipse, double tolerance)
+        {
+            const double Turn = 2.0 * Math.PI;
+            double major;
+            double ratio;
+            double start;
+            double end;
+
+            if (ellipse.Item != null)
+            {
+                // Read 11/21/31 (major axis), 40 (ratio), 41 (start) and 42 (end) in one pass instead of five property scans.
+                double mx = 1.0;
+                double my = 0.0;
+                double mz = 0.0;
+                ratio = 1.0;
+                start = 0.0;
+                end = Turn;
+
+                foreach (DxfTypedValue group in ellipse.Item.Groups)
+                {
+                    int code = group.TypeCode;
+
+                    if (code == 1001)
+                    {
+                        break;
+                    }
+
+                    switch (code)
+                    {
+                        case 11:
+                            mx = ParseDxfDouble(group.Value, 1.0);
+                            break;
+                        case 21:
+                            my = ParseDxfDouble(group.Value, 0.0);
+                            break;
+                        case 31:
+                            mz = ParseDxfDouble(group.Value, 0.0);
+                            break;
+                        case 40:
+                            ratio = ParseDxfDouble(group.Value, 1.0);
+                            break;
+                        case 41:
+                            start = ParseDxfDouble(group.Value, 0.0);
+                            break;
+                        case 42:
+                            end = ParseDxfDouble(group.Value, Turn);
+                            break;
+                    }
+                }
+
+                major = Math.Sqrt(mx * mx + my * my + mz * mz);
+
+                if (end <= start)
+                {
+                    double turns = Math.Floor((start - end) / Turn) + 1.0;
+                    end += turns * Turn;
+
+                    if (end <= start)
+                    {
+                        end += Turn;
+                    }
+                }
+            }
+            else
+            {
+                major = ellipse.MajorRadius;
+                ratio = ellipse.RadiusRatio;
+                start = ellipse.StartParam;
+                end = ellipse.EndParam;
+            }
+
+            if (major <= 0.0 || ratio <= 0.0)
+            {
+                return true;
+            }
+
+            double swept = end - start;
+
+            if (swept <= 0.0)
+            {
+                return true;
+            }
+
+            // Arc length is at least min(major, minor) * swept; reject non-zero ellipses in O(1) before trig or integration.
+            double minor = major * ratio;
+
+            if (Math.Min(major, minor) * swept > tolerance)
+            {
+                return false;
+            }
+
+            GeoPoint3 startPoint = ellipse.GetPointAtParameter(start);
+
+            if (
+                startPoint.DistanceTo(ellipse.GetPointAtParameter(end)) > tolerance
+                || startPoint.DistanceTo(ellipse.GetPointAtParameter(start + 0.5 * swept)) > tolerance
+                || startPoint.DistanceTo(ellipse.GetPointAtParameter(start + 0.25 * swept)) > tolerance
+            )
+            {
+                return false;
+            }
+
+            return ellipse.GetDistanceAtParameter(end) <= tolerance;
+        }
+
+        private static double ParseDxfDouble(string text, double fallback) =>
+            double.TryParse(
+                text,
+                NumberStyles.Float | NumberStyles.AllowLeadingSign,
+                CultureInfo.InvariantCulture,
+                out double value
+            )
+                ? value
+                : fallback;
+
         private static bool IsZeroLengthSpline(DxfSpline spline, double tolerance)
         {
+            // Fast clamped-endpoint reject in one scan of the DXF groups (avoids building DxfNurbs for open non-rational
+            // control-point splines whose start and end control points are already farther apart than tolerance).
+            if (spline.Item != null && FastRejectOpenClampedSpline(spline.Item, tolerance))
+            {
+                return false;
+            }
+
             try
             {
-                if (spline.EndParam > spline.StartParam)
+                double start = spline.StartParam;
+                double end = spline.EndParam;
+
+                if (end > start)
                 {
-                    return spline.GetDistanceAtParameter(spline.EndParam) <= tolerance;
+                    // A curve is at least as long as the straight distance between any two of its points:
+                    // reject open splines by start/end chord and closed or returning splines by interior samples
+                    // before calling numerical arc-length integration.
+                    GeoPoint3 startPoint = spline.GetPointAtParameter(start);
+
+                    if (startPoint.DistanceTo(spline.GetPointAtParameter(end)) > tolerance)
+                    {
+                        return false;
+                    }
+
+                    double span = end - start;
+
+                    if (
+                        startPoint.DistanceTo(spline.GetPointAtParameter(start + 0.5 * span)) > tolerance
+                        || startPoint.DistanceTo(spline.GetPointAtParameter(start + 0.25 * span)) > tolerance
+                        || startPoint.DistanceTo(spline.GetPointAtParameter(start + 0.75 * span)) > tolerance
+                    )
+                    {
+                        return false;
+                    }
+
+                    return spline.GetDistanceAtParameter(end) <= tolerance;
                 }
             }
             catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
@@ -886,10 +1038,217 @@ namespace OpenCAD2D
                 // Fall back to control/fit point collapse for degenerate splines with unusable knots.
             }
 
+            return PointsWithinTolerance(spline.ControlPoints, spline.FitPoints, tolerance);
+        }
+
+        /// <summary>
+        /// Returns true when the raw SPLINE record is a valid clamped, non-periodic, non-rational control-point B-spline
+        /// with no fit points whose first and last control points (= exact curve endpoints) are farther apart than
+        /// <paramref name="tolerance"/>. Any other spline returns false and falls through to the NURBS path.
+        /// </summary>
+        private static bool FastRejectOpenClampedSpline(DxfItem item, double tolerance)
+        {
+            int flags = 0;
+            bool sawFlags = false;
+            int degree = 3;
+            bool sawDegree = false;
+            int controlCount = 0;
+            double firstX = 0.0;
+            double firstY = 0.0;
+            double firstZ = 0.0;
+            string lastXText = null;
+            string lastYText = null;
+            string lastZText = null;
+            int knotCount = 0;
+            double firstKnot = 0.0;
+            double prevKnot = double.NegativeInfinity;
+            int startKnotMult = 0;
+            bool inStartKnotRun = true;
+            double lastKnot = 0.0;
+            int endKnotMult = 0;
+
+            foreach (DxfTypedValue group in item.Groups)
+            {
+                int code = group.TypeCode;
+
+                if (code == 1001)
+                {
+                    break;
+                }
+
+                switch (code)
+                {
+                    case 70:
+                        if (!sawFlags)
+                        {
+                            sawFlags = true;
+
+                            if (
+                                int.TryParse(
+                                    group.Value.Trim(),
+                                    NumberStyles.Integer,
+                                    CultureInfo.InvariantCulture,
+                                    out int parsedFlags
+                                )
+                            )
+                            {
+                                flags = parsedFlags;
+                            }
+
+                            // Periodic (2), rational (4) or fit-by-knots (1024): fall through to exact NURBS path.
+                            if ((flags & (2 | 4 | 1024)) != 0)
+                            {
+                                return false;
+                            }
+                        }
+
+                        break;
+                    case 71:
+                        if (!sawDegree)
+                        {
+                            sawDegree = true;
+
+                            if (
+                                int.TryParse(
+                                    group.Value.Trim(),
+                                    NumberStyles.Integer,
+                                    CultureInfo.InvariantCulture,
+                                    out int parsedDegree
+                                )
+                            )
+                            {
+                                degree = parsedDegree;
+                            }
+                        }
+
+                        break;
+                    case 11:
+                    case 41:
+                        // Fit points or explicit weights: fall through to exact NURBS path.
+                        return false;
+                    case 10:
+                        controlCount++;
+                        lastXText = group.Value;
+                        lastYText = null;
+                        lastZText = null;
+
+                        if (controlCount == 1)
+                        {
+                            firstX = ParseDxfDouble(group.Value, 0.0);
+                        }
+
+                        break;
+                    case 20:
+                        if (controlCount > 0)
+                        {
+                            lastYText = group.Value;
+
+                            if (controlCount == 1)
+                            {
+                                firstY = ParseDxfDouble(group.Value, 0.0);
+                            }
+                        }
+
+                        break;
+                    case 30:
+                        if (controlCount > 0)
+                        {
+                            lastZText = group.Value;
+
+                            if (controlCount == 1)
+                            {
+                                firstZ = ParseDxfDouble(group.Value, 0.0);
+                            }
+                        }
+
+                        break;
+                    case 40:
+                        double knot = ParseDxfDouble(group.Value, double.NaN);
+
+                        if (double.IsNaN(knot) || double.IsInfinity(knot) || knot < prevKnot)
+                        {
+                            return false;
+                        }
+
+                        if (knotCount == 0)
+                        {
+                            firstKnot = knot;
+                            startKnotMult = 1;
+                            lastKnot = knot;
+                            endKnotMult = 1;
+                        }
+                        else
+                        {
+                            if (inStartKnotRun)
+                            {
+                                if (knot == firstKnot)
+                                {
+                                    startKnotMult++;
+                                }
+                                else
+                                {
+                                    inStartKnotRun = false;
+                                }
+                            }
+
+                            if (knot == lastKnot)
+                            {
+                                endKnotMult++;
+                            }
+                            else
+                            {
+                                lastKnot = knot;
+                                endKnotMult = 1;
+                            }
+                        }
+
+                        prevKnot = knot;
+                        knotCount++;
+                        break;
+                }
+            }
+
+            if (
+                degree < 1
+                || controlCount < degree + 1
+                || knotCount != controlCount + degree + 1
+                || startKnotMult < degree + 1
+                || endKnotMult < degree + 1
+                || lastKnot <= firstKnot
+            )
+            {
+                return false;
+            }
+
+            double dx = ParseDxfDouble(lastXText, 0.0) - firstX;
+            double dy = (lastYText != null ? ParseDxfDouble(lastYText, 0.0) : 0.0) - firstY;
+            double dz = (lastZText != null ? ParseDxfDouble(lastZText, 0.0) : 0.0) - firstZ;
+            return dx * dx + dy * dy + dz * dz > tolerance * tolerance;
+        }
+
+        private static bool PointsWithinTolerance(
+            IReadOnlyList<GeoPoint3> firstSet,
+            IReadOnlyList<GeoPoint3> secondSet,
+            double tolerance
+        )
+        {
             bool hasFirst = false;
             GeoPoint3 first = default;
 
-            foreach (GeoPoint3 point in spline.ControlPoints.Concat(spline.FitPoints))
+            foreach (GeoPoint3 point in firstSet)
+            {
+                if (!hasFirst)
+                {
+                    first = point;
+                    hasFirst = true;
+                }
+                else if (first.DistanceTo(point) > tolerance)
+                {
+                    return false;
+                }
+            }
+
+            foreach (GeoPoint3 point in secondSet)
             {
                 if (!hasFirst)
                 {
