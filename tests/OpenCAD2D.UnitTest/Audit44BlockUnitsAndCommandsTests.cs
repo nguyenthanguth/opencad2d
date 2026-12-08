@@ -467,7 +467,7 @@ namespace OpenCAD2D.UnitTest
 
             CadDocument host = CadDocument.From(CadTemplate.CreateMetric(), Path.Combine(_folder, "host_xbind.dxf"));
             CadCommandSession session = Start(host, "-XREF", "A", xrefPath, P(0, 0), "1", "1", "0");
-            Run(session, "-XBIND", "B", "grid|TAG", Enter);
+            Run(session, "-XBIND", "B", "grid|TAG");
 
             Assert.True(host.Database.BlockTable.Has("grid$0$TAG"));
             Assert.Equal(DxfUnits.Millimeters, host.Database.BlockTable["grid$0$TAG"].Units);

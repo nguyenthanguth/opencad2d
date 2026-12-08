@@ -52,6 +52,8 @@ ADCCLOSE editing.html#the-commands
 ADCENTER editing.html#the-commands
 ADDSELECTED editing.html#copys-options-selectsimilar-addselected-and-the-text-window
 ADJUST editing.html#the-commands
+AIMLEADEREDITADD editing.html#the-commands
+AIMLEADEREDITREMOVE editing.html#the-commands
 ALIGN editing.html#the-commands
 ARC editing.html#the-commands
 AREA editing.html#the-commands
