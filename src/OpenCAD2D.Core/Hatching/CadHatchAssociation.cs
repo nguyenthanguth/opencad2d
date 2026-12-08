@@ -78,80 +78,41 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Entity property names whose change can alter a boundary's 2D geometry (coordinates, radii, angles, closure,
-        /// elevation, text/insert extents). Visual properties (Color, Layer, Linetype, Lineweight, Transparency, etc.) are
-        /// excluded so non-geometric edits never rebuild a hatch or drop its associativity.
+        /// Visual and metadata entity property names whose change never alters a boundary's 2D geometry. Any other
+        /// <see cref="CadEditRecordKind.PropertyChanged"/> record (including Properties palette geometry edits and ActiveX
+        /// edits such as <c>"Start point"</c>, <c>"End point"</c>, <c>"Position"</c>, <c>"Location"</c>) is treated as a
+        /// boundary edit so associative hatches stay in sync.
         /// </summary>
-        private static readonly HashSet<string> GeometricProperties = new HashSet<string>(
+        private static readonly HashSet<string> NonGeometricProperties = new HashSet<string>(
             StringComparer.OrdinalIgnoreCase
         )
         {
-            "Start X",
-            "Start Y",
-            "Start Z",
-            "End X",
-            "End Y",
-            "End Z",
-            "Center X",
-            "Center Y",
-            "Center Z",
-            "Vertex X",
-            "Vertex Y",
-            "Vertex Z",
-            "Position X",
-            "Position Y",
-            "Position Z",
-            "Fit point X",
-            "Fit point Y",
-            "Fit point Z",
-            "Control point X",
-            "Control point Y",
-            "Control point Z",
-            "Elevation",
-            "Closed",
-            "Fit/Smooth",
-            "Radius",
-            "Diameter",
-            "Circumference",
-            "Area",
-            "Major radius",
-            "Minor radius",
-            "Radius ratio",
-            "Start angle",
-            "End angle",
-            "Height",
-            "Width",
-            "Text height",
-            "Rotation",
-            "Width factor",
-            "Defined width",
-            "Contents",
-            "Text",
-            "Justify",
-            "Attributes",
-            "Scale",
-            "Scale X",
-            "Scale Y",
-            "Scale Z",
-            "StartPoint",
-            "EndPoint",
-            "Center",
-            "Coordinates",
-            "InsertionPoint",
-            "MajorAxis",
-            "RadiusRatio",
-            "StartAngle",
-            "EndAngle",
-            "XScaleFactor",
-            "YScaleFactor",
-            "ZScaleFactor",
-            "TextString",
-            "ScaleFactor",
-            "Bulge",
+            "Color",
+            "Layer",
+            "Linetype",
+            "Linetype scale",
+            "Lineweight",
+            "Transparency",
+            "Plot style",
+            "Visible",
+            "Hyperlink",
+            "Material",
+            "Annotation scale",
+            "Thickness",
+            "Linetype generation",
+            "SetByLayer",
+            "Match properties",
+            "Associative",
+            "Hatch",
+            "Hatch origin",
+            "VP Freeze",
+            "Start segment width",
+            "End segment width",
+            "Global width",
         };
 
-        private static bool IsGeometricProperty(string property) =>
-            !string.IsNullOrEmpty(property) && GeometricProperties.Contains(property);
+        private static bool IsNonGeometricProperty(string property) =>
+            !string.IsNullOrEmpty(property) && NonGeometricProperties.Contains(property);
 
         /// <summary>
         /// Follows an edit: updates every associative hatch whose boundary objects changed, drops deleted island loops, and
@@ -189,7 +150,9 @@ namespace OpenCAD2D
                         isTransformed
                         || record.Kind == CadEditRecordKind.Reshaped
                         || record.Kind == CadEditRecordKind.Erased
-                        || (record.Kind == CadEditRecordKind.PropertyChanged && IsGeometricProperty(record.Property));
+                        || (
+                            record.Kind == CadEditRecordKind.PropertyChanged && !IsNonGeometricProperty(record.Property)
+                        );
 
                     if (!isBoundaryEdit)
                     {
@@ -271,7 +234,7 @@ namespace OpenCAD2D
                         case CadEditRecordKind.Erased:
                             erased.Add(record.Handle);
                             break;
-                        case CadEditRecordKind.PropertyChanged when IsGeometricProperty(record.Property):
+                        case CadEditRecordKind.PropertyChanged when !IsNonGeometricProperty(record.Property):
                             geoPropChanged.Add(record.Handle);
                             break;
                     }
@@ -484,10 +447,11 @@ namespace OpenCAD2D
                 }
 
                 DxfHatchLoop existingLoop = hatch.GetLoopAt(i);
+                CadGrips.HatchBoundary oldShape = CadGrips.BoundaryOf(existingLoop, 0);
 
                 if (!loopSourceTouched || liveEntities.Count == 0)
                 {
-                    rebuiltEntries.Add(new RebuiltLoop(existingLoop, null, liveEntities));
+                    rebuiltEntries.Add(new RebuiltLoop(existingLoop, null, liveEntities, isExternal, null, oldShape));
                     continue;
                 }
 
@@ -499,7 +463,7 @@ namespace OpenCAD2D
                     space,
                     liveEntities,
                     hatch,
-                    existingLoop,
+                    oldShape,
                     wasPolyline,
                     flags,
                     tolerance,
@@ -514,12 +478,12 @@ namespace OpenCAD2D
 
                 if (!anyDirectGeometricChange && LoopMatchesExisting(existingLoop, rebuilt, tolerance))
                 {
-                    rebuiltEntries.Add(new RebuiltLoop(existingLoop, null, liveEntities));
+                    rebuiltEntries.Add(new RebuiltLoop(existingLoop, null, liveEntities, isExternal, null, oldShape));
                     continue;
                 }
 
                 anyLoopChanged = true;
-                rebuiltEntries.Add(new RebuiltLoop(null, rebuilt, liveEntities));
+                rebuiltEntries.Add(new RebuiltLoop(null, rebuilt, liveEntities, isExternal, commonTransform, oldShape));
             }
 
             if (rebuiltEntries.Count == 0)
@@ -555,16 +519,27 @@ namespace OpenCAD2D
             }
 
             hatch.SetAssociatedObjects(associated);
+            UpdateSeedPoints(hatch, rebuiltEntries);
             return FollowResult.Updated;
         }
 
         private sealed class RebuiltLoop
         {
-            internal RebuiltLoop(DxfHatchLoop kept, CadBoundaryLoop rebuilt, IReadOnlyList<DxfEntity> sources)
+            internal RebuiltLoop(
+                DxfHatchLoop kept,
+                CadBoundaryLoop rebuilt,
+                IReadOnlyList<DxfEntity> sources,
+                bool isExternal,
+                GeoTransform3 commonTransform,
+                CadGrips.HatchBoundary oldShape
+            )
             {
                 Kept = kept;
                 Rebuilt = rebuilt;
                 Sources = sources;
+                IsExternal = isExternal;
+                CommonTransform = commonTransform;
+                OldShape = oldShape;
             }
 
             internal DxfHatchLoop Kept { get; }
@@ -572,6 +547,132 @@ namespace OpenCAD2D
             internal CadBoundaryLoop Rebuilt { get; }
 
             internal IReadOnlyList<DxfEntity> Sources { get; }
+
+            internal bool IsExternal { get; }
+
+            internal GeoTransform3 CommonTransform { get; }
+
+            internal CadGrips.HatchBoundary OldShape { get; }
+        }
+
+        private static void UpdateSeedPoints(DxfHatch hatch, List<RebuiltLoop> entries)
+        {
+            int count = hatch.NumSeedPoints;
+
+            if (count == 0)
+            {
+                return;
+            }
+
+            var externals = new List<RebuiltLoop>();
+
+            foreach (RebuiltLoop entry in entries)
+            {
+                if (entry.IsExternal)
+                {
+                    externals.Add(entry);
+                }
+            }
+
+            if (externals.Count == 0)
+            {
+                return;
+            }
+
+            var updated = new List<GeoPoint2>(count);
+            bool anyChanged = false;
+
+            for (int i = 0; i < count; i++)
+            {
+                GeoPoint2 seed = hatch.GetSeedPointAt(i);
+                RebuiltLoop owner = FindSeedOwner(externals, seed);
+                GeoPoint2 next = seed;
+
+                if (owner != null && owner.Rebuilt != null)
+                {
+                    if (owner.CommonTransform != null)
+                    {
+                        GeoPoint2 moved = ApplyTransform2(owner.CommonTransform, seed);
+
+                        if (owner.Rebuilt.Contains(moved) && IsOutsideIslands(entries, owner, moved))
+                        {
+                            next = moved;
+                        }
+                        else if (owner.Rebuilt.Seed.HasValue)
+                        {
+                            next = owner.Rebuilt.Seed.Value;
+                        }
+                    }
+                    else if (!owner.Rebuilt.Contains(seed) && owner.Rebuilt.Seed.HasValue)
+                    {
+                        next = owner.Rebuilt.Seed.Value;
+                    }
+                }
+
+                if (Math.Abs(next.X - seed.X) > 1E-12 || Math.Abs(next.Y - seed.Y) > 1E-12)
+                {
+                    anyChanged = true;
+                }
+
+                updated.Add(next);
+            }
+
+            if (!anyChanged)
+            {
+                return;
+            }
+
+            for (int k = hatch.NumSeedPoints - 1; k >= 0; k--)
+            {
+                hatch.RemoveSeedPointAt(k);
+            }
+
+            foreach (GeoPoint2 seed in updated)
+            {
+                hatch.AppendSeedPoint(seed);
+            }
+        }
+
+        private static RebuiltLoop FindSeedOwner(List<RebuiltLoop> externals, GeoPoint2 seed)
+        {
+            if (externals.Count == 1)
+            {
+                return externals[0];
+            }
+
+            foreach (RebuiltLoop entry in externals)
+            {
+                if (
+                    TryShapeCenter(entry.OldShape, out _, out DisplayBox box)
+                    && seed.X >= box.MinX
+                    && seed.X <= box.MaxX
+                    && seed.Y >= box.MinY
+                    && seed.Y <= box.MaxY
+                )
+                {
+                    return entry;
+                }
+            }
+
+            return externals[0];
+        }
+
+        private static bool IsOutsideIslands(List<RebuiltLoop> entries, RebuiltLoop outer, GeoPoint2 point)
+        {
+            foreach (RebuiltLoop entry in entries)
+            {
+                if (ReferenceEquals(entry, outer) || entry.IsExternal)
+                {
+                    continue;
+                }
+
+                if (entry.Rebuilt != null && entry.Rebuilt.Contains(point))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private static GeoTransform3 CommonTransformOf(
@@ -633,7 +734,7 @@ namespace OpenCAD2D
             CadSpace space,
             List<DxfEntity> liveEntities,
             DxfHatch hatch,
-            DxfHatchLoop existingLoop,
+            CadGrips.HatchBoundary oldShape,
             bool wasPolyline,
             DxfHatchLoopTypes flags,
             Tolerance tolerance,
@@ -669,9 +770,10 @@ namespace OpenCAD2D
                 liveEntities.Select(e => e.Handle),
                 StringComparer.OrdinalIgnoreCase
             );
+            // DXF HATCH entities do not store a separate per-hatch HPGAPTOL value, so rebuild uses the document's current
+            // HatchSettings.GapTolerance and the session's EditGapPixel.
             double gap = Math.Max(document.HatchSettings.GapTolerance, 0.0);
             double gapPixel = Math.Max(document.EditGapPixel, 0.0);
-            CadGrips.HatchBoundary oldShape = CadGrips.BoundaryOf(existingLoop, 0);
 
             // Priority 1 & 2: probe from points that stay in the hatched region (the hatch's seed points and the old
             // loop's interior centre, transformed with the sources when all sources moved by one uniform transform).
@@ -693,6 +795,7 @@ namespace OpenCAD2D
                 if (found != null && found.Count > 0)
                 {
                     CadBoundaryLoop outer = found[0];
+                    outer.Seed = probe;
 
                     if (SourcesCoverLoop(outer, candidateHandles))
                     {
@@ -729,6 +832,7 @@ namespace OpenCAD2D
                 if (found != null && found.Count > 0)
                 {
                     CadBoundaryLoop outer = found[0];
+                    outer.Seed = probe;
 
                     if (SourcesCoverLoop(outer, candidateHandles))
                     {

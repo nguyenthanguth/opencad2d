@@ -1142,15 +1142,17 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Gets whether any space of the drawing currently contains a <c>HATCH</c> entity (O(1) via the handle index).</summary>
+        /// <summary>
+        /// Gets whether any space of the drawing may contain a <c>HATCH</c> entity, without building or replacing the handle
+        /// index (returns true when the handle index is not populated so edits never trigger indexing mid-edit).
+        /// </summary>
         internal bool HasHatch
         {
             get
             {
                 lock (_handleLock)
                 {
-                    IndexHandlesLocked();
-                    return _hasHatch;
+                    return _byHandle == null || _hasHatch;
                 }
             }
         }

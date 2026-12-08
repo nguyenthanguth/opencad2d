@@ -788,5 +788,89 @@ namespace OpenCAD2D.UnitTest
             var afterGroups = rawAfter.Select(g => ((int)g.TypeCode, g.Value)).ToList();
             Assert.Equal(beforeGroups, afterGroups);
         }
+
+        [Fact]
+        public void Row1_ActiveXVlaPutEndPointAndStartPoint_UpdatesAssociativeHatch()
+        {
+            var database = new DxfDatabase("AC1027");
+            var bottom = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0));
+            var right = new DxfLine(new GeoPoint3(100, 0, 0), new GeoPoint3(100, 100, 0));
+            var top = new DxfLine(new GeoPoint3(100, 100, 0), new GeoPoint3(0, 100, 0));
+            var left = new DxfLine(new GeoPoint3(0, 100, 0), new GeoPoint3(0, 0, 0));
+            database.ModelSpace.AppendEntity(bottom);
+            database.ModelSpace.AppendEntity(right);
+            database.ModelSpace.AppendEntity(top);
+            database.ModelSpace.AppendEntity(left);
+            CadDocument doc = CadDocument.From(database, "vla-assoc.dxf");
+            CadCommandSession session = Session(doc);
+            session.Tolerance = Tolerance.Default;
+
+            Run(session, "-HATCH", "P", "ANSI31", "1", "0", P(50, 50), Enter);
+            DxfHatch hatch = Assert.Single(doc.ModelSpace.Block.OfType<DxfHatch>());
+            Assert.True(hatch.Associative);
+            Assert.Equal(10000.0, hatch.Area, 4);
+
+            // ActiveX property edits record "End point" / "Start point"; both must update the associative hatch.
+            session.Feed("(vl-load-com)");
+            session.Feed(
+                "(vla-put-EndPoint (vlax-ename->vla-object (handent \"" + top.Handle + "\")) (vlax-3d-point -30 100 0))"
+            );
+            session.Feed(
+                "(vla-put-StartPoint (vlax-ename->vla-object (handent \""
+                    + left.Handle
+                    + "\")) (vlax-3d-point -30 100 0))"
+            );
+
+            Assert.True(hatch.Associative);
+            Assert.Equal(11500.0, hatch.Area, 4);
+        }
+
+        [Fact]
+        public void Row1_UBandBoundary_MovedThenLineMoved_UpdatesSeedAndKeepsBandRegion()
+        {
+            var database = new DxfDatabase("AC1027");
+            var uBand = new DxfPolyline { Closed = false };
+            GeoPoint2[] pts =
+            {
+                new GeoPoint2(0, 100),
+                new GeoPoint2(0, 0),
+                new GeoPoint2(100, 0),
+                new GeoPoint2(100, 100),
+                new GeoPoint2(80, 100),
+                new GeoPoint2(80, 20),
+                new GeoPoint2(20, 20),
+                new GeoPoint2(20, 100),
+            };
+
+            for (int i = 0; i < pts.Length; i++)
+            {
+                uBand.AddVertexAt(i, pts[i], 0.0, 0.0, 0.0);
+            }
+
+            var topLine = new DxfLine(new GeoPoint3(-10, 100, 0), new GeoPoint3(110, 100, 0));
+            database.ModelSpace.AppendEntity(uBand);
+            database.ModelSpace.AppendEntity(topLine);
+            CadDocument doc = CadDocument.From(database, "u-band.dxf");
+            CadCommandSession session = Session(doc);
+            session.Tolerance = Tolerance.Default;
+
+            Run(session, "-HATCH", "P", "ANSI31", "1", "0", P(10, 50), Enter);
+            DxfHatch hatch = Assert.Single(doc.ModelSpace.Block.OfType<DxfHatch>());
+            Assert.True(hatch.Associative);
+            Assert.InRange(hatch.Area, 5195.0, 5205.0);
+
+            // MOVE both boundary objects by (200, 0) without the hatch: band stays 5200 and seed moves to (210, 50).
+            Run(session, "MOVE", new[] { uBand.Handle, topLine.Handle }, Enter, P(0, 0), P(200, 0));
+            Assert.True(hatch.Associative);
+            Assert.InRange(hatch.Area, 5195.0, 5205.0);
+            Assert.True(hatch.NumSeedPoints >= 1);
+            Assert.Equal(210.0, hatch.GetSeedPointAt(0).X, 4);
+            Assert.Equal(50.0, hatch.GetSeedPointAt(0).Y, 4);
+
+            // MOVE only the top line by (0, -5): updated seed stays inside the U-band -> area 5000 (not inner pocket 4500).
+            Run(session, "MOVE", new[] { topLine.Handle }, Enter, P(0, 0), P(0, -5));
+            Assert.True(hatch.Associative);
+            Assert.InRange(hatch.Area, 4995.0, 5005.0);
+        }
     }
 }
