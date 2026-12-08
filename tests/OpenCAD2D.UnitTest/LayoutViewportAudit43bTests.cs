@@ -367,8 +367,8 @@ namespace OpenCAD2D.UnitTest
                 line.IndexOf("already exists", StringComparison.OrdinalIgnoreCase) >= 0
             );
 
-            // (c) Interactive typed lines (FeedLine) preserve spaces in LAYOUT and CTAB, while .scr scripts split at
-            // spaces on every LAYOUT name prompt and CTAB, matching AutoCAD 2021's measured accoreconsole behaviour.
+            // (c) .scr scripts split at spaces on every LAYOUT name prompt and CTAB, as measured in AutoCAD 2021's
+            // accoreconsole; typed lines (FeedLine) keep spaces here, which was not measured.
             session.FeedLine("LAYOUT");
             session.FeedLine("N");
             session.FeedLine("My Sheet");

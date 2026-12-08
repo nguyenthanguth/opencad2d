@@ -1121,7 +1121,7 @@ namespace OpenCAD2D
         /// </summary>
         private static string CurrentLayoutTab(CadCommandContext c, string typed)
         {
-            string name = typed == null ? string.Empty : typed.Trim().Trim('"');
+            string name = typed == null ? string.Empty : typed.Trim();
             CadSpace space = c.Document.Spaces.FirstOrDefault(s =>
                 !s.IsBlockEditor && string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)
             );
