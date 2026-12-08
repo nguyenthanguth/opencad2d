@@ -408,7 +408,8 @@ namespace OpenCAD2D
             for (int i = 0; i < loopCount; i++)
             {
                 DxfHatchLoopTypes originalType = hatch.LoopTypeAt(i);
-                bool isExternal = (originalType & DxfHatchLoopTypes.External) != 0 || loopCount == 1;
+                bool isTextbox = (originalType & DxfHatchLoopTypes.Textbox) != 0;
+                bool isExternal = (!isTextbox && (originalType & DxfHatchLoopTypes.External) != 0) || loopCount == 1;
                 List<string> sourceHandles = rawLoopSources[i];
                 var liveEntities = new List<DxfEntity>(sourceHandles.Count);
                 bool anyMissingOrErased = false;
@@ -458,6 +459,26 @@ namespace OpenCAD2D
                 bool wasPolyline = (originalType & DxfHatchLoopTypes.Polyline) != 0;
                 DxfHatchLoopTypes flags = originalType & ~DxfHatchLoopTypes.Polyline;
                 GeoTransform3 commonTransform = CommonTransformOf(liveEntities, transforms, reshaped, geoPropChanged);
+
+                // A moved/rotated/scaled INSERT transforms ONLY the loops that came from that INSERT by the INSERT's
+                // transform, keeping every loop's stored flags verbatim and never adding unhatched rooms from the block.
+                if (liveEntities.Count == 1 && liveEntities[0] is DxfBlockReference && commonTransform != null)
+                {
+                    DxfHatchLoop transformedLoop = TransformExistingLoop(hatch, existingLoop, commonTransform);
+
+                    if (transformedLoop == null)
+                    {
+                        hatch.Associative = false;
+                        return FollowResult.Disassociated;
+                    }
+
+                    anyLoopChanged = true;
+                    rebuiltEntries.Add(
+                        new RebuiltLoop(transformedLoop, null, liveEntities, isExternal, commonTransform, oldShape)
+                    );
+                    continue;
+                }
+
                 CadBoundaryLoop rebuilt = RebuildLoop(
                     document,
                     space,
@@ -491,6 +512,8 @@ namespace OpenCAD2D
                 hatch.Associative = false;
                 return FollowResult.Disassociated;
             }
+
+            UpdateTextboxFlags(rebuiltEntries, hatch.GetPlane(), tolerance, ref anyLoopChanged);
 
             if (!anyLoopChanged)
             {
@@ -607,6 +630,10 @@ namespace OpenCAD2D
                     {
                         next = owner.Rebuilt.Seed.Value;
                     }
+                }
+                else if (owner != null && owner.CommonTransform != null)
+                {
+                    next = ApplyTransform2(owner.CommonTransform, seed);
                 }
 
                 if (Math.Abs(next.X - seed.X) > 1E-12 || Math.Abs(next.Y - seed.Y) > 1E-12)
@@ -743,22 +770,46 @@ namespace OpenCAD2D
         {
             if (liveEntities.Count == 1)
             {
+                DxfEntity single = liveEntities[0];
+
+                if (single is DxfDBText || single is DxfMText)
+                {
+                    CadBoundaryLoop textLoop = CadBoundaryFinder.TextBoxLoop(
+                        document,
+                        single,
+                        single.Handle,
+                        tolerance
+                    );
+
+                    if (textLoop == null || textLoop.Edges == null || textLoop.Edges.Count == 0)
+                    {
+                        return null;
+                    }
+
+                    textLoop.Flags = flags;
+                    textLoop.Selected = true;
+                    return textLoop;
+                }
+
                 IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.FromObjects(
                     document,
-                    new[] { liveEntities[0].Handle },
+                    new[] { single.Handle },
                     tolerance,
                     out _
                 );
 
-                if (found.Count != 1)
+                if (found.Count == 1)
+                {
+                    CadBoundaryLoop loop = found[0];
+                    loop.Flags = flags;
+                    loop.Selected = !wasPolyline;
+                    return loop;
+                }
+
+                if (!(single is DxfBlockReference) || found.Count == 0)
                 {
                     return null;
                 }
-
-                CadBoundaryLoop loop = found[0];
-                loop.Flags = flags;
-                loop.Selected = !wasPolyline;
-                return loop;
             }
 
             if (space == null)
@@ -1110,6 +1161,242 @@ namespace OpenCAD2D
             return false;
         }
 
+        /// <summary>
+        /// Transforms a single stored <see cref="DxfHatchLoop"/> in place using <see cref="DxfEntity.TransformBy(GeoTransform3)"/>,
+        /// preserving all exact curve geometry (polylines with bulges, arcs, circles, ellipses, splines) and the loop's exact
+        /// stored <see cref="DxfHatchLoopTypes"/> flags.
+        /// </summary>
+        private static DxfHatchLoop TransformExistingLoop(
+            DxfHatch sourceHatch,
+            DxfHatchLoop existingLoop,
+            GeoTransform3 transform
+        )
+        {
+            try
+            {
+                var probe = new DxfHatch { Normal = sourceHatch.Normal, Elevation = sourceHatch.Elevation };
+                probe.AppendLoop(existingLoop);
+                probe.TransformBy(transform);
+                return probe.GetLoopAt(0);
+            }
+            catch (Exception e) when (e is ArgumentException || e is InvalidOperationException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Updates <see cref="DxfHatchLoopTypes.Textbox"/> loop flags to match AutoCAD 2021:
+        /// <c>External | Textbox</c> (9) when outside all non-textbox loops, <c>Outermost | Textbox</c> (24) at depth 1,
+        /// and <c>TextIsland | Textbox</c> (136) at depth &gt;= 2.
+        /// </summary>
+        private static void UpdateTextboxFlags(
+            List<RebuiltLoop> entries,
+            GeoPlane3 plane,
+            Tolerance tolerance,
+            ref bool anyLoopChanged
+        )
+        {
+            bool anyTextbox = false;
+
+            for (int i = 0; i < entries.Count; i++)
+            {
+                if ((EntryLoopType(entries[i]) & DxfHatchLoopTypes.Textbox) != 0)
+                {
+                    anyTextbox = true;
+                    break;
+                }
+            }
+
+            if (!anyTextbox)
+            {
+                return;
+            }
+
+            for (int i = 0; i < entries.Count; i++)
+            {
+                RebuiltLoop entry = entries[i];
+                DxfHatchLoopTypes current = EntryLoopType(entry);
+
+                if ((current & DxfHatchLoopTypes.Textbox) == 0)
+                {
+                    continue;
+                }
+
+                if (!TryEntryCenter(entry, out GeoPoint2 center))
+                {
+                    continue;
+                }
+
+                int depth = 0;
+
+                for (int j = 0; j < entries.Count; j++)
+                {
+                    if (j == i || (EntryLoopType(entries[j]) & DxfHatchLoopTypes.Textbox) != 0)
+                    {
+                        continue;
+                    }
+
+                    if (EntryContainsPoint(entries[j], plane, center, tolerance))
+                    {
+                        depth++;
+                    }
+                }
+
+                DxfHatchLoopTypes desired =
+                    depth == 0 ? DxfHatchLoopTypes.External | DxfHatchLoopTypes.Textbox
+                    : depth == 1 ? DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Textbox
+                    : DxfHatchLoopTypes.TextIsland | DxfHatchLoopTypes.Textbox;
+
+                if (entry.Rebuilt != null)
+                {
+                    if (entry.Rebuilt.Flags != desired)
+                    {
+                        entry.Rebuilt.Flags = desired;
+                        anyLoopChanged = true;
+                    }
+                }
+                else if (entry.Kept != null && entry.Kept.LoopType != desired)
+                {
+                    DxfHatchLoop updated =
+                        entry.Kept.IsPolyline && entry.Kept.Polyline is GeoPolygonArc3 poly
+                            ? new DxfHatchLoop(desired, poly)
+                            : new DxfHatchLoop(desired, entry.Kept.Curves);
+                    entries[i] = new RebuiltLoop(
+                        updated,
+                        null,
+                        entry.Sources,
+                        false,
+                        entry.CommonTransform,
+                        entry.OldShape
+                    );
+                    anyLoopChanged = true;
+                }
+            }
+        }
+
+        private static DxfHatchLoopTypes EntryLoopType(RebuiltLoop entry)
+        {
+            if (entry.Rebuilt != null)
+            {
+                return entry.Rebuilt.Flags ?? DxfHatchLoopTypes.Default;
+            }
+
+            return entry.Kept != null ? entry.Kept.LoopType : DxfHatchLoopTypes.Default;
+        }
+
+        private static bool TryEntryCenter(RebuiltLoop entry, out GeoPoint2 center)
+        {
+            center = default;
+
+            if (entry.Rebuilt != null)
+            {
+                if (entry.Rebuilt.Edges != null && entry.Rebuilt.Edges.Count > 0)
+                {
+                    double sx = 0.0;
+                    double sy = 0.0;
+                    int n = 0;
+
+                    foreach (object edge in entry.Rebuilt.Edges)
+                    {
+                        if (edge is GeoLine3 line)
+                        {
+                            sx += line.StartPoint.X;
+                            sy += line.StartPoint.Y;
+                            n++;
+                        }
+                    }
+
+                    if (n > 0)
+                    {
+                        center = new GeoPoint2(sx / n, sy / n);
+                        return true;
+                    }
+                }
+
+                if (entry.Rebuilt.Outline != null && entry.Rebuilt.Outline.Count > 0)
+                {
+                    double sx = 0.0;
+                    double sy = 0.0;
+
+                    for (int k = 0; k < entry.Rebuilt.Outline.Count; k++)
+                    {
+                        sx += entry.Rebuilt.Outline[k].X;
+                        sy += entry.Rebuilt.Outline[k].Y;
+                    }
+
+                    center = new GeoPoint2(sx / entry.Rebuilt.Outline.Count, sy / entry.Rebuilt.Outline.Count);
+                    return true;
+                }
+            }
+
+            if (entry.Kept != null)
+            {
+                CadGrips.HatchBoundary shape = CadGrips.BoundaryOf(entry.Kept, 0);
+
+                if (TryShapeCenter(shape, out center, out _))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool EntryContainsPoint(
+            RebuiltLoop entry,
+            GeoPlane3 plane,
+            GeoPoint2 point,
+            Tolerance tolerance
+        )
+        {
+            if (entry.Rebuilt != null)
+            {
+                return entry.Rebuilt.Contains(point);
+            }
+
+            if (entry.Kept == null)
+            {
+                return false;
+            }
+
+            double tol = Math.Max(tolerance.EqualPoint, 1E-9);
+            CadGrips.HatchBoundary shape = CadGrips.BoundaryOf(entry.Kept, 0);
+
+            if (shape != null && shape.IsCircle)
+            {
+                return point.DistanceTo(shape.Center) <= shape.Radius + tol;
+            }
+
+            List<GeoPoint2> outline = CadCommands.HatchLoopOutline2d(entry.Kept, plane);
+            plane.GetAxes(out GeoVector3 xAxis, out GeoVector3 yAxis);
+            GeoVector3 v = new GeoPoint3(point.X, point.Y, plane.Origin.Z) - plane.Origin;
+            var projected = new GeoPoint2(v.DotProduct(xAxis), v.DotProduct(yAxis));
+            return outline.Count >= 3 && PointInPolygon(outline, projected);
+        }
+
+        private static bool PointInPolygon(List<GeoPoint2> polygon, GeoPoint2 point)
+        {
+            bool inside = false;
+            int n = polygon.Count;
+
+            for (int i = 0, j = n - 1; i < n; j = i++)
+            {
+                GeoPoint2 a = polygon[i];
+                GeoPoint2 b = polygon[j];
+
+                if (
+                    ((a.Y > point.Y) != (b.Y > point.Y))
+                    && (point.X < (b.X - a.X) * (point.Y - a.Y) / (b.Y - a.Y) + a.X)
+                )
+                {
+                    inside = !inside;
+                }
+            }
+
+            return inside;
+        }
+
         /// <summary>Checks whether a rebuilt loop has the same 2D outline as an existing loop (to avoid rewriting on no-op geometric property edits).</summary>
         private static bool LoopMatchesExisting(DxfHatchLoop existing, CadBoundaryLoop rebuilt, Tolerance tolerance)
         {
@@ -1120,12 +1407,37 @@ namespace OpenCAD2D
                 return false;
             }
 
+            double tol = Math.Max(tolerance.EqualPoint, 1E-9);
+
+            if (rebuilt.Edges != null && rebuilt.Edges.Count > 0 && rebuilt.Vertices.Count == 0)
+            {
+                if (shape.Points.Count != rebuilt.Edges.Count)
+                {
+                    return false;
+                }
+
+                for (int i = 0; i < rebuilt.Edges.Count; i++)
+                {
+                    if (!(rebuilt.Edges[i] is GeoLine3 line))
+                    {
+                        return false;
+                    }
+
+                    GeoPoint2 p = shape.Points[i];
+
+                    if (Math.Abs(p.X - line.StartPoint.X) > tol || Math.Abs(p.Y - line.StartPoint.Y) > tol)
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
             if (shape.Points.Count != rebuilt.Vertices.Count)
             {
                 return false;
             }
-
-            double tol = Math.Max(tolerance.EqualPoint, 1E-9);
 
             for (int i = 0; i < shape.Points.Count; i++)
             {

@@ -130,7 +130,7 @@ namespace OpenCAD2D
                     own.Add(P("ZScaleFactor", CadFieldKind.Real, e => ((DxfBlockReference)e).ScaleFactors.Z));
                     break;
                 case DxfHatch _:
-                    own.Add(P("Area", CadFieldKind.Real, e => ((DxfHatch)e).Area));
+                    own.Add(P("Area", CadFieldKind.Real, e => CadHatchBoundaries.MeasureArea((DxfHatch)e)));
                     own.Add(P("PatternAngle", CadFieldKind.Angle, e => ((DxfHatch)e).PatternAngle));
                     own.Add(P("PatternName", CadFieldKind.Text, e => ((DxfHatch)e).PatternName ?? string.Empty));
                     own.Add(P("PatternScale", CadFieldKind.Real, e => ((DxfHatch)e).PatternScale));

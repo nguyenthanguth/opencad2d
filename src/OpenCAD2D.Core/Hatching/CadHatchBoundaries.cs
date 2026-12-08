@@ -916,274 +916,50 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Updates associative <see cref="DxfHatch"/> loops tied to any <see cref="DxfDBText"/>, <see cref="DxfMText"/>
-        /// or <see cref="DxfBlockReference"/> changed by an edit, in the same undo step (matching AutoCAD 2021
-        /// probe3 F8-TEXT-AFTER-MOVE and F8-BLK-AFTER-MOVE). Unchanged loops keep their original groups verbatim.
+        /// Measures a hatch's filled area matching AutoCAD 2021's <c>AREA</c>: <see cref="DxfHatchLoopTypes.Textbox"/>
+        /// mask loops are excluded (both inside an outer boundary and when moved outside as <c>External | Textbox</c>).
         /// </summary>
-        internal static List<CadEditRecord> FollowTextAndBlocks(
-            CadDocument document,
-            IReadOnlyList<CadEditRecord> planned,
-            IReadOnlyList<CadEditRecord> made
-        )
+        internal static double MeasureArea(DxfHatch hatch)
         {
-            var followed = new List<CadEditRecord>();
-            HashSet<string> touched = null;
-            HashSet<string> transformedHatches = null;
-            List<CadSpace> spaces = null;
-
-            foreach (IReadOnlyList<CadEditRecord> list in new[] { planned, made })
-            {
-                if (list == null)
-                {
-                    continue;
-                }
-
-                foreach (CadEditRecord record in list)
-                {
-                    if (string.IsNullOrEmpty(record.Handle))
-                    {
-                        continue;
-                    }
-
-                    switch (record.Kind)
-                    {
-                        case CadEditRecordKind.Transformed:
-                        case CadEditRecordKind.Reshaped:
-                        case CadEditRecordKind.PropertyChanged:
-                            break;
-                        default:
-                            continue;
-                    }
-
-                    DxfEntity entity = document.FindEntity(record.Handle);
-
-                    if (entity is DxfHatch && record.Kind == CadEditRecordKind.Transformed)
-                    {
-                        (
-                            transformedHatches
-                            ?? (transformedHatches = new HashSet<string>(StringComparer.OrdinalIgnoreCase))
-                        ).Add(record.Handle);
-                        continue;
-                    }
-
-                    if (entity is DxfDBText || entity is DxfMText || entity is DxfBlockReference)
-                    {
-                        if (touched == null)
-                        {
-                            touched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                        }
-
-                        if (touched.Add(record.Handle))
-                        {
-                            CadSpace space = document.FindSpace(record.Handle);
-
-                            if (space != null)
-                            {
-                                if (spaces == null)
-                                {
-                                    spaces = new List<CadSpace>();
-                                }
-
-                                if (!spaces.Contains(space))
-                                {
-                                    spaces.Add(space);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (touched == null || spaces == null)
-            {
-                return followed;
-            }
-
-            foreach (CadSpace space in spaces)
-            {
-                foreach (DxfEntity entity in space.Block)
-                {
-                    if (
-                        !(entity is DxfHatch hatch)
-                        || hatch.IsErased
-                        || !hatch.Associative
-                        || hatch.NumberOfLoops == 0
-                        || (transformedHatches != null && transformedHatches.Contains(hatch.Handle))
-                        || CadLayerEditor.IsLocked(document.Database, hatch.Layer)
-                    )
-                    {
-                        continue;
-                    }
-
-                    if (UpdateHatchTextAndBlockLoops(document, hatch, touched))
-                    {
-                        followed.Add(
-                            new CadEditRecord(CadEditRecordKind.Reshaped, hatch.Handle) { Space = space.Name }
-                        );
-                    }
-                }
-            }
-
-            return followed;
-        }
-
-        private static bool UpdateHatchTextAndBlockLoops(CadDocument document, DxfHatch hatch, HashSet<string> touched)
-        {
-            bool anyTouched = false;
             int count = hatch.NumberOfLoops;
+
+            if (count == 0)
+            {
+                return 0.0;
+            }
+
+            bool hasTextbox = false;
 
             for (int i = 0; i < count; i++)
             {
-                IReadOnlyList<DxfEntity> assoc = hatch.GetAssociatedObjectsAt(i);
-
-                if (assoc.Count == 1 && !string.IsNullOrEmpty(assoc[0].Handle) && touched.Contains(assoc[0].Handle))
+                if ((hatch.LoopTypeAt(i) & DxfHatchLoopTypes.Textbox) != 0)
                 {
-                    anyTouched = true;
+                    hasTextbox = true;
                     break;
                 }
             }
 
-            if (!anyTouched)
+            if (!hasTextbox)
             {
-                return false;
+                return hatch.Area;
             }
 
-            var updatedLoops = new List<(DxfHatchLoop Loop, CadBoundaryLoop PolyLoop, DxfHatchLoopTypes PolyType)>(
-                count
-            );
-            var updatedAssoc = new List<IReadOnlyList<DxfEntity>>(count);
-            var rebuiltBlocks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            bool changed = false;
+            var probe = new DxfHatch
+            {
+                Normal = hatch.Normal,
+                Elevation = hatch.Elevation,
+                HatchStyle = hatch.HatchStyle,
+            };
 
             for (int i = 0; i < count; i++)
             {
-                DxfHatchLoop existing = hatch.GetLoopAt(i);
-                IReadOnlyList<DxfEntity> assoc = hatch.GetAssociatedObjectsAt(i);
-
-                if (assoc.Count == 1 && !string.IsNullOrEmpty(assoc[0].Handle) && touched.Contains(assoc[0].Handle))
+                if ((hatch.LoopTypeAt(i) & DxfHatchLoopTypes.Textbox) == 0)
                 {
-                    DxfEntity target = assoc[0];
-
-                    if (target is DxfDBText || target is DxfMText)
-                    {
-                        CadBoundaryLoop rebuilt = CadBoundaryFinder.TextBoxLoop(
-                            document,
-                            target,
-                            target.Handle,
-                            Tolerance.Default
-                        );
-
-                        if (rebuilt != null && rebuilt.Edges != null && rebuilt.Edges.Count > 0)
-                        {
-                            updatedLoops.Add((BuildEdgeLoop(existing.LoopType, rebuilt.Edges), null, default));
-                            updatedAssoc.Add(new DxfEntity[] { target });
-                            changed = true;
-                            continue;
-                        }
-                    }
-                    else if (target is DxfBlockReference)
-                    {
-                        if (!rebuiltBlocks.Add(target.Handle))
-                        {
-                            // All loops of this block reference were already emitted when its first loop was seen.
-                            changed = true;
-                            continue;
-                        }
-
-                        IReadOnlyList<CadBoundaryLoop> blockLoops = CadBoundaryFinder.FromObjects(
-                            document,
-                            new[] { target.Handle },
-                            Tolerance.Default,
-                            out _
-                        );
-
-                        if (blockLoops.Count > 0)
-                        {
-                            foreach (CadBoundaryLoop bl in blockLoops)
-                            {
-                                if (bl.Edges != null && bl.Edges.Count > 0)
-                                {
-                                    updatedLoops.Add((BuildEdgeLoop(existing.LoopType, bl.Edges), null, default));
-                                }
-                                else if (bl.Curve != null)
-                                {
-                                    updatedLoops.Add(
-                                        (new DxfHatchLoop(existing.LoopType, new[] { bl.Curve }), null, default)
-                                    );
-                                }
-                                else if (bl.Vertices.Count > 0)
-                                {
-                                    if (existing.IsPolyline)
-                                    {
-                                        updatedLoops.Add((null, bl, existing.LoopType));
-                                    }
-                                    else
-                                    {
-                                        var up = new GeoVector3(0.0, 0.0, 1.0);
-                                        var corners = new List<GeoPoint3>(bl.Vertices.Count);
-
-                                        for (int v = 0; v < bl.Vertices.Count; v++)
-                                        {
-                                            corners.Add(new GeoPoint3(bl.Vertices[v].X, bl.Vertices[v].Y, 0.0));
-                                        }
-
-                                        var normals = new GeoVector3[bl.Bulges.Count];
-
-                                        for (int v = 0; v < normals.Length; v++)
-                                        {
-                                            normals[v] = up;
-                                        }
-
-                                        updatedLoops.Add(
-                                            (
-                                                new DxfHatchLoop(
-                                                    existing.LoopType,
-                                                    new object[] { new GeoPolygonArc3(corners, bl.Bulges, normals) }
-                                                ),
-                                                null,
-                                                default
-                                            )
-                                        );
-                                    }
-                                }
-
-                                updatedAssoc.Add(new DxfEntity[] { target });
-                            }
-
-                            changed = true;
-                            continue;
-                        }
-                    }
-                }
-
-                updatedLoops.Add((existing, null, default));
-                updatedAssoc.Add(assoc);
-            }
-
-            if (!changed)
-            {
-                return false;
-            }
-
-            for (int i = hatch.NumberOfLoops - 1; i >= 0; i--)
-            {
-                hatch.RemoveLoopAt(i);
-            }
-
-            foreach ((DxfHatchLoop loop, CadBoundaryLoop polyLoop, DxfHatchLoopTypes polyType) in updatedLoops)
-            {
-                if (polyLoop != null)
-                {
-                    hatch.AppendLoop(polyType, polyLoop.Vertices, polyLoop.Bulges);
-                }
-                else
-                {
-                    hatch.AppendLoop(loop);
+                    probe.AppendLoop(hatch.GetLoopAt(i));
                 }
             }
 
-            hatch.SetAssociatedObjects(updatedAssoc);
-            return true;
+            return probe.NumberOfLoops == 0 ? 0.0 : probe.Area;
         }
     }
 }

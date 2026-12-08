@@ -939,6 +939,228 @@ namespace OpenCAD2D.UnitTest
             Assert.Same(minsert, Assert.Single(hM.GetAssociatedObjectsAt(1)));
         }
 
+        [Fact]
+        public void HatchAssociative_MoveInsertWithMultipleRooms_TransformsOnlyAssociatedLoopsAndPreservesLoopFlags()
+        {
+            // 1) tworooms (AutoCAD 2021 R1/R2): block with two 100x100 squares at x=0 and x=150, inserted at (0,0),
+            //    pick at (10,10) -> 1 loop, area 10000. MOVE (20,30) keeps 1 loop and area 10000, shifted by (20,30).
+            var dbTR = new DxfDatabase("AC1027");
+            var blkTR = new DxfBlockTableRecord { Name = "TR" };
+            dbTR.BlockTable.Add(blkTR);
+            var tr1 = new DxfPolyline { Closed = true };
+            tr1.AddVertexAt(0, new GeoPoint2(0, 0), 0, 0, 0);
+            tr1.AddVertexAt(1, new GeoPoint2(100, 0), 0, 0, 0);
+            tr1.AddVertexAt(2, new GeoPoint2(100, 100), 0, 0, 0);
+            tr1.AddVertexAt(3, new GeoPoint2(0, 100), 0, 0, 0);
+            blkTR.AppendEntity(tr1);
+            var tr2 = new DxfPolyline { Closed = true };
+            tr2.AddVertexAt(0, new GeoPoint2(150, 0), 0, 0, 0);
+            tr2.AddVertexAt(1, new GeoPoint2(250, 0), 0, 0, 0);
+            tr2.AddVertexAt(2, new GeoPoint2(250, 100), 0, 0, 0);
+            tr2.AddVertexAt(3, new GeoPoint2(150, 100), 0, 0, 0);
+            blkTR.AppendEntity(tr2);
+            var insTR = new DxfBlockReference(new GeoPoint3(0, 0, 0), blkTR);
+            dbTR.ModelSpace.AppendEntity(insTR);
+            CadDocument docTR = CadDocument.From(dbTR, "r4-tworooms.dxf");
+            CadCommandSession sTR = Fresh(docTR);
+
+            Run(sTR, "-HATCH", P(10, 10), Enter);
+            DxfHatch hTR = Assert.Single(All<DxfHatch>(docTR.ModelSpace));
+            Assert.True(hTR.Associative);
+            Assert.Equal(1, hTR.NumberOfLoops);
+            Assert.Equal(10000.0, hTR.Area, 4);
+            DxfHatchLoopTypes trFlagBefore = hTR.LoopTypeAt(0);
+
+            Run(sTR, "MOVE", new[] { insTR.Handle }, Enter, P(0, 0), P(20, 30));
+            Assert.True(hTR.Associative);
+            Assert.Equal(1, hTR.NumberOfLoops);
+            Assert.Equal(10000.0, hTR.Area, 4);
+            Assert.Equal(trFlagBefore, hTR.LoopTypeAt(0));
+            CadGrips.HatchBoundary trMoved = CadGrips.BoundaryOf(hTR.GetLoopAt(0), 0);
+            Assert.Equal(20.0, trMoved.Points.Min(p => p.X), 4);
+            Assert.Equal(120.0, trMoved.Points.Max(p => p.X), 4);
+            Assert.Equal(30.0, trMoved.Points.Min(p => p.Y), 4);
+            Assert.Equal(130.0, trMoved.Points.Max(p => p.Y), 4);
+            Near(P(30, 40), hTR.GetSeedPointAt(0));
+
+            // ROTATE and SCALE keep 1 loop (never re-adding the second room).
+            Run(sTR, "ROTATE", new[] { insTR.Handle }, Enter, P(20, 30), "90");
+            Assert.True(hTR.Associative);
+            Assert.Equal(1, hTR.NumberOfLoops);
+            Assert.Equal(10000.0, hTR.Area, 4);
+
+            Run(sTR, "SCALE", new[] { insTR.Handle }, Enter, P(20, 30), "2");
+            Assert.True(hTR.Associative);
+            Assert.Equal(1, hTR.NumberOfLoops);
+            Assert.Equal(40000.0, hTR.Area, 4);
+
+            // 2) islandandroom: 200x200 square + INSERT of block with 20x20 at (0,0) and 20x20 at (300,0),
+            //    inserted at (50,50), pick at (10,10) -> 2 loops, area 39600. MOVE (20,30) keeps 2 loops and area 39600.
+            var dbIR = new DxfDatabase("AC1027");
+            ClosedRect(dbIR, 0, 0, 200, 200);
+            var blkIR = new DxfBlockTableRecord { Name = "IR" };
+            dbIR.BlockTable.Add(blkIR);
+            var ir1 = new DxfPolyline { Closed = true };
+            ir1.AddVertexAt(0, new GeoPoint2(0, 0), 0, 0, 0);
+            ir1.AddVertexAt(1, new GeoPoint2(20, 0), 0, 0, 0);
+            ir1.AddVertexAt(2, new GeoPoint2(20, 20), 0, 0, 0);
+            ir1.AddVertexAt(3, new GeoPoint2(0, 20), 0, 0, 0);
+            blkIR.AppendEntity(ir1);
+            var ir2 = new DxfPolyline { Closed = true };
+            ir2.AddVertexAt(0, new GeoPoint2(300, 0), 0, 0, 0);
+            ir2.AddVertexAt(1, new GeoPoint2(320, 0), 0, 0, 0);
+            ir2.AddVertexAt(2, new GeoPoint2(320, 20), 0, 0, 0);
+            ir2.AddVertexAt(3, new GeoPoint2(300, 20), 0, 0, 0);
+            blkIR.AppendEntity(ir2);
+            var insIR = new DxfBlockReference(new GeoPoint3(50, 50, 0), blkIR);
+            dbIR.ModelSpace.AppendEntity(insIR);
+            CadDocument docIR = CadDocument.From(dbIR, "r4-islandandroom.dxf");
+            CadCommandSession sIR = Fresh(docIR);
+
+            Run(sIR, "-HATCH", P(10, 10), Enter);
+            DxfHatch hIR = Assert.Single(All<DxfHatch>(docIR.ModelSpace));
+            Assert.True(hIR.Associative);
+            Assert.Equal(2, hIR.NumberOfLoops);
+            Assert.Equal(39600.0, hIR.Area, 4);
+            DxfHatchLoopTypes irFlag0 = hIR.LoopTypeAt(0);
+            DxfHatchLoopTypes irFlag1 = hIR.LoopTypeAt(1);
+
+            Run(sIR, "MOVE", new[] { insIR.Handle }, Enter, P(0, 0), P(20, 30));
+            Assert.True(hIR.Associative);
+            Assert.Equal(2, hIR.NumberOfLoops);
+            Assert.Equal(39600.0, hIR.Area, 4);
+            Assert.Equal(irFlag0, hIR.LoopTypeAt(0));
+            Assert.Equal(irFlag1, hIR.LoopTypeAt(1));
+            CadGrips.HatchBoundary irMoved = CadGrips.BoundaryOf(hIR.GetLoopAt(1), 1);
+            Assert.Equal(70.0, irMoved.Points.Min(p => p.X), 4);
+            Assert.Equal(90.0, irMoved.Points.Max(p => p.X), 4);
+            Assert.Equal(80.0, irMoved.Points.Min(p => p.Y), 4);
+            Assert.Equal(100.0, irMoved.Points.Max(p => p.Y), 4);
+
+            // 3) P1/P2 (AutoCAD 2021 92 = (7 22)): block with 100x100 square + circle r=10 at centre, inserted at (0,0),
+            //    pick at (10,10). MOVE preserves each loop's own stored flags (External|Polyline, Outermost|Polyline).
+            var dbP = new DxfDatabase("AC1027");
+            var blkP = new DxfBlockTableRecord { Name = "PB" };
+            dbP.BlockTable.Add(blkP);
+            var pbRect = new DxfPolyline { Closed = true };
+            pbRect.AddVertexAt(0, new GeoPoint2(0, 0), 0, 0, 0);
+            pbRect.AddVertexAt(1, new GeoPoint2(100, 0), 0, 0, 0);
+            pbRect.AddVertexAt(2, new GeoPoint2(100, 100), 0, 0, 0);
+            pbRect.AddVertexAt(3, new GeoPoint2(0, 100), 0, 0, 0);
+            blkP.AppendEntity(pbRect);
+            blkP.AppendEntity(new DxfCircle(new GeoPoint3(50, 50, 0), new GeoVector3(0, 0, 1), 10.0));
+            var insP = new DxfBlockReference(new GeoPoint3(0, 0, 0), blkP);
+            dbP.ModelSpace.AppendEntity(insP);
+            CadDocument docP = CadDocument.From(dbP, "r4-p1p2.dxf");
+            CadCommandSession sP = Fresh(docP);
+
+            Run(sP, "-HATCH", P(10, 10), Enter);
+            DxfHatch hP = Assert.Single(All<DxfHatch>(docP.ModelSpace));
+            Assert.Equal(2, hP.NumberOfLoops);
+            Assert.Equal(10000.0 - Math.PI * 100.0, hP.Area, 3);
+            Assert.Equal(DxfHatchLoopTypes.External | DxfHatchLoopTypes.Polyline, hP.LoopTypeAt(0));
+            Assert.Equal(DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Polyline, hP.LoopTypeAt(1));
+
+            Run(sP, "MOVE", new[] { insP.Handle }, Enter, P(0, 0), P(20, 30));
+            Assert.True(hP.Associative);
+            Assert.Equal(2, hP.NumberOfLoops);
+            Assert.Equal(10000.0 - Math.PI * 100.0, hP.Area, 3);
+            Assert.Equal(DxfHatchLoopTypes.External | DxfHatchLoopTypes.Polyline, hP.LoopTypeAt(0));
+            Assert.Equal(DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Polyline, hP.LoopTypeAt(1));
+
+            // 4) N1/N2 (AutoCAD 2021 92 = (7 22 6)): 200x200 square + INSERT of 40x40 square with circle r=5 inside.
+            //    MOVE preserves all 3 loops' flags (External|Polyline, Outermost|Polyline, Polyline) and area 38400.
+            var dbN = new DxfDatabase("AC1027");
+            ClosedRect(dbN, 0, 0, 200, 200);
+            var blkN = new DxfBlockTableRecord { Name = "NB" };
+            dbN.BlockTable.Add(blkN);
+            var nbRect = new DxfPolyline { Closed = true };
+            nbRect.AddVertexAt(0, new GeoPoint2(0, 0), 0, 0, 0);
+            nbRect.AddVertexAt(1, new GeoPoint2(40, 0), 0, 0, 0);
+            nbRect.AddVertexAt(2, new GeoPoint2(40, 40), 0, 0, 0);
+            nbRect.AddVertexAt(3, new GeoPoint2(0, 40), 0, 0, 0);
+            blkN.AppendEntity(nbRect);
+            blkN.AppendEntity(new DxfCircle(new GeoPoint3(20, 20, 0), new GeoVector3(0, 0, 1), 5.0));
+            var insN = new DxfBlockReference(new GeoPoint3(100, 100, 0), blkN);
+            dbN.ModelSpace.AppendEntity(insN);
+            CadDocument docN = CadDocument.From(dbN, "r4-n1n2.dxf");
+            CadCommandSession sN = Fresh(docN);
+
+            Run(sN, "-HATCH", P(10, 10), Enter);
+            DxfHatch hN = Assert.Single(All<DxfHatch>(docN.ModelSpace));
+            Assert.Equal(3, hN.NumberOfLoops);
+            Assert.Equal(38400.0, hN.Area, 4);
+            Assert.Equal(DxfHatchLoopTypes.External | DxfHatchLoopTypes.Polyline, hN.LoopTypeAt(0));
+            Assert.Equal(DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Polyline, hN.LoopTypeAt(1));
+            Assert.Equal(DxfHatchLoopTypes.Polyline, hN.LoopTypeAt(2));
+
+            Run(sN, "MOVE", new[] { insN.Handle }, Enter, P(0, 0), P(20, 30));
+            Assert.True(hN.Associative);
+            Assert.Equal(3, hN.NumberOfLoops);
+            Assert.Equal(38400.0, hN.Area, 4);
+            Assert.Equal(DxfHatchLoopTypes.External | DxfHatchLoopTypes.Polyline, hN.LoopTypeAt(0));
+            Assert.Equal(DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Polyline, hN.LoopTypeAt(1));
+            Assert.Equal(DxfHatchLoopTypes.Polyline, hN.LoopTypeAt(2));
+        }
+
+        [Fact]
+        public void HatchAssociative_MoveTextOutOfBoundary_UpdatesLoopFlagToExternalTextbox_AndKeepsArea()
+        {
+            // AutoCAD 2021 T1/T2-IN/T3-OUT: 200x200 square + TEXT "HELLO" at (35,45), pick at (10,10).
+            var db = new DxfDatabase("AC1027");
+            ClosedRect(db, 0, 0, 200, 200);
+            var text = new DxfDBText
+            {
+                TextString = "HELLO",
+                Height = 10.0,
+                Position = new GeoPoint3(35, 45, 0),
+            };
+            db.ModelSpace.AppendEntity(text);
+            CadDocument doc = CadDocument.From(db, "r4-textout.dxf");
+            CadCommandSession session = Fresh(doc);
+
+            Run(session, "-HATCH", P(10, 10), Enter);
+            DxfHatch hatch = Assert.Single(All<DxfHatch>(doc.ModelSpace));
+            Assert.True(hatch.Associative);
+            Assert.Equal(2, hatch.NumberOfLoops);
+            Assert.Equal(DxfHatchLoopTypes.External | DxfHatchLoopTypes.Polyline, hatch.LoopTypeAt(0));
+            Assert.Equal(DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Textbox, hatch.LoopTypeAt(1));
+            Assert.Equal(40000.0, CadEntityMeasure.Area(hatch).Value, 4);
+
+            Run(session, "AREA", "O", new[] { hatch.Handle });
+            Assert.Contains("Area = 40000.0000, Perimeter = 800.0000", session.History);
+
+            // T2-IN: move text inside the square -> flag stays Outermost | Textbox (24), AREA stays 40000.
+            Run(session, "MOVE", new[] { text.Handle }, Enter, P(0, 0), P(20, 30));
+            Assert.True(hatch.Associative);
+            Assert.Equal(2, hatch.NumberOfLoops);
+            Assert.Equal(DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Textbox, hatch.LoopTypeAt(1));
+            Assert.Equal(40000.0, CadEntityMeasure.Area(hatch).Value, 4);
+
+            // T3-OUT: move text outside the square -> flag becomes External | Textbox (9), AREA stays 40000.
+            Run(session, "MOVE", new[] { text.Handle }, Enter, P(0, 0), P(500, 0));
+            Assert.True(hatch.Associative);
+            Assert.Equal(2, hatch.NumberOfLoops);
+            Assert.Equal(DxfHatchLoopTypes.External | DxfHatchLoopTypes.Polyline, hatch.LoopTypeAt(0));
+            Assert.Equal(DxfHatchLoopTypes.External | DxfHatchLoopTypes.Textbox, hatch.LoopTypeAt(1));
+            Assert.Equal(40000.0, CadEntityMeasure.Area(hatch).Value, 4);
+
+            Run(session, "AREA", "O", new[] { hatch.Handle });
+            Assert.Equal("Area = 40000.0000, Perimeter = 800.0000", session.History.Last());
+
+            // Moving text back inside restores Outermost | Textbox (24).
+            Run(session, "MOVE", new[] { text.Handle }, Enter, P(0, 0), P(-500, 0));
+            Assert.True(hatch.Associative);
+            Assert.Equal(DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Textbox, hatch.LoopTypeAt(1));
+
+            // Erasing an outside text drops the textbox loop without disassociating the hatch.
+            Run(session, "MOVE", new[] { text.Handle }, Enter, P(0, 0), P(500, 0));
+            Assert.Equal(DxfHatchLoopTypes.External | DxfHatchLoopTypes.Textbox, hatch.LoopTypeAt(1));
+            Run(session, "ERASE", new[] { text.Handle }, Enter);
+            Assert.True(hatch.Associative);
+            Assert.Equal(1, hatch.NumberOfLoops);
+        }
+
         #endregion
     }
 
