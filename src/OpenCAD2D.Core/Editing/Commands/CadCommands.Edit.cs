@@ -1398,7 +1398,8 @@ namespace OpenCAD2D
             }
 
             // Under EXPLMODE=0, AutoCAD 2021 writes "The object is not uniformly and positively scaled.",
-            // "None found.", and loops at "Select object:" until Enter (measured in accoreconsole R1 / F1b).
+            // "None found.", and loops at "Select object:" once per blocked insert until Enter without exploding picks
+            // (measured in accoreconsole 03 R1, 05 F1b, 08 F1a and 09-round3).
             for (int i = 0; i < nonUniformBlocked; i++)
             {
                 c.Write("The object is not uniformly and positively scaled.");
@@ -1413,54 +1414,14 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    string pickedHandle = c.Input.Handles[0];
-                    DxfEntity picked = c.Document.FindEntity(pickedHandle);
+                    DxfEntity picked = c.Document.FindEntity(c.Input.Handles[0]);
 
                     if (picked != null && BlockedByExplodeMode(c, picked))
                     {
                         c.Write("The object is not uniformly and positively scaled.");
-                        c.Write("None found.");
-                        continue;
                     }
 
-                    var retryStyles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                    int retryHatches = 0;
-                    IReadOnlyList<DxfEntity> retryPieces =
-                        picked == null
-                        || CadCommandContext.IsOnLockedLayer(
-                            c.Document,
-                            picked,
-                            pickedHandle,
-                            c.Document.RefEditLockTest()
-                        )
-                        || picked is DxfMInsertBlock
-                        || picked is DxfTolerance
-                        || c.Document.Owners.GetEditRule(picked) != CadEditRule.Free
-                        || (
-                            picked is DxfBlockReference pickedRef
-                            && pickedRef.BlockTableRecord != null
-                            && !pickedRef.BlockTableRecord.Explodable
-                        )
-                            ? null
-                            : ResolveExplodePieces(c, pickedHandle, picked, cached, retryStyles, ref retryHatches);
-
-                    if (retryPieces == null)
-                    {
-                        c.Write("None found.");
-                        continue;
-                    }
-
-                    ApplyXPlodeProperties(picked, retryPieces);
-                    ApplyExplodedParts(
-                        c,
-                        new List<KeyValuePair<string, IReadOnlyList<DxfEntity>>>
-                        {
-                            new KeyValuePair<string, IReadOnlyList<DxfEntity>>(pickedHandle, retryPieces),
-                        },
-                        retryStyles,
-                        retryHatches
-                    );
-                    break;
+                    c.Write("None found.");
                 }
             }
         }

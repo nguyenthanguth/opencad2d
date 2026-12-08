@@ -461,26 +461,89 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Cannot explode that block.", sNoExp.History.Last());
             Assert.NotNull(doc.FindEntity(noExp.Handle));
 
-            // EXPLMODE=0 with non-uniform insert -> "The object is not uniformly and positively scaled.", "None found.",
-            // then loops "Select object:" (repeating on non-uniform pick) until Enter (AutoCAD 2021 transcript R1).
+            // EXPLMODE=0 with non-uniform insert -> exact tail ("The object is not uniformly and positively scaled.",
+            // "None found.") then loops "Select object:" until Enter; non-uniform pick repeats both lines,
+            // and a uniform pick (F1a, AutoCAD 08-round2-f1-f6b:86-104) writes "None found." without exploding it.
             DxfBlockReference nonUni = AppendInsert(doc, "B_GEO", new GeoPoint3(10, 0, 0), new GeoVector3(2, 3, 2));
+            DxfBlockReference uniform = AppendInsert(doc, "B_GEO", new GeoPoint3(40, 0, 0), new GeoVector3(1, 1, 1));
             CadCommandSession sMode0 = Start(doc, "EXPLMODE", "0", "XPLODE", new[] { nonUni.Handle }, Enter, "E");
             Assert.True(sMode0.IsRunning);
             Assert.Equal("Select object:", sMode0.PromptText);
-            Assert.Contains("The object is not uniformly and positively scaled.", sMode0.History);
-            Assert.Equal("None found.", sMode0.History.Last());
+            Assert.Equal(
+                new[] { "The object is not uniformly and positively scaled.", "None found." },
+                sMode0.History.Skip(sMode0.History.Count - 2).ToArray()
+            );
 
             int beforeRepick = sMode0.History.Count;
             sMode0.FeedSelection(new[] { nonUni.Handle });
             Assert.True(sMode0.IsRunning);
             Assert.Equal("Select object:", sMode0.PromptText);
-            List<string> repickOut = sMode0.History.Skip(beforeRepick).ToList();
-            Assert.Contains("The object is not uniformly and positively scaled.", repickOut);
-            Assert.Equal("None found.", repickOut.Last());
+            Assert.Equal(
+                new[] { "Select object:", "The object is not uniformly and positively scaled.", "None found." },
+                sMode0.History.Skip(beforeRepick).ToArray()
+            );
+
+            int beforeUniformPick = sMode0.History.Count;
+            sMode0.FeedSelection(new[] { uniform.Handle });
+            Assert.True(sMode0.IsRunning);
+            Assert.Equal("Select object:", sMode0.PromptText);
+            Assert.Equal(new[] { "Select object:", "None found." }, sMode0.History.Skip(beforeUniformPick).ToArray());
+            Assert.NotNull(doc.FindEntity(uniform.Handle));
 
             Run(sMode0, Enter);
             Assert.False(sMode0.IsRunning);
             Assert.NotNull(doc.FindEntity(nonUni.Handle));
+            Assert.NotNull(doc.FindEntity(uniform.Handle));
+
+            // Two non-uniform inserts Globally under EXPLMODE=0 prompt "Select object:" once per blocked insert (09-round3).
+            DxfBlockReference nonUni2 = AppendInsert(doc, "B_GEO", new GeoPoint3(70, 0, 0), new GeoVector3(2, 3, 2));
+            CadCommandSession sTwo = Start(
+                doc,
+                "EXPLMODE",
+                "0",
+                "XPLODE",
+                new[] { nonUni.Handle, nonUni2.Handle },
+                Enter,
+                "G",
+                "E"
+            );
+            Assert.True(sTwo.IsRunning);
+            Assert.Equal("Select object:", sTwo.PromptText);
+            Assert.Equal(
+                new[] { "The object is not uniformly and positively scaled.", "None found." },
+                sTwo.History.Skip(sTwo.History.Count - 2).ToArray()
+            );
+
+            int beforeFirstEnter = sTwo.History.Count;
+            Run(sTwo, Enter);
+            Assert.True(sTwo.IsRunning);
+            Assert.Equal("Select object:", sTwo.PromptText);
+            Assert.Equal(
+                new[] { "Select object:", "The object is not uniformly and positively scaled.", "None found." },
+                sTwo.History.Skip(beforeFirstEnter).ToArray()
+            );
+
+            Run(sTwo, Enter);
+            Assert.False(sTwo.IsRunning);
+            Assert.NotNull(doc.FindEntity(nonUni.Handle));
+            Assert.NotNull(doc.FindEntity(nonUni2.Handle));
+        }
+
+        [Fact]
+        public void Row10_LeaderBlockAfterInsertStar_StripsLeadingAsteriskAndPlacesBlock()
+        {
+            CadDocument doc = WithBlocks();
+            CadCommandSession session = Start(doc, "-INSERT", "*B_GEO", P(5, 5), Enter, Enter);
+            Assert.False(session.IsRunning);
+
+            // -INSERT still defaults to <*B_GEO>, while LEADER's Block option strips '*' to <B_GEO> and places it.
+            Run(session, "LEADER", P(0, 0), P(10, 10), Enter, Enter, "B");
+            Assert.Equal("Enter block name or [?] <B_GEO>:", session.PromptText);
+
+            Run(session, Enter, P(10, 10), Enter, Enter, Enter);
+            Assert.False(session.IsRunning);
+            DxfBlockReference placed = Assert.Single(All<DxfBlockReference>(doc.ModelSpace));
+            Assert.Equal("B_GEO", placed.Name);
         }
 
         [Fact]

@@ -667,11 +667,17 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> LeaderBlock(CadCommandContext c, LeaderWords made)
         {
             string name;
+            string last = c.Session.LastBlock;
+
+            if (last != null && last.StartsWith("*", StringComparison.Ordinal))
+            {
+                last = last.Substring(1);
+            }
 
             while (true)
             {
                 yield return CadPrompt
-                    .ForKeywordOrText("Enter block name or", new[] { "?" }, c.Session.LastBlock)
+                    .ForKeywordOrText("Enter block name or", new[] { "?" }, last)
                     .KeepingSpacesWhenTyped();
 
                 if (c.Input.Is("?"))
@@ -680,7 +686,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                name = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : c.Session.LastBlock;
+                name = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : last;
 
                 if (string.IsNullOrEmpty(name))
                 {
