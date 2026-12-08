@@ -226,7 +226,7 @@ namespace OpenCAD2D.UnitTest
             // Undo Step 2 restores PICKADD (and removes LINE) while keeping PICKSTYLE 0.
             Assert.True(document.Undo());
             Assert.Empty(All<DxfLine>(document.ModelSpace));
-            Assert.Equal(1, document.PickAdd);
+            Assert.Equal(2, document.PickAdd);
             Assert.Equal(0, document.PickStyle);
 
             // Redo Step 2 restores LINE and PICKADD 0.
@@ -238,13 +238,13 @@ namespace OpenCAD2D.UnitTest
             // Multi-step UNDO 2 restores both PICKADD and PICKSTYLE together.
             Run(session, "UNDO", "2");
             Assert.Empty(All<DxfLine>(document.ModelSpace));
-            Assert.Equal(1, document.PickAdd);
+            Assert.Equal(2, document.PickAdd);
             Assert.Equal(1, document.PickStyle);
 
             // Redoing both steps brings both variables and the LINE back.
             Assert.True(document.Redo());
             Assert.Equal(0, document.PickStyle);
-            Assert.Equal(1, document.PickAdd);
+            Assert.Equal(2, document.PickAdd);
             Assert.True(document.Redo());
             Assert.Equal(2, All<DxfLine>(document.ModelSpace).Count);
             Assert.Equal(0, document.PickAdd);

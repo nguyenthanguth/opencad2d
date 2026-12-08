@@ -32,7 +32,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(Question, session.PromptText);
             Run(session, Enter);
             Assert.Equal("Enter an option [Add objects/Remove objects/REName]:", session.PromptText);
-            Run(session, "REName", "BEAMS", Enter);
+            Run(session, "REName", "BEAMS");
 
             Assert.False(session.IsRunning);
             Assert.True(document.Database.GroupDictionary.Contains("BEAMS"));
@@ -49,7 +49,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "GROUPEDIT", new[] { "A1" }, "Next");
             Assert.Equal(Question, session.PromptText);
             Run(session, Enter);
-            Run(session, "REName", "BEAMS", Enter);
+            Run(session, "REName", "BEAMS");
 
             Assert.True(document.Database.GroupDictionary.Contains("G1"));
             Assert.False(document.Database.GroupDictionary.Contains("G2"));
@@ -62,7 +62,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = WithTwoGroups();
             CadCommandSession session = Session(document);
 
-            Run(session, "GROUPEDIT", new[] { "A1" }, "Next", "Next", Enter, "REName", "BEAMS", Enter);
+            Run(session, "GROUPEDIT", new[] { "A1" }, "Next", "Next", Enter, "REName", "BEAMS");
 
             Assert.False(document.Database.GroupDictionary.Contains("G1"));
             Assert.True(document.Database.GroupDictionary.Contains("G2"));

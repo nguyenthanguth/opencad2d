@@ -399,6 +399,19 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Whether this selection prompt is removing members from a group (-GROUP Remove / GROUPEDIT Remove), writing
+        /// <c>"N found, M removed"</c> or <c>"N found, unable to remove"</c> per pick as AutoCAD 2021 does.
+        /// </summary>
+        internal bool RemovesFromGroup { get; private set; }
+
+        /// <summary>Formats pick counts as AutoCAD 2021's group-member removal prompt (<see cref="RemovesFromGroup"/>).</summary>
+        internal CadPrompt RemovingFromGroup()
+        {
+            RemovesFromGroup = true;
+            return this;
+        }
+
+        /// <summary>
         /// Whether a point fed on empty space at "Select objects:" starts an implied selection box (as STRETCH opens its
         /// crossing/window box from a missed pick even without canvas drag handling).
         /// </summary>

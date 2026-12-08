@@ -214,32 +214,32 @@ where QTEXTMODE is 1.
 | `W`, `C` | a window or a crossing by two corners (`Specify first corner:`, `Specify opposite corner:`), whichever way the box is drawn |
 | `BOX` | two corners, a window drawn left to right and a crossing right to left |
 | `F` | what a fence crosses, by points (`Specify first fence point or pick/drag cursor:`, `Specify next fence point or [Undo]:`) until Enter |
-| `WP`, `CP` | what lies inside a polygon or what it touches, by points (`First polygon point or pick/drag cursor:`, `Specify endpoint of line or [Undo]:`) until Enter |
-| `ALL`, `L`, `P` | every object of the space not on a frozen layer (nor on a layer frozen in the active viewport; objects on off layers or hidden by HIDEOBJECTS are taken, and objects on locked layers are found then left out by editing commands with "N was/were on a locked layer."), the newest first, as AutoCAD 2021 counts them (a command that copies them, or an AutoLISP routine that walks the set, meets the last object made first); the last object made that the space shows; the objects the command before took |
-| `G` | the members of a group by name (`Enter group name:`) |
+| `WP`, `CP` | what lies inside a polygon or what it touches, by points (`First polygon point or pick/drag cursor:`, `Specify endpoint of line or [Undo]:`) until Enter, refusing zero-length (`Invalid point, polygon segment is zero length.`) and self-intersecting (`Invalid point, polygon segments cannot intersect.`) segments |
+| `ALL`, `L`, `P` | every object of the space not on a frozen layer (nor on a layer frozen in the active viewport; objects on off layers or hidden by HIDEOBJECTS are taken, and objects on locked layers are found then left out by editing commands with "N was/were on a locked layer."), the newest first, as AutoCAD 2021 counts them (a command that copies them, or an AutoLISP routine that walks the set, meets the last object made first); the last selectable object made in the space (skipping off/frozen/viewport-frozen layers and paper viewport 1 while keeping hidden objects from HIDEOBJECTS); the objects the command before took |
+| `G` | the selectable members of a selectable group by name (`Enter group name:`), skipping frozen/viewport-frozen layers and re-prompting on unselectable (`That group is not selectable.` / `Invalid group name.`) or unknown (`Invalid group name.`) groups |
 | `R`, `A` | from `R` on, what is picked is taken out (`Remove objects:`) until `A` |
 | `U` | takes back the last change of the selection |
-| `M` | points picked until Enter, then the object at each, two picks at one crossing taking both lines |
+| `M` | points picked until Enter, then the objects at each (`N selected, M found (D duplicate)`) |
 | `SI` | ends the selection with the first objects taken |
 | `AU` | a click on an object picks it, on nothing starts a box, as without it |
+| `SU`, `O` | accepted as AutoCAD 2021's `SUbobject` and `Object` keywords and do nothing (no 3D sub-object selection in 2D) |
 
-The line counts as AutoCAD's: `1 found`, `2 found (1 duplicate), 3 total`, `1 found, 1 removed, 2 total`. Anything else is
-`*Invalid selection*` with `Expects a point or` and the options. Window, Crossing, BOX, Fence, WPolygon and CPolygon draw
+The line counts as AutoCAD's: `1 found`, `2 found, 1 group` (when `PICKSTYLE` bit 1 expands selectable groups), `2 found (1 duplicate), 3 total`, `1 found` when removing on an empty selection, and `1 found, 1 removed, 2 total`. Anything else is
+`*Invalid selection*` with `Expects a point or` and the options (ending with `/SUbobject/Object` on standard selection prompts). Window, Crossing, BOX, Fence, WPolygon and CPolygon draw
 their band on the canvas as their points are given (`CadPrompt.Band`), and
 [`PickIndex`](xref:OpenCAD2D.PickIndex) answers them: `Fence(points)`, `WindowPolygon(ring)` and
 `CrossingPolygon(ring)` over 100 000 lines each take under 70 milliseconds.
 
-A window, a crossing or a polygon typed or picked at `Select objects:` takes its objects the newest first, as AutoCAD 2021 holds
+A window, a crossing, a fence or a polygon typed or picked at `Select objects:` takes its objects the newest first, as AutoCAD 2021 holds
 the set (five lines made at y 0, 10, 20, 30 and 40 come as 40, 30, 20, 10, 0), so that Previous, `(ssget "P")` and a routine
 that walks the set of `(ssget)` meet them in that order, and -BLOCK builds its block from them in it. Where the session has a
-view (the window has, a script or a test does not), Window, Crossing and WPolygon take only the objects the view shows, as AutoCAD
-2021's console did with a view zoomed on three of five lines (the lines at 10, 20 and 30 and not those at 0 and 40; a line across
-the edge counts, one wholly outside does not); CPolygon and Fence are not held to the view.
+view (the window has, a script or a test does not), Window, Crossing, WPolygon, CPolygon and Fence all take only the objects the view shows, as AutoCAD
+2021's console does (a line across the edge counts, one wholly outside does not).
 
-SELECT asks `Select objects:` with every one of these ways, and Last, Previous, Remove and Add, until Enter, and keeps what it took as
+SELECT asks `Select objects:` with every one of these ways, and Last, Previous, Remove and Add, until Enter, keeps objects on locked layers without a locked-layer warning (editing commands report them when using Previous), and keeps what it took as
 the Previous set (`(ssget "_P")`, or `P` at the next command's prompt); an Enter with nothing picked leaves the Previous set of the
-command before. Typed, it leaves the objects it took selected, as the implied set the next command takes at once, and the next typed
-SELECT takes them with `1 found` and no prompt; run by a routine, `(command "_.SELECT" ss "")`, it leaves nothing selected
+command before. Typed with `PICKADD` 2 (the default), it leaves the objects it took selected as the implied set the next command takes at once, and the next typed
+SELECT takes them with `1 found` and no prompt; with `PICKADD` 0, 1 or 3, or when run by a routine `(command "_.SELECT" ss "")`, it leaves nothing selected
 (AutoCAD 2021, console).
 
 The commands that ask the corners themselves draw the same band. STRETCH uses `Select objects:` with the standard
@@ -2698,8 +2698,8 @@ layer takes 0.25 s and FIND 0.04 s.
 DRAWORDER and TEXTTOFRONT write the sort table AutoCAD writes, a SORTENTSTABLE under ACAD_SORTENTS in the extension
 dictionary of the space's block ([`DxfDrawOrderTable`](xref:GeometryHelper.Dxf.DxfDrawOrderTable)), and the display draws
 in its order: a line sent to the back with `DR`, Back is drawn under every other object. GROUP makes a GROUP of the
-ACAD_GROUP dictionary, named with Name, unnamed (`*A1`) without; with PICKSTYLE 1, the default, a pick of one member
-takes the whole of a selectable group, and Ctrl+Shift+A switches that off and on (`<Group off>`). -PURGE never deletes
+ACAD_GROUP dictionary, named with Name, unnamed (`*A1`) without; with PICKSTYLE bit 1 set (1 or 3; 1 is the default), a pick of one member
+takes the whole of a selectable group (skipping frozen/viewport-frozen and other-space members), and with bit 2 set (2 or 3) selecting an associative hatch also selects its boundary objects; Ctrl+Shift+A switches bit 1 off and on (`<Group off>`). -PURGE never deletes
 what AutoCAD keeps: layer 0 and Defpoints, the linetypes ByLayer, ByBlock and Continuous, the styles Standard and the
 current ones, the blocks of the spaces, the plot style Normal and every visual style; a group it deletes when the group
 holds nothing, named or unnamed (`Deleting group "*A1".`), whether it was never given a member or its members were all
@@ -3509,8 +3509,7 @@ goes back to COPY's prompt. The whole array is one entry for Undo. A circle 10 i
 `Array`, 4 and the point (230, 0) has centres 200, 230, 260 and 290. A keyword that has lower-case letters before its
 capitals, as `mOde` and `eXit`, is taken by those letters and the capitals together at every prompt: `MO`, `MOD`, `EX`.
 
-SELECTSIMILAR (no alias) asks `Select objects or [SEttings]:` until Enter, or takes the objects selected before it, and
-selects every object of the space shown that is like one of them: the same kind of object and the properties
+SELECTSIMILAR (no alias) asks `Select objects or [SEttings]:` until Enter, or takes the objects selected before it, selects every object of the space shown that is like one of them (and updates the Previous selection set `_P`), by the properties
 SELECTSIMILARMODE names. Its bits are 1 Color, 2 Layer, 4 Linetype, 8 Linetype scale, 16 Lineweight, 32 Plot style, 64
 Object style (the text, dimension, multileader or table style) and 128 Name (the block of an insert, the pattern of a
 hatch); the default is 130, Layer and Name, and 0 matches the kind alone. A colour is compared as the object holds it, so
@@ -3842,9 +3841,7 @@ folder where that is empty. The Edit shortcut menu of such an object has Hyperli
 hyperlink cursor and HYPERLINKOPTIONS, which turn the tooltip and menu off, are not built, and Add to Favorites is left out.)
 
 **GROUPEDIT** asks `Select group or [Name]:` (an object of the group, or Name and the group by name; an object in no group is told `Object
-is not a member of any group.`), then `Enter an option [Add objects/Remove objects/REName]:` again and again until Enter. Add and Remove ask
-the objects as -GROUP's options do (picked one by one, a group not taken whole); REName asks `Enter a new name for group or [?]:` and the
-options go on with the new name. An object in more than one group asks `Object is a member of more than one group [Accept/Next]
+is not a member of any group.`), then `Enter an option [Add objects/Remove objects/REName]:` and exits after that option finishes. Add keeps `PICKSTYLE` bit 1 group expansion while Remove picks objects individually, filtering non-members (`1 found, unable to remove` / `Nothing selected.`); REName asks `Enter a new name for group or [?] <current>:` (while `-GROUP` `Create` offers `Redefine it? <N>` on existing names and creates silently, `-GROUP` `Order` refuses fewer than 2 members with `Less than 2 members, nothing to order.` and supports `Reverse order`, `-GROUP` `?` lists only named groups with `Selectable` and `Description:` columns, `-GROUP` `Selectable` asks `This group is selectable, do you want to change it [Yes/No]? <Y>`, `-GROUP` `Explode` is silent, and `UNGROUP` reports `Group <name> exploded.` or `Group exploded.` for unnamed groups). An object in more than one group asks `Object is a member of more than one group [Accept/Next]
 <Accept>:` as UNGROUP does (checked in AutoCAD 2021's console: with the line in A and B, Accept went on with A, Next with B), the groups
 offered newest first (the group made last first, whatever the names, as AutoCAD 2021 offers them; UNGROUP of a selection made before the command goes through its objects newest first), round again; the one reached is edited. At UNGROUP's `Select group or [Name]:`, the hidden option `All` (`A`, `All`, `_ALL`) reports any objects on locked layers (`N was/were on a locked layer.` followed by `The object is on a locked layer.` per locked object), gathers the selectable unlocked groups in the current space (skipping empty, unselectable, locked-layer-only and other-space groups), writes `No groups found.` when none are found, and otherwise asks `Explode N groups? [Yes/No] <N>:` (default `No` keeps them; `Yes` explodes all `N` in one undo step and writes `N groups exploded.`). Each edit is one undo step named GROUPEDIT. The Home tab's Group Edit button and the Group submenu's Add
 to Group and Remove from Group of the Edit shortcut menu start it (the last two with the option ready).
@@ -4559,8 +4556,8 @@ line drawn after it leaves the grid as F7 left it when U takes that line back), 
 command came before them. A drawing counts as changed after one, as AutoCAD's does (DBMOD 4). The Drafting Settings dialog's OK is one step, DSETTINGS.
 PICKFIRST 0 makes a command that works on objects ask `Select objects:` whatever is selected before it: with a line
 selected, MOVE asks for objects rather than its base point. PICKADD 0 makes what is picked last the selection, Shift
-adding to it, at `Select objects:` and on the canvas: a click on line A, then on line B, leaves B alone; 1, the default,
-and 2 add, Shift taking out. ATTREQ 0 makes INSERT give each attribute its default without asking; ATTDIA 1, 0 by
+adding to it, at `Select objects:` and on the canvas: a click on line A, then on line B, leaves B alone; 2 (the default)
+and 1 add, Shift taking out, with 2 also leaving typed `SELECT` objects selected after the command. ATTREQ 0 makes INSERT give each attribute its default without asking; ATTDIA 1, 0 by
 default, makes it ask them in the Edit Attributes dialog where there is a window (both accept any signed 16-bit integer in AutoLISP `setvar`, normalizing non-zero values to 1, while refusing values other than 0 or 1 on the command line); ATTMULTI (ON/1 by default, 0/1 or ON/OFF) enables or hides the Multiple lines attribute mode. DYNMODE keeps -3 to
 3, negative while DYN is off, so that F12 brings the same value back: bit 1 enables Pointer Input (X, Y coordinate
 fields at the cursor), bit 2 enables Dimension Input where possible (length and angle fields beside the rubber band), 3
@@ -5496,7 +5493,7 @@ reaches those five and no other of the seven, as one undo step; the drawing's se
 unchanged. `All (7)` returns to the common rows. Another selection (an object added or taken away, a new pick) returns the box
 to All; an edit leaves the kind chosen where it is. A selection of one
 kind has the one row, `Line (3)`, which is the whole selection. The Quick Properties panel has the same list in its title and
-works on the kind chosen in it. Beside the box are the buttons of AutoCAD's palette: Toggle value of PICKADD (switches PICKADD between 1 and 0,
+works on the kind chosen in it. Beside the box are the buttons of AutoCAD's palette: Toggle value of PICKADD (switches PICKADD between 2 and 0,
 shown pressed while PICKADD is not 0, i.e. 1 or 2), Select Objects (the new SELECT command, which asks `Select objects:` and makes the objects picked
 the selection, with no undo step) and Quick Select (QSELECT). AutoCAD 2021's order of the kinds in the list is taken to be
 alphabetical; it could not be seen in the console.

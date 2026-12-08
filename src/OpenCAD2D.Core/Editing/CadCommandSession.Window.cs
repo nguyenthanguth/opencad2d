@@ -276,16 +276,13 @@ namespace OpenCAD2D
 
             if (fence && points.Count >= 2)
             {
-                SelectWhole(TakenByWindow(index.Fence(points), false));
+                SelectWhole(TakenByWindow(index.Fence(points), true));
             }
             else if (!fence && points.Count >= 3)
             {
                 bool windowPolygon = kind == CadSelectionBandKind.WindowPolygon;
                 SelectWhole(
-                    TakenByWindow(
-                        windowPolygon ? index.WindowPolygon(points) : index.CrossingPolygon(points),
-                        windowPolygon
-                    )
+                    TakenByWindow(windowPolygon ? index.WindowPolygon(points) : index.CrossingPolygon(points), true)
                 );
             }
         }

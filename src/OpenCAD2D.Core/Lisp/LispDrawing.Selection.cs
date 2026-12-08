@@ -1102,9 +1102,9 @@ namespace OpenCAD2D.Lisp
 
                     PickIndex index = document.GetPickIndex(document.WorkingSpace);
                     found.AddRange(
-                        request.Mode == "F" ? index.FenceAlong(ring)
+                        request.Mode == "F" ? session.FilterToWorkView(index.FenceAlong(ring))
                         : request.Mode == "WP" ? session.TakenByWindow(index.WindowPolygon(ring), true)
-                        : session.TakenByWindow(index.CrossingPolygon(ring), false)
+                        : session.TakenByWindow(index.CrossingPolygon(ring), true)
                     );
                     break;
                 case "L":
@@ -1173,11 +1173,11 @@ namespace OpenCAD2D.Lisp
         /// <summary>Whether a colon-prefixed <c>ssget</c> mode string contains only valid AutoCAD prompting modifier pairs (<c>A, D, E, L, N, P, S</c>, plus <c>$</c> and base <c>K</c>).</summary>
         private static bool IsValidColonMode(string mode) => IsColonPairSequence(mode, "ADELNPS$K");
 
-        /// <summary>The handles of every entity in the current space whose layer is not frozen, the newest first.</summary>
+        /// <summary>The handles of every entity in the current space whose layer is not frozen (or VP-frozen), excluding paper viewport 1, the newest first.</summary>
         private static List<string> AllUnfrozenInCurrentSpace(CadDocument document)
         {
             var all = new List<string>();
-            DxfDatabase database = document.Database;
+            ISet<string> viewportFrozen = CadViewportSnap.FrozenIn(document.ActiveViewport);
 
             foreach (DxfItem item in Items(document.WorkingSpace.Block))
             {
@@ -1185,9 +1185,10 @@ namespace OpenCAD2D.Lisp
 
                 if (
                     entity != null
-                    && !string.IsNullOrEmpty(entity.Layer)
-                    && database.LayerTable.Has(entity.Layer)
-                    && database.LayerTable[entity.Layer].IsFrozen
+                    && (
+                        (entity is DxfViewport viewport && viewport.Number == 1)
+                        || document.IsLayerFrozenInWorkingSpace(entity.Layer, viewportFrozen)
+                    )
                 )
                 {
                     continue;
@@ -1215,33 +1216,8 @@ namespace OpenCAD2D.Lisp
             return CadCommandSession.SortHandlesByNumber(all, newestFirst: true);
         }
 
-        /// <summary>The object made last of those the current space shows, by the highest handle, as AutoCAD's Last takes it; null for none.</summary>
-        private static string LastVisible(CadDocument document)
-        {
-            string last = null;
-            ulong highest = 0;
-
-            foreach (DisplayItem2 item in document.GetPickIndex(document.WorkingSpace).List.Items)
-            {
-                string handle = item.Handle;
-
-                if (
-                    string.IsNullOrEmpty(handle)
-                    || !ulong.TryParse(handle, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong value)
-                )
-                {
-                    continue;
-                }
-
-                if ((last == null || value > highest) && document.FindEntity(handle) != null)
-                {
-                    last = handle;
-                    highest = value;
-                }
-            }
-
-            return last;
-        }
+        /// <summary>The object made last of those the current space can select (skipping off/frozen/VP-frozen layers and paper viewport 1, keeping hidden objects); null for none.</summary>
+        private static string LastVisible(CadDocument document) => document.LastSelectableHandle();
 
         #endregion
     }
