@@ -238,7 +238,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row10_CPolygonAndFence_AreLimitedToTheCurrentView()
+        public void Row10_WindowCrossingAndWPolygonAreLimitedToTheCurrentView_WhileCPolygonAndFenceAreNot()
         {
             var db = new DxfDatabase("AC1027");
             var visible = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0));
@@ -253,12 +253,22 @@ namespace OpenCAD2D.UnitTest
             view.ZoomTo(new DisplayBox(-5, -5, 15, 5), 0.0);
             session.View = view;
 
-            // AutoCAD 07:462-480: (ssget "_CP" ...) and (ssget "_F" ...) offscreen return nil.
+            // Corrected from the original audit47 row 10 probe (07-deep-probes:462-480), where (500,500) was entmade
+            // without REGEN/ZOOM _E and therefore sat outside accoreconsole's initial virtual screen
+            // VSMIN=(-58,-33)..VSMAX=(65.6,37). Re-measured in AutoCAD 2021 after REGEN / ZOOM _E
+            // (sel49-acad/probe2.utf8.txt): W, C and WP are held to the current view (NIL / 0 found offscreen),
+            // whereas CP and F are not held to the current view and find the offscreen line in both ssget and SELECT.
+            Assert.Equal("nil", LispEntityTests.Value(session, "(ssget \"_W\" '(495 495) '(515 505))"));
+            Assert.Equal("nil", LispEntityTests.Value(session, "(ssget \"_C\" '(495 495) '(515 505))"));
             Assert.Equal(
                 "nil",
-                LispEntityTests.Value(session, "(ssget \"_CP\" '((495 495) (515 495) (515 505) (495 505)))")
+                LispEntityTests.Value(session, "(ssget \"_WP\" '((495 495) (515 495) (515 505) (495 505)))")
             );
-            Assert.Equal("nil", LispEntityTests.Value(session, "(ssget \"_F\" '((505 495) (505 505)))"));
+            Assert.Equal(
+                "1",
+                LispEntityTests.Value(session, "(sslength (ssget \"_CP\" '((495 495) (515 495) (515 505) (495 505))))")
+            );
+            Assert.Equal("1", LispEntityTests.Value(session, "(sslength (ssget \"_F\" '((505 495) (505 505))))"));
 
             // Onscreen still succeeds.
             Assert.Equal(
@@ -267,14 +277,33 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.Equal("1", LispEntityTests.Value(session, "(sslength (ssget \"_F\" '((5 -2) (5 2))))"));
 
-            // Interactive SELECT _CP and _F offscreen also find 0.
+            // Interactive SELECT matches ssget: W/C/WP offscreen find 0; CP/F offscreen find 1.
+            doc.Selection.Clear();
             int before = session.History.Count;
-            Run(session, "SELECT", "_CP", "495,495", "515,495", "515,505", "495,505", Enter, Enter);
+            Run(session, "SELECT", "_W", "495,495", "515,505", Enter);
             Assert.Contains("0 found", session.History.Skip(before));
 
+            doc.Selection.Clear();
+            before = session.History.Count;
+            Run(session, "SELECT", "_C", "495,495", "515,505", Enter);
+            Assert.Contains("0 found", session.History.Skip(before));
+
+            doc.Selection.Clear();
+            before = session.History.Count;
+            Run(session, "SELECT", "_WP", "495,495", "515,495", "515,505", "495,505", Enter, Enter);
+            Assert.Contains("0 found", session.History.Skip(before));
+
+            doc.Selection.Clear();
+            before = session.History.Count;
+            Run(session, "SELECT", "_CP", "495,495", "515,495", "515,505", "495,505", Enter, Enter);
+            Assert.Contains("1 found", session.History.Skip(before));
+            Assert.Equal(new[] { offscreen.Handle }, session.PreviousSelection);
+
+            doc.Selection.Clear();
             before = session.History.Count;
             Run(session, "SELECT", "_F", "505,495", "505,505", Enter, Enter);
-            Assert.Contains("0 found", session.History.Skip(before));
+            Assert.Contains("1 found", session.History.Skip(before));
+            Assert.Equal(new[] { offscreen.Handle }, session.PreviousSelection);
         }
 
         [Fact]

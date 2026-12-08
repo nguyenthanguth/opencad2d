@@ -1102,9 +1102,9 @@ namespace OpenCAD2D.Lisp
 
                     PickIndex index = document.GetPickIndex(document.WorkingSpace);
                     found.AddRange(
-                        request.Mode == "F" ? session.FilterToWorkView(index.FenceAlong(ring))
+                        request.Mode == "F" ? index.FenceAlong(ring)
                         : request.Mode == "WP" ? session.TakenByWindow(index.WindowPolygon(ring), true)
-                        : session.TakenByWindow(index.CrossingPolygon(ring), true)
+                        : session.TakenByWindow(index.CrossingPolygon(ring), false)
                     );
                     break;
                 case "L":

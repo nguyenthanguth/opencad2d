@@ -112,26 +112,26 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The objects a window, a crossing, a fence or a polygon took, as AutoCAD hands them to the set (accoreconsole): the
-        /// newest first, as ALL does, and where the session has a view, limited to the objects the view shows (Window, Crossing,
-        /// WPolygon, CPolygon and Fence alike). A session with no view, as a script or a test has, takes everything.
+        /// newest first, as ALL does, and where the session has a view and <paramref name="inView"/> is true (Window, Crossing
+        /// and WPolygon; CPolygon and Fence are not held to the current view), limited to the objects the view shows. A session
+        /// with no view, as a script or a test has, takes everything.
         /// </summary>
         /// <param name="found">The handles the window took.</param>
         /// <param name="inView">Whether the objects must be in the view.</param>
         internal List<string> TakenByWindow(IEnumerable<string> found, bool inView)
         {
             List<string> ordered = NewestFirst(found);
-            return inView ? FilterToWorkView(ordered) : ordered;
-        }
 
-        /// <summary>Keeps only the handles whose display items intersect the current working view, preserving order; returns all when there is no view.</summary>
-        internal List<string> FilterToWorkView(IEnumerable<string> found)
-        {
-            var list = new List<string>(found);
+            if (!inView)
+            {
+                return ordered;
+            }
+
             CadView view = WorkView;
 
             if (view == null || !(view.Width > 1.0) || !(view.Height > 1.0))
             {
-                return list;
+                return ordered;
             }
 
             PickIndex index = Document.GetPickIndex(Document.WorkingSpace);
@@ -142,8 +142,8 @@ namespace OpenCAD2D
                 shown.Add(index.List.Items[i].Handle ?? string.Empty);
             }
 
-            list.RemoveAll(h => !shown.Contains(h));
-            return list;
+            ordered.RemoveAll(h => !shown.Contains(h));
+            return ordered;
         }
 
         /// <summary>The handles of every object of the working space, in the order the space lists them, the first viewport of a layout left out.</summary>
@@ -574,21 +574,22 @@ namespace OpenCAD2D
             else if (option == "Fence" && points.Count >= 2)
             {
                 // The set of an ssget keeps the order along the fence; a command's selection is newest first, as a typed window's is
-                // (AutoCAD 2021, L9 rows M1-a, fence and fence3). Both are limited to the current view.
+                // (AutoCAD 2021, L9 rows M1-a, fence and fence3). Unlike W/C/WP, Fence is not held to the current view.
                 GatherWhole(
                     _lispAsk != null && _lispAsk.Kind == LispAskKind.Selection
-                        ? FilterToWorkView(index.FenceAlong(points))
-                        : TakenByWindow(index.Fence(points), true)
+                        ? new List<string>(index.FenceAlong(points))
+                        : TakenByWindow(index.Fence(points), false)
                 );
             }
             else if ((option == "WPolygon" || option == "CPolygon") && points.Count >= 3)
             {
+                bool windowPolygon = option == "WPolygon";
                 GatherWhole(
                     TakenByWindow(
-                        option == "WPolygon" ? index.WindowPolygon(points) : index.CrossingPolygon(points),
-                        true
+                        windowPolygon ? index.WindowPolygon(points) : index.CrossingPolygon(points),
+                        windowPolygon
                     ),
-                    polygon: option == "CPolygon" ? points : null
+                    polygon: windowPolygon ? null : points
                 );
             }
             else
