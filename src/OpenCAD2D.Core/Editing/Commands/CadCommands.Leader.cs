@@ -42,6 +42,9 @@ namespace OpenCAD2D
             /// <summary>Whether <see cref="Text"/> holds words typed, which take DIMCLRT where it is not BYBLOCK; false for a copy.</summary>
             public bool Typed { get; set; }
 
+            /// <summary>Whether <see cref="Text"/> is a clone of an existing MTEXT whose entity properties are kept rather than overwritten by current drawing defaults.</summary>
+            public bool KeepTextProperties { get; set; }
+
             /// <summary>Whether the words stand with their middle at the leader's end, as a copy of QLEADER's Copy an Object stands.</summary>
             public bool Middle { get; set; }
 
@@ -61,7 +64,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> Leader(CadCommandContext c)
         {
-            yield return CadPrompt.ForPoint("Specify leader start point");
+            yield return CadPrompt.ForPoint("Specify leader start point").Refusing("Invalid Input.");
 
             if (!c.Input.IsPoint)
             {
@@ -79,8 +82,10 @@ namespace OpenCAD2D
                 bool second = points.Count == 1;
                 yield return (
                     second
-                        ? CadPrompt.ForPoint("Specify next point", last)
-                        : CadPrompt.ForPoint("Specify next point", last, LeaderOptions, "Annotation")
+                        ? CadPrompt.ForPoint("Specify next point", last).Refusing("Invalid Input.")
+                        : CadPrompt
+                            .ForPoint("Specify next point", last, LeaderOptions, "Annotation")
+                            .Refusing("Invalid Input.")
                 ).Previewing(LeaderPreview(c, points, spline, arrow, CadQLeaderAngle.Any));
 
                 if (c.Input.IsPoint)
@@ -102,7 +107,8 @@ namespace OpenCAD2D
                 {
                     yield return CadPrompt
                         .ForKeyword("Enter leader format option", LeaderFormats, "Exit")
-                        .Hiding("eXit");
+                        .Hiding("Exit")
+                        .Refusing("Invalid Input.");
                     spline = c.Input.Is("Spline") || (spline && !c.Input.Is("STraight"));
                     arrow = c.Input.Is("Arrow") || (arrow && !c.Input.Is("None"));
                     continue;
@@ -155,7 +161,9 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForKeyword("Enter an annotation option", LeaderAnnotations, "Mtext");
+                yield return CadPrompt
+                    .ForKeyword("Enter an annotation option", LeaderAnnotations, "Mtext")
+                    .Refusing("Invalid Input.");
 
                 if (c.Input.Is("None"))
                 {
@@ -187,13 +195,21 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Copy"))
                 {
-                    yield return CadPrompt.ForEntity("Select an object to copy");
                     var copied = new LeaderWords();
 
-                    // A miss, or an object that is no text or INSERT, asks the option again, as AutoCAD 2021 asks it after a miss.
-                    if (!Copied(c, copied))
+                    foreach (CadPrompt prompt in PickCopyObject(c, copied))
                     {
-                        continue;
+                        yield return prompt;
+                    }
+
+                    if (copied.Text == null && copied.Copy == null)
+                    {
+                        if (c.Input.IsNone)
+                        {
+                            continue;
+                        }
+
+                        yield break;
                     }
 
                     MakeLeader(c, points, spline, arrow, copied, false, 0.0, elevation);
@@ -372,22 +388,19 @@ namespace OpenCAD2D
                     words.Frame = framed;
                     yield break;
                 case CadQLeaderAnnotation.CopyObject:
-                    while (true)
+                    foreach (CadPrompt prompt in PickCopyObject(c, words))
                     {
-                        yield return CadPrompt.ForEntity("Select an object to copy");
-
-                        if (c.Input.Kind != CadInputKind.Selection)
-                        {
-                            words.Ended = true;
-                            yield break;
-                        }
-
-                        if (Copied(c, words))
-                        {
-                            words.Middle = true;
-                            yield break;
-                        }
+                        yield return prompt;
                     }
+
+                    if (words.Text == null && words.Copy == null)
+                    {
+                        words.Ended = true;
+                        yield break;
+                    }
+
+                    words.Middle = true;
+                    yield break;
                 case CadQLeaderAnnotation.BlockReference:
                     foreach (CadPrompt prompt in LeaderBlock(c, words))
                     {
@@ -733,31 +746,58 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Copy of LEADER and QLEADER: the object picked taken into <paramref name="words"/> as <see cref="Took"/> takes it;
-        /// false for a miss or another kind of object.
+        /// Asks "Select an object to copy:" until an MTEXT, TEXT, INSERT or TOLERANCE is picked (taken into
+        /// <paramref name="words"/>) or the prompt ends without a selection. Selecting any other object prints AutoCAD
+        /// 2021's refusal and asks again.
+        /// </summary>
+        private static IEnumerable<CadPrompt> PickCopyObject(CadCommandContext c, LeaderWords words)
+        {
+            while (true)
+            {
+                yield return CadPrompt.ForEntity("Select an object to copy");
+
+                if (c.Input.Kind != CadInputKind.Selection)
+                {
+                    yield break;
+                }
+
+                if (Copied(c, words))
+                {
+                    yield break;
+                }
+
+                c.Write("Please select an mtext, text, block reference, or tolerance object.");
+            }
+        }
+
+        /// <summary>
+        /// Copy of LEADER and QLEADER: the object picked taken into <paramref name="words"/> as <see cref="Took"/> takes it
+        /// (keeping an MTEXT's entity and formatting properties); false for a miss or another kind of object.
         /// </summary>
         private static bool Copied(CadCommandContext c, LeaderWords words) =>
             c.Input.Kind == CadInputKind.Selection
             && c.Input.Handles.Count > 0
-            && Took(c.Document.FindEntity(c.Input.Handles[0]), words);
+            && Took(c.Document.FindEntity(c.Input.Handles[0]), words, keepMTextProperties: true);
 
         /// <summary>
         /// An object a leader copies, as AutoCAD 2021's Copy and Reuse Current copy it: an MTEXT or a TEXT as the MTEXT of
         /// <see cref="CopyOfText"/>, an INSERT or a TOLERANCE by its handle, its copy made with the leader; false, nothing
         /// taken, for any other object or none.
         /// </summary>
-        private static bool Took(DxfEntity picked, LeaderWords words)
+        private static bool Took(DxfEntity picked, LeaderWords words, bool keepMTextProperties = false)
         {
-            if (
-                ((picked is DxfBlockReference && !(picked is DxfMInsertBlock)) || picked is DxfTolerance)
-                && !picked.IsErased
-            )
+            if (picked == null || picked.IsErased)
+            {
+                return false;
+            }
+
+            if ((picked is DxfBlockReference && !(picked is DxfMInsertBlock)) || picked is DxfTolerance)
             {
                 words.Copy = picked.Handle;
                 return true;
             }
 
-            DxfMText text = CopyOfText(picked);
+            DxfMText text = CopyOfText(picked, keepMTextProperties);
 
             if (text == null)
             {
@@ -765,14 +805,28 @@ namespace OpenCAD2D
             }
 
             words.Text = text;
+            words.KeepTextProperties = keepMTextProperties && picked is DxfMText;
             return true;
         }
 
-        /// <summary>An MTEXT copying an MTEXT, or the words, height and style of a TEXT; null for any other object or none.</summary>
-        private static DxfMText CopyOfText(DxfEntity picked)
+        /// <summary>
+        /// An MTEXT copying an MTEXT (cloning its entity and formatting properties when <paramref name="keepMTextProperties"/>
+        /// is true, while resetting its normal and direction, or copying only words, height and style for Reuse Current), or a
+        /// new MTEXT carrying the words, height and style of a TEXT; null for any other object or none.
+        /// </summary>
+        private static DxfMText CopyOfText(DxfEntity picked, bool keepMTextProperties)
         {
             if (picked is DxfMText mtext)
             {
+                if (keepMTextProperties)
+                {
+                    var cloned = (DxfMText)mtext.Clone();
+                    CadOwnerTag.Remove(cloned);
+                    cloned.Normal = new GeoVector3(0.0, 0.0, 1.0);
+                    cloned.Direction = new GeoVector3(1.0, 0.0, 0.0);
+                    return cloned;
+                }
+
                 var copy = new DxfMText { Contents = mtext.Contents, TextHeight = mtext.TextHeight };
                 copy.TextStyleName = mtext.TextStyleName;
                 return copy;
@@ -866,12 +920,12 @@ namespace OpenCAD2D
             bool left = along.X < -c.Session.Tolerance.EqualPoint;
             double side = left ? -1.0 : 1.0;
             bool steep = !spline && Math.Abs(along.Y) > LeaderHookSlope * Math.Abs(along.X);
-            bool hook = text != null && steep;
+            double hookLength = db.Dimasz * scale;
 
-            // A frame, new or copied, takes the hook as words do.
+            // A frame, new or copied, takes the hook as words do; a zero hook length (DIMASZ = 0) produces no hook.
             bool framed =
                 words?.Frame != null || (words?.Copy != null && c.Document.FindEntity(words.Copy) is DxfTolerance);
-            hook = hook || (framed && steep);
+            bool hook = (text != null || framed) && steep && hookLength > c.Session.Tolerance.EqualPoint;
             var vertices = new List<GeoPoint2>(points);
             GeoVector2 xAxis = ucs.ToWorld(new GeoVector2(1.0, 0.0));
             GeoVector2 yAxis = ucs.ToWorld(new GeoVector2(0.0, 1.0));
@@ -880,7 +934,7 @@ namespace OpenCAD2D
             // (probe GHTH3: (209.82, 45) before (210, 45), and three vertices in a UCS turned 30 degrees).
             if (hook)
             {
-                double back = side * db.Dimasz * scale;
+                double back = side * hookLength;
                 vertices.Insert(
                     vertices.Count - 1,
                     world
@@ -948,6 +1002,7 @@ namespace OpenCAD2D
             string copied = words?.Copy;
             string frameText = words?.Frame;
             bool typed = words?.Typed == true;
+            bool keepTextProperties = words?.KeepTextProperties == true;
             c.Apply(null, s =>
             {
                 var leader = new DxfLeader();
@@ -972,7 +1027,13 @@ namespace OpenCAD2D
 
                 if (text != null)
                 {
-                    s.Append(space, Current(c, text));
+                    s.Append(space, keepTextProperties ? text : Current(c, text));
+
+                    // AutoCAD 2021 drops annotative state and scale contexts when LEADER/QLEADER Copy clones an annotative MTEXT.
+                    if (keepTextProperties && text.Annotative == DxfAnnotativeStates.True)
+                    {
+                        text.Annotative = DxfAnnotativeStates.False;
+                    }
 
                     // Words typed take DIMCLRT, as AutoCAD 2021 colours them, the current colour where it is BYBLOCK.
                     if (typed && db.Dimclrt != null && !db.Dimclrt.IsByBlock)

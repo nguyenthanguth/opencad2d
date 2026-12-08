@@ -203,7 +203,7 @@ namespace OpenCAD2D
 
             if (c.Input.Kind == CadInputKind.Number)
             {
-                c.Remember("mleadercollect.width", c.Input.Number);
+                c.Remember("mleadercollect.width", Math.Max(0.0, c.Input.Number));
                 c.Remember("mleadercollect.byNumber", 0.0);
             }
             else if (c.Input.IsNone)
