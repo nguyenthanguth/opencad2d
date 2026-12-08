@@ -1052,14 +1052,19 @@ namespace OpenCAD2D
             }
 
             // AutoLISP: a line that starts with ( or !, or goes on one that waited for its closing parenthesis, except at a
-            // prompt for text or at a typed/app-fed name prompt that keeps spaces (matching AutoCAD 2021 where typed -INSERT
-            // takes "(strcat \"A\" \"B\")" and "!blk" literally while .scr scripts still evaluate them). An argument of
-            // command is text to the prompt, never AutoLISP.
+            // prompt for text (unless TEXTEVAL is 1, matching AutoCAD 2021) or at a typed/app-fed name prompt that keeps
+            // spaces (matching AutoCAD 2021 where typed -INSERT takes "(strcat \"A\" \"B\")" and "!blk" literally while .scr
+            // scripts still evaluate them). An argument of command is text to the prompt, never AutoLISP.
+            bool evalText =
+                Prompt?.Kind == CadPromptKind.String
+                && Remembered.TryGetValue(CadCommands.TextEvalKey, out double textEval)
+                && textEval != 0.0;
+
             if (
                 !_refeeding
                 && !_lispFeeding
                 && IsLispInput(text)
-                && Prompt?.Kind != CadPromptKind.String
+                && (Prompt?.Kind != CadPromptKind.String || evalText)
                 && !(_feedingTypedLine && Prompt != null && Prompt.KeepsSpacesWhenTyped)
             )
             {

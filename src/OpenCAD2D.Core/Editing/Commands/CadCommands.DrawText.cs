@@ -489,6 +489,7 @@ namespace OpenCAD2D
                 }
 
                 DxfEntity made = Line(c.Input.Text);
+                double fittedDrawn = drawn;
                 c.Apply(null, s =>
                 {
                     s.Append(c.Space, made);
@@ -501,8 +502,24 @@ namespace OpenCAD2D
                     if (made is DxfDBText dbText && !dbText.IsDefaultAlignment)
                     {
                         RealignDbText(s.Document, dbText);
+
+                        if (justification == DxfAttachmentPoint.BaseAlign && dbText.Height > 0.0)
+                        {
+                            fittedDrawn = dbText.Height;
+                        }
                     }
                 });
+
+                // AutoCAD 2021: continuing below an Align (72=3) text switches to Left (72=0) at the fitted height and step.
+                if (justification == DxfAttachmentPoint.BaseAlign)
+                {
+                    drawn = fittedDrawn;
+                    height = scale == null ? drawn : drawn * scale.Scale;
+                    down = new GeoVector2(Math.Sin(angle), -Math.Cos(angle)) * (drawn * 5.0 / 3.0);
+                    justify = 0;
+                    justification = DxfAttachmentPoint.BaseLeft;
+                }
+
                 at += down;
                 second += down;
                 c.Remember("text.next", 1.0);
@@ -757,8 +774,8 @@ namespace OpenCAD2D
             var box = new MTextBox(
                 style,
                 height,
-                c.Remembered("mtext.exactly", 0.0) != 0.0 ? "Exactly" : "At least",
-                c.Remembered("mtext.spacing", 1.0)
+                (int)c.Remembered(TSpaceTypeKey, 1.0) == 2 ? "Exactly" : "At least",
+                c.Remembered(TSpaceFacKey, 1.0)
             );
 
             foreach (CadPrompt prompt in AskMTextBox(c, a, allowColumns: true, box))
@@ -879,6 +896,7 @@ namespace OpenCAD2D
                     TextHeight = scale == null ? height : height / scale.Scale,
                     Width = boxWidth,
                     Attachment = attachment,
+                    FlowDirection = DxfFlowDirection.ByStyle,
                     Contents = words,
                 };
 
@@ -949,11 +967,11 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Keeps the line spacing of MTEXT for the next one: its type and its factor of the height.</summary>
+        /// <summary>Keeps the line spacing of MTEXT for the next one: its type (TSPACETYPE) and its factor of the height (TSPACEFAC).</summary>
         private static void RememberSpacing(CadCommandContext c, bool exactly, double factor)
         {
-            c.Remember("mtext.exactly", exactly ? 1.0 : 0.0);
-            c.Remember("mtext.spacing", factor);
+            c.Remember(TSpaceTypeKey, exactly ? 2.0 : 1.0);
+            c.Remember(TSpaceFacKey, factor);
         }
 
         /// <summary>The box and options collected by <see cref="AskMTextBox"/> for MTEXT and multiline -ATTDEF.</summary>
@@ -1181,20 +1199,8 @@ namespace OpenCAD2D
 
                     box.Style = TextStyle(c);
 
-                    if (!allowColumns)
-                    {
-                        // AutoCAD 2021 -ATTDEF multiline box: choosing Style resets height to the style's height (or TEXTSIZE when 0).
-                        box.Height = AttributeHeight(c, box.Style);
-                    }
-                    else
-                    {
-                        DxfTextStyleTableRecord styled = StyleRecord(c, box.Style);
-
-                        if (styled != null && styled.TextSize > 0.0)
-                        {
-                            box.Height = styled.TextSize;
-                        }
-                    }
+                    // AutoCAD 2021: choosing Style resets height to the style's fixed height (or TEXTSIZE when 0).
+                    box.Height = AttributeHeight(c, box.Style);
                 }
                 else if (c.Input.Is("Width"))
                 {

@@ -419,6 +419,55 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Reads a single-line TEXT percent escape starting at <paramref name="at"/>: <c>%%%</c> for a literal percent sign or
+        /// <c>%%n</c>/<c>%%nn</c>/<c>%%nnn</c> (1 to 3 ASCII digits) for a character code, as AutoCAD 2021 decodes TEXT.
+        /// </summary>
+        internal static bool TryReadTextPercentCode(string text, int at, out char decoded, out int consumed)
+        {
+            decoded = '\0';
+            consumed = 0;
+
+            if (text == null || at < 0 || at + 2 >= text.Length || text[at] != '%' || text[at + 1] != '%')
+            {
+                return false;
+            }
+
+            char next = text[at + 2];
+
+            if (next == '%')
+            {
+                decoded = '%';
+                consumed = 3;
+                return true;
+            }
+
+            if (next >= '0' && next <= '9')
+            {
+                int code = next - '0';
+                int digits = 1;
+
+                while (digits < 3 && at + 2 + digits < text.Length)
+                {
+                    char digit = text[at + 2 + digits];
+
+                    if (digit < '0' || digit > '9')
+                    {
+                        break;
+                    }
+
+                    code = code * 10 + (digit - '0');
+                    digits++;
+                }
+
+                decoded = (char)code;
+                consumed = 2 + digits;
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
         /// Reads the words as <see cref="Parse(string, double)"/> does, for laying them out: a width factor in times
         /// (<c>W1.2x;</c>) before any other is times the style's, 0.9 in a style of 0.75.
         /// </summary>
@@ -1022,6 +1071,7 @@ namespace OpenCAD2D
                 char code = char.ToLowerInvariant(_text[_at + 2]);
                 string shown;
 
+                // AutoCAD 2021 MTEXT: %%d=°, %%p=±, %%c=∅ (U+2205); %%% is three literal percent signs, not a single %.
                 switch (code)
                 {
                     case 'd':
@@ -1031,10 +1081,7 @@ namespace OpenCAD2D
                         shown = "±";
                         break;
                     case 'c':
-                        shown = "Ø";
-                        break;
-                    case '%':
-                        shown = "%";
+                        shown = "\u2205";
                         break;
                     default:
                         Letter("%");

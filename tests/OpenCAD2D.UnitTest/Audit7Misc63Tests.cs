@@ -914,7 +914,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("reference length", s2.PromptText);
             Run(s2, Esc);
             Run(s2, "SCALETEXT", new[] { handle }, Enter, "Existing", "Scale factor");
-            Assert.Contains("<1.0000>:", s2.PromptText);
+            Assert.Contains("<2.0000>:", s2.PromptText);
             Run(s2, Esc);
         }
 

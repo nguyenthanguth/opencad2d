@@ -327,6 +327,20 @@ namespace OpenCAD2D
             ["TEXTSTYLE"] = "The text style new text takes.",
             ["TEXTJUSTIFY"] =
                 "The default justification new single-line text uses; updated by Justify in TEXT and -TEXT (\".\" until set).",
+            ["TEXTFILL"] =
+                "1 fills TrueType fonts when plotting and rendering, 0 draws their outlines. OpenCAD2D keeps the value but does not act on it.",
+            ["TEXTEVAL"] =
+                "1 evaluates text starting with ( or ! as AutoLISP at command-line text prompts; 0 takes all text literally.",
+            ["TSPACEFAC"] =
+                "The line-spacing distance factor for multiline text (0.25 to 4.0, default 1.0), updated by -MTEXT Line spacing.",
+            ["TSPACETYPE"] =
+                "The line-spacing type for multiline text: 1 At least, 2 Exactly; updated by -MTEXT Line spacing.",
+            ["MTEXTCOLUMN"] =
+                "The default column mode for new multiline text: 0 no columns, 1 dynamic manual height, 2 dynamic auto height. OpenCAD2D keeps the value but does not act on it.",
+            ["MTEXTFIXED"] =
+                "How the in-place multiline text editor displays text: 0 or 1 sized to the object, 2 scaled/rotated to stay readable. OpenCAD2D keeps the value but does not act on it.",
+            ["TEXTEDITMODE"] =
+                "0 lets TEXTEDIT repeat for multiple annotation objects until Enter, 1 ends after editing a single object.",
             ["TEXTLAYER"] = "The layer new text goes on; \"use current\" takes the current layer.",
             ["DIMLAYER"] = "The layer new dimensions go on; \"use current\" takes the current layer.",
             ["CANNOSCALE"] = "The current annotation scale, such as 1:50, which annotative objects take when made.",

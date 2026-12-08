@@ -271,7 +271,7 @@ namespace OpenCAD2D.UnitTest
         public void TheCodesOfADegreeAPlusMinusAndADiameterSign_BecomeTheSignsInTheWordsOfATextOfAnyCase()
         {
             Assert.Equal(
-                new[] { "A°B", "1±0.5", "Ø10", "°±Ø", "100Ø", "50°", "°X" },
+                new[] { "A°B", "1±0.5", "\u220510", "°±\u2205", "100\u2205", "50°", "°X" },
                 WordsOf("A%%dB", "1%%p0.5", "%%c10", "%%D%%P%%C", "100%%c", "50%%d", "%%dX")
             );
         }

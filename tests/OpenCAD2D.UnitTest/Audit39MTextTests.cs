@@ -79,7 +79,8 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
 
             DxfMText first = doc.Database.ModelSpace.OfType<DxfMText>().Single();
-            Assert.Equal(10.0, first.TextHeight, 6);
+            // AutoCAD 2021 (audit54 M2): choosing Style "Standard" (TextSize=0) after Height 10 resets height to TEXTSIZE (2.5).
+            Assert.Equal(2.5, first.TextHeight, 6);
             Assert.Equal(0.0, first.Width, 6);
             Assert.Equal(1.5, first.LineSpacingFactor, 6);
             Assert.Equal(DxfLineSpacingStyle.Exactly, first.LineSpacingStyle);

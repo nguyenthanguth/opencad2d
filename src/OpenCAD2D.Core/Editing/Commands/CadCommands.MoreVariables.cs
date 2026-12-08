@@ -26,6 +26,20 @@ namespace OpenCAD2D
     /// </summary>
     internal static partial class CadCommands
     {
+        internal const string TextEvalKey = "text.eval";
+
+        private const string TextFillKey = "text.fill";
+
+        private const string TSpaceFacKey = "mtext.spacing";
+
+        private const string TSpaceTypeKey = "mtext.tspaceType";
+
+        private const string MTextColumnKey = "mtext.column";
+
+        private const string MTextFixedKey = "mtext.fixed";
+
+        private const string TextEditModeKey = "textedit.single";
+
         private static void AddMoreVariablesTo(CadCommandRegistry registry)
         {
             // The units of the drawing: how lengths and angles are shown, the direction of angle nought and the unit it is in.
@@ -623,6 +637,25 @@ namespace OpenCAD2D
                     .StoredInDictionary()
                     .AllowingSpaces()
             );
+
+            // Text display, evaluation, MTEXT line spacing/columns/editor and TEXTEDIT repeat mode, as AutoCAD 2021 keeps them.
+            registry.AddVariable(KeptWhole("TEXTFILL", 0, 1, TextFillKey, 1).KeptIn(CadVariableStorage.App));
+            registry.AddVariable(KeptWhole("TEXTEVAL", 0, 1, TextEvalKey, 0));
+            registry.AddVariable(
+                CadSystemVariable.Number(
+                    "TSPACEFAC",
+                    false,
+                    CadSystemVariable.RealBound.Finite,
+                    false,
+                    s => Kept(s, TSpaceFacKey, 1.0),
+                    (c, v) => c.Remember(TSpaceFacKey, v),
+                    check: v => v < 0.25 || v > 4.0 ? "Cannot set TSPACEFAC to that value.\n*Invalid*" : null
+                )
+            );
+            registry.AddVariable(KeptWhole("TSPACETYPE", 1, 2, TSpaceTypeKey, 1));
+            registry.AddVariable(KeptWhole("MTEXTCOLUMN", 0, 2, MTextColumnKey, 2));
+            registry.AddVariable(KeptWhole("MTEXTFIXED", 0, 2, MTextFixedKey, 2).KeptIn(CadVariableStorage.App));
+            registry.AddVariable(KeptWhole("TEXTEDITMODE", 0, 1, TextEditModeKey, 0).KeptIn(CadVariableStorage.App));
 
             // What the commands measured and the last point, for the user to read.
             registry.AddVariable(MeasuredVariable("DISTANCE", DistanceKey));

@@ -474,8 +474,11 @@ namespace OpenCAD2D
                     normalizeShortFromLisp
                 );
             variable._rule =
-                least == 0 && most == 1
-                    ? "0 or 1."
+                most == least + 1
+                    ? least.ToString(CultureInfo.InvariantCulture)
+                        + " or "
+                        + most.ToString(CultureInfo.InvariantCulture)
+                        + "."
                     : "A whole number from "
                         + least.ToString(CultureInfo.InvariantCulture)
                         + " to "
@@ -1457,8 +1460,12 @@ namespace OpenCAD2D
             // A switch of 0 and 1 is refused as AutoCAD refuses ORTHOMODE 2; text, or a number not whole, as AutoCAD refuses
             // GRIDSTYLE abc and GRIDDISPLAY 2.5, in the same words.
             string range =
-                least == 0 && most == 1
-                    ? "Requires 0 or 1 only."
+                most == least + 1
+                    ? "Requires "
+                        + least.ToString(CultureInfo.InvariantCulture)
+                        + " or "
+                        + most.ToString(CultureInfo.InvariantCulture)
+                        + " only."
                     : "Requires an integer between "
                         + least.ToString(CultureInfo.InvariantCulture)
                         + " and "
