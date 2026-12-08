@@ -2020,9 +2020,9 @@ linetypes of dimension lines and arcs, extension lines and ordinate leaders (`DI
 preserves those linetypes). `DIMSD1` and `DIMSD2` drop each half's dimension line or arc and arrowhead on linear, aligned,
 inside-arrow angular and arc-length, inside diameter and inside radius (`DIMSD1` drops the centre-side half) dimensions, run
 the kept half under text off the line for `DIMTAD` 1–4, move outside linear text left when `DIMSD2` is on, draw the single
-dimension line from the kept end (or the back of its inside arrowhead) back across the span on text-outside `DIMSD1`
-dimensions (with only the kept arrow's tail when arrows are outside, and no `DIMTOFL` half-line when either `DIMSD1` or
-`DIMSD2` is on), keep both
+dimension line from the kept end (or the back of its inside arrowhead) back across the span on level, slanted, upright and
+turned-text outside `DIMSD1` dimensions (`DIMTAD` 0–1, `DIMTSZ`, and `DIMTOFL`, with only the kept arrow's tail when arrows
+are outside and no `DIMTOFL` half-line when either `DIMSD1` or `DIMSD2` is on), keep both
 outside arrows and arcs on narrow angular and arc-length dimensions unless both are on, and leave outside radial and diameter
 dimensions unchanged. `DIMTSZ` (> 0) overrides `DIMBLK`/`DIMSAH` to draw oblique ticks oriented along the readable dimension
 direction — `DIMTSZ` `0.25` on a 10-long `DIMLINEAR` draws ticks from `(-0.25, 4.75)` to `(0.25, 5.25)` and `(9.75, 4.75)` to

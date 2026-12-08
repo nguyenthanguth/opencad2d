@@ -3090,7 +3090,10 @@ namespace OpenCAD2D
                         );
                     }
 
-                    double backReach = 2.0 * length + clear + (width + 2.0 * gap) * Math.Abs(Math.Cos(inside - angle));
+                    bool landed = Math.Abs(away.Y) > Math.Sin(Math.PI / 12.0) + 1E-12;
+                    double turnHalf = Chord(width, height, gap, inside);
+                    double backReach =
+                        2.0 * length + clear + 2.0 * (turnHalf + (landed ? arrow : 0.0)) * Math.Abs(away.X);
                     layout.SuppressedSpanLine = new KeyValuePair<GeoPoint2, GeoPoint2>(
                         start - away * keptTrim,
                         start - away * backReach
@@ -3139,11 +3142,10 @@ namespace OpenCAD2D
                         layout.Outside.Add(new KeyValuePair<GeoPoint2, GeoPoint2>(start + away * arrow, bend));
                     }
 
-                    double horiz = (tad == 0 ? landing : 0.0) + gap + width / 2.0;
                     double backReach =
-                        Math.Abs(away.X) > 1E-9
-                            ? 2.0 * length + clear + horiz / Math.Abs(away.X)
-                            : 2.0 * length + clear + horiz;
+                        2.0 * length
+                        + clear
+                        + (width + 2.0 * gap + (tad == 0 ? 2.0 * landing : 0.0)) * Math.Abs(away.X);
                     layout.SuppressedSpanLine = new KeyValuePair<GeoPoint2, GeoPoint2>(
                         start - away * keptTrim,
                         start - away * backReach
