@@ -126,7 +126,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Run(Session(document), "MLE", new[] { handle }, "R", P(500, 500));
 
             Assert.Equal(2, Entity<DxfMLeader>(document, handle).LeaderLineCount);
-            Assert.Contains("No leader line there.", session.History);
+            Assert.Contains("Object selected was not a multileader.", session.History);
             Assert.Equal("MLEADEREDIT", document.NextUndo.Name);
         }
 

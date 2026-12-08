@@ -284,6 +284,10 @@ namespace OpenCAD2D.UnitTest
             GeoPoint3 endThree = three.GetLastVertex(lineThree);
             Assert.Equal(endThree.X - 130.0, endThree.Y - 10.0, 6);
             Assert.Equal("MLEADERALIGN", document.NextUndo.Name);
+
+            Run(session, "MLA", handles, Enter);
+            Assert.Contains("Current mode: Make leader lines parallel", session.History);
+            Run(session, Enter);
         }
 
         [Fact]

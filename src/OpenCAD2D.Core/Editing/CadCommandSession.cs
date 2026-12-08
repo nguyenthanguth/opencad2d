@@ -888,6 +888,11 @@ namespace OpenCAD2D
                 case CadPromptKind.Point:
                 case CadPromptKind.Distance:
                 case CadPromptKind.Angle:
+                    if (Prompt.Kind == CadPromptKind.Distance && Prompt.NumericOnly)
+                    {
+                        return Invalid(Refused(Prompt));
+                    }
+
                     return AnswerPoint(point, Prompt.Text, control);
                 case CadPromptKind.Selection:
                 case CadPromptKind.Entity:
@@ -1289,7 +1294,7 @@ namespace OpenCAD2D
                         return AnswerDistance(distance, default, typed, echo, null);
                     }
 
-                    if (Prompt.BasePoint != null && TryPoint(typed, out GeoPoint2 far))
+                    if (!Prompt.NumericOnly && Prompt.BasePoint != null && TryPoint(typed, out GeoPoint2 far))
                     {
                         if (!TrySnapTypedPoint(ref far, echo, Refused(Prompt), out bool result))
                         {
@@ -1300,7 +1305,7 @@ namespace OpenCAD2D
                     }
 
                     // AutoCAD 2021's words: a distance asked with no base point is given by a number or two points.
-                    if (TryPoint(typed, out GeoPoint2 first))
+                    if (!Prompt.NumericOnly && TryPoint(typed, out GeoPoint2 first))
                     {
                         if (!TrySnapTypedPoint(ref first, echo, Refused(Prompt), out bool result))
                         {
@@ -1431,7 +1436,7 @@ namespace OpenCAD2D
 
             if (Prompt.Kind != CadPromptKind.Selection)
             {
-                return false;
+                return Prompt.NumericOnly ? Invalid(Refused(Prompt)) : false;
             }
 
             // A box that ends the implied window was written with the window's prompt (EndWindow).

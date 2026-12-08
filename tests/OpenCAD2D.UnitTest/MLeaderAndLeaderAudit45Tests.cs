@@ -534,5 +534,165 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new[] { 155.0, 155.0, 155.0 }, xs);
             Assert.Equal(new[] { 145.0, 135.0, 125.0 }, ys);
         }
+
+        // ---- Round 2 review findings
+
+        [Fact]
+        public void Round2_QLeaderReuseCurrent_UsesCurrentLayerAndColor_WhileCopyKeepsMTextProperties()
+        {
+            CadDocument document = Metric();
+            string mtextHandle = null;
+            document.ApplyEdit("setup", null, s =>
+            {
+                s.Database.LayerTable.Add(new DxfLayerTableRecord { Name = "SRC" });
+                s.Database.LayerTable.Add(new DxfLayerTableRecord { Name = "NEW" });
+                var settings = CadQLeaderSettings.Read(s.Database);
+                settings.Annotation = CadQLeaderAnnotation.CopyObject;
+                settings.Reuse = CadQLeaderReuse.ReuseNext;
+                settings.Write(s.Database);
+
+                var mtext = new DxfMText
+                {
+                    Layer = "SRC",
+                    Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 1),
+                    Location = new GeoPoint3(200, 200, 0),
+                    TextHeight = 2.5,
+                    Width = 20.0,
+                    Contents = "ReusedWords",
+                };
+                s.Append(document.ModelSpace, mtext);
+                mtextHandle = mtext.Handle;
+            });
+
+            // Copy path keeps SRC layer, color 1, width 20.
+            Run(Session(document), "QLEADER", P(0, 0), P(10, 10), Enter, new[] { mtextHandle });
+            DxfMText firstCopy = Assert.IsType<DxfMText>(Assert.Single(All<DxfLeader>(document.ModelSpace)).Annotation);
+            Assert.Equal("SRC", firstCopy.Layer);
+            Assert.Equal(1, firstCopy.Color.ColorIndex);
+            Assert.Equal(20.0, firstCopy.Width, 6);
+
+            // Switch current layer/color; Reuse Current keeps its old behaviour (current layer NEW, current color 3).
+            document.ApplyEdit("current", null, s =>
+            {
+                s.Database.Clayer = "NEW";
+                s.Database.Cecolor = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 3);
+            });
+            Run(Session(document), "QLEADER", P(0, 50), P(10, 60), Enter);
+            DxfMText reused = Assert.IsType<DxfMText>(All<DxfLeader>(document.ModelSpace).Last().Annotation);
+            Assert.Equal("NEW", reused.Layer);
+            Assert.Equal(3, reused.Color.ColorIndex);
+            Assert.Equal("ReusedWords", reused.Contents);
+        }
+
+        [Fact]
+        public void Round2_MLeaderAlign_SpecifySpacing_RefusesTypedPointPickedPointAndEntity()
+        {
+            CadDocument document = WithStandardMLeaderStyle();
+            string lineHandle = null;
+            document.ApplyEdit("line", null, s =>
+            {
+                var line = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0));
+                s.Append(document.ModelSpace, line);
+                lineHandle = line.Handle;
+            });
+            Run(Session(document), "MLD", P(0, 10), P(10, 20), "A");
+            Run(Session(document), "MLD", P(0, 30), P(20, 40), "B");
+            string[] handles = All<DxfMLeader>(document.ModelSpace).Select(m => m.Handle).ToArray();
+
+            CadCommandSession session = Session(document);
+            Run(session, "(setq ln1 (handent \"" + lineHandle + "\"))");
+            Run(session, "MLEADERALIGN", handles, Enter, "O", "S");
+            Assert.Equal("Specify spacing <0.000000>:", session.PromptText);
+
+            // Typed 2D point "0,0" must be refused, not start "Specify second point:".
+            Run(session, "0,0");
+            Assert.Equal("Requires numeric value or option keyword.", session.History.Last());
+            Assert.Equal("Specify spacing <0.000000>:", session.PromptText);
+
+            // Picked canvas point must also be refused.
+            Run(session, P(10, 0));
+            Assert.Equal("Requires numeric value or option keyword.", session.History.Last());
+            Assert.Equal("Specify spacing <0.000000>:", session.PromptText);
+
+            // Direct selection and LISP entity (!ln1) must also be refused.
+            Run(session, (object)new[] { lineHandle });
+            Assert.Equal("Requires numeric value or option keyword.", session.History.Last());
+            Assert.Equal("Specify spacing <0.000000>:", session.PromptText);
+
+            Run(session, "!ln1");
+            Assert.Equal("Requires numeric value or option keyword.", session.History.Last());
+            Assert.Equal("Specify spacing <0.000000>:", session.PromptText);
+
+            // A plain numeric value is still accepted.
+            Run(session, "12");
+            Assert.Equal("Select multileader to align to or [Options]:", session.PromptText);
+        }
+
+        [Fact]
+        public void Round2_MLeaderEdit_MissAtSpecifyLeadersToRemove_WritesObjectSelectedWasNotAMultileader()
+        {
+            CadDocument document = WithStandardMLeaderStyle();
+            Run(Session(document), "MLD", P(0, 10), P(10, 20), "ML1");
+            string ml = Assert.Single(All<DxfMLeader>(document.ModelSpace)).Handle;
+            Run(Session(document), "AIMLEADEREDITADD", new[] { ml }, P(0, 25), Enter);
+            Assert.Equal(2, Entity<DxfMLeader>(document, ml).LeaderLineCount);
+
+            CadCommandSession session = Run(Session(document), "AIMLEADEREDITREMOVE", new[] { ml }, P(500, 500));
+            Assert.Equal("Object selected was not a multileader.", session.History.Last());
+            Assert.Equal("Specify leaders to remove or [Add leaders]:", session.PromptText);
+            Assert.Equal(2, Entity<DxfMLeader>(document, ml).LeaderLineCount);
+        }
+
+        [Fact]
+        public void Round2_LeaderCopy_AnnotativeMText_DropsAnnotativeStateAndScaleContexts()
+        {
+            // AutoCAD 2021 (probe4-anno.utf8.txt): copying an annotative MTEXT in LEADER -> Copy drops AcadAnnotative
+            // (Annotative=False) and drops the extension dictionary / scale contexts while keeping Layer, Color, Width.
+            CadDocument document = Metric();
+            DxfObjectContextCollection scales = document.Database.ObjectContextManager.GetContextCollection(
+                "ACDB_ANNOTATIONSCALES"
+            );
+            DxfObjectContext scale12 = scales.GetContext("1:2");
+            DxfObjectContext scale14 = scales.GetContext("1:4");
+
+            string mtextHandle = null;
+            document.ApplyEdit("setup", null, s =>
+            {
+                s.Database.LayerTable.Add(new DxfLayerTableRecord { Name = "L1" });
+                s.Database.Cannoscale = "1:2";
+                var mtext = new DxfMText
+                {
+                    Layer = "L1",
+                    Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 1),
+                    Location = new GeoPoint3(200, 200, 0),
+                    TextHeight = 2.5,
+                    Width = 20.0,
+                    Contents = "AnnoMText",
+                };
+                s.Append(document.ModelSpace, mtext);
+                mtext.Annotative = DxfAnnotativeStates.True;
+                mtext.AddContext(scale14);
+                mtextHandle = mtext.Handle;
+            });
+
+            DxfMText source = Entity<DxfMText>(document, mtextHandle);
+            Assert.Equal(DxfAnnotativeStates.True, source.Annotative);
+            Assert.True(source.HasContext(scale12));
+            Assert.True(source.HasContext(scale14));
+
+            Run(Session(document), "LEADER", P(0, 0), P(10, 10), Enter, Enter, "C", new[] { mtextHandle });
+
+            DxfLeader leader = Assert.Single(All<DxfLeader>(document.ModelSpace));
+            DxfMText copied = Assert.IsType<DxfMText>(leader.Annotation);
+            Assert.Equal(DxfAnnotativeStates.False, copied.Annotative);
+            Assert.False(copied.HasContext(scale12));
+            Assert.False(copied.HasContext(scale14));
+            Assert.Equal("L1", copied.Layer);
+            Assert.Equal(1, copied.Color.ColorIndex);
+            Assert.Equal(20.0, copied.Width, 6);
+            Assert.Equal(DxfAttachmentPoint.MiddleLeft, copied.Attachment);
+            Near(new GeoPoint3(10.0 + document.Database.Dimgap, 10.0, 0.0), copied.Location);
+            AssertReopens(document);
+        }
     }
 }

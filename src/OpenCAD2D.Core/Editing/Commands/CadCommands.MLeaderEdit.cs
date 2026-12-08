@@ -97,7 +97,7 @@ namespace OpenCAD2D
 
                 if (line < 0)
                 {
-                    c.Write("No leader line there.");
+                    c.Write("Object selected was not a multileader.");
                     continue;
                 }
 

@@ -765,20 +765,20 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Copy of LEADER and QLEADER: the object picked taken into <paramref name="words"/> as <see cref="Took"/> takes it;
-        /// false for a miss or another kind of object.
+        /// Copy of LEADER and QLEADER: the object picked taken into <paramref name="words"/> as <see cref="Took"/> takes it
+        /// (keeping an MTEXT's entity and formatting properties); false for a miss or another kind of object.
         /// </summary>
         private static bool Copied(CadCommandContext c, LeaderWords words) =>
             c.Input.Kind == CadInputKind.Selection
             && c.Input.Handles.Count > 0
-            && Took(c.Document.FindEntity(c.Input.Handles[0]), words);
+            && Took(c.Document.FindEntity(c.Input.Handles[0]), words, keepMTextProperties: true);
 
         /// <summary>
         /// An object a leader copies, as AutoCAD 2021's Copy and Reuse Current copy it: an MTEXT or a TEXT as the MTEXT of
         /// <see cref="CopyOfText"/>, an INSERT or a TOLERANCE by its handle, its copy made with the leader; false, nothing
         /// taken, for any other object or none.
         /// </summary>
-        private static bool Took(DxfEntity picked, LeaderWords words)
+        private static bool Took(DxfEntity picked, LeaderWords words, bool keepMTextProperties = false)
         {
             if (picked == null || picked.IsErased)
             {
@@ -791,7 +791,7 @@ namespace OpenCAD2D
                 return true;
             }
 
-            DxfMText text = CopyOfText(picked);
+            DxfMText text = CopyOfText(picked, keepMTextProperties);
 
             if (text == null)
             {
@@ -799,23 +799,30 @@ namespace OpenCAD2D
             }
 
             words.Text = text;
-            words.KeepTextProperties = picked is DxfMText;
+            words.KeepTextProperties = keepMTextProperties && picked is DxfMText;
             return true;
         }
 
         /// <summary>
-        /// An MTEXT cloning an MTEXT (keeping its layer, colour, linetype, width, line spacing and background fill while
-        /// resetting its normal and direction), or a new MTEXT carrying the words, height and style of a TEXT; null for any
-        /// other object or none.
+        /// An MTEXT copying an MTEXT (cloning its entity and formatting properties when <paramref name="keepMTextProperties"/>
+        /// is true, while resetting its normal and direction, or copying only words, height and style for Reuse Current), or a
+        /// new MTEXT carrying the words, height and style of a TEXT; null for any other object or none.
         /// </summary>
-        private static DxfMText CopyOfText(DxfEntity picked)
+        private static DxfMText CopyOfText(DxfEntity picked, bool keepMTextProperties)
         {
             if (picked is DxfMText mtext)
             {
-                var copy = (DxfMText)mtext.Clone();
-                CadOwnerTag.Remove(copy);
-                copy.Normal = new GeoVector3(0.0, 0.0, 1.0);
-                copy.Direction = new GeoVector3(1.0, 0.0, 0.0);
+                if (keepMTextProperties)
+                {
+                    var cloned = (DxfMText)mtext.Clone();
+                    CadOwnerTag.Remove(cloned);
+                    cloned.Normal = new GeoVector3(0.0, 0.0, 1.0);
+                    cloned.Direction = new GeoVector3(1.0, 0.0, 0.0);
+                    return cloned;
+                }
+
+                var copy = new DxfMText { Contents = mtext.Contents, TextHeight = mtext.TextHeight };
+                copy.TextStyleName = mtext.TextStyleName;
                 return copy;
             }
 
@@ -1015,6 +1022,12 @@ namespace OpenCAD2D
                 if (text != null)
                 {
                     s.Append(space, keepTextProperties ? text : Current(c, text));
+
+                    // AutoCAD 2021 drops annotative state and scale contexts when LEADER/QLEADER Copy clones an annotative MTEXT.
+                    if (keepTextProperties && text.Annotative == DxfAnnotativeStates.True)
+                    {
+                        text.Annotative = DxfAnnotativeStates.False;
+                    }
 
                     // Words typed take DIMCLRT, as AutoCAD 2021 colours them, the current colour where it is BYBLOCK.
                     if (typed && db.Dimclrt != null && !db.Dimclrt.IsByBlock)

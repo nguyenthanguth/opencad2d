@@ -508,6 +508,7 @@ namespace OpenCAD2D
                         null,
                         c.Remembered("mleaderalign.spacing", 0.0).ToString("0.000000", CultureInfo.InvariantCulture)
                     )
+                    .WithoutPoints()
                     .Refusing("Requires numeric value or option keyword.");
 
                 if (c.Input.Kind == CadInputKind.Number)
