@@ -143,7 +143,7 @@ a degree and writes a letter for east or west only where that lands on `90d0'` (
 and `(angtos 0.0087 4 0)` are `"E"`, `(angtos (+ (* 0.5 (/ pi 180.0)) 1e-14) 4 0)` and `(angtos 0.0088 4 0)` are `"N 89d E"`,
 and the quarters themselves are `(angtos 0.0 4 0)` `"N 90d E"`, `(angtos pi 4 0)` `"S 90d W"`, `(angtos (/ pi 2) 4 0)` `"N 0d W"`
 and `(angtos (* 1.5 pi) 4 0)` `"S 0d E"`. The side comes from the angle as given, not from the quarter it is rounded to:
-`(angtos 3.14159265358979 4 0)`, a hair under pi, is `"N 90d W"`, and a hair under a whole turn is `"S 90d E"`.
+`(angtos 3.14159265358979 4 0)`, a hair under pi, is `"N 90d W"`, and a hair under a whole turn is `"S 90d E"`. `angtof` reads surveyor bearings with bare numbers in the given mode (`(angtof "N45E" 2)` is `49.5°` and `(angtof "N45E" 3)` is `nil`), accepts negative degree offsets (`(angtof "N-45dE" 0)` is `135°`), and shares `CadUnits.TryAngle` (as `distof` shares `CadUnits.TryLength`) with command-line input.
 
 ### Errors
 

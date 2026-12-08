@@ -75,6 +75,22 @@ namespace OpenCAD2D
             }
 
             Write(Prompt.Echo(typed.Trim()));
+
+            // AutoCAD 2021 accumulates chained point filters (.X -> .Y -> Z) into one active filter and replaces the
+            // pending axes when another filter is typed at "of", rather than pushing a separate inner filter.
+            if (
+                kind == ModifierKind.Filter
+                && _modifiers.Count > 0
+                && _modifiers[_modifiers.Count - 1].Kind == ModifierKind.Filter
+            )
+            {
+                PointModifier current = _modifiers[_modifiers.Count - 1];
+                current.Filter = filter;
+                Prompt = FirstPrompt(current);
+                Changed();
+                return true;
+            }
+
             var modifier = new PointModifier(kind, filter, Prompt);
             _modifiers.Add(modifier);
             Prompt = FirstPrompt(modifier);
@@ -344,6 +360,42 @@ namespace OpenCAD2D
             // The tracking a temporary track point gave was for this point.
             _trackPoints.Clear();
 
+            if (modifier.Kind == ModifierKind.Filter)
+            {
+                GeoPoint2 finished;
+
+                if (modifier.Filter != null)
+                {
+                    modifier.Apply(Ucs.ToUcs(point), modifier.Filter);
+                    modifier.Filter = null;
+                    string needed = modifier.Remaining();
+
+                    if (needed.Length > 0)
+                    {
+                        Prompt = CadPrompt.ForPoint("(need " + needed + ")", modifier.Outer.BasePoint);
+                        Changed();
+                        return true;
+                    }
+
+                    finished = Ucs.ToWorld(modifier.Collected);
+                }
+                else
+                {
+                    finished = Combine(modifier, point);
+                }
+
+                _modifiers.RemoveAt(_modifiers.Count - 1);
+                Prompt = modifier.Outer;
+
+                if (_modifiers.Count > 0)
+                {
+                    LastPoint = finished;
+                    return TakeModifierInput(new CadInput(CadInputKind.Point, finished, 0.0, null, null));
+                }
+
+                return GivePoint(finished);
+            }
+
             if (!modifier.First.HasValue)
             {
                 modifier.First = point;
@@ -353,11 +405,8 @@ namespace OpenCAD2D
                     case ModifierKind.From:
                         Prompt = CadPrompt.ForPoint("<Offset>", point);
                         break;
-                    case ModifierKind.Mid:
-                        Prompt = CadPrompt.ForPoint("Second point of mid", point);
-                        break;
                     default:
-                        Prompt = CadPrompt.ForPoint("(need " + Needed(modifier.Filter) + ")", modifier.Outer.BasePoint);
+                        Prompt = CadPrompt.ForPoint("Second point of mid", point);
                         break;
                 }
 
@@ -443,21 +492,22 @@ namespace OpenCAD2D
         /// <summary>The point a modifier gives from its two: the offset point, the point midway, or the coordinates filtered.</summary>
         private GeoPoint2 Combine(PointModifier modifier, GeoPoint2 second)
         {
-            GeoPoint2 first = modifier.First.Value;
-
             switch (modifier.Kind)
             {
                 case ModifierKind.From:
                 case ModifierKind.Tracking:
                     return second;
                 case ModifierKind.Mid:
+                    GeoPoint2 first = modifier.First.Value;
                     return new GeoPoint2((first.X + second.X) / 2.0, (first.Y + second.Y) / 2.0);
                 default:
-                    GeoPoint2 a = Ucs.ToUcs(first);
                     GeoPoint2 b = Ucs.ToUcs(second);
-                    bool x = modifier.Filter.IndexOf('X') >= 0;
-                    bool y = modifier.Filter.IndexOf('Y') >= 0;
-                    return Ucs.ToWorld(new GeoPoint2(x ? a.X : b.X, y ? a.Y : b.Y));
+                    return Ucs.ToWorld(
+                        new GeoPoint2(
+                            modifier.HasX ? modifier.Collected.X : b.X,
+                            modifier.HasY ? modifier.Collected.Y : b.Y
+                        )
+                    );
             }
         }
 
@@ -499,34 +549,22 @@ namespace OpenCAD2D
 
             if (
                 modifier.Kind != ModifierKind.Filter
-                || !modifier.First.HasValue
-                || Needed(modifier.Filter).Length != 1
+                || modifier.Filter != null
+                || modifier.Remaining().Length != 1
                 || !TryLength(typed, out double value)
             )
             {
                 return false;
             }
 
-            GeoPoint2 first = Ucs.ToUcs(modifier.First.Value);
-            string needed = Needed(modifier.Filter);
-            point = Ucs.ToWorld(new GeoPoint2(needed == "X" ? value : first.X, needed == "Y" ? value : first.Y));
+            string needed = modifier.Remaining();
+            point = Ucs.ToWorld(
+                new GeoPoint2(
+                    needed == "X" ? value : modifier.Collected.X,
+                    needed == "Y" ? value : modifier.Collected.Y
+                )
+            );
             return true;
-        }
-
-        /// <summary>The coordinates a point filter still needs: YZ for .X, Z for .XY.</summary>
-        private static string Needed(string filter)
-        {
-            string needed = string.Empty;
-
-            foreach (char axis in "XYZ")
-            {
-                if (filter.IndexOf(axis) < 0)
-                {
-                    needed += axis;
-                }
-            }
-
-            return needed;
         }
 
         /// <summary>A modifier being answered: what it is, the coordinates a filter keeps, the prompt it was typed at, and its first point once given.</summary>
@@ -541,11 +579,43 @@ namespace OpenCAD2D
 
             public ModifierKind Kind { get; }
 
-            public string Filter { get; }
+            public string Filter { get; set; }
 
             public CadPrompt Outer { get; }
 
             public GeoPoint2? First { get; set; }
+
+            public bool HasX { get; private set; }
+
+            public bool HasY { get; private set; }
+
+            public bool HasZ { get; private set; }
+
+            public GeoPoint2 Collected { get; private set; }
+
+            public void Apply(GeoPoint2 ucs, string axes)
+            {
+                if (axes.IndexOf('X') >= 0)
+                {
+                    HasX = true;
+                    Collected = new GeoPoint2(ucs.X, Collected.Y);
+                }
+
+                if (axes.IndexOf('Y') >= 0)
+                {
+                    HasY = true;
+                    Collected = new GeoPoint2(Collected.X, ucs.Y);
+                }
+
+                if (axes.IndexOf('Z') >= 0)
+                {
+                    HasZ = true;
+                }
+            }
+
+            /// <summary>The coordinates a point filter still needs: YZ after .X, Z after .X then .Y.</summary>
+            public string Remaining() =>
+                (HasX ? string.Empty : "X") + (HasY ? string.Empty : "Y") + (HasZ ? string.Empty : "Z");
 
             /// <summary>The snap INT or APP asked " and" for, and the object it was typed over (First: the last point before).</summary>
             public CadSnapKind Snap { get; set; }

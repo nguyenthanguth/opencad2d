@@ -35,15 +35,6 @@ namespace OpenCAD2D
             "  5. Surveyor's units        N 45d0'0\" E",
         };
 
-        private static readonly string[] Directions =
-        {
-            "Direction for angle 0:",
-            "        East   3 o'clock  =    0",
-            "        North 12 o'clock  =   90",
-            "        West   9 o'clock  =  180",
-            "        South  6 o'clock  =  270",
-        };
-
         /// <summary>SELECTALL (Ctrl+A): every object of the space shown selected, those on frozen or active-viewport-frozen layers left out.</summary>
         private static IEnumerable<CadPrompt> SelectAll(CadCommandContext c)
         {
@@ -477,7 +468,7 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    c.Write("Requires 1, 2, 4, 8, 16, 32, 64, 128, or 256.");
+                    c.Write("Invalid choice.");
                 }
 
                 luprec = (int)Math.Round(Math.Log(answer.Value, 2.0));
@@ -531,17 +522,24 @@ namespace OpenCAD2D
 
             int auprec = answer.Value;
 
-            foreach (string line in Directions)
-            {
-                c.Write(line);
-            }
+            bool clockwise = database.Angdir;
+            string DirectionText(double ccwRadians, int dimzin = 0) =>
+                CadUnits.Angle(CadUnits.FromDirection(ccwRadians, 0.0, clockwise), aunits, auprec, dimzin);
+
+            string zero = DirectionText(0.0);
+            c.Write("Direction for angle " + zero + ":");
+            c.Write("   East    3 o'clock  =  " + zero);
+            c.Write("   North  12 o'clock  =  " + DirectionText(Math.PI / 2.0));
+            c.Write("   West    9 o'clock  =  " + DirectionText(Math.PI));
+            c.Write("   South   6 o'clock  =  " + DirectionText(1.5 * Math.PI));
 
             double angbase = database.Angbase;
-            string shown = CadUnits.Angle(angbase, aunits, auprec);
+            string promptZero = DirectionText(0.0, database.Dimzin);
+            string shown = DirectionText(angbase, database.Dimzin);
 
             while (true)
             {
-                yield return CadPrompt.ForPoint("Enter direction for angle 0", null, null, shown, true);
+                yield return CadPrompt.ForPoint("Enter direction for angle " + promptZero, null, null, shown, true);
 
                 if (c.Input.IsNone)
                 {
@@ -565,7 +563,7 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    angbase = c.Session.Ucs.AngleToUcs(Math.Atan2(dir.Y, dir.X));
+                    angbase = CadUnits.NormalizeAngle(c.Session.Ucs.AngleToUcs(Math.Atan2(dir.Y, dir.X)));
                     break;
                 }
 
@@ -576,7 +574,7 @@ namespace OpenCAD2D
                     && !double.IsInfinity(parsedAngle)
                 )
                 {
-                    angbase = parsedAngle;
+                    angbase = CadUnits.NormalizeAngle(CadUnits.ToDirection(parsedAngle, 0.0, clockwise));
                     break;
                 }
 
