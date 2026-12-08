@@ -182,20 +182,21 @@ namespace OpenCAD2D
             bool runPass1 = !hasDeferred || PlainRawsMayEnclose(plainRaws, point, expand);
             List<Cycle> cycles = null;
             Cycle outer = null;
+            bool pass1AlongX = true;
             bool outerFromCurve = false;
-            int seedCurveCount = 0;
 
             if (runPass1)
             {
                 var graph = new Graph(tol);
-                graph.Build(plainRaws, gap, pixel);
+                pass1AlongX = graph.Build(plainRaws, gap, pixel);
                 cycles = graph.Trace();
                 outer = SmallestOuter(cycles, point, tol);
             }
 
             // If plain geometry did not enclose point, check whether any closed analytic curve (ellipse/spline)
-            // alone encloses point: if so, its bounding box still bounds the final face and lets the local
-            // refinement pass below cull all off-area lines, INSERTs and curves.
+            // alone encloses point with no other plain raw, INSERT or curve overlapping its true analytic extents
+            // (expanded by gap reach). When isolated, that curve-only face is already complete and bit-identical
+            // to the full trace without tracing off-area lines, INSERTs or curves.
             if (outer == null && curves.Count > 0)
             {
                 List<CurveSource> enclosingCurves = null;
@@ -216,24 +217,99 @@ namespace OpenCAD2D
 
                 if (enclosingCurves != null)
                 {
-                    var curveRaws = new List<Raw>(enclosingCurves.Count * CurvePoints);
-                    EmitCurveRaws(enclosingCurves, curveRaws, tolerance, tol);
-                    var curveGraph = new Graph(tol);
-                    curveGraph.Build(curveRaws, 0.0, 0.0);
-                    List<Cycle> curveCycles = curveGraph.Trace();
-                    Cycle curveOuter = SmallestOuter(curveCycles, point, tol);
+                    double minX = double.PositiveInfinity;
+                    double minY = double.PositiveInfinity;
+                    double maxX = double.NegativeInfinity;
+                    double maxY = double.NegativeInfinity;
 
-                    if (curveOuter != null)
+                    foreach (CurveSource curve in enclosingCurves)
                     {
-                        cycles = curveCycles;
-                        outer = curveOuter;
-                        outerFromCurve = true;
-                        seedCurveCount = enclosingCurves.Count;
+                        if (curve.MinX < minX)
+                            minX = curve.MinX;
+                        if (curve.MinY < minY)
+                            minY = curve.MinY;
+                        if (curve.MaxX > maxX)
+                            maxX = curve.MaxX;
+                        if (curve.MaxY > maxY)
+                            maxY = curve.MaxY;
+                    }
+
+                    var curveSearchBox = new DisplayBox(minX - expand, minY - expand, maxX + expand, maxY + expand);
+                    bool isolated = true;
+
+                    foreach (Raw raw in plainRaws)
+                    {
+                        if (
+                            !(
+                                raw.MaxX < curveSearchBox.MinX - tol
+                                || raw.MinX > curveSearchBox.MaxX + tol
+                                || raw.MaxY < curveSearchBox.MinY - tol
+                                || raw.MinY > curveSearchBox.MaxY + tol
+                            )
+                        )
+                        {
+                            isolated = false;
+                            break;
+                        }
+                    }
+
+                    if (isolated)
+                    {
+                        foreach (DxfBlockReference insert in deferredInserts)
+                        {
+                            if (InsertMayOverlapBox(insert, curveSearchBox, tol, blockBoxCache))
+                            {
+                                isolated = false;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (isolated)
+                    {
+                        int overlappingCurveCount = 0;
+
+                        foreach (CurveSource curve in curves)
+                        {
+                            if (
+                                !(
+                                    curve.MaxX < curveSearchBox.MinX - tol
+                                    || curve.MinX > curveSearchBox.MaxX + tol
+                                    || curve.MaxY < curveSearchBox.MinY - tol
+                                    || curve.MinY > curveSearchBox.MaxY + tol
+                                )
+                            )
+                            {
+                                overlappingCurveCount++;
+                            }
+                        }
+
+                        if (overlappingCurveCount != enclosingCurves.Count)
+                        {
+                            isolated = false;
+                        }
+                    }
+
+                    if (isolated)
+                    {
+                        var curveRaws = new List<Raw>(enclosingCurves.Count * CurvePoints);
+                        EmitCurveRaws(enclosingCurves, curveRaws, tolerance, tol);
+                        var curveGraph = new Graph(tol);
+                        curveGraph.Build(curveRaws, 0.0, 0.0);
+                        List<Cycle> curveCycles = curveGraph.Trace();
+                        Cycle curveOuter = SmallestOuter(curveCycles, point, tol);
+
+                        if (curveOuter != null)
+                        {
+                            cycles = curveCycles;
+                            outer = curveOuter;
+                            outerFromCurve = true;
+                        }
                     }
                 }
             }
 
-            if (hasDeferred)
+            if (hasDeferred && !outerFromCurve)
             {
                 if (outer != null)
                 {
@@ -290,43 +366,34 @@ namespace OpenCAD2D
                             }
                         }
 
-                        bool alreadyComplete =
-                            outerFromCurve
-                            && localRaws.Count == 0
-                            && overlappingInserts.Count == 0
-                            && overlappingCurves.Count == seedCurveCount;
-
-                        if (!alreadyComplete)
+                        if (overlappingInserts.Count > 0)
                         {
-                            if (overlappingInserts.Count > 0)
-                            {
-                                AppendInserts(
-                                    overlappingInserts,
-                                    hidden,
-                                    within,
-                                    tolerance,
-                                    tol,
-                                    localRaws,
-                                    overlappingCurves,
-                                    textEntities
-                                );
-                            }
+                            AppendInserts(
+                                overlappingInserts,
+                                hidden,
+                                within,
+                                tolerance,
+                                tol,
+                                localRaws,
+                                overlappingCurves,
+                                textEntities
+                            );
+                        }
 
-                            if (overlappingCurves.Count > 0)
-                            {
-                                EmitCurveRaws(overlappingCurves, localRaws, tolerance, tol);
-                            }
+                        if (overlappingCurves.Count > 0)
+                        {
+                            EmitCurveRaws(overlappingCurves, localRaws, tolerance, tol);
+                        }
 
-                            var localGraph = new Graph(tol);
-                            localGraph.Build(localRaws, gap, pixel);
-                            List<Cycle> localCycles = localGraph.Trace();
-                            Cycle localOuter = SmallestOuter(localCycles, point, tol);
+                        var localGraph = new Graph(tol);
+                        localGraph.Build(localRaws, gap, pixel);
+                        List<Cycle> localCycles = localGraph.Trace();
+                        Cycle localOuter = SmallestOuter(localCycles, point, tol);
 
-                            if (localOuter != null)
-                            {
-                                cycles = localCycles;
-                                outer = localOuter;
-                            }
+                        if (localOuter != null)
+                        {
+                            cycles = localCycles;
+                            outer = localOuter;
                         }
                     }
                 }
@@ -348,7 +415,7 @@ namespace OpenCAD2D
                     if (!runPass1 || plainRaws.Count > alreadyCutPrefix)
                     {
                         var fullGraph = new Graph(tol);
-                        fullGraph.Build(plainRaws, gap, pixel, alreadyCutPrefix);
+                        fullGraph.Build(plainRaws, gap, pixel, alreadyCutPrefix, pass1AlongX);
                         cycles = fullGraph.Trace();
                         outer = SmallestOuter(cycles, point, tol);
                     }
@@ -4156,15 +4223,35 @@ namespace OpenCAD2D
                 _tol = tol;
             }
 
-            public void Build(List<Raw> raws, double gap, double pixel, int alreadyCutPrefix = 0)
+            public bool Build(
+                List<Raw> raws,
+                double gap,
+                double pixel,
+                int alreadyCutPrefix = 0,
+                bool? prefixAlongX = null
+            )
             {
+                bool alongX = SweepsAlongX(raws);
+
                 if (alreadyCutPrefix > 0 && alreadyCutPrefix < raws.Count)
                 {
-                    CutIncremental(raws, alreadyCutPrefix);
+                    if (prefixAlongX.HasValue && prefixAlongX.Value == alongX)
+                    {
+                        CutIncremental(raws, alreadyCutPrefix, alongX);
+                    }
+                    else
+                    {
+                        for (int i = 0; i < alreadyCutPrefix; i++)
+                        {
+                            raws[i].Cuts.Clear();
+                        }
+
+                        Cut(raws, alongX);
+                    }
                 }
                 else if (alreadyCutPrefix == 0)
                 {
-                    Cut(raws);
+                    Cut(raws, alongX);
                 }
                 // The first piece between two corners, and the others of the pair where more than one lies between them.
                 var seen = new Dictionary<(int, int), Piece>();
@@ -4260,6 +4347,7 @@ namespace OpenCAD2D
                 }
 
                 Prune();
+                return alongX;
             }
 
             /// <summary>
@@ -4864,13 +4952,12 @@ namespace OpenCAD2D
                 return new[] { key, bend };
             }
 
-            /// <summary>Cuts every pair of edges where they cross or one ends on the other, the pairs found by a sweep along the axis that gives the fewer.</summary>
             /// <summary>
             /// Cuts only the newly appended suffix <c>raws[alreadyCutPrefix..]</c> against each other and against the
-            /// already-cut prefix <c>raws[0..alreadyCutPrefix-1]</c> (via <see cref="PieceBoxes"/>), avoiding re-intersecting
-            /// plain-vs-plain pairs already cut in Pass 1.
+            /// already-cut prefix <c>raws[0..alreadyCutPrefix-1]</c> (via <see cref="PieceBoxes"/>), ordering every pair
+            /// identically to a full sweep along <paramref name="alongX"/> so intersections are bit-identical.
             /// </summary>
-            private void CutIncremental(List<Raw> raws, int alreadyCutPrefix)
+            private void CutIncremental(List<Raw> raws, int alreadyCutPrefix, bool alongX)
             {
                 int newCount = raws.Count - alreadyCutPrefix;
                 var tolerance = new Tolerance(_tol, 1E-9);
@@ -4884,7 +4971,7 @@ namespace OpenCAD2D
                         suffix.Add(raws[i]);
                     }
 
-                    Cut(suffix);
+                    Cut(suffix, alongX);
                 }
 
                 PieceBoxes prefixBoxes = BuildRawBoxes(raws, alreadyCutPrefix, _tol);
@@ -4899,12 +4986,24 @@ namespace OpenCAD2D
                 for (int i = alreadyCutPrefix; i < raws.Count; i++)
                 {
                     Raw b = raws[i];
+                    double lowB = alongX ? b.MinX : b.MinY;
                     near.Clear();
                     prefixBoxes.Near(b.MinX - _tol, b.MaxX + _tol, b.MinY - _tol, b.MaxY + _tol, near);
 
                     for (int k = 0; k < near.Count; k++)
                     {
-                        CutPair(raws[near[k]], b, tolerance);
+                        Raw a = raws[near[k]];
+                        double lowA = alongX ? a.MinX : a.MinY;
+
+                        // Prefix index < suffix index, so tie on low puts prefix first, matching OrderBy(low).ThenBy(index).
+                        if (lowA <= lowB)
+                        {
+                            CutPair(a, b, tolerance);
+                        }
+                        else
+                        {
+                            CutPair(b, a, tolerance);
+                        }
                     }
                 }
             }
@@ -4934,9 +5033,9 @@ namespace OpenCAD2D
                 AddCut(b, a.End);
             }
 
-            private void Cut(List<Raw> raws)
+            /// <summary>Cuts every pair of edges where they cross or one ends on the other, the pairs found by a sweep along the axis that gives the fewer.</summary>
+            private void Cut(List<Raw> raws, bool alongX)
             {
-                bool alongX = SweepsAlongX(raws);
                 Func<Raw, double> low = alongX ? (Func<Raw, double>)(r => r.MinX) : r => r.MinY;
                 Func<Raw, double> high = alongX ? (Func<Raw, double>)(r => r.MaxX) : r => r.MaxY;
                 int[] order = Enumerable.Range(0, raws.Count).OrderBy(i => low(raws[i])).ThenBy(i => i).ToArray();

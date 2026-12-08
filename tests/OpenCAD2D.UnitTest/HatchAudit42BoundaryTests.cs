@@ -1104,6 +1104,91 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void HatchAssociative_PropertiesEditOnInsert_MatchesMoveScaleRotateAndKeepsAssociation()
+        {
+            // Reviewer case (round 5 Must-fix 1): block with 100x100 square + R10 circle at (50,50), inserted at (0,0),
+            // -HATCH at (10,10). Properties edits (Position X = 20, Scale X = 1.5, Rotation = 30, Rotation = 90) must
+            // transform only the stored loops via block transform delta and match MOVE/SCALE/ROTATE.
+            DxfHatch BuildAndHatch(out CadDocument doc, out CadCommandSession session, out DxfBlockReference ins)
+            {
+                var db = new DxfDatabase("AC1027");
+                var blk = new DxfBlockTableRecord { Name = "PB" };
+                db.BlockTable.Add(blk);
+                var sq = new DxfPolyline { Closed = true };
+                sq.AddVertexAt(0, new GeoPoint2(0, 0), 0, 0, 0);
+                sq.AddVertexAt(1, new GeoPoint2(100, 0), 0, 0, 0);
+                sq.AddVertexAt(2, new GeoPoint2(100, 100), 0, 0, 0);
+                sq.AddVertexAt(3, new GeoPoint2(0, 100), 0, 0, 0);
+                blk.AppendEntity(sq);
+                blk.AppendEntity(new DxfCircle(new GeoPoint3(50, 50, 0), new GeoVector3(0, 0, 1), 10.0));
+                ins = new DxfBlockReference(new GeoPoint3(0, 0, 0), blk);
+                db.ModelSpace.AppendEntity(ins);
+                doc = CadDocument.From(db, "r5-propedit.dxf");
+                session = Fresh(doc);
+                Run(session, "-HATCH", P(10, 10), Enter);
+                return Assert.Single(All<DxfHatch>(doc.ModelSpace));
+            }
+
+            double expectedBaseArea = 10000.0 - Math.PI * 100.0;
+
+            // 1) Position X = 20 via Properties matches MOVE (20, 0).
+            DxfHatch hPos = BuildAndHatch(out CadDocument docPos, out _, out DxfBlockReference insPos);
+            DxfHatch hMove = BuildAndHatch(out _, out CadCommandSession sMove, out DxfBlockReference insMove);
+            Assert.True(CadPropertyEditor.Set(docPos, new[] { insPos.Handle }, "Position X", "20").Succeeded);
+            Run(sMove, "MOVE", new[] { insMove.Handle }, Enter, P(0, 0), P(20, 0));
+
+            Assert.True(hPos.Associative);
+            Assert.Equal(2, hPos.NumberOfLoops);
+            Assert.Equal(expectedBaseArea, hPos.Area, 3);
+            Assert.Equal(hMove.Area, hPos.Area, 6);
+            Assert.Equal(hMove.LoopTypeAt(0), hPos.LoopTypeAt(0));
+            Assert.Equal(hMove.LoopTypeAt(1), hPos.LoopTypeAt(1));
+            CadGrips.HatchBoundary posOuter = CadGrips.BoundaryOf(hPos.GetLoopAt(0), 0);
+            CadGrips.HatchBoundary posInner = CadGrips.BoundaryOf(hPos.GetLoopAt(1), 1);
+            Assert.Equal(20.0, posOuter.Points.Min(p => p.X), 4);
+            Assert.Equal(120.0, posOuter.Points.Max(p => p.X), 4);
+            Assert.Equal(60.0, posInner.Points.Min(p => p.X), 4);
+            Assert.Equal(80.0, posInner.Points.Max(p => p.X), 4);
+            Near(hMove.GetSeedPointAt(0), hPos.GetSeedPointAt(0));
+
+            // 2) Scale X = 1.5 via Properties scales both loops by 1.5 in X (area = 1.5 * baseArea, 2 distinct loops).
+            DxfHatch hScale = BuildAndHatch(out CadDocument docScale, out _, out DxfBlockReference insScale);
+            Assert.True(CadPropertyEditor.Set(docScale, new[] { insScale.Handle }, "Scale X", "1.5").Succeeded);
+            Assert.True(hScale.Associative);
+            Assert.Equal(2, hScale.NumberOfLoops);
+            Assert.Equal(expectedBaseArea * 1.5, hScale.Area, 3);
+            CadGrips.HatchBoundary scaleOuter = CadGrips.BoundaryOf(hScale.GetLoopAt(0), 0);
+            Assert.Equal(0.0, scaleOuter.Points.Min(p => p.X), 4);
+            Assert.Equal(150.0, scaleOuter.Points.Max(p => p.X), 4);
+            Assert.Equal(0.0, scaleOuter.Points.Min(p => p.Y), 4);
+            Assert.Equal(100.0, scaleOuter.Points.Max(p => p.Y), 4);
+
+            // 3) Rotation = 30 via Properties matches ROTATE 30 and stays associative.
+            DxfHatch hRot30 = BuildAndHatch(out CadDocument docRot30, out _, out DxfBlockReference insRot30);
+            DxfHatch hCmdRot30 = BuildAndHatch(out _, out CadCommandSession sRot30, out DxfBlockReference insCmdRot30);
+            Assert.True(CadPropertyEditor.Set(docRot30, new[] { insRot30.Handle }, "Rotation", "30").Succeeded);
+            Run(sRot30, "ROTATE", new[] { insCmdRot30.Handle }, Enter, P(0, 0), "30");
+
+            Assert.True(hRot30.Associative);
+            Assert.Equal(2, hRot30.NumberOfLoops);
+            Assert.Equal(hCmdRot30.Area, hRot30.Area, 6);
+            Assert.Equal(hCmdRot30.LoopTypeAt(0), hRot30.LoopTypeAt(0));
+            Assert.Equal(hCmdRot30.LoopTypeAt(1), hRot30.LoopTypeAt(1));
+            Near(hCmdRot30.GetSeedPointAt(0), hRot30.GetSeedPointAt(0));
+
+            // 4) Rotation = 90 via Properties also stays associative and matches ROTATE 90.
+            DxfHatch hRot90 = BuildAndHatch(out CadDocument docRot90, out _, out DxfBlockReference insRot90);
+            DxfHatch hCmdRot90 = BuildAndHatch(out _, out CadCommandSession sRot90, out DxfBlockReference insCmdRot90);
+            Assert.True(CadPropertyEditor.Set(docRot90, new[] { insRot90.Handle }, "Rotation", "90").Succeeded);
+            Run(sRot90, "ROTATE", new[] { insCmdRot90.Handle }, Enter, P(0, 0), "90");
+
+            Assert.True(hRot90.Associative);
+            Assert.Equal(2, hRot90.NumberOfLoops);
+            Assert.Equal(hCmdRot90.Area, hRot90.Area, 6);
+            Near(hCmdRot90.GetSeedPointAt(0), hRot90.GetSeedPointAt(0));
+        }
+
+        [Fact]
         public void HatchAssociative_MoveTextOutOfBoundary_UpdatesLoopFlagToExternalTextbox_AndKeepsArea()
         {
             // AutoCAD 2021 T1/T2-IN/T3-OUT: 200x200 square + TEXT "HELLO" at (35,45), pick at (10,10).
@@ -1129,6 +1214,13 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "AREA", "O", new[] { hatch.Handle });
             Assert.Contains("Area = 40000.0000, Perimeter = 800.0000", session.History);
+            Run(session, "LIST", new[] { hatch.Handle }, Enter);
+            Assert.Contains(session.History, l => l.Contains("Area      40000.0000"));
+            CadPropertyRow areaIn = CadProperties
+                .Describe(doc, doc.ModelSpace, new[] { hatch.Handle })
+                .Groups.SelectMany(g => g.Rows)
+                .Single(r => r.Label == "Area");
+            Assert.Equal("40000.0000", areaIn.Value);
 
             // T2-IN: move text inside the square -> flag stays Outermost | Textbox (24), AREA stays 40000.
             Run(session, "MOVE", new[] { text.Handle }, Enter, P(0, 0), P(20, 30));
@@ -1137,7 +1229,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Textbox, hatch.LoopTypeAt(1));
             Assert.Equal(40000.0, CadEntityMeasure.Area(hatch).Value, 4);
 
-            // T3-OUT: move text outside the square -> flag becomes External | Textbox (9), AREA stays 40000.
+            // T3-OUT: move text outside the square -> flag becomes External | Textbox (9), AREA/LIST/Properties stay 40000.
             Run(session, "MOVE", new[] { text.Handle }, Enter, P(0, 0), P(500, 0));
             Assert.True(hatch.Associative);
             Assert.Equal(2, hatch.NumberOfLoops);
@@ -1147,6 +1239,14 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "AREA", "O", new[] { hatch.Handle });
             Assert.Equal("Area = 40000.0000, Perimeter = 800.0000", session.History.Last());
+            int beforeListOut = session.History.Count;
+            Run(session, "LIST", new[] { hatch.Handle }, Enter);
+            Assert.Contains(session.History.Skip(beforeListOut), l => l.Contains("Area      40000.0000"));
+            CadPropertyRow areaOut = CadProperties
+                .Describe(doc, doc.ModelSpace, new[] { hatch.Handle })
+                .Groups.SelectMany(g => g.Rows)
+                .Single(r => r.Label == "Area");
+            Assert.Equal("40000.0000", areaOut.Value);
 
             // Moving text back inside restores Outermost | Textbox (24).
             Run(session, "MOVE", new[] { text.Handle }, Enter, P(0, 0), P(-500, 0));
@@ -1159,6 +1259,46 @@ namespace OpenCAD2D.UnitTest
             Run(session, "ERASE", new[] { text.Handle }, Enter);
             Assert.True(hatch.Associative);
             Assert.Equal(1, hatch.NumberOfLoops);
+        }
+
+        [Fact]
+        public void BoundaryFinder_ClosedCurveFastPath_IncludesLineCuttingCapWithinChordSagitta()
+        {
+            // Reviewer case (round 5 Must-fix 2): rotated ellipse major 40 at 1.1 rad, ratio 0.5, centre (50,50);
+            // horizontal line 0.03 below the ellipse's true top (inside the sagitta gap of the 64-point chord polygon);
+            // distant second line so plain geometry exists. Must cut the cap off (66 points, ELLIPSE+LINE, area 2513.2390).
+            var db = new DxfDatabase("AC1027");
+            double a = 40.0;
+            double b = 20.0;
+            double th = 1.1;
+            var ell = new DxfEllipse(
+                new GeoPoint3(50, 50, 0),
+                GeoVector3.ZAxis,
+                new GeoVector3(a * Math.Cos(th), a * Math.Sin(th), 0),
+                0.5,
+                0.0,
+                2.0 * Math.PI
+            );
+            db.ModelSpace.AppendEntity(ell);
+            double ymax = Math.Sqrt(Math.Pow(a * Math.Sin(th), 2) + Math.Pow(b * Math.Cos(th), 2));
+            double yl = 50.0 + ymax - 0.03;
+            var capLine = new DxfLine(new GeoPoint3(-100, yl, 0), new GeoPoint3(200, yl, 0));
+            db.ModelSpace.AppendEntity(capLine);
+            db.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(-300, -300, 0), new GeoPoint3(-290, 400, 0)));
+            CadDocument doc = CadDocument.From(db, "r5-cap.dxf");
+
+            IReadOnlyList<CadBoundaryLoop> loops = CadBoundaryFinder.Find(
+                doc,
+                doc.ModelSpace,
+                new GeoPoint2(50, 50),
+                Tolerance.Default
+            );
+            Assert.NotNull(loops);
+            CadBoundaryLoop outer = Assert.Single(loops);
+            Assert.Equal(66, outer.Outline.Count);
+            Assert.Contains(ell.Handle, outer.Sources);
+            Assert.Contains(capLine.Handle, outer.Sources);
+            Assert.Equal(2513.2390, outer.Area, 3);
         }
 
         #endregion
