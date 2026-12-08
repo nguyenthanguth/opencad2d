@@ -603,54 +603,58 @@ namespace OpenCAD2D.Remote.UnitTest
             using (var finished = new ManualResetEventSlim(false))
             {
                 var harness = new Harness();
-                var host = new TestHost();
-                CadDocument doc = host.Add(CadDocument.From(OneLineDatabase(), "pick.dxf"));
-                CadCommandSession session = host.SessionOf(doc);
-                harness.Serve(host);
-                CadApplication app = harness.Connect();
-                CadRemoteDocument remote = app.Documents.Single();
-
-                EventHandler onPrompt = (s, e) =>
-                {
-                    if (session.IsRunning)
-                    {
-                        prompted.Set();
-                    }
-                };
-                session.PromptChanged += onPrompt;
-
-                JsonObject answer = null;
-                Exception error = null;
-
-                // No short server-side timeout (5 s raced with polling under load) and a dedicated thread so
-                // ThreadPool starvation in parallel tests cannot stall the pick request or the wait.
-                var worker = new Thread(() =>
-                {
-                    try
-                    {
-                        answer = app.Connection.Request(
-                            new JsonObject()
-                                .Set("op", RemoteOps.Pick)
-                                .Set("doc", (long)remote.Id)
-                                .Set("kind", "point")
-                                .Set("timeout", -1L)
-                        );
-                    }
-                    catch (Exception ex)
-                    {
-                        error = ex;
-                    }
-                    finally
-                    {
-                        finished.Set();
-                    }
-                })
-                {
-                    IsBackground = true,
-                };
+                CadCommandSession session = null;
+                EventHandler onPrompt = null;
+                Thread worker = null;
 
                 try
                 {
+                    var host = new TestHost();
+                    CadDocument doc = host.Add(CadDocument.From(OneLineDatabase(), "pick.dxf"));
+                    session = host.SessionOf(doc);
+                    harness.Serve(host);
+                    CadApplication app = harness.Connect();
+                    CadRemoteDocument remote = app.Documents.Single();
+
+                    onPrompt = (s, e) =>
+                    {
+                        if (session.IsRunning)
+                        {
+                            prompted.Set();
+                        }
+                    };
+                    session.PromptChanged += onPrompt;
+
+                    JsonObject answer = null;
+                    Exception error = null;
+
+                    // No short server-side timeout (5 s raced with polling under load) and a dedicated thread so
+                    // ThreadPool starvation in parallel tests cannot stall the pick request or the wait.
+                    worker = new Thread(() =>
+                    {
+                        try
+                        {
+                            answer = app.Connection.Request(
+                                new JsonObject()
+                                    .Set("op", RemoteOps.Pick)
+                                    .Set("doc", (long)remote.Id)
+                                    .Set("kind", "point")
+                                    .Set("timeout", -1L)
+                            );
+                        }
+                        catch (Exception ex)
+                        {
+                            error = ex;
+                        }
+                        finally
+                        {
+                            finished.Set();
+                        }
+                    })
+                    {
+                        IsBackground = true,
+                    };
+
                     worker.Start();
                     int ready = WaitHandle.WaitAny(
                         new[] { prompted.WaitHandle, finished.WaitHandle },
@@ -678,9 +682,14 @@ namespace OpenCAD2D.Remote.UnitTest
                 }
                 finally
                 {
-                    session.PromptChanged -= onPrompt;
+                    if (session != null && onPrompt != null)
+                    {
+                        session.PromptChanged -= onPrompt;
+                    }
+
                     harness.Dispose();
-                    if (worker.IsAlive)
+
+                    if (worker != null && worker.IsAlive)
                     {
                         worker.Join(RemoteChannelTests.WaitTimeoutMs);
                     }

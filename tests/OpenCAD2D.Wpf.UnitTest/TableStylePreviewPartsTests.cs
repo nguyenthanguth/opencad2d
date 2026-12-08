@@ -701,7 +701,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
         [Fact]
         [Trait("Category", "Timing")]
-        public void ARedrawPerValue_StaysFast_At100And150PercentWithTheMagnifier()
+        public void ARedrawPerValue_TakesUnder30Milliseconds_At100And150PercentWithTheMagnifier()
         {
             OnSta(() =>
             {
@@ -752,7 +752,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.True(cell.InsetFrame.IsEmpty);
 
                     int attempt = 3;
-                    SpeedGuard.AssertWithin(0.15, () => attempt++, RedrawStep, attempts: 5);
+                    SpeedGuard.AssertWithin(0.03, () => attempt++, RedrawStep, attempts: 5);
                 }
             });
         }

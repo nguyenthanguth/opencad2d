@@ -144,7 +144,7 @@ namespace OpenCAD2D.UnitTest
             DisplayList2 beforeModel = largeDoc.GetDisplay(largeLayout).Items.OfType<DisplayViewport2>().Single().Model;
             int panStep = 0;
             DisplayList2 afterPan = null;
-            TimeSpan best = SpeedGuard.AssertWithin(
+            TimeSpan accepted = SpeedGuard.AssertWithin(
                 0.003,
                 () =>
                 {
@@ -161,7 +161,7 @@ namespace OpenCAD2D.UnitTest
             );
             DisplayList2 afterModel = afterPan.Items.OfType<DisplayViewport2>().Single().Model;
             _output.WriteLine(
-                $"Row #4 UseModel: N=5000 -> {t1:0.00} ms, N=20000 best -> {best.TotalMilliseconds:0.00} ms"
+                $"Row #4 UseModel: N=5000 -> {t1:0.00} ms, N=20000 first under the limit -> {accepted.TotalMilliseconds:0.00} ms"
             );
             Assert.Same(beforeModel, afterModel);
         }
@@ -411,7 +411,7 @@ namespace OpenCAD2D.UnitTest
             DisplayItem2 untouchedAfterOn = lastOn.Items.First(item => item.Handle == untouchedBefore.Handle);
 
             _output.WriteLine(
-                $"Row #6 LayerBit>=63: N=15000 -> off {r1.offMs:0.00} ms / on {r1.onMs:0.00} ms; N=60000 best -> off {bestOff.TotalMilliseconds:0.00} ms / on {bestOn.TotalMilliseconds:0.00} ms"
+                $"Row #6 LayerBit>=63: N=15000 -> off {r1.offMs:0.00} ms / on {r1.onMs:0.00} ms; N=60000 first under the limit -> off {bestOff.TotalMilliseconds:0.00} ms / on {bestOn.TotalMilliseconds:0.00} ms"
             );
             Assert.Same(untouchedBefore, untouchedAfterOff);
             Assert.Same(untouchedBefore, untouchedAfterOn);
@@ -705,7 +705,7 @@ namespace OpenCAD2D.UnitTest
             var (largeDoc, largeFolder) = BuildPdfDoc(8000);
             try
             {
-                TimeSpan best = SpeedGuard.AssertWithin(
+                TimeSpan accepted = SpeedGuard.AssertWithin(
                     0.015,
                     () =>
                     {
@@ -720,7 +720,7 @@ namespace OpenCAD2D.UnitTest
                     attempts: 5
                 );
                 _output.WriteLine(
-                    $"Row #37 PDF style/clip: P=2000 -> {t1:0.00} ms, P=8000 best -> {best.TotalMilliseconds:0.00} ms"
+                    $"Row #37 PDF style/clip: P=2000 -> {t1:0.00} ms, P=8000 first under the limit -> {accepted.TotalMilliseconds:0.00} ms"
                 );
             }
             finally
@@ -728,6 +728,67 @@ namespace OpenCAD2D.UnitTest
                 if (Directory.Exists(largeFolder))
                 {
                     Directory.Delete(largeFolder, true);
+                }
+            }
+
+            // Deterministic nested-clip cache invariant: under one outer+inner clip pair, alternating strokes that
+            // cross only the inner clip (parent null) and strokes that cross both clips (parent outer) must reuse
+            // the same two DisplayClipRegion instances instead of thrashing on every stroke.
+            string clipFolder = Path.Combine(
+                Path.GetTempPath(),
+                "opencad2d-a33-pdf-clip-" + Guid.NewGuid().ToString("N").Substring(0, 8)
+            );
+            Directory.CreateDirectory(clipFolder);
+            try
+            {
+                var sb = new StringBuilder();
+                sb.AppendLine("1 w 0.2 0.3 0.4 RG");
+                sb.AppendLine("q 10 10 200 100 re W n q 20 20 180 80 re W n");
+
+                for (int i = 0; i < 20; i++)
+                {
+                    double x0 = i % 2 == 0 ? 15.0 : 5.0;
+                    double y = 30.0 + i * 2.0;
+                    sb.AppendFormat(CultureInfo.InvariantCulture, "{0:0.##} {1:0.##} m 50 {1:0.##} l S\n", x0, y);
+                }
+
+                sb.AppendLine("Q Q");
+                string pdfPath = Path.Combine(clipFolder, "nested-clip.pdf");
+                File.WriteAllBytes(pdfPath, PdfTestFile.OnePage(sb.ToString(), flate: true));
+
+                var db = new DxfDatabase("AC1027");
+                var def = new DxfPdfDefinition(pdfPath, "1");
+                DxfPdfDefinition.CreatePdfDictionary(db).SetAt("P", def);
+                db.ModelSpace.AppendEntity(new DxfPdfUnderlay(def) { IsOn = true });
+                CadDocument clipDoc = CadDocument.From(db, "pdf-clip-probe.dxf");
+                DisplayList2 clipList = clipDoc.GetDisplay(clipDoc.ModelSpace);
+
+                var clippedItems = new List<DisplayItem2>();
+                var distinctClips = new HashSet<DisplayClipRegion>(
+                    ReferenceEqualityComparer<DisplayClipRegion>.Instance
+                );
+
+                for (int i = 0; i < clipList.Count; i++)
+                {
+                    DisplayClipRegion clip = clipList.Items[i].BlockClip;
+
+                    if (clip != null)
+                    {
+                        clippedItems.Add(clipList.Items[i]);
+                        distinctClips.Add(clip);
+                    }
+                }
+
+                Assert.Equal(20, clippedItems.Count);
+                Assert.Equal(2, distinctClips.Count);
+                Assert.Same(clippedItems[0].BlockClip, clippedItems[2].BlockClip);
+                Assert.Same(clippedItems[1].BlockClip, clippedItems[3].BlockClip);
+            }
+            finally
+            {
+                if (Directory.Exists(clipFolder))
+                {
+                    Directory.Delete(clipFolder, true);
                 }
             }
         }

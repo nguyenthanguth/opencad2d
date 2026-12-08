@@ -829,8 +829,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Same(display, previewDoc.GetDisplay(previewDoc.ModelSpace));
 
             int attempt = 3;
-            TimeSpan best = SpeedGuard.AssertWithin(
-                0.15,
+            TimeSpan accepted = SpeedGuard.AssertWithin(
+                0.06,
                 () => attempt++,
                 step =>
                 {
@@ -842,8 +842,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             Console.WriteLine(
                 "A14 redraw per keystroke, "
                     + tab
-                    + ": best "
-                    + best.TotalMilliseconds.ToString("0.0", CultureInfo.InvariantCulture)
+                    + ": first under the limit "
+                    + accepted.TotalMilliseconds.ToString("0.0", CultureInfo.InvariantCulture)
                     + " ms"
             );
         }
