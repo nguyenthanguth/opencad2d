@@ -651,7 +651,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("1.0000", ShownProperty(document, img1.Handle, "Scale"));
 
             // Switching INSUNITS back to 0 makes AutoCAD LIST report Scale: 0.4167 for the 0.416667-wide image.
-            document.Database.Insunits = DxfUnits.Undefined;
+            Run(session, "SETVAR", "INSUNITS", "0");
             Assert.Equal("0.4167", ShownProperty(document, img1.Handle, "Scale"));
         }
 

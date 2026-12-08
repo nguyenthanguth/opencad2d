@@ -2403,7 +2403,6 @@ namespace OpenCAD2D
                 out double baseWidth,
                 out double baseHeight
             );
-            bool unitChanged = false;
 
             if (request.SpecifyPointOnScreen)
             {
@@ -2447,7 +2446,16 @@ namespace OpenCAD2D
                         if (c.Input.Kind == CadInputKind.Keyword)
                         {
                             DxfUnit chosen = RasterUnitFromKeyword(c.Input.Text);
-                            imageUnits = InsunitsFromRasterUnit(chosen);
+                            DxfUnits chosenUnits = InsunitsFromRasterUnit(chosen);
+
+                            if (c.Database.Insunits != chosenUnits)
+                            {
+                                var records = new List<CadEditRecord>();
+                                Setting(records, "$INSUNITS", (int)c.Database.Insunits, (int)chosenUnits);
+                                c.Apply(records, s => Keep(() => SetInsunits(s.Database, chosenUnits), true));
+                            }
+
+                            imageUnits = ImageUnits(c.Database);
                             CadAttachRequest.ImageBaseSize(
                                 request.PixelWidth,
                                 request.PixelHeight,
@@ -2457,7 +2465,6 @@ namespace OpenCAD2D
                                 out baseWidth,
                                 out baseHeight
                             );
-                            unitChanged = true;
                             continue;
                         }
 
@@ -2518,23 +2525,9 @@ namespace OpenCAD2D
             double mmX = request.MillimetresPerPixelX;
             double mmY = request.MillimetresPerPixelY;
             DxfUnit resolutionUnits = request.ResolutionUnits;
-            bool changeInsunits = unitChanged && c.Database.Insunits != imageUnits;
-            List<CadEditRecord> records = null;
-
-            if (changeInsunits)
-            {
-                records = new List<CadEditRecord>();
-                Setting(records, "$INSUNITS", (int)c.Database.Insunits, (int)imageUnits);
-            }
-
             CadSpace space = c.Space;
-            c.Apply(records, s =>
+            c.Apply(null, s =>
             {
-                if (changeInsunits)
-                {
-                    Keep(() => SetInsunits(s.Database, imageUnits), true);
-                }
-
                 // Create RASTERVARIABLES before adding the first IMAGEDEF so group 72 is initialized from $INSUNITS
                 // (rather than DxfFile.ImageDefWritten defaulting it to 0).
                 DxfRasterVariables.GetRasterVariables(s.Database);

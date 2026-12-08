@@ -6,8 +6,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** `IMAGECLIP Delete` and Remove Clipping keep DXF group `290` while writing group `280 = 0`, and display and `IMAGECLIP New` treat group `280 = 0` as unclipped so deleted inverted clips show the whole image and skip `Delete old boundary?` (`docs/presenter/editing.md`).
 - **FIXED.** `-IMAGE Attach` now remembers `<last>` (cleared on Detach), accepts existing definition names and loops on missing, unsupported or duplicate names (`*Invalid*`; `docs/presenter/editing.md`).
-- **FIXED.** `-IMAGE Attach` now offers `[Unit]` at the scale prompt for images with resolution, updating `$INSUNITS` and `RASTERVARIABLES` group `72` and recalculating the base size (`docs/presenter/editing.md`).
-- **FIXED.** Raster image sizing across `-IMAGE Attach`, the Attach Image dialog and Properties `Scale` follows `$INSUNITS`, and `RASTERVARIABLES` group `72` is kept equal to `$INSUNITS` on open, `SETVAR`, `UNITS`, first attach and `-INSERT` (`docs/presenter/editing.md`).
+- **FIXED.** `-IMAGE Attach` now offers `[Unit]` at the scale prompt for images with resolution, updating `$INSUNITS` and `RASTERVARIABLES` group `72` immediately (even if cancelled at the scale prompt) and recalculating the base size (`docs/presenter/editing.md`).
+- **FIXED.** `RASTERVARIABLES` group `72` is now kept equal to `$INSUNITS` on open, `SETVAR`, `UNITS`, first attach and `-INSERT` (`docs/presenter/editing.md`).
 - **FIXED.** `IMAGECLIP` now re-prompts silently on non-image and non-polyline picks (`docs/presenter/editing.md`).
 - **FIXED.** `IMAGECLIP` `Select polyline` now accepts open, arc-segment and heavy 2D polylines and clips them to the image pixel bounds (`docs/presenter/editing.md`).
 - **FIXED.** `IMAGECLIP` `Rectangular` and `Polygonal` now clamp pixel coordinates to `[-0.5, width-0.5] x [-0.5, height-0.5]` (`docs/presenter/editing.md`).

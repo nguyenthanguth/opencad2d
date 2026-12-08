@@ -275,6 +275,57 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Row3_ImageAttach_UnitThenCancelAtScalePrompt_KeepsInsunitsAndGroup72_AndUndoRevertsThem()
+        {
+            string tif = Tiff254("t254.tif");
+            CadDocument document = MetricHost();
+            CadCommandSession session = Session(document);
+
+            // AutoCAD 2021 (pf.utf8.txt:38-98): start at INSUNITS=4 with one attached image (72=Millimeter)
+            Assert.Equal(DxfUnits.Millimeters, document.Database.Insunits);
+            Run(session, "-IMAGE", "A", "tmm=" + tif, "0,0", "1", "0");
+            Assert.Single(All<DxfRasterImage>(document.ModelSpace));
+            Assert.Equal(DxfUnit.Millimeter, DxfRasterVariables.GetRasterVariables(document.Database).UserScale);
+
+            // Pick [Unit] Centimeter and pause at Specify scale factor or [Unit] <1>:
+            Run(session, "-IMAGE", "A", "tcx=" + tif, "20,0", "U", "Centimeter");
+            Assert.True(session.IsRunning);
+            Assert.Equal("Specify scale factor or [Unit] <1>:", session.PromptText);
+            Assert.Equal(DxfUnits.Centimeters, document.Database.Insunits);
+            Assert.Equal(DxfUnit.Centimeter, DxfRasterVariables.GetRasterVariables(document.Database).UserScale);
+
+            // Cancel (Escape) at the scale prompt: INSUNITS=5 and 72=Centimeter stay set, no second image placed
+            session.Escape();
+            Assert.False(session.IsRunning);
+            Assert.Single(All<DxfRasterImage>(document.ModelSpace));
+            Assert.Equal(DxfUnits.Centimeters, document.Database.Insunits);
+            Assert.Equal(DxfUnit.Centimeter, DxfRasterVariables.GetRasterVariables(document.Database).UserScale);
+
+            // U undoes the unit change back to Millimeters / Millimeter while keeping the first image
+            Run(session, "U");
+            Assert.Single(All<DxfRasterImage>(document.ModelSpace));
+            Assert.Equal(DxfUnits.Millimeters, document.Database.Insunits);
+            Assert.Equal(DxfUnit.Millimeter, DxfRasterVariables.GetRasterVariables(document.Database).UserScale);
+
+            // REDO reapplies the unit change
+            Run(session, "REDO");
+            Assert.Single(All<DxfRasterImage>(document.ModelSpace));
+            Assert.Equal(DxfUnits.Centimeters, document.Database.Insunits);
+            Assert.Equal(DxfUnit.Centimeter, DxfRasterVariables.GetRasterVariables(document.Database).UserScale);
+
+            // Completing -IMAGE Attach after [Unit] still undoes both the image and the unit change in one U step
+            Run(session, "-IMAGE", "A", "tm=" + tif, "40,0", "U", "Meter", "1", "0");
+            Assert.Equal(2, All<DxfRasterImage>(document.ModelSpace).Count);
+            Assert.Equal(DxfUnits.Meters, document.Database.Insunits);
+            Assert.Equal(DxfUnit.Meter, DxfRasterVariables.GetRasterVariables(document.Database).UserScale);
+
+            Run(session, "U");
+            Assert.Single(All<DxfRasterImage>(document.ModelSpace));
+            Assert.Equal(DxfUnits.Centimeters, document.Database.Insunits);
+            Assert.Equal(DxfUnit.Centimeter, DxfRasterVariables.GetRasterVariables(document.Database).UserScale);
+        }
+
+        [Fact]
         public void Row3_ImageUnits_FollowInsunits_AndSyncGroup72OnOpenAndUnitsDialog()
         {
             string tif = Tiff254("t254.tif");
