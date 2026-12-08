@@ -166,7 +166,10 @@ namespace OpenCAD2D
         private string _repeat;
         private bool _repeatAsked;
 
-        /// <summary>Makes the command line of a document.</summary>
+        /// <summary>
+        /// Makes the command line of a document. Its system variables become the ones the document's fields read
+        /// (<see cref="CadDocument.FieldVariable"/>): a second session made for the same document takes that over.
+        /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="registry">The commands it knows; those of <see cref="CadCommandRegistry.CreateDefault"/> where null.</param>
         /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>

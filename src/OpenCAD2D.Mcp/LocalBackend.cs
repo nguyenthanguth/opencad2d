@@ -63,7 +63,6 @@ namespace OpenCAD2D.Mcp
                 if (_session == null)
                 {
                     _session = new CadCommandSession(Document);
-                    Document.FieldVariable = CadCommands.VariableLookup(_session);
                 }
 
                 return _session;
