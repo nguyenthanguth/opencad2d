@@ -3950,8 +3950,8 @@ namespace OpenCAD2D
                 AddCornerLabel(saved, x, y, ux, uy, vx, vy, list, style, handle, layerName);
             }
 
-            // IMAGEFRAME 2 shows the frame and leaves it out of a plot; a frame (and missing-file label) for an image not drawn is left off a plot too.
-            if (_imageFramesNotPlotted || !_imageFrames || found == null)
+            // IMAGEFRAME 2 shows the frame and leaves it out of a plot; IMAGEFRAME 0 leaves the fallback frame (and missing-file label) off a plot too.
+            if (_imageFramesNotPlotted || !_imageFrames)
             {
                 for (int k = framesFrom; k < list.Items.Count; k++)
                 {

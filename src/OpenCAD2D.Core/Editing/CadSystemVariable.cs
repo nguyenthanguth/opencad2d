@@ -53,6 +53,7 @@ namespace OpenCAD2D
         private bool _dictionaryBacked;
         private bool _customUndo;
         private bool _regenerates;
+        private string _rangeRefusal;
 
         private CadSystemVariable(
             string name,
@@ -162,6 +163,13 @@ namespace OpenCAD2D
 
         /// <summary>Gets one short line on what the variable is for, in the words of <see cref="CadVariableDescriptions"/>; empty for a variable it has none for.</summary>
         internal string Description => CadVariableDescriptions.Of(Name);
+
+        /// <summary>Sets the refusal text written when a whole-number variable is given an invalid or out-of-range value.</summary>
+        internal CadSystemVariable RefusingRange(string message)
+        {
+            _rangeRefusal = message;
+            return this;
+        }
 
         /// <summary>Sets where the value is kept where that is not what <see cref="IsInDrawing"/> says.</summary>
         /// <param name="storage">Where it is kept.</param>
@@ -1381,14 +1389,16 @@ namespace OpenCAD2D
         {
             // A switch of 0 and 1 is refused as AutoCAD refuses ORTHOMODE 2; text, or a number not whole, as AutoCAD refuses
             // GRIDSTYLE abc and GRIDDISPLAY 2.5, in the same words.
-            string range =
-                least == 0 && most == 1
-                    ? "Requires 0 or 1 only."
-                    : "Requires an integer between "
-                        + least.ToString(CultureInfo.InvariantCulture)
-                        + " and "
-                        + most.ToString(CultureInfo.InvariantCulture)
-                        + ".";
+            string range = variable._rangeRefusal
+                ?? (
+                    least == 0 && most == 1
+                        ? "Requires 0 or 1 only."
+                        : "Requires an integer between "
+                            + least.ToString(CultureInfo.InvariantCulture)
+                            + " and "
+                            + most.ToString(CultureInfo.InvariantCulture)
+                            + "."
+                );
 
             while (true)
             {

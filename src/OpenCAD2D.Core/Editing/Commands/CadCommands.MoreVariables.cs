@@ -226,21 +226,9 @@ namespace OpenCAD2D
             registry.AddVariable(KeptWhole("REFPATHTYPE", 0, 2, RefPathTypeKey, 1).KeptIn(CadVariableStorage.App));
             registry.AddVariable(KeptWhole("IMAGEHLT", 0, 1, "imagehlt", 0).KeptIn(CadVariableStorage.App));
             registry.AddVariable(
-                CadSystemVariable
-                    .Whole(
-                        "UOSNAP",
-                        false,
-                        0,
-                        1,
-                        s => s.Document.UnderlayOsnap ? 1 : 0,
-                        (c, v) =>
-                        {
-                            c.Document.UnderlayOsnap = v != 0;
-                            c.Document.Regen();
-                        },
-                        "UOSNAP"
-                    )
+                KeptWhole("UOSNAP", 0, 2, "uosnap", 1)
                     .KeptIn(CadVariableStorage.App)
+                    .RefusingRange("Requires 0 or 1 only")
             );
 
             // How HATCH shows its settings: the command line alone (0), the Hatch dialog (1) or the Hatch Creation tab (2).

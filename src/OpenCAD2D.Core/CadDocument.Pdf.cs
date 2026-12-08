@@ -31,9 +31,6 @@ namespace OpenCAD2D
         /// </summary>
         public bool PdfOsnap { get; set; } = true;
 
-        /// <summary>Gets or sets whether object snapping is enabled for underlays in general, as AutoCAD's UOSNAP (default true).</summary>
-        internal bool UnderlayOsnap { get; set; } = true;
-
         /// <summary>The property of the record of a change of <see cref="PdfFrame"/>, which an undo or a redo puts back by its replay.</summary>
         internal const string PdfFrameProperty = "PDFFRAME";
 

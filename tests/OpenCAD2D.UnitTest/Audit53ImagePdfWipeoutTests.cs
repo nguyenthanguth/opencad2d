@@ -11,9 +11,9 @@ using static OpenCAD2D.UnitTest.EditingDrawings;
 namespace OpenCAD2D.UnitTest
 {
     /// <summary>
-    /// Parity tests for audit53 rows 4, 5, 7, 8, 9 and 11 against AutoCAD 2021:
+    /// Parity tests for audit53 rows 4, 5, 7, 8 and 9 against AutoCAD 2021:
     /// FRAME with WIPEOUTFRAME, PDFCLIP, -PDFADJUST/PDFADJUST, WIPEOUT and frame regeneration messages,
-    /// missing/unloaded image frame IsNotPlotted, REFPATHTYPE/IMAGEHLT/UOSNAP, and -PDFATTACH base image size units.
+    /// missing/unloaded image frame IsNotPlotted at IMAGEFRAME 0/2, and REFPATHTYPE/IMAGEHLT/UOSNAP.
     /// </summary>
     public sealed class Audit53ImagePdfWipeoutTests : IDisposable
     {
@@ -210,6 +210,40 @@ namespace OpenCAD2D.UnitTest
             Run(session, "PDFCLIP", new[] { underlay.Handle }, "N", "Y", "S", new[] { heavy.Handle });
             Assert.False(session.IsRunning);
             Assert.Equal(4, All<DxfPdfUnderlay>(document.ModelSpace).Single().GetClipBoundary().Count);
+
+            // 4. Open polyline extending past the page (200x100 pt = 2.777778 x 1.388889 in) is trimmed to page bounds
+            // as AutoCAD 2021 stores it (audit53-acad/03c-pdf-full.utf8.txt:370-406).
+            var outsideTop = new DxfPolyline { Closed = false };
+            outsideTop.AddVertexAt(0, new GeoPoint2(1.0, 1.0), 0.0, 0.0, 0.0);
+            outsideTop.AddVertexAt(1, new GeoPoint2(2.0, 1.0), 0.0, 0.0, 0.0);
+            outsideTop.AddVertexAt(2, new GeoPoint2(2.0, 2.0), 0.0, 0.0, 0.0);
+            var whollyOutside = new DxfPolyline { Closed = true };
+            whollyOutside.AddVertexAt(0, new GeoPoint2(10.0, 10.0), 0.0, 0.0, 0.0);
+            whollyOutside.AddVertexAt(1, new GeoPoint2(12.0, 10.0), 0.0, 0.0, 0.0);
+            whollyOutside.AddVertexAt(2, new GeoPoint2(12.0, 12.0), 0.0, 0.0, 0.0);
+            document.ApplyEdit("Add overflow polylines", null, s =>
+            {
+                s.Append(document.ModelSpace, outsideTop);
+                s.Append(document.ModelSpace, whollyOutside);
+            });
+
+            // A polyline wholly outside the page prints "Invalid clipping boundary." and re-prompts (06-r2-probe:175-179).
+            int beforeOutside = session.History.Count;
+            Run(session, "PDFCLIP", new[] { underlay.Handle }, "N", "Y", "S", new[] { whollyOutside.Handle });
+            Assert.True(session.IsRunning);
+            Assert.Equal("Select polyline:", session.PromptText);
+            Assert.Contains("Invalid clipping boundary.", session.History.Skip(beforeOutside));
+
+            Run(session, (object)new[] { outsideTop.Handle });
+            Assert.False(session.IsRunning);
+            IReadOnlyList<GeoPoint2> trimmed = All<DxfPdfUnderlay>(document.ModelSpace).Single().GetClipBoundary();
+            Assert.Equal(4, trimmed.Count);
+            double pageH = 100.0 / 72.0;
+            var trimTol = new Tolerance(1E-5, 1E-5);
+            AssertPointNear(new GeoPoint2(1.0, 1.0), trimmed[0], trimTol);
+            AssertPointNear(new GeoPoint2(2.0, 1.0), trimmed[1], trimTol);
+            AssertPointNear(new GeoPoint2(2.0, pageH), trimmed[2], trimTol);
+            AssertPointNear(new GeoPoint2(pageH, pageH), trimmed[3], trimTol);
         }
 
         [Fact]
@@ -411,6 +445,7 @@ namespace OpenCAD2D.UnitTest
 
             foreach (string mode in new[] { "0", "1", "2" })
             {
+                bool expectNotPlotted = mode != "1";
                 Run(session, "IMAGEFRAME", mode);
                 DisplayList2 display = document.GetDisplay(document.ModelSpace);
 
@@ -419,21 +454,15 @@ namespace OpenCAD2D.UnitTest
                 List<DisplayText2> missingLabels = missingItems.OfType<DisplayText2>().ToList();
                 Assert.NotEmpty(missingFrames);
                 Assert.NotEmpty(missingLabels);
-                Assert.All(missingFrames, f =>
-                    Assert.True(f.IsNotPlotted, "Missing frame plotted at IMAGEFRAME=" + mode)
-                );
-                Assert.All(missingLabels, l =>
-                    Assert.True(l.IsNotPlotted, "Missing label plotted at IMAGEFRAME=" + mode)
-                );
+                Assert.All(missingFrames, f => Assert.Equal(expectNotPlotted, f.IsNotPlotted));
+                Assert.All(missingLabels, l => Assert.Equal(expectNotPlotted, l.IsNotPlotted));
 
                 List<DisplayPolyline2> unloadedFrames = display
                     .Items.OfType<DisplayPolyline2>()
                     .Where(i => i.Handle == unloadedImage.Handle)
                     .ToList();
                 Assert.NotEmpty(unloadedFrames);
-                Assert.All(unloadedFrames, f =>
-                    Assert.True(f.IsNotPlotted, "Unloaded frame plotted at IMAGEFRAME=" + mode)
-                );
+                Assert.All(unloadedFrames, f => Assert.Equal(expectNotPlotted, f.IsNotPlotted));
             }
         }
 
@@ -479,52 +508,80 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(1, imageHlt.ValueForLisp(session));
             Assert.False(document.IsModified);
 
-            Run(session, "UOSNAP", "2");
+            // UOSNAP accepts 0..2, refuses -1, 3 and non-integers with "Requires 0 or 1 only" (no trailing period),
+            // leaves PDFOSNAP unchanged, and does not turn off PDF underlay snaps while PDFOSNAP is 1
+            // (im53b-acad/03-clean:70-83, 04-lisp-check:54-65, 06-r2-probe:41-109, 07-uosnap-probe:45-118).
+            int beforeUos = session.History.Count;
+            Run(session, "UOSNAP", "3");
             Assert.True(session.IsRunning);
-            Assert.Contains("Requires 0 or 1 only.", session.History);
-            Run(session, "0");
+            Assert.Contains("Requires 0 or 1 only", session.History.Skip(beforeUos));
+            Assert.DoesNotContain("Requires 0 or 1 only.", session.History.Skip(beforeUos));
+
+            beforeUos = session.History.Count;
+            Run(session, "-1");
+            Assert.True(session.IsRunning);
+            Assert.Contains("Requires 0 or 1 only", session.History.Skip(beforeUos));
+
+            beforeUos = session.History.Count;
+            Run(session, "abc");
+            Assert.True(session.IsRunning);
+            Assert.Contains("Requires 0 or 1 only", session.History.Skip(beforeUos));
+
+            Run(session, "2");
+            Assert.False(session.IsRunning);
+            Assert.Equal(2, uosnap.ValueForLisp(session));
+            Assert.False(document.IsModified);
+            Assert.True(document.PdfOsnap);
+
+            Run(session, "UOSNAP", "0");
             Assert.False(session.IsRunning);
             Assert.Equal(0, uosnap.ValueForLisp(session));
             Assert.False(document.IsModified);
+            Assert.True(document.PdfOsnap);
 
-            // REFPATHTYPE controls default saved path type on attach: 2 = Full, 0 = None, 1 = Relative.
+            // AutoLISP setvar accepts 0..2 and refuses -1 and 3.
+            Run(session, "(setvar \"UOSNAP\" 2)");
+            Assert.Equal(2, uosnap.ValueForLisp(session));
+            Run(session, "(setvar \"UOSNAP\" 3)");
+            Assert.Equal(2, uosnap.ValueForLisp(session));
+            Run(session, "(setvar \"UOSNAP\" -1)");
+            Assert.Equal(2, uosnap.ValueForLisp(session));
+            Run(session, "(setvar \"UOSNAP\" 0)");
+            Assert.Equal(0, uosnap.ValueForLisp(session));
+
+            // REFPATHTYPE controls default saved path type on attach: 2 = Full, 0 = None, 1 = Relative (PDF and -IMAGE).
             DxfPdfUnderlay fullUnderlay = AttachPdf(document, session, pdf, "0,0", "1", "0");
             Assert.Equal(pdf, fullUnderlay.Path);
+
+            string imgPath = Path.Combine(_folder, "refimg.png");
+            File.WriteAllBytes(imgPath, MinimalPngBytes());
+            Run(session, "-IMAGE", "Attach", imgPath, "0,10", "1", "0");
+            Assert.Equal(imgPath, All<DxfRasterImage>(document.ModelSpace).Last().ImageDef.SourceFileName);
 
             Run(session, "REFPATHTYPE", "0");
             DxfPdfUnderlay noPathUnderlay = AttachPdf(document, session, SamplePdf("nopath.pdf"), "10,0", "1", "0");
             Assert.Equal("nopath.pdf", noPathUnderlay.Path);
 
-            // UOSNAP = 0 disables PDF underlay geometry snaps even when PDFOSNAP = 1.
+            string imgPath2 = Path.Combine(_folder, "refimg2.png");
+            File.WriteAllBytes(imgPath2, MinimalPngBytes());
+            Run(session, "-IMAGE", "Attach", imgPath2, "10,10", "1", "0");
+            Assert.Equal("refimg2.png", All<DxfRasterImage>(document.ModelSpace).Last().ImageDef.SourceFileName);
+
+            // UOSNAP = 0 does not turn off PDF underlay geometry snaps while PDFOSNAP = 1.
+            Assert.Equal(0, uosnap.ValueForLisp(session));
             Assert.True(document.PdfOsnap);
-            DisplayList2 displayOff = document.GetDisplay(document.ModelSpace);
-            Assert.True(
-                displayOff
-                    .Items.OfType<DisplayPolyline2>()
-                    .Single(p => p.Handle == fullUnderlay.Handle && p.Style.Rgb == 0x0000FF)
-                    .IsFrameInside
-            );
-            Run(session, "UOSNAP", "1");
-            DisplayList2 displayOn = document.GetDisplay(document.ModelSpace);
+            DisplayList2 display = document.GetDisplay(document.ModelSpace);
             Assert.False(
-                displayOn
+                display
                     .Items.OfType<DisplayPolyline2>()
                     .Single(p => p.Handle == fullUnderlay.Handle && p.Style.Rgb == 0x0000FF)
                     .IsFrameInside
             );
         }
 
-        [Fact]
-        public void Row11_PdfAttach_BaseImageSizeLine_PrintsInchesRegardlessOfDrawingInsunits()
-        {
-            CadDocument document = MetricHost();
-            Assert.Equal(DxfUnits.Millimeters, document.Database.Insunits);
-            CadCommandSession session = Session(document);
-
-            Run(session, "-PDFATTACH", SamplePdf(), "1", "0,0", "25.4", "0");
-
-            Assert.Contains("Base image size: Width: 2.777778, Height: 1.388889, Inches", session.History);
-            Assert.DoesNotContain("Base image size: Width: 2.777778, Height: 1.388889, Millimeters", session.History);
-        }
+        private static byte[] MinimalPngBytes() =>
+            Convert.FromBase64String(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
+            );
     }
 }

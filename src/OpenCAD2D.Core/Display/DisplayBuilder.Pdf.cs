@@ -430,13 +430,9 @@ namespace OpenCAD2D
                     }
                 }
 
-                // The snaps take the lines of a PDF (End, Mid, Int of its strokes) while PDFOSNAP and UOSNAP are on; its filled shapes
-                // and letters give none, and with PDFOSNAP or UOSNAP off nothing does.
-                bool snaps =
-                    (_document?.PdfOsnap ?? true)
-                    && (_document?.UnderlayOsnap ?? true)
-                    && !(item is PdfFill)
-                    && !(item is PdfWords);
+                // The snaps take the lines of a PDF (End, Mid, Int of its strokes) while PDFOSNAP is on; its filled shapes
+                // and letters give none, and with PDFOSNAP off nothing does.
+                bool snaps = (_document?.PdfOsnap ?? true) && !(item is PdfFill) && !(item is PdfWords);
 
                 if (!snaps)
                 {

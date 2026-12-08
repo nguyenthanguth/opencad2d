@@ -409,7 +409,8 @@ namespace OpenCAD2D
                         + Plain(request.PageWidth(first))
                         + ", Height: "
                         + Plain(request.PageHeight(first))
-                        + ", Inches"
+                        + ", "
+                        + UnitName(c.Database.Insunits)
                 );
 
                 bool again = true;
@@ -741,6 +742,7 @@ namespace OpenCAD2D
 
             bool inverted = false;
             List<GeoPoint2> corners = null;
+            List<GeoPoint2> trimmedPageCorners = null;
             bool rectangle = true;
 
             while (corners == null)
@@ -855,7 +857,8 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    double pointTol = c.Session.Tolerance.EqualPoint;
+                    Tolerance pickTol = c.Session.Tolerance;
+                    double pointTol = pickTol.EqualPoint;
                     var candidate = new List<GeoPoint2>();
 
                     foreach (GeoPoint3 at in raw)
@@ -879,6 +882,62 @@ namespace OpenCAD2D
                         continue;
                     }
 
+                    // Trim polyline boundary to the PDF page rectangle [0, width] x [0, height], matching AutoCAD 2021.
+                    if (!PdfSelfIntersects(candidate, pointTol))
+                    {
+                        var targetUnderlay = (DxfPdfUnderlay)c.Document.FindEntity(handle);
+                        GeoTransform3 pageTransform = null;
+
+                        try
+                        {
+                            pageTransform = targetUnderlay.Transform.Inverse(pickTol);
+                        }
+                        catch (InvalidOperationException)
+                        {
+                            pageTransform = null;
+                        }
+
+                        if (pageTransform != null)
+                        {
+                            var inPage = new List<GeoPoint2>(candidate.Count);
+
+                            foreach (GeoPoint2 corner in candidate)
+                            {
+                                GeoPoint3 pt = pageTransform.Transform(new GeoPoint3(corner.X, corner.Y, 0.0));
+                                inPage.Add(new GeoPoint2(pt.X, pt.Y));
+                            }
+
+                            PdfPage pdfPage = CadPdfCache.PageOf(
+                                c.Document,
+                                null,
+                                targetUnderlay.Definition,
+                                out _,
+                                out _,
+                                out _
+                            );
+
+                            if (pdfPage != null && pdfPage.WidthInches > pointTol && pdfPage.HeightInches > pointTol)
+                            {
+                                List<GeoPoint2> clipped = ClipPolygonToRect(
+                                    inPage,
+                                    0.0,
+                                    0.0,
+                                    pdfPage.WidthInches,
+                                    pdfPage.HeightInches,
+                                    pointTol
+                                );
+
+                                if (clipped.Count < 3 || Math.Abs(Area(clipped)) <= pointTol)
+                                {
+                                    c.Write("Invalid clipping boundary.");
+                                    continue;
+                                }
+
+                                trimmedPageCorners = clipped;
+                            }
+                        }
+                    }
+
                     corners = candidate;
                 }
 
@@ -886,24 +945,33 @@ namespace OpenCAD2D
             }
 
             Tolerance tolerance = c.Session.Tolerance;
-            GeoTransform3 toPage;
+            List<GeoPoint2> pageCorners;
 
-            try
+            if (trimmedPageCorners != null)
             {
-                toPage = ((DxfPdfUnderlay)c.Document.FindEntity(handle)).Transform.Inverse(tolerance);
+                pageCorners = trimmedPageCorners;
             }
-            catch (InvalidOperationException)
+            else
             {
-                c.Write("Invalid clipping boundary.");
-                yield break;
-            }
+                GeoTransform3 toPage;
 
-            var pageCorners = new List<GeoPoint2>(corners.Count);
+                try
+                {
+                    toPage = ((DxfPdfUnderlay)c.Document.FindEntity(handle)).Transform.Inverse(tolerance);
+                }
+                catch (InvalidOperationException)
+                {
+                    c.Write("Invalid clipping boundary.");
+                    yield break;
+                }
 
-            foreach (GeoPoint2 corner in corners)
-            {
-                GeoPoint3 page = toPage.Transform(new GeoPoint3(corner.X, corner.Y, 0.0));
-                pageCorners.Add(new GeoPoint2(page.X, page.Y));
+                pageCorners = new List<GeoPoint2>(corners.Count);
+
+                foreach (GeoPoint2 corner in corners)
+                {
+                    GeoPoint3 page = toPage.Transform(new GeoPoint3(corner.X, corner.Y, 0.0));
+                    pageCorners.Add(new GeoPoint2(page.X, page.Y));
+                }
             }
 
             if (rectangle)

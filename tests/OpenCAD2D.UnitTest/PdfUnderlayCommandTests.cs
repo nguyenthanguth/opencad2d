@@ -135,8 +135,8 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "-PDFATTACH", pdf, "1", "10,20", "25.4", "90");
 
-            // The size the page has at scale 1, in inches, as AutoCAD 2021 reports it.
-            Assert.Contains("Base image size: Width: 2.777778, Height: 1.388889, Inches", session.History);
+            // The size the page has at scale 1, in the drawing's unit, as -IMAGE says it.
+            Assert.Contains("Base image size: Width: 2.777778, Height: 1.388889, Millimeters", session.History);
             DxfPdfUnderlay underlay = Underlay(document);
             Near(10, underlay.Position.X);
             Near(20, underlay.Position.Y);
