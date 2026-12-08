@@ -4,6 +4,11 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Chained point filters (`.X` then `.Y` then `Z`, `.X` then `.YZ`, etc.) now accumulate collected axes into the active filter, prompt the remaining axes such as `(need Z):`, and accept a scalar for the last axis, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+- **FIXED.** `-UNITS` now formats its direction table and `Enter direction for angle` prompt in the chosen `AUNITS`/`AUPREC` and current `ANGDIR`, negates typed base angles when `ANGDIR` is 1, and prints `Invalid choice.` for non-power-of-two fraction denominators (`docs/presenter/editing.md`).
+- **FIXED.** Typed lengths (`CadUnits.TryLength`, unified with AutoLISP `distof`) now accept fractions in every `LUNITS` and a leading `+` on feet-and-inches and fractions, and DMS angles (`CadUnits.TryAngle`) accept a leading `+` (`+45d30'`), matching AutoCAD 2021 (`docs/presenter/editing.md`).
+- **FIXED.** AutoLISP `(angtof)` and `CadUnits.TryAngle` now accept negative surveyor bearings (`N-45dE` -> `135°`) and interpret bare numbers inside surveyor bearings (`N45E`) in the active angle units (grads in mode 2, radians in mode 3), matching AutoCAD 2021 (`docs/presenter/lisp.md`).
+- **FIXED.** `CadUnits.Angle` now delegates to `LispUnits.Angtos` so angles normalize into `[0, 2π)` across all `AUNITS`, wrap `359.99999°` to `0d0'0"` / `0.0000`, and format `0` at surveyor precision 0 as `N 90d E`, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** `-TABLE` by a window (Auto columns, a fixed row count) shares the spare height equally across the rows and makes a table at the minimum row heights for a window at or below them, zero height included, as AutoCAD 2021 does; TABLE's Specify window uses the same rule.
 - **FIXED.** `PSLTSCALE` is now stored per layout in `AcDbLayout` group 70 bit 1 (syncing `$PSLTSCALE` on tab switch) and scales model-space linetypes inside layout viewports to paper units on screen and PDF (`docs/presenter/editing.md`).
 - **FIXED.** `-PAGESETUP` and `-PLOT` now persist paper units (group 72), `None` (`none_device`, accepted by `-PAGESETUP` and refused by `-PLOT`), `Shade plot` (group 76), `Plot paper space first?` (group 70 bit 512) and `Hide paperspace objects?` (group 70 bit 8), matching AutoCAD 2021 (`docs/presenter/plot.md`).

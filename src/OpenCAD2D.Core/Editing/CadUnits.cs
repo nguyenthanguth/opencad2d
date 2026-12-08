@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using OpenCAD2D.Lisp;
 
 namespace OpenCAD2D
 {
@@ -93,54 +94,8 @@ namespace OpenCAD2D
         public static string Angle(double radians, int aunits, int auprec)
         {
             int places = Math.Max(0, Math.Min(8, auprec));
-            double degrees = radians * 180.0 / Math.PI;
-
-            switch (aunits)
-            {
-                case 1:
-                    return (degrees < 0.0 ? "-" : string.Empty) + Sexagesimal(Math.Abs(degrees), places);
-                case 2:
-                    return (radians * 200.0 / Math.PI).ToString("F" + Whole(places), CultureInfo.InvariantCulture)
-                        + "g";
-                case 3:
-                    return radians.ToString("F" + Whole(places), CultureInfo.InvariantCulture) + "r";
-                case 4:
-                {
-                    double turned = degrees % 360.0;
-                    turned = turned < 0.0 ? turned + 360.0 : turned;
-                    int decimals = places > 4 ? places - 4 : 0;
-                    double unit =
-                        places == 0 ? 1.0
-                        : places <= 2 ? 1.0 / 60.0
-                        : 1.0 / (3600.0 * Math.Pow(10.0, decimals));
-                    turned = Math.Round(turned / unit) * unit % 360.0;
-
-                    if (Math.Abs(turned) < 0.5 * unit || Math.Abs(turned - 360.0) < 0.5 * unit)
-                    {
-                        return "E";
-                    }
-
-                    if (Math.Abs(turned - 90.0) < 0.5 * unit)
-                    {
-                        return "N";
-                    }
-
-                    if (Math.Abs(turned - 180.0) < 0.5 * unit)
-                    {
-                        return "W";
-                    }
-
-                    if (Math.Abs(turned - 270.0) < 0.5 * unit)
-                    {
-                        return "S";
-                    }
-
-                    SurveyorBearing(turned, out string ns, out string ew, out double bearing);
-                    return ns + " " + Sexagesimal(bearing, places) + " " + ew;
-                }
-                default:
-                    return degrees.ToString("F" + Whole(places), CultureInfo.InvariantCulture);
-            }
+            int mode = aunits >= 0 && aunits <= 4 ? aunits : 0;
+            return LispUnits.Angtos(radians, mode, places, 0);
         }
 
         /// <summary>Wraps an angle in radians into <c>[0, 2*pi)</c>, avoiding negative drift on huge magnitudes.</summary>
@@ -166,8 +121,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Reads a length typed in a drawing's units: a number as ever, and in engineering and architectural units feet and
-        /// inches as AutoCAD reads them, 1'3", 1'-3-1/2" or 3-1/2"; in architectural and fractional units a fraction, 15-1/2.
+        /// Reads a length typed in a drawing's units, as AutoCAD's DISTOF and command line read one: an optional single
+        /// leading <c>+</c>/<c>-</c>, a decimal or scientific number, feet and inches in engineering and architectural
+        /// units (<c>1'3"</c>, <c>1'-3-1/2"</c>, <c>+1'2"</c>, <c>3-1/2"</c>), or an integer/mixed fraction in every
+        /// LUNITS (<c>1/2</c>, <c>15-1/2</c>, <c>15 1/2</c>).
         /// </summary>
         /// <param name="text">The text typed.</param>
         /// <param name="lunits">LUNITS.</param>
@@ -176,61 +133,108 @@ namespace OpenCAD2D
         public static bool TryLength(string text, int lunits, out double value)
         {
             string typed = (text ?? string.Empty).Trim();
+            value = 0.0;
+
+            if (typed.Length == 0)
+            {
+                return false;
+            }
 
             if (
-                double.TryParse(typed, NumberStyles.Float, CultureInfo.InvariantCulture, out value)
-                && !double.IsNaN(value)
-                && !double.IsInfinity(value)
+                double.TryParse(typed, NumberStyles.Float, CultureInfo.InvariantCulture, out double plain)
+                && !double.IsNaN(plain)
+                && !double.IsInfinity(plain)
             )
             {
+                value = plain;
                 return true;
             }
 
-            value = 0.0;
+            double sign = 1.0;
+            string body = typed;
+
+            if (body[0] == '+' || body[0] == '-')
+            {
+                sign = body[0] == '-' ? -1.0 : 1.0;
+                body = body.Substring(1);
+            }
+
+            if (body.Length == 0)
+            {
+                return false;
+            }
 
             if (lunits == 3 || lunits == 4)
             {
-                Match feet = Regex.Match(
-                    typed,
-                    "^(?<sign>-?)(?:(?<feet>(?:\\d+(?:\\.\\d*)?|\\.\\d+))'(?<dash>-)?)?(?:(?<inches>[0-9./ -]+)\"?)?$"
-                );
+                int footMark = body.IndexOf('\'');
+                bool hasInchMark = body[body.Length - 1] == '"';
 
-                if (feet.Success)
+                if (footMark >= 0 || hasInchMark)
                 {
-                    bool hasFeet = feet.Groups["feet"].Success;
-                    string inchText = feet.Groups["inches"].Success ? feet.Groups["inches"].Value.Trim() : string.Empty;
-                    bool hasInches = inchText.Length > 0;
-                    bool danglingDash = feet.Groups["dash"].Success && !hasInches;
+                    double feet = 0.0;
+                    string rest = body;
+                    bool hadDash = false;
 
-                    if (!danglingDash && (hasFeet || (hasInches && typed.EndsWith("\"", StringComparison.Ordinal))))
+                    if (footMark >= 0)
                     {
-                        double inches = 0.0;
+                        string feetText = body.Substring(0, footMark);
 
-                        if (hasInches && !TryFraction(inchText, out inches))
+                        if (!TryUnsignedDecimal(feetText, out feet))
                         {
                             return false;
                         }
 
-                        double whole = hasFeet ? Digits(feet.Groups["feet"].Value) : 0.0;
-                        value = (whole * 12.0 + inches) * (feet.Groups["sign"].Value == "-" ? -1.0 : 1.0);
+                        rest = body.Substring(footMark + 1);
 
-                        if (double.IsInfinity(value))
+                        if (rest.Length > 0 && rest[0] == '-')
                         {
-                            value = 0.0;
-                            return false;
+                            hadDash = true;
+                            rest = rest.Substring(1);
                         }
-
-                        return true;
                     }
+
+                    if (hasInchMark)
+                    {
+                        rest = rest.Substring(0, rest.Length - 1);
+                    }
+
+                    double inches = 0.0;
+                    string inchText = rest.Trim();
+
+                    if (inchText.Length == 0)
+                    {
+                        if (footMark < 0 || hadDash || hasInchMark)
+                        {
+                            return false;
+                        }
+                    }
+                    else if (!TryUnsignedDecimal(inchText, out inches) && !TryUnsignedFraction(inchText, out inches))
+                    {
+                        return false;
+                    }
+
+                    double total = (feet * 12.0 + inches) * sign;
+
+                    if (double.IsNaN(total) || double.IsInfinity(total))
+                    {
+                        return false;
+                    }
+
+                    value = total;
+                    return true;
                 }
             }
 
-            bool negative = typed.StartsWith("-", StringComparison.Ordinal);
-            string body = negative ? typed.Substring(1) : typed;
-
-            if ((lunits == 4 || lunits == 5) && TryFraction(body, out double fraction))
+            if (TryUnsignedFraction(body, out double fraction))
             {
-                value = negative ? -fraction : fraction;
+                double total = fraction * sign;
+
+                if (double.IsNaN(total) || double.IsInfinity(total))
+                {
+                    return false;
+                }
+
+                value = total;
                 return true;
             }
 
@@ -299,17 +303,22 @@ namespace OpenCAD2D
 
             Match bearing = Regex.Match(typed, "^(?<ns>[NnSs])\\s*(?<angle>[^EeWw]*?)\\s*(?<ew>[EeWw])$");
 
-            if (
-                bearing.Success
-                && TryDegrees(bearing.Groups["angle"].Value, out double off)
-                && off >= -90.0
-                && off <= 90.0
-            )
+            if (bearing.Success && TryBearingOffset(bearing.Groups["angle"].Value, aunits, out double offRadians))
             {
                 bool north = char.ToUpperInvariant(bearing.Groups["ns"].Value[0]) == 'N';
                 bool east = char.ToUpperInvariant(bearing.Groups["ew"].Value[0]) == 'E';
-                double degrees = north ? (east ? 90.0 - off : 90.0 + off) : (east ? 270.0 + off : 270.0 - off);
-                radians = degrees * Math.PI / 180.0;
+                double halfPi = Math.PI / 2.0;
+                double threeHalfPi = 1.5 * Math.PI;
+                radians = north
+                    ? (east ? halfPi - offRadians : halfPi + offRadians)
+                    : (east ? threeHalfPi + offRadians : threeHalfPi - offRadians);
+
+                if (double.IsNaN(radians) || double.IsInfinity(radians))
+                {
+                    radians = 0.0;
+                    return false;
+                }
+
                 return true;
             }
 
@@ -319,7 +328,7 @@ namespace OpenCAD2D
                 return true;
             }
 
-            if (TryDegrees(typed, out double read))
+            if (TryDegrees(typed, out double read, out _, out _))
             {
                 radians = read * Math.PI / 180.0;
 
@@ -410,13 +419,63 @@ namespace OpenCAD2D
             return counted > 2.0 * Math.PI - 1E-9 ? 0.0 : counted;
         }
 
-        /// <summary>Degrees with minutes and seconds, 45d30'15", or a plain number of degrees.</summary>
-        private static bool TryDegrees(string text, out double degrees)
+        /// <summary>
+        /// Reads the angle inside a surveyor bearing (<c>N&lt;angle&gt;E</c>) as AutoCAD 2021 reads it: a bare number
+        /// in <paramref name="aunits"/> (grads for 2, radians for 3, degrees otherwise) or DMS (signed only when no
+        /// minutes or seconds are present), with no <c>g</c>/<c>r</c> suffix, at most a quarter turn
+        /// (<c>&lt;= pi/2</c>, allowing negative offsets such as <c>N-45dE</c>).
+        /// </summary>
+        private static bool TryBearingOffset(string text, int aunits, out double offRadians)
+        {
+            offRadians = 0.0;
+            string inner = (text ?? string.Empty).Trim();
+
+            if (inner.Length == 0)
+            {
+                return false;
+            }
+
+            if (
+                double.TryParse(inner, NumberStyles.Float, CultureInfo.InvariantCulture, out double plain)
+                && !double.IsNaN(plain)
+                && !double.IsInfinity(plain)
+            )
+            {
+                offRadians =
+                    aunits == 2 ? plain * (Math.PI / 200.0)
+                    : aunits == 3 ? plain
+                    : plain * (Math.PI / 180.0);
+            }
+            else if (
+                TryDegrees(inner, out double dmsDegrees, out bool hasMinutesOrSeconds, out bool hasSign)
+                && !(hasSign && hasMinutesOrSeconds)
+            )
+            {
+                offRadians = dmsDegrees * (Math.PI / 180.0);
+            }
+            else
+            {
+                return false;
+            }
+
+            if (double.IsNaN(offRadians) || double.IsInfinity(offRadians) || offRadians > Math.PI / 2.0)
+            {
+                offRadians = 0.0;
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>Degrees with minutes and seconds, 45d30'15", +45d30', or a plain number of degrees.</summary>
+        private static bool TryDegrees(string text, out double degrees, out bool hasMinutesOrSeconds, out bool hasSign)
         {
             degrees = 0.0;
+            hasMinutesOrSeconds = false;
+            hasSign = false;
             Match dms = Regex.Match(
                 (text ?? string.Empty).Trim(),
-                "^(?<sign>-?)(?<d>(?:\\d+(?:\\.\\d*)?|\\.\\d+))(?:[dD°](?:(?<m>(?:\\d+(?:\\.\\d*)?|\\.\\d+))')?(?:(?<s>(?:\\d+(?:\\.\\d*)?|\\.\\d+))\")?)?$"
+                "^(?<sign>[+-]?)(?<d>(?:\\d+(?:\\.\\d*)?|\\.\\d+))(?:[dD°](?:(?<m>(?:\\d+(?:\\.\\d*)?|\\.\\d+))')?(?:(?<s>(?:\\d+(?:\\.\\d*)?|\\.\\d+))\")?)?$"
             );
 
             if (!dms.Success)
@@ -424,6 +483,8 @@ namespace OpenCAD2D
                 return false;
             }
 
+            hasSign = dms.Groups["sign"].Value.Length > 0;
+            hasMinutesOrSeconds = dms.Groups["m"].Success || dms.Groups["s"].Success;
             degrees =
                 Digits(dms.Groups["d"].Value)
                 + (dms.Groups["m"].Success ? Digits(dms.Groups["m"].Value) / 60.0 : 0.0)
@@ -439,38 +500,90 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>A number with a fraction, 3-1/2, 3 1/2, 1/2 or 3.5.</summary>
-        private static bool TryFraction(string text, out double value)
+        private static bool TryUnsignedDecimal(string text, out double value)
         {
             value = 0.0;
-            Match fraction = Regex.Match(
-                text,
-                "^(?:(?<whole>(?:\\d+(?:\\.\\d*)?|\\.\\d+))(?:[ -]+(?=\\d+/\\d+)|$))?(?:(?<top>\\d+)/(?<bottom>\\d+))?$"
-            );
 
-            if (!fraction.Success || (!fraction.Groups["whole"].Success && !fraction.Groups["top"].Success))
+            if (text.Length == 0 || text[0] == '+' || text[0] == '-' || char.IsWhiteSpace(text[0]))
             {
                 return false;
             }
 
-            double bottom = fraction.Groups["bottom"].Success ? Digits(fraction.Groups["bottom"].Value) : 1.0;
+            return double.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value)
+                && !double.IsNaN(value)
+                && !double.IsInfinity(value);
+        }
 
-            if (bottom == 0.0)
+        private static bool TryUnsignedFraction(string text, out double value)
+        {
+            value = 0.0;
+            int slash = text.IndexOf('/');
+
+            if (slash <= 0 || slash == text.Length - 1 || text.IndexOf('/', slash + 1) >= 0)
             {
                 return false;
             }
 
-            value =
-                (fraction.Groups["whole"].Success ? Digits(fraction.Groups["whole"].Value) : 0.0)
-                + (fraction.Groups["top"].Success ? Digits(fraction.Groups["top"].Value) / bottom : 0.0);
+            string left = text.Substring(0, slash);
+            string denText = text.Substring(slash + 1);
 
-            if (double.IsNaN(value) || double.IsInfinity(value))
+            if (!TryUnsignedDigits(denText, out double denominator) || denominator <= 0.0)
             {
-                value = 0.0;
                 return false;
             }
 
+            int sep = left.LastIndexOfAny(new[] { ' ', '-' });
+            double whole = 0.0;
+            string numText = left;
+
+            if (sep >= 0)
+            {
+                string wholeRaw = left.Substring(0, sep);
+                string numRaw = left.Substring(sep + 1);
+                string wholeText = left[sep] == '-' ? wholeRaw : wholeRaw.TrimEnd();
+                numText = left[sep] == '-' ? numRaw : numRaw.TrimStart();
+
+                if (wholeText.Length == 0 || numText.Length == 0 || !TryUnsignedDigits(wholeText, out whole))
+                {
+                    return false;
+                }
+            }
+
+            if (!TryUnsignedDigits(numText, out double numerator))
+            {
+                return false;
+            }
+
+            double total = whole + numerator / denominator;
+
+            if (double.IsNaN(total) || double.IsInfinity(total))
+            {
+                return false;
+            }
+
+            value = total;
             return true;
+        }
+
+        private static bool TryUnsignedDigits(string text, out double value)
+        {
+            value = 0.0;
+
+            if (text.Length == 0)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < text.Length; i++)
+            {
+                if (text[i] < '0' || text[i] > '9')
+                {
+                    return false;
+                }
+            }
+
+            return double.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value)
+                && !double.IsInfinity(value);
         }
 
         /// <summary>
@@ -482,35 +595,6 @@ namespace OpenCAD2D
             return double.TryParse(digits, NumberStyles.Float, CultureInfo.InvariantCulture, out double number)
                 ? number
                 : double.PositiveInfinity;
-        }
-
-        private static string Sexagesimal(double degrees, int places)
-        {
-            if (places == 0)
-            {
-                return Whole(Math.Round(degrees, MidpointRounding.AwayFromZero)) + "d";
-            }
-
-            if (places <= 2)
-            {
-                double minutesAll = Math.Round(degrees * 60.0, MidpointRounding.AwayFromZero);
-                return Whole(Math.Floor(minutesAll / 60.0))
-                    + "d"
-                    + Whole(minutesAll - Math.Floor(minutesAll / 60.0) * 60.0)
-                    + "'";
-            }
-
-            int decimals = places - 4 > 0 ? places - 4 : 0;
-            double secondsAll = Math.Round(degrees * 3600.0, decimals, MidpointRounding.AwayFromZero);
-            double whole = Math.Floor(secondsAll / 3600.0);
-            double minutes = Math.Floor((secondsAll - whole * 3600.0) / 60.0);
-            double seconds = secondsAll - whole * 3600.0 - minutes * 60.0;
-            return Whole(whole)
-                + "d"
-                + Whole(minutes)
-                + "'"
-                + seconds.ToString("F" + Whole(decimals), CultureInfo.InvariantCulture)
-                + "\"";
         }
 
         /// <summary>A whole number and its fraction over a power of two, reduced: 3 1/2, 1/2, or 3 where none is left.</summary>

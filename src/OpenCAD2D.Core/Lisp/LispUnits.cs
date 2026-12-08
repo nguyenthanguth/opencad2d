@@ -266,7 +266,7 @@ namespace OpenCAD2D.Lisp
                 throw Refused("distof mode: " + mode.ToString(CultureInfo.InvariantCulture));
             }
 
-            return TryDistof(text, mode, out double value) ? value : (double?)null;
+            return CadUnits.TryLength(text, mode, out double value) ? value : (double?)null;
         }
 
         /// <summary>
@@ -296,32 +296,9 @@ namespace OpenCAD2D.Lisp
                 throw Refused("angtof mode: " + mode.ToString(CultureInfo.InvariantCulture));
             }
 
-            string typed = (text ?? string.Empty).Trim();
-            string candidate = typed;
-
-            // AutoCAD 2021 accepts a single leading '+' on DMS angles (+45d, +45d30') just as on decimal/grad/radian.
-            if (candidate.Length > 1 && candidate[0] == '+' && (char.IsDigit(candidate[1]) || candidate[1] == '.'))
-            {
-                candidate = candidate.Substring(1);
-            }
-
-            if (!CadUnits.TryAngle(candidate, mode, out double radians))
+            if (!CadUnits.TryAngle(text, mode, out double radians))
             {
                 return null;
-            }
-
-            if (typed.Length > 1 && "NnSs".IndexOf(typed[0]) >= 0 && "EeWw".IndexOf(typed[typed.Length - 1]) >= 0)
-            {
-                // CadUnits reads "N100dE" as -10 degrees; AutoCAD refuses a bearing past a quarter turn.
-                bool north = char.ToUpperInvariant(typed[0]) == 'N';
-                bool east = char.ToUpperInvariant(typed[typed.Length - 1]) == 'E';
-                double from = north ? (east ? 0.0 : 90.0) : (east ? 270.0 : 180.0);
-                double degrees = radians * 180.0 / Math.PI;
-
-                if (degrees < from - 1E-9 || degrees > from + 90.0 + 1E-9)
-                {
-                    return null;
-                }
             }
 
             if (angbase != 0.0 || angdir)
@@ -330,205 +307,6 @@ namespace OpenCAD2D.Lisp
             }
 
             return Turn(radians);
-        }
-
-        /// <summary>
-        /// Parses a distance string for <c>distof</c> matching AutoCAD 2021: optional single leading <c>+</c>/<c>-</c>,
-        /// decimal/scientific number, feet-and-inches in modes 3 and 4, or integer/mixed fraction in any mode.
-        /// </summary>
-        private static bool TryDistof(string text, int mode, out double value)
-        {
-            string typed = (text ?? string.Empty).Trim();
-            value = 0.0;
-
-            if (typed.Length == 0)
-            {
-                return false;
-            }
-
-            if (
-                double.TryParse(typed, NumberStyles.Float, CultureInfo.InvariantCulture, out double plain)
-                && !double.IsNaN(plain)
-                && !double.IsInfinity(plain)
-            )
-            {
-                value = plain;
-                return true;
-            }
-
-            double sign = 1.0;
-            string body = typed;
-
-            if (body[0] == '+' || body[0] == '-')
-            {
-                sign = body[0] == '-' ? -1.0 : 1.0;
-                body = body.Substring(1);
-            }
-
-            if (body.Length == 0)
-            {
-                return false;
-            }
-
-            if (mode == 3 || mode == 4)
-            {
-                int footMark = body.IndexOf('\'');
-                bool hasInchMark = body[body.Length - 1] == '"';
-
-                if (footMark >= 0 || hasInchMark)
-                {
-                    double feet = 0.0;
-                    string rest = body;
-                    bool hadDash = false;
-
-                    if (footMark >= 0)
-                    {
-                        string feetText = body.Substring(0, footMark);
-
-                        if (!TryUnsignedDecimal(feetText, out feet))
-                        {
-                            return false;
-                        }
-
-                        rest = body.Substring(footMark + 1);
-
-                        if (rest.Length > 0 && rest[0] == '-')
-                        {
-                            hadDash = true;
-                            rest = rest.Substring(1);
-                        }
-                    }
-
-                    if (hasInchMark)
-                    {
-                        rest = rest.Substring(0, rest.Length - 1);
-                    }
-
-                    double inches = 0.0;
-                    string inchText = rest.Trim();
-
-                    if (inchText.Length == 0)
-                    {
-                        if (footMark < 0 || hadDash || hasInchMark)
-                        {
-                            return false;
-                        }
-                    }
-                    else if (!TryUnsignedDecimal(inchText, out inches) && !TryUnsignedFraction(inchText, out inches))
-                    {
-                        return false;
-                    }
-
-                    double total = (feet * 12.0 + inches) * sign;
-
-                    if (double.IsNaN(total) || double.IsInfinity(total))
-                    {
-                        return false;
-                    }
-
-                    value = total;
-                    return true;
-                }
-            }
-
-            if (TryUnsignedFraction(body, out double fraction))
-            {
-                double total = fraction * sign;
-
-                if (double.IsNaN(total) || double.IsInfinity(total))
-                {
-                    return false;
-                }
-
-                value = total;
-                return true;
-            }
-
-            return false;
-        }
-
-        private static bool TryUnsignedDecimal(string text, out double value)
-        {
-            value = 0.0;
-
-            if (text.Length == 0 || text[0] == '+' || text[0] == '-' || char.IsWhiteSpace(text[0]))
-            {
-                return false;
-            }
-
-            return double.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value)
-                && !double.IsNaN(value)
-                && !double.IsInfinity(value);
-        }
-
-        private static bool TryUnsignedFraction(string text, out double value)
-        {
-            value = 0.0;
-            int slash = text.IndexOf('/');
-
-            if (slash <= 0 || slash == text.Length - 1 || text.IndexOf('/', slash + 1) >= 0)
-            {
-                return false;
-            }
-
-            string left = text.Substring(0, slash);
-            string denText = text.Substring(slash + 1);
-
-            if (!TryUnsignedDigits(denText, out double denominator) || denominator <= 0.0)
-            {
-                return false;
-            }
-
-            int sep = left.LastIndexOfAny(new[] { ' ', '-' });
-            double whole = 0.0;
-            string numText = left;
-
-            if (sep >= 0)
-            {
-                string wholeText = left.Substring(0, sep).TrimEnd();
-                numText = left.Substring(sep + 1).TrimStart();
-
-                if (wholeText.Length == 0 || numText.Length == 0 || !TryUnsignedDigits(wholeText, out whole))
-                {
-                    return false;
-                }
-            }
-
-            if (!TryUnsignedDigits(numText, out double numerator))
-            {
-                return false;
-            }
-
-            double total = whole + numerator / denominator;
-
-            if (double.IsNaN(total) || double.IsInfinity(total))
-            {
-                return false;
-            }
-
-            value = total;
-            return true;
-        }
-
-        private static bool TryUnsignedDigits(string text, out double value)
-        {
-            value = 0.0;
-
-            if (text.Length == 0)
-            {
-                return false;
-            }
-
-            for (int i = 0; i < text.Length; i++)
-            {
-                if (text[i] < '0' || text[i] > '9')
-                {
-                    return false;
-                }
-            }
-
-            return double.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value)
-                && !double.IsInfinity(value);
         }
 
         /// <summary>Matches AutoCAD 2021's signed 16-bit precision clamp for decimal, scientific and angle formatting.</summary>
