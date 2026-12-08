@@ -67,6 +67,24 @@ namespace OpenCAD2D.UnitTest
             Assert.True(lines[1].EndPoint.IsEqualTo(new GeoPoint3(10 + s, 20 + s, 30), Tol));
             Assert.True(lines[2].StartPoint.IsEqualTo(new GeoPoint3(10, 20, 35), Tol));
             Assert.True(lines[2].EndPoint.IsEqualTo(new GeoPoint3(10 + s, 20 + s, 37), Tol));
+
+            // AutoCAD 2021 (probe3.utf8.txt:41, 56, 64): typed 2D *x,y in an elevated UCS lands at world Z=0
+            // even when ELEVATION is non-zero, and ID *0,0 reports Z=-30.0000 in UCS ORG=(0,0,30).
+            Run(session, "UCS", "_W");
+            Run(session, "UCS", "_O", "0,0,30");
+            Run(session, "LINE", "*0,0", "*10,0", Enter);
+            Run(session, "SETVAR", "ELEVATION", "5");
+            Run(session, "LINE", "*0,0", "*10,0", Enter);
+            Run(session, "SETVAR", "ELEVATION", "0");
+            var allLines = All<DxfLine>(doc.ModelSpace);
+            Assert.Equal(5, allLines.Count);
+            Assert.True(allLines[3].StartPoint.IsEqualTo(new GeoPoint3(0, 0, 0), Tol));
+            Assert.True(allLines[3].EndPoint.IsEqualTo(new GeoPoint3(10, 0, 0), Tol));
+            Assert.True(allLines[4].StartPoint.IsEqualTo(new GeoPoint3(0, 0, 0), Tol));
+            Assert.True(allLines[4].EndPoint.IsEqualTo(new GeoPoint3(10, 0, 0), Tol));
+            Run(session, "ID", "*0,0");
+            Assert.Equal("X = 0.0000     Y = 0.0000     Z = -30.0000", session.History.Last());
+            Assert.Equal("(0.0 0.0 -30.0)", RunLisp(session, "(getvar \"LASTPOINT\")"));
         }
 
         [Fact]
@@ -137,6 +155,50 @@ namespace OpenCAD2D.UnitTest
             // AutoCAD 2021 (probe1.utf8.txt:289-299): even with UCSVIEW=0, -VIEW R V1 still restores V1's saved UCS.
             Run(session, "-VIEW", "R", "V1");
             Assert.True(doc.Ucs.Current.Origin.IsEqualTo(new GeoPoint3(10, 20, 0), Tol));
+
+            // Named UCS saved with a view writes DXF group 345 (UCS table record handle) on save and restores by name on reopen.
+            CadDocument namedDoc = Blank();
+            CadCommandSession namedSession = Session(namedDoc);
+            Run(namedSession, "UCS", "_O", "10,20,0");
+            Run(namedSession, "UCS", "_Z", "30");
+            Run(namedSession, "UCS", "_NA", "_S", "U1");
+            Run(namedSession, "-VIEW", "S", "VNAMED");
+            string namedFolder = Path.Combine(
+                Path.GetTempPath(),
+                "opencad2d-vw52b-nameducs-" + Guid.NewGuid().ToString("N")
+            );
+            Directory.CreateDirectory(namedFolder);
+            try
+            {
+                string namedPath = Path.Combine(namedFolder, "nameducs.dxf");
+                namedDoc.SaveAs(namedPath);
+                string u1Handle = namedDoc.Database.UcsTable["U1"].Handle;
+                Assert.False(string.IsNullOrEmpty(u1Handle));
+
+                string dxfText = File.ReadAllText(namedPath).Replace("\r\n", "\n");
+                int viewIdx = dxfText.IndexOf("\nVNAMED\n", StringComparison.Ordinal);
+                Assert.True(viewIdx >= 0);
+                string viewRec = dxfText.Substring(viewIdx, Math.Min(700, dxfText.Length - viewIdx));
+                Assert.Contains("345\n" + u1Handle + "\n", viewRec);
+
+                CadDocument reopenedNamed = CadDocument.Open(namedPath);
+                CadCommandSession reopenedNamedSession = Session(reopenedNamed);
+                Run(reopenedNamedSession, "UCS", "_W");
+                Assert.True(reopenedNamed.Ucs.Current.IsWorld);
+                Run(reopenedNamedSession, "-VIEW", "R", "VNAMED");
+                Assert.Equal("U1", reopenedNamed.Ucs.Current.Name);
+                Assert.True(reopenedNamed.Ucs.Current.Origin.IsEqualTo(new GeoPoint3(10, 20, 0), Tol));
+                Assert.True(
+                    reopenedNamed.Ucs.Current.XAxis.IsEqualTo(
+                        new GeoVector3(Math.Cos(Math.PI / 6.0), Math.Sin(Math.PI / 6.0), 0),
+                        Tol
+                    )
+                );
+            }
+            finally
+            {
+                Directory.Delete(namedFolder, true);
+            }
         }
 
         [Fact]
@@ -217,6 +279,47 @@ namespace OpenCAD2D.UnitTest
             Run(session, "ID", "0,0,5");
             Assert.Equal("X = 0.0000     Y = 0.0000     Z = 5.0000", session.History.Last());
             Assert.Equal("(0.0 0.0 5.0)", RunLisp(session, "(getvar \"LASTPOINT\")"));
+
+            // AutoCAD 2021 (probe3.utf8.txt:84-127): LASTPOINT via (setvar) and SETVAR preserves Z in shifted/rotated UCS.
+            Assert.Equal("(1.0 2.0 3.0)", RunLisp(session, "(setvar \"LASTPOINT\" '(1.0 2.0 3.0))"));
+            Assert.Equal("(1.0 2.0 3.0)", RunLisp(session, "(getvar \"LASTPOINT\")"));
+            Run(session, "SETVAR", "LASTPOINT", "4,5,6");
+            Assert.Equal("(4.0 5.0 6.0)", RunLisp(session, "(getvar \"LASTPOINT\")"));
+            Run(session, "SETVAR", "LASTPOINT", "*10,20,35");
+            Assert.Equal("(0.0 0.0 5.0)", RunLisp(session, "(getvar \"LASTPOINT\")"));
+            Run(session, "U");
+            Assert.Equal("(4.0 5.0 6.0)", RunLisp(session, "(getvar \"LASTPOINT\")"));
+            Run(session, "UCS", "_Z", "90");
+            Run(session, "SETVAR", "LASTPOINT", "1,2,3");
+            Assert.Equal("(1.0 2.0 3.0)", RunLisp(session, "(getvar \"LASTPOINT\")"));
+
+            // Degenerate-knot spline (degree 3, 4 control points, knots all 0) lists cleanly without *Error* and does not abort LIST.
+            var badSpline = new DxfSpline(
+                3,
+                false,
+                false,
+                false,
+                new[]
+                {
+                    new GeoPoint3(0, 0, 0),
+                    new GeoPoint3(10, 0, 0),
+                    new GeoPoint3(10, 10, 0),
+                    new GeoPoint3(20, 10, 0),
+                },
+                new[] { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 },
+                new[] { 1.0, 1.0, 1.0, 1.0 },
+                1e-7,
+                1e-7
+            );
+            db.ModelSpace.AppendEntity(badSpline);
+            doc.Regen();
+            int beforeSpline = session.History.Count;
+            Run(session, "LIST", new[] { badSpline.Handle, text.Handle }, Enter);
+            string[] splineLines = session.History.Skip(beforeSpline).ToArray();
+            Assert.DoesNotContain(splineLines, l => l.Contains("*Error*"));
+            Assert.Contains(splineLines, l => l.Contains("SPLINE"));
+            Assert.Contains(splineLines, l => l.Contains("Length = "));
+            Assert.Contains(splineLines, l => l.Contains("TEXT"));
         }
 
         [Fact]
@@ -454,17 +557,20 @@ namespace OpenCAD2D.UnitTest
             Run(session, "SETVAR", "SCREENSIZE");
             Assert.Equal("SCREENSIZE = 942.0000,534.0000 (read only)", session.History.Last());
 
-            // VSMIN / VSMAX: 3D points matching VisibleBox transformed into Current UCS.
+            // VSMIN / VSMAX: concrete visible-area corners in WCS and rotated UCS (presenter has no separate virtual screen).
+            session.View = new CadView(1000, 500);
             Run(session, "ZOOM", "W", "0,0", "100,50");
-            DisplayBox box = session.CommandView.VisibleBox;
+            double[] vsminWcs = session.Registry.FindVariable("VSMIN").GetNumbers(session);
+            double[] vsmaxWcs = session.Registry.FindVariable("VSMAX").GetNumbers(session);
+            Assert.True(new GeoPoint3(vsminWcs[0], vsminWcs[1], vsminWcs[2]).IsEqualTo(new GeoPoint3(0, 0, 0), Tol));
+            Assert.True(new GeoPoint3(vsmaxWcs[0], vsmaxWcs[1], vsmaxWcs[2]).IsEqualTo(new GeoPoint3(100, 50, 0), Tol));
+
             Run(session, "UCS", "_O", "100,50,0");
             Run(session, "UCS", "_Z", "90");
-            GeoPoint3 expectedMin = session.Ucs.ToUcs(new GeoPoint3(box.MinX, box.MinY, 0.0));
-            GeoPoint3 expectedMax = session.Ucs.ToUcs(new GeoPoint3(box.MaxX, box.MaxY, 0.0));
             double[] vsmin = session.Registry.FindVariable("VSMIN").GetNumbers(session);
             double[] vsmax = session.Registry.FindVariable("VSMAX").GetNumbers(session);
-            Assert.True(new GeoPoint3(vsmin[0], vsmin[1], vsmin[2]).IsEqualTo(expectedMin, Tol));
-            Assert.True(new GeoPoint3(vsmax[0], vsmax[1], vsmax[2]).IsEqualTo(expectedMax, Tol));
+            Assert.True(new GeoPoint3(vsmin[0], vsmin[1], vsmin[2]).IsEqualTo(new GeoPoint3(-50, 100, 0), Tol));
+            Assert.True(new GeoPoint3(vsmax[0], vsmax[1], vsmax[2]).IsEqualTo(new GeoPoint3(0, 0, 0), Tol));
 
             foreach (
                 string name in new[] { "WORLDUCS", "UCSVIEW", "VIEWTWIST", "VIEWDIR", "SCREENSIZE", "VSMIN", "VSMAX" }

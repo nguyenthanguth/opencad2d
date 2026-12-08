@@ -459,7 +459,7 @@ namespace OpenCAD2D
         private static double PointElevation(CadCommandContext c) => PointElevation(c, c.Input);
 
         /// <summary><c>c.Input.Point</c> in world 3D at <see cref="PointElevation(CadCommandContext)"/>.</summary>
-        private static GeoPoint3 InputPoint3(CadCommandContext c) => P3(c.Input.Point, PointElevation(c));
+        internal static GeoPoint3 InputPoint3(CadCommandContext c) => P3(c.Input.Point, PointElevation(c));
 
         /// <summary>The world Z of <paramref name="entity"/> at the plan point <paramref name="at"/>, for object-snapped points.</summary>
         private static bool TryEntityZAt(DxfEntity entity, GeoPoint2 at, out double z)

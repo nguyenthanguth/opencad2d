@@ -397,35 +397,6 @@ namespace OpenCAD2D
                     }
 
                     yield break;
-                case DxfSpline spline:
-                    yield return "                           Length: "
-                        + Length(spline.GetDistanceAtParameter(spline.EndParam));
-                    yield return "                            Order: "
-                        + (spline.Degree + 1).ToString(CultureInfo.InvariantCulture);
-                    yield return "         Number of control points: "
-                        + spline.NumControlPoints.ToString(CultureInfo.InvariantCulture);
-
-                    for (int i = 0; i < spline.NumControlPoints; i++)
-                    {
-                        yield return (
-                            i == 0 ? "                   Control Points: " : "                                   "
-                        ) + At(c, spline.GetControlPointAt(i));
-                    }
-
-                    if (spline.NumFitPoints > 0)
-                    {
-                        yield return "             Number of fit points: "
-                            + spline.NumFitPoints.ToString(CultureInfo.InvariantCulture);
-
-                        for (int i = 0; i < spline.NumFitPoints; i++)
-                        {
-                            yield return (
-                                i == 0 ? "                       Fit Points: " : "                                   "
-                            ) + At(c, spline.GetFitPointAt(i));
-                        }
-                    }
-
-                    yield break;
             }
 
             foreach (

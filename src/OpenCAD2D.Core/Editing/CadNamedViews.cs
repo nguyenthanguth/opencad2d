@@ -237,6 +237,45 @@ namespace OpenCAD2D
             );
         }
 
+        /// <summary>Backfills group 345 (named UCS table handle) on VIEW records whose UCS was added to <c>UcsTable</c> when saving.</summary>
+        internal static void SyncUcsHandles(DxfDatabase database)
+        {
+            if (database?.ViewTable == null || database.UcsTable == null)
+            {
+                return;
+            }
+
+            foreach (DxfViewTableRecord view in database.ViewTable)
+            {
+                if (
+                    view?.Item?.File == null
+                    || !view.Item.File.Supports(1015)
+                    || !SavedUcsNames.TryGetValue(view, out string ucsName)
+                    || string.IsNullOrEmpty(ucsName)
+                )
+                {
+                    continue;
+                }
+
+                if (!string.Equals(view.Item.File.ValueOf(view.Item, 72)?.Trim(), "1", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                string handle = database.UcsTable.Has(ucsName) ? database.UcsTable[ucsName].Handle : null;
+
+                if (!string.IsNullOrEmpty(handle))
+                {
+                    view.Item.File.SetValues(
+                        view.Item,
+                        new[] { new KeyValuePair<int, string>(345, handle) },
+                        ViewRecordOrder,
+                        false
+                    );
+                }
+            }
+        }
+
         /// <summary>Reads the UCS saved with a VIEW record (group 72 == 1); null when none is associated or data is invalid.</summary>
         internal static CadUcs ReadUcs(CadCommandContext c, DxfViewTableRecord view)
         {

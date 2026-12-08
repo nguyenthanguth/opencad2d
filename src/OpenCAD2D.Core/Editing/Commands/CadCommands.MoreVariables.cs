@@ -593,13 +593,12 @@ namespace OpenCAD2D
             registry.AddVariable(MeasuredVariable("PERIMETER", PerimeterKey));
             registry.AddVariable(
                 CadSystemVariable
-                    .Point(
+                    .Point3(
                         "LASTPOINT",
                         false,
-                        true,
                         s => s.Ucs.ToUcs(s.LastPoint3),
-                        (c, v) => c.Session.SetLastPoint(c.Session.Ucs.ToWorld(new GeoPoint3(v.X, v.Y, 0.0))),
-                        null
+                        (c, v) => c.Session.SetLastPoint(c.Session.Ucs.ToWorld(v)),
+                        inUcs: true
                     )
                     .KeptIn(CadVariableStorage.NotSaved)
             );
@@ -846,7 +845,7 @@ namespace OpenCAD2D
             return new GeoPoint3(world.DotProduct(ucs.XAxis), world.DotProduct(ucs.YAxis), world.DotProduct(ucs.ZAxis));
         }
 
-        /// <summary>VSMIN / VSMAX: the lower-left or upper-right corner of the active virtual screen in the current UCS.</summary>
+        /// <summary>VSMIN / VSMAX: the lower-left or upper-right corner of the visible area of the current view in the current UCS (the presenter has no separate virtual screen).</summary>
         private static GeoPoint3 VirtualScreenCorner(CadCommandSession session, bool max)
         {
             DisplayBox box;

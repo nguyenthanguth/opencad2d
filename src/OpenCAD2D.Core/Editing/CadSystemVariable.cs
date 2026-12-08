@@ -635,6 +635,31 @@ namespace OpenCAD2D
             return variable;
         }
 
+        /// <summary>A 3D point variable that preserves Z in both SETVAR and AutoLISP <c>setvar</c>; set <paramref name="inUcs"/> when <paramref name="get"/> and <paramref name="set"/> speak in the current UCS (as LASTPOINT does).</summary>
+        internal static CadSystemVariable Point3(
+            string name,
+            bool inDrawing,
+            Func<CadCommandSession, GeoPoint3> get,
+            Action<CadCommandContext, GeoPoint3> set,
+            string record = null,
+            Func<CadCommandContext, string> readOnly = null,
+            bool inUcs = false
+        )
+        {
+            var variable = new CadSystemVariable(name, CadVariableKind.Point, inDrawing, s => Show(get(s), true));
+            variable._edit = s => EditPoint(get(s), true);
+            variable._ask = c => AskPoint3(c, variable, get, set, record, readOnly, inUcs);
+            variable._numbers = s =>
+            {
+                GeoPoint3 point = get(s);
+                return new[] { point.X, point.Y, point.Z };
+            };
+            variable._planar = false;
+            variable._rule = "A point: x,y,z.";
+            variable._setFromLisp = (c, v) => SetPoint3(c, variable, get, set, record, readOnly, v);
+            return variable;
+        }
+
         /// <summary>A variable that can only be read; its numbers are those CAL's getvar gives, where it has any.</summary>
         internal static CadSystemVariable ReadOnly(
             string name,
@@ -961,6 +986,47 @@ namespace OpenCAD2D
                     record,
                     old ? "1" : "0",
                     value ? "1" : "0",
+                    () => set(c, value),
+                    () => set(c, old)
+                );
+            }
+
+            return true;
+        }
+
+        private static bool SetPoint3(
+            CadCommandContext c,
+            CadSystemVariable variable,
+            Func<CadCommandSession, GeoPoint3> get,
+            Action<CadCommandContext, GeoPoint3> set,
+            string record,
+            Func<CadCommandContext, string> readOnly,
+            object given
+        )
+        {
+            if (
+                readOnly?.Invoke(c) != null
+                || !(given is double[] p)
+                || p.Length < 2
+                || p.Length > 3
+                || !Guard.IsFinite(p[0])
+                || !Guard.IsFinite(p[1])
+                || (p.Length == 3 && !Guard.IsFinite(p[2]))
+            )
+            {
+                return false;
+            }
+
+            var value = new GeoPoint3(p[0], p[1], p.Length == 3 ? p[2] : 0.0);
+            GeoPoint3 old = get(c.Session);
+
+            if ((value - old).Length > c.Session.Tolerance.EqualPoint)
+            {
+                return variable.Store(
+                    c,
+                    record,
+                    CadCommands.Values(old.X, old.Y, old.Z),
+                    CadCommands.Values(value.X, value.Y, value.Z),
                     () => set(c, value),
                     () => set(c, old)
                 );
@@ -1782,6 +1848,56 @@ namespace OpenCAD2D
             if (c.Input.IsPoint && !variable.TakePointWithUndo(c, c.Input.Point, get, take))
             {
                 c.Write("Cannot set " + variable.Name + " to that value.");
+            }
+        }
+
+        private static IEnumerable<CadPrompt> AskPoint3(
+            CadCommandContext c,
+            CadSystemVariable variable,
+            Func<CadCommandSession, GeoPoint3> get,
+            Action<CadCommandContext, GeoPoint3> set,
+            string record,
+            Func<CadCommandContext, string> readOnly,
+            bool inUcs
+        )
+        {
+            string refused = readOnly?.Invoke(c);
+
+            if (refused != null)
+            {
+                c.Write(variable.Name + " = " + variable.GetValue(c.Session) + " (read only)");
+                c.Write(refused);
+                yield break;
+            }
+
+            GeoPoint3 old = get(c.Session);
+            GeoPoint3 last = c.Session.LastPoint3;
+            CadPrompt prompt = CadPrompt
+                .ForPoint(variable.Message, null, null, Show(old, true))
+                .MeasuringFromLastPoint();
+            yield return prompt;
+
+            // The point typed is the variable's value, not a point given: AutoCAD 2021 leaves LASTPOINT where it was.
+            c.Session.SetLastPoint(last);
+
+            if (!c.Input.IsPoint)
+            {
+                yield break;
+            }
+
+            GeoPoint3 world = CadCommands.InputPoint3(c);
+            GeoPoint3 value = inUcs ? c.Session.Ucs.ToUcs(world) : world;
+
+            if ((value - old).Length > c.Session.Tolerance.EqualPoint)
+            {
+                variable.Store(
+                    c,
+                    record,
+                    CadCommands.Values(old.X, old.Y, old.Z),
+                    CadCommands.Values(value.X, value.Y, value.Z),
+                    () => set(c, value),
+                    () => set(c, old)
+                );
             }
         }
 

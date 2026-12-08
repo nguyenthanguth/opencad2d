@@ -528,8 +528,10 @@ namespace OpenCAD2D
             ["VIEWTWIST"] = "The view twist angle of the current viewport, in radians.",
             ["VIEWDIR"] = "The viewing direction of the current viewport in the current UCS.",
             ["SCREENSIZE"] = "The width and height of the current viewport, in pixels.",
-            ["VSMIN"] = "The lower-left corner of the current viewport's virtual screen in the current UCS.",
-            ["VSMAX"] = "The upper-right corner of the current viewport's virtual screen in the current UCS.",
+            ["VSMIN"] =
+                "The lower-left corner of the visible area of the current view in the current UCS (the presenter has no separate virtual screen).",
+            ["VSMAX"] =
+                "The upper-right corner of the visible area of the current view in the current UCS (the presenter has no separate virtual screen).",
         };
 
         /// <summary>The line for a variable; empty for one that has none.</summary>
