@@ -46,6 +46,7 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("LAYERSTATE", LayerStateManager));
             registry.Add(new CadCommand("VIEW", ViewManager));
             registry.Add(new CadCommand("-VIEW", ViewTyped));
+            registry.Add(new CadCommand("-OSNAP", OsnapTyped));
             registry.Add(new CadCommand("UNDO", Undo));
             registry.Add(new CadCommand("U", UndoOne));
             registry.Add(new CadCommand("REDO", Redo));
@@ -986,6 +987,44 @@ namespace OpenCAD2D
             DisplayBox was = view.VisibleBox;
             CadZoom.Pan(view, move);
             c.Session.RecordSpaceView(c.Document.CurrentSpace, view, was, "PAN", false);
+        }
+
+        /// <summary>
+        /// -OSNAP: prints "Current osnap modes: ..." when any running mode bit (1..8192) is active, prompts for a
+        /// comma-separated list of object snap modes (including NONE/OFF, or empty Enter to clear OSMODE to 0),
+        /// re-prompts on invalid mode names, and clears bit 16384 when setting modes (matching AutoCAD 2021).
+        /// </summary>
+        private static IEnumerable<CadPrompt> OsnapTyped(CadCommandContext c)
+        {
+            CadSystemVariable osmodeVar = c.Session.Registry.FindVariable("OSMODE");
+            double[] currentVals = osmodeVar?.GetNumbers(c.Session);
+            int currentMode = currentVals != null && currentVals.Length > 0 ? (int)currentVals[0] : 0;
+            string current = CadCommandSession.FormatShortSnapModeList((CadSnapModes)(currentMode & 16383));
+
+            if (current.Length > 0)
+            {
+                c.Write("Current osnap modes: " + current);
+            }
+
+            while (true)
+            {
+                yield return CadPrompt.ForString("Enter list of object snap modes");
+
+                if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Trim().Length == 0)
+                {
+                    osmodeVar?.SetFromLisp(c.Session, 0);
+                    yield break;
+                }
+
+                if (!CadCommandSession.TryParseSnapModeList(c.Input.Text, out CadSnapModes modes))
+                {
+                    c.Write("Invalid object snap modes.");
+                    continue;
+                }
+
+                osmodeVar?.SetFromLisp(c.Session, (int)modes);
+                yield break;
+            }
         }
 
         private static string Number(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);

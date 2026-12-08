@@ -53,7 +53,8 @@ namespace OpenCAD2D
             {
                 // In the coordinates of the UCS, as AutoCAD's ID.
                 GeoPoint2 at = c.Session.Ucs.ToUcs(c.Input.Point);
-                c.Write("X = " + Length(at.X) + "     Y = " + Length(at.Y) + "     Z = " + Length(0.0));
+                double z = PointElevation(c);
+                c.Write("X = " + Length(at.X) + "     Y = " + Length(at.Y) + "     Z = " + Length(z));
             }
         }
 

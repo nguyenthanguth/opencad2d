@@ -224,6 +224,15 @@ namespace OpenCAD2D
         /// <summary>The point of model space a snap through a viewport was taken at; of no meaning where <see cref="ViewportHandle"/> is null.</summary>
         internal GeoPoint2 ModelPoint { get; set; }
 
+        /// <summary>Explicit world Z resolved at snap time when two skew entities meet at an apparent intersection.</summary>
+        internal double? ExplicitZ { get; set; }
+
+        /// <summary>Deferred Perpendicular/Tangent target recorded when picked at a prompt with no base point (e.g. LINE's first point).</summary>
+        internal CadDeferredSnap DeferredSnap { get; set; }
+
+        /// <summary>Resolved start point computed together with this end point when solving a two-object deferred PER/TAN pair.</summary>
+        internal GeoPoint2? DeferredStart { get; set; }
+
         /// <inheritdoc/>
         public override string ToString() => Kind + " " + Point;
     }
@@ -868,8 +877,11 @@ namespace OpenCAD2D
         /// </summary>
         internal CadCustomSnap CustomOverride { get; set; }
 
-        /// <summary>Finds an entity by its handle, for the snaps of plugins; set by the window with the drawing's. Without it no custom snap is asked.</summary>
+        /// <summary>Finds an entity by its handle, for the snaps of plugins and 3D Z checks; set by the window with the drawing's. Without it no custom snap is asked.</summary>
         internal Func<string, DxfEntity> EntityOf { get; set; }
+
+        /// <summary>Whether hatch pattern segments are ignored by object snaps (AutoCAD's OSOPTIONS bit 1; true by default).</summary>
+        internal bool IgnoreHatchObjects { get; set; } = true;
 
         /// <summary>The drawing the snaps of plugins are asked about, given to their finders; may be null.</summary>
         internal CadDocument Document { get; set; }
@@ -947,7 +959,7 @@ namespace OpenCAD2D
 
             if (Has(CadSnapModes.ApparentIntersection))
             {
-                AddApparent(found.Curves, cursor, aperture, near, found.OnObject, offered);
+                AddApparent(index.List, found.Curves, cursor, aperture, near, found.OnObject, offered);
             }
 
             if (!_withoutTracking)
@@ -965,7 +977,10 @@ namespace OpenCAD2D
         }
 
         private static CadSnapResult ResultOf(Candidate best) =>
-            new CadSnapResult(best.Kind, best.Point, best.Handle, best.Tracks, best.Source, best.CustomSnap);
+            new CadSnapResult(best.Kind, best.Point, best.Handle, best.Tracks, best.Source, best.CustomSnap)
+            {
+                ExplicitZ = best.ExplicitZ,
+            };
 
         /// <summary>
         /// The snaps of the plugins that apply to the next point: the one typed as an override alone; else, while no built-in
@@ -1448,7 +1463,7 @@ namespace OpenCAD2D
                                 found.Ends
                             );
                             break;
-                        case DisplayFill2 fill:
+                        case DisplayFill2 fill when !fill.IsHatchFill:
                             foreach (double[] ring in fill.Rings)
                             {
                                 AddChain(
@@ -1468,6 +1483,9 @@ namespace OpenCAD2D
                                 );
                             }
 
+                            break;
+                        case DisplaySegments2 segments when !IgnoreHatchObjects:
+                            AddHatchSegments(segments, cursor, aperture, basePoint, near, onObject, nearest, curves);
                             break;
                         case DisplayArc2 arc:
                             AddArc(arc, cursor, aperture, basePoint, near, onObject, nearest, curves, found.Ends);
@@ -1610,6 +1628,10 @@ namespace OpenCAD2D
             // The walls, symbols and words of a feature control frame give no End, Mid, Intersection or Extension: its rows do, as
             // AutoCAD 2021 gives them (a line through a frame meets the sides of its rows, no wall; a wall meets no side).
             bool inside = item.IsFrameInside;
+            DisplaySnapMeta meta = sampled || Has(CadSnapModes.GeometricCenter) ? item.SnapMeta : null;
+            DisplaySnapEllipse snapEllipse = meta?.Ellipse;
+            DisplaySnapSpline snapSpline = meta?.Spline;
+            bool hasAnalytical = snapEllipse != null || snapSpline != null;
 
             if (!SnapOnHit && clip == null && !inside && Has(CadSnapModes.Endpoint))
             {
@@ -1740,12 +1762,12 @@ namespace OpenCAD2D
                 }
 
                 // Nor Nearest or Perpendicular: AutoCAD 2021 gives them on the sides of a frame's rows alone (probe GHTH2).
-                if (!inside && Has(CadSnapModes.Nearest))
+                if (!inside && !hasAnalytical && Has(CadSnapModes.Nearest))
                 {
                     nearest.Add(new Candidate(CadSnapKind.Nearest, foot, item.Handle, reach));
                 }
 
-                if (!inside && basePoint.HasValue && Has(CadSnapModes.Perpendicular))
+                if (!inside && !hasAnalytical && basePoint.HasValue && Has(CadSnapModes.Perpendicular))
                 {
                     GeoPoint2 perpendicular = Foot(basePoint.Value, a, b, out double t);
                     double slack = Tolerance.EqualPoint / Math.Max((b - a).Length, Tolerance.EqualPoint);
@@ -1769,25 +1791,304 @@ namespace OpenCAD2D
                 }
             }
 
-            // The centroid of a closed polyline: near the cursor, or with the cursor on the polyline, as the centre of a circle is.
-            if (
-                Has(CadSnapModes.GeometricCenter)
-                && !inside
-                && closed
-                && count > 2
-                && item is DisplayPolyline2
-                && Centroid(xy, count, out GeoPoint2 centroid)
-            )
+            if (!inside && snapEllipse != null)
             {
-                if ((clip == null && !SnapOnHit) || under)
+                AddEllipseSnaps(snapEllipse, item, under, cursor, aperture, basePoint, near, onObject, nearest);
+            }
+            else if (!inside && snapSpline != null)
+            {
+                AddSplineSnaps(snapSpline, item, under, cursor, aperture, basePoint, near, onObject, nearest);
+            }
+
+            // The centroid of a closed polyline (straight or with bulge arcs): never on a sampled curve (ellipse/spline).
+            if (Has(CadSnapModes.GeometricCenter) && !inside && item is DisplayPolyline2)
+            {
+                GeoPoint2? gce = meta?.GeometricCenter;
+
+                if (!gce.HasValue && closed && !sampled && count > 2 && Centroid(xy, count, out GeoPoint2 centroid))
                 {
-                    Near(near, CadSnapKind.GeometricCenter, centroid, item.Handle, cursor, aperture);
+                    gce = centroid;
+                }
+
+                if (gce.HasValue)
+                {
+                    if ((clip == null && !SnapOnHit) || under)
+                    {
+                        Near(near, CadSnapKind.GeometricCenter, gce.Value, item.Handle, cursor, aperture);
+                    }
+
+                    if (under)
+                    {
+                        onObject.Add(
+                            new Candidate(
+                                CadSnapKind.GeometricCenter,
+                                gce.Value,
+                                item.Handle,
+                                (gce.Value - cursor).Length
+                            )
+                        );
+                    }
+                }
+            }
+        }
+
+        /// <summary>Snaps to pattern lines of a non-solid HATCH when OSOPTIONS bit 1 is clear (AutoCAD 2021).</summary>
+        private void AddHatchSegments(
+            DisplaySegments2 segments,
+            GeoPoint2 cursor,
+            double aperture,
+            GeoPoint2? basePoint,
+            List<Candidate> near,
+            List<Candidate> onObject,
+            List<Candidate> nearest,
+            List<Curve> curves
+        )
+        {
+            IReadOnlyList<double> xy = segments.Xy;
+            int n = segments.Count;
+            DisplayClipRegion clip = segments.BlockClip;
+            double minX = cursor.X - aperture;
+            double maxX = cursor.X + aperture;
+            double minY = cursor.Y - aperture;
+            double maxY = cursor.Y + aperture;
+
+            for (int i = 0; i < n; i++)
+            {
+                double ax = xy[4 * i];
+                double ay = xy[4 * i + 1];
+                double bx = xy[4 * i + 2];
+                double by = xy[4 * i + 3];
+
+                if (
+                    Math.Max(ax, bx) < minX
+                    || Math.Min(ax, bx) > maxX
+                    || Math.Max(ay, by) < minY
+                    || Math.Min(ay, by) > maxY
+                )
+                {
+                    continue;
+                }
+
+                var a = new GeoPoint2(ax, ay);
+                var b = new GeoPoint2(bx, by);
+                GeoPoint2 foot = Foot(cursor, a, b, out double tFoot);
+                double reach = (foot - cursor).Length;
+
+                if (SnapOnHit)
+                {
+                    if (!LineVisibleInBox(clip, a, b - a, 0.0, 1.0, cursor, aperture))
+                    {
+                        continue;
+                    }
+                }
+                else
+                {
+                    if (reach > aperture)
+                    {
+                        continue;
+                    }
+
+                    if (
+                        clip != null
+                        && !LineVisibleInAperture(clip, a, b - a, false, 0.0, 1.0, cursor, aperture, foot, tFoot)
+                    )
+                    {
+                        continue;
+                    }
+                }
+
+                if (Has(CadSnapModes.Endpoint))
+                {
+                    Near(near, CadSnapKind.Endpoint, a, segments.Handle, cursor, aperture);
+                    Near(near, CadSnapKind.Endpoint, b, segments.Handle, cursor, aperture);
+                }
+
+                if (Has(CadSnapModes.Midpoint))
+                {
+                    Near(
+                        near,
+                        CadSnapKind.Midpoint,
+                        new GeoPoint2(0.5 * (ax + bx), 0.5 * (ay + by)),
+                        segments.Handle,
+                        cursor,
+                        aperture
+                    );
+                }
+
+                curves.Add(Curve.Segment(a, b, segments.Handle, reach, foot, false, segments, i, 0));
+
+                if (Has(CadSnapModes.Nearest))
+                {
+                    nearest.Add(new Candidate(CadSnapKind.Nearest, foot, segments.Handle, reach));
+                }
+
+                if (basePoint.HasValue && Has(CadSnapModes.Perpendicular))
+                {
+                    GeoPoint2 perpendicular = Foot(basePoint.Value, a, b, out double t);
+                    double slack = Tolerance.EqualPoint / Math.Max((b - a).Length, Tolerance.EqualPoint);
+                    bool past = t < -slack || t > 1.0 + slack;
+
+                    if (!past || (b - a).Length > Tolerance.EqualPoint)
+                    {
+                        onObject.Add(
+                            new Candidate(
+                                CadSnapKind.Perpendicular,
+                                past ? a + (b - a) * t : perpendicular,
+                                segments.Handle,
+                                reach
+                            )
+                        );
+                    }
+                }
+            }
+        }
+
+        /// <summary>Analytical CEN, QUA, MID, PER, TAN and NEA snaps for a full ellipse or elliptical arc.</summary>
+        private void AddEllipseSnaps(
+            DisplaySnapEllipse ellipse,
+            DisplayItem2 item,
+            bool under,
+            GeoPoint2 cursor,
+            double aperture,
+            GeoPoint2? basePoint,
+            List<Candidate> near,
+            List<Candidate> onObject,
+            List<Candidate> nearest
+        )
+        {
+            DisplayClipRegion clip = item.BlockClip;
+
+            if (Has(CadSnapModes.Center))
+            {
+                if ((!SnapOnHit && clip == null) || under)
+                {
+                    Near(near, CadSnapKind.Center, ellipse.Center, item.Handle, cursor, aperture);
                 }
 
                 if (under)
                 {
                     onObject.Add(
-                        new Candidate(CadSnapKind.GeometricCenter, centroid, item.Handle, (centroid - cursor).Length)
+                        new Candidate(CadSnapKind.Center, ellipse.Center, item.Handle, (ellipse.Center - cursor).Length)
+                    );
+                }
+            }
+
+            if (Has(CadSnapModes.Quadrant) && ((!SnapOnHit && clip == null) || under))
+            {
+                foreach (GeoPoint2 q in ellipse.Quadrants())
+                {
+                    Near(near, CadSnapKind.Quadrant, q, item.Handle, cursor, aperture);
+                }
+            }
+
+            if (!ellipse.IsClosed && Has(CadSnapModes.Midpoint) && ((!SnapOnHit && clip == null) || under))
+            {
+                Near(near, CadSnapKind.Midpoint, ellipse.Midpoint(), item.Handle, cursor, aperture);
+            }
+
+            if (!under)
+            {
+                return;
+            }
+
+            GeoPoint2 closest = ellipse.NearestTo(cursor);
+            double reach = (closest - cursor).Length;
+
+            if (Has(CadSnapModes.Nearest))
+            {
+                nearest.Add(new Candidate(CadSnapKind.Nearest, closest, item.Handle, reach));
+            }
+
+            if (!basePoint.HasValue)
+            {
+                return;
+            }
+
+            if (Has(CadSnapModes.Perpendicular))
+            {
+                foreach (GeoPoint2 foot in ellipse.PerpendicularsFrom(basePoint.Value))
+                {
+                    onObject.Add(
+                        new Candidate(
+                            CadSnapKind.Perpendicular,
+                            foot,
+                            item.Handle,
+                            reach + (foot - cursor).Length * 1E-9
+                        )
+                    );
+                }
+            }
+
+            if (Has(CadSnapModes.Tangent))
+            {
+                foreach (GeoPoint2 touch in ellipse.TangentsFrom(basePoint.Value))
+                {
+                    onObject.Add(
+                        new Candidate(CadSnapKind.Tangent, touch, item.Handle, reach + (touch - cursor).Length * 1E-9)
+                    );
+                }
+            }
+        }
+
+        /// <summary>Analytical MID, PER, TAN and NEA snaps for a spline curve.</summary>
+        private void AddSplineSnaps(
+            DisplaySnapSpline spline,
+            DisplayItem2 item,
+            bool under,
+            GeoPoint2 cursor,
+            double aperture,
+            GeoPoint2? basePoint,
+            List<Candidate> near,
+            List<Candidate> onObject,
+            List<Candidate> nearest
+        )
+        {
+            DisplayClipRegion clip = item.BlockClip;
+
+            if (!spline.IsClosed && Has(CadSnapModes.Midpoint) && ((!SnapOnHit && clip == null) || under))
+            {
+                Near(near, CadSnapKind.Midpoint, spline.Midpoint(), item.Handle, cursor, aperture);
+            }
+
+            if (!under)
+            {
+                return;
+            }
+
+            GeoPoint2 closest = spline.NearestTo(cursor);
+            double reach = (closest - cursor).Length;
+
+            if (Has(CadSnapModes.Nearest))
+            {
+                nearest.Add(new Candidate(CadSnapKind.Nearest, closest, item.Handle, reach));
+            }
+
+            if (!basePoint.HasValue)
+            {
+                return;
+            }
+
+            if (Has(CadSnapModes.Perpendicular))
+            {
+                foreach (GeoPoint2 foot in spline.PerpendicularsFrom(basePoint.Value))
+                {
+                    onObject.Add(
+                        new Candidate(
+                            CadSnapKind.Perpendicular,
+                            foot,
+                            item.Handle,
+                            reach + (foot - cursor).Length * 1E-9
+                        )
+                    );
+                }
+            }
+
+            if (Has(CadSnapModes.Tangent))
+            {
+                foreach (GeoPoint2 touch in spline.TangentsFrom(basePoint.Value))
+                {
+                    onObject.Add(
+                        new Candidate(CadSnapKind.Tangent, touch, item.Handle, reach + (touch - cursor).Length * 1E-9)
                     );
                 }
             }
@@ -1887,6 +2188,23 @@ namespace OpenCAD2D
                 if (reach <= aperture)
                 {
                     onObject.Add(new Candidate(CadSnapKind.Center, center, arc.Handle, reach));
+                }
+            }
+
+            if (Has(CadSnapModes.GeometricCenter) && arc.SnapMeta?.GeometricCenter is GeoPoint2 arcGce)
+            {
+                bool onArc = SnapOnHit || reach <= aperture;
+
+                if ((!SnapOnHit && clip == null) || onArc)
+                {
+                    Near(near, CadSnapKind.GeometricCenter, arcGce, arc.Handle, cursor, aperture);
+                }
+
+                if (onArc)
+                {
+                    onObject.Add(
+                        new Candidate(CadSnapKind.GeometricCenter, arcGce, arc.Handle, (arcGce - cursor).Length)
+                    );
                 }
             }
 
@@ -2430,6 +2748,12 @@ namespace OpenCAD2D
                         for (int k = 0; k < points; k++)
                         {
                             GeoPoint2 point = k == 0 ? point0 : point1;
+
+                            if (!SameZ(a, b, point))
+                            {
+                                continue;
+                            }
+
                             double reach = (point - cursor).Length;
 
                             if (bestFar == null || reach <= bestFar.Reach)
@@ -2578,7 +2902,7 @@ namespace OpenCAD2D
                         GeoPoint2 point = k == 0 ? point0 : point1;
                         double reach = (point - cursor).Length;
 
-                        if (reach <= aperture && (best == null || reach <= best.Reach))
+                        if (reach <= aperture && (best == null || reach <= best.Reach) && SameZ(a, b, point))
                         {
                             var candidate = new Candidate(
                                 CadSnapKind.Intersection,
@@ -2600,6 +2924,36 @@ namespace OpenCAD2D
             {
                 near.Add(best);
             }
+        }
+
+        /// <summary>
+        /// Whether two curves crossing in 2D also meet at the same world Z (within <see cref="Tolerance.EqualPoint"/>);
+        /// returns true when <see cref="EntityOf"/> is unavailable so pure 2D callers keep zero overhead.
+        /// </summary>
+        private bool SameZ(Curve a, Curve b, GeoPoint2 point)
+        {
+            if (EntityOf == null || string.IsNullOrEmpty(a.Handle) || string.IsNullOrEmpty(b.Handle))
+            {
+                return true;
+            }
+
+            DxfEntity entityA = EntityOf(a.Handle);
+            DxfEntity entityB = EntityOf(b.Handle);
+
+            if (entityA == null || entityB == null)
+            {
+                return true;
+            }
+
+            if (
+                CadCommands.TryEntityZAt(entityA, point, out double za)
+                && CadCommands.TryEntityZAt(entityB, point, out double zb)
+            )
+            {
+                return Math.Abs(za - zb) <= Tolerance.EqualPoint;
+            }
+
+            return true;
         }
 
         /// <summary>
@@ -3569,7 +3923,8 @@ namespace OpenCAD2D
                 IReadOnlyList<IReadOnlyList<GeoPoint2>> tracks = null,
                 object source = null,
                 CadCustomSnap customSnap = null,
-                int rank = 0
+                int rank = 0,
+                double? explicitZ = null
             )
             {
                 Kind = kind;
@@ -3580,7 +3935,11 @@ namespace OpenCAD2D
                 Source = source;
                 CustomSnap = customSnap;
                 Rank = rank;
+                ExplicitZ = explicitZ;
             }
+
+            /// <summary>Explicit world Z when resolved across two skew entities (e.g. Apparent Intersection).</summary>
+            public double? ExplicitZ { get; }
 
             /// <summary>The plugin's snap that gave a <see cref="CadSnapKind.Custom"/> point; null for the others.</summary>
             public CadCustomSnap CustomSnap { get; }

@@ -583,7 +583,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(5.0, userHatch.PatternSpace, 6);
             Assert.True(userHatch.PatternDouble);
 
-            // 4. Direct hatch when Enter is given at Select objects:
+            // 4. Direct hatch when Enter is given at Select objects (with OSMODE 0 so OSNAPCOORD 2 does not snap
+            //    the literal corners to the surrounding 50x50 rectangle's midpoint, matching AutoCAD 2021):
+            Run(session, "(setvar \"OSMODE\" 0)");
             Run(
                 session,
                 "(command \"_.HATCH\" \"ANSI31\" \"1\" \"0\" \"\" \"_N\" \"0,0\" \"20,0\" \"20,20\" \"0,20\" \"_C\" \"\")"

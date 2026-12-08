@@ -1177,7 +1177,7 @@ namespace OpenCAD2D
                     )
                     {
                         // After an object snap override the point is the snap of the object under it, or no snap is found.
-                        TypedSnapResult snapped = SnapTyped(ref pickedAt, echo, out string absent);
+                        TypedSnapResult snapped = SnapTyped(ref pickedAt, echo, out string absent, allowRunning: false);
 
                         if (snapped == TypedSnapResult.Asking)
                         {

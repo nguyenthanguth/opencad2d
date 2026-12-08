@@ -279,15 +279,15 @@ namespace OpenCAD2D.Lisp
             }
 
             GeoPoint2 at = session.Ucs.ToWorld(new GeoPoint2(point.X, point.Y));
-            GeoPoint2? best = CadCalcSnap.SnapAt(session, mask, at, session.LastPoint);
+            GeoPoint3? best = CadCalcSnap.SnapAt3(session, mask, at, session.LastPoint);
 
             if (!best.HasValue)
             {
                 return null;
             }
 
-            GeoPoint2 ucs = session.Ucs.ToUcs(best.Value);
-            return LispInterpreter.ListOf(new object[] { ucs.X, ucs.Y, 0.0 });
+            GeoPoint2 ucs = session.Ucs.ToUcs(new GeoPoint2(best.Value.X, best.Value.Y));
+            return LispInterpreter.ListOf(new object[] { ucs.X, ucs.Y, best.Value.Z });
         }
 
         /// <summary>Whether <paramref name="typed"/> is at least 3 characters and is a prefix of <paramref name="full"/> (AutoCAD <c>osnap</c> mode matching).</summary>
@@ -309,6 +309,11 @@ namespace OpenCAD2D.Lisp
             if (MatchesOsnapPrefix(name, "center"))
             {
                 return CadSnapKind.Center;
+            }
+
+            if (MatchesOsnapPrefix(name, "gcenter"))
+            {
+                return CadSnapKind.GeometricCenter;
             }
 
             if (MatchesOsnapPrefix(name, "node"))

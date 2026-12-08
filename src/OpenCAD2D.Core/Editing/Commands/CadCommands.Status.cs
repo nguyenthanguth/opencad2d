@@ -126,7 +126,9 @@ namespace OpenCAD2D
                     + OnOff(StatusNumbers(c, "SNAPMODE", 0.0)[0] != 0.0)
                     + "  Tablet off"
             );
-            lines.Add("Object snap modes:".PadRight(22) + SnapModes((int)StatusNumbers(c, "OSMODE", 0.0)[0]));
+            lines.Add(
+                ("Object snap modes:".PadRight(22) + SnapModes((int)StatusNumbers(c, "OSMODE", 0.0)[0])).TrimEnd()
+            );
             string disk = DiskLine(c.Document.FileName);
 
             if (disk != null)
@@ -207,9 +209,14 @@ namespace OpenCAD2D
             : weight == DxfLineWeight.ByLineWeightDefault ? "DEFAULT"
             : (((int)weight) / 100.0).ToString("0.00", CultureInfo.InvariantCulture) + " mm";
 
-        /// <summary>The object snap modes of an OSMODE as STATUS lists them, in alphabetical order, "None" for none.</summary>
+        /// <summary>The object snap modes of an OSMODE as STATUS lists them, in alphabetical order, "None" for 0, and trailing empty entry when bit 16384 is set (matching AutoCAD 2021).</summary>
         private static string SnapModes(int mode)
         {
+            if (mode == 0)
+            {
+                return "None";
+            }
+
             var modes = new List<string>();
             var names = new SortedDictionary<string, int>(StringComparer.Ordinal)
             {
@@ -217,6 +224,7 @@ namespace OpenCAD2D
                 ["Center"] = 4,
                 ["Endpoint"] = 1,
                 ["Extension"] = 4096,
+                ["Gcenter"] = 1024,
                 ["Insertion"] = 64,
                 ["Intersection"] = 32,
                 ["Midpoint"] = 2,
@@ -236,7 +244,12 @@ namespace OpenCAD2D
                 }
             }
 
-            return modes.Count == 0 ? "None" : string.Join(", ", modes);
+            if ((mode & 16384) != 0)
+            {
+                modes.Add(string.Empty);
+            }
+
+            return modes.Count == 0 ? "None" : string.Join(", ", modes).TrimEnd();
         }
 
         /// <summary>"Free dwg disk (D:) space: 1263438.1 MBytes" for the disk of the drawing's file; null where it is not known.</summary>

@@ -446,6 +446,11 @@ namespace OpenCAD2D
                 return DrawingElevation(c);
             }
 
+            if (input.Snap.ExplicitZ.HasValue)
+            {
+                return input.Snap.ExplicitZ.Value;
+            }
+
             DxfEntity entity = c.Document.FindEntity(input.Snap.Handle);
             return entity != null && TryEntityZAt(entity, input.Point, out double z) ? z : DrawingElevation(c);
         }
@@ -457,7 +462,7 @@ namespace OpenCAD2D
         private static GeoPoint3 InputPoint3(CadCommandContext c) => P3(c.Input.Point, PointElevation(c));
 
         /// <summary>The world Z of <paramref name="entity"/> at the plan point <paramref name="at"/>, for object-snapped points.</summary>
-        private static bool TryEntityZAt(DxfEntity entity, GeoPoint2 at, out double z)
+        internal static bool TryEntityZAt(DxfEntity entity, GeoPoint2 at, out double z)
         {
             switch (entity)
             {
@@ -608,6 +613,9 @@ namespace OpenCAD2D
                     return true;
                 case DxfTolerance tolerance:
                     z = tolerance.Location.Z;
+                    return true;
+                case DxfDimension dim:
+                    z = dim.TextPosition.Z;
                     return true;
             }
 

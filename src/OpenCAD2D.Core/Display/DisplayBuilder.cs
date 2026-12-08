@@ -2913,6 +2913,8 @@ namespace OpenCAD2D
                         return;
                     }
 
+                    int dimBefore = list.Count;
+
                     if (TryDimensionPlacing(dimension, picture, out Affine2 placement, out GeoTransform3 dimPlacing))
                     {
                         DrawBlock(
@@ -2940,6 +2942,18 @@ namespace OpenCAD2D
                             style,
                             frame.Slabs
                         );
+                    }
+
+                    // AutoCAD 2021: INS snaps to the dimension text's insertion point inside its *D block.
+                    if (frame.RootHandle == null && forcedHandle == null)
+                    {
+                        for (int i = dimBefore; i < list.Count; i++)
+                        {
+                            if (list.Items[i] is DisplayText2 dimText)
+                            {
+                                list.AddInsertionPoint(handle, dimText.X, dimText.Y);
+                            }
+                        }
                     }
 
                     return;
@@ -3170,6 +3184,9 @@ namespace OpenCAD2D
                     return;
                 case DxfPdfUnderlay pdf:
                     DrawPdf(pdf, frame, list, style, handle, layerName);
+                    return;
+                case DxfEllipse ellipse:
+                    DrawEllipse(ellipse, frame, list, style, handle, layerName);
                     return;
             }
 
@@ -5820,6 +5837,7 @@ namespace OpenCAD2D
                     )
                     {
                         IsReflected = reflected,
+                        IsHatchFill = true,
                     }
                 );
                 return;
@@ -5827,7 +5845,7 @@ namespace OpenCAD2D
 
             if (hatch.IsSolidFill)
             {
-                AddFilled(list, rings, style, handle, layerName);
+                AddFilled(list, rings, style, handle, layerName, hatchFill: true);
                 return;
             }
 
@@ -5837,7 +5855,7 @@ namespace OpenCAD2D
             {
                 // Past MaxHatchLines (ours; AutoCAD's HPMAXLINES is 100 000), a pattern is drawn as AutoCAD 2021 draws one past
                 // its limit: a solid fill when FILLMODE is 1 (FILLMODE 0 already returned above with extents only).
-                AddFilled(list, rings, style, handle, layerName);
+                AddFilled(list, rings, style, handle, layerName, hatchFill: true);
                 return;
             }
 
@@ -5849,7 +5867,14 @@ namespace OpenCAD2D
             if (hasBackground)
             {
                 ResolveColor(background, frame, layer, out int bgRgb, out int bgIndex);
-                AddFilled(list, rings, PlainStyleOf(bgRgb, style.LineWeight, bgIndex, style.Alpha), handle, layerName);
+                AddFilled(
+                    list,
+                    rings,
+                    PlainStyleOf(bgRgb, style.LineWeight, bgIndex, style.Alpha),
+                    handle,
+                    layerName,
+                    hatchFill: true
+                );
             }
 
             if (pattern.Kind == HatchPatternKind.Empty)

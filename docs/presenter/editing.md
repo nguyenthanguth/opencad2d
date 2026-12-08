@@ -4585,7 +4585,7 @@ through it to the edge of the view and the tip by the cursor says `Polar: 183.84
 LUPREC and the angle in AUNITS and AUPREC from the X axis of the UCS, or `Relative Polar: 100.0000 < 90°`, counted from
 the last segment, where POLARMODE 1 counts from one. AUTOSNAP's bits are AutoCAD's: 1 the marker, 2 the snap's name by the cursor, 4 the magnet (off, the rubber
 band stays at the cursor while the marker shows the snap, which a click still takes), 8 POLAR, 16 OTRACK, 32 the tip
-of ortho, polar and tracking; the marker, tips and magnet are kept for the session of the window. FILEDIA 0 makes PNGOUT,
+of ortho, polar and tracking, accepting `-32768` to `32767` and preserving any higher or sign bits on readback; the marker, tips and magnet are kept for the session of the window. OSNAPCOORD (`0` to `2`, `2` by default) controls whether running object snaps override typed or scripted coordinates (`0` snaps all entered coordinates, `1` never snaps entered coordinates, `2` snaps coordinates entered by scripts and AutoLISP `command` calls while typed keyboard input wins), and OSOPTIONS (`0` to `7`, `7` by default) suppresses object snaps on hatch pattern lines when bit `1` is set (`SOLID` hatches never snap). Both are undone by `U`, as in AutoCAD 2021. FILEDIA 0 makes PNGOUT,
 JPGOUT, BMPOUT and the window's SAVEAS ask for the file on the command line, as in a script; CMDDIA 0 makes PLOT ask
 -PLOT's prompts. Both are kept by the session, as ATTREQ. ATTDIA 1 makes INSERT ask the attribute values in
 the Edit Attributes dialog, as ATTREQ 1 asks them.
@@ -4649,7 +4649,17 @@ gives where two objects under the cursor would cross run on, lines as endless li
 (0, 0) to (98, 0) and (100, 2) to (100, 50) give (100, 0). With one object under the cursor it offers it as the first of
 an Extended Apparent Intersection; a click picks it (`TakeFirstObject`) and takes no point, and the object under the
 cursor after gives where the two would cross. Insertion gives the insertion point of an INSERT from anywhere on its lines,
-and the point a TEXT, an MTEXT or an attribute is placed by.
+the point a TEXT, an MTEXT or an attribute is placed by, and the insertion point of a DIMENSION's text. Ellipses and
+splines carry analytical curve geometry for snaps: an ELLIPSE gives its centre (`CEN`), axis quadrants (`QUA`, staying on
+the ellipse axes even in a rotated UCS), arc-length midpoint (`MID`), exact `TAN`, `PER` and `NEA` (plus `END` on an
+elliptical arc), and a SPLINE gives its arc-length `MID`, `PER`, `TAN` and `NEA` (plus `END` on an open spline); neither
+gives `GCE`. Closed polylines with bulge arcs (including two-vertex circular polylines) compute their exact analytical
+area centroid for `GCE`. Pattern HATCH lines snap for `END`, `MID`, `NEA`, `INT` and `PER` (never `GCE`) when `OSOPTIONS`
+bit `1` is clear and are ignored when bit `1` is set; `SOLID` hatches never snap. In 3D, `INT` requires both objects to
+meet at the same world Z, skew `APP` returns the Z of the later-drawn object, and `ID` and AutoLISP `(osnap)` report the
+snapped entity's Z unless `OSNAPZ` is `1`. `-OSNAP` works in Core as well as the window, accepting `OFF` or empty Enter to
+clear `OSMODE` to `0` and clearing bit `16384` whenever a mode list is entered; `STATUS` prints bit `1024` as `Gcenter`
+and matches AutoCAD 2021's formatting when bit `16384` is set.
 
 An XLINE and a RAY snap along their whole length, as AutoCAD's do: Nearest, Perpendicular and Intersection (with lines,
 arcs, circles and other xlines and rays) however far from their base points, and none behind the base point of a ray. The
@@ -4731,9 +4741,9 @@ the click that answers ` and` is taken as it lies, with no snap of the ones that
 with `END` waiting takes it at the corner the drag began at and spends it. EXTension and PARallel, which need
 the cursor to rest on an object, find nothing at a point typed, and GCEnter finds the centroid of a closed polyline the
 point lies on and nothing elsewhere. The command line writes the snap chosen as `_per to`, `_nea to`, `_tan to` and `_par to`,
-and the others as `_end of`. A number alone at a corner of a window, a point of a fence or `Select objects:` (`W`, then `1`)
+`_non` with no trailing word, and the others as `_end of`. A number alone at a corner of a window, a point of a fence or `Select objects:` (`W`, then `1`)
 is that far from the last point along the rubber band, as at any prompt for a point. NONe leaves the point as typed;
-PERpendicular and TANgent need a base point.
+PERpendicular and TANgent defer on `LINE`'s first point until the second point is given (solving `_TAN` to `_TAN`, `_TAN` to `_PER`, `_PER` to `_TAN` and `_PER` to `_PER` across circles, arcs and lines) and fall back to `LASTPOINT` in single-point commands such as `ID`.
 
 BREAK says `No object found` to a point on nothing, where LAYOFF, LAYFRZ, LAYLCK and LAYULK say `Nothing Selected.`, each
 asking again. LAYOFF and LAYFRZ write `Current settings: Viewports=Vpfreeze, Block nesting level=Block` and ask `Select an

@@ -136,6 +136,8 @@ namespace OpenCAD2D
         public bool IsFrameInside;
         public bool IsClipFrame;
         public bool IsNotPlotted;
+        public bool IsHatchFill;
+        public DisplaySnapMeta SnapMeta;
 
         /// <summary>
         /// The four flags a <see cref="DisplayPolyline2"/> has (closed, sampled and which corner of its box each end of a
@@ -199,6 +201,8 @@ namespace OpenCAD2D
                         IsFrameInside = IsFrameInside,
                         IsClipFrame = IsClipFrame,
                         IsNotPlotted = IsNotPlotted,
+                        IsHatchFill = IsHatchFill,
+                        SnapMeta = SnapMeta,
                         Chain = chain,
                         _chains = all,
                     };
@@ -223,6 +227,8 @@ namespace OpenCAD2D
                 IsFrameInside = IsFrameInside,
                 IsClipFrame = IsClipFrame,
                 IsNotPlotted = IsNotPlotted,
+                IsHatchFill = IsHatchFill,
+                SnapMeta = SnapMeta,
                 Chain = Chain,
             };
     }
@@ -289,6 +295,8 @@ namespace OpenCAD2D
                     && !_look.IsFrameInside
                     && !_look.IsClipFrame
                     && !_look.IsNotPlotted
+                    && !_look.IsHatchFill
+                    && _look.SnapMeta == null
                 )
                 {
                     _look = value.LookFor(_look);
@@ -382,6 +390,32 @@ namespace OpenCAD2D
                 if (value || _look.IsOwned)
                 {
                     Owned().IsNotPlotted = value;
+                }
+            }
+        }
+
+        /// <summary>Gets or sets whether a fill belongs to a SOLID/gradient/background HATCH (which AutoCAD 2021 never snaps to).</summary>
+        internal bool IsHatchFill
+        {
+            get => _look.IsHatchFill;
+            set
+            {
+                if (value || _look.IsOwned)
+                {
+                    Owned().IsHatchFill = value;
+                }
+            }
+        }
+
+        /// <summary>Gets or sets optional analytical snap metadata (ellipse, spline, or closed-bulge geometric center).</summary>
+        internal DisplaySnapMeta SnapMeta
+        {
+            get => _look.SnapMeta;
+            set
+            {
+                if (value != null || _look.IsOwned || _look.SnapMeta != null)
+                {
+                    Owned().SnapMeta = value;
                 }
             }
         }
@@ -707,7 +741,11 @@ namespace OpenCAD2D
         public override DisplayBox Bounds => new DisplayBox(_a, _b, _c, _d);
 
         internal override DisplayItem2 Moved(double dx, double dy) =>
-            new DisplayPolyline2(Moved(Xy, dx, dy), Closed, Style, Handle, Layer) { IsSampled = IsSampled };
+            new DisplayPolyline2(Moved(Xy, dx, dy), Closed, Style, Handle, Layer)
+            {
+                IsSampled = IsSampled,
+                SnapMeta = SnapMeta?.Moved(dx, dy),
+            };
 
         /// <inheritdoc/>
         public override double DistanceTo(double x, double y)
@@ -1060,7 +1098,10 @@ namespace OpenCAD2D
         public bool IsCircle => Math.Abs(Sweep) >= 2.0 * Math.PI - 1E-12;
 
         internal override DisplayItem2 Moved(double dx, double dy) =>
-            new DisplayArc2(Cx + dx, Cy + dy, Radius, Start, Sweep, Style, Handle, Layer);
+            new DisplayArc2(Cx + dx, Cy + dy, Radius, Start, Sweep, Style, Handle, Layer)
+            {
+                SnapMeta = SnapMeta?.Moved(dx, dy),
+            };
 
         /// <inheritdoc/>
         public override DisplayBox Bounds => _bounds;
@@ -1380,7 +1421,7 @@ namespace OpenCAD2D
         public override DisplayBox Bounds => _bounds;
 
         internal override DisplayItem2 Moved(double dx, double dy) =>
-            new DisplayFill2(Moved(_rings, dx, dy), IsMask, Style, Handle, Layer);
+            new DisplayFill2(Moved(_rings, dx, dy), IsMask, Style, Handle, Layer) { IsHatchFill = IsHatchFill };
 
         /// <inheritdoc/>
         public override double DistanceTo(double x, double y)
@@ -1646,6 +1687,7 @@ namespace OpenCAD2D
             )
             {
                 IsReflected = IsReflected,
+                IsHatchFill = IsHatchFill,
             };
     }
 

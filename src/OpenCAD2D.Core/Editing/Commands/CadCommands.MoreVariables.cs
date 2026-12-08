@@ -201,6 +201,19 @@ namespace OpenCAD2D
             registry.AddVariable(KeptWhole("PICKAUTO", -7, 7, "pickauto", 5).KeptIn(CadVariableStorage.App));
             registry.AddVariable(KeptWhole("PICKDRAG", 0, 2, "pickdrag", 2).KeptIn(CadVariableStorage.App));
             registry.AddVariable(KeptWhole("OSNAPZ", 0, 1, "osnapz", 0));
+            registry.AddVariable(KeptWhole("OSNAPCOORD", 0, 2, "osnapcoord", 2).KeptIn(CadVariableStorage.App));
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "OSOPTIONS",
+                        false,
+                        0,
+                        7,
+                        s => s.Document.OsnapOptions,
+                        (c, v) => c.Document.OsnapOptions = v
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
 
             // How HATCH shows its settings: the command line alone (0), the Hatch dialog (1) or the Hatch Creation tab (2).
             registry.AddVariable(KeptWhole("HPDLGMODE", 0, 2, HatchDialogModeKey, 2).KeptIn(CadVariableStorage.App));

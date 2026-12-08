@@ -31,6 +31,9 @@ namespace OpenCAD2D.Wpf
         // SELECTIONCYCLING kept while no drawing is open.
         private int _selectionCycling = 2;
 
+        // Bits of AUTOSNAP outside the six toggles (0..63), preserved across reads/writes as AutoCAD keeps -32768..32767.
+        private int _autosnapExtra;
+
         /// <summary>Adds the variables of the window to a command line's registry, ORTHOMODE and LWDISPLAY of the drawing replaced by those the window draws by.</summary>
         private void AddWindowVariables(CadCommandRegistry registry)
         {
@@ -176,7 +179,9 @@ namespace OpenCAD2D.Wpf
                     .WithoutUndo()
             );
             registry.AddVariable(
-                CadSystemVariable.Integer("AUTOSNAP", 0, 63, Autosnap, SetAutosnap).KeptIn(CadVariableStorage.App)
+                CadSystemVariable
+                    .Integer("AUTOSNAP", -32768, 32767, Autosnap, SetAutosnap)
+                    .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(
                 CadSystemVariable.Integer("DYNMODE", -3, 3, DynamicMode, SetDynamicMode).KeptIn(CadVariableStorage.App)
@@ -536,16 +541,18 @@ namespace OpenCAD2D.Wpf
         /// of polar, tracking and ortho; 63 with everything on.
         /// </summary>
         private int Autosnap() =>
-            (Snap.ShowsMarker ? 1 : 0)
+            _autosnapExtra
+            | (Snap.ShowsMarker ? 1 : 0)
             | (Snap.ShowsSnapTip ? 2 : 0)
             | (Snap.Magnet ? 4 : 0)
             | (FindToggle("POLAR").IsOn ? 8 : 0)
             | (FindToggle("OTRACK").IsOn ? 16 : 0)
             | (Snap.ShowsTrackingTip ? 32 : 0);
 
-        /// <summary>AUTOSNAP set: the canvas draws the marker, the tips and the magnet by its bits 1, 2, 4 and 32, POLAR follows 8 and OTRACK 16.</summary>
+        /// <summary>AUTOSNAP set: the canvas draws the marker, the tips and the magnet by its bits 1, 2, 4 and 32, POLAR follows 8 and OTRACK 16, and upper/sign bits are preserved.</summary>
         private void SetAutosnap(int value)
         {
+            _autosnapExtra = value & ~63;
             Snap.ShowsMarker = (value & 1) != 0;
             Snap.ShowsSnapTip = (value & 2) != 0;
             Snap.Magnet = (value & 4) != 0;

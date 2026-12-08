@@ -248,11 +248,21 @@ namespace OpenCAD2D
             );
 
             // Selection, kept by the app as AutoCAD keeps it in the registry.
-            registry.AddVariable(
-                CadSystemVariable
-                    .Whole("PICKSTYLE", false, 0, 3, s => s.Document.PickStyle, (c, v) => c.Document.PickStyle = v)
-                    .KeptIn(CadVariableStorage.App)
+            CadSystemVariable pickStyle = CadSystemVariable
+                .Whole("PICKSTYLE", false, 0, 3, s => s.Document.PickStyle, (c, v) => c.Document.PickStyle = v)
+                .KeptIn(CadVariableStorage.App);
+            // AutoCAD 2021 (accoreconsole): (setvar "PICKSTYLE" v) accepts any integer without error, keeping the
+            // previous value when v is outside 0..3, whereas command-line SETVAR still rejects out-of-range values.
+            Func<CadCommandContext, object, bool> pickStyleDefault = pickStyle.SetWholeFromLisp(
+                0,
+                3,
+                s => s.Document.PickStyle,
+                (c, v) => c.Document.PickStyle = v
             );
+            pickStyle.AllowingLispSet(
+                (c, v) => CadSystemVariable.TryWhole(v, out int n) && (n < 0 || n > 3 || pickStyleDefault(c, n))
+            );
+            registry.AddVariable(pickStyle);
             registry.AddVariable(
                 CadSystemVariable
                     .Whole(

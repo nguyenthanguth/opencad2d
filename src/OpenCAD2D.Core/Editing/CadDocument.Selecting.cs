@@ -40,6 +40,9 @@ namespace OpenCAD2D
         /// </summary>
         public int PickAdd { get; set; } = 1;
 
+        /// <summary>Gets or sets OSOPTIONS (0..7, default 7): bit 1 ignores hatch objects for object snaps.</summary>
+        internal int OsnapOptions { get; set; } = 7;
+
         /// <summary>
         /// Gets or sets ANNOAUTOSCALE, as AutoCAD's: whether the annotative objects of model space are shown at the scale CANNOSCALE is
         /// changed to, which they are given as OBJECTSCALE gives it. Positive switches it on, negative off, and the size says which

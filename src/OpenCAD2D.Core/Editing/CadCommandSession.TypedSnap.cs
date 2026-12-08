@@ -72,12 +72,194 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Feeds a word as the command line takes it: an object snap word, END or _END, is the override of the next point
-        /// (<see cref="TypedWordTaker"/>), any other is <see cref="Feed(string)"/>'s. The command line, a plugin's macro, a
-        /// routine's <c>command</c>, a script and Remote type their words through it.
+        /// (<see cref="TypedWordTaker"/>, or the session's built-in snap words when no window attaches one), any other is
+        /// <see cref="Feed(string)"/>'s. The command line, a plugin's macro, a routine's <c>command</c>, a script and
+        /// Remote type their words through it.
         /// </summary>
         /// <param name="text">The word.</param>
         /// <returns>Whether it was taken.</returns>
-        internal bool FeedTyped(string text) => (TypedWordTaker != null && TypedWordTaker(text)) || Feed(text);
+        internal bool FeedTyped(string text) =>
+            (TypedWordTaker != null ? TypedWordTaker(text) : TakeBuiltInSnapOverride(text)) || Feed(text);
+
+        // Single source of truth for AutoCAD's 14 snap override words, keywords, and -OSNAP short names (shared by Core and WPF).
+        private static readonly (CadSnapModes Mode, string Keyword, string Word, string ShortName)[] BuiltInSnapWords =
+        {
+            (CadSnapModes.Endpoint, "END", "ENDPOINT", "End"),
+            (CadSnapModes.Midpoint, "MID", "MIDPOINT", "Mid"),
+            (CadSnapModes.Center, "CEN", "CENTER", "Cen"),
+            (CadSnapModes.Node, "NOD", "NODE", "Node"),
+            (CadSnapModes.Quadrant, "QUA", "QUADRANT", "Quad"),
+            (CadSnapModes.Intersection, "INT", "INTERSECTION", "Int"),
+            (CadSnapModes.Insertion, "INS", "INSERTION", "Ins"),
+            (CadSnapModes.Perpendicular, "PER", "PERPENDICULAR", "Perp"),
+            (CadSnapModes.Tangent, "TAN", "TANGENT", "Tan"),
+            (CadSnapModes.Nearest, "NEA", "NEAREST", "Near"),
+            (CadSnapModes.GeometricCenter, "GCE", "GCENTER", "Gcen"),
+            (CadSnapModes.ApparentIntersection, "APP", "APPINT", "App Int"),
+            (CadSnapModes.Extension, "EXT", "EXTENSION", "Ext"),
+            (CadSnapModes.Parallel, "PAR", "PARALLEL", "Par"),
+        };
+
+        /// <summary>Parses a single snap override word (e.g. END, _END, _NON, NONE, GCE); returns false when not a snap word.</summary>
+        internal static bool TryParseSnapOverrideWord(string word, out CadSnapModes mode, out string keyword)
+        {
+            mode = CadSnapModes.None;
+            keyword = "non";
+
+            if (string.IsNullOrWhiteSpace(word))
+            {
+                return false;
+            }
+
+            string typed = word.Trim().ToUpperInvariant();
+
+            if (typed.StartsWith("_", StringComparison.Ordinal))
+            {
+                typed = typed.Substring(1);
+            }
+
+            if (typed.Length >= 3 && "NONE".StartsWith(typed, StringComparison.Ordinal))
+            {
+                mode = CadSnapModes.None;
+                keyword = "non";
+                return true;
+            }
+
+            foreach ((CadSnapModes m, string kw, string full, string _) in BuiltInSnapWords)
+            {
+                if (
+                    typed.Length >= 3
+                    && typed.StartsWith(kw, StringComparison.Ordinal)
+                    && full.StartsWith(typed, StringComparison.Ordinal)
+                )
+                {
+                    mode = m;
+                    keyword = kw.ToLowerInvariant();
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Formats the command-line echo of an object snap override: <c>_end of</c>, <c>_per to</c>, or <c>_non</c>
+        /// (AutoCAD 2021 prints no " of" after _NON).
+        /// </summary>
+        internal static string FormatSnapOverrideEcho(string promptText, CadSnapModes mode, string keyword = null)
+        {
+            if (mode == CadSnapModes.None)
+            {
+                return promptText + " _non";
+            }
+
+            if (string.IsNullOrEmpty(keyword))
+            {
+                foreach ((CadSnapModes m, string kw, string _, string _) in BuiltInSnapWords)
+                {
+                    if (m == mode)
+                    {
+                        keyword = kw.ToLowerInvariant();
+                        break;
+                    }
+                }
+            }
+
+            bool saysTo =
+                mode == CadSnapModes.Perpendicular
+                || mode == CadSnapModes.Nearest
+                || mode == CadSnapModes.Tangent
+                || mode == CadSnapModes.Parallel;
+            return promptText + " _" + (keyword ?? "non") + (saysTo ? " to" : " of");
+        }
+
+        /// <summary>Formats active snap modes in AutoCAD's -OSNAP short-name list (e.g. "End,Mid,Cen").</summary>
+        internal static string FormatShortSnapModeList(CadSnapModes modes)
+        {
+            var names = new List<string>();
+
+            foreach ((CadSnapModes m, string _, string _, string shortName) in BuiltInSnapWords)
+            {
+                if ((modes & m) == m)
+                {
+                    names.Add(shortName);
+                }
+            }
+
+            return string.Join(",", names);
+        }
+
+        /// <summary>Parses a comma-separated -OSNAP mode list (accepting NON/NONE, OFF, and all 14 snap modes).</summary>
+        internal static bool TryParseSnapModeList(string text, out CadSnapModes modes)
+        {
+            modes = CadSnapModes.None;
+
+            foreach (string token in text.Split(','))
+            {
+                string typed = token.Trim().ToUpperInvariant();
+
+                if (typed.StartsWith("_", StringComparison.Ordinal))
+                {
+                    typed = typed.Substring(1);
+                }
+
+                if (typed == "OFF" || (typed.Length >= 3 && "NONE".StartsWith(typed, StringComparison.Ordinal)))
+                {
+                    continue;
+                }
+
+                if (!TryParseSnapOverrideWord(token, out CadSnapModes single, out _))
+                {
+                    return false;
+                }
+
+                modes |= single;
+            }
+
+            return true;
+        }
+
+        /// <summary>Built-in snap override handler used by Core sessions when no window attaches <see cref="TypedWordTaker"/>.</summary>
+        private bool TakeBuiltInSnapOverride(string word)
+        {
+            if (
+                Prompt == null
+                || IsAskingSecondObject
+                || !(
+                    Prompt.Kind == CadPromptKind.Point
+                    || Prompt.Kind == CadPromptKind.Distance
+                    || Prompt.Kind == CadPromptKind.Angle
+                    || Prompt.Kind == CadPromptKind.Selection
+                    || Prompt.Kind == CadPromptKind.Entity
+                )
+                || Prompt.MatchKeyword(word) != null
+            )
+            {
+                return false;
+            }
+
+            string trimmed = (word ?? string.Empty).Trim().ToUpperInvariant();
+
+            if (trimmed.StartsWith("_", StringComparison.Ordinal))
+            {
+                trimmed = trimmed.Substring(1);
+            }
+
+            // CIRCLE's Tan, Tan, Tan takes TAN itself rather than as an object snap override.
+            if (trimmed == "TAN" && Prompt.AcceptsText && Current?.Name == "CIRCLE")
+            {
+                return false;
+            }
+
+            if (!TryParseSnapOverrideWord(word, out CadSnapModes mode, out string keyword))
+            {
+                return false;
+            }
+
+            SnapOverride = mode;
+            Write(FormatSnapOverrideEcho(Prompt.Text, mode, keyword));
+            return true;
+        }
 
         /// <summary>
         /// Gets or sets the aperture of the object snap in drawing units, 10 pixels over the zoom as the canvas sets it with the
@@ -91,15 +273,21 @@ namespace OpenCAD2D
         /// <param name="point">The point typed; the point snapped.</param>
         /// <param name="echo">The prompt and the point typed, written first where " and" is asked; null where it was written.</param>
         /// <param name="missing">The words said where the snap finds nothing ("No Endpoint found for specified point."); null otherwise.</param>
+        /// <param name="allowRunning">Whether running OSMODE may apply under OSNAPCOORD when no explicit override is set.</param>
         /// <returns>Whether the point goes on, nothing was found, or the second object is asked for.</returns>
-        private TypedSnapResult SnapTyped(ref GeoPoint2 point, string echo, out string missing) =>
-            SnapTyped(ref point, echo, out missing, out _);
+        private TypedSnapResult SnapTyped(
+            ref GeoPoint2 point,
+            string echo,
+            out string missing,
+            bool allowRunning = true
+        ) => SnapTyped(ref point, echo, out missing, out _, allowRunning);
 
         private TypedSnapResult SnapTyped(
             ref GeoPoint2 point,
             string echo,
             out string missing,
-            out CadSnapResult snapped
+            out CadSnapResult snapped,
+            bool allowRunning = true
         )
         {
             missing = null;
@@ -116,6 +304,11 @@ namespace OpenCAD2D
 
             if (!modes.HasValue)
             {
+                if (allowRunning)
+                {
+                    TryApplyRunningOsnap(ref point, out snapped);
+                }
+
                 return TypedSnapResult.Point;
             }
 
@@ -134,22 +327,73 @@ namespace OpenCAD2D
                 return TypedSnapResult.Missing;
             }
 
+            IReadOnlyList<string> near = Document
+                .GetPickIndex(Document.WorkingSpace)
+                .Pick(point.X, point.Y, Math.Max(SnapAperture, 1E-9));
+
+            // Two-object deferred PER/TAN pair (e.g. LINE _TAN -> _TAN, _TAN -> _PER).
+            if (Prompt?.DeferredFrom != null && (kind == CadSnapKind.Perpendicular || kind == CadSnapKind.Tangent))
+            {
+                if (
+                    CadCalcSnap.ResolveDeferredPair(
+                        this,
+                        Prompt.DeferredFrom,
+                        kind,
+                        near,
+                        point,
+                        out GeoPoint2 resolvedStart,
+                        out GeoPoint2 resolvedEnd,
+                        out string pairHandle
+                    )
+                )
+                {
+                    point = resolvedEnd;
+                    snapped = new CadSnapResult(kind, resolvedEnd, pairHandle) { DeferredStart = resolvedStart };
+                    missing = null;
+                    return TypedSnapResult.Point;
+                }
+
+                return TypedSnapResult.Missing;
+            }
+
             GeoPoint2? from = null;
 
             if (kind == CadSnapKind.Perpendicular || kind == CadSnapKind.Tangent)
             {
-                from = Prompt.BasePoint ?? Prompt.SnapFrom;
+                from = Prompt?.BasePoint ?? Prompt?.SnapFrom;
 
                 if (!from.HasValue)
                 {
-                    missing = null;
-                    return TypedSnapResult.Point;
+                    if (Prompt != null && Prompt.SupportsDeferredSnap)
+                    {
+                        if (
+                            CadCalcSnap.FindDeferredTarget(
+                                this,
+                                kind,
+                                near,
+                                point,
+                                out string deferredHandle,
+                                out GeoPoint2 onTarget
+                            )
+                        )
+                        {
+                            GeoPoint2 pickAt = point;
+                            point = onTarget;
+                            snapped = new CadSnapResult(kind, onTarget, deferredHandle)
+                            {
+                                DeferredSnap = new CadDeferredSnap(kind, deferredHandle, pickAt),
+                            };
+                            missing = null;
+                            return TypedSnapResult.Point;
+                        }
+
+                        return TypedSnapResult.Missing;
+                    }
+
+                    // Prompts without deferred support (such as ID) use LASTPOINT for _PER/_TAN (AutoCAD 2021).
+                    from = LastPoint;
                 }
             }
-
-            IReadOnlyList<string> near = Document
-                .GetPickIndex(Document.WorkingSpace)
-                .Pick(point.X, point.Y, Math.Max(SnapAperture, 1E-9));
             GeoPoint2? best = null;
             string bestHandle = null;
             double nearest = double.MaxValue;
@@ -213,6 +457,55 @@ namespace OpenCAD2D
             }
 
             return TypedSnapResult.Missing;
+        }
+
+        /// <summary>
+        /// Applies running OSMODE to a typed coordinate when OSNAPCOORD allows it: 0 always, 1 never, 2 only during
+        /// scripts and AutoLISP <c>(command)</c> calls (AutoCAD 2021). Leaves <paramref name="point"/> unchanged if no
+        /// snap point is found or OSMODE has bit 16384 (OSNAP off) set.
+        /// </summary>
+        private void TryApplyRunningOsnap(ref GeoPoint2 point, out CadSnapResult snapped)
+        {
+            snapped = null;
+            CadSystemVariable coordVar = Registry.FindVariable("OSNAPCOORD");
+            double[] coordVals = coordVar?.GetNumbers(this);
+            int osnapcoord = coordVals != null && coordVals.Length > 0 ? (int)coordVals[0] : 2;
+            bool apply = osnapcoord == 0 || (osnapcoord == 2 && (_lispFeeding || _scriptFeeding));
+
+            if (!apply)
+            {
+                return;
+            }
+
+            CadSystemVariable osmodeVar = Registry.FindVariable("OSMODE");
+            double[] osmodeVals = osmodeVar?.GetNumbers(this);
+
+            if (osmodeVals == null || osmodeVals.Length == 0)
+            {
+                return;
+            }
+
+            int osmode = (int)osmodeVals[0];
+
+            if ((osmode & 16384) != 0)
+            {
+                return;
+            }
+
+            CadSnapModes running = (CadSnapModes)(osmode & 16383);
+
+            if (running == CadSnapModes.None)
+            {
+                return;
+            }
+
+            CadSnapResult found = CadCalcSnap.SnapAtResult(this, running, point, Prompt?.BasePoint ?? Prompt?.SnapFrom);
+
+            if (found != null)
+            {
+                point = found.Point;
+                snapped = found;
+            }
         }
 
         /// <summary>
