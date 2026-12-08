@@ -413,7 +413,7 @@ namespace OpenCAD2D.UnitTest
             document.Database.Lunits = 3;
             document.Database.Luprec = 2;
             mark = session.History.Count;
-            Run(session, "MEASUREGEOM", "V", "A", P(0, 0), P(10, 0), P(10, 10), P(0, 10), Enter, "12", Enter, "X");
+            Run(session, "MEASUREGEOM", "V", "A", P(0, 0), P(10, 0), P(10, 10), P(0, 10), Enter, "12", "X", "X");
             string[] addVolumeLines = session.History.Skip(mark).ToArray();
             Assert.Contains("Volume = 1200.00 cu in", addVolumeLines);
             Assert.Equal(2, addVolumeLines.Count(l => l == "Total Volume = 1200.00 cu in"));
@@ -450,6 +450,16 @@ namespace OpenCAD2D.UnitTest
             Run(session, "MEASUREGEOM", "V", P(0, 0), P(10, 0), P(10, 10), P(0, 10), Enter, "12.005");
             Assert.Equal("Volume = 1201", session.History.Last());
             Run(session, "X");
+
+            // Subtract volume (negative Total Volume), measured in AutoCAD 2021 (rev-in50c-acad/r3/p6.out C9).
+            document.Database.Lunits = 2;
+            document.Database.Luprec = 4;
+            document.Database.Dimzin = 0;
+            mark = session.History.Count;
+            Run(session, "MEASUREGEOM", "V", "S", P(0, 0), P(10, 0), P(10, 10), P(0, 10), Enter, "12", "X", "X");
+            string[] subtractVolumeLines = session.History.Skip(mark).ToArray();
+            Assert.Contains("Volume = 1200.0000", subtractVolumeLines);
+            Assert.Equal(2, subtractVolumeLines.Count(l => l == "Total Volume = -1200.0000"));
         }
     }
 }

@@ -664,5 +664,36 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(DxfPoly2dType.FitCurvePoly, cf3.PolyType);
             Assert.Equal(cf3Count, cf3.OfType<DxfVertex2d>().Count());
         }
+
+        // Picking two segments of the same curve-fit heavy 2D POLYLINE writes AutoCAD 2021's arc-segments message
+        // (rr2-md48/acad/p3.out case J: "Cannot chamfer polyline arc segments.").
+        [Fact]
+        public void Row2_ChamferAndFillet_SameCurveFitPolylineTwoSegments_WriteAutoCadArcSegmentMessage()
+        {
+            CadDocument doc = Blank();
+            DxfPolyline2d cf = AddHeavyPolyline(
+                doc,
+                "0",
+                false,
+                (0.0, 0.0, 0.0),
+                (10.0, 0.0, 0.0),
+                (10.0, 10.0, 0.0),
+                (20.0, 10.0, 0.0)
+            );
+            cf.CurveFit();
+            int beforeCount = cf.OfType<DxfVertex2d>().Count();
+
+            CadCommandSession session = Start(doc, "CHAMFER", "D", "1", "1", P(5.0, -2.0711), P(15.0, 12.0711));
+            Assert.Contains("Cannot chamfer polyline arc segments.", session.History);
+            Assert.DoesNotContain("Chamfer requires 2 lines (not arc segments).", session.History);
+            Assert.Equal(DxfPoly2dType.FitCurvePoly, cf.PolyType);
+            Assert.Equal(beforeCount, cf.OfType<DxfVertex2d>().Count());
+
+            int mark = session.History.Count;
+            Run(session, "FILLET", "R", "1", P(5.0, -2.0711), P(15.0, 12.0711));
+            Assert.Contains("Cannot fillet polyline arc segments.", session.History.Skip(mark));
+            Assert.Equal(DxfPoly2dType.FitCurvePoly, cf.PolyType);
+            Assert.Equal(beforeCount, cf.OfType<DxfVertex2d>().Count());
+        }
     }
 }

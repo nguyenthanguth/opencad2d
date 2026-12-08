@@ -396,38 +396,8 @@ namespace OpenCAD2D
             return true;
         }
 
-        private static bool TryResolveStandaloneBigFont(CadCommandContext c, string typed, out string bigFileName)
-        {
-            bigFileName = null;
-            string ext = CadTrueTypeFonts.SafeExtension(typed);
-
-            if (ext.Length > 0 && ext != ".shx")
-            {
-                return false;
-            }
-
-            string candidate = ext == ".shx" ? typed : typed + ".shx";
-            string located = c.Document.Fonts.Locate(candidate, c.Document.FontFolder);
-            bool isBig;
-
-            if (located != null)
-            {
-                ShxFont loaded = CadFonts.Load(located);
-                isBig = loaded != null && loaded.Kind == ShxFontKind.BigFont;
-            }
-            else
-            {
-                isBig = CadFonts.IsKnownBigFont(candidate);
-            }
-
-            if (!isBig)
-            {
-                return false;
-            }
-
-            bigFileName = candidate;
-            return true;
-        }
+        private static bool TryResolveStandaloneBigFont(CadCommandContext c, string typed, out string bigFileName) =>
+            TryResolveBigFont(c, typed, out bigFileName, out _);
 
         private static bool IsKnownAutoCadShx(string bareName) =>
             Array.Exists(AutoCadShxFonts, n => string.Equals(n, bareName, StringComparison.OrdinalIgnoreCase))

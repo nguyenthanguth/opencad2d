@@ -1511,9 +1511,7 @@ namespace OpenCAD2D
 
             if (entity is DxfPolyline2d fitHeavy && fitHeavy.PolyType == DxfPoly2dType.FitCurvePoly)
             {
-                c.Write(
-                    fillet ? "Cannot fillet polyline arc segments." : "Chamfer requires 2 lines (not arc segments)."
-                );
+                c.Write(fillet ? "Cannot fillet polyline arc segments." : "Cannot chamfer polyline arc segments.");
                 return false;
             }
 
