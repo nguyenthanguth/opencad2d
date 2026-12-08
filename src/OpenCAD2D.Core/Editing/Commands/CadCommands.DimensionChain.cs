@@ -252,22 +252,19 @@ namespace OpenCAD2D
 
                         if (chain.Ordinate)
                         {
-                            if ((next.LeaderEnd - pickedPoint).Length > c.Session.Tolerance.EqualPoint)
-                            {
-                                probe = OrdinateMade(
-                                    c,
-                                    style,
-                                    chain.AlongX,
-                                    chain.Origin,
-                                    chain.Turn,
-                                    pickedPoint,
-                                    next.LeaderEnd,
-                                    null,
-                                    null,
-                                    out _,
-                                    out defaultText
-                                );
-                            }
+                            probe = OrdinateMade(
+                                c,
+                                style,
+                                chain.AlongX,
+                                chain.Origin,
+                                chain.Turn,
+                                pickedPoint,
+                                next.LeaderEnd,
+                                null,
+                                null,
+                                out _,
+                                out defaultText
+                            );
                         }
                         else if (chain.Angular)
                         {

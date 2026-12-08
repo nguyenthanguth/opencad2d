@@ -210,6 +210,7 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 placedAt = c.Input.Point;
+            GeoPoint2? textAt = null;
 
             if (IsExplodedDim(c))
             {
@@ -226,7 +227,7 @@ namespace OpenCAD2D
 
                 if (c.Input.IsPoint)
                 {
-                    placedAt = c.Input.Point;
+                    textAt = c.Input.Point;
                 }
             }
 
@@ -243,7 +244,8 @@ namespace OpenCAD2D
                 text,
                 textAngle,
                 partial,
-                leader
+                leader,
+                textAt
             );
 
             // Tied to the arc, the ends of its length and its centre, as AutoCAD 2021 ties an arc length dimension.
@@ -317,12 +319,13 @@ namespace OpenCAD2D
             string text,
             double? textAngle,
             bool partial,
-            bool leader
+            bool leader,
+            GeoPoint2? textAt = null
         )
         {
             ArcLengthSpanAt(center, location, c.Session.Tolerance.EqualPoint, ref start, ref sweep);
 
-            double distance = Math.Max((location - center).Length, 1E-9);
+            double distance = Math.Max(((textAt ?? location) - center).Length, 1E-9);
             ArcLengthPlace(center, radius, start, sweep, distance, false, out GeoPoint2 arcPoint);
             GeoPoint2 first = center + Heading(ends[0]) * radius;
             GeoPoint2 second = center + Heading(ends[1]) * radius;
@@ -359,7 +362,8 @@ namespace OpenCAD2D
                 textAngle,
                 leader,
                 out bool led,
-                out bool wordsFirst
+                out bool wordsFirst,
+                textAt
             );
 
             if (picture == null)
@@ -485,7 +489,8 @@ namespace OpenCAD2D
             double? textAngle,
             bool leader,
             out bool led,
-            out bool wordsFirst
+            out bool wordsFirst,
+            GeoPoint2? textAt = null
         )
         {
             led = false;
@@ -534,7 +539,7 @@ namespace OpenCAD2D
                 near,
                 far,
                 words,
-                null,
+                textAt,
                 before,
                 textAngle,
                 out _,

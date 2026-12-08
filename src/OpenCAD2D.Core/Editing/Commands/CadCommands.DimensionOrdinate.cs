@@ -193,16 +193,6 @@ namespace OpenCAD2D
             List<string> added = null
         )
         {
-            if ((end - feature).Length <= c.Session.Tolerance.EqualPoint)
-            {
-                if (echo)
-                {
-                    c.Write("*Invalid* The leader has no length.");
-                }
-
-                return null;
-            }
-
             List<DxfEntity> picture = OrdinateMade(
                 c,
                 style,
@@ -216,6 +206,16 @@ namespace OpenCAD2D
                 out DxfOrdinateDimension made,
                 out string words
             );
+
+            if (picture == null)
+            {
+                if (echo)
+                {
+                    c.Write("*Invalid* The leader has no length.");
+                }
+
+                return null;
+            }
 
             if (echo && !(allowExplode && IsExplodedDim(c)))
             {
@@ -237,7 +237,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The picture of an ordinate dimension and the dimension, as <see cref="OrdinateDimension"/> adds them and the prompt
-        /// of the leader's end previews them.
+        /// of the leader's end previews them; null where the leader has no length.
         /// </summary>
         private static List<DxfEntity> OrdinateMade(
             CadCommandContext c,
@@ -253,6 +253,14 @@ namespace OpenCAD2D
             out string words
         )
         {
+            made = null;
+            words = null;
+
+            if ((end - feature).Length <= c.Session.Tolerance.EqualPoint)
+            {
+                return null;
+            }
+
             made = new DxfOrdinateDimension(xDatum, P3(feature), P3(end), text ?? string.Empty, null)
             {
                 Origin = P3(origin),

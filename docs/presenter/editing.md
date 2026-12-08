@@ -2104,7 +2104,7 @@ the vertex and at the same share of the angle. Erasing the object, or moving the
 without it, unties the dimension, which keeps its points. Under `DIMASSOC 0`, dimension creation commands (`DIMLINEAR`,
 `DIMALIGNED`, `DIMRADIUS`, `DIMDIAMETER`, `DIMJOGGED`, `DIMANGULAR`, `DIMARC`, `DIMORDINATE`, `DIMCONTINUE` and
 `DIMBASELINE`) prompt `Enter dimension text <...>:` (plus `Enter text location (or press ENTER):` on `DIMANGULAR` and
-`DIMARC`, rebuilding the dimension at that point when one is given, and omitting `Dimension text = ...`) and insert exploded entities directly into the current space on `DIMLAYER`
+`DIMARC`, keeping the measured sector or arc span from the dimension-line point while taking the radius and text position from the text location—drawing one whole arc when the text falls outside—and omitting `Dimension text = ...`) and insert exploded entities directly into the current space on `DIMLAYER`
 (or `CLAYER`) with `ByBlock` properties resolved to `ByLayer` and `Defpoints` points omitted (while `QDIM` still creates
 `DIMENSION` entities, as in AutoCAD 2021). DIMREASSOCIATE writes `Select dimensions to reassociate ...`, prompts
 `Select objects or [Disassociated]:` (`Disassociated` selecting all unlocked non-associative dimensions in the current

@@ -1535,10 +1535,14 @@ namespace OpenCAD2D
 
                 if (c.Input.IsPoint)
                 {
-                    placedAt = c.Input.Point;
+                    // AutoCAD 2021 keeps the sector chosen by placedAt (or Quadrant) and takes only the radius and
+                    // text position from the text location point, drawing a whole arc when the text falls outside.
+                    picture = AngularMade(c.Input.Point, text, quadrant ?? placedAt, textAngle, out made, out words);
                 }
-
-                picture = AngularMade(placedAt, text, quadrant, textAngle, out made, out words);
+                else
+                {
+                    picture = AngularMade(placedAt, text, quadrant, textAngle, out made, out words);
+                }
 
                 if (picture == null)
                 {

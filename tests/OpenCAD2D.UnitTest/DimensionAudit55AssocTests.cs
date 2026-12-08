@@ -142,86 +142,200 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void H1_DimAssocZero_TextLocationPoint_RebuildsAngularAndArcLengthDimensions()
+        public void H1_DimAssocZero_TextLocationPoint_RebuildsAngularDimension()
         {
-            // Measured in AutoCAD 2021 (rv-dm55a-acad/pa.utf8.txt & pb.utf8.txt).
+            // Measured in AutoCAD 2021 (rv-dm55a-acad/pa.utf8.txt).
             var tol = new Tolerance(1E-4, 1E-4, 1E-4);
 
-            // 1. DIMANGULAR: vertex (100,0), (110,0), (100,10), arc at (105,5), text location at (120,20)
+            // DIMANGULAR: vertex (100,0), (110,0), (100,10), arc at (105,5), text location at (120,20)
             // -> two arc halves at radius 28.2843 = |(120,20)-(100,0)| with gap around MTEXT at (120,20),
             // extension lines reaching 28.4643 from (100,0).
-            CadDocument docAng = Blank();
-            StandardCurrent(docAng.Database);
-            CadCommandSession sAng = Start(docAng, "DIMASSOC", "0");
-            Run(sAng, "DIMANGULAR", Enter, P(100, 0), P(110, 0), P(100, 10), P(105, 5), Enter, P(120, 20));
-            Assert.False(sAng.IsRunning);
-            Assert.Empty(All<DxfDimension>(docAng.ModelSpace));
+            CadDocument doc = Blank();
+            StandardCurrent(doc.Database);
+            CadCommandSession s = Start(doc, "DIMASSOC", "0");
+            Run(s, "DIMANGULAR", Enter, P(100, 0), P(110, 0), P(100, 10), P(105, 5), Enter, P(120, 20));
+            Assert.False(s.IsRunning);
+            Assert.Empty(All<DxfDimension>(doc.ModelSpace));
 
-            List<DxfArc> angArcs = All<DxfArc>(docAng.ModelSpace);
+            List<DxfArc> angArcs = All<DxfArc>(doc.ModelSpace);
             Assert.Equal(2, angArcs.Count);
-            double expectedAngRadius = Math.Sqrt(20.0 * 20.0 + 20.0 * 20.0); // 28.2843
+            double expectedRadius = Math.Sqrt(20.0 * 20.0 + 20.0 * 20.0); // 28.2843
             Assert.All(angArcs, a =>
             {
                 Near(new GeoPoint3(100, 0, 0), a.Center, tol.EqualPoint);
-                Assert.True(Math.Abs(a.Radius - expectedAngRadius) <= tol.EqualPoint);
+                Assert.True(Math.Abs(a.Radius - expectedRadius) <= tol.EqualPoint);
             });
             // Gap around pi/4 (45 deg): first arc ends strictly before pi/4, second starts strictly after pi/4.
             angArcs.Sort((a, b) => a.StartAngle.CompareTo(b.StartAngle));
             Assert.True(angArcs[0].EndAngle < Math.PI / 4.0);
             Assert.True(angArcs[1].StartAngle > Math.PI / 4.0);
 
-            DxfMText angText = Assert.Single(All<DxfMText>(docAng.ModelSpace));
+            DxfMText angText = Assert.Single(All<DxfMText>(doc.ModelSpace));
+            Assert.Contains("90°", angText.Contents, StringComparison.Ordinal);
             Near(new GeoPoint3(120, 20, 0), angText.Location, tol.EqualPoint);
 
-            List<DxfLine> angLines = All<DxfLine>(docAng.ModelSpace);
+            List<DxfLine> angLines = All<DxfLine>(doc.ModelSpace);
             Assert.Equal(2, angLines.Count);
-            double expectedAngExtReach = expectedAngRadius + 0.18; // 28.4643
+            double expectedExtReach = expectedRadius + 0.18; // 28.4643
             Assert.All(angLines, l =>
             {
                 double maxDist = Math.Max(
                     (l.StartPoint - new GeoPoint3(100, 0, 0)).Length,
                     (l.EndPoint - new GeoPoint3(100, 0, 0)).Length
                 );
-                Assert.True(Math.Abs(maxDist - expectedAngExtReach) <= tol.EqualPoint);
+                Assert.True(Math.Abs(maxDist - expectedExtReach) <= tol.EqualPoint);
             });
+        }
 
-            // 2. DIMARC: arc C(200,0) R=10 0..90 deg, location (215,15), text location at (230,30)
+        [Fact]
+        public void H1_DimAssocZero_TextLocationPoint_RebuildsArcLengthDimension()
+        {
+            // Measured in AutoCAD 2021 (rv-dm55a-acad/pb.utf8.txt).
+            var tol = new Tolerance(1E-4, 1E-4, 1E-4);
+
+            // DIMARC: arc C(200,0) R=10 0..90 deg, location (215,15), text location at (230,30)
             // -> two dimension arc halves at radius 42.4264 = |(230,30)-(200,0)|, MTEXT at (230,30),
             // extension lines reaching 42.6064, and arc-length symbol arc moved with the text.
-            CadDocument docArc = Blank();
-            StandardCurrent(docArc.Database);
-            CadCommandSession sArc = Start(docArc, "ARC", "C", P(200, 0), P(210, 0), P(200, 10), "DIMASSOC", "0");
-            string sourceArc = Assert.Single(All<DxfArc>(docArc.ModelSpace)).Handle;
-            Run(sArc, "DIMARC", new[] { sourceArc }, P(215, 15), Enter, P(230, 30));
-            Assert.False(sArc.IsRunning);
-            Assert.Empty(All<DxfDimension>(docArc.ModelSpace));
+            CadDocument doc = Blank();
+            StandardCurrent(doc.Database);
+            CadCommandSession s = Start(doc, "ARC", "C", P(200, 0), P(210, 0), P(200, 10), "DIMASSOC", "0");
+            string sourceArc = Assert.Single(All<DxfArc>(doc.ModelSpace)).Handle;
+            Run(s, "DIMARC", new[] { sourceArc }, P(215, 15), Enter, P(230, 30));
+            Assert.False(s.IsRunning);
+            Assert.Empty(All<DxfDimension>(doc.ModelSpace));
 
-            List<DxfArc> addedArcs = All<DxfArc>(docArc.ModelSpace).Where(a => a.Handle != sourceArc).ToList();
+            List<DxfArc> addedArcs = All<DxfArc>(doc.ModelSpace).Where(a => a.Handle != sourceArc).ToList();
             Assert.Equal(3, addedArcs.Count);
-            double expectedArcRadius = Math.Sqrt(30.0 * 30.0 + 30.0 * 30.0); // 42.4264
-            List<DxfArc> dimArcs = addedArcs
-                .Where(a => Math.Abs(a.Radius - expectedArcRadius) <= tol.EqualPoint)
-                .ToList();
+            double expectedRadius = Math.Sqrt(30.0 * 30.0 + 30.0 * 30.0); // 42.4264
+            List<DxfArc> dimArcs = addedArcs.Where(a => Math.Abs(a.Radius - expectedRadius) <= tol.EqualPoint).ToList();
             Assert.Equal(2, dimArcs.Count);
             Assert.All(dimArcs, a => Near(new GeoPoint3(200, 0, 0), a.Center, tol.EqualPoint));
 
-            DxfMText arcText = Assert.Single(All<DxfMText>(docArc.ModelSpace));
+            DxfMText arcText = Assert.Single(All<DxfMText>(doc.ModelSpace));
+            Assert.Contains("15.7080", arcText.Contents, StringComparison.Ordinal);
             Near(new GeoPoint3(230, 30, 0), arcText.Location, tol.EqualPoint);
 
-            List<DxfLine> arcLines = All<DxfLine>(docArc.ModelSpace);
+            List<DxfLine> arcLines = All<DxfLine>(doc.ModelSpace);
             Assert.Equal(2, arcLines.Count);
-            double expectedArcExtReach = expectedArcRadius + 0.18; // 42.6064
+            double expectedExtReach = expectedRadius + 0.18; // 42.6064
             Assert.All(arcLines, l =>
             {
                 double maxDist = Math.Max(
                     (l.StartPoint - new GeoPoint3(200, 0, 0)).Length,
                     (l.EndPoint - new GeoPoint3(200, 0, 0)).Length
                 );
-                Assert.True(Math.Abs(maxDist - expectedArcExtReach) <= tol.EqualPoint);
+                Assert.True(Math.Abs(maxDist - expectedExtReach) <= tol.EqualPoint);
             });
 
             DxfArc symbolArc = Assert.Single(addedArcs, a => a.Radius < 1.0);
             Assert.True((symbolArc.Center - arcText.Location).Length < 2.0);
+        }
+
+        [Fact]
+        public void H1_DimAssocZero_Angular3Point_TextLocationOutsideSector_KeepsMeasuredAngleAndWholeArc()
+        {
+            // Measured in AutoCAD 2021 (rv2-dm55-acad/p1.utf8.txt:59-92).
+            var tol = new Tolerance(1E-4, 1E-4, 1E-4);
+            CadDocument doc = Blank();
+            StandardCurrent(doc.Database);
+            CadCommandSession s = Start(doc, "DIMASSOC", "0");
+            Run(s, "DIMANGULAR", Enter, P(100, 0), P(110, 0), P(100, 10), P(105, 5), Enter, P(80, -20));
+            Assert.False(s.IsRunning);
+            Assert.Empty(All<DxfDimension>(doc.ModelSpace));
+
+            double expectedRadius = Math.Sqrt(20.0 * 20.0 + 20.0 * 20.0); // 28.2843
+            DxfArc arc = Assert.Single(All<DxfArc>(doc.ModelSpace));
+            Near(new GeoPoint3(100, 0, 0), arc.Center, tol.EqualPoint);
+            Assert.True(Math.Abs(arc.Radius - expectedRadius) <= tol.EqualPoint);
+            Assert.True(Math.Abs(arc.StartAngle - 0.00636397) <= tol.EqualAngleRad);
+            Assert.True(Math.Abs(arc.EndAngle - 1.56443) <= tol.EqualAngleRad);
+
+            DxfMText text = Assert.Single(All<DxfMText>(doc.ModelSpace));
+            Assert.Contains("90°", text.Contents, StringComparison.Ordinal);
+            Near(new GeoPoint3(80, -20, 0), text.Location, tol.EqualPoint);
+
+            List<DxfLine> lines = All<DxfLine>(doc.ModelSpace);
+            Assert.Equal(2, lines.Count);
+            double expectedExtReach = expectedRadius + 0.18; // 28.4643
+            Assert.All(lines, l =>
+            {
+                double maxDist = Math.Max(
+                    (l.StartPoint - new GeoPoint3(100, 0, 0)).Length,
+                    (l.EndPoint - new GeoPoint3(100, 0, 0)).Length
+                );
+                Assert.True(Math.Abs(maxDist - expectedExtReach) <= tol.EqualPoint);
+            });
+        }
+
+        [Fact]
+        public void H1_DimAssocZero_Angular2Line_TextLocationOutsideQuadrant_KeepsFirstQuadrantAndWholeArc()
+        {
+            // Measured in AutoCAD 2021 (rv2-dm55-acad/p1.utf8.txt:94-144).
+            var tol = new Tolerance(1E-4, 1E-4, 1E-4);
+            CadDocument doc = Blank();
+            StandardCurrent(doc.Database);
+            CadCommandSession s = Start(doc, "LINE", P(300, 0), P(320, 0), Enter, "LINE", P(300, 0), P(300, 20), Enter);
+            List<DxfLine> sourceLines = All<DxfLine>(doc.ModelSpace);
+            string l1 = sourceLines[0].Handle;
+            string l2 = sourceLines[1].Handle;
+
+            Run(s, "DIMASSOC", "0", "DIMANGULAR", new[] { l1 }, new[] { l2 }, P(305, 5), Enter, P(280, -20));
+            Assert.False(s.IsRunning);
+            Assert.Empty(All<DxfDimension>(doc.ModelSpace));
+
+            double expectedRadius = Math.Sqrt(20.0 * 20.0 + 20.0 * 20.0); // 28.2843
+            DxfArc arc = Assert.Single(All<DxfArc>(doc.ModelSpace));
+            Near(new GeoPoint3(300, 0, 0), arc.Center, tol.EqualPoint);
+            Assert.True(Math.Abs(arc.Radius - expectedRadius) <= tol.EqualPoint);
+            Assert.True(Math.Abs(arc.StartAngle - 0.00636397) <= tol.EqualAngleRad);
+            Assert.True(Math.Abs(arc.EndAngle - 1.56443) <= tol.EqualAngleRad);
+
+            DxfMText text = Assert.Single(All<DxfMText>(doc.ModelSpace));
+            Assert.Contains("90°", text.Contents, StringComparison.Ordinal);
+            Near(new GeoPoint3(280, -20, 0), text.Location, tol.EqualPoint);
+
+            List<DxfLine> extLines = All<DxfLine>(doc.ModelSpace).Where(l => l.Handle != l1 && l.Handle != l2).ToList();
+            Assert.Equal(2, extLines.Count);
+            DxfLine extX = Assert.Single(extLines, l =>
+                Math.Abs(l.StartPoint.Y) <= tol.EqualPoint && Math.Abs(l.EndPoint.Y) <= tol.EqualPoint
+            );
+            Near(new GeoPoint3(320.0625, 0, 0), extX.StartPoint, tol.EqualPoint);
+            Near(new GeoPoint3(300.0 + expectedRadius + 0.18, 0, 0), extX.EndPoint, tol.EqualPoint);
+            DxfLine extY = Assert.Single(extLines, l =>
+                Math.Abs(l.StartPoint.X - 300.0) <= tol.EqualPoint && Math.Abs(l.EndPoint.X - 300.0) <= tol.EqualPoint
+            );
+            Near(new GeoPoint3(300, 20.0625, 0), extY.StartPoint, tol.EqualPoint);
+            Near(new GeoPoint3(300, expectedRadius + 0.18, 0), extY.EndPoint, tol.EqualPoint);
+        }
+
+        [Fact]
+        public void H1_DimAssocZero_ArcLength_TextLocationOutsideSweep_KeepsMeasuredLengthAndWholeArc()
+        {
+            // Measured in AutoCAD 2021 (rv2-dm55-acad/p1.utf8.txt:146-185).
+            var tol = new Tolerance(1E-4, 1E-4, 1E-4);
+            CadDocument doc = Blank();
+            StandardCurrent(doc.Database);
+            CadCommandSession s = Start(doc, "ARC", "C", P(200, 0), P(210, 0), P(200, 10), "DIMASSOC", "0");
+            string sourceArc = Assert.Single(All<DxfArc>(doc.ModelSpace)).Handle;
+            Run(s, "DIMARC", new[] { sourceArc }, P(215, 15), Enter, P(170, -30));
+            Assert.False(s.IsRunning);
+            Assert.Empty(All<DxfDimension>(doc.ModelSpace));
+
+            List<DxfArc> addedArcs = All<DxfArc>(doc.ModelSpace).Where(a => a.Handle != sourceArc).ToList();
+            Assert.Equal(2, addedArcs.Count); // 1 whole dimension arc + 1 arc-length symbol arc
+            double expectedRadius = Math.Sqrt(30.0 * 30.0 + 30.0 * 30.0); // 42.4264
+            DxfArc dimArc = Assert.Single(addedArcs, a => Math.Abs(a.Radius - expectedRadius) <= tol.EqualPoint);
+            Near(new GeoPoint3(200, 0, 0), dimArc.Center, tol.EqualPoint);
+            Assert.True(Math.Abs(dimArc.StartAngle - 0.00424264) <= tol.EqualAngleRad);
+            Assert.True(Math.Abs(dimArc.EndAngle - 1.56655) <= tol.EqualAngleRad);
+
+            DxfMText text = Assert.Single(All<DxfMText>(doc.ModelSpace));
+            Assert.Contains("15.7080", text.Contents, StringComparison.Ordinal);
+            Near(new GeoPoint3(170, -30, 0), text.Location, tol.EqualPoint);
+
+            DxfArc symbolArc = Assert.Single(addedArcs, a => a.Radius < 1.0);
+            Assert.True(Math.Abs(symbolArc.Radius - 0.144) <= tol.EqualPoint);
+            Assert.True((symbolArc.Center - text.Location).Length < 2.0);
         }
 
         [Fact]
