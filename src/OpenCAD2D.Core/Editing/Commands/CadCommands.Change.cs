@@ -758,7 +758,7 @@ namespace OpenCAD2D
                         "Specify new thickness",
                         null,
                         null,
-                        CommonEntityReal(c, GetThickness)
+                        CommonEntityReal(c, e => CadPropertyEditor.TryGetThickness(e, out double t) ? t : 0.0)
                     );
 
                     if (c.Input.Kind == CadInputKind.Number)
@@ -828,7 +828,11 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("PLotstyle"))
                 {
-                    string offered = CommonEntityText(c, e => PlotStyleNameOf(db, e), StringComparer.OrdinalIgnoreCase);
+                    string offered = CommonEntityText(
+                        c,
+                        e => CadProperties.EntityPlotStyleText(db, e),
+                        StringComparer.OrdinalIgnoreCase
+                    );
 
                     while (true)
                     {
@@ -1012,6 +1016,24 @@ namespace OpenCAD2D
                 case DxfDBText text:
                     z = text.Position.Z;
                     return true;
+                case DxfMText mtext:
+                    z = mtext.Location.Z;
+                    return true;
+                case DxfEllipse ellipse:
+                    if (
+                        Math.Abs(ellipse.MajorAxis.Z) > 1E-9
+                        || Math.Abs(ellipse.Normal.X) > 1E-9
+                        || Math.Abs(ellipse.Normal.Y) > 1E-9
+                    )
+                    {
+                        z = 0.0;
+                        return false;
+                    }
+
+                    z = ellipse.Center.Z;
+                    return true;
+                case DxfSpline spline:
+                    return TryUniformSplineZ(spline, out z);
                 case DxfBlockReference block:
                     z = block.Position.Z;
                     return true;
@@ -1024,58 +1046,121 @@ namespace OpenCAD2D
                 case DxfPolyline2d polyline2d:
                     z = polyline2d.Elevation;
                     return true;
+                case DxfHatch hatch:
+                    z = hatch.Normal.Z < 0.0 ? -hatch.Elevation : hatch.Elevation;
+                    return true;
+                case DxfSolid solid:
+                {
+                    double first = solid.GetPointAt(0).Z;
+
+                    for (short i = 1; i < 4; i++)
+                    {
+                        if (Math.Abs(solid.GetPointAt(i).Z - first) > 1E-9)
+                        {
+                            z = 0.0;
+                            return false;
+                        }
+                    }
+
+                    z = first;
+                    return true;
+                }
+                case DxfRay ray:
+                    if (Math.Abs(ray.UnitDir.Z) > 1E-9)
+                    {
+                        z = 0.0;
+                        return false;
+                    }
+
+                    z = ray.BasePoint.Z;
+                    return true;
+                case DxfXline xline:
+                    if (Math.Abs(xline.UnitDir.Z) > 1E-9)
+                    {
+                        z = 0.0;
+                        return false;
+                    }
+
+                    z = xline.BasePoint.Z;
+                    return true;
+                case DxfLeader leader when leader.NumVertices > 0:
+                {
+                    double first = leader.VertexAt(0).Z;
+
+                    for (int i = 1; i < leader.NumVertices; i++)
+                    {
+                        if (Math.Abs(leader.VertexAt(i).Z - first) > 1E-9)
+                        {
+                            z = 0.0;
+                            return false;
+                        }
+                    }
+
+                    z = first;
+                    return true;
+                }
+                case DxfTolerance tolerance:
+                    z = tolerance.Location.Z;
+                    return true;
+                case DxfWipeout wipeout:
+                    wipeout.GetOrientation(out GeoPoint3 origin, out GeoVector3 u, out GeoVector3 v);
+
+                    if (Math.Abs(u.Z) > 1E-9 || Math.Abs(v.Z) > 1E-9)
+                    {
+                        z = 0.0;
+                        return false;
+                    }
+
+                    z = origin.Z;
+                    return true;
                 default:
                     z = 0.0;
-                    return true;
+                    return false;
             }
         }
 
-        private static double GetThickness(DxfEntity entity)
+        private static bool TryUniformSplineZ(DxfSpline spline, out double z)
         {
-            switch (entity)
+            int count = spline.NumControlPoints;
+
+            if (count > 0)
             {
-                case DxfLine line:
-                    return line.Thickness;
-                case DxfCircle circle:
-                    return circle.Thickness;
-                case DxfArc arc:
-                    return arc.Thickness;
-                case DxfDBText text:
-                    return text.Thickness;
-                case DxfDBPoint point:
-                    return point.Thickness;
-                case DxfSolid solid:
-                    return solid.Thickness;
-                case DxfPolyline polyline:
-                    return polyline.Thickness;
-                default:
-                    return 0.0;
-            }
-        }
+                double first = spline.GetControlPointAt(0).Z;
 
-        private static string PlotStyleNameOf(DxfDatabase db, DxfEntity entity)
-        {
-            string handle = entity.Item.File.CommonValueOf(entity.Item, 390)?.Trim();
-
-            if (string.IsNullOrEmpty(handle))
-            {
-                return "ByLayer";
-            }
-
-            DxfDBDictionary names = db.PlotStyleNameDictionary;
-
-            if (names != null)
-            {
-                foreach (DxfDBDictionaryEntry entry in names)
+                for (int i = 1; i < count; i++)
                 {
-                    if (string.Equals(entry.Value.Handle, handle, StringComparison.OrdinalIgnoreCase))
+                    if (Math.Abs(spline.GetControlPointAt(i).Z - first) > 1E-9)
                     {
-                        return entry.Key;
+                        z = 0.0;
+                        return false;
                     }
                 }
+
+                z = first;
+                return true;
             }
 
-            return "ByLayer";
+            count = spline.NumFitPoints;
+
+            if (count > 0)
+            {
+                double first = spline.GetFitPointAt(0).Z;
+
+                for (int i = 1; i < count; i++)
+                {
+                    if (Math.Abs(spline.GetFitPointAt(i).Z - first) > 1E-9)
+                    {
+                        z = 0.0;
+                        return false;
+                    }
+                }
+
+                z = first;
+                return true;
+            }
+
+            z = 0.0;
+            return false;
         }
 
         /// <summary>A transparency as the prompt offers it: ByLayer, ByBlock, or a per cent from 0 to 90.</summary>
@@ -1224,6 +1309,12 @@ namespace OpenCAD2D
                 case DxfDBText text:
                     text.TransformBy(GeoTransform3.Translation(new GeoVector3(0.0, 0.0, level - text.Position.Z)));
                     break;
+                case DxfMText mtext:
+                    mtext.Location = new GeoPoint3(mtext.Location.X, mtext.Location.Y, level);
+                    break;
+                case DxfEllipse ellipse:
+                    ellipse.Center = new GeoPoint3(ellipse.Center.X, ellipse.Center.Y, level);
+                    break;
                 case DxfBlockReference block:
                     block.Position = new GeoPoint3(block.Position.X, block.Position.Y, level);
                     break;
@@ -1235,6 +1326,12 @@ namespace OpenCAD2D
                     break;
                 case DxfPolyline2d polyline2d:
                     polyline2d.Elevation = level;
+                    break;
+                case DxfHatch hatch:
+                    hatch.Elevation = hatch.Normal.Z < 0.0 ? -level : level;
+                    break;
+                case DxfTolerance tolerance:
+                    tolerance.Location = new GeoPoint3(tolerance.Location.X, tolerance.Location.Y, level);
                     break;
             }
         }

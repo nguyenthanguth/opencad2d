@@ -3,6 +3,8 @@ using System.IO;
 using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using OpenCAD2D.Wpf;
+using SkiaSharp;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
 
@@ -273,11 +275,14 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "LWUNITS", "0");
 
-            // -LWEIGHT ? lists inches and 0.010 -> 25 (0.25 mm), 0.012 -> 30 (0.30 mm), 0.011 rounds to 0.012".
+            // -LWEIGHT ? lists all 5 exact AutoCAD 2021 inch lines (07-edge-cases.utf8.txt:75-79) and
+            // 0.010 -> 25 (0.25 mm), 0.012 -> 30 (0.30 mm), 0.011 rounds to 0.012".
             Run(session, "-LWEIGHT", "?");
-            Assert.Contains(session.History, h =>
-                h.Contains("0.012\"") && h.Contains("0.000\"") || h.Contains("0.083\"")
-            );
+            Assert.Contains("ByLayer ByBlock  Default", session.History);
+            Assert.Contains(" 0.000\"  0.002\"   0.004\"     0.005\"  0.006\"   0.007\"", session.History);
+            Assert.Contains(" 0.008\"  0.010\"   0.012\"     0.014\"  0.016\"   0.020\"", session.History);
+            Assert.Contains(" 0.021\"  0.024\"   0.028\"     0.031\"  0.035\"   0.039\"", session.History);
+            Assert.Contains(" 0.042\"  0.047\"   0.055\"     0.062\"  0.079\"   0.083\"", session.History);
             Run(session, "0.010");
             Assert.Equal(DxfLineWeight.LineWeight025, document.Database.Celweight);
 
@@ -613,6 +618,359 @@ namespace OpenCAD2D.UnitTest
             Run(session, "MSLTSCALE", "2");
             Assert.Equal("Requires 0 or 1 only.", session.History.Last());
             Run(session, Esc);
+        }
+
+        // Round 2 Finding 1: -LINETYPE Load Reload must replace the whole definition (including clearing
+        // embedded text/shape groups on same-count reload and rewriting all dashes cleanly on count change).
+        [Fact]
+        public void Round2_Finding1_MinusLinetypeReload_ClearsTextOnSameCountAndHandlesCountChange_AcrossSaveReopen()
+        {
+            InTempFolder(folder =>
+            {
+                string fileA = Path.Combine(folder, "a.lin");
+                string fileB = Path.Combine(folder, "b.lin");
+                string fileC = Path.Combine(folder, "c.lin");
+                File.WriteAllText(fileA, "*MYGAS,Mine with GAS\r\nA,10,-4,[\"GAS\",STANDARD,S=2,R=0,X=-2,Y=-1],-6\r\n");
+                File.WriteAllText(fileB, "*MYGAS,plain\r\nA,10,-4,-6\r\n");
+                File.WriteAllText(fileC, "*MYGAS,four dashes\r\nA,5,-2,1,-2\r\n");
+
+                CadDocument document = Blank();
+                CadCommandSession session = Session(document);
+
+                // Load MYGAS with embedded text "GAS".
+                Run(session, "-LINETYPE", "Load", "MYGAS", fileA, Enter);
+                DxfLinetypeTableRecord initial = document.Database.LinetypeTable["MYGAS"];
+                string originalHandle = initial.Handle;
+                Assert.Equal(3, initial.NumDashes);
+                Assert.Equal("GAS", initial.TextAt(1));
+
+                // Same-count reload (3 dashes -> 3 plain dashes) must clear TextAt(1) and survive save/reopen.
+                Run(session, "-LINETYPE", "Load", "MYGAS", fileB, "Y", Enter);
+                Assert.Contains("Linetype \"MYGAS\" reloaded.", session.History);
+                DxfLinetypeTableRecord reloaded = document.Database.LinetypeTable["MYGAS"];
+                Assert.Equal(originalHandle, reloaded.Handle);
+                Assert.Equal("plain", reloaded.AsciiDescription);
+                Assert.Equal(3, reloaded.NumDashes);
+                Assert.Equal(20.0, reloaded.PatternLength, 6);
+                Assert.Equal(string.Empty, reloaded.TextAt(1));
+
+                string savedPlain = document.Database.ToText();
+                DxfDatabase reopenedPlain = DxfDatabase.Parse(savedPlain);
+                DxfLinetypeTableRecord reopenedRecord = reopenedPlain.LinetypeTable["MYGAS"];
+                Assert.Equal(3, reopenedRecord.NumDashes);
+                Assert.Equal(20.0, reopenedRecord.PatternLength, 6);
+                Assert.Equal(string.Empty, reopenedRecord.TextAt(1));
+                Assert.DoesNotContain("\n  9\nGAS\n", savedPlain.Replace("\r\n", "\n"));
+
+                // Count-change reload (3 dashes -> 4 dashes) preserves handle, updates dashes, survives save/reopen and UNDO.
+                Run(session, "-LINETYPE", "Load", "MYGAS", fileC, "Y", Enter);
+                DxfLinetypeTableRecord fourDash = document.Database.LinetypeTable["MYGAS"];
+                Assert.Equal(originalHandle, fourDash.Handle);
+                Assert.Equal(4, fourDash.NumDashes);
+                Assert.Equal(10.0, fourDash.PatternLength, 6);
+                Assert.Equal(5.0, fourDash.DashLengthAt(0), 6);
+                Assert.Equal(-2.0, fourDash.DashLengthAt(1), 6);
+                Assert.Equal(1.0, fourDash.DashLengthAt(2), 6);
+                Assert.Equal(-2.0, fourDash.DashLengthAt(3), 6);
+
+                DxfDatabase reopenedFour = DxfDatabase.Parse(document.Database.ToText());
+                Assert.Equal(4, reopenedFour.LinetypeTable["MYGAS"].NumDashes);
+                Assert.Equal(10.0, reopenedFour.LinetypeTable["MYGAS"].PatternLength, 6);
+
+                // Reload back to 3 dashes WITH text "GAS" (count change plain -> text), then UNDO.
+                Run(session, "-LINETYPE", "Load", "MYGAS", fileA, "Y", Enter);
+                DxfLinetypeTableRecord backToGas = document.Database.LinetypeTable["MYGAS"];
+                Assert.Equal(originalHandle, backToGas.Handle);
+                Assert.Equal(3, backToGas.NumDashes);
+                Assert.Equal("GAS", backToGas.TextAt(1));
+
+                Assert.True(document.Undo());
+                Assert.Equal(4, document.Database.LinetypeTable["MYGAS"].NumDashes);
+                Assert.Equal(string.Empty, document.Database.LinetypeTable["MYGAS"].TextAt(1));
+            });
+        }
+
+        // Round 2 Finding 2: Command previews (BuildLoose) must use the same MSLTSCALE factor as the drawn model entity.
+        [Fact]
+        public void Round2_Finding2_MsLtScale_AppliesToBuildLooseCommandPreviews()
+        {
+            CadDocument document = Blank();
+            CadLinetypes.Load(
+                document,
+                CadLinetypeFile.BuiltIn.Where(l => l.Name == "DASHED"),
+                CadLinetypeFile.BuiltInName
+            );
+            CadAnnotationScale.EnsureList(document.Database);
+            CadCommandSession session = Session(document);
+
+            var drawnLine = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(1000, 0, 0)) { Linetype = "DASHED" };
+            document.ApplyEdit("draw", null, s => s.Append(document.ModelSpace, drawnLine));
+
+            Run(session, "CANNOSCALE", "1:50");
+            Run(session, "MSLTSCALE", "1");
+
+            DisplayItem2 drawnModel = Assert.Single(document.GetDisplay(document.ModelSpace).Items, i =>
+                i.Handle == drawnLine.Handle
+            );
+            Assert.Equal(635.0, drawnModel.Style.Dashes[0], 6);
+
+            var looseLine = new DxfLine(new GeoPoint3(0, 50, 0), new GeoPoint3(1000, 50, 0)) { Linetype = "DASHED" };
+            DisplayItem2 previewItem = Assert.Single(document.BuildLoose(looseLine));
+            Assert.Equal(drawnModel.Style.Dashes[0], previewItem.Style.Dashes[0], 6);
+            Assert.Equal(drawnModel.Style.Dashes[1], previewItem.Style.Dashes[1], 6);
+
+            // In Paper Space, BuildLoose preview must not apply MSLTSCALE.
+            Run(session, "TILEMODE", "0");
+            DisplayItem2 paperPreview = Assert.Single(document.BuildLoose(looseLine));
+            Assert.Equal(12.7, paperPreview.Style.Dashes[0], 6);
+
+            // Back in Model Space with MSLTSCALE = 0, BuildLoose returns unscaled dashes.
+            Run(session, "TILEMODE", "1");
+            Run(session, "MSLTSCALE", "0");
+            DisplayItem2 offPreview = Assert.Single(document.BuildLoose(looseLine));
+            Assert.Equal(12.7, offPreview.Style.Dashes[0], 6);
+        }
+
+        // Round 2 Finding 3: CHPROP reuses CadPropertyEditor.TryGetThickness (including heavy 2D polylines)
+        // and CadProperties.EntityPlotStyleText.
+        [Fact]
+        public void Round2_Finding3_ChProp_OffersHeavyPolyline2dThicknessAndNamedPlotStyle()
+        {
+            CadDocument document = Blank();
+            var poly2d = new DxfPolyline2d { Thickness = 5.0 };
+            poly2d.AppendVertex(new DxfVertex2d(new GeoPoint3(0, 0, 0), 0.0, 0.0, 0.0, 0.0));
+            poly2d.AppendVertex(new DxfVertex2d(new GeoPoint3(10, 0, 0), 0.0, 0.0, 0.0, 0.0));
+            document.ApplyEdit("draw", null, s => s.Append(document.ModelSpace, poly2d));
+
+            CadCommandSession session = Session(document);
+            Run(session, "CHPROP", new[] { poly2d.Handle }, Enter, "Thickness");
+            Assert.Equal("Specify new thickness <5.0000>:", session.PromptText);
+            Run(session, Enter, Enter);
+            Assert.Equal(5.0, Entity<DxfPolyline2d>(document, poly2d.Handle).Thickness);
+
+            // STB drawing: CHPROP PLotstyle offers the entity's named plot style (or <varies>) via CadProperties.EntityPlotStyleText.
+            var stbDb = new DxfDatabase("AC1027");
+            stbDb.SetHeader("$PSTYLEMODE", new DxfTypedValue(290, "0"));
+            var stb1 = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0));
+            var stb2 = new DxfLine(new GeoPoint3(0, 10, 0), new GeoPoint3(10, 10, 0));
+            stbDb.ModelSpace.AppendEntity(stb1);
+            stbDb.ModelSpace.AppendEntity(stb2);
+            CadDocument stbDoc = CadDocument.From(stbDb, "stb-chprop.dxf");
+            CadCommandSession stbSession = Session(stbDoc);
+            Run(stbSession, "CHPROP", new[] { stb1.Handle }, Enter, "PLotstyle", "Normal", "PLotstyle");
+            Assert.Equal("Enter new plot style name or [?] <Normal>:", stbSession.PromptText);
+            Run(stbSession, Enter, Enter);
+            Run(stbSession, "CHPROP", new[] { stb1.Handle, stb2.Handle }, Enter, "PLotstyle");
+            Assert.Equal("Enter new plot style name or [?] <varies>:", stbSession.PromptText);
+            Run(stbSession, Enter, Enter);
+        }
+
+        // Round 2 Finding 4: TryGetElevation covers MTEXT, ELLIPSE, SPLINE and other planar entities,
+        // and returns <varies> for mixed elevations or entities without a single elevation.
+        [Fact]
+        public void Round2_Finding4_ChangeElev_ReadsMTextEllipseSpline_AndReturnsVariesOnMixedOrUnsupported()
+        {
+            CadDocument document = Blank();
+            var lineZ0 = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0));
+            var mtextZ5 = new DxfMText
+            {
+                Location = new GeoPoint3(0, 10, 5),
+                TextHeight = 2.5,
+                Contents = "HELLO",
+            };
+            var ellipseZ5 = new DxfEllipse(
+                new GeoPoint3(20, 0, 5),
+                new GeoVector3(0, 0, 1),
+                new GeoVector3(10, 0, 0),
+                0.5,
+                0.0,
+                2.0 * Math.PI
+            );
+            var splineZ5 = new DxfSpline(
+                2,
+                true,
+                false,
+                false,
+                new[] { new GeoPoint3(0, 20, 5), new GeoPoint3(5, 25, 5), new GeoPoint3(10, 20, 5) },
+                new[] { 0.0, 0.0, 0.0, 1.0, 1.0, 1.0 },
+                new[] { 1.0, 1.0, 1.0 },
+                1E-10,
+                1E-9
+            );
+            var poly3d = new DxfPolyline3d(
+                DxfPoly3dType.SimplePoly,
+                new[] { new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 5) },
+                false
+            );
+
+            document.ApplyEdit("draw", null, s =>
+            {
+                s.Append(document.ModelSpace, lineZ0);
+                s.Append(document.ModelSpace, mtextZ5);
+                s.Append(document.ModelSpace, ellipseZ5);
+                s.Append(document.ModelSpace, splineZ5);
+                s.Append(document.ModelSpace, poly3d);
+            });
+
+            CadCommandSession session = Session(document);
+
+            // LINE at Z=0 + MTEXT at Z=5 must offer <varies>, not <0.0000>.
+            Run(session, "CHANGE", new[] { lineZ0.Handle, mtextZ5.Handle }, Enter, "Properties", "Elev");
+            Assert.Equal("Specify new elevation <varies>:", session.PromptText);
+            Run(session, Enter, Enter);
+
+            // MTEXT alone at Z=5 offers <5.0000> and setting 8 moves it to Z=8 (measured in AutoCAD 2021).
+            Run(session, "CHANGE", new[] { mtextZ5.Handle }, Enter, "Properties", "Elev");
+            Assert.Equal("Specify new elevation <5.0000>:", session.PromptText);
+            Run(session, "8", Enter);
+            Assert.Equal(8.0, Entity<DxfMText>(document, mtextZ5.Handle).Location.Z, 6);
+
+            // ELLIPSE alone at Z=5 offers <5.0000>; mixed with LINE at Z=0 offers <varies>.
+            Run(session, "CHANGE", new[] { ellipseZ5.Handle }, Enter, "Properties", "Elev");
+            Assert.Equal("Specify new elevation <5.0000>:", session.PromptText);
+            Run(session, Enter, Enter);
+            Run(session, "CHANGE", new[] { lineZ0.Handle, ellipseZ5.Handle }, Enter, "Properties", "Elev");
+            Assert.Equal("Specify new elevation <varies>:", session.PromptText);
+            Run(session, Enter, Enter);
+
+            // SPLINE alone at Z=5 offers <5.0000>; mixed with LINE at Z=0 offers <varies>.
+            Run(session, "CHANGE", new[] { splineZ5.Handle }, Enter, "Properties", "Elev");
+            Assert.Equal("Specify new elevation <5.0000>:", session.PromptText);
+            Run(session, Enter, Enter);
+            Run(session, "CHANGE", new[] { lineZ0.Handle, splineZ5.Handle }, Enter, "Properties", "Elev");
+            Assert.Equal("Specify new elevation <varies>:", session.PromptText);
+            Run(session, Enter, Enter);
+
+            // Non-planar / unsupported entity offers <varies>, never a false <0.0000>.
+            Run(session, "CHANGE", new[] { poly3d.Handle }, Enter, "Properties", "Elev");
+            Assert.Equal("Specify new elevation <varies>:", session.PromptText);
+            Run(session, Enter, Enter);
+        }
+
+        // Round 2 Finding 5: SkiaCanvasRenderer viewport dash division keeps viewport dashes identical
+        // between MSLTSCALE = 0 and MSLTSCALE = 1 at CANNOSCALE 1:50 (for both PSLTSCALE = 1 and 0).
+        [Theory]
+        [InlineData(1)]
+        [InlineData(0)]
+        public void Round2_Finding5_ViewportDashDivisionInSkiaRenderer_MatchesMsLtScaleZero(int psltscale)
+        {
+            CadDocument document = Blank();
+            CadLinetypes.Load(
+                document,
+                CadLinetypeFile.BuiltIn.Where(l => l.Name == "DASHED"),
+                CadLinetypeFile.BuiltInName
+            );
+            CadAnnotationScale.EnsureList(document.Database);
+            CadSpace layout = document.Spaces.First(s => !s.IsModel);
+
+            var modelLine = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0))
+            {
+                Linetype = "DASHED",
+                Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 1),
+            };
+            var vp = new DxfViewport();
+
+            document.ApplyEdit("setup", null, s =>
+            {
+                s.Append(document.ModelSpace, modelLine);
+                if (!layout.Block.OfType<DxfViewport>().Any())
+                {
+                    s.Append(layout, new DxfViewport { Width = 297, Height = 210 });
+                }
+
+                vp.SetDatabaseDefaults(s.Database);
+                s.Append(layout, vp);
+                vp.CenterPoint = new GeoPoint3(50, 50, 0);
+                vp.Width = 100;
+                vp.Height = 100;
+                vp.ViewCenter = new GeoPoint2(50, 0);
+                vp.ViewHeight = 100;
+                vp.On = true;
+            });
+
+            CadCommandSession session = Session(document);
+            Run(session, "CANNOSCALE", "1:50");
+            Run(session, "TILEMODE", "0");
+            Run(session, "PSLTSCALE", psltscale.ToString());
+
+            SKBitmap RenderLayout(out int lineY)
+            {
+                var bitmap = new SKBitmap(200, 200, SKColorType.Rgba8888, SKAlphaType.Premul);
+                var view = new CadView(200, 200);
+                view.ZoomTo(new DisplayBox(0.0, 0.0, 100.0, 100.0), 0.0);
+                DisplayList2 list = document.GetDisplay(layout);
+                DisplayViewport2 drawnVp = Assert.Single(list.Items.OfType<DisplayViewport2>(), v =>
+                    v.Handle == vp.Handle
+                );
+                Assert.True(drawnVp.Model.Count > 0);
+                Assert.Equal(psltscale == 1, drawnVp.PaperSpaceLinetypeScale);
+                lineY = (int)Math.Round(drawnVp.ModelToPaper.Then(view.DrawingToScreen).Y(50.0, 0.0));
+
+                using (var canvas = new SKCanvas(bitmap))
+                using (var renderer = new SkiaCanvasRenderer())
+                {
+                    canvas.Clear(SKColors.Black);
+                    renderer.Render(
+                        canvas,
+                        document,
+                        layout,
+                        view,
+                        new CanvasOptions { Background = 0x000000, Paper = 0x000000 }
+                    );
+                }
+
+                return bitmap;
+            }
+
+            Run(session, "MSLTSCALE", "0");
+            using (SKBitmap atZero = RenderLayout(out int lineY))
+            {
+                Run(session, "MSLTSCALE", "1");
+                Assert.Equal(50.0, document.GetDisplay(document.ModelSpace).ModelSpaceLinetypeScale, 6);
+
+                using (SKBitmap atOne = RenderLayout(out _))
+                {
+                    // Verify the line inside the viewport actually drew red dashes AND dark gaps (not blank or solid).
+                    int lit = 0;
+                    int dark = 0;
+
+                    for (int x = 10; x < 190; x++)
+                    {
+                        bool colLit = false;
+
+                        for (int y = Math.Max(0, lineY - 2); y <= Math.Min(199, lineY + 2); y++)
+                        {
+                            SKColor c = atZero.GetPixel(x, y);
+                            if (c.Red >= 64 && c.Green < 32 && c.Blue < 32)
+                            {
+                                colLit = true;
+                                break;
+                            }
+                        }
+
+                        if (colLit)
+                        {
+                            lit++;
+                        }
+                        else
+                        {
+                            dark++;
+                        }
+                    }
+
+                    Assert.True(
+                        lit > 20,
+                        $"Expected dashed red pixels inside viewport (lineY={lineY}), got lit={lit}."
+                    );
+                    Assert.True(
+                        dark > 20,
+                        $"Expected gaps between dashes inside viewport (lineY={lineY}), got dark={dark}."
+                    );
+
+                    // Every pixel rendered at MSLTSCALE = 1 must match MSLTSCALE = 0 identically.
+                    Assert.Equal(atZero.Bytes, atOne.Bytes);
+                }
+            }
         }
     }
 }

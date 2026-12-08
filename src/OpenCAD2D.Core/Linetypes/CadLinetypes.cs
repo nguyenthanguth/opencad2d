@@ -349,16 +349,30 @@ namespace OpenCAD2D
                 styles[i] = style;
             }
 
-            record.AsciiDescription = linetype.Description;
-
             if (record.Item != null && record.NumDashes != linetype.Elements.Count)
             {
-                WriteDashesDirect(record, linetype, styles);
+                ReplaceResidentDashes(database, record, linetype, styles);
+                record.AsciiDescription = linetype.Description;
                 record.PatternLength = linetype.PatternLength;
                 return;
             }
 
-            record.NumDashes = linetype.Elements.Count;
+            WriteRecordDashes(record, linetype, styles);
+        }
+
+        /// <summary>Writes description, dash count (when unbound), all dash lengths and text/shape groups onto <paramref name="record"/> via GeometryHelper's linetype API.</summary>
+        private static void WriteRecordDashes(
+            DxfLinetypeTableRecord record,
+            CadLinetypeDefinition linetype,
+            DxfTextStyleTableRecord[] styles
+        )
+        {
+            record.AsciiDescription = linetype.Description;
+
+            if (record.Item == null)
+            {
+                record.NumDashes = linetype.Elements.Count;
+            }
 
             for (int i = 0; i < linetype.Elements.Count; i++)
             {
@@ -367,7 +381,25 @@ namespace OpenCAD2D
 
                 if (element.Kind != CadLinetypeElementKind.Text)
                 {
+                    if (record.Item != null)
+                    {
+                        if (record.TextAt(i).Length > 0)
+                        {
+                            record.SetTextAt(i, string.Empty);
+                        }
+
+                        if (record.ShapeNumberAt(i) != 0)
+                        {
+                            record.SetShapeNumberAt(i, 0);
+                        }
+                    }
+
                     continue;
+                }
+
+                if (record.Item != null && record.ShapeNumberAt(i) != 0)
+                {
+                    record.SetShapeNumberAt(i, 0);
                 }
 
                 record.SetTextAt(i, element.Value);
@@ -387,81 +419,47 @@ namespace OpenCAD2D
 
         private static readonly int[] LinetypeDashCodes = { 73, 49, 74, 75, 340, 46, 50, 44, 45, 9 };
 
-        /// <summary>Replaces all dash groups (73 and 49..9) of an existing LTYPE record when reloading changes the dash count.</summary>
-        private static void WriteDashesDirect(
+        /// <summary>
+        /// Replaces the dash definition of an already-resident LTYPE record when reloading changes the element count,
+        /// keeping the record's handle intact while letting GeometryHelper's own linetype API serialize every LTYPE group
+        /// via a temporary record that is erased immediately afterwards.
+        /// </summary>
+        private static void ReplaceResidentDashes(
+            DxfDatabase database,
             DxfLinetypeTableRecord record,
             CadLinetypeDefinition linetype,
             DxfTextStyleTableRecord[] styles
         )
         {
-            DxfFile file = record.Item.File;
-            bool markers = file.HasMarkers;
-            var groups = new List<KeyValuePair<int, string>>
-            {
-                new KeyValuePair<int, string>(
-                    73,
-                    linetype.Elements.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                ),
-            };
+            string tempName;
 
-            for (int i = 0; i < linetype.Elements.Count; i++)
+            do
             {
-                CadLinetypeElement element = linetype.Elements[i];
-                groups.Add(
-                    new KeyValuePair<int, string>(
-                        49,
-                        element.Length.ToString("R", System.Globalization.CultureInfo.InvariantCulture)
-                    )
-                );
+                tempName = "__reload_" + Guid.NewGuid().ToString("N");
+            } while (database.LinetypeTable.Has(tempName));
 
-                if (!markers)
+            var fresh = new DxfLinetypeTableRecord { Name = tempName };
+            WriteRecordDashes(fresh, linetype, styles);
+            database.LinetypeTable.Add(fresh);
+
+            try
+            {
+                var groups = new List<KeyValuePair<int, string>>();
+
+                foreach (DxfTypedValue group in fresh.Item.File.OwnGroupsOf(fresh.Item, 0))
                 {
-                    continue;
+                    if (Array.IndexOf(LinetypeDashCodes, (int)group.TypeCode) >= 0)
+                    {
+                        groups.Add(new KeyValuePair<int, string>(group.TypeCode, group.Value));
+                    }
                 }
 
-                if (element.Kind != CadLinetypeElementKind.Text)
-                {
-                    groups.Add(new KeyValuePair<int, string>(74, "0"));
-                    continue;
-                }
-
-                int flags = 2 | (element.RotationKind == CadLinetypeRotation.Absolute ? 1 : 0);
-                groups.Add(
-                    new KeyValuePair<int, string>(74, flags.ToString(System.Globalization.CultureInfo.InvariantCulture))
-                );
-                groups.Add(new KeyValuePair<int, string>(75, "0"));
-                groups.Add(new KeyValuePair<int, string>(340, styles[i].Handle));
-                groups.Add(
-                    new KeyValuePair<int, string>(
-                        46,
-                        element.Scale.ToString("R", System.Globalization.CultureInfo.InvariantCulture)
-                    )
-                );
-                groups.Add(
-                    new KeyValuePair<int, string>(
-                        50,
-                        (element.Rotation * Math.PI / 180.0).ToString(
-                            "R",
-                            System.Globalization.CultureInfo.InvariantCulture
-                        )
-                    )
-                );
-                groups.Add(
-                    new KeyValuePair<int, string>(
-                        44,
-                        element.X.ToString("R", System.Globalization.CultureInfo.InvariantCulture)
-                    )
-                );
-                groups.Add(
-                    new KeyValuePair<int, string>(
-                        45,
-                        element.Y.ToString("R", System.Globalization.CultureInfo.InvariantCulture)
-                    )
-                );
-                groups.Add(new KeyValuePair<int, string>(9, element.Value));
+                record.Item.File.ReplaceOwn(record.Item, 0, LinetypeDashCodes, groups, LinetypeGroupOrder, false);
             }
-
-            file.ReplaceOwn(record.Item, 0, LinetypeDashCodes, groups, LinetypeGroupOrder, false);
+            finally
+            {
+                fresh.Erase();
+            }
         }
 
         /// <summary>
