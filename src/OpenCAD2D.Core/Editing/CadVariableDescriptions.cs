@@ -240,6 +240,8 @@ namespace OpenCAD2D
                 "The radius FILLET rounds a corner with, in drawing units: 10 rounds a corner with a 10 mm arc.",
             ["OFFSETDIST"] =
                 "The distance OFFSET offers as its default, in drawing units. A negative value makes it ask for a through point.",
+            ["OFFSETGAPTYPE"] =
+                "How OFFSET closes gaps at polyline corners: 0 extends the segments, 1 rounds them with an arc, 2 chamfers them.",
             ["TRIMEXTENDMODE"] =
                 "How TRIM and EXTEND start: 1 Quick, where every object is an edge and you just pick what to cut or lengthen; 0 Standard, where you choose the edges first.",
             ["COPYMODE"] = "0 lets COPY repeat until you stop it, 1 copies once.",

@@ -1,18 +1,24 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using GeometryHelper;
+using GeometryHelper.Core;
 using GeometryHelper.Dxf;
+using GeometryHelper.Enums;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
 {
     /// <summary>
     /// OFFSET as AutoCAD 2021 asks it: a distance or Through, Erase and Layer, then an object and the side, again and again,
-    /// with Multiple and Undo inside. The curve is the library's <c>GetOffsetCurves</c>, which keeps arcs, runs the corners
-    /// of a polyline on until they meet (OFFSETGAPTYPE 0) and cuts away what comes nearer than the distance.
+    /// with Multiple and Undo inside. Polylines follow OFFSETGAPTYPE (0 extend, 1 fillet, 2 chamfer) and keep per-vertex
+    /// widths; other curves use the library's <c>GetOffsetCurves</c>.
     /// </summary>
     internal static partial class CadCommands
     {
+        // The session key shared by OFFSETGAPTYPE (0 extend, 1 fillet, 2 chamfer) and OFFSET.
+        internal const string OffsetGapTypeKey = "offsetgaptype";
+
         private static readonly GeoVector3 PlanUp = new GeoVector3(0.0, 0.0, 1.0);
 
         private static IEnumerable<CadPrompt> Offset(CadCommandContext c)
@@ -20,12 +26,14 @@ namespace OpenCAD2D
             bool erase = c.Remembered("offset.erase", 0.0) != 0.0;
             bool current = c.Remembered("offset.layer", 0.0) != 0.0;
             double distance = c.Remembered("offset.distance", -1.0);
+            int gapType = (int)Kept(c.Session, OffsetGapTypeKey, 0.0);
             c.Write(
                 "Current settings: Erase source="
                     + (erase ? "Yes" : "No")
                     + "  Layer="
                     + (current ? "Current" : "Source")
-                    + "  OFFSETGAPTYPE=0"
+                    + "  OFFSETGAPTYPE="
+                    + gapType.ToString(CultureInfo.InvariantCulture)
             );
 
             while (true)
@@ -369,13 +377,24 @@ namespace OpenCAD2D
                             : OutsideEllipse(ellipse, side);
                         made = ellipse.GetOffsetCurves(outsideEllipse ? length : -length);
                         break;
+                    case DxfPolyline polyline:
+                    {
+                        GeoVector3 way = Way(curve, near, session.Tolerance.EqualPoint);
+                        double left = way.X * away.Y - way.Y * away.X;
+                        double signed = left < 0.0 ? length : -length;
+                        int gapType = (int)Kept(session, OffsetGapTypeKey, 0.0);
+                        made = OffsetPolyline(polyline, signed, gapType, session.Tolerance);
+                        break;
+                    }
                     default:
+                    {
                         // A line goes to the left of its way above nought, a polyline and a spline to the right, seen from above.
                         GeoVector3 way = Way(curve, near, session.Tolerance.EqualPoint);
                         double left = way.X * away.Y - way.Y * away.X;
                         double signed = straight ? (left > 0.0 ? length : -length) : (left < 0.0 ? length : -length);
                         made = curve.GetOffsetCurvesGivenPlaneNormal(PlanUp, signed);
                         break;
+                    }
                 }
             }
             catch (Exception exception)
@@ -456,6 +475,437 @@ namespace OpenCAD2D
             double u = from.DotProduct(major) / major.DotProduct(major);
             double v = from.DotProduct(minor) / minor.DotProduct(minor);
             return u * u + v * v > 1.0;
+        }
+
+        /// <summary>
+        /// Offsets a lightweight polyline honouring OFFSETGAPTYPE (0 extend/miter, 1 fillet/round, 2 chamfer) and keeping
+        /// per-vertex widths as AutoCAD 2021 does: matched segments keep their own start/end widths, and inserted corner-fill
+        /// arcs or chamfers take the preceding segment's ending width.
+        /// </summary>
+        private static IReadOnlyList<DxfCurve> OffsetPolyline(
+            DxfPolyline polyline,
+            double signed,
+            int gapType,
+            Tolerance tolerance
+        )
+        {
+            if (!PlanUp.IsParallelTo(polyline.Normal, Tolerance.Default))
+            {
+                throw new ArgumentException("A polyline is offset in its own plane.", nameof(polyline));
+            }
+
+            int n = polyline.NumberOfVertices;
+
+            if (n < 2)
+            {
+                throw new InvalidOperationException("A polyline needs two vertices at least.");
+            }
+
+            double constant = polyline.ConstantWidth;
+            bool hasPerVertexWidths = false;
+
+            for (int i = 0; i < n; i++)
+            {
+                if (polyline.GetStartWidthAt(i) != constant || polyline.GetEndWidthAt(i) != constant)
+                {
+                    hasPerVertexWidths = true;
+                    break;
+                }
+            }
+
+            if (gapType == 0 && !hasPerVertexWidths)
+            {
+                return polyline.GetOffsetCurvesGivenPlaneNormal(PlanUp, signed);
+            }
+
+            double offsetDist = PlanUp.DotProduct(polyline.Normal) < 0.0 ? -signed : signed;
+            OffsetOptions options =
+                gapType == 1 ? new OffsetOptions(OffsetJoin.Round)
+                : gapType == 2 ? new OffsetOptions(OffsetJoin.Chamfer)
+                : new OffsetOptions(OffsetJoin.Miter, double.PositiveInfinity);
+
+            var srcPoints = new List<GeoPoint2>(n);
+            var srcBulges = new List<double>(n);
+            var srcSw = new List<double>(n);
+            var srcEw = new List<double>(n);
+
+            for (int i = 0; i < n; i++)
+            {
+                srcPoints.Add(polyline.GetPoint2dAt(i));
+                srcBulges.Add(polyline.GetBulgeAt(i));
+                srcSw.Add(polyline.GetStartWidthAt(i));
+                srcEw.Add(polyline.GetEndWidthAt(i));
+            }
+
+            var chains = new List<KeyValuePair<IReadOnlyList<GeoPoint2>, KeyValuePair<IReadOnlyList<double>, bool>>>();
+
+            if (polyline.Closed)
+            {
+                List<GeoPoint2> loopPts = srcPoints;
+                List<double> loopBulges = srcBulges;
+
+                if (loopPts.Count < 3)
+                {
+                    loopPts = new List<GeoPoint2>(n * 2);
+                    loopBulges = new List<double>(n * 2);
+
+                    for (int i = 0; i < n; i++)
+                    {
+                        GeoPoint2 a = srcPoints[i];
+                        GeoPoint2 b = srcPoints[(i + 1) % n];
+                        double bulge = srcBulges[i];
+                        GeoPoint2 mid;
+                        double halfBulge;
+
+                        if (
+                            DxfBulgeChain.TryArc(
+                                a.X,
+                                a.Y,
+                                b.X,
+                                b.Y,
+                                bulge,
+                                out double cx,
+                                out double cy,
+                                out double r,
+                                out double a0,
+                                out double theta
+                            )
+                        )
+                        {
+                            double angle = a0 + theta * 0.5;
+                            mid = new GeoPoint2(cx + Math.Cos(angle) * r, cy + Math.Sin(angle) * r);
+                            halfBulge = Math.Tan(Math.Atan(bulge) * 0.5);
+                        }
+                        else
+                        {
+                            mid = new GeoPoint2((a.X + b.X) * 0.5, (a.Y + b.Y) * 0.5);
+                            halfBulge = 0.0;
+                        }
+
+                        loopPts.Add(a);
+                        loopBulges.Add(halfBulge);
+                        loopPts.Add(mid);
+                        loopBulges.Add(halfBulge);
+                    }
+                }
+
+                var polygon = new GeoPolygonArc2(loopPts, loopBulges);
+
+                if (Offset2.CrossingsOf(polygon, Tolerance.Default) > 0)
+                {
+                    return Array.Empty<DxfCurve>();
+                }
+
+                double sideways = polygon.IsClockwise ? -offsetDist : offsetDist;
+
+                foreach (GeoPolygonArc2 one in Offset2.Offset(polygon, sideways, options, Tolerance.Default, false))
+                {
+                    chains.Add(
+                        new KeyValuePair<IReadOnlyList<GeoPoint2>, KeyValuePair<IReadOnlyList<double>, bool>>(
+                            one.Vertices,
+                            new KeyValuePair<IReadOnlyList<double>, bool>(one.Bulges, true)
+                        )
+                    );
+                }
+            }
+            else
+            {
+                var chain = new GeoPolylineArc2(srcPoints, srcBulges);
+
+                foreach (GeoPolylineArc2 one in Offset2.Offset(chain, -offsetDist, options, Tolerance.Default))
+                {
+                    chains.Add(
+                        new KeyValuePair<IReadOnlyList<GeoPoint2>, KeyValuePair<IReadOnlyList<double>, bool>>(
+                            one.Vertices,
+                            new KeyValuePair<IReadOnlyList<double>, bool>(one.Bulges, false)
+                        )
+                    );
+                }
+            }
+
+            var result = new List<DxfCurve>(chains.Count);
+
+            foreach (KeyValuePair<IReadOnlyList<GeoPoint2>, KeyValuePair<IReadOnlyList<double>, bool>> item in chains)
+            {
+                IReadOnlyList<GeoPoint2> pts = item.Key;
+                IReadOnlyList<double> bulges = item.Value.Key;
+                bool closed = item.Value.Value;
+
+                if (pts.Count < 2)
+                {
+                    continue;
+                }
+
+                double[] outSw = null;
+                double[] outEw = null;
+
+                if (hasPerVertexWidths)
+                {
+                    MapOffsetWidths(
+                        srcPoints,
+                        srcBulges,
+                        srcSw,
+                        srcEw,
+                        polyline.Closed,
+                        offsetDist,
+                        pts,
+                        bulges,
+                        closed,
+                        tolerance,
+                        out outSw,
+                        out outEw
+                    );
+                }
+
+                var made = new DxfPolyline();
+
+                for (int i = 0; i < pts.Count; i++)
+                {
+                    double b = i < bulges.Count ? bulges[i] : 0.0;
+                    made.AddVertexAt(
+                        i,
+                        pts[i],
+                        b,
+                        hasPerVertexWidths ? outSw[i] : 0.0,
+                        hasPerVertexWidths ? outEw[i] : 0.0
+                    );
+                }
+
+                made.SetPropertiesFrom(polyline);
+                made.Normal = polyline.Normal;
+                made.Elevation = polyline.Elevation;
+                made.Thickness = polyline.Thickness;
+                made.Plinegen = polyline.Plinegen;
+                made.Closed = closed;
+
+                if (!hasPerVertexWidths && constant != 0.0)
+                {
+                    made.ConstantWidth = constant;
+                }
+
+                result.Add(made);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Maps source polyline segment widths onto an offset polyline: segments lying on a source segment's offset carrier
+        /// keep that segment's start/end widths; corner-fill segments (OFFSETGAPTYPE 1 fillet arcs or 2 chamfers) take the
+        /// preceding segment's ending width as both start and end width, matching AutoCAD 2021.
+        /// </summary>
+        private static void MapOffsetWidths(
+            IReadOnlyList<GeoPoint2> srcPts,
+            IReadOnlyList<double> srcBulges,
+            IReadOnlyList<double> srcSw,
+            IReadOnlyList<double> srcEw,
+            bool srcClosed,
+            double offsetDist,
+            IReadOnlyList<GeoPoint2> outPts,
+            IReadOnlyList<double> outBulges,
+            bool outClosed,
+            Tolerance tolerance,
+            out double[] outSw,
+            out double[] outEw
+        )
+        {
+            int outCount = outPts.Count;
+            outSw = new double[outCount];
+            outEw = new double[outCount];
+            int outSegs = outClosed ? outCount : outCount - 1;
+            int srcCount = srcPts.Count;
+            int srcSegs = srcClosed ? srcCount : srcCount - 1;
+            var matched = new bool[outSegs];
+            double matchTol = Math.Max(tolerance.EqualPoint * 10.0, 1E-5);
+
+            for (int j = 0; j < outSegs; j++)
+            {
+                GeoPoint2 p = outPts[j];
+                GeoPoint2 q = outPts[(j + 1) % outCount];
+                double ob = j < outBulges.Count ? outBulges[j] : 0.0;
+                bool outArc = DxfBulgeChain.TryArc(
+                    p.X,
+                    p.Y,
+                    q.X,
+                    q.Y,
+                    ob,
+                    out double ocx,
+                    out double ocy,
+                    out double orad,
+                    out double oa0,
+                    out double otheta
+                );
+                GeoVector2 ovec = q - p;
+                double olen = ovec.Length;
+
+                if (!outArc && olen <= tolerance.EqualPoint)
+                {
+                    continue;
+                }
+
+                int bestIdx = -1;
+                bool bestReversed = false;
+                double bestPrimary = double.PositiveInfinity;
+                double bestSecondary = double.PositiveInfinity;
+
+                for (int i = 0; i < srcSegs; i++)
+                {
+                    GeoPoint2 a = srcPts[i];
+                    GeoPoint2 b = srcPts[(i + 1) % srcCount];
+                    double sb = srcBulges[i];
+                    bool srcArc = DxfBulgeChain.TryArc(
+                        a.X,
+                        a.Y,
+                        b.X,
+                        b.Y,
+                        sb,
+                        out double scx,
+                        out double scy,
+                        out double srad,
+                        out double sa0,
+                        out double stheta
+                    );
+
+                    if (srcArc != outArc)
+                    {
+                        continue;
+                    }
+
+                    if (!srcArc)
+                    {
+                        GeoVector2 svec = b - a;
+                        double slen = svec.Length;
+
+                        if (slen <= tolerance.EqualPoint)
+                        {
+                            continue;
+                        }
+
+                        double ux = svec.X / slen;
+                        double uy = svec.Y / slen;
+                        double oux = ovec.X / olen;
+                        double ouy = ovec.Y / olen;
+                        double dot = ux * oux + uy * ouy;
+
+                        if (Math.Abs(dot) < 1.0 - 1E-5)
+                        {
+                            continue;
+                        }
+
+                        // Right-hand unit normal in OCS (positive offsetDist moves along right normal).
+                        double nx = uy;
+                        double ny = -ux;
+                        double mx = (p.X + q.X) * 0.5;
+                        double my = (p.Y + q.Y) * 0.5;
+                        double perpErr = Math.Abs((mx - a.X) * nx + (my - a.Y) * ny - offsetDist);
+
+                        if (perpErr > matchTol)
+                        {
+                            continue;
+                        }
+
+                        double along = (mx - a.X) * ux + (my - a.Y) * uy;
+                        double excess =
+                            along < 0.0 ? -along
+                            : along > slen ? along - slen
+                            : 0.0;
+
+                        if (
+                            excess < bestPrimary - 1E-9
+                            || (Math.Abs(excess - bestPrimary) <= 1E-9 && perpErr < bestSecondary - 1E-12)
+                        )
+                        {
+                            bestIdx = i;
+                            bestReversed = dot < 0.0;
+                            bestPrimary = excess;
+                            bestSecondary = perpErr;
+                        }
+                    }
+                    else
+                    {
+                        double centerErr = Math.Sqrt((ocx - scx) * (ocx - scx) + (ocy - scy) * (ocy - scy));
+
+                        if (centerErr > matchTol)
+                        {
+                            continue;
+                        }
+
+                        // A CCW arc (sb > 0) has its right normal pointing outward (radius + offsetDist); CW inward.
+                        double expectedRadius = srad + Math.Sign(sb) * offsetDist;
+                        double radErr = Math.Abs(orad - expectedRadius);
+
+                        if (expectedRadius <= tolerance.EqualPoint || radErr > matchTol)
+                        {
+                            continue;
+                        }
+
+                        double omid = oa0 + otheta * 0.5;
+                        double smid = sa0 + stheta * 0.5;
+                        double dAng = Math.Abs(Math.Atan2(Math.Sin(omid - smid), Math.Cos(omid - smid)));
+                        double err = centerErr + radErr;
+
+                        if (
+                            dAng < bestPrimary - 1E-9
+                            || (Math.Abs(dAng - bestPrimary) <= 1E-9 && err < bestSecondary - 1E-12)
+                        )
+                        {
+                            bestIdx = i;
+                            bestReversed = Math.Sign(ob) != Math.Sign(sb);
+                            bestPrimary = dAng;
+                            bestSecondary = err;
+                        }
+                    }
+                }
+
+                if (bestIdx >= 0)
+                {
+                    matched[j] = true;
+                    outSw[j] = bestReversed ? srcEw[bestIdx] : srcSw[bestIdx];
+                    outEw[j] = bestReversed ? srcSw[bestIdx] : srcEw[bestIdx];
+                }
+            }
+
+            // Fill corner-fill segments (fillets/chamfers) from the nearest preceding matched segment's ending width.
+            for (int j = 0; j < outSegs; j++)
+            {
+                if (matched[j])
+                {
+                    continue;
+                }
+
+                double width = 0.0;
+
+                for (int step = 1; step <= outSegs; step++)
+                {
+                    int prev = j - step;
+
+                    if (prev < 0)
+                    {
+                        if (!outClosed)
+                        {
+                            break;
+                        }
+
+                        prev += outSegs;
+                    }
+
+                    if (matched[prev])
+                    {
+                        width = outEw[prev];
+                        break;
+                    }
+                }
+
+                outSw[j] = width;
+                outEw[j] = width;
+            }
+
+            if (!outClosed && outCount > 1)
+            {
+                double endW = outEw[outCount - 2];
+                outSw[outCount - 1] = endW;
+                outEw[outCount - 1] = endW;
+            }
         }
     }
 }

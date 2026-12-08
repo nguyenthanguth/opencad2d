@@ -1,0 +1,584 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using GeometryHelper;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
+using Xunit;
+using static OpenCAD2D.UnitTest.EditingDrawings;
+
+namespace OpenCAD2D.UnitTest
+{
+    /// <summary>
+    /// Parity tests for audit48 md48b modify findings against headless AutoCAD 2021 measurements:
+    /// OFFSETGAPTYPE (0/1/2) and LWPOLYLINE per-vertex widths in OFFSET, STRETCH on SPLINE / heavy 2D POLYLINE /
+    /// DxfAlignedDimension, classic -ARRAY Polar Rotate=No reference base point and remembered type default, and
+    /// confirmation that -OVERKILL suppresses the overlap count line when both Combine options are No.
+    /// </summary>
+    public sealed class Audit48ModifyParityTests
+    {
+        private static readonly Tolerance Tol = new Tolerance(1E-3, 1E-6, 1E-6, 1E-6);
+
+        private static CadCommandSession Start(CadDocument document)
+        {
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            return session;
+        }
+
+        private static void AssertPointNear(GeoPoint2 expected, GeoPoint2 actual, double tol = 1E-3)
+        {
+            Assert.True(
+                Math.Abs(expected.X - actual.X) <= tol && Math.Abs(expected.Y - actual.Y) <= tol,
+                $"Expected ({expected.X:0.####}, {expected.Y:0.####}), got ({actual.X:0.####}, {actual.Y:0.####})."
+            );
+        }
+
+        private static void AssertPointNear(GeoPoint3 expected, GeoPoint3 actual, double tol = 1E-3) =>
+            AssertPointNear(new GeoPoint2(expected.X, expected.Y), new GeoPoint2(actual.X, actual.Y), tol);
+
+        private static int FindVertex(DxfPolyline polyline, GeoPoint2 expected, double tol = 1E-3)
+        {
+            for (int i = 0; i < polyline.NumberOfVertices; i++)
+            {
+                GeoPoint2 at = polyline.GetPoint2dAt(i);
+                if (Math.Abs(at.X - expected.X) <= tol && Math.Abs(at.Y - expected.Y) <= tol)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        // ---- Row 7: OFFSETGAPTYPE system variable ----
+
+        [Fact]
+        public void Row7_OffsetGapType_VariableRangeRefusalLispAndUndoMatchAutoCad2021()
+        {
+            CadDocument doc = Blank();
+            CadCommandSession session = Start(doc);
+
+            CadSystemVariable variable = session.Registry.FindVariable("OFFSETGAPTYPE");
+            Assert.NotNull(variable);
+            Assert.Equal("0", variable.GetValue(session));
+            Assert.False(string.IsNullOrWhiteSpace(CadVariableDescriptions.Of("OFFSETGAPTYPE")));
+
+            // AutoCAD 2021 probe.utf8.txt:125-136 refuses -1, 3, abc with "Requires an integer between 0 and 2."
+            Run(session, "SETVAR", "OFFSETGAPTYPE", "-1");
+            Assert.Contains("Requires an integer between 0 and 2.", session.History);
+            Run(session, "3");
+            Assert.Equal(2, session.History.Count(h => h == "Requires an integer between 0 and 2."));
+            Run(session, "abc");
+            Assert.Equal(3, session.History.Count(h => h == "Requires an integer between 0 and 2."));
+            Run(session, "1");
+            Assert.False(session.IsRunning);
+            Assert.Equal("1", variable.GetValue(session));
+
+            // AutoCAD 2021 probe4.utf8.txt: SETVAR OFFSETGAPTYPE 1 -> U restores 0 -> REDO restores 1.
+            Run(session, "U");
+            Assert.Equal("0", variable.GetValue(session));
+            Run(session, "REDO");
+            Assert.Equal("1", variable.GetValue(session));
+
+            // AutoLISP (getvar "OFFSETGAPTYPE") and (setvar "OFFSETGAPTYPE" 2).
+            Run(session, "(setvar \"OFFSETGAPTYPE\" 2)");
+            Assert.Equal("2", variable.GetValue(session));
+        }
+
+        // ---- Row 1: OFFSET honours OFFSETGAPTYPE 0/1/2 and LWPOLYLINE per-vertex widths ----
+
+        [Fact]
+        public void Row1_Offset_HonoursOffsetGapType_0_1_2_OnClosedRectangle()
+        {
+            // AutoCAD 2021 09a-geom-followups.utf8.txt:518-564: RECTANG (0,0)-(10,10), OFFSET 2 outward at (5,-5).
+            for (int gapType = 0; gapType <= 2; gapType++)
+            {
+                CadDocument doc = Blank();
+                CadCommandSession session = Start(doc);
+                Run(session, "SETVAR", "OFFSETGAPTYPE", gapType.ToString());
+                Run(session, "RECTANG", P(0, 0), P(10, 10));
+                DxfPolyline rect = Assert.Single(All<DxfPolyline>(doc.ModelSpace));
+
+                Run(session, "OFFSET", "2", new[] { rect.Handle }, P(5, -5), Enter);
+                Assert.Contains(
+                    "Current settings: Erase source=No  Layer=Source  OFFSETGAPTYPE=" + gapType,
+                    session.History
+                );
+
+                DxfPolyline offset = All<DxfPolyline>(doc.ModelSpace).Last();
+                Assert.True(offset.Closed);
+
+                if (gapType == 0)
+                {
+                    Assert.Equal(4, offset.NumberOfVertices);
+                    Assert.True(FindVertex(offset, new GeoPoint2(-2, -2)) >= 0);
+                    Assert.True(FindVertex(offset, new GeoPoint2(12, -2)) >= 0);
+                    Assert.True(FindVertex(offset, new GeoPoint2(12, 12)) >= 0);
+                    Assert.True(FindVertex(offset, new GeoPoint2(-2, 12)) >= 0);
+                }
+                else if (gapType == 1)
+                {
+                    // 8 vertices with four 90-degree fillet arcs (bulge = tan(pi/8) = 0.41421356).
+                    Assert.Equal(8, offset.NumberOfVertices);
+                    int corner = FindVertex(offset, new GeoPoint2(10, -2));
+                    Assert.True(corner >= 0, "Expected fillet arc start at (10,-2).");
+                    Assert.Equal(Math.Tan(Math.PI / 8.0), Math.Abs(offset.GetBulgeAt(corner)), 4);
+                    Assert.True(FindVertex(offset, new GeoPoint2(12, 0)) >= 0);
+                    Assert.True(FindVertex(offset, new GeoPoint2(0, 12)) >= 0);
+                    Assert.True(FindVertex(offset, new GeoPoint2(-2, 0)) >= 0);
+                }
+                else
+                {
+                    // 8 vertices chamfered at 10 + 2*(sqrt(2)-1) = 10.828427 and -2*(sqrt(2)-1) = -0.828427.
+                    Assert.Equal(8, offset.NumberOfVertices);
+                    double cut = 2.0 * (Math.Sqrt(2.0) - 1.0);
+                    Assert.True(FindVertex(offset, new GeoPoint2(-cut, -2)) >= 0);
+                    Assert.True(FindVertex(offset, new GeoPoint2(10 + cut, -2)) >= 0);
+                    Assert.True(FindVertex(offset, new GeoPoint2(12, -cut)) >= 0);
+                    Assert.True(FindVertex(offset, new GeoPoint2(12, 10 + cut)) >= 0);
+                    for (int i = 0; i < offset.NumberOfVertices; i++)
+                    {
+                        Assert.Equal(0.0, offset.GetBulgeAt(i), 6);
+                    }
+                }
+            }
+        }
+
+        [Fact]
+        public void Row1_Offset_KeepsLwPolylinePerVertexWidths_ForGapType_0_1_2()
+        {
+            // (a) AutoCAD 2021 09a:751, 771: open polyline with tapered width + semicircle bulge, OFFSETGAPTYPE=0.
+            CadDocument docArc = Blank();
+            var srcArc = new DxfPolyline();
+            srcArc.AddVertexAt(0, new GeoPoint2(80, 0), 0.0, 1.0, 2.0);
+            srcArc.AddVertexAt(1, new GeoPoint2(90, 0), 1.0, 2.0, 2.0);
+            srcArc.AddVertexAt(2, new GeoPoint2(90, 10), 0.0, 2.0, 2.0);
+            srcArc.AddVertexAt(3, new GeoPoint2(80, 10), 0.0, 2.0, 2.0);
+            docArc.Database.ModelSpace.AppendEntity(srcArc);
+
+            CadCommandSession sArc = Start(docArc);
+            Run(sArc, "OFFSET", "2", new[] { srcArc.Handle }, P(85, -5), Enter);
+            DxfPolyline outArc = All<DxfPolyline>(docArc.ModelSpace).Last();
+            Assert.Equal(4, outArc.NumberOfVertices);
+            AssertPointNear(new GeoPoint2(80, -2), outArc.GetPoint2dAt(0));
+            Assert.Equal(1.0, outArc.GetStartWidthAt(0), 6);
+            Assert.Equal(2.0, outArc.GetEndWidthAt(0), 6);
+            AssertPointNear(new GeoPoint2(90, -2), outArc.GetPoint2dAt(1));
+            Assert.Equal(1.0, outArc.GetBulgeAt(1), 4);
+            Assert.Equal(2.0, outArc.GetStartWidthAt(1), 6);
+            Assert.Equal(2.0, outArc.GetEndWidthAt(1), 6);
+            AssertPointNear(new GeoPoint2(90, 12), outArc.GetPoint2dAt(2));
+            Assert.Equal(2.0, outArc.GetStartWidthAt(2), 6);
+            Assert.Equal(2.0, outArc.GetEndWidthAt(2), 6);
+            AssertPointNear(new GeoPoint2(80, 12), outArc.GetPoint2dAt(3));
+            Assert.Equal(2.0, outArc.GetStartWidthAt(3), 6);
+            Assert.Equal(2.0, outArc.GetEndWidthAt(3), 6);
+
+            // (b) AutoCAD 2021 probe.utf8.txt:192, 219: open L-polyline with distinct tapered widths under GT=1 and GT=2.
+            foreach (int gapType in new[] { 1, 2 })
+            {
+                CadDocument doc = Blank();
+                var src = new DxfPolyline();
+                src.AddVertexAt(0, new GeoPoint2(0, 0), 0.0, 1.0, 2.0);
+                src.AddVertexAt(1, new GeoPoint2(10, 0), 0.0, 3.0, 4.0);
+                src.AddVertexAt(2, new GeoPoint2(10, 10), 0.0, 4.0, 4.0);
+                doc.Database.ModelSpace.AppendEntity(src);
+
+                CadCommandSession session = Start(doc);
+                Run(session, "SETVAR", "OFFSETGAPTYPE", gapType.ToString());
+                Run(session, "OFFSET", "2", new[] { src.Handle }, P(5, -5), Enter);
+
+                DxfPolyline result = All<DxfPolyline>(doc.ModelSpace).Last();
+                Assert.Equal(4, result.NumberOfVertices);
+                Assert.Equal(1.0, result.GetStartWidthAt(0), 6);
+                Assert.Equal(2.0, result.GetEndWidthAt(0), 6);
+                // Inserted fillet/chamfer corner vertex takes preceding segment's ending width (2, 2).
+                Assert.Equal(2.0, result.GetStartWidthAt(1), 6);
+                Assert.Equal(2.0, result.GetEndWidthAt(1), 6);
+                Assert.Equal(3.0, result.GetStartWidthAt(2), 6);
+                Assert.Equal(4.0, result.GetEndWidthAt(2), 6);
+                Assert.Equal(4.0, result.GetStartWidthAt(3), 6);
+                Assert.Equal(4.0, result.GetEndWidthAt(3), 6);
+            }
+
+            // (c) AutoCAD 2021 probe3.utf8.txt:668: segment collapses under GT=1, fillet gets preceding segment's ew=2, next keeps (5,6).
+            CadDocument docCollapse = Blank();
+            var srcCollapse = new DxfPolyline();
+            srcCollapse.AddVertexAt(0, new GeoPoint2(0, 0), 0.0, 1.0, 2.0);
+            srcCollapse.AddVertexAt(1, new GeoPoint2(10, 0), 0.0, 3.0, 4.0);
+            srcCollapse.AddVertexAt(2, new GeoPoint2(10, 1), 0.0, 5.0, 6.0);
+            srcCollapse.AddVertexAt(3, new GeoPoint2(20, 1), 0.0, 6.0, 6.0);
+            docCollapse.Database.ModelSpace.AppendEntity(srcCollapse);
+
+            CadCommandSession sCollapse = Start(docCollapse);
+            Run(sCollapse, "SETVAR", "OFFSETGAPTYPE", "1");
+            Run(sCollapse, "OFFSET", "2", new[] { srcCollapse.Handle }, P(5, 5), Enter);
+            DxfPolyline outCollapse = All<DxfPolyline>(docCollapse.ModelSpace).Last();
+            Assert.Equal(4, outCollapse.NumberOfVertices);
+            Assert.Equal(1.0, outCollapse.GetStartWidthAt(0), 6);
+            Assert.Equal(2.0, outCollapse.GetEndWidthAt(0), 6);
+            Assert.Equal(2.0, outCollapse.GetStartWidthAt(1), 6);
+            Assert.Equal(2.0, outCollapse.GetEndWidthAt(1), 6);
+            Assert.Equal(5.0, outCollapse.GetStartWidthAt(2), 6);
+            Assert.Equal(6.0, outCollapse.GetEndWidthAt(2), 6);
+            // (d) AutoCAD 2021 probe2.utf8.txt:161, 210: closed polyline with distinct tapered widths (1,2)/(3,4)/(5,6)/(7,8) under GT=1 and GT=2.
+            foreach (int gapType in new[] { 1, 2 })
+            {
+                CadDocument docClosed = Blank();
+                var srcClosed = new DxfPolyline { Closed = true };
+                srcClosed.AddVertexAt(0, new GeoPoint2(0, 0), 0.0, 1.0, 2.0);
+                srcClosed.AddVertexAt(1, new GeoPoint2(10, 0), 0.0, 3.0, 4.0);
+                srcClosed.AddVertexAt(2, new GeoPoint2(10, 10), 0.0, 5.0, 6.0);
+                srcClosed.AddVertexAt(3, new GeoPoint2(0, 10), 0.0, 7.0, 8.0);
+                docClosed.Database.ModelSpace.AppendEntity(srcClosed);
+
+                CadCommandSession sClosed = Start(docClosed);
+                Run(sClosed, "SETVAR", "OFFSETGAPTYPE", gapType.ToString());
+                Run(sClosed, "OFFSET", "2", new[] { srcClosed.Handle }, P(5, -5), Enter);
+                DxfPolyline outClosed = All<DxfPolyline>(docClosed.ModelSpace).Last();
+                Assert.True(outClosed.Closed);
+                Assert.Equal(8, outClosed.NumberOfVertices);
+                double cut = gapType == 1 ? 0.0 : 2.0 * (Math.Sqrt(2.0) - 1.0);
+                int bottom = FindVertex(outClosed, new GeoPoint2(-cut, -2));
+                Assert.True(bottom >= 0);
+                Assert.Equal(1.0, outClosed.GetStartWidthAt(bottom), 6);
+                Assert.Equal(2.0, outClosed.GetEndWidthAt(bottom), 6);
+                int corner = (bottom + 1) % 8;
+                Assert.Equal(2.0, outClosed.GetStartWidthAt(corner), 6);
+                Assert.Equal(2.0, outClosed.GetEndWidthAt(corner), 6);
+                int right = (bottom + 2) % 8;
+                Assert.Equal(3.0, outClosed.GetStartWidthAt(right), 6);
+                Assert.Equal(4.0, outClosed.GetEndWidthAt(right), 6);
+            }
+        }
+
+        // ---- Row 3: STRETCH on SPLINE, heavy 2D POLYLINE, and DxfAlignedDimension ----
+
+        [Fact]
+        public void Row3_Stretch_FitPointAndCvSplines_PartlyInCrossingWindow()
+        {
+            // (a) Fit-point spline: AutoCAD 2021 09a-geom-followups.utf8.txt:1101.
+            CadDocument docFit = Blank();
+            CadCommandSession sFit = Start(docFit);
+            Run(sFit, "SPLINE", P(0, 80), P(5, 85), P(10, 80), Enter);
+            DxfSpline fitSpline = Assert.Single(All<DxfSpline>(docFit.ModelSpace));
+
+            Run(sFit, "STRETCH", "C", P(8, -5), P(15, 90), Enter, P(0, 0), P(5, 0));
+            AssertPointNear(new GeoPoint3(0, 80, 0), fitSpline.GetFitPointAt(0));
+            AssertPointNear(new GeoPoint3(5, 85, 0), fitSpline.GetFitPointAt(1));
+            AssertPointNear(new GeoPoint3(15, 80, 0), fitSpline.GetFitPointAt(2));
+            AssertPointNear(new GeoPoint3(1.5811, 82.1937, 0), fitSpline.GetControlPointAt(1));
+            AssertPointNear(new GeoPoint3(5.6623, 87.8560, 0), fitSpline.GetControlPointAt(2));
+            AssertPointNear(new GeoPoint3(11.4528, 82.9843, 0), fitSpline.GetControlPointAt(3));
+            AssertPointNear(new GeoPoint3(15, 80, 0), fitSpline.GetControlPointAt(4));
+
+            // (b) Fit-point spline with two fit points inside crossing window: AutoCAD 2021 probe3.utf8.txt:196.
+            CadDocument docTwo = Blank();
+            CadCommandSession sTwo = Start(docTwo);
+            Run(sTwo, "SPLINE", P(0, 0), P(5, 5), P(10, 0), P(15, 5), Enter);
+            DxfSpline twoSpline = Assert.Single(All<DxfSpline>(docTwo.ModelSpace));
+
+            Run(sTwo, "STRETCH", "C", P(9, -2), P(17, 7), Enter, P(0, 0), P(5, 0));
+            AssertPointNear(new GeoPoint3(0, 0, 0), twoSpline.GetFitPointAt(0));
+            AssertPointNear(new GeoPoint3(5, 5, 0), twoSpline.GetFitPointAt(1));
+            AssertPointNear(new GeoPoint3(15, 0, 0), twoSpline.GetFitPointAt(2));
+            AssertPointNear(new GeoPoint3(20, 5, 0), twoSpline.GetFitPointAt(3));
+            AssertPointNear(new GeoPoint3(1.5434, 2.4264, 0), twoSpline.GetControlPointAt(1));
+            AssertPointNear(new GeoPoint3(14.4730, -3.6893, 0), twoSpline.GetControlPointAt(3));
+
+            // (c) CV spline (no fit data): AutoCAD 2021 probe3.utf8.txt:142, 160.
+            CadDocument docCv = Blank();
+            CadCommandSession sCv = Start(docCv);
+            Run(sCv, "SPLINE", P(0, 0), P(5, 5), P(10, 0), P(15, 5), Enter);
+            DxfSpline cvSpline = Assert.Single(All<DxfSpline>(docCv.ModelSpace));
+            cvSpline.PurgeFitData();
+            Assert.False(cvSpline.HasFitData);
+
+            Run(sCv, "STRETCH", "C", P(9, -2), P(17, 7), Enter, P(0, 0), P(5, 0));
+            AssertPointNear(new GeoPoint3(0, 0, 0), cvSpline.GetControlPointAt(0));
+            AssertPointNear(new GeoPoint3(5, 8.3333, 0), cvSpline.GetControlPointAt(2));
+            AssertPointNear(new GeoPoint3(10, -3.3333, 0), cvSpline.GetControlPointAt(3));
+            AssertPointNear(new GeoPoint3(18.3333, 2.2222, 0), cvSpline.GetControlPointAt(4));
+            AssertPointNear(new GeoPoint3(20, 5, 0), cvSpline.GetControlPointAt(5));
+        }
+
+        [Fact]
+        public void Row3_Stretch_Heavy2dPolyline_SimpleCurveFitAndSplineFit()
+        {
+            // (a) Simple 2D heavy POLYLINE with bulge: AutoCAD 2021 probe2.utf8.txt:367.
+            CadDocument docSimple = Blank();
+            var simple = new DxfPolyline2d(
+                DxfPoly2dType.SimplePoly,
+                new[]
+                {
+                    new GeoPoint3(0, 0, 0),
+                    new GeoPoint3(10, 0, 0),
+                    new GeoPoint3(10, 10, 0),
+                    new GeoPoint3(0, 10, 0),
+                },
+                0.0,
+                false,
+                0.0,
+                0.0,
+                new[] { 0.0, 1.0, 0.0, 0.0 }
+            );
+            docSimple.Database.ModelSpace.AppendEntity(simple);
+            CadCommandSession sSimple = Start(docSimple);
+
+            Run(sSimple, "STRETCH", "C", P(8, -2), P(15, 12), Enter, P(0, 0), P(5, 0));
+            List<DxfVertex2d> verts = simple.ToList();
+            AssertPointNear(new GeoPoint3(0, 0, 0), verts[0].Position);
+            AssertPointNear(new GeoPoint3(15, 0, 0), verts[1].Position);
+            Assert.Equal(1.0, verts[1].Bulge, 4);
+            AssertPointNear(new GeoPoint3(15, 10, 0), verts[2].Position);
+            AssertPointNear(new GeoPoint3(0, 10, 0), verts[3].Position);
+
+            // Also verify sagitta preservation when stretching only ONE endpoint of an arc segment on heavy POLYLINE.
+            Run(sSimple, "STRETCH", "C", P(13, 8), P(17, 12), Enter, P(0, 0), P(0, 2));
+            verts = simple.ToList();
+            AssertPointNear(new GeoPoint3(15, 12, 0), verts[2].Position);
+            Assert.Equal(10.0 / 12.0, verts[1].Bulge, 4);
+
+            // (b) Curve-fit 2D heavy POLYLINE: AutoCAD 2021 probe2.utf8.txt:412.
+            CadDocument docFit = Blank();
+            var fitPoly = new DxfPolyline2d(
+                DxfPoly2dType.SimplePoly,
+                new[]
+                {
+                    new GeoPoint3(0, 0, 0),
+                    new GeoPoint3(10, 0, 0),
+                    new GeoPoint3(10, 10, 0),
+                    new GeoPoint3(0, 10, 0),
+                },
+                0.0,
+                false,
+                0.0,
+                0.0,
+                null
+            );
+            docFit.Database.ModelSpace.AppendEntity(fitPoly);
+            fitPoly.CurveFit();
+            CadCommandSession sFit = Start(docFit);
+
+            Run(sFit, "STRETCH", "C", P(8, -2), P(15, 12), Enter, P(0, 0), P(5, 0));
+            Assert.Equal(DxfPoly2dType.FitCurvePoly, fitPoly.PolyType);
+            List<DxfVertex2d> fitFrame = fitPoly.Where(v => v.VertexType == DxfVertex2dType.SimpleVertex).ToList();
+            AssertPointNear(new GeoPoint3(0, 0, 0), fitFrame[0].Position);
+            AssertPointNear(new GeoPoint3(15, 0, 0), fitFrame[1].Position);
+            AssertPointNear(new GeoPoint3(15, 10, 0), fitFrame[2].Position);
+            AssertPointNear(new GeoPoint3(0, 10, 0), fitFrame[3].Position);
+
+            // (c) Spline-fit 2D heavy POLYLINE: AutoCAD 2021 probe3.utf8.txt:246.
+            CadDocument docSpline = Blank();
+            var splinePoly = new DxfPolyline2d(
+                DxfPoly2dType.SimplePoly,
+                new[]
+                {
+                    new GeoPoint3(0, 0, 0),
+                    new GeoPoint3(10, 0, 0),
+                    new GeoPoint3(10, 10, 0),
+                    new GeoPoint3(0, 10, 0),
+                },
+                0.0,
+                false,
+                0.0,
+                0.0,
+                null
+            );
+            docSpline.Database.ModelSpace.AppendEntity(splinePoly);
+            splinePoly.SplineFit();
+            CadCommandSession sSpline = Start(docSpline);
+
+            Run(sSpline, "STRETCH", "C", P(6, -2), P(15, 12), Enter, P(0, 0), P(5, 0));
+            Assert.Equal(DxfPoly2dType.CubicSplinePoly, splinePoly.PolyType);
+            List<DxfVertex2d> ctrlFrame = splinePoly
+                .Where(v => v.VertexType == DxfVertex2dType.SplineControlVertex)
+                .ToList();
+            AssertPointNear(new GeoPoint3(0, 0, 0), ctrlFrame[0].Position);
+            AssertPointNear(new GeoPoint3(15, 0, 0), ctrlFrame[1].Position);
+            AssertPointNear(new GeoPoint3(15, 10, 0), ctrlFrame[2].Position);
+            AssertPointNear(new GeoPoint3(0, 10, 0), ctrlFrame[3].Position);
+        }
+
+        [Fact]
+        public void Row3_Stretch_AlignedDimension_PartlyInCrossingWindow_MatchesAutoCad2021()
+        {
+            // (a) X2 only: AutoCAD 2021 probe2.utf8.txt:503.
+            CadDocument doc1 = Blank();
+            CadCommandSession s1 = Start(doc1);
+            Run(s1, "DIMALIGNED", P(0, 0), P(10, 0), P(5, 5));
+            DxfAlignedDimension d1 = Assert.Single(All<DxfAlignedDimension>(doc1.ModelSpace));
+            Run(s1, "STRETCH", "C", P(8, -2), P(12, 2), Enter, P(0, 0), P(5, 5));
+            AssertPointNear(new GeoPoint3(0, 0, 0), d1.XLine1Point);
+            AssertPointNear(new GeoPoint3(15, 5, 0), d1.XLine2Point);
+            AssertPointNear(new GeoPoint3(14.5, 6.5, 0), d1.DimLinePoint);
+            Assert.Equal(Math.Sqrt(250.0), d1.Measurement, 3);
+
+            // (b) X2 + DimLine: AutoCAD 2021 probe2.utf8.txt:538.
+            CadDocument doc2 = Blank();
+            CadCommandSession s2 = Start(doc2);
+            Run(s2, "DIMALIGNED", P(0, 0), P(10, 0), P(5, 5));
+            DxfAlignedDimension d2 = Assert.Single(All<DxfAlignedDimension>(doc2.ModelSpace));
+            Run(s2, "STRETCH", "C", P(8, -2), P(12, 7), Enter, P(0, 0), P(5, 5));
+            AssertPointNear(new GeoPoint3(0, 0, 0), d2.XLine1Point);
+            AssertPointNear(new GeoPoint3(15, 5, 0), d2.XLine2Point);
+            AssertPointNear(new GeoPoint3(13.5, 9.5, 0), d2.DimLinePoint);
+            Assert.Equal(Math.Sqrt(250.0), d2.Measurement, 3);
+
+            // (c) X1 only: AutoCAD 2021 probe2.utf8.txt:573.
+            CadDocument doc3 = Blank();
+            CadCommandSession s3 = Start(doc3);
+            Run(s3, "DIMALIGNED", P(0, 0), P(10, 0), P(5, 5));
+            DxfAlignedDimension d3 = Assert.Single(All<DxfAlignedDimension>(doc3.ModelSpace));
+            Run(s3, "STRETCH", "C", P(-2, -2), P(2, 2), Enter, P(0, 0), P(-5, 0));
+            AssertPointNear(new GeoPoint3(-5, 0, 0), d3.XLine1Point);
+            AssertPointNear(new GeoPoint3(10, 0, 0), d3.XLine2Point);
+            AssertPointNear(new GeoPoint3(10, 5, 0), d3.DimLinePoint);
+            Assert.Equal(15.0, d3.Measurement, 3);
+
+            // (d) DimLine only: AutoCAD 2021 probe2.utf8.txt:608.
+            CadDocument doc4 = Blank();
+            CadCommandSession s4 = Start(doc4);
+            Run(s4, "DIMALIGNED", P(0, 0), P(10, 0), P(5, 5));
+            DxfAlignedDimension d4 = Assert.Single(All<DxfAlignedDimension>(doc4.ModelSpace));
+            Run(s4, "STRETCH", "C", P(8, 3), P(12, 7), Enter, P(0, 0), P(0, 4));
+            AssertPointNear(new GeoPoint3(0, 0, 0), d4.XLine1Point);
+            AssertPointNear(new GeoPoint3(10, 0, 0), d4.XLine2Point);
+            AssertPointNear(new GeoPoint3(10, 9, 0), d4.DimLinePoint);
+            Assert.Equal(10.0, d4.Measurement, 3);
+
+            // (e) Diagonal 45-degree DIMALIGNED (0,0)-(10,10), DimLine (5,15), X2 moved (+4,0): AutoCAD 2021 probe4.
+            CadDocument doc5 = Blank();
+            CadCommandSession s5 = Start(doc5);
+            Run(s5, "DIMALIGNED", P(0, 0), P(10, 10), P(0, 10));
+            DxfAlignedDimension d5 = Assert.Single(All<DxfAlignedDimension>(doc5.ModelSpace));
+            Run(s5, "STRETCH", "C", P(8, 8), P(12, 12), Enter, P(0, 0), P(4, 0));
+            AssertPointNear(new GeoPoint3(0, 0, 0), d5.XLine1Point);
+            AssertPointNear(new GeoPoint3(14, 10, 0), d5.XLine2Point);
+            AssertPointNear(new GeoPoint3(8.59459, 17.56757, 0), d5.DimLinePoint);
+            Assert.Equal(Math.Sqrt(296.0), d5.Measurement, 3);
+        }
+
+        // ---- Row 8: Classic -ARRAY Polar Rotate=No base point and remembered type default ----
+
+        [Fact]
+        public void Row8_ClassicArrayPolar_RotateNo_UsesObjectReferencePoint_AndRemembersTypeDefault()
+        {
+            // (a) Single LINE (10,0)-(15,0), 4 items, 180 deg, Rotate=No: AutoCAD 2021 06-arrays.utf8.txt:204, 216-222.
+            CadDocument doc = Blank();
+            var line = new DxfLine(new GeoPoint3(10, 0, 0), new GeoPoint3(15, 0, 0));
+            doc.Database.ModelSpace.AppendEntity(line);
+            CadCommandSession session = Start(doc);
+
+            Run(session, "-ARRAY", new[] { line.Handle }, Enter);
+            Assert.Equal("Enter the type of array [Rectangular/Polar] <R>:", session.PromptText);
+            Run(session, "P", P(0, 0), "4", "180", "N");
+
+            List<DxfLine> lines = All<DxfLine>(doc.ModelSpace);
+            Assert.Equal(4, lines.Count);
+            AssertPointNear(new GeoPoint3(5.0, 8.66025, 0), lines[1].StartPoint);
+            AssertPointNear(new GeoPoint3(10.0, 8.66025, 0), lines[1].EndPoint);
+            AssertPointNear(new GeoPoint3(-5.0, 8.66025, 0), lines[2].StartPoint);
+            AssertPointNear(new GeoPoint3(0.0, 8.66025, 0), lines[2].EndPoint);
+            AssertPointNear(new GeoPoint3(-10.0, 0.0, 0), lines[3].StartPoint);
+            AssertPointNear(new GeoPoint3(-5.0, 0.0, 0), lines[3].EndPoint);
+
+            // (b) Next -ARRAY remembers <P>, pressing Enter runs Polar; choosing R switches default back to <R>.
+            Run(session, "-ARRAY", new[] { line.Handle }, Enter);
+            Assert.Equal("Enter the type of array [Rectangular/Polar] <P>:", session.PromptText);
+            Run(session, Enter, P(0, 0), "2", "90", "N");
+            DxfLine polarDefault = All<DxfLine>(doc.ModelSpace).Last();
+            AssertPointNear(new GeoPoint3(0, 10, 0), polarDefault.StartPoint);
+            AssertPointNear(new GeoPoint3(5, 10, 0), polarDefault.EndPoint);
+
+            Run(session, "-ARRAY", new[] { line.Handle }, Enter, "R", "1", "2", "10");
+            Run(session, "-ARRAY", new[] { line.Handle }, Enter);
+            Assert.Equal("Enter the type of array [Rectangular/Polar] <R>:", session.PromptText);
+            session.Escape();
+        }
+
+        [Fact]
+        public void Row8_ClassicArrayPolar_RotateNo_EntityReferencePointsAndLastSelectedObject()
+        {
+            // ARC uses Center (probe2:755), LWPOLYLINE uses first vertex (probe2:789), multiple objects use LAST selected object (probe2:1016, probe3:384).
+            CadDocument doc = Blank();
+            var arc = new DxfArc(new GeoPoint3(10, 0, 0), 5.0, 0.0, Math.PI / 2.0);
+            doc.Database.ModelSpace.AppendEntity(arc);
+            CadCommandSession s1 = Start(doc);
+            Run(s1, "-ARRAY", new[] { arc.Handle }, Enter, "P", P(0, 0), "2", "90", "N");
+            DxfArc arcCopy = All<DxfArc>(doc.ModelSpace).Last();
+            AssertPointNear(new GeoPoint3(0, 10, 0), arcCopy.Center);
+
+            CadDocument docPoly = Blank();
+            var pline = new DxfPolyline();
+            pline.AddVertexAt(0, new GeoPoint2(10, 0), 0, 0, 0);
+            pline.AddVertexAt(1, new GeoPoint2(15, 0), 0, 0, 0);
+            pline.AddVertexAt(2, new GeoPoint2(15, 5), 0, 0, 0);
+            docPoly.Database.ModelSpace.AppendEntity(pline);
+            CadCommandSession s2 = Start(docPoly);
+            Run(s2, "-ARRAY", new[] { pline.Handle }, Enter, "P", P(0, 0), "2", "90", "N");
+            DxfPolyline plineCopy = All<DxfPolyline>(docPoly.ModelSpace).Last();
+            AssertPointNear(new GeoPoint2(0, 10), plineCopy.GetPoint2dAt(0));
+            AssertPointNear(new GeoPoint2(5, 10), plineCopy.GetPoint2dAt(1));
+            AssertPointNear(new GeoPoint2(5, 15), plineCopy.GetPoint2dAt(2));
+
+            // Multiple objects: e1=LINE(10,0)-(15,0), e2=CIRCLE(20,0,r=2). Selected [e1, e2] -> base point is e2's center (20,0).
+            CadDocument docMulti1 = Blank();
+            var l1 = new DxfLine(new GeoPoint3(10, 0, 0), new GeoPoint3(15, 0, 0));
+            var c1 = new DxfCircle(new GeoPoint3(20, 0, 0), new GeoVector3(0, 0, 1), 2.0);
+            docMulti1.Database.ModelSpace.AppendEntity(l1);
+            docMulti1.Database.ModelSpace.AppendEntity(c1);
+            CadCommandSession s3 = Start(docMulti1);
+            Run(s3, "-ARRAY", new[] { l1.Handle, c1.Handle }, Enter, "P", P(0, 0), "2", "90", "N");
+            AssertPointNear(new GeoPoint3(0, 20, 0), All<DxfCircle>(docMulti1.ModelSpace).Last().Center);
+            AssertPointNear(new GeoPoint3(-10, 20, 0), All<DxfLine>(docMulti1.ModelSpace).Last().StartPoint);
+
+            // Reversed selection order [e2, e1] -> base point is e1's start point (10,0).
+            CadDocument docMulti2 = Blank();
+            var l2 = new DxfLine(new GeoPoint3(10, 0, 0), new GeoPoint3(15, 0, 0));
+            var c2 = new DxfCircle(new GeoPoint3(20, 0, 0), new GeoVector3(0, 0, 1), 2.0);
+            docMulti2.Database.ModelSpace.AppendEntity(l2);
+            docMulti2.Database.ModelSpace.AppendEntity(c2);
+            CadCommandSession s4 = Start(docMulti2);
+            Run(s4, "-ARRAY", new[] { c2.Handle, l2.Handle }, Enter, "P", P(0, 0), "2", "90", "N");
+            AssertPointNear(new GeoPoint3(0, 10, 0), All<DxfLine>(docMulti2.ModelSpace).Last().StartPoint);
+            AssertPointNear(new GeoPoint3(10, 10, 0), All<DxfCircle>(docMulti2.ModelSpace).Last().Center);
+
+            // Explicit [Base] option still overrides default reference point.
+            CadDocument docBase = Blank();
+            var l3 = new DxfLine(new GeoPoint3(10, 0, 0), new GeoPoint3(15, 0, 0));
+            docBase.Database.ModelSpace.AppendEntity(l3);
+            CadCommandSession s5 = Start(docBase);
+            Run(s5, "-ARRAY", new[] { l3.Handle }, Enter, "P", "B", P(12, 0), P(0, 0), "2", "90", "N");
+            AssertPointNear(new GeoPoint3(-2, 12, 0), All<DxfLine>(docBase.ModelSpace).Last().StartPoint);
+            AssertPointNear(new GeoPoint3(3, 12, 0), All<DxfLine>(docBase.ModelSpace).Last().EndPoint);
+        }
+
+        // ---- Row 10 (NOT REAL): -OVERKILL with Optimize polylines=Yes and both Combine=No ----
+
+        [Fact]
+        public void Row10_NotReal_Overkill_OptimizePolylinesYesWithBothCombineNo_SuppressesOverlapLineAsAutoCad2021()
+        {
+            // AutoCAD 2021 probe2.utf8.txt:1045-1068: optimizes polyline to 3 vertices, prints ONLY "0 duplicate(s) deleted".
+            CadDocument doc = Blank();
+            var pline = new DxfPolyline();
+            pline.AddVertexAt(0, new GeoPoint2(0, 0), 0, 0, 0);
+            pline.AddVertexAt(1, new GeoPoint2(5, 0), 0, 0, 0);
+            pline.AddVertexAt(2, new GeoPoint2(10, 0), 0, 0, 0);
+            pline.AddVertexAt(3, new GeoPoint2(10, 10), 0, 0, 0);
+            doc.Database.ModelSpace.AppendEntity(pline);
+
+            CadCommandSession session = Start(doc);
+            Run(session, "-OVERKILL", new[] { pline.Handle }, Enter, "P", "Y", "T", "N", "E", "N", "D");
+
+            DxfPolyline after = Assert.Single(All<DxfPolyline>(doc.ModelSpace));
+            Assert.Equal(3, after.NumberOfVertices);
+            Assert.Contains("0 duplicate(s) deleted", session.History);
+            Assert.DoesNotContain(session.History, line =>
+                line.Contains("overlapping object(s) or segment(s) deleted")
+            );
+            Assert.True(Tol.EqualPoint > 0.0);
+        }
+    }
+}

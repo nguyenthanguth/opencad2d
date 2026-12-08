@@ -677,13 +677,23 @@ drawing holds no entity while MLINE asks the next point), and the presenter does
 is read from that and not seen.
 
 In OFFSET Multiple, `Undo` takes back the last offset and returns to `Select object to offset or [Exit/Undo] <Exit>:`, as
-AutoCAD 2021 does. In PEDIT Multiple, `Undo` after `Join` brings the joined polylines back into the editing set so following
+AutoCAD 2021 does. `OFFSET` honours `OFFSETGAPTYPE` (`0` extends polyline corners, `1` fillets them with an arc of the offset
+radius, `2` chamfers them at the offset distance; `0`–`2`, kept in app settings and undone by `U`) and preserves per-vertex
+start and end widths on lightweight polylines (inserted fillet or chamfer corner vertices inherit the preceding segment's
+ending width). In PEDIT Multiple, `Undo` after `Join` brings the joined polylines back into the editing set so following
 options such as `Width` apply to all restored polylines. In STRETCH, only `Crossing` boxes and `CPolygon` rings stretch
-vertices: a `Window` or left-to-right implied box moves its enclosed objects whole without stretching vertices of other crossed
+vertices (including fit-point and CV `SPLINE` entities, simple/curve-fit/spline-fit heavy 2D `POLYLINE` entities, and
+`DxfAlignedDimension` origin and dimension-line points, matching AutoCAD 2021): a `Window` or left-to-right implied box moves
+its enclosed objects whole without stretching vertices of other crossed
 objects, and an object taken by both a `Crossing` box and a `Window` box keeps how it was first selected (`C` then `W` stretches;
 `W` then `C` moves whole, measured in AutoCAD 2021). `CPolygon` selects with the polygon itself rather than its bounding box,
 the gathered selection is remembered as `Previous`, and objects on locked layers are reported right after each pick or box's
-`N found` line (`2 were on a locked layer.`, or `1 was on a locked layer.` after each of two boxes).
+`N found` line (`2 were on a locked layer.`, or `1 was on a locked layer.` after each of two boxes). In classic `-ARRAY`, the
+last chosen array type (`<R>` or `<P>`) is remembered as the default for the next run, and Polar with `Rotate = No` uses the
+reference point of the last selected object (center for circle/arc/ellipse, start point or first vertex for line/polyline/spline,
+insertion point for text/mtext/block/point) unless `Base` is specified. In `-OVERKILL`, `Optimize polylines = Yes` still merges
+consecutive collinear segments within a polyline even when both `Combine partial overlap` and `Combine end-to-end` are `No`,
+while suppressing the overlap count line as AutoCAD 2021 does.
 
 In the window MLEDIT shows the Multiline Edit Tools dialog: the twelve tools as pictures in AutoCAD's rows of four (Closed
 Cross, Closed Tee, Corner Joint, Cut Single; Open Cross, Open Tee, Add Vertex, Cut All; Merged Cross, Merged Tee, Delete
