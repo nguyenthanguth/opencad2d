@@ -80,7 +80,9 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> Audit(CadCommandContext c)
         {
-            yield return CadPrompt.ForKeyword("Fix any errors detected?", new[] { "Yes", "No" }, "N");
+            yield return CadPrompt
+                .ForKeyword("Fix any errors detected?", new[] { "Yes", "No" }, "N")
+                .Refusing("Yes or No, please.");
 
             if (c.Input.Kind != CadInputKind.Keyword && !c.Input.IsNone)
             {
@@ -145,7 +147,8 @@ namespace OpenCAD2D
                     + " fixed "
                     + report.FixedCount.ToString(CultureInfo.InvariantCulture)
             );
-            c.Write("Erased 0 objects");
+            int erased = report.Repairs.Count(r => r.Kind == DxfRepairKind.NonFiniteNumber && r.IsFixed);
+            c.Write("Erased " + erased.ToString(CultureInfo.InvariantCulture) + " objects");
         }
     }
 }

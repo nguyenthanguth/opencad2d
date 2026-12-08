@@ -222,7 +222,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.True(CadLayerEditor.SetOn(document, "Steel", false).Succeeded);
             Run(session, "LAYERP");
-            Assert.Equal("Layer-Previous is disabled. Use LAYERPMODE to turn it on. ", session.History.Last());
+            Assert.Equal("Layer-Previous is disabled. Use LAYERPMODE to turn it on.", session.History.Last());
             Assert.True(document.Database.LayerTable["Steel"].IsOff);
 
             Run(session, "LAYERPMODE");

@@ -149,9 +149,17 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            if (wanted.Length == 0 || wanted.IndexOfAny(BadCharacters.ToCharArray()) >= 0)
+            if (IsInvalidName(_kind, wanted))
             {
                 Message = "Invalid name.";
+                return false;
+            }
+
+            string reserved = ReservedExistingName(_kind, wanted);
+
+            if (reserved != null)
+            {
+                Message = "\"" + reserved + "\" already exists.";
                 return false;
             }
 
@@ -237,10 +245,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            if (
-                wanted.Length == 0
-                || renames.Any(r => r.Value.Length == 0 || r.Value.IndexOfAny(BadCharacters.ToCharArray()) >= 0)
-            )
+            if (wanted.Length == 0 || renames.Any(r => IsInvalidName(_kind, r.Value)))
             {
                 Message = "Invalid name.";
                 return false;
@@ -251,6 +256,14 @@ namespace OpenCAD2D.Wpf
 
             foreach (KeyValuePair<string, string> rename in renames)
             {
+                string reserved = ReservedExistingName(_kind, rename.Value);
+
+                if (reserved != null)
+                {
+                    Message = "\"" + reserved + "\" already exists.";
+                    return false;
+                }
+
                 if (!taken.Add(rename.Value))
                 {
                     Message =
@@ -265,11 +278,11 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
-            foreach (
-                KeyValuePair<string, string> rename in renames.Where(r =>
-                    !string.Equals(r.Key, r.Value, StringComparison.Ordinal)
-                )
-            )
+            List<KeyValuePair<string, string>> changed = renames
+                .Where(r => !string.Equals(r.Key, r.Value, StringComparison.Ordinal))
+                .ToList();
+
+            foreach (KeyValuePair<string, string> rename in OrderChainedRenames(changed, items))
             {
                 _request.Renames.Add(new CadRename(_kind, rename.Key, rename.Value));
                 Place(items, rename.Key, rename.Value);
@@ -280,6 +293,100 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(Renames));
             Message = string.Empty;
             return true;
+        }
+
+        private static bool IsInvalidName(string kind, string name) =>
+            name.Length == 0
+            || name.IndexOfAny(BadCharacters.ToCharArray()) >= 0
+            || (
+                kind == "Linetypes"
+                && (
+                    string.Equals(name, "ByLayer", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(name, "ByBlock", StringComparison.OrdinalIgnoreCase)
+                )
+            );
+
+        private static string ReservedExistingName(string kind, string name)
+        {
+            if (kind == "Layers" && string.Equals(name, "0", StringComparison.OrdinalIgnoreCase))
+            {
+                return "0";
+            }
+
+            if (kind == "Linetypes" && string.Equals(name, "Continuous", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Continuous";
+            }
+
+            if (
+                (kind == "Multileader styles" || kind == "Table styles")
+                && string.Equals(name, "Standard", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                return "Standard";
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Orders wildcard renames so that chained targets (e.g. A -&gt; AA, AA -&gt; AAA) run in safe sequential order
+        /// (AA -&gt; AAA before A -&gt; AA), breaking any cycle through a fresh temporary name.
+        /// </summary>
+        private static List<KeyValuePair<string, string>> OrderChainedRenames(
+            List<KeyValuePair<string, string>> changed,
+            IEnumerable<string> existing
+        )
+        {
+            var ordered = new List<KeyValuePair<string, string>>(changed.Count);
+            var pending = new List<KeyValuePair<string, string>>(changed);
+            var occupied = new HashSet<string>(existing, StringComparer.OrdinalIgnoreCase);
+            int tempIndex = 0;
+
+            while (pending.Count > 0)
+            {
+                int ready = -1;
+
+                for (int i = 0; i < pending.Count; i++)
+                {
+                    KeyValuePair<string, string> pair = pending[i];
+                    bool sameIgnoringCase = string.Equals(pair.Key, pair.Value, StringComparison.OrdinalIgnoreCase);
+
+                    if (sameIgnoringCase || !occupied.Contains(pair.Value))
+                    {
+                        ready = i;
+                        break;
+                    }
+                }
+
+                if (ready >= 0)
+                {
+                    KeyValuePair<string, string> step = pending[ready];
+                    pending.RemoveAt(ready);
+                    ordered.Add(step);
+                    occupied.Remove(step.Key);
+                    occupied.Add(step.Value);
+                    continue;
+                }
+
+                KeyValuePair<string, string> first = pending[0];
+                string temp;
+
+                do
+                {
+                    temp = "__RENAME_TMP_" + (++tempIndex).ToString(CultureInfo.InvariantCulture);
+                } while (
+                    occupied.Contains(temp)
+                    || pending.Any(p => string.Equals(p.Value, temp, StringComparison.OrdinalIgnoreCase))
+                );
+
+                ordered.Add(new KeyValuePair<string, string>(first.Key, temp));
+                occupied.Remove(first.Key);
+                occupied.Add(temp);
+                pending[0] = new KeyValuePair<string, string>(temp, first.Value);
+            }
+
+            return ordered;
         }
 
         /// <summary>Moves an item of the list to its new name's place, the list kept in the order of its letters.</summary>

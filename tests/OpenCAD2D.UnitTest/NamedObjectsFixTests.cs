@@ -230,8 +230,8 @@ namespace OpenCAD2D.UnitTest
             Assert.False(HasAppId(session, "APP_A"));
             Assert.True(HasAppId(session, "APP_B"));
             Assert.True(HasAppId(session, "OTHER_1"));
-            Assert.Contains("Deleting registered application \"APP_A\".", session.History);
-            Assert.Contains("1 registered application deleted.", session.History);
+            Assert.DoesNotContain("Deleting registered application \"APP_A\".", session.History);
+            Assert.DoesNotContain("1 registered application deleted.", session.History);
         }
 
         [Fact]

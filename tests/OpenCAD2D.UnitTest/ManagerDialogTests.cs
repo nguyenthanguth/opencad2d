@@ -715,18 +715,19 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void MinusPurgeVerified_AsksTheNestedBlockOnceTheOuterIsPurged_AndNotAgainWhatWasKept()
+        public void MinusPurgeVerified_RunsSinglePassWithoutAskingNestedBlock_AndWritesNoDeleteLines()
         {
+            // AutoCAD 2021 (07-purge-deep.utf8.txt:149-166): Verify = Yes runs a single pass over blocks that are
+            // unreferenced at the start, leaving nested blocks for a subsequent run, and writes no Deleting/count line.
             CadDocument document = Nested();
             CadCommandSession session = Run(Session(document), "-PURGE", "B", Enter, Enter);
             Assert.Equal("Purge block \"OUTER\"? <N>", session.PromptText);
             Run(session, "Y");
-            Assert.Equal("Purge block \"INNER\"? <N>", session.PromptText);
-            Run(session, Enter);
 
             Assert.False(session.IsRunning);
+            Assert.False(document.Database.BlockTable.Has("OUTER"));
             Assert.True(document.Database.BlockTable.Has("INNER"));
-            Assert.Equal("1 block deleted.", session.History.Last());
+            Assert.DoesNotContain(session.History, l => l.EndsWith(" deleted.", StringComparison.Ordinal));
         }
 
         /// <summary>A line A, a circle B and a line C, and a line D, in that order.</summary>

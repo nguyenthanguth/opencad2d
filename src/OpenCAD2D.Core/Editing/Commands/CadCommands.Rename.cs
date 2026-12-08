@@ -35,14 +35,20 @@ namespace OpenCAD2D
             {
                 case "Block":
                     return "block";
+                case "dEtailviewstyle":
+                    return "detail view style";
                 case "Dimstyle":
                     return "dimension style";
                 case "LAyer":
                     return "layer";
                 case "LType":
                     return "linetype";
+                case "Material":
+                    return "material";
                 case "multileadeRstyle":
                     return "multileader style";
+                case "seCtionviewstyle":
+                    return "section view style";
                 case "Style":
                     return "text style";
                 case "Tablestyle":
@@ -55,6 +61,13 @@ namespace OpenCAD2D
                     return "viewport configuration";
             }
         }
+
+        private static bool IsDictionaryRenameKind(string kind) =>
+            kind == "Tablestyle"
+            || kind == "multileadeRstyle"
+            || kind == "Material"
+            || kind == "dEtailviewstyle"
+            || kind == "seCtionviewstyle";
 
         // The Named Objects of AutoCAD 2021's Rename dialog and the kind of -RENAME each is, in the dialog's order.
         private static readonly string[][] RenameDialogKinds =
@@ -126,14 +139,16 @@ namespace OpenCAD2D
             bool NotStandard(string n) => !string.Equals(n, "Standard", StringComparison.OrdinalIgnoreCase);
 
             names["Blocks"] = Sorted(CadBlocks.Named(db).Select(b => b.Name));
-            names["Dimension styles"] = Sorted(CadDimStyleEditor.Styles(db).Select(s => s.Name).Where(NotStandard));
-            names["Layers"] = Sorted(db.LayerTable.Select(l => l.Name).Where(n => n != "0"));
+            names["Dimension styles"] = Sorted(CadDimStyleEditor.Styles(db).Select(s => s.Name));
+            names["Layers"] = Sorted(
+                db.LayerTable.Where(l => !l.IsDependent && l.Name != "0" && l.Name.IndexOf('|') < 0).Select(l => l.Name)
+            );
             names["Linetypes"] = Sorted(
                 CadLinetypes.Names(db).Where(n => !string.Equals(n, "Continuous", StringComparison.OrdinalIgnoreCase))
             );
             names["Multileader styles"] = Sorted(CadMLeaderStyleEditor.Styles(db).Where(NotStandard));
             names["Table styles"] = Sorted(CadTableStyleEditor.Styles(db).Where(NotStandard));
-            names["Text styles"] = Sorted(CadTextStyleEditor.Styles(db).Select(s => s.Name).Where(NotStandard));
+            names["Text styles"] = Sorted(CadTextStyleEditor.Styles(db).Select(s => s.Name));
             names["UCSs"] = Sorted(c.Document.Ucs.Named.Select(u => u.Name));
             names["Viewports"] = Sorted(c.Document.TiledViewports.Names);
             names["Views"] = Sorted(db.ViewTable.Select(v => v.Name));
@@ -166,16 +181,6 @@ namespace OpenCAD2D
 
             string kind = RenameKinds.FirstOrDefault(k => c.Input.Is(k));
 
-            if (kind == "Material" || kind == "dEtailviewstyle" || kind == "seCtionviewstyle")
-            {
-                c.Write(
-                    kind == "Material" ? "This drawing holds no materials."
-                    : kind == "dEtailviewstyle" ? "This drawing holds no detail view styles."
-                    : "This drawing holds no section view styles."
-                );
-                yield break;
-            }
-
             if (kind == null)
             {
                 yield break;
@@ -183,6 +188,7 @@ namespace OpenCAD2D
 
             string noun = RenameNoun(kind);
             string word = RenameWord(noun);
+            bool dictionaryKind = IsDictionaryRenameKind(kind);
             string old;
 
             while (true)
@@ -196,6 +202,43 @@ namespace OpenCAD2D
 
                 old = (c.Input.Text ?? string.Empty).Trim();
 
+                if (dictionaryKind)
+                {
+                    // AutoCAD 2021 exits cleanly on empty Enter for dictionary kinds, refuses protected names,
+                    // and reports missing names without a trailing period (even for invalid characters/wildcards).
+                    if (old.Length == 0)
+                    {
+                        yield break;
+                    }
+
+                    if (
+                        (
+                            (kind == "multileadeRstyle" || kind == "Tablestyle")
+                            && string.Equals(old, "Standard", StringComparison.OrdinalIgnoreCase)
+                        )
+                        || (
+                            kind == "Material"
+                            && (
+                                string.Equals(old, "Global", StringComparison.OrdinalIgnoreCase)
+                                || string.Equals(old, "ByLayer", StringComparison.OrdinalIgnoreCase)
+                                || string.Equals(old, "ByBlock", StringComparison.OrdinalIgnoreCase)
+                            )
+                        )
+                    )
+                    {
+                        c.Write("Cannot rename " + noun + " \"" + old + "\".");
+                        continue;
+                    }
+
+                    if (!RenameExists(c, kind, old))
+                    {
+                        c.Write("Cannot find " + word + " \"" + old + "\"");
+                        continue;
+                    }
+
+                    break;
+                }
+
                 // An empty name, one with a character no name has, a wildcard, and for a linetype ByLayer and ByBlock are no names.
                 if (!RenameNameFits(kind, old))
                 {
@@ -203,30 +246,18 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                // AutoCAD 2021 words the missing multileader and table styles without a full stop, the others with one.
                 if (!RenameExists(c, kind, old))
                 {
-                    bool stop = kind != "multileadeRstyle" && kind != "Tablestyle";
-                    c.Write("Cannot find " + word + " \"" + old + "\"" + (stop ? "." : string.Empty));
+                    c.Write("Cannot find " + word + " \"" + old + "\".");
                     continue;
                 }
 
-                // Layer 0 and Continuous end the command, as *Invalid* where AutoCAD ends it; the Standard multileader and table
-                // styles are refused and the old name asked again.
+                // Layer 0 and Continuous end the command, as *Invalid* where AutoCAD ends it.
                 if ((kind == "LAyer" && old == "0") || (kind == "LType" && IsContinuous(old)))
                 {
                     c.Write("Cannot rename " + noun + " \"" + old + "\".");
                     c.Write("*Invalid*");
                     yield break;
-                }
-
-                if (
-                    (kind == "multileadeRstyle" || kind == "Tablestyle")
-                    && string.Equals(old, "Standard", StringComparison.OrdinalIgnoreCase)
-                )
-                {
-                    c.Write("Cannot rename " + noun + " \"" + old + "\".");
-                    continue;
                 }
 
                 break;
@@ -243,7 +274,20 @@ namespace OpenCAD2D
 
                 string wanted = (c.Input.Text ?? string.Empty).Trim();
 
-                if (!RenameNameFits(kind, wanted))
+                if (dictionaryKind)
+                {
+                    if (wanted.Length == 0)
+                    {
+                        yield break;
+                    }
+
+                    if (!RenameNameFits(kind, wanted))
+                    {
+                        c.Write("Cannot rename " + noun + " \"" + old + "\" to \"" + wanted + "\".");
+                        continue;
+                    }
+                }
+                else if (!RenameNameFits(kind, wanted))
                 {
                     c.Write("Invalid " + word + " name.");
                     continue;
@@ -308,6 +352,10 @@ namespace OpenCAD2D
                     return db.LayerTable.Has(name);
                 case "LType":
                     return db.LinetypeTable.Has(name);
+                case "Material":
+                case "dEtailviewstyle":
+                case "seCtionviewstyle":
+                    return false;
                 case "multileadeRstyle":
                     return CadMLeaderStyleEditor.Find(db, name) != null;
                 case "Style":
@@ -338,7 +386,7 @@ namespace OpenCAD2D
                     result = CadBlocks.Rename(c.Document, old, wanted);
                     break;
                 case "Dimstyle":
-                    result = CadDimStyleEditor.Rename(c.Document, old, wanted, typed);
+                    result = CadDimStyleEditor.Rename(c.Document, old, wanted, true);
                     break;
                 case "LAyer":
                     result = CadLayerEditor.Rename(c.Document, old, wanted);
@@ -350,12 +398,20 @@ namespace OpenCAD2D
                     result = CadMLeaderStyleEditor.Rename(c.Document, old, wanted);
                     break;
                 case "Style":
-                    result = CadTextStyleEditor.Rename(c.Document, old, wanted, typed);
+                    result = CadTextStyleEditor.Rename(c.Document, old, wanted, true);
                     break;
                 case "Tablestyle":
                     result = CadTableStyleEditor.Rename(c.Document, old, wanted);
                     break;
                 case "Ucs":
+                    if (
+                        !string.Equals(wanted, old, StringComparison.OrdinalIgnoreCase)
+                        && c.Document.Ucs.Find(wanted) != null
+                    )
+                    {
+                        return "A ucs named \"" + wanted + "\" already exists.";
+                    }
+
                     try
                     {
                         c.Document.Ucs.Rename(old, wanted);

@@ -139,7 +139,7 @@ namespace OpenCAD2D
         {
             if (!LayerPreviousMode)
             {
-                return CadEditResult.Refuse("Layer-Previous is disabled. Use LAYERPMODE to turn it on. ");
+                return CadEditResult.Refuse("Layer-Previous is disabled. Use LAYERPMODE to turn it on.");
             }
 
             CadLayerChange change = _layerChanges.Count == 0 ? null : _layerChanges[_layerChanges.Count - 1];
