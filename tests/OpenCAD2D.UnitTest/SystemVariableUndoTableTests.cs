@@ -87,6 +87,7 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "TEXTLAYER", "0", "0", true };
             yield return new object[] { "ERRNO", "7", 7, false };
             yield return new object[] { "BLIPMODE", "1", 1, true };
+            yield return new object[] { "DRAWORDERCTL", "0", 0, true };
             yield return new object[] { "MENUECHO", "1", 1, true };
             yield return new object[] { "LASTPOINT", "1,2,0", new[] { 1.0, 2.0, 0.0 }, true };
             yield return new object[] { "OLEFRAME", "0", 0, true };

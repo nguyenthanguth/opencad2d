@@ -307,7 +307,6 @@ namespace OpenCAD2D.Wpf.UnitTest
                         var model = new MainViewModel();
                         model.Open(folder.Write("room.dxf", db));
                         model.SelectSpace(model.Document.Spaces.Single(s => s.Name == "Layout1"));
-                        model.ZoomExtents();
                         var canvas = new CadCanvas
                         {
                             Document = model.Document,
@@ -319,6 +318,12 @@ namespace OpenCAD2D.Wpf.UnitTest
                         canvas.PixelSizeChanged += (s, e) => model.SetCanvasSize(canvas.PixelWidth, canvas.PixelHeight);
                         canvas.Measure(new Size(Width, Height));
                         canvas.Arrange(new Rect(0, 0, Width, Height));
+                        canvas.RenderNow();
+                        model.View.ZoomTo(
+                            model.Document.GetDisplay(model.Space).Bounds.Union(model.Space.PaperBounds),
+                            0.05
+                        );
+                        model.NotifyViewChangedByUser();
                         canvas.RenderNow();
                         model.Toggles.Single(t => t.Name == "OSNAP").IsOn = false;
                         canvas.Options.Paper = 0x000000;

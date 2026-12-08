@@ -594,9 +594,18 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 using (SKBitmap shot = SKBitmap.Decode(canvas))
                 {
+                    CadDocument opened = CadDocument.Open(file);
+                    CadRender.Prepare(opened);
+                    var view = new CadView(shot.Width, shot.Height);
+                    view.ZoomTo(CadZoom.Extents(opened, opened.ModelSpace), CadZoom.ExtentsMarginFraction);
                     CadRenderImage drawn = CadRender.Draw(
-                        CadDocument.Open(file),
-                        new CadRenderOptions { Width = shot.Width, Height = shot.Height }
+                        opened,
+                        new CadRenderOptions
+                        {
+                            Width = shot.Width,
+                            Height = shot.Height,
+                            Box = view.VisibleBox,
+                        }
                     );
                     Assert.Equal(shot.Width, drawn.Width);
                     Assert.Equal(shot.Height, drawn.Height);

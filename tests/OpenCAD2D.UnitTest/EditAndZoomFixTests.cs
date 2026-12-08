@@ -144,16 +144,16 @@ namespace OpenCAD2D.UnitTest
             session.View = view;
 
             Run(session, "ZOOM", "E");
-            double extentsPpu = view.PixelsPerUnit;
 
-            // Fractions work at the main ZOOM prompt (1/2 scales extents, 1/2X halves the current magnification).
+            // Fractions work at the main ZOOM prompt (1/2 scales limits keeping VIEWCTR, 1/2X halves the current magnification).
+            double limitsPpu = view.Height / 297.0;
             Run(session, "ZOOM", "1/2");
             Assert.False(session.IsRunning);
-            Assert.Equal(0.5 * extentsPpu, view.PixelsPerUnit, 9);
+            Assert.Equal(0.5 * limitsPpu, view.PixelsPerUnit, 9);
 
             Run(session, "ZOOM", "1/2X");
             Assert.False(session.IsRunning);
-            Assert.Equal(0.25 * extentsPpu, view.PixelsPerUnit, 9);
+            Assert.Equal(0.25 * limitsPpu, view.PixelsPerUnit, 9);
 
             // ZOOM Scale: bad nXP re-asks with AutoCAD's words (not the paper-scale note); fractions work.
             Run(session, "ZOOM", "S", "fooXP");
@@ -171,7 +171,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "1/2");
             Assert.False(session.IsRunning);
-            Assert.Equal(0.5 * extentsPpu, view.PixelsPerUnit, 9);
+            Assert.Equal(0.5 * limitsPpu, view.PixelsPerUnit, 9);
 
             // ZOOM Center in model space: nXP scales relative to the current view (AutoCAD 2021 probe3), invalid text re-asks, <= 0 says positive/nonzero, fractions work.
             double heightBeforeCenter = view.Height / view.PixelsPerUnit;
@@ -328,7 +328,8 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "ZOOM", "S", "2");
             Assert.False(session.IsRunning);
-            Assert.Equal(500, Viewport(document, handle).ViewHeight, 9);
+            // AutoCAD 2021: plain 2 scales model limits height (297 / 2 = 148.5) keeping center.
+            Assert.Equal(148.5, Viewport(document, handle).ViewHeight, 9);
 
             // Previous goes back through the viewport's own view history.
             Run(session, "ZOOM", "P");

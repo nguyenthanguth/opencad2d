@@ -57,9 +57,8 @@ namespace OpenCAD2D
         // ---- The view ----
 
         /// <summary>
-        /// Zooms to the extents, as ZOOM Extents: what the space shown draws and, on a layout, its sheet, fitted with a margin
-        /// of 5 %. The reference drawing of a line from (0, 0) to (100, 0) and a circle about (50, 50) of radius 25, in a view
-        /// 942 by 534 pixels, shows (-23.502, -4.167) to (123.502, 79.167). One undo step named ZOOM.
+        /// Zooms to the extents, as ZOOM Extents: what finite objects in the space occupy (falling back to its limits when
+        /// empty), fitted with AutoCAD 2021's tight margin (<c>1/180</c> on each side). One undo step named ZOOM.
         /// </summary>
         public void ZoomExtents()
         {
@@ -71,14 +70,22 @@ namespace OpenCAD2D
                 double height = through.ViewHeight;
                 CadZoom.FitViewport(through, CadZoom.ModelExtents(Document), ref center, ref height);
                 MoveViewport(through, "ZOOM", center, height);
+                CadZoom.UpdateSpaceExtents(Document, Document.ModelSpace, joinsPrevious: true);
                 return;
             }
 
+            CadSpace zoomedSpace = null;
             MoveSpace("ZOOM", (view, shown) =>
             {
-                view.ZoomTo(CadZoom.Extents(Document, shown));
+                zoomedSpace = shown;
+                view.ZoomTo(CadZoom.Extents(Document, shown), CadZoom.ExtentsMarginFraction);
                 return true;
             });
+
+            if (zoomedSpace != null)
+            {
+                CadZoom.UpdateSpaceExtents(Document, zoomedSpace, joinsPrevious: true);
+            }
         }
 
         /// <summary>
@@ -147,7 +154,7 @@ namespace OpenCAD2D
                     return false;
                 }
 
-                view.ZoomTo(box);
+                view.ZoomTo(box, CadZoom.ExtentsMarginFraction);
                 return true;
             });
         }
@@ -189,14 +196,23 @@ namespace OpenCAD2D
             {
                 GeoPoint2 center = through.ViewCenter;
                 double height = through.ViewHeight;
-                CadZoom.ScaleViewport(through, DisplayBox.Empty, factor, false, true, ref center, ref height);
+                CadZoom.ScaleViewport(
+                    through,
+                    DisplayBox.Empty,
+                    DisplayBox.Empty,
+                    factor,
+                    false,
+                    true,
+                    ref center,
+                    ref height
+                );
                 MoveViewport(through, "ZOOM", center, height);
                 return;
             }
 
             MoveSpace("ZOOM", (view, shown) =>
             {
-                CadZoom.Scaled(view, DisplayBox.Empty, factor, true);
+                CadZoom.Scaled(view, DisplayBox.Empty, DisplayBox.Empty, factor, true);
                 return true;
             });
         }

@@ -2398,7 +2398,7 @@ namespace OpenCAD2D.Wpf
             ViewState state = _current.ViewOf(Space, _canvasWidth, _canvasHeight);
             state.SavedTile = null;
             state.InitialLayoutFit = false;
-            state.View.ZoomTo(CadPicking.Extents(_current.Document, Space));
+            state.View.ZoomTo(CadZoom.Extents(_current.Document, Space), CadZoom.ExtentsMarginFraction);
             state.FitPending = true;
             Revision++;
             RefreshViewGroup();

@@ -5853,7 +5853,7 @@ namespace OpenCAD2D.Wpf
 
             CommitGesture();
             DisplayBox was = view.VisibleBox;
-            view.ZoomTo(CadPicking.Extents(document, Space));
+            view.ZoomTo(CadZoom.Extents(document, Space), CadZoom.ExtentsMarginFraction);
             ViewChanged?.Invoke(this, EventArgs.Empty);
             RequestRender();
             Report(document.RecordSpaceView(Space, view, was, "ZOOM", false));

@@ -52,7 +52,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                     canvas.Measure(new Size(Width, Height));
                     canvas.Arrange(new Rect(0, 0, Width, Height));
                     canvas.RenderNow();
-                    model.ZoomExtents();
+                    model.View.ZoomTo(model.Document.GetDisplay(model.Space).Bounds, 0.05);
+                    model.NotifyViewChangedByUser();
                     canvas.RenderNow();
                     test(model, canvas);
                     canvas.Dispose();

@@ -795,8 +795,8 @@ namespace OpenCAD2D
                     .ReadOnly(
                         "EXTMIN",
                         CadVariableKind.Point,
-                        s => CadSystemVariable.Show(s.Document.Database.Extmin, true),
-                        s => CoordinatesOf(s.Document.Database.Extmin)
+                        s => CadSystemVariable.Show(CadZoom.ReadSpaceExtents(s.Document, false), true),
+                        s => CoordinatesOf(CadZoom.ReadSpaceExtents(s.Document, false))
                     )
                     .KeptIn(CadVariableStorage.Drawing)
             );
@@ -805,8 +805,8 @@ namespace OpenCAD2D
                     .ReadOnly(
                         "EXTMAX",
                         CadVariableKind.Point,
-                        s => CadSystemVariable.Show(s.Document.Database.Extmax, true),
-                        s => CoordinatesOf(s.Document.Database.Extmax)
+                        s => CadSystemVariable.Show(CadZoom.ReadSpaceExtents(s.Document, true), true),
+                        s => CoordinatesOf(CadZoom.ReadSpaceExtents(s.Document, true))
                     )
                     .KeptIn(CadVariableStorage.Drawing)
             );

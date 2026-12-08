@@ -508,12 +508,10 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Gets what ZOOM Extents shows of a space: what it draws, and for a layout its sheet of paper too, so that a layout
-        /// opens on its whole sheet as AutoCAD opens one.
+        /// Gets what ZOOM Extents fits for a space: the finite bounds of its objects (including Off non-frozen layers and
+        /// excluding Frozen layers, invisible entities, XLINE/RAY and the paper sheet), falling back to its limits when empty.
         /// </summary>
-        public static DisplayBox Extents(CadDocument document, CadSpace space) =>
-            // The parameters and actions of a block in the Block Editor are in view too, their labels with them.
-            CadBlockAuthoring.WithGlyphs(document, space, document.GetDisplay(space).Bounds.Union(space.PaperBounds));
+        public static DisplayBox Extents(CadDocument document, CadSpace space) => CadZoom.Extents(document, space);
 
         /// <summary>Selects by a box of the drawing with no command running: a window takes the entities wholly inside, a crossing those it touches.</summary>
         /// <returns>The handles the box took.</returns>

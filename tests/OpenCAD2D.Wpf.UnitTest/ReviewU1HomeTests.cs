@@ -35,19 +35,21 @@ namespace OpenCAD2D.Wpf.UnitTest
             return model;
         }
 
+        private const double ExpectedExtentsPpu = 600.0 * (1.0 - 2.0 * CadZoom.ExtentsMarginFraction) / 3000.0;
+
         /// <summary>Moves the view away from the extents, as the wheel and the middle button do, so that a zoom to them shows.</summary>
         private static void MoveView(MainViewModel model)
         {
             model.View.Pan(200, 100);
             model.View.ZoomAt(300, 300, 2.0);
             model.NotifyViewChangedByUser();
-            Assert.NotEqual(0.18, model.View.PixelsPerUnit, 6);
+            Assert.NotEqual(ExpectedExtentsPpu, model.View.PixelsPerUnit, 6);
         }
 
-        /// <summary>The room, 4 000 by 3 000, fills 90 per cent of a canvas 600 high: 540 / 3 000 pixels to a unit, about (2 000, 1 500).</summary>
+        /// <summary>The room, 4 000 by 3 000, fills 89/90 of a canvas 600 high about (2 000, 1 500).</summary>
         internal static void AssertAtTheExtents(MainViewModel model)
         {
-            Assert.Equal(0.18, model.View.PixelsPerUnit, 6);
+            Assert.Equal(ExpectedExtentsPpu, model.View.PixelsPerUnit, 6);
             Assert.Equal(2000.0, model.View.CenterX, 3);
             Assert.Equal(1500.0, model.View.CenterY, 3);
         }

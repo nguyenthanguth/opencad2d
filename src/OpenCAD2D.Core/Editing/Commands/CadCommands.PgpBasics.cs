@@ -47,7 +47,7 @@ namespace OpenCAD2D
         {
             registry.Add(new CadCommand("REDRAW", Redraw));
             registry.Add(new CadCommand("REDRAWALL", Redraw));
-            registry.Add(new CadCommand("REGENALL", Regen));
+            registry.Add(new CadCommand("REGENALL", RegenAll));
             registry.Add(new CadCommand("COLOR", Color));
             registry.Add(
                 new CadCommand("-COLOR", c => CurrentColorAsked(c, "Enter default object color", ColorOffered))

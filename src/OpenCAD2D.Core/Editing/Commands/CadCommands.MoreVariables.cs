@@ -799,6 +799,7 @@ namespace OpenCAD2D
             );
             registry.AddVariable(KeptWhole("BLIPMODE", 0, 1, "blipmode", 0).KeptIn(CadVariableStorage.App));
             registry.AddVariable(KeptWhole("MENUECHO", 0, 15, "menuecho", 0));
+            registry.AddVariable(KeptWhole("DRAWORDERCTL", 0, 3, "draworderctl", 3).KeptIn(CadVariableStorage.Drawing));
 
             // The axes of the user coordinate system, in the world's.
             registry.AddVariable(
