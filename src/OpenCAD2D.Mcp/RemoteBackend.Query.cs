@@ -184,9 +184,7 @@ namespace OpenCAD2D.Mcp
 
         public IReadOnlyList<string> SelectedHandles() =>
             Document
-                .GetSelectedObjects()
-                .Select(Document.HandleOf)
-                .Where(h => h != null)
+                .GetSelectedHandles()
                 .OrderBy(h => h, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(h => h, StringComparer.Ordinal)
                 .ToList();

@@ -36,21 +36,28 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
+            CadPaths.ThrowIfReservedDeviceForOpen(path);
+            string openPath = CadSettingsFile.LongIfNeeded(path);
             DxfDatabase database;
 
             if (CadDrawingFile.IsDwg(path))
             {
-                database = CadDrawingFile.Open(path);
+                database = GeometryHelper.Dwg.DwgReader.Open(
+                    openPath,
+                    null,
+                    null,
+                    System.Threading.CancellationToken.None
+                );
                 report = database.Audit(true);
             }
             else
             {
-                database = DxfDatabase.Recover(path, out report);
+                database = DxfDatabase.Recover(openPath, out report);
             }
 
             // As a file opened is: a drawing of R2007 or later with no list of scales is given the default list.
             CadAnnotationScale.EnsureList(database);
-            return CadDocument.From(database, Path.GetFileName(path) + " (recovered)");
+            return CadDocument.From(database, CadSettingsFile.FileNameOf(path) + " (recovered)");
         }
 
         /// <summary>

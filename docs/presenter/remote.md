@@ -56,7 +56,9 @@ and `CommitChanges()` sends the lot:
   `REMOTE`, and draws the canvas again; one `U` takes the whole commit back, layers included;
 - it applies all or nothing. If any change is refused, nothing is applied, the queue is emptied and `CommitChanges` throws with
   the reason: a layer that exists, an object that is gone, a command running in the drawing, or an
-  [owner](owners.md) that does not take the change (a dimension of a model drawing, say) with its own words;
+  [owner](owners.md) that does not take the change (a dimension of a model drawing, say) with its own words. Calling
+  `DiscardPending()` clears the client's local queue and scratch state without talking to the app if an error occurs while
+  queueing changes before `CommitChanges`;
 - the handles come back in the order of the `Insert` calls. Until then `Insert` returns a ticket (`~1`, `~2`...) that stands
   for the object in `Delete`, `GetObject` and `Select` once the commit is done (a ticket whose commit made no single object,
   such as an MTEXT inserted into an R12 drawing, returns `null` from `HandleOfTicket` and is refused by `Delete`, `GetObject`,
@@ -234,7 +236,7 @@ refuses the request in words.
 | `SaveCopy(path, format, version, overwrite)` | `saveCopy` | a copy of the drawing as a DXF or DWG (`AC1027` and so on) written by the app, the open drawing left as it is; the answer lists what a DWG could not hold |
 | `Audit()` | `audit` | how many errors AUDIT finds, by kind, and the sentences of the first 20; nothing is fixed |
 | `Timings("regen" or "render", layout, runs)` | `timings` | the time of each of 1 to 20 runs in the app, in milliseconds, the request and the pipe not in it |
-| `ExportToFile(what, layout, tolerance, path, overwrite)` | `exportPath` (`path` of `export`) | the JSON or graph of the drawing written to a `.json` file by the app, as UTF-8; a text of any size never crosses the pipe |
+| `ExportToFile(what, layout, tolerance, path, overwrite)` and `ExportToFile(what, layout, tolerance, maxEdges, path, overwrite)` | `exportPath` (`path` and optional `maxEdges` of `export`) | the JSON or graph of the drawing (optionally capped at `maxEdges` edges) written to a `.json` file by the app, as UTF-8; a text of any size never crosses the pipe |
 
 The picture is the one `CadRender` draws from a file: the same renderer, fonts and colours, so that a picture of the app's drawing
 and a picture of the same drawing read from its file are the same pixels. A drawing of 81 000 lines, circles and texts drawn
@@ -477,7 +479,9 @@ Remote test server and the tests of the app), `ZoomExtents()` makes `CurrentView
   [run](#the-channel-of-the-tools-and-runs) they join the run's step, which U takes back whole.
 - **Selection** gives copies as `GetObjects` does, with `HandleOf` and `Modify` working on them, in the order the space lists its
   objects, and leaves the objects the user selected selected: `Select(handles)` changes them. `SelectWindow` and
-  `SelectCrossingWindow` are held to the view where the app has a window, as the Window and Crossing options are.
+  `SelectCrossingWindow` are held to the view where the app has a window, as the Window and Crossing options are. On an app that
+  announces `selectedHandles` in `Features`, `selected` also takes `handlesOnly: true` to return `handles` alone without packing
+  entity DXF (leaving viewports out, as `selected` does).
 - **Refusals** come in the words of the editor: `The window has no width or no height.`, `The system variable NOSUCH is not
   known.`, `The value 7 is refused for LUNITS.`, `The drawing has no view named Corner.`
 - **The requests** are `zoom` (`how`: `extents`, `window`, `objects`, `center`, `scaled`, `previous`), `pan`, `regen`, `view` (reads;
@@ -523,7 +527,9 @@ IReadOnlyList<DxfCurve> through = drawing.Offset(line, new GeoPoint2(50, 30), tr
 - **The request.** Edits are two new operations of `commit`, still protocol version 1: `{op: "transform", how: "move" | "copy" |
   "rotate" | "scale" | "mirror", handles, dx, dy, x, y, angle, factor, x2, y2, eraseSource}` and `{op: "offset", handle,
   distance, x, y, through, eraseSource}`. The answer adds `edited`, one list of handles per edit operation in order (the objects it gives back), and
-  `objects`, what `get` answers for all of them. A ticket of an object not committed is refused as a handle the drawing has
+  `objects`, what `get` answers for all of them (`objects` is omitted when the `commit` sets `handlesOnly: true`, returning `edited`
+  handles alone). A `delete` operation also accepts `refuseLocked: true` on an app that announces `refuseLockedDelete` in
+  `Features`, refusing objects on locked layers in the app without a separate read. A ticket of an object not committed is refused as a handle the drawing has
   not, as `Delete` refuses it in the client.
 - **Offset through a point, and with the source erased.** `Offset(curve, through, eraseSource)` is OFFSET with its Through and Erase
   options: a line from (0, 0) to (100, 0) offset through (50, 30) adds a line from (0, 30) to (100, 30) on the layer of the line, and
@@ -588,7 +594,9 @@ one, and returns when the command ends or after 30 seconds, with what the comman
 since a command works on the drawing the user sees. A command that asks the user for a point stays running after the time,
 the result says so, and the command goes on in the app; type the answer with another `SendCommand`, or let the user give it.
 `drawing.Save()` and `drawing.SaveAs(path, version)` write the file (`SaveAs("A-101.dwg", "AC1024")` writes a DWG of
-AutoCAD 2010); `SaveAs` makes the new path the drawing's name from then on.
+AutoCAD 2010); `SaveAs` makes the new path the drawing's name from then on. While the drawing remains open, the `command`
+answer also includes its updated `document` entry so `Name`, `Path`, `IsActive` and `IsModified` reflect commands such as
+`SAVEAS` right away.
 
 ## Asking the user to pick
 
@@ -607,8 +615,9 @@ DxfEntity plate = drawing.PickObject("Select the plate");
   had selected before the call are taken at once, as the app's commands take them (and the selection is cleared when the
   pick ends). The objects come back in the order of their handles, as copies that `HandleOf` and `Modify` work on.
 - `PickObject` ends on one click; if exactly one object was selected before, it is taken at once.
-- **Esc** ends the pick and the call throws `CadRemoteException` with `IsCancelled` true. So does Enter at `PickPoint` or `PickObject`.
-  Every other failure has `IsCancelled` false.
+- **Esc** ends the pick and the call throws `CadRemoteException` with `IsCancelled` true (`"The user cancelled the pick."`).
+  Enter at `PickPoint` or `PickObject` also throws with `IsCancelled` true, with `"The user pressed Enter with no pick."` so
+  callers can tell Enter from Esc while older clients still see `IsCancelled`. Every other failure has `IsCancelled` false.
 - An optional time (`PickPoint(prompt, null, TimeSpan.FromSeconds(30))`): when it is up the call throws
   `The user did not pick in time`, and the pick is ended in the app with Esc. The default is no limit.
 - A command already running in the drawing is not interrupted: the pick throws `The app is busy with a command of the user: LINE. A command is running in the app: end it (answer it or press Esc) and try again. Nothing was picked.` End the command,
@@ -764,11 +773,11 @@ every older operation works as it always did. A new app answers an old client's 
 keeps the list for the app it is attached to, so that a tool can use a newer request where the app has it and the earlier ones where
 it has not; where the earlier request cannot do what a large drawing asks, the tool says that the app is older than the server and
 that updating OpenCAD2D lets the tool work on that drawing. The words themselves are named here as each ability is documented;
-the first app to announce one is the one that has the operation. The words so far (19 in all) are `objectsShallow` and `block`, which
+the first app to announce one is the one that has the operation. The words so far (21 in all) are `objectsShallow` and `block`, which
 [Objects and blocks without their blocks](#objects-and-blocks-without-their-blocks) describes, `find`, which [Finding entities in the app](#finding-entities-in-the-app) describes, `hatchFromHandles`, which creates a hatch directly in the app from entity handles, and, for
 [pictures, plots and copies](#pictures-plots-and-copies-the-app-makes), `renderPng`, `plotPdf`, `publishPdf`, `exportSvg`,
 `saveCopy`, `audit`, `timings`, `exportPath` and `plotStyle`, `ignoreSelection`, the flag of a `command` request described under
-[Edits for the MCP server](#edits-for-the-mcp-server), and, for [undo, redo and groups without typing](#undo-redo-and-groups-without-typing),
+[Edits for the MCP server](#edits-for-the-mcp-server), `selectedHandles` for `selected` with `handlesOnly: true`, `refuseLockedDelete` for `delete` operations with `refuseLocked: true`, and, for [undo, redo and groups without typing](#undo-redo-and-groups-without-typing),
 `undo`, `redo`, `undoGroup` and `dryRun`, and `offsetThrough` for the `through` and `eraseSource` members of the `offset` edit.
 
 ## Errors

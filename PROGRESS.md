@@ -438,13 +438,18 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     load, rerun alone 4922/4926 (PageSetupDesign fixed, StylePreview timing), both classes 41/41 alone; plugins
     170+135; remote 481/482 (Row16_Pick 30 s under load, 2/2 alone); pystubs 77; mcp 847; python 1863 (both);
     csharpier green. MERGED to main.
-  - (running, 2026-12-06 night) int30 next (approved): p33ren, p33core, a35io, dim41a, a39txt, a36py, plot40a, dim41b,
-    fu8, flk1. In review/rounds: plot40b r3, hat42a r2, hat42b, hat42c, fld1, lay43a r2, lay43b, ghdw4 (GH). New
-    read-only audits done: audit40 (PDF plots), audit41 (dimensions), audit42 (hatch), audit43 (layouts/viewports),
-    each split into fix packages. GeometryHelper ghint3 (ghdx3, ghfu1, ghdim41, ghfu2, ghdw3 + lead fixes) built;
-    full GH suite next, then GH main and the Lib update. The machine crashed at 18:18 (BSOD 0x3B; NVIDIA container
-    crash loop before it); all work resumed. Waiting on the maintainer: a viewport on a layout's first visit
-    (LAYOUTCREATEVIEWPORT, audit43 row 12) vs MCP/API-built sheets.
+  - fix3/int30 (from main 76878a11): p33core, p33ren, a35io, a36py, plot40a, plot40b, a39txt, dim41a, dim41b, fu8,
+    flk1, lead fixes (a36py plugin API 1.6, a35io Discard keeps a kept temp, DWG golden hashes for plot40a's
+    templates, inch sheets rounded to 6 places, the synth A3 border placed from the sheet's corner). F3INT30: build;
+    unit 20899/20912 (11 fixed after, Row57 file in use, 45/45 alone); wpf 4968/4971 (StylePreview timing, 47/47
+    alone); plugins 170+135; remote 483; pystubs 77; mcp 858; csharpier green; python synth/sheet reruns green on
+    both runtimes. Stays on Lib 13.17.3 (GH main 1190d4cb breaks 93 Dim tests: ghfu3 first). MERGED to main.
+  - (running, 2026-12-08) int31 next. In review/rounds: ghfu3 (GH), lay43b, hat42b r2, hat42a r2, hat42c, fld1 r2,
+    lay43a r2, ghdw4 (GH). After ghfu3: GH int, GH suite, GH main, update-lib into int31, rerun the Dim tests.
+    Follow-ups: dim41b pairwise SetDimjustOverride, dim41a LEFT note, p33core Row05/06/37 budgets, radius/diameter
+    prefix overload, R2013+ closed fit spline read open, MLEADER attribute index, R2000/R2004 block records, jogged
+    radius with DIMTSZ, TABLE by window height, Row16_Pick/StylePreview flakes. Waiting on the maintainer: a
+    viewport on a layout's first visit (LAYOUTCREATEVIEWPORT, audit43 row 12) vs MCP/API-built sheets.
   - (running) Read-only audits 2026-12-06 (from main 4638eba5), each turned into fix packages after: audit9 draw/modify
     commands in Editing/Commands (other1), audit10 Rendering + Mcp (G3; G1 quota), audit11 Wpf + Remote client (G3; G2, G4 quota), audit12 Core top-level files, Plugins/Pythons/Lisps/Spatial/Standards/
     ToolPalettes/Owners/DrawingTemplates/Hatches and src/python (other1); audit13 docs/ guides and CHANGELOG against

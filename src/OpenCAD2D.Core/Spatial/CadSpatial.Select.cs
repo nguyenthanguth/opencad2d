@@ -127,20 +127,46 @@ namespace OpenCAD2D
                     throw new ArgumentException("Unknown selection " + how + ".", nameof(how));
             }
 
-            var wanted = new HashSet<string>(found, StringComparer.OrdinalIgnoreCase);
-            var inOrder = new List<string>(wanted.Count);
-
-            foreach (DxfEntity entity in space.Block)
+            if (found.Count == 0)
             {
+                return Array.Empty<string>();
+            }
+
+            Dictionary<string, CadSpatialIndex.BlockOrderEntry> blockOrder = CadSpatialIndex
+                .Of(document.GetDisplay(space))
+                .BlockOrderOf(space.Block);
+            var matched = new List<CadSpatialIndex.BlockOrderEntry>(found.Count);
+            HashSet<int> seen = found.Count > 1 ? new HashSet<int>() : null;
+
+            for (int i = 0; i < found.Count; i++)
+            {
+                string handle = found[i];
+
                 if (
-                    !entity.IsErased
-                    && !string.IsNullOrEmpty(entity.Handle)
-                    && wanted.Contains(entity.Handle)
-                    && !(entity is DxfViewport viewport && viewport.Number == 1)
+                    !string.IsNullOrEmpty(handle)
+                    && blockOrder.TryGetValue(handle, out CadSpatialIndex.BlockOrderEntry entry)
+                    && (seen == null || seen.Add(entry.Order))
                 )
                 {
-                    inOrder.Add(entity.Handle);
+                    matched.Add(entry);
                 }
+            }
+
+            if (matched.Count == 0)
+            {
+                return Array.Empty<string>();
+            }
+
+            if (matched.Count > 1)
+            {
+                matched.Sort((a, b) => a.Order.CompareTo(b.Order));
+            }
+
+            var inOrder = new List<string>(matched.Count);
+
+            for (int i = 0; i < matched.Count; i++)
+            {
+                inOrder.Add(matched[i].Handle);
             }
 
             return inOrder;

@@ -184,13 +184,14 @@ namespace OpenCAD2D.Wpf.UnitTest
 
         /// <summary>
         /// A rectangle of the PDF, in points, of a box of the sheet in millimetres: the 420 by 297 window is fitted into the A3
-        /// sheet's printable area of 410 by 287, so that a millimetre is 287 / 297 of one, 5 mm in from the corner, and a PDF
-        /// has its Y up.
+        /// sheet's printable area of 410 by 263, so that a millimetre is 263 / 297 of one, 5 mm right and 17 mm up from the corner,
+        /// and a PDF has its Y up.
         /// </summary>
         private static double[] Points(double x0, double y0, double x1, double y1)
         {
-            double Point(double mm) => (5.0 + mm * 287.0 / 297.0) * 72.0 / 25.4;
-            return new[] { Point(x0), Point(y0), Point(x1), Point(y1) };
+            double X(double mm) => (5.0 + mm * 263.0 / 297.0) * 72.0 / 25.4;
+            double Y(double mm) => (17.0 + mm * 263.0 / 297.0) * 72.0 / 25.4;
+            return new[] { X(x0), Y(y0), X(x1), Y(y1) };
         }
 
         /// <summary>

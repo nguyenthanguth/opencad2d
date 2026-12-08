@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -338,8 +339,8 @@ namespace OpenCAD2D
 
             Func<int, bool> isOn = id =>
                 !byId.TryGetValue(id, out PdfLayer layer) || CadPdfLayers.IsOn(layer, overrides);
-            var styles = new Dictionary<string, DisplayStyle>(StringComparer.Ordinal);
-            var regions = new Dictionary<PdfClip, DisplayClipRegion>();
+            var styles = new Dictionary<PdfStyleKey, DisplayStyle>();
+            var regions = new Dictionary<PdfClipKey, DisplayClipRegion>();
             var chain = new List<PdfClip>();
 
             foreach (PdfItem item in scene.Items)
@@ -386,7 +387,7 @@ namespace OpenCAD2D
                         }
                     }
 
-                    chain.Insert(0, clip);
+                    chain.Add(clip);
                 }
 
                 if (hidden)
@@ -396,16 +397,19 @@ namespace OpenCAD2D
 
                 DisplayClipRegion region = root ?? list.CurrentClip;
 
-                foreach (PdfClip clip in chain)
+                for (int c = chain.Count - 1; c >= 0; c--)
                 {
-                    if (!regions.TryGetValue(clip, out DisplayClipRegion made) || made.Parent != region)
+                    PdfClip clip = chain[c];
+                    var clipKey = new PdfClipKey(clip, region);
+
+                    if (!regions.TryGetValue(clipKey, out DisplayClipRegion made))
                     {
                         double[] ring = placement.Ring(clip.Ring);
                         made =
                             ring.Length >= 6
                                 ? new DisplayClipRegion(new DisplayClip2(ring, new double[ring.Length / 2]), region)
                                 : region;
-                        regions[clip] = made;
+                        regions[clipKey] = made;
                     }
 
                     region = made;
@@ -487,8 +491,93 @@ namespace OpenCAD2D
             return box;
         }
 
+        private readonly struct PdfClipKey : IEquatable<PdfClipKey>
+        {
+            private readonly PdfClip _clip;
+            private readonly DisplayClipRegion _parent;
+
+            public PdfClipKey(PdfClip clip, DisplayClipRegion parent)
+            {
+                _clip = clip;
+                _parent = parent;
+            }
+
+            public bool Equals(PdfClipKey other) =>
+                ReferenceEquals(_clip, other._clip) && ReferenceEquals(_parent, other._parent);
+
+            public override bool Equals(object obj) => obj is PdfClipKey other && Equals(other);
+
+            public override int GetHashCode() =>
+                (RuntimeHelpers.GetHashCode(_clip) * 397) ^ RuntimeHelpers.GetHashCode(_parent);
+        }
+
+        private readonly struct PdfStyleKey : IEquatable<PdfStyleKey>
+        {
+            private readonly int _rgb;
+            private readonly long _weight;
+            private readonly double[] _dashes;
+            private readonly long _phase;
+            private readonly int _hash;
+
+            public PdfStyleKey(int rgb, double lineWeight, double[] dashes, double phase)
+            {
+                _rgb = rgb;
+                _weight = BitConverter.DoubleToInt64Bits(lineWeight);
+                _dashes = dashes;
+                _phase = dashes != null ? BitConverter.DoubleToInt64Bits(phase) : 0L;
+
+                int hash = (_rgb * 397) ^ _weight.GetHashCode();
+
+                if (dashes != null)
+                {
+                    hash = (hash * 397) ^ dashes.Length;
+
+                    for (int i = 0; i < dashes.Length; i++)
+                    {
+                        hash = (hash * 397) ^ BitConverter.DoubleToInt64Bits(dashes[i]).GetHashCode();
+                    }
+
+                    hash = (hash * 397) ^ _phase.GetHashCode();
+                }
+
+                _hash = hash;
+            }
+
+            public bool Equals(PdfStyleKey other)
+            {
+                if (_rgb != other._rgb || _weight != other._weight || _phase != other._phase)
+                {
+                    return false;
+                }
+
+                if (ReferenceEquals(_dashes, other._dashes))
+                {
+                    return true;
+                }
+
+                if (_dashes == null || other._dashes == null || _dashes.Length != other._dashes.Length)
+                {
+                    return false;
+                }
+
+                for (int i = 0; i < _dashes.Length; i++)
+                {
+                    if (BitConverter.DoubleToInt64Bits(_dashes[i]) != BitConverter.DoubleToInt64Bits(other._dashes[i]))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
+            public override bool Equals(object obj) => obj is PdfStyleKey other && Equals(other);
+
+            public override int GetHashCode() => _hash;
+        }
+
         private static DisplayStyle PdfStyle(
-            Dictionary<string, DisplayStyle> styles,
+            Dictionary<PdfStyleKey, DisplayStyle> styles,
             DisplayUnderlayLook look,
             int rgb,
             double lineWeight,
@@ -496,19 +585,7 @@ namespace OpenCAD2D
             double phase
         )
         {
-            string key =
-                rgb.ToString("X6", CultureInfo.InvariantCulture)
-                + "|"
-                + lineWeight.ToString("R", CultureInfo.InvariantCulture);
-
-            if (dashes != null)
-            {
-                key +=
-                    "|"
-                    + string.Join(",", Array.ConvertAll(dashes, d => d.ToString("R", CultureInfo.InvariantCulture)))
-                    + "|"
-                    + phase.ToString("R", CultureInfo.InvariantCulture);
-            }
+            var key = new PdfStyleKey(rgb, lineWeight, dashes, phase);
 
             if (!styles.TryGetValue(key, out DisplayStyle style))
             {
@@ -527,7 +604,7 @@ namespace OpenCAD2D
             PdfItem item,
             PdfPlacement placement,
             DisplayUnderlayLook look,
-            Dictionary<string, DisplayStyle> styles,
+            Dictionary<PdfStyleKey, DisplayStyle> styles,
             DisplayList2 list,
             string handle,
             string layerName,

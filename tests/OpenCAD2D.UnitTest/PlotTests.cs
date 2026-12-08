@@ -65,10 +65,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(297.0, page.SheetHeight, 12);
             Assert.Equal(1190.5511811023621, page.SheetWidthPoints, 9);
             Assert.Equal(841.88976377952747, page.SheetHeightPoints, 9);
-            Assert.Equal(new DisplayBox(5, 5, 415, 292), page.Printable);
+            Assert.Equal(new DisplayBox(5, 17, 415, 280), page.Printable);
             Assert.Equal(0.05, page.Scale, 15);
             Assert.Equal(17.5, page.OffsetX, 9);
-            Assert.Equal(11.0, page.OffsetY, 9);
+            Assert.Equal(-1.0, page.OffsetY, 9);
             Assert.Equal(22.5, page.DrawingToSheet.X(120, 60), 9);
             Assert.Equal(16.0, page.DrawingToSheet.Y(120, 60), 9);
             Assert.Equal(397.5, page.DrawingToSheet.X(7620, 5360), 9);
@@ -88,18 +88,18 @@ namespace OpenCAD2D.UnitTest
 
             CadPlotPage page = CadPlotPage.Compute(document, document.ModelSpace, settings, DisplayBox.Empty);
 
-            Assert.Equal(287.0 / 5300.0, page.Scale, 15);
-            Assert.Equal(18.4669, 1.0 / page.Scale, 4);
-            Assert.Equal(406.1321, page.Area.Width * page.Scale, 4);
-            Assert.Equal(1.9340, page.OffsetX, 4);
+            Assert.Equal(263.0 / 5300.0, page.Scale, 15);
+            Assert.Equal(20.1521, 1.0 / page.Scale, 4);
+            Assert.Equal(372.1698, page.Area.Width * page.Scale, 4);
+            Assert.Equal(18.9151, page.OffsetX, 4);
             Assert.Equal(0.0, page.OffsetY, 9);
 
-            // Upright the sheet is 297 by 420 and the window fits its width: 287 / 7 500.
+            // Upright the sheet is 297 by 420 (printable 263 by 410) and the window fits its width: 263 / 7 500.
             settings.Landscape = false;
             page = CadPlotPage.Compute(document, document.ModelSpace, settings, DisplayBox.Empty);
             Assert.Equal(297.0, page.SheetWidth, 12);
             Assert.Equal(420.0, page.SheetHeight, 12);
-            Assert.Equal(287.0 / 7500.0, page.Scale, 15);
+            Assert.Equal(263.0 / 7500.0, page.Scale, 15);
         }
 
         [Fact]
@@ -119,7 +119,7 @@ namespace OpenCAD2D.UnitTest
             settings.OffsetY = 4;
             page = CadPlotPage.Compute(document, document.ModelSpace, settings, DisplayBox.Empty);
             Assert.Equal(8.0, page.DrawingToSheet.X(120, 60), 9);
-            Assert.Equal(9.0, page.DrawingToSheet.Y(120, 60), 9);
+            Assert.Equal(21.0, page.DrawingToSheet.Y(120, 60), 9);
         }
 
         [Fact]
@@ -139,8 +139,8 @@ namespace OpenCAD2D.UnitTest
             CadPlotPage limits = CadPlotPage.Compute(document, document.ModelSpace, settings, DisplayBox.Empty);
             Assert.Equal(new DisplayBox(0, 0, 8400, 5940), limits.Area);
 
-            // A0 to A4 are of one shape: the limits of 8 400 by 5 940 fill the printable area's height, 287 / 5 940.
-            Assert.Equal(287.0 / 5940.0, limits.Scale, 15);
+            // A0 to A4 are of one shape: the limits of 8 400 by 5 940 fill the printable area's height, 263 / 5 940.
+            Assert.Equal(263.0 / 5940.0, limits.Scale, 15);
 
             settings.Area = CadPlotArea.Display;
             Assert.Equal(
@@ -253,9 +253,9 @@ namespace OpenCAD2D.UnitTest
 
             Assert.True(settings.ApplyTo(document, plan).Succeeded);
 
-            // A2 on its side with margins of 5: the paper (-5, -5) to (589, 415), read again from the plot settings.
+            // A2 on its side with DWG To PDF margins (5/17): the paper (-5, -17) to (589, 403), read again from the plot settings.
             plan = document.Spaces.Single(s => s.Name == "Plan");
-            Assert.Equal(new DisplayBox(-5, -5, 589, 415), plan.PaperBounds);
+            Assert.Equal(new DisplayBox(-5, -17, 589, 403), plan.PaperBounds);
             Assert.True(plan.Layout.UseStandardScale);
             Assert.Equal(DxfStdScaleType.ScaleToFit, plan.Layout.StdScaleType);
             Assert.Equal(DxfPlotType.Layout, plan.Layout.PlotType);

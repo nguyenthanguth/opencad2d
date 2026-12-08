@@ -293,10 +293,20 @@ namespace OpenCAD2D
             switch (ColumnType)
             {
                 case DxfColumnType.StaticColumns:
+                    if (Height > 0.0 && text.ColumnType == DxfColumnType.NoColumns && text.Item.File.Supports(1021))
+                    {
+                        text.Height = Height;
+                    }
+
                     text.SetStaticColumns(ColumnWidth, Gutter, ColumnCount);
                     text.Height = Height;
                     break;
                 case DxfColumnType.DynamicColumns:
+                    if (Height > 0.0 && text.ColumnType == DxfColumnType.NoColumns && text.Item.File.Supports(1021))
+                    {
+                        text.Height = Height;
+                    }
+
                     text.SetDynamicColumns(ColumnWidth, Gutter, AutoHeight);
                     text.Height = Height;
 

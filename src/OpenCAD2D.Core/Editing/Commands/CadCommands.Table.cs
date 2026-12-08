@@ -245,23 +245,40 @@ namespace OpenCAD2D
             double width = c.Remembered("table.width", 63.5);
             int lines = (int)c.Remembered("table.lines", 1);
             c.Write(
-                "Current table style: \""
+                "Current table style: "
                     + style
-                    + "\"  Cell width: "
-                    + Number(width)
+                    + "  Cell width: "
+                    + Length(width)
                     + "  Cell height: "
                     + lines.ToString(CultureInfo.InvariantCulture)
                     + " line(s)"
             );
             int columns = (int)c.Remembered("table.columns", 5);
+            bool autoColumns = false;
 
             while (true)
             {
-                yield return CadPrompt.ForInteger(
-                    "Enter number of columns",
-                    new[] { "data Link" },
-                    columns.ToString(CultureInfo.InvariantCulture)
-                );
+                yield return CadPrompt
+                    .ForInteger(
+                        "Enter number of columns",
+                        new[] { "Auto", "from Style", "data Link" },
+                        columns.ToString(CultureInfo.InvariantCulture)
+                    )
+                    .Refusing("Requires a positive nonzero integer or option keyword.");
+
+                if (c.Input.Is("Auto"))
+                {
+                    autoColumns = true;
+                    break;
+                }
+
+                if (c.Input.Is("from Style"))
+                {
+                    c.Write(
+                        "There are no table styles containing tables.  Add a table to a table style by using the TABLESTYLE command."
+                    );
+                    continue;
+                }
 
                 if (c.Input.Is("data Link"))
                 {
@@ -319,7 +336,13 @@ namespace OpenCAD2D
                 {
                     int picked = (int)c.Input.Number;
 
-                    if (picked < 1 || picked > MaxTableCount)
+                    if (picked < 1)
+                    {
+                        c.Write("Value must be positive and nonzero.");
+                        continue;
+                    }
+
+                    if (picked > MaxTableCount)
                     {
                         c.Write("Requires an integer between 1 and 32767, or option keyword.");
                         continue;
@@ -338,20 +361,31 @@ namespace OpenCAD2D
             }
 
             int rows = (int)c.Remembered("table.rows", 1);
+            bool autoRows = false;
 
             while (true)
             {
-                yield return CadPrompt.ForInteger(
-                    "Enter number of rows",
-                    null,
-                    rows.ToString(CultureInfo.InvariantCulture)
-                );
+                yield return CadPrompt
+                    .ForInteger("Enter number of rows", new[] { "Auto" }, rows.ToString(CultureInfo.InvariantCulture))
+                    .Refusing("Requires a positive nonzero integer or option keyword.");
+
+                if (c.Input.Is("Auto"))
+                {
+                    autoRows = true;
+                    break;
+                }
 
                 if (c.Input.Kind == CadInputKind.Number)
                 {
                     int picked = (int)c.Input.Number;
 
-                    if (picked < 1 || picked > MaxTableCount)
+                    if (picked < 1)
+                    {
+                        c.Write("Value must be positive and nonzero.");
+                        continue;
+                    }
+
+                    if (picked > MaxTableCount)
                     {
                         c.Write("Requires an integer between 1 and 32767, or option keyword.");
                         continue;
@@ -369,15 +403,28 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            bool windowPick = autoColumns || autoRows;
+            string pointMessage = windowPick ? "Specify first corner" : "Specify insertion point";
+            string[] pointKeywords =
+                autoColumns && autoRows ? null
+                : autoColumns ? new[] { "Style", "Width" }
+                : autoRows ? new[] { "Style", "Height" }
+                : new[] { "Style", "Width", "Height" };
+
             while (true)
             {
-                yield return CadPrompt
-                    .ForPoint("Specify insertion point", null, new[] { "Style", "Width", "Height" })
-                    .Previewing(
+                CadPrompt pointPrompt = CadPrompt.ForPoint(pointMessage, null, pointKeywords);
+
+                if (!windowPick)
+                {
+                    pointPrompt = pointPrompt.Previewing(
                         CadPreview.MakingOne(c, input =>
                             TableOutline(c, style, input.Point, null, columns, width, rows, lines)
                         )
                     );
+                }
+
+                yield return pointPrompt;
 
                 if (c.Input.Is("Style"))
                 {
@@ -410,9 +457,14 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Width"))
                 {
-                    yield return CadPrompt.ForDistance("Specify column width", null, null, Number(width));
+                    do
+                    {
+                        yield return CadPrompt
+                            .ForDistance("Enter cell width", null, null, Length(width))
+                            .Refusing("Requires numeric distance or two points.");
+                    } while (NotPositive(c));
 
-                    if (c.Input.Kind == CadInputKind.Number && c.Input.Number > 0.0)
+                    if (c.Input.Kind == CadInputKind.Number)
                     {
                         width = c.Input.Number;
                     }
@@ -422,15 +474,28 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Height"))
                 {
-                    yield return CadPrompt.ForInteger(
-                        "Specify row height in lines",
-                        null,
-                        lines.ToString(CultureInfo.InvariantCulture)
-                    );
-
-                    if (c.Input.Kind == CadInputKind.Number && c.Input.Number >= 1.0)
+                    while (true)
                     {
-                        lines = (int)c.Input.Number;
+                        yield return CadPrompt
+                            .ForInteger(
+                                "Enter minimum cell height",
+                                null,
+                                lines == 1 ? "1 line" : lines.ToString(CultureInfo.InvariantCulture) + " lines"
+                            )
+                            .Refusing("Requires a positive nonzero integer.");
+
+                        if (c.Input.Kind == CadInputKind.Number)
+                        {
+                            if (c.Input.Number < 1.0)
+                            {
+                                c.Write("Value must be positive and nonzero.");
+                                continue;
+                            }
+
+                            lines = (int)c.Input.Number;
+                        }
+
+                        break;
                     }
 
                     continue;
@@ -444,11 +509,72 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            GeoPoint2 firstCorner = c.Input.Point;
+
+            if (windowPick)
+            {
+                yield return CadPrompt.ForPoint("Specify second corner", firstCorner);
+
+                if (!c.Input.IsPoint)
+                {
+                    yield break;
+                }
+
+                GeoPoint2 secondCorner = c.Input.Point;
+                double winW = Math.Abs(secondCorner.X - firstCorner.X);
+                double winH = Math.Abs(secondCorner.Y - firstCorner.Y);
+                var topLeft = new GeoPoint2(
+                    Math.Min(firstCorner.X, secondCorner.X),
+                    Math.Max(firstCorner.Y, secondCorner.Y)
+                );
+
+                if (autoColumns)
+                {
+                    columns = Math.Max(1, Math.Min(MaxTableCount, (int)Math.Floor(winW / width)));
+                }
+                else if (winW > c.Session.Tolerance.EqualPoint)
+                {
+                    width = winW / columns;
+                }
+
+                if (autoRows)
+                {
+                    DxfTableStyle styleRecord = CadTableStyleEditor.Find(c.Database, style)
+                        ?? CadTableStyleEditor.Find(c.Database, "Standard")
+                        ?? CadTableStyleEditor.StandardApart(c.Database);
+                    double margin = styleRecord.VerticalCellMargin;
+                    double titleH = styleRecord.TextHeight(DxfRowType.TitleRow) * 4.0 / 3.0 + 2.0 * margin;
+                    double headerH = styleRecord.TextHeight(DxfRowType.HeaderRow) * 4.0 / 3.0 + 2.0 * margin;
+                    double dataH = lines * styleRecord.TextHeight(DxfRowType.DataRow) * 4.0 / 3.0 + 2.0 * margin;
+                    double remaining = winH - titleH - headerH;
+                    rows =
+                        dataH > 1E-9 && remaining > 0.0
+                            ? Math.Max(1, Math.Min(MaxTableCount, (int)Math.Floor(remaining / dataH)))
+                            : 1;
+                    c.Remember("table.columns", columns);
+                    c.Remember("table.width", width);
+                    c.Remember("table.rows", rows);
+                    c.Remember("table.lines", lines);
+                    MakeTable(c, style, topLeft, null, columns, width, rows, lines, PointElevation(c));
+                }
+                else
+                {
+                    c.Remember("table.columns", columns);
+                    c.Remember("table.width", width);
+                    c.Remember("table.rows", rows);
+                    c.Remember("table.lines", lines);
+                    var fitted = new GeoPoint2(topLeft.X + columns * width, topLeft.Y - winH);
+                    MakeTable(c, style, topLeft, fitted, columns, width, rows, lines, PointElevation(c));
+                }
+
+                yield break;
+            }
+
             c.Remember("table.columns", columns);
             c.Remember("table.width", width);
             c.Remember("table.rows", rows);
             c.Remember("table.lines", lines);
-            MakeTable(c, style, c.Input.Point, null, columns, width, rows, lines, PointElevation(c));
+            MakeTable(c, style, firstCorner, null, columns, width, rows, lines, PointElevation(c));
         }
 
         private static IEnumerable<CadPrompt> TableStyleDialog(CadCommandContext c)
@@ -545,11 +671,31 @@ namespace OpenCAD2D
                     total += h;
                 }
 
-                double scale = Math.Abs(far.Y - corner.Y) / total;
+                double windowHeight = Math.Abs(far.Y - corner.Y);
 
-                for (int r = 0; r < rows; r++)
+                if (!(windowHeight > 0.0))
                 {
-                    heights[r] *= scale;
+                    return false;
+                }
+
+                if (windowHeight > total)
+                {
+                    // AutoCAD 2021 shares spare window height equally across all rows (probe8b_table.txt: 0.4533+7.9578, 0.36+7.9578 x5).
+                    double extra = (windowHeight - total) / rows;
+
+                    for (int r = 0; r < rows; r++)
+                    {
+                        heights[r] += extra;
+                    }
+                }
+                else
+                {
+                    double scale = windowHeight / total;
+
+                    for (int r = 0; r < rows; r++)
+                    {
+                        heights[r] *= scale;
+                    }
                 }
 
                 top = new GeoPoint2(Math.Min(corner.X, far.X), Math.Max(corner.Y, far.Y));

@@ -1045,21 +1045,26 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void DimteditLeftAndRight_PutTheWordsAnArrowheadAndTwoGapsIn_TheTopLeftOfAVerticalLine_LevelUnderDimtih()
         {
-            // "100", 5.25 wide here, on a line at 30 degrees: Left puts its middle 2.5 + 0.625 + 2.625 + 0.625 = 6.375 in from
-            // the first end, as AutoCAD 2021 puts "100" of Arial 6.733 in.
+            // "100", 5.25 wide here, on a line at 30 degrees: Left sets DIMJUST=1 with UsingDefaultTextPosition=true,
+            // placing its middle 2.5 + 0.625 + 2.625 + 0.625 = 6.375 in from the first end and lifted above the line
+            // by DIMGAP + height/2 (DIMTAD=1), as AutoCAD 2021 writes group 11 equal to the MTEXT location.
+            double lift = Gap + 1.25;
             CadCommandSession session = Metric(s => { });
             Run(session, "DAL", P(0, 0), At30(100), At30(50, 20));
             DxfDimension dimension = Made(session);
             Run(session, "DIMTEDIT", new[] { dimension.Handle }, "L");
             dimension = Made(session);
-            Near(At30(6.375, 20), P2(dimension.TextPosition), 1E-9);
+            Assert.True(dimension.UsingDefaultTextPosition);
+            Near(At30(6.375, 20 + lift), P2(dimension.TextPosition), 1E-9);
 
-            // Left of a vertical line is its top.
+            // Left of a vertical line is its top (DIMJUST=2).
             session = Metric(s => { });
             Run(session, "DAL", P(0, 0), P(0, 100), P(-20, 50));
             dimension = Made(session);
             Run(session, "DIMTEDIT", new[] { dimension.Handle }, "L");
-            Near(P(-20, 100 - 6.375), P2(Made(session).TextPosition), 1E-9);
+            dimension = Made(session);
+            Assert.True(dimension.UsingDefaultTextPosition);
+            Near(P(-20 - lift, 100 - 6.375), P2(dimension.TextPosition), 1E-9);
 
             // Under DIMTIH the words stand level, centred on the line at 30 degrees, an arrowhead, a gap and the half of the
             // line through them in the box grown by the gap ((1.25 + 0.625) / sin 30 = 3.75) in, as AutoCAD 2021 draws them.

@@ -112,9 +112,11 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             string text = Latin(Written(Plan(), settings));
 
+            // Landscape A4 media plotted portrait writes physical MediaBox [0 0 841.89 595.28] with /Rotate 270 (viewed upright as 595.28 x 841.89), matching AutoCAD 2021.
             Match box = Regex.Match(text, @"/MediaBox \[0 0 ([0-9.]+) ([0-9.]+)\]");
-            Assert.Equal(595.28, double.Parse(box.Groups[1].Value, CultureInfo.InvariantCulture), 2);
-            Assert.Equal(841.89, double.Parse(box.Groups[2].Value, CultureInfo.InvariantCulture), 2);
+            Assert.Equal(841.89, double.Parse(box.Groups[1].Value, CultureInfo.InvariantCulture), 2);
+            Assert.Equal(595.28, double.Parse(box.Groups[2].Value, CultureInfo.InvariantCulture), 2);
+            Assert.Contains("/Rotate 270", text);
         }
 
         [Theory]

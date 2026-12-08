@@ -21,6 +21,9 @@ namespace OpenCAD2D
 
             // Set when the user gave an answer, as opposed to ending the command with Esc or Enter.
             public bool Answered;
+
+            // Set when the user pressed Enter (empty answer) rather than Esc (cancel).
+            public bool Entered;
             public GeoPoint2 Point;
             public IReadOnlyList<string> Handles = Array.Empty<string>();
         }
@@ -106,7 +109,10 @@ namespace OpenCAD2D
                             ? "OpenCAD2D is shutting down."
                             : "The user did not pick in time; the pick was ended in the drawing " + title + "."
                     )
-                    : new Refusal("The user cancelled the pick.", true);
+                    : new Refusal(
+                        run.Entered ? "The user pressed Enter with no pick." : "The user cancelled the pick.",
+                        true
+                    );
             }
             finally
             {
@@ -157,6 +163,10 @@ namespace OpenCAD2D
                     run.Point = c.Input.Point;
                     run.Answered = true;
                 }
+                else
+                {
+                    run.Entered = true;
+                }
             }
             else if (kind == "objects")
             {
@@ -180,6 +190,10 @@ namespace OpenCAD2D
                 {
                     run.Handles = c.Input.Handles;
                     run.Answered = true;
+                }
+                else
+                {
+                    run.Entered = true;
                 }
             }
         }

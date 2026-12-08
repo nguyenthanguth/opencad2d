@@ -43,9 +43,9 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Theory]
-        [InlineData("Model", 287.0 / 300.0)]
-        // A bare Display layout initialized with no sheet has viewport 1 ViewHeight = 9.9 (1.1 x 9); Display plots that saved view fitted to A3's 287 mm height, as PUBLISH does.
-        [InlineData("Layout1", 287.0 / 9.9)]
+        [InlineData("Model", 263.0 / 300.0)]
+        // A bare Display layout initialized with no sheet has viewport 1 ViewHeight = 9.9 (1.1 x 9); Display plots that saved view fitted to A3's 263 mm height, as PUBLISH does.
+        [InlineData("Layout1", 263.0 / 9.9)]
         public void APdfOfASpaceNeverSetUp_IsFittedToTheDefaultSheet_NotPlottedAtAnInchToTheUnit(
             string layout,
             double scale

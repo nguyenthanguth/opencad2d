@@ -427,7 +427,12 @@ namespace OpenCAD2D.Lisp
                     // AutoCAD point-mode combinations such as "+.", "+.:E:S", "+.:E:S:L": real AutoCAD modes this presenter does not implement yet (give nil as before).
                     string suffix = mode.Substring(2);
 
-                    if (suffix.Length == 0 || suffix == ":?" || IsValidColonMode(suffix))
+                    if (
+                        ValidateColonPointMode(mode, suffix, a)
+                        || suffix.Length == 0
+                        || suffix == ":?"
+                        || IsValidColonMode(suffix)
+                    )
                     {
                         return false;
                     }
@@ -460,26 +465,7 @@ namespace OpenCAD2D.Lisp
                         throw new LispException("too few arguments");
                     }
 
-                    if (mode == ":CC" || IsColonPairSequence(mode, "ADELNPS$KCWF"))
-                    {
-                        if (mode.IndexOf('W') > 0)
-                        {
-                            bool hasTwoPoints = a.Length >= 3 && Point2(a[1]) != null && Point2(a[2]) != null;
-                            throw new LispException(hasTwoPoints ? "bad ssget mode string" : "bad point argument");
-                        }
-
-                        if (mode.IndexOf('F') > 0)
-                        {
-                            bool hasPointList = a.Length >= 2 && a[1] != null;
-                            throw new LispException(hasPointList ? "bad ssget mode string" : "bad list of points");
-                        }
-
-                        if (mode.IndexOf('C') > 0)
-                        {
-                            // AutoCAD 2021 accepts :C with two points as a crossing selection (left unimplemented); missing points raise bad point argument.
-                            throw new LispException("bad point argument");
-                        }
-                    }
+                    ValidateColonPointMode(mode, mode.Substring(1), a);
 
                     if (!IsValidColonMode(mode))
                     {
@@ -646,11 +632,72 @@ namespace OpenCAD2D.Lisp
             return point.HasValue ? new GeoPoint2(point.Value.X, point.Value.Y) : (GeoPoint2?)null;
         }
 
+        private static readonly char[] ColonModesOverridingFence = { 'X', 'L', 'P', 'I' };
+
+        /// <summary>
+        /// Checks AutoCAD 2021's C/W/F argument rules on any <c>:</c> or <c>+.</c> mode string whose tail contains
+        /// those letters: <c>C</c>/<c>W</c> require two points (<c>bad point argument</c>, then <c>bad ssget mode string</c>,
+        /// returning <c>true</c> for <c>+.:C</c>/<c>+.:C:S</c>/<c>+.:S:C</c> with two points so the <c>+.</c> branch keeps
+        /// returning <c>nil</c>, and leaving <c>:C</c>/<c>:C:S</c>/<c>:S:C</c> with two points as <c>bad point argument</c>);
+        /// otherwise <c>F</c> (when not overridden by <c>X</c>/<c>L</c>/<c>P</c>/<c>I</c>) validates its point list via
+        /// <see cref="ReadPoints"/> before raising <c>bad ssget mode string</c>.
+        /// </summary>
+        private static bool ValidateColonPointMode(string mode, string tail, object[] a)
+        {
+            bool hasC = tail.IndexOf('C') >= 0;
+            bool hasW = tail.IndexOf('W') >= 0;
+
+            if (hasC || hasW)
+            {
+                bool hasTwoPoints = a.Length >= 3 && Point2(a[1]) != null && Point2(a[2]) != null;
+
+                if (!hasTwoPoints)
+                {
+                    throw new LispException("bad point argument");
+                }
+
+                bool isPlusDot = mode.StartsWith("+.", StringComparison.Ordinal);
+                string colonPart = isPlusDot ? tail : mode;
+
+                if (!hasW && (colonPart == ":C" || colonPart == ":C:S" || colonPart == ":S:C"))
+                {
+                    // AutoCAD 2021 returns nil for "+.:C", "+.:C:S" and "+.:S:C" with two points (matching base);
+                    // ":C", ":C:S" and ":S:C" with two points remain LEFT as bad point argument.
+                    if (isPlusDot)
+                    {
+                        return true;
+                    }
+
+                    throw new LispException("bad point argument");
+                }
+
+                throw new LispException("bad ssget mode string");
+            }
+
+            if (tail.IndexOf('F') >= 0 && tail.IndexOfAny(ColonModesOverridingFence) < 0)
+            {
+                ReadPoints(a.Length >= 2 ? a[1] : null);
+                throw new LispException("bad ssget mode string");
+            }
+
+            return false;
+        }
+
         private static List<GeoPoint2> ReadPoints(object list)
         {
+            if (list == null)
+            {
+                throw new LispException("bad list of points");
+            }
+
             if (!(list is LispCons))
             {
                 throw new LispException("bad point argument");
+            }
+
+            if (Point2(list).HasValue)
+            {
+                throw new LispException("bad list of points");
             }
 
             var points = new List<GeoPoint2>();
@@ -658,11 +705,21 @@ namespace OpenCAD2D.Lisp
 
             while (cell is LispCons cons)
             {
+                if (cons.Car == null)
+                {
+                    throw new LispException("bad list of points");
+                }
+
+                if (!(cons.Car is LispCons))
+                {
+                    throw new LispException("bad point argument");
+                }
+
                 GeoPoint2? point = Point2(cons.Car);
 
                 if (!point.HasValue)
                 {
-                    throw new LispException("bad point argument");
+                    throw new LispException("bad list of points");
                 }
 
                 points.Add(point.Value);

@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Text;
 using SkiaSharp;
@@ -19,13 +21,181 @@ namespace OpenCAD2D.Wpf
     {
         private static readonly string[] Families = { "Arial", "Segoe UI", "Tahoma", "Times New Roman" };
 
+        private readonly struct ChosenKey : IEquatable<ChosenKey>
+        {
+            public readonly int Weight;
+            public readonly int Slant;
+            public readonly int CodePoint;
+
+            public ChosenKey(int weight, int slant, int codePoint)
+            {
+                Weight = weight;
+                Slant = slant;
+                CodePoint = codePoint;
+            }
+
+            public bool Equals(ChosenKey other) =>
+                Weight == other.Weight && Slant == other.Slant && CodePoint == other.CodePoint;
+
+            public override bool Equals(object obj) => obj is ChosenKey other && Equals(other);
+
+            public override int GetHashCode()
+            {
+                unchecked
+                {
+                    int hash = Weight;
+                    hash = (hash * 397) ^ Slant;
+                    hash = (hash * 397) ^ CodePoint;
+                    return hash;
+                }
+            }
+        }
+
+        private readonly struct MatchKey : IEquatable<MatchKey>
+        {
+            public readonly int Weight;
+            public readonly int Slant;
+            public readonly string Family;
+
+            public MatchKey(int weight, int slant, string family)
+            {
+                Weight = weight;
+                Slant = slant;
+                Family = family ?? string.Empty;
+            }
+
+            public bool Equals(MatchKey other) =>
+                Weight == other.Weight
+                && Slant == other.Slant
+                && string.Equals(Family, other.Family, StringComparison.Ordinal);
+
+            public override bool Equals(object obj) => obj is MatchKey other && Equals(other);
+
+            public override int GetHashCode()
+            {
+                unchecked
+                {
+                    int hash = Weight;
+                    hash = (hash * 397) ^ Slant;
+                    hash = (hash * 397) ^ StringComparer.Ordinal.GetHashCode(Family);
+                    return hash;
+                }
+            }
+        }
+
         // The face found for a letter by its weight, slant and number; null for a letter no face has. Kept for good, as the
         // typefaces the canvas matches are not disposed.
-        private static readonly Dictionary<string, SKTypeface> Chosen = new Dictionary<string, SKTypeface>();
+        private static readonly ConcurrentDictionary<ChosenKey, SKTypeface> Chosen =
+            new ConcurrentDictionary<ChosenKey, SKTypeface>();
 
         // The face of each family in a weight and slant, null for a family the machine has not, so that letters drawn in one
         // family are one run.
-        private static readonly Dictionary<string, SKTypeface> Matched = new Dictionary<string, SKTypeface>();
+        private static readonly ConcurrentDictionary<MatchKey, SKTypeface> Matched =
+            new ConcurrentDictionary<MatchKey, SKTypeface>();
+
+        /// <summary>
+        /// Returns the index of the first non-ASCII, non-whitespace character in <paramref name="text"/> that
+        /// <paramref name="own"/> lacks a glyph for, or -1 when <paramref name="own"/> already holds every glyph.
+        /// </summary>
+        internal static int FirstMissingGlyph(SKFont own, string text)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return -1;
+            }
+
+            for (int i = 0; i < text.Length; i++)
+            {
+                char ch = text[i];
+
+                if (ch < 0x80)
+                {
+                    continue;
+                }
+
+                int c = ch;
+                int length = 1;
+
+                if (char.IsHighSurrogate(ch) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+                {
+                    c = char.ConvertToUtf32(ch, text[i + 1]);
+                    length = 2;
+                }
+
+                if (!char.IsWhiteSpace(text, i) && !own.ContainsGlyph(c))
+                {
+                    return i;
+                }
+
+                i += length - 1;
+            }
+
+            return -1;
+        }
+
+        /// <summary>
+        /// Checks whether <paramref name="own"/> already holds every glyph of <paramref name="text"/> (all ASCII, spaces, or
+        /// present in <paramref name="own"/>) without allocating. When false, fills <paramref name="runs"/> with the split runs.
+        /// </summary>
+        internal static bool TrySingleFace(
+            SKFont own,
+            SKTypeface face,
+            string text,
+            List<KeyValuePair<string, SKTypeface>> runs,
+            StringBuilder buffer
+        )
+        {
+            int firstMissing = FirstMissingGlyph(own, text);
+
+            if (firstMissing < 0)
+            {
+                return true;
+            }
+
+            runs.Clear();
+            buffer.Clear();
+            SKTypeface runFace = face;
+
+            if (firstMissing > 0)
+            {
+                buffer.Append(text, 0, firstMissing);
+            }
+
+            for (int i = firstMissing; i < text.Length; i++)
+            {
+                int c = text[i];
+                int length = 1;
+
+                if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+                {
+                    c = char.ConvertToUtf32(text[i], text[i + 1]);
+                    length = 2;
+                }
+
+                SKTypeface drawn =
+                    c < 0x80 || char.IsWhiteSpace(text, i) || own.ContainsGlyph(c) ? face : Other(face, c) ?? face;
+
+                if (buffer.Length > 0 && !ReferenceEquals(drawn, runFace))
+                {
+                    runs.Add(new KeyValuePair<string, SKTypeface>(buffer.ToString(), runFace));
+                    buffer.Clear();
+                }
+
+                runFace = drawn;
+                buffer.Append(text, i, length);
+                i += length - 1;
+            }
+
+            if (runs.Count == 0 && ReferenceEquals(runFace, face))
+            {
+                buffer.Clear();
+                return true;
+            }
+
+            runs.Add(new KeyValuePair<string, SKTypeface>(buffer.ToString(), runFace));
+            buffer.Clear();
+            return false;
+        }
 
         /// <summary>
         /// The runs of a line, each the letters one face draws, in their order: the face's own, or the face the letters it lacks
@@ -53,35 +223,10 @@ namespace OpenCAD2D.Wpf
 
             using (var own = new SKFont(face))
             {
-                var run = new StringBuilder();
-                SKTypeface runFace = face;
-
-                for (int i = 0; i < text.Length; i++)
+                if (TrySingleFace(own, face, text, runs, new StringBuilder()))
                 {
-                    int c = text[i];
-                    int length = 1;
-
-                    if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
-                    {
-                        c = char.ConvertToUtf32(text[i], text[i + 1]);
-                        length = 2;
-                    }
-
-                    SKTypeface drawn =
-                        c < 0x80 || char.IsWhiteSpace(text, i) || own.ContainsGlyph(c) ? face : Other(face, c) ?? face;
-
-                    if (run.Length > 0 && !ReferenceEquals(drawn, runFace))
-                    {
-                        runs.Add(new KeyValuePair<string, SKTypeface>(run.ToString(), runFace));
-                        run.Clear();
-                    }
-
-                    runFace = drawn;
-                    run.Append(text, i, length);
-                    i += length - 1;
+                    runs.Add(new KeyValuePair<string, SKTypeface>(text, face));
                 }
-
-                runs.Add(new KeyValuePair<string, SKTypeface>(run.ToString(), runFace));
             }
 
             return runs;
@@ -91,53 +236,49 @@ namespace OpenCAD2D.Wpf
         private static SKTypeface Other(SKTypeface face, int c)
         {
             SKFontStyle style = face.FontStyle;
-            string key = style.Weight + "|" + (int)style.Slant + "|" + c;
+            var key = new ChosenKey(style.Weight, (int)style.Slant, c);
 
-            lock (Chosen)
+            if (Chosen.TryGetValue(key, out SKTypeface found))
             {
-                if (Chosen.TryGetValue(key, out SKTypeface found))
-                {
-                    return found;
-                }
-
-                foreach (string family in Families)
-                {
-                    SKTypeface candidate = Matching(family, style);
-
-                    if (candidate != null && Has(candidate, c))
-                    {
-                        found = candidate;
-                        break;
-                    }
-                }
-
-                if (found == null)
-                {
-                    SKTypeface linked = SKFontManager.Default.MatchCharacter(face.FamilyName, style, null, c);
-
-                    if (linked != null && Has(linked, c))
-                    {
-                        SKTypeface styled = Matching(linked.FamilyName, style);
-                        found = styled != null && Has(styled, c) ? styled : linked;
-                    }
-                }
-
-                Chosen[key] = found;
                 return found;
             }
+
+            foreach (string family in Families)
+            {
+                SKTypeface candidate = Matching(family, style);
+
+                if (candidate != null && Has(candidate, c))
+                {
+                    found = candidate;
+                    break;
+                }
+            }
+
+            if (found == null)
+            {
+                SKTypeface linked = SKFontManager.Default.MatchCharacter(face.FamilyName, style, null, c);
+
+                if (linked != null && Has(linked, c))
+                {
+                    SKTypeface styled = Matching(linked.FamilyName, style);
+                    found = styled != null && Has(styled, c) ? styled : linked;
+                }
+            }
+
+            return Chosen.GetOrAdd(key, found);
         }
 
         private static SKTypeface Matching(string family, SKFontStyle style)
         {
-            string key = style.Weight + "|" + (int)style.Slant + "|" + family;
+            var key = new MatchKey(style.Weight, (int)style.Slant, family);
 
-            if (!Matched.TryGetValue(key, out SKTypeface face))
+            if (Matched.TryGetValue(key, out SKTypeface face))
             {
-                face = SKFontManager.Default.MatchFamily(family, style);
-                Matched[key] = face;
+                return face;
             }
 
-            return face;
+            face = SKFontManager.Default.MatchFamily(family, style);
+            return Matched.GetOrAdd(key, face);
         }
 
         private static bool Has(SKTypeface face, int c)

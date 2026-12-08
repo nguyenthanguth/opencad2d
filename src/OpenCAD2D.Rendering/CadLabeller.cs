@@ -96,20 +96,8 @@ namespace OpenCAD2D
 
             int width;
             int height;
-            byte[] bgra;
-            int rowBytes;
-
-            using (SKBitmap picture = CadRasterWriter.Draw(document, space, view, canvas, null))
-            {
-                width = picture.Width;
-                height = picture.Height;
-                rowBytes = picture.RowBytes;
-                bgra = new byte[rowBytes * height];
-                Marshal.Copy(picture.GetPixels(), bgra, 0, bgra.Length);
-            }
-
-            var classOf = new byte[width * height];
-            var instanceOf = new int[width * height];
+            byte[] classOf;
+            int[] instanceOf;
             var areas = new int[count];
             var least = new int[2 * count];
             var greatest = new int[2 * count];
@@ -122,41 +110,53 @@ namespace OpenCAD2D
                 greatest[2 * i + 1] = -1;
             }
 
-            for (int y = 0; y < height; y++)
+            using (SKBitmap picture = CadRasterWriter.Draw(document, space, view, canvas, null))
             {
-                int from = y * rowBytes;
-                int to = y * width;
+                width = picture.Width;
+                height = picture.Height;
+                int rowBytes = picture.RowBytes;
+                IntPtr pixels = picture.GetPixels();
+                var row = new byte[rowBytes];
+                classOf = new byte[width * height];
+                instanceOf = new int[width * height];
 
-                for (int x = 0; x < width; x++)
+                for (int y = 0; y < height; y++)
                 {
-                    int id = (bgra[from + 4 * x + 2] << 16) | (bgra[from + 4 * x + 1] << 8) | bgra[from + 4 * x];
+                    Marshal.Copy(IntPtr.Add(pixels, y * rowBytes), row, 0, rowBytes);
+                    int to = y * width;
 
-                    if (id == 0)
+                    for (int x = 0; x < width; x++)
                     {
-                        continue;
+                        int src = 4 * x;
+                        int id = (row[src + 2] << 16) | (row[src + 1] << 8) | row[src];
+
+                        if (id == 0)
+                        {
+                            continue;
+                        }
+
+                        int cls = id & 7;
+                        int number = id >> 3;
+
+                        if (cls < CadLabelClass.Words || cls > CadLabelClass.Blocks || number < 1 || number > count)
+                        {
+                            continue;
+                        }
+
+                        if (!wanted[cls])
+                        {
+                            continue;
+                        }
+
+                        int k = number - 1;
+                        classOf[to + x] = (byte)cls;
+                        instanceOf[to + x] = number;
+                        areas[k]++;
+                        least[2 * k] = Math.Min(least[2 * k], x);
+                        least[2 * k + 1] = Math.Min(least[2 * k + 1], y);
+                        greatest[2 * k] = Math.Max(greatest[2 * k], x);
+                        greatest[2 * k + 1] = Math.Max(greatest[2 * k + 1], y);
                     }
-
-                    int cls = id & 7;
-                    int number = id >> 3;
-
-                    if (cls < CadLabelClass.Words || cls > CadLabelClass.Blocks || number < 1 || number > count)
-                    {
-                        continue;
-                    }
-
-                    if (!wanted[cls])
-                    {
-                        continue;
-                    }
-
-                    int k = number - 1;
-                    classOf[to + x] = (byte)cls;
-                    instanceOf[to + x] = number;
-                    areas[k]++;
-                    least[2 * k] = Math.Min(least[2 * k], x);
-                    least[2 * k + 1] = Math.Min(least[2 * k + 1], y);
-                    greatest[2 * k] = Math.Max(greatest[2 * k], x);
-                    greatest[2 * k + 1] = Math.Max(greatest[2 * k + 1], y);
                 }
             }
 

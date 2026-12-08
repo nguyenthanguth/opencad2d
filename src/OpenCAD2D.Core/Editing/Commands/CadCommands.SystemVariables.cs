@@ -358,6 +358,21 @@ namespace OpenCAD2D
                     .KeptIn(CadVariableStorage.App)
             );
 
+            // Whether plotting overrides each layout's Plot transparency setting: 0 never plot transparency, 1 use the plot
+            // setting (AutoCAD 2021 default), 2 always plot transparency, kept in the app settings (matching AutoCAD's profile registry).
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "PLOTTRANSPARENCYOVERRIDE",
+                        false,
+                        0,
+                        2,
+                        s => (int)Kept(s, PlotTransparencyOverrideKey, 1.0),
+                        (c, v) => c.Remember(PlotTransparencyOverrideKey, v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+
             // Whether the Page Setup Manager is shown when a layout is made (1) or not (0), the box at the foot of the manager.
             registry.AddVariable(
                 CadSystemVariable

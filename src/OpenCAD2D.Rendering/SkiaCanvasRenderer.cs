@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Threading;
 using GeometryHelper.Dxf;
 using SkiaSharp;
@@ -156,16 +158,89 @@ namespace OpenCAD2D.Wpf
         private static readonly ConditionalWeakTable<DisplaySegments2, PatternSpacings> SpacingsOf =
             new ConditionalWeakTable<DisplaySegments2, PatternSpacings>();
 
-        private static readonly Dictionary<string, SKTypeface> Measured = new Dictionary<string, SKTypeface>(
-            StringComparer.OrdinalIgnoreCase
-        );
+        private readonly struct FaceKey : IEquatable<FaceKey>
+        {
+            public readonly string Name;
+            public readonly string Fallback;
+            public readonly byte Flags;
+
+            public FaceKey(string name, string fallback, byte flags)
+            {
+                Name = name ?? string.Empty;
+                Fallback = fallback ?? string.Empty;
+                Flags = flags;
+            }
+
+            public bool Equals(FaceKey other) =>
+                Flags == other.Flags
+                && string.Equals(Name, other.Name, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(Fallback, other.Fallback, StringComparison.OrdinalIgnoreCase);
+
+            public override bool Equals(object obj) => obj is FaceKey other && Equals(other);
+
+            public override int GetHashCode()
+            {
+                unchecked
+                {
+                    int hash = StringComparer.OrdinalIgnoreCase.GetHashCode(Name);
+                    hash = (hash * 397) ^ StringComparer.OrdinalIgnoreCase.GetHashCode(Fallback);
+                    hash = (hash * 397) ^ Flags;
+                    return hash;
+                }
+            }
+        }
+
+        private static readonly ConcurrentDictionary<FaceKey, SKTypeface> Measured =
+            new ConcurrentDictionary<FaceKey, SKTypeface>();
+
+        private static readonly ConcurrentDictionary<SKTypeface, SKFont> MeasuredFonts =
+            new ConcurrentDictionary<SKTypeface, SKFont>();
 
         /// <summary>The flattening of an arc in a plot, in units of the canvas: a twentieth of a point on a PDF page.</summary>
         private const double PlotArcTolerance = 0.05;
 
-        private readonly Dictionary<string, SKTypeface> _faces = new Dictionary<string, SKTypeface>(
-            StringComparer.OrdinalIgnoreCase
-        );
+        private readonly Dictionary<FaceKey, SKTypeface> _faces = new Dictionary<FaceKey, SKTypeface>();
+
+        private sealed class KeptFont : IDisposable
+        {
+            public readonly SKFont Font;
+            public float Size;
+            public float ScaleX;
+            public float SkewX;
+            public SKFontEdging Edging;
+
+            public KeptFont(SKTypeface face)
+            {
+                Font = new SKFont(face);
+                Size = Font.Size;
+                ScaleX = Font.ScaleX;
+                SkewX = Font.SkewX;
+                Edging = Font.Edging;
+            }
+
+            public void Dispose() => Font.Dispose();
+        }
+
+        private static readonly SKFontEdging DefaultFontEdging = ReadDefaultFontEdging();
+
+        private static SKFontEdging ReadDefaultFontEdging()
+        {
+            using (var probe = new SKFont())
+            {
+                return probe.Edging;
+            }
+        }
+
+        /// <summary>Per-renderer reusable fonts keyed by typeface so drawing TrueType text does not allocate and dispose native SKFont handles on every item.</summary>
+        private readonly Dictionary<SKTypeface, KeptFont> _fonts = new Dictionary<SKTypeface, KeptFont>();
+
+        /// <summary>Reusable buffers for fallback text runs inside <see cref="DrawLetters"/>.</summary>
+        private readonly List<KeyValuePair<string, SKTypeface>> _fallbackRuns =
+            new List<KeyValuePair<string, SKTypeface>>();
+
+        private readonly StringBuilder _fallbackBuffer = new StringBuilder();
+        private float[] _fallbackWidths = Array.Empty<float>();
+        private SKFont[] _fallbackFonts = Array.Empty<SKFont>();
 
         /// <summary>The rules of the plot being drawn; null on the screen.</summary>
         private PlotRules _plot;
@@ -175,6 +250,24 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Whether <see cref="RenderFaded"/> is running (blanking or drawing the faded copy).</summary>
         private bool _fading;
+
+        /// <summary>Dedicated fill paint for cached gradient shaders so DrawGradient avoids resetting fill.Shader each item.</summary>
+        private SKPaint _gradientFill;
+
+        /// <summary>Anti-aliased paint passed to SKCanvas.DrawAtlas for batched screen gradient tiles.</summary>
+        private SKPaint _gradientAtlasPaint;
+
+        /// <summary>Renderer-owned sprite atlas for small rectangular screen gradients (&lt;= 32 px), disposed with this renderer.</summary>
+        private GradientAtlas _gradientAtlas;
+
+        /// <summary>Renderer-owned vector shader/path cache for large, rotated, non-rectangular or plotted gradients, disposed with this renderer.</summary>
+        private Dictionary<DisplayGradient2, CachedGradient> _gradientShaders;
+
+        private const int GradientAtlasBatchSize = 512;
+        private const int MaxCachedGradientShaders = 512;
+        private SKRect[] _gradientAtlasSrcs;
+        private SKRotationScaleMatrix[] _gradientAtlasXforms;
+        private int _gradientAtlasCount;
 
         /// <summary>The most points kept in the thread-static polyline buffer after a frame finishes; larger ones are released.</summary>
         private const int MaxKeptChainPoints = 16384;
@@ -259,8 +352,12 @@ namespace OpenCAD2D.Wpf
                 CadPlotStyleResolver.Create(document, settings),
                 settings.PlotLineweights ? perMillimetre * (settings.ScaleLineweights ? page.Scale : 1.0) : 0.0,
                 perMillimetre,
-                shxText
+                shxText,
+                settings.EffectivePlotTransparency
             );
+            DisplayList2 display = settings.EffectivePlotTransparency
+                ? document.GetPlotDisplay(space)
+                : document.GetDisplay(space);
             canvas.Save();
 
             try
@@ -271,7 +368,7 @@ namespace OpenCAD2D.Wpf
                     canvas,
                     document,
                     space,
-                    document.GetDisplay(space),
+                    display,
                     m,
                     page.Area,
                     options,
@@ -570,6 +667,8 @@ namespace OpenCAD2D.Wpf
                         !space.IsModel && options.Paper != options.Background ? space.PaperBounds : DisplayBox.Empty;
                     int vpCursor = 0;
 
+                    var clip = new ClipRun(canvas, m, options.IdOf == null);
+
                     try
                     {
                         for (int i = 0; i < items.Count; i++)
@@ -578,6 +677,7 @@ namespace OpenCAD2D.Wpf
 
                             if (item is DisplayViewport2 viewport && ViewportHasModel(viewport))
                             {
+                                clip.Leave();
                                 BlankViewport(
                                     canvas,
                                     space,
@@ -597,6 +697,8 @@ namespace OpenCAD2D.Wpf
 
                             if (!paper.IsEmpty && !paper.Contains(item.VisibleBounds))
                             {
+                                clip.Leave();
+
                                 if (canvasBlank == null)
                                 {
                                     canvasBlank = SKColorFilter.CreateBlendMode(
@@ -624,7 +726,8 @@ namespace OpenCAD2D.Wpf
                                 continue;
                             }
 
-                            DrawItem(
+                            clip.Enter(item.BlockClip);
+                            DrawWhole(
                                 canvas,
                                 document,
                                 item,
@@ -642,6 +745,7 @@ namespace OpenCAD2D.Wpf
                     }
                     finally
                     {
+                        clip.Leave();
                         _blankFilter = null;
                     }
 
@@ -1041,15 +1145,18 @@ namespace OpenCAD2D.Wpf
             using (var layer = new SKPaint { Color = new SKColor(0, 0, 0, (byte)Math.Round(255.0 * clampedShare)) })
             {
                 canvas.SaveLayer(layer);
+                var clip = new ClipRun(canvas, m, options.IdOf == null);
 
                 try
                 {
                     for (int i = 0; i < items.Count; i++)
                     {
-                        DrawItem(
+                        DisplayItem2 item = items[i];
+                        clip.Enter(item.BlockClip);
+                        DrawWhole(
                             canvas,
                             document,
-                            items[i],
+                            item,
                             m,
                             zoom,
                             options,
@@ -1064,6 +1171,7 @@ namespace OpenCAD2D.Wpf
                 }
                 finally
                 {
+                    clip.Leave();
                     canvas.Restore();
                 }
             }
@@ -1707,22 +1815,33 @@ namespace OpenCAD2D.Wpf
                 using (var fill = NewFill())
                 using (var dashes = new DashCache(stroke))
                 {
-                    foreach (DisplayItem2 item in items)
+                    var clip = new ClipRun(canvas, m, options.IdOf == null);
+
+                    try
                     {
-                        DrawItem(
-                            canvas,
-                            document,
-                            item,
-                            m,
-                            zoom,
-                            options,
-                            stroke,
-                            fill,
-                            false,
-                            false,
-                            background,
-                            dashes
-                        );
+                        for (int i = 0; i < items.Count; i++)
+                        {
+                            DisplayItem2 item = items[i];
+                            clip.Enter(item.BlockClip);
+                            DrawWhole(
+                                canvas,
+                                document,
+                                item,
+                                m,
+                                zoom,
+                                options,
+                                stroke,
+                                fill,
+                                false,
+                                false,
+                                background,
+                                dashes
+                            );
+                        }
+                    }
+                    finally
+                    {
+                        clip.Leave();
                     }
                 }
             }
@@ -2051,12 +2170,27 @@ namespace OpenCAD2D.Wpf
                     return false;
                 }
 
-                Draw(renderer, pixels, document, items, masks, columns * rows, m, zoom, options, hover, background);
-                return true;
+                return Draw(
+                    renderer,
+                    pixels,
+                    document,
+                    items,
+                    masks,
+                    columns * rows,
+                    m,
+                    zoom,
+                    options,
+                    hover,
+                    background
+                );
             }
 
-            /// <summary>The items drawn by a thread a tile, each tile's in the order of the drawing, those it shares by the last of their tiles to reach them.</summary>
-            private static void Draw(
+            /// <summary>
+            /// Draws the items across dedicated worker threads, one per tile; returns false without drawing when the
+            /// shared worker pool is already busy so the caller falls back cleanly to single-thread drawing rather than
+            /// queuing cooperatively spin-waiting tiles on the .NET thread pool.
+            /// </summary>
+            private static bool Draw(
                 SkiaCanvasRenderer renderer,
                 SKPixmap pixels,
                 CadDocument document,
@@ -2098,13 +2232,11 @@ namespace OpenCAD2D.Wpf
                 IntPtr address = pixels.GetPixels();
                 int rowBytes = pixels.RowBytes;
                 Exception failure = null;
-                var threads = new Thread[count];
 
-                for (int t = 0; t < count; t++)
-                {
-                    List<int> queue = queues[t];
-                    threads[t] = new Thread(() =>
+                if (!RenderWorkerPool.TryRun(count, t =>
                     {
+                        List<int> queue = queues[t];
+
                         try
                         {
                             using (SKSurface surface = SKSurface.Create(info, address, rowBytes))
@@ -2179,26 +2311,17 @@ namespace OpenCAD2D.Wpf
                         {
                             Interlocked.CompareExchange(ref failure, ex, null);
                         }
-                        finally
-                        {
-                            ReleaseChainPath();
-                        }
-                    })
-                    {
-                        IsBackground = true,
-                    };
-                    threads[t].Start();
-                }
-
-                foreach (Thread thread in threads)
+                    }))
                 {
-                    thread.Join();
+                    return false;
                 }
 
                 if (failure != null)
                 {
                     throw new InvalidOperationException("The highlight was not drawn: " + failure.Message, failure);
                 }
+
+                return true;
             }
 
             private static int TileIndex(double coordinate, double tileSize, int tiles)
@@ -2430,12 +2553,36 @@ namespace OpenCAD2D.Wpf
 
             _bandHelpers.Clear();
 
+            foreach (KeptFont font in _fonts.Values)
+            {
+                font.Dispose();
+            }
+
+            _fonts.Clear();
+
             foreach (SKTypeface face in _faces.Values)
             {
                 face.Dispose();
             }
 
             _faces.Clear();
+            _gradientFill?.Dispose();
+            _gradientFill = null;
+            _gradientAtlasPaint?.Dispose();
+            _gradientAtlasPaint = null;
+            _gradientAtlas?.Dispose();
+            _gradientAtlas = null;
+
+            if (_gradientShaders != null)
+            {
+                foreach (CachedGradient cached in _gradientShaders.Values)
+                {
+                    cached?.Dispose();
+                }
+
+                _gradientShaders.Clear();
+            }
+
             ReleaseChainPath();
         }
 
@@ -2513,6 +2660,19 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        private static double OverlapArea(DisplayBox a, DisplayBox b)
+        {
+            double w = Math.Min(a.MaxX, b.MaxX) - Math.Max(a.MinX, b.MinX);
+
+            if (!(w > 0.0))
+            {
+                return 0.0;
+            }
+
+            double h = Math.Min(a.MaxY, b.MaxY) - Math.Max(a.MinY, b.MinY);
+            return h > 0.0 ? w * h : 0.0;
+        }
+
         /// <summary>
         /// The items of a list the view shows, in the order of the list: through the space's pick index where the list is one
         /// the document indexes, else by looking at each. Items under half a pixel are gathered into runs of single pixels of
@@ -2532,7 +2692,8 @@ namespace OpenCAD2D.Wpf
             HashSet<string> preview,
             HashSet<string> only,
             ISet<string> frozen,
-            int background
+            int background,
+            SKRectI? clipRows = null
         )
         {
             double zoom = m.Scale;
@@ -2544,24 +2705,33 @@ namespace OpenCAD2D.Wpf
 
             IReadOnlyList<DisplayItem2> items = list.Items;
 
-            // A band of a scene looks only at what can reach its rows, through the clip the canvas is under: the items whose boxes
-            // meet the rows grown by a stroke's reach, and each text that may (its letters are not held by its box).
-            bool banded = _banded;
-            SKRectI rows = banded ? canvas.DeviceClipBounds : default;
+            // A band of a scene (or a viewport clipped to the canvas) looks only at what can reach its rows: the items
+            // whose boxes meet the rows grown by a stroke's reach, and each text that may (its letters are not held by its box).
+            bool filterRows = _banded || clipRows.HasValue;
+            SKRectI rows = clipRows.HasValue ? clipRows.Value : (_banded ? canvas.DeviceClipBounds : default);
             PickIndex index = IndexOf(document, list, model);
 
-            // The texts are sorted out only for a list a band has an index of: it draws any other through the reach filter alone.
-            TextInks texts = banded && index != null ? TextsOf.GetValue(list, MakeTexts) : null;
-            IReadOnlyList<int> shown = index?.IndicesIn(
-                texts != null ? NarrowToRows(visible, rows, m, options, texts.MaxReach) : visible
-            );
+            // The texts are sorted out only for a list a row-clipped draw has an index of: it draws any other through the reach filter alone.
+            TextInks texts = filterRows && index != null ? TextsOf.GetValue(list, MakeTexts) : null;
+            DisplayBox query = texts != null ? NarrowToRows(visible, rows, m, options, texts.MaxReach) : visible;
+            DisplayBox allBounds = list.Bounds;
 
-            if (texts != null)
-            {
-                shown = WithFewTexts(shown, texts, items, visible, m, options, rows);
-            }
-
-            int count = shown?.Count ?? items.Count;
+            // When the query covers more than a sixteenth of the list's bounds (the point where PickIndex.IndicesIn
+            // allocates a bool[N] bitmap and sorts all indices), scan items directly with a cheap drawing-space reject
+            // before ReachesRows so bands neither allocate bool[N]/List<int> nor walk tens of thousands of grid cells.
+            bool fullScan =
+                index == null
+                || allBounds.IsEmpty
+                || query.Contains(allBounds)
+                || (
+                    allBounds.Width > 0.0
+                    && allBounds.Height > 0.0
+                    && OverlapArea(query, allBounds) * 16.0 > allBounds.Width * allBounds.Height
+                );
+            IReadOnlyList<int> shown = fullScan ? null : index.IndicesIn(query);
+            List<int> more =
+                shown != null && texts != null ? FewTextsForRows(texts, items, visible, m, options, rows) : null;
+            bool preRejectQuery = shown == null && filterRows && texts != null;
 
             // In id mode nothing is antialiased: a pixel holds the id of one item or none.
             bool smooth = options.IdOf == null;
@@ -2581,9 +2751,57 @@ namespace OpenCAD2D.Wpf
                 using (var dots = new Dots(new ClipRun(canvas, m, smooth)))
                 using (var dashes = new DashCache(stroke))
                 {
-                    for (int k = 0; k < count; k++)
+                    bool canAtlasGradient =
+                        _plot == null
+                        && options.PlotPreview == null
+                        && _blankFilter == null
+                        && !_fading
+                        && options.IdOf == null
+                        && options.Fade <= 0.0
+                        && m.A > 0.0
+                        && m.D < 0.0
+                        && m.B == 0.0
+                        && m.C == 0.0
+                        && Math.Abs(m.A + m.D) <= 1E-6 * m.A;
+
+                    int a = 0;
+                    int b = 0;
+                    int shownCount = shown?.Count ?? items.Count;
+                    int moreCount = more?.Count ?? 0;
+
+                    while (a < shownCount || b < moreCount)
                     {
-                        DisplayItem2 item = items[shown == null ? k : shown[k]];
+                        int itemIndex;
+
+                        if (shown == null)
+                        {
+                            itemIndex = a++;
+                        }
+                        else if (b == moreCount || (a < shownCount && shown[a] < more[b]))
+                        {
+                            itemIndex = shown[a++];
+                        }
+                        else
+                        {
+                            if (a < shownCount && shown[a] == more[b])
+                            {
+                                a++;
+                            }
+
+                            itemIndex = more[b++];
+                        }
+
+                        DisplayItem2 item = items[itemIndex];
+
+                        if (
+                            preRejectQuery
+                            && !(item is DisplayText2)
+                            && !(item is DisplayRay2)
+                            && !item.Bounds.Intersects(query)
+                        )
+                        {
+                            continue;
+                        }
 
                         // What is shown of a clipped item is within its clip's box: one clipped right off the view is left out.
                         if ((shown == null || item.BlockClip != null) && !item.VisibleBounds.Intersects(visible))
@@ -2614,19 +2832,31 @@ namespace OpenCAD2D.Wpf
 
                         if (!isSelected && !isHover && IsDot(item, options, zoom))
                         {
-                            if (!banded || DotReachesRows(item, m, rows))
+                            if (!filterRows || DotReachesRows(item, m, rows))
                             {
+                                FlushGradientAtlas(canvas);
                                 AddDot(dots, canvas, item, m, options, false, false, background);
                             }
 
                             continue;
                         }
 
-                        if (banded && !ReachesRows(item, m, options, rows))
+                        if (filterRows && !ReachesRows(item, m, options, rows))
                         {
                             continue;
                         }
 
+                        if (
+                            canAtlasGradient
+                            && !isSelected
+                            && item is DisplayGradient2 gradItem
+                            && TryQueueGradientAtlas(canvas, dots, gradItem, m)
+                        )
+                        {
+                            continue;
+                        }
+
+                        FlushGradientAtlas(canvas);
                         dots.Flush(canvas);
                         dots.Clip.Enter(item.BlockClip);
                         DrawWhole(
@@ -2645,6 +2875,7 @@ namespace OpenCAD2D.Wpf
                         );
                     }
 
+                    FlushGradientAtlas(canvas);
                     dots.Flush(canvas);
                 }
             }
@@ -2772,7 +3003,8 @@ namespace OpenCAD2D.Wpf
             if (table != null)
             {
                 int pen = table.PenFor(item).Rgb;
-                return Color(underlay == null ? pen : underlay.Apply(pen, 0xFFFFFF), 255);
+                byte alpha = _plot != null ? _plot.AlphaFor(item) : (byte)255;
+                return Color(underlay == null ? pen : underlay.Apply(pen, 0xFFFFFF), alpha);
             }
 
             int rgb =
@@ -2931,16 +3163,17 @@ namespace OpenCAD2D.Wpf
 
             if (pen != null)
             {
-                // The shape of the line's ends and corners set by the plot style; the object's own end and join are the butt
-                // and the mitre the canvas draws.
+                // The shape of the line's ends and corners set by the plot style; AutoCAD 2021 plots Object end and
+                // join styles round/round while explicit style overrides (butt/square/miter/bevel) still win.
                 stroke.StrokeCap =
-                    pen.LineEnd == CadPlotLineEnd.Square ? SKStrokeCap.Square
-                    : pen.LineEnd == CadPlotLineEnd.Round || pen.LineEnd == CadPlotLineEnd.Diamond ? SKStrokeCap.Round
-                    : SKStrokeCap.Butt;
+                    pen.LineEnd == CadPlotLineEnd.Butt ? SKStrokeCap.Butt
+                    : pen.LineEnd == CadPlotLineEnd.Square ? SKStrokeCap.Square
+                    : SKStrokeCap.Round;
                 stroke.StrokeJoin =
                     pen.LineJoin == CadPlotLineJoin.Bevel ? SKStrokeJoin.Bevel
-                    : pen.LineJoin == CadPlotLineJoin.Round ? SKStrokeJoin.Round
-                    : SKStrokeJoin.Miter;
+                    : pen.LineJoin == CadPlotLineJoin.Miter || pen.LineJoin == CadPlotLineJoin.Diamond
+                        ? SKStrokeJoin.Miter
+                    : SKStrokeJoin.Round;
             }
 
             try
@@ -2960,7 +3193,8 @@ namespace OpenCAD2D.Wpf
                             fill,
                             color,
                             _plot != null,
-                            _blankFilter != null
+                            _blankFilter != null,
+                            _banded
                         );
                         break;
                     case DisplayRay2 ray:
@@ -2968,6 +3202,10 @@ namespace OpenCAD2D.Wpf
                         break;
                     case DisplayArc2 arc:
                         DrawArc(canvas, arc, m, zoom, stroke, _plot != null ? PlotArcTolerance : 0.3);
+                        break;
+                    case DisplayGradient2 gradient:
+                        // Hover draws the gradient as normal draw does; selection draws the solid selection fill.
+                        DrawGradient(canvas, gradient, m, fill, options, background, isSelected, color);
                         break;
                     case DisplayFill2 area:
                         DrawFill(
@@ -3571,6 +3809,9 @@ namespace OpenCAD2D.Wpf
         [ThreadStatic]
         private static SKPoint[] _chainPoints;
 
+        [ThreadStatic]
+        private static double[] _arcScratch;
+
         private static SKPoint[] EnsureChainPoints(int count)
         {
             SKPoint[] points = _chainPoints;
@@ -3613,6 +3854,7 @@ namespace OpenCAD2D.Wpf
             _chainPath?.Dispose();
             _chainPath = null;
             _chainPoints = null;
+            _arcScratch = null;
         }
 
         /// <summary>Lets go of an unusually large thread-static polyline buffer once a frame finishes so a single huge entity does not stay pinned.</summary>
@@ -3747,7 +3989,8 @@ namespace OpenCAD2D.Wpf
             SKPaint fill,
             SKColor color,
             bool plot,
-            bool blanking
+            bool blanking,
+            bool banded
         )
         {
             PatternSpacings pattern = !plot && segments.Rings.Count > 0 ? Spacings(segments) : null;
@@ -3785,29 +4028,62 @@ namespace OpenCAD2D.Wpf
 
             IReadOnlyList<double> xy = segments.Xy;
 
-            using (var builder = new SKPathBuilder())
+            if (!banded)
             {
-                for (int i = 0; i + 3 < xy.Count; i += 4)
+                // Single-threaded: SKPathBuilder buffers every segment natively with one Detach() instead of triggering
+                // SkiaSharp 4's per-segment builder flush on legacy SKPath.MoveTo/LineTo.
+                using (var builder = new SKPathBuilder())
                 {
-                    float x0 = (float)m.X(xy[i], xy[i + 1]);
-                    float y0 = (float)m.Y(xy[i], xy[i + 1]);
-                    float x1 = (float)m.X(xy[i + 2], xy[i + 3]);
-                    float y1 = (float)m.Y(xy[i + 2], xy[i + 3]);
-
-                    if (Math.Abs(x1 - x0) < 0.5f && Math.Abs(y1 - y0) < 0.5f)
+                    for (int i = 0; i + 3 < xy.Count; i += 4)
                     {
-                        // A dot of the pattern, a segment of no length, is drawn as a pixel.
-                        builder.AddRect(new SKRect(x0 - 0.5f, y0 - 0.5f, x0 + 0.5f, y0 + 0.5f));
-                        continue;
+                        float x0 = (float)m.X(xy[i], xy[i + 1]);
+                        float y0 = (float)m.Y(xy[i], xy[i + 1]);
+                        float x1 = (float)m.X(xy[i + 2], xy[i + 3]);
+                        float y1 = (float)m.Y(xy[i + 2], xy[i + 3]);
+
+                        if (Math.Abs(x1 - x0) < 0.5f && Math.Abs(y1 - y0) < 0.5f)
+                        {
+                            builder.AddRect(new SKRect(x0 - 0.5f, y0 - 0.5f, x0 + 0.5f, y0 + 0.5f));
+                            continue;
+                        }
+
+                        builder.MoveTo(x0, y0);
+                        builder.LineTo(x1, y1);
                     }
 
-                    builder.MoveTo(x0, y0);
-                    builder.LineTo(x1, y1);
+                    using (SKPath built = builder.Detach())
+                        canvas.DrawPath(built, stroke);
                 }
 
-                using (SKPath path = builder.Detach())
-                    canvas.DrawPath(path, stroke);
+                return;
             }
+
+            // Multi-band: reuse the thread's kept SKPath so concurrent bands do not contend on SkiaSharp 4's global
+            // native handle table lock for every hatch item.
+            SKPath path = _chainPath ?? (_chainPath = new SKPath());
+#pragma warning disable CS0618 // Rewind/MoveTo/LineTo/AddRect on kept SKPath: see ChainPath.
+            path.Rewind();
+
+            for (int i = 0; i + 3 < xy.Count; i += 4)
+            {
+                float x0 = (float)m.X(xy[i], xy[i + 1]);
+                float y0 = (float)m.Y(xy[i], xy[i + 1]);
+                float x1 = (float)m.X(xy[i + 2], xy[i + 3]);
+                float y1 = (float)m.Y(xy[i + 2], xy[i + 3]);
+
+                if (Math.Abs(x1 - x0) < 0.5f && Math.Abs(y1 - y0) < 0.5f)
+                {
+                    // A dot of the pattern, a segment of no length, is drawn as a pixel.
+                    path.AddRect(new SKRect(x0 - 0.5f, y0 - 0.5f, x0 + 0.5f, y0 + 0.5f));
+                    continue;
+                }
+
+                path.MoveTo(x0, y0);
+                path.LineTo(x1, y1);
+            }
+#pragma warning restore CS0618
+
+            canvas.DrawPath(path, stroke);
         }
 
         private static void DrawArc(
@@ -3868,8 +4144,8 @@ namespace OpenCAD2D.Wpf
             }
 
             double tolerance = pixels / zoom;
-            double[] xy = arc.Flatten(tolerance);
-            canvas.DrawPath(ChainPath(xy, xy.Length / 2, m, arc.IsCircle), stroke);
+            int n = arc.FlattenInto(tolerance, ref _arcScratch);
+            canvas.DrawPath(ChainPath(_arcScratch, n, m, arc.IsCircle), stroke);
         }
 
         /// <summary>
@@ -3952,9 +4228,72 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private static double RingsArea(IReadOnlyList<double[]> rings)
         {
+            int count = rings.Count;
+
+            if (count == 0)
+            {
+                return 0.0;
+            }
+
+            double[] bounds = null;
+
+            if (count > 1)
+            {
+                bounds = new double[4 * count];
+
+                for (int i = 0; i < count; i++)
+                {
+                    double[] ring = rings[i];
+                    int n = ring.Length / 2;
+
+                    if (n < 3)
+                    {
+                        bounds[4 * i] = double.PositiveInfinity;
+                        bounds[4 * i + 1] = double.PositiveInfinity;
+                        bounds[4 * i + 2] = double.NegativeInfinity;
+                        bounds[4 * i + 3] = double.NegativeInfinity;
+                        continue;
+                    }
+
+                    double minX = ring[0];
+                    double maxX = ring[0];
+                    double minY = ring[1];
+                    double maxY = ring[1];
+
+                    for (int k = 1; k < n; k++)
+                    {
+                        double x = ring[2 * k];
+                        double y = ring[2 * k + 1];
+
+                        if (x < minX)
+                        {
+                            minX = x;
+                        }
+                        else if (x > maxX)
+                        {
+                            maxX = x;
+                        }
+
+                        if (y < minY)
+                        {
+                            minY = y;
+                        }
+                        else if (y > maxY)
+                        {
+                            maxY = y;
+                        }
+                    }
+
+                    bounds[4 * i] = minX;
+                    bounds[4 * i + 1] = minY;
+                    bounds[4 * i + 2] = maxX;
+                    bounds[4 * i + 3] = maxY;
+                }
+            }
+
             double area = 0.0;
 
-            for (int i = 0; i < rings.Count; i++)
+            for (int i = 0; i < count; i++)
             {
                 double[] ring = rings[i];
                 int n = ring.Length / 2;
@@ -3974,10 +4313,30 @@ namespace OpenCAD2D.Wpf
 
                 int depth = 0;
 
-                for (int j = 0; j < rings.Count; j++)
+                if (count > 1)
                 {
-                    depth +=
-                        j != i && rings[j].Length >= 6 && DisplayItem2.PointInRing(rings[j], ring[0], ring[1]) ? 1 : 0;
+                    double px = ring[0];
+                    double py = ring[1];
+
+                    for (int j = 0; j < count; j++)
+                    {
+                        if (j == i)
+                        {
+                            continue;
+                        }
+
+                        int b = 4 * j;
+
+                        if (px < bounds[b] || px > bounds[b + 2] || py < bounds[b + 1] || py > bounds[b + 3])
+                        {
+                            continue;
+                        }
+
+                        if (DisplayItem2.PointInRing(rings[j], px, py))
+                        {
+                            depth++;
+                        }
+                    }
                 }
 
                 area += (depth % 2 == 0 ? 0.5 : -0.5) * Math.Abs(twice);
@@ -4078,6 +4437,991 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        private const int GradientRampSamples = 17;
+
+        private static readonly float[] GradientRampPositions = MakeRampPositions();
+        private static readonly float[] CylinderRampT = MakeCylinderRamp(false);
+        private static readonly float[] InvCylinderRampT = MakeCylinderRamp(true);
+        private static readonly float[] RadialRampT = MakeRadialRamp(false);
+        private static readonly float[] InvRadialRampT = MakeRadialRamp(true);
+
+        private static readonly SKSamplingOptions GradientAtlasSampling = new SKSamplingOptions(SKFilterMode.Nearest);
+
+        /// <summary>
+        /// Renderer-owned local-origin drawing-space geometry (rectangle or path) and opaque SKShader for a
+        /// <see cref="DisplayGradient2"/>, deterministically disposed with its owning <see cref="SkiaCanvasRenderer"/>.
+        /// </summary>
+        private sealed class CachedGradient : IDisposable
+        {
+            public readonly double OriginX;
+            public readonly double OriginY;
+            public readonly bool IsRect;
+            public readonly SKRect LocalRect;
+            public readonly SKPath Path;
+            public readonly SKShader Shader;
+
+            public CachedGradient(double originX, double originY, SKRect localRect, SKShader shader)
+            {
+                OriginX = originX;
+                OriginY = originY;
+                IsRect = true;
+                LocalRect = localRect;
+                Shader = shader;
+            }
+
+            public CachedGradient(double originX, double originY, SKPath path, SKShader shader)
+            {
+                OriginX = originX;
+                OriginY = originY;
+                Path = path;
+                Shader = shader;
+            }
+
+            public void Dispose()
+            {
+                Shader?.Dispose();
+                Path?.Dispose();
+            }
+        }
+
+        /// <summary>
+        /// Renderer-owned sprite atlas (up to 256 32x32 cells = 1 MB) holding pre-baked gradient tiles for small rectangular
+        /// screen hatches (&lt;= 32 px) so runs of gradient hatches draw in batched <c>SKCanvas.DrawAtlas</c> calls instead of
+        /// rebuilding Skia's shader raster pipeline per item. Disposed deterministically with <see cref="SkiaCanvasRenderer"/>;
+        /// never shared across renderers or threads. Large on-screen hatches, rotated views, faded passes, plots and
+        /// non-rectangular polygons draw directly with their vector <see cref="SKShader"/>.
+        /// </summary>
+        private sealed class GradientAtlas : IDisposable
+        {
+            private const int CellSize = 32;
+            private const int InnerSize = 30;
+            private const int GridCols = 16;
+            private const int MaxSlots = GridCols * GridCols;
+
+            private readonly Dictionary<AtlasKey, SKRect> _slots = new Dictionary<AtlasKey, SKRect>();
+            private SKSurface _surface;
+            private SKImage _snapshot;
+            private bool _dirty;
+            private int _nextSlot;
+
+            public bool TryGetRect(
+                DisplayGradient2 gradient,
+                double minX,
+                double minY,
+                double maxX,
+                double maxY,
+                out SKRect srcRect
+            )
+            {
+                double w = maxX - minX;
+                double h = maxY - minY;
+
+                if (!(w > 1E-12) || !(h > 1E-12))
+                {
+                    srcRect = default;
+                    return false;
+                }
+
+                double aspect = w / h;
+
+                if (aspect > 16.0 || aspect < 1.0 / 16.0)
+                {
+                    srcRect = default;
+                    return false;
+                }
+
+                var key = new AtlasKey(gradient, aspect);
+
+                if (_slots.TryGetValue(key, out SKRect found))
+                {
+                    srcRect = found;
+                    return true;
+                }
+
+                if (_nextSlot >= MaxSlots)
+                {
+                    srcRect = default;
+                    return false;
+                }
+
+                ComputeGradientFrame(
+                    gradient,
+                    minX,
+                    minY,
+                    maxX,
+                    maxY,
+                    out double cos,
+                    out double sin,
+                    out double vx,
+                    out double vy,
+                    out double spanU,
+                    out double spanV,
+                    out double originX,
+                    out double originY
+                );
+
+                if (!(spanU > 1E-12) && !(spanV > 1E-12))
+                {
+                    srcRect = default;
+                    return false;
+                }
+
+                double shift = Math.Max(-1.0, Math.Min(1.0, gradient.Shift));
+
+                using (SKShader shader = CreateLocalGradientShader(gradient, cos, sin, vx, vy, spanU, spanV, shift))
+                {
+                    if (shader == null)
+                    {
+                        srcRect = default;
+                        return false;
+                    }
+
+                    if (_surface == null)
+                    {
+                        _surface = SKSurface.Create(
+                            new SKImageInfo(
+                                CellSize * GridCols,
+                                CellSize * GridCols,
+                                SKColorType.Rgba8888,
+                                SKAlphaType.Premul
+                            )
+                        );
+                        _surface.Canvas.Clear(SKColors.Transparent);
+                    }
+
+                    int slot = _nextSlot++;
+                    int col = slot % GridCols;
+                    int row = slot / GridCols;
+                    float cellX = col * CellSize;
+                    float cellY = row * CellSize;
+                    float cw = aspect >= 1.0 ? InnerSize : (float)(InnerSize * aspect);
+                    float ch = aspect >= 1.0 ? (float)(InnerSize / aspect) : InnerSize;
+                    float sx = cellX + 1f;
+                    float sy = cellY + 1f;
+                    float localLeft = (float)(minX - originX);
+                    float localTop = (float)(minY - originY);
+                    float localRight = (float)(maxX - originX);
+                    float localBottom = (float)(maxY - originY);
+
+                    // Bake local drawing coords (Y-up) into atlas cell (Y-down): local (Left, Bottom) -> (sx, sy).
+                    float scale = (float)(cw / w);
+                    float tx = sx - localLeft * scale;
+                    float ty = sy + localBottom * scale;
+                    var localToAtlas = new SKMatrix(scale, 0f, tx, 0f, -scale, ty, 0f, 0f, 1f);
+
+                    SKCanvas ac = _surface.Canvas;
+                    ac.Save();
+
+                    try
+                    {
+                        ac.ClipRect(new SKRect(cellX, cellY, cellX + CellSize, cellY + CellSize));
+                        ac.Concat(in localToAtlas);
+
+                        using (
+                            var paint = new SKPaint
+                            {
+                                Style = SKPaintStyle.Fill,
+                                IsAntialias = false,
+                                Color = SKColors.White,
+                                Shader = shader,
+                            }
+                        )
+                        {
+                            // Over-draw by 1 texel on all sides so the 1-px gutter carries clamped edge colours.
+                            float pad = 2f / scale;
+                            var padded = new SKRect(
+                                localLeft - pad,
+                                localTop - pad,
+                                localRight + pad,
+                                localBottom + pad
+                            );
+                            ac.DrawRect(padded, paint);
+                        }
+                    }
+                    finally
+                    {
+                        ac.Restore();
+                    }
+
+                    var rect = new SKRect(sx, sy, sx + cw, sy + ch);
+                    _slots[key] = rect;
+                    _dirty = true;
+                    srcRect = rect;
+                    return true;
+                }
+            }
+
+            public SKImage GetSnapshot()
+            {
+                if (_dirty || _snapshot == null)
+                {
+                    _snapshot?.Dispose();
+                    _snapshot = _surface?.Snapshot();
+                    _dirty = false;
+                }
+
+                return _snapshot;
+            }
+
+            public void Dispose()
+            {
+                _snapshot?.Dispose();
+                _snapshot = null;
+                _surface?.Dispose();
+                _surface = null;
+                _slots.Clear();
+                _nextSlot = 0;
+                _dirty = false;
+            }
+
+            private readonly struct AtlasKey : IEquatable<AtlasKey>
+            {
+                private readonly DisplayGradientKind _kind;
+                private readonly long _angleMicro;
+                private readonly bool _reflected;
+                private readonly int _shiftMilli;
+                private readonly int _aspectMilli;
+                private readonly int _c0;
+                private readonly int _c1;
+                private readonly float[] _extraPositions;
+                private readonly int[] _extraColors;
+                private readonly int _hash;
+
+                public AtlasKey(DisplayGradient2 gradient, double aspect)
+                {
+                    _kind = gradient.Kind;
+                    _angleMicro = (long)Math.Round(gradient.Angle * 1000000.0);
+                    _reflected = gradient.IsReflected;
+                    _shiftMilli = (int)Math.Round(gradient.Shift * 10000.0);
+                    _aspectMilli = (int)Math.Round(aspect * 10000.0);
+                    IReadOnlyList<float> pos = gradient.StopPositions;
+                    IReadOnlyList<int> col = gradient.StopColors;
+                    int n = pos.Count;
+
+                    if (n == 2 && pos[0] == 0f && pos[1] == 1f)
+                    {
+                        _c0 = col[0];
+                        _c1 = col[1];
+                        _extraPositions = null;
+                        _extraColors = null;
+                        unchecked
+                        {
+                            int h = (int)_kind * 397 ^ _angleMicro.GetHashCode();
+                            h = h * 397 ^ (_reflected ? 1 : 0);
+                            h = h * 397 ^ _shiftMilli;
+                            h = h * 397 ^ _aspectMilli;
+                            h = h * 397 ^ _c0;
+                            h = h * 397 ^ _c1;
+                            _hash = h;
+                        }
+                    }
+                    else
+                    {
+                        _c0 = 0;
+                        _c1 = 0;
+                        _extraPositions = new float[n];
+                        _extraColors = new int[n];
+                        unchecked
+                        {
+                            int h = (int)_kind * 397 ^ _angleMicro.GetHashCode();
+                            h = h * 397 ^ (_reflected ? 1 : 0);
+                            h = h * 397 ^ _shiftMilli;
+                            h = h * 397 ^ _aspectMilli;
+
+                            for (int i = 0; i < n; i++)
+                            {
+                                _extraPositions[i] = pos[i];
+                                _extraColors[i] = col[i];
+                                h = h * 397 ^ pos[i].GetHashCode();
+                                h = h * 397 ^ col[i];
+                            }
+
+                            _hash = h;
+                        }
+                    }
+                }
+
+                public bool Equals(AtlasKey other)
+                {
+                    if (
+                        _hash != other._hash
+                        || _kind != other._kind
+                        || _angleMicro != other._angleMicro
+                        || _reflected != other._reflected
+                        || _shiftMilli != other._shiftMilli
+                        || _aspectMilli != other._aspectMilli
+                        || _c0 != other._c0
+                        || _c1 != other._c1
+                    )
+                    {
+                        return false;
+                    }
+
+                    if (_extraPositions == null && other._extraPositions == null)
+                    {
+                        return true;
+                    }
+
+                    if (
+                        _extraPositions == null
+                        || other._extraPositions == null
+                        || _extraPositions.Length != other._extraPositions.Length
+                    )
+                    {
+                        return false;
+                    }
+
+                    for (int i = 0; i < _extraPositions.Length; i++)
+                    {
+                        if (_extraPositions[i] != other._extraPositions[i] || _extraColors[i] != other._extraColors[i])
+                        {
+                            return false;
+                        }
+                    }
+
+                    return true;
+                }
+
+                public override bool Equals(object obj) => obj is AtlasKey other && Equals(other);
+
+                public override int GetHashCode() => _hash;
+            }
+        }
+
+        private CachedGradient GetOrBuildCachedGradient(DisplayGradient2 gradient)
+        {
+            if (_gradientShaders == null)
+            {
+                _gradientShaders = new Dictionary<DisplayGradient2, CachedGradient>();
+            }
+            else if (_gradientShaders.TryGetValue(gradient, out CachedGradient existing))
+            {
+                return existing;
+            }
+
+            if (_gradientShaders.Count >= MaxCachedGradientShaders)
+            {
+                foreach (CachedGradient old in _gradientShaders.Values)
+                {
+                    old?.Dispose();
+                }
+
+                _gradientShaders.Clear();
+            }
+
+            CachedGradient built = BuildCachedGradient(gradient);
+            _gradientShaders[gradient] = built;
+            return built;
+        }
+
+        private bool TryQueueGradientAtlas(SKCanvas canvas, Dots dots, DisplayGradient2 gradient, Affine2 m)
+        {
+            if (
+                !TryGetAxisAlignedBounds(
+                    gradient.Rings,
+                    out double minX,
+                    out double minY,
+                    out double maxX,
+                    out double maxY
+                )
+            )
+            {
+                return false;
+            }
+
+            double dstW = (maxX - minX) * m.A;
+            double dstH = (maxY - minY) * (-m.D);
+
+            if (dstW <= 0.0 || dstH <= 0.0 || dstW > 32.0 || dstH > 32.0)
+            {
+                return false;
+            }
+
+            GradientAtlas atlas = _gradientAtlas ?? (_gradientAtlas = new GradientAtlas());
+
+            if (!atlas.TryGetRect(gradient, minX, minY, maxX, maxY, out SKRect srcRect))
+            {
+                return false;
+            }
+
+            if (!ReferenceEquals(gradient.BlockClip, dots.Clip.Active))
+            {
+                FlushGradientAtlas(canvas);
+                dots.Flush(canvas);
+                dots.Clip.Enter(gradient.BlockClip);
+            }
+            else if (_gradientAtlasCount == 0)
+            {
+                dots.Flush(canvas);
+            }
+
+            if (_gradientAtlasSrcs == null)
+            {
+                _gradientAtlasSrcs = new SKRect[GradientAtlasBatchSize];
+                _gradientAtlasXforms = new SKRotationScaleMatrix[GradientAtlasBatchSize];
+            }
+
+            float scale = (float)(dstW / srcRect.Width);
+            float dstLeft = (float)m.X(minX, maxY);
+            float dstTop = (float)m.Y(minX, maxY);
+            _gradientAtlasSrcs[_gradientAtlasCount] = srcRect;
+            _gradientAtlasXforms[_gradientAtlasCount] = new SKRotationScaleMatrix(scale, 0f, dstLeft, dstTop);
+            _gradientAtlasCount++;
+
+            if (_gradientAtlasCount == GradientAtlasBatchSize)
+            {
+                FlushGradientAtlas(canvas);
+            }
+
+            return true;
+        }
+
+        private void FlushGradientAtlas(SKCanvas canvas)
+        {
+            int count = _gradientAtlasCount;
+
+            if (count == 0)
+            {
+                return;
+            }
+
+            _gradientAtlasCount = 0;
+            SKImage atlas = _gradientAtlas?.GetSnapshot();
+
+            if (atlas == null)
+            {
+                return;
+            }
+
+            SKPaint paint = _gradientAtlasPaint ?? (_gradientAtlasPaint = new SKPaint { IsAntialias = true });
+
+            if (count == GradientAtlasBatchSize)
+            {
+                canvas.DrawAtlas(atlas, _gradientAtlasSrcs, _gradientAtlasXforms, GradientAtlasSampling, paint);
+            }
+            else
+            {
+                var srcs = new SKRect[count];
+                var xforms = new SKRotationScaleMatrix[count];
+                Array.Copy(_gradientAtlasSrcs, srcs, count);
+                Array.Copy(_gradientAtlasXforms, xforms, count);
+                canvas.DrawAtlas(atlas, srcs, xforms, GradientAtlasSampling, paint);
+            }
+        }
+
+        private static float[] MakeRampPositions()
+        {
+            var pos = new float[GradientRampSamples];
+
+            for (int i = 0; i < GradientRampSamples; i++)
+            {
+                pos[i] = i / (float)(GradientRampSamples - 1);
+            }
+
+            return pos;
+        }
+
+        private static float[] MakeCylinderRamp(bool inverted)
+        {
+            var t = new float[GradientRampSamples];
+
+            for (int i = 0; i < GradientRampSamples; i++)
+            {
+                double x = i / (double)(GradientRampSamples - 1);
+                float v = (float)Math.Sin(Math.PI * x);
+                t[i] = inverted ? 1f - v : v;
+            }
+
+            return t;
+        }
+
+        private static float[] MakeRadialRamp(bool inverted)
+        {
+            var t = new float[GradientRampSamples];
+
+            for (int i = 0; i < GradientRampSamples; i++)
+            {
+                double r = i / (double)(GradientRampSamples - 1);
+                float v = (float)Math.Cos(0.5 * Math.PI * r);
+                t[i] = inverted ? 1f - v : v;
+            }
+
+            return t;
+        }
+
+        private static void ComputeGradientFrame(
+            DisplayGradient2 gradient,
+            double minX,
+            double minY,
+            double maxX,
+            double maxY,
+            out double cos,
+            out double sin,
+            out double vx,
+            out double vy,
+            out double spanU,
+            out double spanV,
+            out double originX,
+            out double originY
+        )
+        {
+            cos = Math.Cos(gradient.Angle);
+            sin = Math.Sin(gradient.Angle);
+            vx = gradient.IsReflected ? sin : -sin;
+            vy = gradient.IsReflected ? -cos : cos;
+
+            double minU = double.PositiveInfinity,
+                maxU = double.NegativeInfinity,
+                minV = double.PositiveInfinity,
+                maxV = double.NegativeInfinity;
+            double[] cx4 = { minX, maxX, maxX, minX };
+            double[] cy4 = { minY, minY, maxY, maxY };
+
+            for (int i = 0; i < 4; i++)
+            {
+                double pu = cx4[i] * cos + cy4[i] * sin;
+                double pv = cx4[i] * vx + cy4[i] * vy;
+
+                if (pu < minU)
+                {
+                    minU = pu;
+                }
+
+                if (pu > maxU)
+                {
+                    maxU = pu;
+                }
+
+                if (pv < minV)
+                {
+                    minV = pv;
+                }
+
+                if (pv > maxV)
+                {
+                    maxV = pv;
+                }
+            }
+
+            spanU = maxU - minU;
+            spanV = maxV - minV;
+            double midU = 0.5 * (minU + maxU);
+            double midV = 0.5 * (minV + maxV);
+            originX = midU * cos + midV * vx;
+            originY = midU * sin + midV * vy;
+        }
+
+        private static CachedGradient BuildCachedGradient(DisplayGradient2 gradient)
+        {
+            DisplayBox bounds = gradient.Bounds;
+
+            if (bounds.IsEmpty || (bounds.Width <= 1E-12 && bounds.Height <= 1E-12))
+            {
+                return null;
+            }
+
+            ComputeGradientFrame(
+                gradient,
+                bounds.MinX,
+                bounds.MinY,
+                bounds.MaxX,
+                bounds.MaxY,
+                out double cos,
+                out double sin,
+                out double vx,
+                out double vy,
+                out double spanU,
+                out double spanV,
+                out double originX,
+                out double originY
+            );
+
+            if (!(spanU > 1E-12) && !(spanV > 1E-12))
+            {
+                return null;
+            }
+
+            double shift = Math.Max(-1.0, Math.Min(1.0, gradient.Shift));
+
+            SKShader shader = CreateLocalGradientShader(gradient, cos, sin, vx, vy, spanU, spanV, shift);
+
+            if (shader == null)
+            {
+                return null;
+            }
+
+            if (
+                TryGetAxisAlignedBounds(
+                    gradient.Rings,
+                    out double rMinX,
+                    out double rMinY,
+                    out double rMaxX,
+                    out double rMaxY
+                )
+            )
+            {
+                var localRect = new SKRect(
+                    (float)(rMinX - originX),
+                    (float)(rMinY - originY),
+                    (float)(rMaxX - originX),
+                    (float)(rMaxY - originY)
+                );
+                return new CachedGradient(originX, originY, localRect, shader);
+            }
+
+            // Local-origin path keeps single-precision floats accurate even at large world coordinates.
+            SKPath path;
+
+            using (var builder = new SKPathBuilder { FillType = SKPathFillType.EvenOdd })
+            {
+                foreach (double[] ring in gradient.Rings)
+                {
+                    int count = ring.Length / 2;
+
+                    if (count < 3)
+                    {
+                        continue;
+                    }
+
+                    builder.MoveTo((float)(ring[0] - originX), (float)(ring[1] - originY));
+
+                    for (int k = 1; k < count; k++)
+                    {
+                        builder.LineTo((float)(ring[2 * k] - originX), (float)(ring[2 * k + 1] - originY));
+                    }
+
+                    builder.Close();
+                }
+
+                path = builder.Detach();
+            }
+
+            return new CachedGradient(originX, originY, path, shader);
+        }
+
+        private static bool TryGetAxisAlignedBounds(
+            IReadOnlyList<double[]> rings,
+            out double minX,
+            out double minY,
+            out double maxX,
+            out double maxY
+        )
+        {
+            minX = minY = maxX = maxY = 0.0;
+
+            if (rings == null || rings.Count != 1)
+            {
+                return false;
+            }
+
+            double[] ring = rings[0];
+            int count = ring.Length / 2;
+
+            if (count == 5 && Math.Abs(ring[0] - ring[8]) <= 1E-9 && Math.Abs(ring[1] - ring[9]) <= 1E-9)
+            {
+                count = 4;
+            }
+
+            if (count != 4)
+            {
+                return false;
+            }
+
+            minX = maxX = ring[0];
+            minY = maxY = ring[1];
+            bool firstHoriz = false;
+
+            for (int i = 0; i < 4; i++)
+            {
+                double x0 = ring[2 * i];
+                double y0 = ring[2 * i + 1];
+                int next = (i + 1) & 3;
+                double dx = Math.Abs(ring[2 * next] - x0);
+                double dy = Math.Abs(ring[2 * next + 1] - y0);
+                bool horiz = dy <= 1E-9 && dx > 1E-9;
+                bool vert = dx <= 1E-9 && dy > 1E-9;
+
+                if (!horiz && !vert)
+                {
+                    return false;
+                }
+
+                if (i == 0)
+                {
+                    firstHoriz = horiz;
+                }
+                else if (horiz != ((i & 1) == 0 ? firstHoriz : !firstHoriz))
+                {
+                    return false;
+                }
+
+                if (x0 < minX)
+                {
+                    minX = x0;
+                }
+
+                if (x0 > maxX)
+                {
+                    maxX = x0;
+                }
+
+                if (y0 < minY)
+                {
+                    minY = y0;
+                }
+
+                if (y0 > maxY)
+                {
+                    maxY = y0;
+                }
+            }
+
+            return maxX > minX && maxY > minY;
+        }
+
+        private static SKShader CreateLocalGradientShader(
+            DisplayGradient2 gradient,
+            double cos,
+            double sin,
+            double vx,
+            double vy,
+            double spanU,
+            double spanV,
+            double shift
+        )
+        {
+            switch (gradient.Kind)
+            {
+                case DisplayGradientKind.Linear:
+                {
+                    double halfU = 0.5 * spanU;
+                    var p0 = new SKPoint((float)(-halfU * cos), (float)(-halfU * sin));
+                    var p1 = new SKPoint((float)(halfU * cos), (float)(halfU * sin));
+
+                    if (Math.Abs(shift) < 1E-6)
+                    {
+                        int count = gradient.StopPositions.Count;
+                        var stops = new SKColor[count];
+                        var pos = new float[count];
+
+                        for (int i = 0; i < count; i++)
+                        {
+                            stops[i] = Color(gradient.StopColors[i], 255);
+                            pos[i] = gradient.StopPositions[i];
+                        }
+
+                        return SKShader.CreateLinearGradient(p0, p1, stops, pos, SKShaderTileMode.Clamp);
+                    }
+                    else
+                    {
+                        float midPos = (float)Math.Max(0.05, Math.Min(0.95, 0.5 - 0.2 * shift));
+                        var colors = new SKColor[GradientRampSamples];
+
+                        for (int i = 0; i < GradientRampSamples; i++)
+                        {
+                            float x = GradientRampPositions[i];
+                            float t = x <= midPos ? 0.5f * x / midPos : 0.5f + 0.5f * (x - midPos) / (1f - midPos);
+                            colors[i] = Color(gradient.EvaluateRgb(t), 255);
+                        }
+
+                        return SKShader.CreateLinearGradient(
+                            p0,
+                            p1,
+                            colors,
+                            GradientRampPositions,
+                            SKShaderTileMode.Clamp
+                        );
+                    }
+                }
+                case DisplayGradientKind.Cylinder:
+                case DisplayGradientKind.InvCylinder:
+                {
+                    double halfU = 0.5 * spanU;
+                    var p0 = new SKPoint((float)(-halfU * cos), (float)(-halfU * sin));
+                    var p1 = new SKPoint((float)(halfU * cos), (float)(halfU * sin));
+                    bool inv = gradient.Kind == DisplayGradientKind.InvCylinder;
+                    var colors = new SKColor[GradientRampSamples];
+
+                    if (Math.Abs(shift) < 1E-6)
+                    {
+                        float[] ramp = inv ? InvCylinderRampT : CylinderRampT;
+
+                        for (int i = 0; i < GradientRampSamples; i++)
+                        {
+                            colors[i] = Color(gradient.EvaluateRgb(ramp[i]), 255);
+                        }
+                    }
+                    else
+                    {
+                        double peak = Math.Max(0.05, Math.Min(0.95, 0.5 - 0.2 * shift));
+
+                        for (int i = 0; i < GradientRampSamples; i++)
+                        {
+                            double x = GradientRampPositions[i];
+                            double warped = x <= peak ? 0.5 * x / peak : 0.5 + 0.5 * (x - peak) / (1.0 - peak);
+                            float v = (float)Math.Sin(Math.PI * warped);
+                            float t = inv ? 1f - v : v;
+                            colors[i] = Color(gradient.EvaluateRgb(t), 255);
+                        }
+                    }
+
+                    return SKShader.CreateLinearGradient(p0, p1, colors, GradientRampPositions, SKShaderTileMode.Clamp);
+                }
+                default:
+                {
+                    bool inv =
+                        gradient.Kind == DisplayGradientKind.InvSpherical
+                        || gradient.Kind == DisplayGradientKind.InvHemispherical
+                        || gradient.Kind == DisplayGradientKind.InvCurved;
+                    float[] ramp = inv ? InvRadialRampT : RadialRampT;
+                    var colors = new SKColor[GradientRampSamples];
+
+                    for (int i = 0; i < GradientRampSamples; i++)
+                    {
+                        colors[i] = Color(gradient.EvaluateRgb(ramp[i]), 255);
+                    }
+
+                    double rMax = Math.Max(spanU, spanV) * 0.5;
+                    double gx,
+                        gy,
+                        ru,
+                        rv;
+
+                    if (
+                        gradient.Kind == DisplayGradientKind.Spherical
+                        || gradient.Kind == DisplayGradientKind.InvSpherical
+                    )
+                    {
+                        ru = Math.Max(rMax, 1E-6);
+                        rv = ru;
+                        gx = (-0.5 * shift * rMax) * cos + (0.5 * shift * rMax) * vx;
+                        gy = (-0.5 * shift * rMax) * sin + (0.5 * shift * rMax) * vy;
+                    }
+                    else if (
+                        gradient.Kind == DisplayGradientKind.Hemispherical
+                        || gradient.Kind == DisplayGradientKind.InvHemispherical
+                    )
+                    {
+                        ru = Math.Max(2.0 * rMax, 1E-6);
+                        rv = ru;
+                        gx = (-0.5 * shift * rMax) * cos - rMax * vx;
+                        gy = (-0.5 * shift * rMax) * sin - rMax * vy;
+                    }
+                    else
+                    {
+                        ru = Math.Max(1.5 * spanU, 1E-6);
+                        rv = Math.Max(spanV, 1E-6);
+                        gx = (-0.25 * shift * spanU) * cos - (0.5 * spanV) * vx;
+                        gy = (-0.25 * shift * spanU) * sin - (0.5 * spanV) * vy;
+                    }
+
+                    var local = new SKMatrix(
+                        (float)(ru * cos),
+                        (float)(rv * vx),
+                        (float)gx,
+                        (float)(ru * sin),
+                        (float)(rv * vy),
+                        (float)gy,
+                        0f,
+                        0f,
+                        1f
+                    );
+                    return SKShader.CreateRadialGradient(
+                        new SKPoint(0f, 0f),
+                        1f,
+                        colors,
+                        GradientRampPositions,
+                        SKShaderTileMode.Clamp,
+                        local
+                    );
+                }
+            }
+        }
+
+        private void DrawGradient(
+            SKCanvas canvas,
+            DisplayGradient2 gradient,
+            Affine2 m,
+            SKPaint fill,
+            CanvasOptions options,
+            int background,
+            bool isSelected,
+            SKColor fallbackColor
+        )
+        {
+            // Blank-erase, ID picking and selection highlight draw solid just like DisplayFill2.
+            if (_blankFilter != null || (options.IdOf != null && _plot == null) || isSelected)
+            {
+                DrawFill(canvas, gradient, m, fill, options, background, gradient.Style.Rgb, isSelected, fallbackColor);
+                return;
+            }
+
+            CachedGradient cached = GetOrBuildCachedGradient(gradient);
+
+            if (cached == null)
+            {
+                DrawFill(canvas, gradient, m, fill, options, background, gradient.Style.Rgb, false, fallbackColor);
+                return;
+            }
+
+            bool isPlot = _plot != null || options.PlotPreview != null;
+            byte alpha = _plot != null ? _plot.AlphaFor(gradient) : (byte)255;
+            double tx = m.X(cached.OriginX, cached.OriginY);
+            double ty = m.Y(cached.OriginX, cached.OriginY);
+            var localToCanvas = new SKMatrix(
+                (float)m.A,
+                (float)m.C,
+                (float)tx,
+                (float)m.B,
+                (float)m.D,
+                (float)ty,
+                0f,
+                0f,
+                1f
+            );
+
+            SKPaint gradFill = _gradientFill
+                ?? (_gradientFill = new SKPaint { Style = SKPaintStyle.Fill, IsAntialias = true });
+            gradFill.IsAntialias = fill.IsAntialias;
+            gradFill.Color = Color(0xFFFFFF, alpha);
+            gradFill.Shader = cached.Shader;
+
+            SKColorFilter fadeFilter = null;
+
+            if (!isPlot && options.Fade > 0.0)
+            {
+                byte fadeAlpha = (byte)Math.Max(0, Math.Min(255, (int)Math.Round(options.Fade * 255.0)));
+                fadeFilter = SKColorFilter.CreateBlendMode(Color(background, fadeAlpha), SKBlendMode.SrcOver);
+                gradFill.ColorFilter = fadeFilter;
+            }
+
+            canvas.Save();
+
+            try
+            {
+                canvas.Concat(in localToCanvas);
+
+                if (cached.IsRect)
+                {
+                    canvas.DrawRect(cached.LocalRect, gradFill);
+                }
+                else
+                {
+                    canvas.DrawPath(cached.Path, gradFill);
+                }
+            }
+            finally
+            {
+                if (fadeFilter != null)
+                {
+                    gradFill.ColorFilter = null;
+                    fadeFilter.Dispose();
+                }
+
+                canvas.Restore();
+            }
+        }
+
         /// <summary>
         /// Gets whether the canvas has a TrueType typeface of a name, as <see cref="CadFonts"/> asks before it replaces a
         /// style's typeface: Arial on Windows, no typeface of a name no font gives.
@@ -4120,32 +5464,38 @@ namespace OpenCAD2D.Wpf
                 return 0.0;
             }
 
-            string key = (family ?? string.Empty) + "|" + (bold ? "b" : string.Empty) + (italic ? "i" : string.Empty);
-            SKTypeface face;
+            byte flags = (byte)((bold ? 1 : 0) | (italic ? 2 : 0));
+            var key = new FaceKey(family, "Arial", flags);
 
-            lock (Measured)
+            if (!Measured.TryGetValue(key, out SKTypeface face))
             {
-                if (!Measured.TryGetValue(key, out face))
-                {
-                    face = ResolveFace(family, "Arial", bold, italic);
-                    Measured[key] = face;
-                }
+                face = Measured.GetOrAdd(key, ResolveFace(family, "Arial", bold, italic));
             }
 
             // The size the canvas sets letters one unit high at (see DrawText): their capitals as high as the unit.
+            SKFont own = MeasuredFontOf(face);
+
+            // Fast path: when every glyph is in the primary face (ASCII, spaces, or supported Unicode), avoid allocating runs.
+            if (CadGlyphFallback.FirstMissingGlyph(own, text) < 0)
+            {
+                return own.MeasureText(text) / 100.0;
+            }
+
             float width = 0f;
 
             // A letter the face lacks is as wide as the letter drawn from the face that has it (CadGlyphFallback).
             foreach (KeyValuePair<string, SKTypeface> run in CadGlyphFallback.Runs(face, text))
             {
-                using (var font = new SKFont(run.Value, (float)(1.0 / 0.72 * 100.0)))
-                {
-                    width += font.MeasureText(run.Key);
-                }
+                width += MeasuredFontOf(run.Value).MeasureText(run.Key);
             }
 
             return width / 100.0;
         }
+
+        private static SKFont MeasuredFontOf(SKTypeface face) =>
+            MeasuredFonts.TryGetValue(face, out SKFont font)
+                ? font
+                : MeasuredFonts.GetOrAdd(face, f => new SKFont(f, (float)(1.0 / 0.72 * 100.0)));
 
         private static SKTypeface ResolveFace(string name, string fallback, bool bold, bool italic)
         {
@@ -4213,8 +5563,8 @@ namespace OpenCAD2D.Wpf
                 return regular;
             }
 
-            string key =
-                "\u0001" + regular.FamilyName + "|" + (bold ? "b" : string.Empty) + (italic ? "i" : string.Empty);
+            byte flags = (byte)(4 | (bold ? 1 : 0) | (italic ? 2 : 0));
+            var key = new FaceKey(regular.FamilyName, string.Empty, flags);
 
             if (!_faces.TryGetValue(key, out SKTypeface face))
             {
@@ -4239,7 +5589,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private SKTypeface Face(string name, string fallback)
         {
-            string key = (name ?? string.Empty) + "|" + fallback;
+            var key = new FaceKey(name, fallback, 0);
 
             if (!_faces.TryGetValue(key, out SKTypeface face))
             {
@@ -4248,6 +5598,43 @@ namespace OpenCAD2D.Wpf
             }
 
             return face;
+        }
+
+        private SKFont FontFor(SKTypeface face, float size, float scaleX, float skewX, SKFontEdging edging)
+        {
+            if (!_fonts.TryGetValue(face, out KeptFont kept))
+            {
+                kept = new KeptFont(face);
+                _fonts[face] = kept;
+            }
+
+            SKFont font = kept.Font;
+
+            if (kept.Size != size)
+            {
+                font.Size = size;
+                kept.Size = size;
+            }
+
+            if (kept.ScaleX != scaleX)
+            {
+                font.ScaleX = scaleX;
+                kept.ScaleX = scaleX;
+            }
+
+            if (kept.SkewX != skewX)
+            {
+                font.SkewX = skewX;
+                kept.SkewX = skewX;
+            }
+
+            if (kept.Edging != edging)
+            {
+                font.Edging = edging;
+                kept.Edging = edging;
+            }
+
+            return font;
         }
 
         private static double[] TextCorners(DisplayText2 text)
@@ -4561,17 +5948,17 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            using (var builder = new SKPathBuilder())
-            {
-                builder.MoveTo(ax, ay);
-                builder.LineTo(bx, by);
-                builder.LineTo(cx, cy);
-                builder.LineTo(dx, dy);
-                builder.Close();
-
-                using (SKPath path = builder.Detach())
-                    canvas.DrawPath(path, fill);
-            }
+            SKPath path = _chainPath ?? (_chainPath = new SKPath());
+            SKPoint[] points = EnsureChainPoints(4);
+            points[0] = new SKPoint(ax, ay);
+            points[1] = new SKPoint(bx, by);
+            points[2] = new SKPoint(cx, cy);
+            points[3] = new SKPoint(dx, dy);
+#pragma warning disable CS0618 // Rewind and AddPoly of SKPath, for SKPathBuilder: see ChainPath.
+            path.Rewind();
+            path.AddPoly(new ReadOnlySpan<SKPoint>(points, 0, 4), true);
+#pragma warning restore CS0618
+            canvas.DrawPath(path, fill);
         }
 
         /// <summary>A point of a text's own frame on the canvas: turned about the text's place, then through the view.</summary>
@@ -4641,36 +6028,60 @@ namespace OpenCAD2D.Wpf
             if (text.Strokes != null)
             {
                 // The letters of an SHX font as their strokes, of the text's line weight, never dashed, as AutoCAD draws them;
-                // their ends and corners rounded where the line is wide enough to show it.
-                bool wide = stroke.StrokeWidth > 1.5f;
+                // on screen their ends and corners are rounded where the line is wide enough to show it, while a plot keeps
+                // the plot style's end and join styles already set on stroke.
                 dashCache.Clear();
                 stroke.PathEffect = null;
-                stroke.StrokeCap = wide ? SKStrokeCap.Round : SKStrokeCap.Butt;
-                stroke.StrokeJoin = wide ? SKStrokeJoin.Round : SKStrokeJoin.Miter;
 
-                using (var builder = new SKPathBuilder())
+                if (_plot == null)
                 {
-                    foreach (double[] xy in text.Strokes)
-                    {
-                        if (xy == null || xy.Length < 2)
-                        {
-                            continue;
-                        }
-
-                        builder.MoveTo((float)m.X(xy[0], xy[1]), (float)m.Y(xy[0], xy[1]));
-
-                        for (int i = 2; i + 1 < xy.Length; i += 2)
-                        {
-                            builder.LineTo((float)m.X(xy[i], xy[i + 1]), (float)m.Y(xy[i], xy[i + 1]));
-                        }
-                    }
-
-                    using (SKPath path = builder.Detach())
-                        canvas.DrawPath(path, stroke);
+                    bool wide = stroke.StrokeWidth > 1.5f;
+                    stroke.StrokeCap = wide ? SKStrokeCap.Round : SKStrokeCap.Butt;
+                    stroke.StrokeJoin = wide ? SKStrokeJoin.Round : SKStrokeJoin.Miter;
                 }
 
-                stroke.StrokeCap = SKStrokeCap.Butt;
-                stroke.StrokeJoin = SKStrokeJoin.Miter;
+                SKPath path = _chainPath ?? (_chainPath = new SKPath());
+#pragma warning disable CS0618 // Rewind/MoveTo/AddPoly on kept SKPath: see ChainPath.
+                path.Rewind();
+
+                for (int s = 0; s < text.Strokes.Count; s++)
+                {
+                    double[] xy = text.Strokes[s];
+
+                    if (xy == null || xy.Length < 2)
+                    {
+                        continue;
+                    }
+
+                    int count = xy.Length / 2;
+
+                    if (count == 1)
+                    {
+                        path.MoveTo((float)m.X(xy[0], xy[1]), (float)m.Y(xy[0], xy[1]));
+                        continue;
+                    }
+
+                    SKPoint[] points = EnsureChainPoints(count);
+
+                    for (int i = 0; i < count; i++)
+                    {
+                        points[i] = new SKPoint(
+                            (float)m.X(xy[2 * i], xy[2 * i + 1]),
+                            (float)m.Y(xy[2 * i], xy[2 * i + 1])
+                        );
+                    }
+
+                    path.AddPoly(new ReadOnlySpan<SKPoint>(points, 0, count), false);
+                }
+#pragma warning restore CS0618
+
+                canvas.DrawPath(path, stroke);
+
+                if (_plot == null)
+                {
+                    stroke.StrokeCap = SKStrokeCap.Butt;
+                    stroke.StrokeJoin = SKStrokeJoin.Miter;
+                }
 
                 if (_plot != null && _plot.ShxText)
                 {
@@ -4703,91 +6114,104 @@ namespace OpenCAD2D.Wpf
             float py = (float)m.Y(text.X, text.Y);
 
             SKTypeface typeface = TypefaceOf(text, options);
+            float fontSize = (float)(heightPx / 0.72);
+            float scaleX = (float)text.WidthFactor;
+            float skewX = SafeSkewX(text.Oblique);
+            SKFontEdging edging = fill.IsAntialias ? DefaultFontEdging : SKFontEdging.Alias;
+            SKFont font = FontFor(typeface, fontSize, scaleX, skewX, edging);
 
-            using (var font = new SKFont(typeface, (float)(heightPx / 0.72)))
+            fill.Color = color;
+            string raw = text.Text;
+            bool multiLine = raw.IndexOf('\n') >= 0;
+            string[] lines = multiLine ? raw.Split('\n') : null;
+            int n = multiLine ? lines.Length : 1;
+            double lineStep = heightPx * 1.25;
+            double top = heightPx;
+            double bottom = -(n - 1) * lineStep;
+            double shift =
+                text.Vertical == 0 ? 0.0
+                : text.Vertical == 1 ? -bottom
+                : text.Vertical == 2 ? -(top + bottom) / 2.0
+                : -top;
+            int horizontal = text.Horizontal;
+
+            canvas.Save();
+
+            try
             {
-                font.ScaleX = (float)text.WidthFactor;
-                font.SkewX = SafeSkewX(text.Oblique);
+                canvas.Translate(px, py);
+                canvas.RotateRadians((float)angle);
 
-                if (!fill.IsAntialias)
+                if (text.IsBackward)
                 {
-                    font.Edging = SKFontEdging.Alias;
+                    canvas.Scale(-1f, 1f);
                 }
 
-                fill.Color = color;
-                string[] lines = text.Text.Split('\n');
-                int n = lines.Length;
-                double lineStep = heightPx * 1.25;
-                double top = heightPx;
-                double bottom = -(n - 1) * lineStep;
-                double shift =
-                    text.Vertical == 0 ? 0.0
-                    : text.Vertical == 1 ? -bottom
-                    : text.Vertical == 2 ? -(top + bottom) / 2.0
-                    : -top;
-
-                // The fonts a letter the face lacks is drawn in, each at the size, width and slant of the face's own.
-                var others = new Dictionary<SKTypeface, SKFont>();
-                canvas.Save();
-
-                try
+                for (int i = 0; i < n; i++)
                 {
-                    canvas.Translate(px, py);
-                    canvas.RotateRadians((float)angle);
+                    string line = multiLine ? lines[i] : raw;
+                    float y = (float)(-shift + i * lineStep);
 
-                    if (text.IsBackward)
+                    if (CadGlyphFallback.TrySingleFace(font, typeface, line, _fallbackRuns, _fallbackBuffer))
                     {
-                        canvas.Scale(-1f, 1f);
-                    }
+                        float x = 0f;
 
-                    for (int i = 0; i < n; i++)
-                    {
-                        List<KeyValuePair<string, SKTypeface>> runs = CadGlyphFallback.Runs(typeface, lines[i]);
-                        var drawn = new SKFont[runs.Count];
-                        float width = 0f;
-
-                        for (int r = 0; r < runs.Count; r++)
+                        if (horizontal != 0)
                         {
-                            if (ReferenceEquals(runs[r].Value, typeface))
-                            {
-                                drawn[r] = font;
-                            }
-                            else if (!others.TryGetValue(runs[r].Value, out drawn[r]))
-                            {
-                                drawn[r] = new SKFont(runs[r].Value, font.Size)
-                                {
-                                    ScaleX = font.ScaleX,
-                                    SkewX = font.SkewX,
-                                    Edging = font.Edging,
-                                };
-                                others[runs[r].Value] = drawn[r];
-                            }
-
-                            width += drawn[r].MeasureText(runs[r].Key);
+                            float w = font.MeasureText(line);
+                            x = horizontal == 1 ? -w / 2f : -w;
                         }
 
-                        float x =
-                            text.Horizontal == 0 ? 0f
-                            : text.Horizontal == 1 ? -width / 2f
-                            : -width;
-                        float y = (float)(-shift + i * lineStep);
+                        canvas.DrawText(line, x, y, SKTextAlign.Left, font, fill);
+                        continue;
+                    }
 
-                        for (int r = 0; r < runs.Count; r++)
+                    int runCount = _fallbackRuns.Count;
+
+                    if (_fallbackFonts.Length < runCount)
+                    {
+                        _fallbackFonts = new SKFont[runCount];
+                        _fallbackWidths = new float[runCount];
+                    }
+
+                    float width = 0f;
+
+                    for (int r = 0; r < runCount; r++)
+                    {
+                        SKTypeface runFace = _fallbackRuns[r].Value;
+                        SKFont runFont = ReferenceEquals(runFace, typeface)
+                            ? font
+                            : FontFor(runFace, fontSize, scaleX, skewX, edging);
+                        _fallbackFonts[r] = runFont;
+
+                        // Left-aligned single run needs no measurement; left-aligned multi-run skips measuring the last run.
+                        if (horizontal != 0 || r + 1 < runCount)
                         {
-                            canvas.DrawText(runs[r].Key, x, y, SKTextAlign.Left, drawn[r], fill);
-                            x += r + 1 < runs.Count ? drawn[r].MeasureText(runs[r].Key) : 0f;
+                            float w = runFont.MeasureText(_fallbackRuns[r].Key);
+                            _fallbackWidths[r] = w;
+                            width += w;
+                        }
+                    }
+
+                    float rx =
+                        horizontal == 0 ? 0f
+                        : horizontal == 1 ? -width / 2f
+                        : -width;
+
+                    for (int r = 0; r < runCount; r++)
+                    {
+                        canvas.DrawText(_fallbackRuns[r].Key, rx, y, SKTextAlign.Left, _fallbackFonts[r], fill);
+
+                        if (r + 1 < runCount)
+                        {
+                            rx += _fallbackWidths[r];
                         }
                     }
                 }
-                finally
-                {
-                    canvas.Restore();
-
-                    foreach (SKFont other in others.Values)
-                    {
-                        other.Dispose();
-                    }
-                }
+            }
+            finally
+            {
+                canvas.Restore();
             }
         }
 
@@ -4995,22 +6419,41 @@ namespace OpenCAD2D.Wpf
                     // A viewport clipped by an entity shows model space through the entity's outline, arcs kept to a tenth of a pixel.
                     ClipViewport(canvas, viewport, m, zoom, axisAligned, 0f, options.IdOf == null);
 
-                    DisplayBox visible = ViewportVisibleBox(viewport);
-                    DrawList(
-                        canvas,
-                        document,
-                        document?.ModelSpace,
-                        viewport.Model,
-                        inner,
-                        visible,
-                        options,
-                        null,
-                        null,
-                        null,
-                        null,
-                        viewport.FrozenLayers,
-                        paperBackground
-                    );
+                    SKRect localClip = canvas.LocalClipBounds;
+
+                    if (!localClip.IsEmpty)
+                    {
+                        DisplayBox visible = ViewportVisibleBox(viewport);
+                        SKRectI? clipRows = null;
+
+                        if (
+                            _plot == null
+                            && Math.Abs(localClip.Left) < 1e7f
+                            && Math.Abs(localClip.Top) < 1e7f
+                            && Math.Abs(localClip.Right) < 1e7f
+                            && Math.Abs(localClip.Bottom) < 1e7f
+                        )
+                        {
+                            clipRows = SKRectI.Ceiling(localClip);
+                        }
+
+                        DrawList(
+                            canvas,
+                            document,
+                            document?.ModelSpace,
+                            viewport.Model,
+                            inner,
+                            visible,
+                            options,
+                            null,
+                            null,
+                            null,
+                            null,
+                            viewport.FrozenLayers,
+                            paperBackground,
+                            clipRows
+                        );
+                    }
                 }
                 finally
                 {
@@ -5051,10 +6494,16 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            // Use the viewport entity's resolved colour, plot style and lineweight already set on stroke by DrawWhole.
+            // Use the viewport entity's resolved colour, plot style and lineweight already set on stroke by DrawWhole;
+            // on a plot AutoCAD 2021 always draws rectangular unclipped viewport borders as a hairline (0.0 mm).
             if (background != paperBackground)
             {
                 stroke.Color = ColorOf(viewport, options, isSelected, isHover, paperBackground);
+            }
+
+            if (_plot != null)
+            {
+                stroke.StrokeWidth = 0f;
             }
 
             if (axisAligned)
@@ -5067,15 +6516,22 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>The rules a plot is drawn by: the table its colours go through, the units of the canvas a millimetre of lineweight is, nought for the thinnest line, and whether the text of an SHX font is also written for a reader to find.</summary>
+        /// <summary>The rules a plot is drawn by: the table its colours go through, the units of the canvas a millimetre of lineweight is, nought for the thinnest line, whether the text of an SHX font is also written for a reader to find, and whether plot transparency is enabled.</summary>
         private sealed class PlotRules
         {
-            public PlotRules(CadPlotStyleResolver resolver, double lineweightScale, double perMillimetre, bool shxText)
+            public PlotRules(
+                CadPlotStyleResolver resolver,
+                double lineweightScale,
+                double perMillimetre,
+                bool shxText,
+                bool plotTransparency
+            )
             {
                 Resolver = resolver;
                 LineweightScale = lineweightScale;
                 PerMillimetre = perMillimetre;
                 ShxText = shxText;
+                PlotTransparency = plotTransparency;
             }
 
             public CadPlotStyleResolver Resolver { get; }
@@ -5086,6 +6542,11 @@ namespace OpenCAD2D.Wpf
             public double PerMillimetre { get; }
 
             public bool ShxText { get; }
+
+            public bool PlotTransparency { get; }
+
+            public byte AlphaFor(DisplayItem2 item) =>
+                PlotTransparency && item?.Style != null ? item.Style.Alpha : (byte)255;
         }
 
         /// <summary>
@@ -5094,7 +6555,10 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private sealed class Dots : IDisposable
         {
-            private readonly List<SKPoint> _points = new List<SKPoint>();
+            private const int CachedLengths = 16;
+            private SKPoint[] _points = new SKPoint[64];
+            private SKPoint[][] _exact;
+            private int _count;
             private readonly SKPaint _paint = new SKPaint
             {
                 IsAntialias = false,
@@ -5114,26 +6578,60 @@ namespace OpenCAD2D.Wpf
 
             public void Add(SKCanvas canvas, float x, float y, SKColor color)
             {
-                if (_points.Count > 0 && color != _color)
+                if (_count > 0 && color != _color)
                 {
                     Flush(canvas);
                 }
 
                 _color = color;
-                _points.Add(new SKPoint(x, y));
+
+                if (_count == _points.Length)
+                {
+                    Array.Resize(ref _points, _points.Length * 2);
+                }
+
+                _points[_count++] = new SKPoint(x, y);
             }
 
             public void Flush(SKCanvas canvas)
             {
-                if (_points.Count == 0)
+                int count = _count;
+
+                if (count == 0)
                 {
                     return;
                 }
 
                 Clip.Leave();
                 _paint.Color = _color;
-                canvas.DrawPoints(SKPointMode.Points, _points.ToArray(), _paint);
-                _points.Clear();
+
+                if (count == 1)
+                {
+                    canvas.DrawPoint(_points[0], _paint);
+                }
+                else if (count == _points.Length)
+                {
+                    canvas.DrawPoints(SKPointMode.Points, _points, _paint);
+                }
+                else if (count <= CachedLengths)
+                {
+                    if (_exact == null)
+                    {
+                        _exact = new SKPoint[CachedLengths + 1][];
+                    }
+
+                    SKPoint[] exact = _exact[count] ?? (_exact[count] = new SKPoint[count]);
+                    Array.Copy(_points, 0, exact, 0, count);
+                    canvas.DrawPoints(SKPointMode.Points, exact, _paint);
+                }
+                else
+                {
+                    var exact = new SKPoint[count];
+                    Array.Copy(_points, 0, exact, 0, count);
+                    canvas.DrawPoints(SKPointMode.Points, exact, _paint);
+                }
+
+                _count = 0;
             }
 
             public void Dispose()
@@ -5164,6 +6662,9 @@ namespace OpenCAD2D.Wpf
                 _m = m;
                 _smooth = smooth;
             }
+
+            /// <summary>Gets the clip region currently active on the canvas, or null when unclipped.</summary>
+            public DisplayClipRegion Active => _active;
 
             /// <summary>Puts on the clip of <paramref name="region"/>, taking off the one that is on if it is another; null leaves the canvas unclipped.</summary>
             public void Enter(DisplayClipRegion region)

@@ -207,11 +207,14 @@ namespace OpenCAD2D
             return new CadPlotPage(width, height, printable, area, scale, offsetX, offsetY, toSheet, isBlank);
         }
 
+        /// <summary>Whether the plot turns the sheet 90° from its physical orientation.</summary>
+        internal static bool IsTurned(CadPlotSettings settings) =>
+            settings.Landscape != (settings.Paper.Width >= settings.Paper.Height);
+
         private static DisplayBox PrintableOf(CadPlotSettings settings, out double width, out double height)
         {
             CadPaper paper = settings.Paper;
-            bool wide = paper.Width >= paper.Height;
-            bool turned = settings.Landscape != wide;
+            bool turned = IsTurned(settings);
             width = turned ? paper.Height : paper.Width;
             height = turned ? paper.Width : paper.Height;
 
@@ -411,8 +414,15 @@ namespace OpenCAD2D
         public static int Map(CadPlotStyleTable table, int rgb)
         {
             rgb &= 0xFFFFFF;
+            return MapColor(table, rgb, IsNearWhite(rgb));
+        }
 
-            if (table == CadPlotStyleTable.Monochrome || IsNearWhite(rgb))
+        /// <summary>Maps an RGB colour under a built-in table with an explicit white-to-black inversion flag.</summary>
+        internal static int MapColor(CadPlotStyleTable table, int rgb, bool invertWhite)
+        {
+            rgb &= 0xFFFFFF;
+
+            if (table == CadPlotStyleTable.Monochrome || invertWhite)
             {
                 return 0x000000;
             }

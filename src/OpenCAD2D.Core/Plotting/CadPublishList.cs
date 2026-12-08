@@ -131,6 +131,9 @@ namespace OpenCAD2D
         /// <summary>Gets or sets whether the text of SHX fonts is written as words too, as PDFSHX 1 does.</summary>
         public bool PdfShx { get; set; }
 
+        /// <summary>Gets or sets the PLOTTRANSPARENCYOVERRIDE mode (0 never, 1 obey each sheet's setting, 2 always).</summary>
+        public int PlotTransparencyOverride { get; set; } = 1;
+
         /// <summary>
         /// Gets or sets the name of the sheet set the sheets are of, as the list a sheet set builds says; null for a list that is
         /// of no sheet set. A list file saved from a sheet set's list says <c>IsSheetSet=TRUE</c> and <c>SheetSet Name=</c> this.
@@ -915,6 +918,7 @@ namespace OpenCAD2D
 
                 settings.PlotStamp = PlotStamp?.Clone();
                 settings.PdfShx = PdfShx;
+                settings.PlotTransparencyOverride = PlotTransparencyOverride;
                 settings.PdfHyperlinks |= _options.IncludeHyperlinks;
                 string printer = toPlotter
                     ? known.FirstOrDefault(p =>

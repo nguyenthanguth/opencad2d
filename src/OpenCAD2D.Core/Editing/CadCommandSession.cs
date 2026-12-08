@@ -2675,9 +2675,14 @@ namespace OpenCAD2D
 
         private bool KeepsWhitespaceLine =>
             Prompt != null
-            && ReferenceEquals(Prompt, _lispAskPrompt)
-            && _lispAsk != null
-            && ((_lispAsk.Kind == LispAskKind.String && _lispAsk.Spaces) || _lispAsk.Kind == LispAskKind.Line);
+            && (
+                Prompt.KeepsWhitespaceOnly
+                || (
+                    ReferenceEquals(Prompt, _lispAskPrompt)
+                    && _lispAsk != null
+                    && ((_lispAsk.Kind == LispAskKind.String && _lispAsk.Spaces) || _lispAsk.Kind == LispAskKind.Line)
+                )
+            );
 
         private bool TrySnapTypedPoint(ref GeoPoint2 point, string echo, string refusal, out bool handledResult)
         {

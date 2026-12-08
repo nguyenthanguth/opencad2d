@@ -263,6 +263,12 @@ namespace OpenCAD2D
             string target = file.EndsWith(extension, StringComparison.OrdinalIgnoreCase) ? file : file + extension;
             choice.File = CadDataSource.Resolve(target, c.Document.DrawingFolder) ?? target;
 
+            if (CadPaths.HasReservedDeviceName(choice.File))
+            {
+                c.Write("Cannot save " + choice.File + ": the name is reserved by Windows.");
+                yield break;
+            }
+
             var replace = new Ref<bool>();
 
             foreach (CadPrompt prompt in AskToReplace(c, choice.File, true, replace))
@@ -323,6 +329,13 @@ namespace OpenCAD2D
             file = file.Length == 0 ? suggested : file;
             file = CadDrawingFile.IsTemplateName(file) ? file : file + ".dwt";
             file = CadDataSource.Resolve(file, c.Document.DrawingFolder) ?? file;
+
+            if (CadPaths.HasReservedDeviceName(file))
+            {
+                c.Write("Cannot save " + file + ": the name is reserved by Windows.");
+                yield break;
+            }
+
             var replace = new Ref<bool>();
 
             foreach (CadPrompt prompt in AskToReplace(c, file, true, replace))
@@ -472,7 +485,7 @@ namespace OpenCAD2D
                 return;
             }
 
-            c.Write("Wrote " + Path.GetFullPath(choice.File) + ".");
+            c.Write("Wrote " + CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(choice.File)) + ".");
         }
 
         /// <summary>
@@ -571,15 +584,11 @@ namespace OpenCAD2D
             replace.Value = true;
 
             if (
-                !File.Exists(file)
+                !File.Exists(CadSettingsFile.LongIfNeeded(file))
                 || (
                     ownFileSaved
                     && c.Document.HasFile
-                    && string.Equals(
-                        Path.GetFullPath(file),
-                        Path.GetFullPath(c.Document.FileName),
-                        StringComparison.OrdinalIgnoreCase
-                    )
+                    && CadPaths.CompareFiles(c.Document.FileName, file) == CadFileComparison.Same
                 )
             )
             {

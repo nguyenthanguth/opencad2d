@@ -46,7 +46,7 @@ namespace OpenCAD2D
 
             if (kind == "New")
             {
-                yield return CadPrompt.ForString("Enter dimension text", "<>").AllowingSpaces();
+                yield return CadPrompt.ForString("Enter dimension text", "<>").AllowingSpaces().KeepingWhitespaceOnly();
                 text = c.Input.Kind == CadInputKind.Text ? c.Input.Text : "<>";
             }
             else if (kind == "Rotate")
@@ -59,6 +59,11 @@ namespace OpenCAD2D
                 }
 
                 textAngle = TextAngle(c, c.Input.Number);
+
+                if (!textAngle.HasValue)
+                {
+                    c.Write("Assigning default text angle.");
+                }
             }
 
             foreach (CadPrompt prompt in c.SelectObjects())
@@ -114,7 +119,19 @@ namespace OpenCAD2D
 
                         break;
                     case "New":
-                        d.DimensionText = text;
+                        if (CadFields.Has(d) || (!string.IsNullOrEmpty(text) && text.Contains("%<\\")))
+                        {
+                            CadFields.Set(
+                                d,
+                                text == "<>" ? string.Empty : text,
+                                FieldContext(c.Session, CadFieldContexts.Demand)
+                            );
+                        }
+                        else
+                        {
+                            d.DimensionText = text;
+                        }
+
                         break;
                     case "Rotate":
                         d.TextRotation = StoredTextRotation(d, textAngle);
@@ -143,17 +160,28 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> DimTextEdit(CadCommandContext c)
         {
-            yield return CadPrompt.ForEntity("Select dimension");
+            DxfDimension picked;
 
-            if (c.Input.Kind != CadInputKind.Selection)
+            while (true)
             {
-                yield break;
-            }
+                yield return CadPrompt
+                    .ForEntity("Select dimension")
+                    .MissingWith("No object selected.")
+                    .Expecting("Last");
 
-            if (!(c.Document.FindEntity(c.Input.Handles[0]) is DxfDimension picked))
-            {
-                c.Write("Object selected is not a dimension.");
-                yield break;
+                if (c.Input.Kind != CadInputKind.Selection)
+                {
+                    yield break;
+                }
+
+                picked = c.Document.FindEntity(c.Input.Handles[0]) as DxfDimension;
+
+                if (picked != null)
+                {
+                    break;
+                }
+
+                c.Write("Selected object is not a dimension.");
             }
 
             if (Changeable(c, new[] { picked.Handle }, "Text position", d => true).Count == 0)
@@ -173,48 +201,55 @@ namespace OpenCAD2D
                 GeoPoint2 at = c.Input.Point;
                 ChangeDimensions(c, only, "Text position", Values(at.X, at.Y), d => MoveWords(d, at));
             }
-            else if (c.Input.Is("Center") || c.Input.Is("Home"))
+            else if (c.Input.Is("Home"))
             {
-                bool home = c.Input.Is("Home");
                 ChangeDimensions(c, only, "Text position", c.Input.Text, d =>
                 {
                     d.UsingDefaultTextPosition = true;
+                    d.TextRotation = 0.0;
 
-                    if (home)
+                    if (d is DxfRadialDimension radial)
                     {
-                        if (d is DxfRadialDimension radial)
-                        {
-                            radial.LeaderLength = 0.0;
-                        }
-                        else if (d is DxfDiametricDimension diametric)
-                        {
-                            diametric.LeaderLength = 0.0;
-                        }
+                        radial.LeaderLength = 0.0;
+                    }
+                    else if (d is DxfDiametricDimension diametric)
+                    {
+                        diametric.LeaderLength = 0.0;
                     }
                 });
             }
-            else if (c.Input.Is("Left") || c.Input.Is("Right"))
+            else if (c.Input.Is("Left") || c.Input.Is("Right") || c.Input.Is("Center"))
             {
-                bool left = c.Input.Is("Left");
-
-                if (!(picked is DxfRotatedDimension) && !(picked is DxfAlignedDimension))
+                if (picked is DxfOrdinateDimension)
                 {
-                    c.Write("Left and Right place the text of linear dimensions only.");
+                    c.Write("Cannot justify text.");
                     yield break;
                 }
 
-                ChangeDimensions(c, only, "Text position", c.Input.Text, d => WordsToSide(d, left));
+                string side = c.Input.Text;
+                ChangeDimensions(c, only, "Text position", side, d => JustifyWords(d, side));
             }
             else if (c.Input.Is("Angle"))
             {
-                yield return CadPrompt.ForAngle("Specify angle for dimension text");
+                var askedAngle = new Ref<double?>();
 
-                if (c.Input.Kind != CadInputKind.Number)
+                foreach (CadPrompt prompt in AskDimAngle(c, "Specify angle for dimension text", null, askedAngle))
+                {
+                    yield return prompt;
+                }
+
+                if (!askedAngle.Value.HasValue)
                 {
                     yield break;
                 }
 
-                double? angle = TextAngle(c, c.Input.Number);
+                double? angle = TextAngle(c, askedAngle.Value.Value);
+
+                if (!angle.HasValue)
+                {
+                    c.Write("Assigning default text angle.");
+                }
+
                 ChangeDimensions(c, only, "Text rotation", Values(angle ?? 0.0), d =>
                     d.TextRotation = StoredTextRotation(d, angle)
                 );
@@ -453,10 +488,11 @@ namespace OpenCAD2D
 
         /// <summary>
         /// An angle typed or picked for the words, in the UCS, as the turn of the text in the world in <c>[0, 2*pi)</c>;
-        /// null when 0 was typed (the style's own default), even where a non-zero typed angle wraps to world 0.
+        /// null when 0 (or any full turn such as 360) was typed (the style's own default), even where a non-zero typed angle
+        /// wraps to world 0.
         /// </summary>
         private static double? TextAngle(CadCommandContext c, double ucsAngle) =>
-            ucsAngle == 0.0 ? (double?)null : WholeTurnRadians(c.Session.Ucs.AngleToWorld(ucsAngle));
+            WholeTurnRadians(ucsAngle) == 0.0 ? (double?)null : WholeTurnRadians(c.Session.Ucs.AngleToWorld(ucsAngle));
 
         /// <summary>
         /// The dimensions of a list that are of a kind an edit takes and whose owner lets them be changed, in the order given; a
@@ -998,78 +1034,142 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Puts the words of a linear dimension along its line next to the extension line on the left or the right as they
-        /// read (the top of a vertical line): an arrowhead and a gap in from it, plus half their width and a gap, above the line
-        /// by the gap where DIMTAD puts them there; level under DIMTIH, centred on the line.
+        /// Sets the horizontal text justification (DIMJUST, XDATA group 280) of a dimension for DIMTEDIT Left, Right and
+        /// Center, restoring default text placement (<see cref="DxfDimension.UsingDefaultTextPosition"/>) as AutoCAD 2021
+        /// does (DIMJUST 1/2 by visual side on linear dimensions, 2/1 on arc length dimensions, 1/2 on angular and round
+        /// dimensions, and 0 for Center).
         /// </summary>
-        private static void WordsToSide(DxfDimension dimension, bool left)
+        private static void JustifyWords(DxfDimension dimension, string side)
         {
-            GeoPoint2 p1;
-            GeoPoint2 p2;
-            GeoPoint2 onLine;
-            double angle;
+            int just;
 
-            if (dimension is DxfRotatedDimension rotated)
+            if (side == "Center")
             {
-                p1 = P2(rotated.XLine1Point);
-                p2 = P2(rotated.XLine2Point);
-                onLine = P2(rotated.DimLinePoint);
-                angle = rotated.Rotation;
+                just = 0;
             }
             else
             {
-                var aligned = (DxfAlignedDimension)dimension;
-                p1 = P2(aligned.XLine1Point);
-                p2 = P2(aligned.XLine2Point);
-                onLine = P2(aligned.DimLinePoint);
-                angle = Math.Atan2(p2.Y - p1.Y, p2.X - p1.X);
-            }
+                bool left = side == "Left";
 
-            DxfDimStyleTableRecord data = dimension.GetDimstyleData();
-            double scale = data.Dimscale > 0.0 ? data.Dimscale : 1.0;
-            double height = data.Dimtxt * scale;
-            var along = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
-            double oblique = ObliqueOf(dimension);
-            GeoPoint2 q1 = Foot(p1, onLine, along, oblique);
-            GeoPoint2 q2 = Foot(p2, onLine, along, oblique);
-            double readable = Readable(angle);
-            var reads = new GeoVector2(Math.Cos(readable), Math.Sin(readable));
-            // Left of a vertical line is its top, as AutoCAD 2021 takes it, though the words read up it.
-            GeoVector2 leftward = Math.Abs(readable - Math.PI / 2.0) <= 1E-9 ? -reads : reads;
-            bool firstLeft = (q2 - q1).X * leftward.X + (q2 - q1).Y * leftward.Y >= 0.0;
-            GeoPoint2 end = left == firstLeft ? q1 : q2;
-            GeoPoint2 other = left == firstLeft ? q2 : q1;
-            GeoVector2 inward = (other - end).Length > 1E-12 ? (other - end) / (other - end).Length : reads;
-            List<DxfEntity> picture = dimension.DimBlock?.ToList() ?? new List<DxfEntity>();
-            string words = picture.OfType<DxfMText>().FirstOrDefault(m => !m.IsErased)?.Contents
-                ?? dimension.DimensionText;
-
-            // An arrowhead and a gap in from the extension line, then the words with a gap about them, measured along the line
-            // (level words under DIMTIH across it): "100" of Arial on a line at 30 degrees stands 6.733 in, 6.895 kept level.
-            double gap = Math.Abs(data.Dimgap) * scale;
-            double width = WordsWidth(data, words, height, out double tall);
-            double inset =
-                data.Dimasz * scale + gap + Chord(width, tall, gap, (data.Dimtih ? 0.0 : readable) - readable);
-            var above = new GeoVector2(-reads.Y, reads.X);
-
-            // The text's point on the line, about which the picture stands the words as DIMTAD says (above it for 1), but under
-            // DIMTMOVE 2, where the point is the words' middle itself.
-            double lift = 0.0;
-
-            if (data.Dimtmove == 2)
-            {
-                if (data.Dimtad == 0)
+                if (dimension is DxfRotatedDimension || dimension is DxfAlignedDimension)
                 {
-                    lift = data.Dimgap < 0.0 || Math.Abs(data.Dimtvp) <= 0.7 ? 0.0 : data.Dimtvp * height;
+                    GeoPoint2 p1;
+                    GeoPoint2 p2;
+                    GeoPoint2 onLine;
+                    double angle;
+
+                    if (dimension is DxfRotatedDimension rotated)
+                    {
+                        p1 = P2(rotated.XLine1Point);
+                        p2 = P2(rotated.XLine2Point);
+                        onLine = P2(rotated.DimLinePoint);
+                        angle = rotated.Rotation;
+                    }
+                    else
+                    {
+                        var aligned = (DxfAlignedDimension)dimension;
+                        p1 = P2(aligned.XLine1Point);
+                        p2 = P2(aligned.XLine2Point);
+                        onLine = P2(aligned.DimLinePoint);
+                        angle = Math.Atan2(p2.Y - p1.Y, p2.X - p1.X);
+                    }
+
+                    var along = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
+                    double oblique = ObliqueOf(dimension);
+                    GeoPoint2 q1 = Foot(p1, onLine, along, oblique);
+                    GeoPoint2 q2 = Foot(p2, onLine, along, oblique);
+                    // AutoCAD 2021 picks DIMJUST 1 vs 2 from the dimension's own plane, independent of the current UCS.
+                    bool firstLeft = (q2 - q1).X > 1E-9;
+                    just = left == firstLeft ? 1 : 2;
+                }
+                else if (dimension is DxfArcDimension)
+                {
+                    just = left ? 2 : 1;
                 }
                 else
                 {
-                    var middle = new GeoPoint2((q1.X + q2.X) / 2.0, (q1.Y + q2.Y) / 2.0);
-                    lift = Side(data.Dimtad, above, p1, p2, middle) * (gap + tall / 2.0);
+                    just = left ? 1 : 2;
                 }
             }
 
-            dimension.TextPosition = P3(end + inward * inset + above * lift);
+            SetDimjustOverride(dimension, just);
+            dimension.UsingDefaultTextPosition = true;
+        }
+
+        /// <summary>
+        /// Updates only the DIMJUST (group 280) override on <paramref name="dimension"/>: writes group 280 when
+        /// <paramref name="just"/> differs from the dimension's style, or removes only the group 280 pair from ACAD's
+        /// DSTYLE block when it matches, leaving every other override and application untouched.
+        /// </summary>
+        private static void SetDimjustOverride(DxfDimension dimension, int just)
+        {
+            int styleJust = dimension.DimensionStyle?.Dimjust ?? 0;
+
+            if (just != styleJust)
+            {
+                dimension.WriteOverride(DxfDimVariable.Named("Dimjust"), just);
+                return;
+            }
+
+            IReadOnlyList<DxfTypedValue> acad = dimension.GetXDataForApplication("ACAD");
+
+            if (acad == null || acad.Count == 0)
+            {
+                return;
+            }
+
+            var kept = new List<DxfTypedValue>(acad.Count);
+            bool removed = false;
+            int dstyleStart = -1;
+
+            for (int i = 0; i < acad.Count; i++)
+            {
+                DxfTypedValue item = acad[i];
+
+                if (
+                    dstyleStart < 0
+                    && item.TypeCode == 1000
+                    && string.Equals(item.Value, "DSTYLE", StringComparison.OrdinalIgnoreCase)
+                    && i + 1 < acad.Count
+                    && acad[i + 1].TypeCode == 1002
+                    && acad[i + 1].Value == "{"
+                )
+                {
+                    dstyleStart = kept.Count;
+                    kept.Add(item);
+                    kept.Add(acad[++i]);
+                    continue;
+                }
+
+                if (dstyleStart >= 0 && item.TypeCode == 1002 && item.Value == "}")
+                {
+                    if (kept.Count == dstyleStart + 2)
+                    {
+                        kept.RemoveRange(dstyleStart, 2);
+                    }
+                    else
+                    {
+                        kept.Add(item);
+                    }
+
+                    dstyleStart = -1;
+                    continue;
+                }
+
+                if (dstyleStart >= 0 && item.TypeCode == 1070 && item.Value.Trim() == "280" && i + 1 < acad.Count)
+                {
+                    removed = true;
+                    i++;
+                    continue;
+                }
+
+                kept.Add(item);
+            }
+
+            if (removed)
+            {
+                dimension.XData = kept.ToArray();
+            }
         }
 
         /// <summary>The angle words along a direction are turned to, so that they read from the left or from below, as AutoCAD turns them.</summary>

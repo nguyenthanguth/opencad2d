@@ -1070,14 +1070,22 @@ namespace OpenCAD2D
             }
 
             // One rotated dimension of the row, made and tied; or, for a preview, its picture added to the list.
-            bool Measured(GeoPoint2 p1, GeoPoint2 p2, GeoPoint2 onLine)
+            bool Measured(GeoPoint2 p1, GeoPoint2 p2, GeoPoint2 onLine, int? dimjust = null)
             {
-                if (preview == null)
+                DxfDimStyleTableRecord used = style;
+
+                if (dimjust.HasValue)
                 {
-                    return Tied(LinearDimension(c, style, angle, p1, p2, onLine, false), 0, p1, p2);
+                    used = DimStyle(c);
+                    used.Keep(DxfDimVariable.Named("Dimjust"), dimjust.Value);
                 }
 
-                List<DxfEntity> picture = LinearDimensionMade(c, style, angle, p1, p2, onLine, out _, out _);
+                if (preview == null)
+                {
+                    return Tied(LinearDimension(c, used, angle, p1, p2, onLine, false), 0, p1, p2);
+                }
+
+                List<DxfEntity> picture = LinearDimensionMade(c, used, angle, p1, p2, onLine, out _, out _);
                 preview.AddRange(picture ?? new List<DxfEntity>());
                 return picture != null;
             }
@@ -1130,7 +1138,10 @@ namespace OpenCAD2D
                 case "Staggered":
                     for (int i = row.Count / 2 - 1, step2 = 0; i >= 0; i--)
                     {
-                        if (Measured(row[i], row[row.Count - 1 - i], location + square * (spacing * step2)))
+                        // AutoCAD 2021 keeps the innermost staggered dimension centred and alternates DIMJUST 2 and 1 outward.
+                        int? just = step2 == 0 ? (int?)null : (step2 % 2 == 1 ? 2 : 1);
+
+                        if (Measured(row[i], row[row.Count - 1 - i], location + square * (spacing * step2), just))
                         {
                             made++;
                             step2++;
@@ -1190,7 +1201,7 @@ namespace OpenCAD2D
             double scale = Dimscale(c) > 0.0 ? Dimscale(c) : 1.0;
             GeoPoint2 chord = center + unit * radius;
             GeoPoint2 far = center - unit * radius;
-            double leader = 2.0 * style.Dimasz * scale;
+            double leader = 2.0 * ArrowSize(style, scale);
             string prefix = diameter ? "%%c" : "R";
             DxfDimension made = diameter
                 ? (DxfDimension)new DxfDiametricDimension(P3(chord), P3(far), leader, string.Empty, null)

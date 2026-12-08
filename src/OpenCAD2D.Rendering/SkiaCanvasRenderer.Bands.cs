@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using GeometryHelper;
 using SkiaSharp;
@@ -308,68 +309,46 @@ namespace OpenCAD2D.Wpf
                 _bandHelpers.Add(new SkiaCanvasRenderer());
             }
 
+            for (int k = 1; k < bands; k++)
+            {
+                SkiaCanvasRenderer helper = _bandHelpers[k - 1];
+                helper.LazyImages = LazyImages;
+                helper._bandIndexes = indexes;
+            }
+
             Exception failure = null;
-            var threads = new List<Thread>(bands - 1);
             _bandIndexes = indexes;
 
             try
             {
                 // Band k is rows from k * height / bands to (k + 1) * height / bands: a whole number of rows each, none left over.
-                for (int k = 1; k < bands && failure == null; k++)
+                RenderWorkerPool.Run(bands, k =>
                 {
-                    SkiaCanvasRenderer renderer = _bandHelpers[k - 1];
-                    renderer.LazyImages = LazyImages;
-                    renderer._bandIndexes = indexes;
+                    if (Volatile.Read(ref failure) != null)
+                    {
+                        return;
+                    }
+
+                    SkiaCanvasRenderer renderer = k == 0 ? this : _bandHelpers[k - 1];
                     int top = (int)((long)k * info.Height / bands);
                     int bottom = (int)((long)(k + 1) * info.Height / bands);
-                    var thread = new Thread(() =>
-                    {
-                        try
-                        {
-                            renderer.DrawBand(info, pixels, rowBytes, document, space, view, options, top, bottom);
-                        }
-                        catch (Exception ex)
-                        {
-                            Interlocked.CompareExchange(ref failure, ex, null);
-                        }
-                        finally
-                        {
-                            ReleaseChainPath();
-                        }
-                    })
-                    {
-                        IsBackground = true,
-                    };
 
                     try
                     {
-                        thread.Start();
-                        threads.Add(thread);
+                        renderer.DrawBand(info, pixels, rowBytes, document, space, view, options, top, bottom);
                     }
                     catch (Exception ex)
                     {
-                        // No thread to be had (out of memory): the picture is made by this one.
                         Interlocked.CompareExchange(ref failure, ex, null);
                     }
-                }
-
-                try
-                {
-                    DrawBand(info, pixels, rowBytes, document, space, view, options, 0, info.Height / bands);
-                }
-                catch (Exception ex)
-                {
-                    Interlocked.CompareExchange(ref failure, ex, null);
-                }
+                });
+            }
+            catch (Exception ex)
+            {
+                Interlocked.CompareExchange(ref failure, ex, null);
             }
             finally
             {
-                // Every thread started is waited for, whatever happened: none is left drawing on pixels that are drawn again.
-                foreach (Thread thread in threads)
-                {
-                    thread.Join();
-                }
-
                 _bandIndexes = null;
 
                 foreach (SkiaCanvasRenderer helper in _bandHelpers)
@@ -388,6 +367,191 @@ namespace OpenCAD2D.Wpf
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// Reusable background worker pool shared by <see cref="DrawBands"/> and <see cref="HighlightTiles"/> so frames do
+        /// not create and tear down OS threads or their thread-static <see cref="_chainPath"/> buffers on every render.
+        /// Concurrent or nested calls fall back to the .NET thread pool without blocking.
+        /// </summary>
+        private static class RenderWorkerPool
+        {
+            private sealed class Slot
+            {
+                private readonly int _index;
+                private readonly AutoResetEvent _wake = new AutoResetEvent(false);
+                private readonly Thread _thread;
+
+                public Slot(int index)
+                {
+                    _index = index;
+                    _thread = new Thread(Loop) { IsBackground = true, Name = "OpenCAD2D.RenderWorker." + index };
+                    _thread.Start();
+                }
+
+                public void Wake() => _wake.Set();
+
+                private void Loop()
+                {
+                    while (true)
+                    {
+                        _wake.WaitOne();
+
+                        try
+                        {
+                            _body(_index);
+                        }
+                        catch (Exception ex)
+                        {
+                            Interlocked.CompareExchange(ref _unhandled, ex, null);
+                        }
+                        finally
+                        {
+                            TrimChainPath();
+
+                            if (Interlocked.Decrement(ref _remaining) == 0)
+                            {
+                                _done.Set();
+                            }
+                        }
+                    }
+                }
+            }
+
+            private static readonly object GrowLock = new object();
+            private static readonly List<Slot> Slots = new List<Slot>();
+            private static readonly ManualResetEventSlim _done = new ManualResetEventSlim(false);
+            private static int _busy;
+            private static Action<int> _body;
+            private static int _remaining;
+            private static Exception _unhandled;
+
+            public static void Run(int count, Action<int> body)
+            {
+                if (!TryRun(count, body))
+                {
+                    RunOnThreadPool(count, body);
+                }
+            }
+
+            /// <summary>
+            /// Runs <paramref name="count"/> slices across dedicated reusable pool threads plus the calling thread;
+            /// returns false without queuing onto the .NET thread pool when the worker pool is already held by another
+            /// caller (so cooperative spin-waiting callers such as <see cref="HighlightTiles"/> can fall back to one thread).
+            /// </summary>
+            public static bool TryRun(int count, Action<int> body)
+            {
+                if (count <= 1)
+                {
+                    body(0);
+                    return true;
+                }
+
+                if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0)
+                {
+                    return false;
+                }
+
+                try
+                {
+                    int needed = count - 1;
+
+                    if (Slots.Count < needed)
+                    {
+                        lock (GrowLock)
+                        {
+                            while (Slots.Count < needed)
+                            {
+                                Slots.Add(new Slot(Slots.Count + 1));
+                            }
+                        }
+                    }
+
+                    _body = body;
+                    _unhandled = null;
+                    _remaining = needed;
+                    _done.Reset();
+
+                    for (int i = 0; i < needed; i++)
+                    {
+                        Slots[i].Wake();
+                    }
+
+                    try
+                    {
+                        body(0);
+                    }
+                    finally
+                    {
+                        TrimChainPath();
+                        _done.Wait();
+                    }
+
+                    Exception unhandled = _unhandled;
+
+                    if (unhandled != null)
+                    {
+                        ExceptionDispatchInfo.Capture(unhandled).Throw();
+                    }
+
+                    return true;
+                }
+                finally
+                {
+                    _body = null;
+                    _unhandled = null;
+                    Volatile.Write(ref _busy, 0);
+                }
+            }
+
+            private static void RunOnThreadPool(int count, Action<int> body)
+            {
+                int remaining = count - 1;
+                Exception unhandled = null;
+
+                using (var done = new ManualResetEventSlim(false))
+                {
+                    for (int k = 1; k < count; k++)
+                    {
+                        int worker = k;
+                        ThreadPool.QueueUserWorkItem(_ =>
+                        {
+                            try
+                            {
+                                body(worker);
+                            }
+                            catch (Exception ex)
+                            {
+                                Interlocked.CompareExchange(ref unhandled, ex, null);
+                            }
+                            finally
+                            {
+                                ReleaseChainPath();
+
+                                if (Interlocked.Decrement(ref remaining) == 0)
+                                {
+                                    done.Set();
+                                }
+                            }
+                        });
+                    }
+
+                    try
+                    {
+                        body(0);
+                    }
+                    finally
+                    {
+                        TrimChainPath();
+                        done.Wait();
+                    }
+                }
+
+                if (unhandled != null)
+                {
+                    ExceptionDispatchInfo.Capture(unhandled).Throw();
+                }
+            }
         }
 
         /// <summary>One band of a picture: the rows from <paramref name="top"/> to <paramref name="bottom"/> of the whole picture's pixels.</summary>
@@ -480,25 +644,107 @@ namespace OpenCAD2D.Wpf
             public int[] Few;
         }
 
-        /// <summary>The most texts kept as the few: the others are found by the pick index, whatever the drawing holds.</summary>
-        private const int MostFew = 32;
+        /// <summary>
+        /// Up to this many finite-reach TrueType texts are kept directly in <see cref="TextInks.Few"/> so
+        /// <see cref="NarrowToRows"/> does not inflate the spatial query of every non-text item when a drawing has a few
+        /// dozen or hundred large notes. Above this count, the top <see cref="MostFew"/> farthest-reaching texts stay in
+        /// <see cref="TextInks.Few"/> and the rest are bounded by <see cref="TextInks.MaxReach"/>.
+        /// </summary>
+        private const int MaxDirectTexts = 2048;
+
+        /// <summary>The most finite-reach texts kept as the few once a drawing exceeds <see cref="MaxDirectTexts"/> TrueType texts.</summary>
+        private const int MostFew = 256;
 
         /// <summary>
         /// The texts of a list sorted into those the pick index finds for a band and the few it does not: one walk over the items
         /// with no allocation for a text but its reach (<see cref="ReachOf"/>, arithmetic on its height, words and slant), made
         /// by the window's thread for the first frame drawn in bands after a drawing's display list is made, which an edit does
-        /// (the list is made again, its items mostly the same): 11 ms for 400 000 texts among 400 500 items on .NET Framework
-        /// 4.8, and on .NET 8 23 to 30 ms for the first calls and 5 ms once the code is compiled for speed, measured. A list
-        /// with no text costs the walk alone.
+        /// (the list is made again, its items mostly the same).
         /// </summary>
         private static TextInks MakeTexts(DisplayList2 list)
         {
             IReadOnlyList<DisplayItem2> items = list.Items;
-            var few = new List<int>();
-            var topReach = new double[MostFew];
-            var topPlace = new int[MostFew];
+            var unbounded = new List<int>();
+            var directPlaces = new List<int>();
+            var directReaches = new List<double>();
+            double[] heapReach = null;
+            int[] heapPlace = null;
             int kept = 0;
             double rest = 0.0;
+
+            void HeapSiftUp(int index)
+            {
+                double r = heapReach[index];
+                int p = heapPlace[index];
+
+                while (index > 0)
+                {
+                    int parent = (index - 1) >> 1;
+
+                    if (heapReach[parent] <= r)
+                    {
+                        break;
+                    }
+
+                    heapReach[index] = heapReach[parent];
+                    heapPlace[index] = heapPlace[parent];
+                    index = parent;
+                }
+
+                heapReach[index] = r;
+                heapPlace[index] = p;
+            }
+
+            void HeapSiftDown(int index)
+            {
+                double r = heapReach[index];
+                int p = heapPlace[index];
+                int half = kept >> 1;
+
+                while (index < half)
+                {
+                    int child = (index << 1) + 1;
+                    int right = child + 1;
+
+                    if (right < kept && heapReach[right] < heapReach[child])
+                    {
+                        child = right;
+                    }
+
+                    if (heapReach[child] >= r)
+                    {
+                        break;
+                    }
+
+                    heapReach[index] = heapReach[child];
+                    heapPlace[index] = heapPlace[child];
+                    index = child;
+                }
+
+                heapReach[index] = r;
+                heapPlace[index] = p;
+            }
+
+            void HeapPush(int place, double reach)
+            {
+                if (kept < MostFew)
+                {
+                    heapReach[kept] = reach;
+                    heapPlace[kept] = place;
+                    HeapSiftUp(kept++);
+                }
+                else if (reach > heapReach[0])
+                {
+                    rest = Math.Max(rest, heapReach[0]);
+                    heapReach[0] = reach;
+                    heapPlace[0] = place;
+                    HeapSiftDown(0);
+                }
+                else
+                {
+                    rest = Math.Max(rest, reach);
+                }
+            }
 
             for (int i = 0; i < items.Count; i++)
             {
@@ -509,48 +755,103 @@ namespace OpenCAD2D.Wpf
 
                 double reach = ReachOf(text);
 
+                if (reach == 0.0)
+                {
+                    continue;
+                }
+
                 if (double.IsInfinity(reach) || double.IsNaN(reach))
                 {
-                    few.Add(i);
+                    unbounded.Add(i);
                 }
-                else if (kept < MostFew || reach > topReach[0])
+                else if (heapReach == null)
                 {
-                    // Kept in a short list ascending by reach, the first of equals first: the farthest-reaching are the few, and
-                    // the one that drops out of them (or the one that never gets in) is what the others' reach is measured by.
-                    if (kept == MostFew)
+                    if (directPlaces.Count < MaxDirectTexts)
                     {
-                        rest = Math.Max(rest, topReach[0]);
-                        kept--;
-                        Array.Copy(topReach, 1, topReach, 0, kept);
-                        Array.Copy(topPlace, 1, topPlace, 0, kept);
+                        directPlaces.Add(i);
+                        directReaches.Add(reach);
                     }
-
-                    int at = kept;
-
-                    while (at > 0 && topReach[at - 1] > reach)
+                    else
                     {
-                        at--;
-                    }
+                        heapReach = new double[MostFew];
+                        heapPlace = new int[MostFew];
 
-                    Array.Copy(topReach, at, topReach, at + 1, kept - at);
-                    Array.Copy(topPlace, at, topPlace, at + 1, kept - at);
-                    topReach[at] = reach;
-                    topPlace[at] = i;
-                    kept++;
+                        for (int k = 0; k < directPlaces.Count; k++)
+                        {
+                            HeapPush(directPlaces[k], directReaches[k]);
+                        }
+
+                        directPlaces = null;
+                        directReaches = null;
+                        HeapPush(i, reach);
+                    }
                 }
                 else
                 {
-                    rest = Math.Max(rest, reach);
+                    HeapPush(i, reach);
                 }
             }
 
+            if (heapReach == null)
+            {
+                if (unbounded.Count == 0)
+                {
+                    return new TextInks { MaxReach = 0.0, Few = directPlaces.ToArray() };
+                }
+
+                directPlaces.AddRange(unbounded);
+                directPlaces.Sort();
+                return new TextInks { MaxReach = 0.0, Few = directPlaces.ToArray() };
+            }
+
+            var few = new List<int>(unbounded.Count + kept);
+            few.AddRange(unbounded);
+
             for (int k = 0; k < kept; k++)
             {
-                few.Add(topPlace[k]);
+                few.Add(heapPlace[k]);
             }
 
             few.Sort();
             return new TextInks { MaxReach = rest, Few = few.ToArray() };
+        }
+
+        /// <summary>
+        /// The ascending places among <see cref="TextInks.Few"/> whose letters may touch <paramref name="rows"/> and that
+        /// <paramref name="visible"/> shows; null where none qualifies.
+        /// </summary>
+        private static List<int> FewTextsForRows(
+            TextInks texts,
+            IReadOnlyList<DisplayItem2> items,
+            DisplayBox visible,
+            Affine2 m,
+            CanvasOptions options,
+            SKRectI rows
+        )
+        {
+            List<int> more = null;
+            int[] few = texts.Few;
+
+            for (int i = 0; i < few.Length; i++)
+            {
+                int place = few[i];
+                DisplayItem2 text = items[place];
+
+                if (
+                    ReachesRows(text, m, options, rows)
+                    && (text.BlockClip == null ? text.Bounds : text.VisibleBounds).Intersects(visible)
+                )
+                {
+                    if (more == null)
+                    {
+                        more = new List<int>();
+                    }
+
+                    more.Add(place);
+                }
+            }
+
+            return more;
         }
 
         /// <summary>
@@ -568,25 +869,7 @@ namespace OpenCAD2D.Wpf
             SKRectI rows
         )
         {
-            List<int> more = null;
-
-            foreach (int place in texts.Few)
-            {
-                DisplayItem2 text = items[place];
-
-                if (
-                    ReachesRows(text, m, options, rows)
-                    && (text.BlockClip == null ? text.Bounds : text.VisibleBounds).Intersects(visible)
-                )
-                {
-                    if (more == null)
-                    {
-                        more = new List<int>();
-                    }
-
-                    more.Add(place);
-                }
-            }
+            List<int> more = FewTextsForRows(texts, items, visible, m, options, rows);
 
             if (more == null)
             {

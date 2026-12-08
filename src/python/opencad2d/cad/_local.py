@@ -8,10 +8,10 @@ styles are read as copies in a small drawing of their own.
 
 from __future__ import annotations
 
+import functools
 import importlib
 import json
 import os
-import re
 from collections.abc import Callable
 from typing import Any
 
@@ -30,6 +30,7 @@ from ._drawing import (
     names_of,
     needs,
     provide,
+    refused as _refused,
 )
 
 _net: Any = importlib.import_module("System")
@@ -54,15 +55,21 @@ def _no_view(name: str) -> RuntimeError:
     return RuntimeError(f"{name} works on a drawing of the app: a drawing file has no view.")
 
 
-def _refused(error: Any) -> ValueError:
-    """What the editor refuses with an ``ArgumentException`` is a ``ValueError`` with its first line, the name of the
-    parameter .NET adds left off."""
-    first = str(error.Message).splitlines()[0]
-    return ValueError(re.sub(r" \(Parameter '[^']*'\)$", "", first))
+def _compare_names(first: Any, second: Any) -> int:
+    """Case-insensitive ordinal order with ordinal tie-break, matching C# ``StringComparer.OrdinalIgnoreCase``."""
+    a, b = str(first.Name), str(second.Name)
+    by_ci = int(_net.StringComparer.OrdinalIgnoreCase.Compare(a, b))
+    return by_ci if by_ci != 0 else int(_net.StringComparer.Ordinal.Compare(a, b))
 
 
-def _name_key(record: Any) -> tuple[str, str]:
-    return str(record.Name).upper(), str(record.Name)
+_name_key = functools.cmp_to_key(_compare_names)
+
+
+def _block_holds(block: Any) -> bool:
+    """Whether a caller-provided ``DxfBlockTableRecord`` holds at least one non-erased entity."""
+    if block is None:
+        return False
+    return any(not entity.IsErased for entity in block)
 
 
 def _handle_key(handle: str) -> tuple[int, str]:
@@ -153,6 +160,8 @@ class _LocalBackend:
                     pairs.append((entity, copy))
                 except _net.ArgumentException:
                     continue
+        for original, copy in pairs:
+            _cad.CadTableRecords.NameStyle(database, original, copy, fragment)
         return [
             (str(original.Handle), copy, fragment)
             for original, copy in pairs
@@ -201,7 +210,7 @@ class _LocalBackend:
     # ---- the commit -------------------------------------------------------------------------------------------------
 
     def _space_named(self, layout: str | None) -> Any:
-        if not layout:
+        if layout is None:
             return self.document.ModelSpace
         for space in self._spaces(None):
             if str(space.Name).upper() == layout.upper():
@@ -235,14 +244,61 @@ class _LocalBackend:
 
         return has
 
-    def commit(self, ops: list[Op]) -> list[str | None]:
+    def _check_block(self, entity: Any, has: Callable[[str, str], bool]) -> None:
+        """Refuses an INSERT whose block is neither in the drawing, nor staged in the commit, nor defined with entities on
+        the entity itself, matching ``CadRemoteServer.CheckBlock``."""
+        if not isinstance(entity, _dxf.DxfBlockReference):
+            return
+        name = str(entity.Name or "")
+        if name and not name.startswith("*") and not has("BLOCK", name) and not _block_holds(entity.BlockTableRecord):
+            raise RuntimeError(
+                f"The drawing {self.name} has no block {name} for the INSERT to place, and the commit does not define it: "
+                "make the INSERT from a block of your own that holds objects."
+            )
+
+    def _plan_commit(self, ops: list[Op]) -> tuple[Any, list[Op], list[Op], Any, Any, list[Any]]:
+        """Validates every queued operation before entering ``ApplyEdit`` so a refusal changes nothing and never rolls back
+        earlier edits inside an open ``undo_group``."""
         document = self.document
         layer_ops = [op for op in ops if op.kind in ("add_layer", "modify_layer")]
         steps = [op for op in ops if op.kind not in ("add_layer", "modify_layer", "records")]
         made = next((op for op in ops if op.kind == "records"), None)
         records = None if made is None else made.records
         has = self._holds(records)
+        linetypes_added = _net.Array[_net.String]([] if made is None else list(made.spec.get("LTYPE", [])))
         planned: list[Any] = []
+        layers_added: set[str] = set()
+        for op in layer_ops:
+            assert op.layer is not None
+            look = op.layer._look  # pyright: ignore[reportPrivateUsage]
+            if not isinstance(look.linetype, str):  # pyright: ignore[reportUnnecessaryIsInstance]
+                raise ValueError("A layer's linetype must be a string.")
+            is_add = op.kind == "add_layer"
+            trimmed = look.name.strip()
+            if is_add:
+                key = trimmed.upper()
+                if key in layers_added:
+                    raise RuntimeError(f'Layer "{trimmed}" already exists.')
+                layers_added.add(key)
+            refused = _cad.CadTableRecords.CheckLayer(
+                document,
+                is_add,
+                look.name,
+                look_color(look),
+                look.linetype,
+                _dxf.DxfLineWeight(look.line_weight),
+                look.is_frozen,
+                linetypes_added,
+            )
+            if refused is not None:
+                raise RuntimeError(str(refused))
+            if not is_add:
+                existing_name = str(document.Database.LayerTable[trimmed].Name)
+                record = _cad.CadEditRecord(
+                    _cad.CadEditRecordKind.TableChanged, None, f"Layer {existing_name}", None, "Modified"
+                )
+                record.IsLayerLook = True
+                planned.append(record)
         deleted: set[str] = set()
         batch: Any = None
         for op in steps:
@@ -250,6 +306,7 @@ class _LocalBackend:
                 if batch is None:
                     batch = _dxf.DxfDatabase("AC1027")
                 copy = op.copy
+                self._check_block(copy, has)
                 # The app draws a dimension's picture; the copy only needs a block of its own to be added with.
                 if isinstance(copy, _dxf.DxfDimension) and copy.DimBlock is None:
                     picture = _dxf.DxfBlockTableRecord()
@@ -264,6 +321,9 @@ class _LocalBackend:
                 handle = op.handle if op.kind == "erase" else op.entity.handle  # pyright: ignore[reportOptionalMemberAccess]
                 assert handle is not None
                 self._existing(handle)
+                if op.kind == "modify":
+                    assert op.entity is not None
+                    self._check_block(op.entity.net, has)
                 if op.kind == "erase":
                     key = handle.upper()
                     if key in deleted:
@@ -276,6 +336,18 @@ class _LocalBackend:
                 assert op.entity is not None
                 if op.entity.handle.upper() in deleted:
                     raise RuntimeError(f"The object {op.entity.handle} is erased by the same commit.")
+        return made, layer_ops, steps, records, batch, planned
+
+    def _apply_planned(
+        self,
+        made: Any,
+        layer_ops: list[Op],
+        steps: list[Op],
+        records: Any,
+        batch: Any,
+        planned: list[Any],
+    ) -> list[str | None]:
+        document = self.document
         inserted: list[str | None] = []
 
         def apply(scope: Any) -> None:
@@ -286,7 +358,21 @@ class _LocalBackend:
                 self._write_records(scope, records, made.spec)
             for op in layer_ops:
                 assert op.layer is not None
-                self._write_layer(scope, op.layer._look, op.kind == "add_layer")  # pyright: ignore[reportPrivateUsage]
+                look = op.layer._look  # pyright: ignore[reportPrivateUsage]
+                _cad.CadTableRecords.WriteLayer(
+                    document,
+                    scope,
+                    op.kind == "add_layer",
+                    look.name,
+                    look_color(look),
+                    look.linetype,
+                    _dxf.DxfLineWeight(look.line_weight),
+                    look.is_on,
+                    look.is_frozen,
+                    look.is_locked,
+                    look.is_plottable,
+                    look.description,
+                )
             i = 0
             while i < len(steps):
                 op = steps[i]
@@ -324,6 +410,9 @@ class _LocalBackend:
             raise RuntimeError(str(result.Message))
         return inserted
 
+    def commit(self, ops: list[Op]) -> list[str | None]:
+        return self._apply_planned(*self._plan_commit(ops))
+
     def _write_records(self, scope: Any, records: Any, added: dict[str, list[str]]) -> None:
         """Brings the table records the commit made into the drawing (text styles, linetypes, blocks, dimension styles), as the
         app does for a client: those the drawing has not, each told to the edit."""
@@ -338,10 +427,8 @@ class _LocalBackend:
         self, ops: list[Op], how: str, items: list[Entity], args: tuple[Any, ...]
     ) -> tuple[list[str | None], list[tuple[str, Any, Any]]]:
         """What is queued and one call of the ``CadEditor`` as one undo step, PYTHON, or inside the group the script has open.
-        The edit is checked first by the editor's own dry run (``CadEditor.Check``: its numbers, its objects, its plan and the
-        owner's gate), so that a refused edit applies none of what was queued with it. What the editor can only find in the
-        writing (an owner that does not take the edit itself) cancels the group of its own and, inside the script's, is the
-        refusal of any commit."""
+        Queued layer locks, layer moves, erasures and modifications are accounted for before applying anything, matching
+        ``CadRemoteServer.PlanEdit``."""
         document = self.document
         handles: list[str] = []
         seen: set[str] = set()
@@ -351,16 +438,48 @@ class _LocalBackend:
                 seen.add(key)
                 handles.append(item.handle)
         erased = {op.handle.upper() for op in ops if op.kind == "erase" and op.handle is not None}
+        modified_entities = {
+            op.entity.handle.upper(): op.entity.net
+            for op in ops
+            if op.kind == "modify" and op.entity is not None
+        }
+        layer_locks: Any = _net.Collections.Generic.Dictionary[_net.String, _net.Boolean](
+            _net.StringComparer.OrdinalIgnoreCase
+        )
+        for op in ops:
+            if op.kind in ("add_layer", "modify_layer") and op.layer is not None:
+                layer_locks[op.layer._look.name.strip()] = op.layer._look.is_locked  # pyright: ignore[reportPrivateUsage]
+        entities: list[Any] = []
+        any_currently_locked = False
         for handle in handles:
-            if handle.upper() in erased:
+            entity = self._found(handle)
+            key = handle.upper()
+            if key in erased:
                 raise RuntimeError(f"The object {handle} is erased by the same commit.")
-        entities = [self._found(handle) for handle in handles]
-        self._check(how, entities, args)
+            effective_layer = str(modified_entities[key].Layer) if key in modified_entities else str(entity.Layer)
+            trimmed_layer = effective_layer.strip()
+            effective_locked = (
+                bool(layer_locks[trimmed_layer])
+                if layer_locks.ContainsKey(trimmed_layer)
+                else bool(_cad.CadLayerEditor.IsLocked(document.Database, effective_layer))
+            )
+            if effective_locked:
+                raise RuntimeError(f"The object {handle} is on the locked layer {effective_layer}.")
+            if bool(_cad.CadLayerEditor.IsLocked(document.Database, str(entity.Layer))):
+                any_currently_locked = True
+                self._existing(handle)
+            entities.append(entity)
+        if how == "offset" and handles and handles[0].upper() in modified_entities:
+            raise RuntimeError(
+                f"The object {handles[0]} is changed earlier in the same commit and cannot be offset until that change is committed."
+            )
+        plan = self._plan_commit(ops) if ops else None
+        self._check(how, entities, args, ignore_locked_layers=any_currently_locked)
         own = not document.IsInGroup
         if own:
             document.BeginGroup("PYTHON")
         try:
-            inserted = self.commit(ops) if ops else []
+            inserted = self._apply_planned(*plan) if plan is not None else []
             made = self._edited(how, [document.FindEntity(handle) for handle in handles], args)
         except BaseException:
             if own:
@@ -378,7 +497,7 @@ class _LocalBackend:
             raise RuntimeError(f"The drawing {self.name} has no object {handle}.")
         return entity
 
-    def _check(self, how: str, entities: list[Any], args: tuple[Any, ...]) -> None:
+    def _check(self, how: str, entities: list[Any], args: tuple[Any, ...], ignore_locked_layers: bool = False) -> None:
         """Runs the edit through ``CadEditor.Check``, which makes every check the call makes and writes nothing, and raises what
         the call would raise. The exception is caught inside the editor's callback and raised here, so that none crosses it."""
         refused: list[Exception] = []
@@ -389,7 +508,7 @@ class _LocalBackend:
             except (ValueError, RuntimeError) as error:
                 refused.append(error)
 
-        self._editor.Check(_net.Action[_cad.CadEditor](probe))
+        self._editor.Check(_net.Action[_cad.CadEditor](probe), ignore_locked_layers)
         if refused:
             raise refused[0]
 
@@ -493,40 +612,6 @@ class _LocalBackend:
             )
         return looks
 
-    def _write_layer(self, scope: Any, look: Look, add: bool) -> None:
-        layers = self.document.Database.LayerTable
-        if not self.document.Database.LinetypeTable.Has(look.linetype):
-            raise RuntimeError(f"The linetype {look.linetype} is not in the drawing {self.name}.")
-        if add:
-            if layers.Has(look.name):
-                raise RuntimeError(f'Layer "{look.name}" already exists.')
-            layer = _dxf.DxfLayerTableRecord()
-            layer.Name = look.name
-        else:
-            if not layers.Has(look.name):
-                raise RuntimeError(f'The drawing {self.name} has no layer "{look.name}".')
-            layer = layers[look.name]
-            if (
-                look.is_frozen
-                and not bool(layer.IsFrozen)
-                and str(layer.Name).upper() == str(self.document.Database.Clayer).upper()
-            ):
-                raise RuntimeError(f'Cannot freeze layer "{layer.Name}".  It is the CURRENT layer.')
-        layer.Color = look_color(look)
-        layer.LinetypeName = look.linetype
-        layer.LineWeight = _dxf.DxfLineWeight(look.line_weight)
-        layer.IsOff = not look.is_on
-        layer.IsFrozen = look.is_frozen
-        layer.IsLocked = look.is_locked
-        layer.IsPlottable = look.is_plottable
-        if add:
-            layers.Add(layer)
-            scope.Record(_cad.CadEditRecord(_cad.CadEditRecordKind.TableChanged, None, "New layer", None, look.name))
-        else:
-            # A layer changed is told to the document, which draws the spaces again: its objects may have gone off or frozen.
-            scope.Record(_cad.CadEditRecord(_cad.CadEditRecordKind.TableChanged, None, "Layer", None, look.name))
-        layer.Description = look.description
-
     @property
     def current_dim_style(self) -> str:
         return str(_cad.CadDimStyleEditor.Current(self.document.Database))
@@ -609,16 +694,24 @@ class _LocalBackend:
         self.document.SavingInGroup(_net.Action(action))
 
     def save(self) -> None:
-        self._saving(self.document.Save)
+        try:
+            self._saving(self.document.Save)
+        except _net.InvalidOperationException as error:
+            raise RuntimeError(str(error.Message)) from None
 
     def save_as(self, path: str, version: str | None) -> None:
-        if version is None:
-            self._saving(lambda: self.document.SaveAs(path))
-        else:
-            self._saving(lambda: self.document.SaveAs(path, version, None))
+        try:
+            if version is None:
+                self._saving(lambda: self.document.SaveAs(path))
+            else:
+                self._saving(lambda: self.document.SaveAs(path, version, None))
+        except (_net.ArgumentException, _net.NotSupportedException) as error:
+            raise _refused(error) from None
+        except _net.InvalidOperationException as error:
+            raise RuntimeError(str(error.Message)) from None
 
     def close(self, discard: bool) -> None:
-        self._closed = self.name
+        self._closed = str(self.document.Title)
 
     # ---- the view, the selection by area, the variables -------------------------------------------------------------
 

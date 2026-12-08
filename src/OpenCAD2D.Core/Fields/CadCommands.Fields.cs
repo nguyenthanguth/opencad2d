@@ -19,7 +19,7 @@ namespace OpenCAD2D
         private static void AddFieldsTo(CadCommandRegistry registry)
         {
             registry.Add(new CadCommand("FIELD", Field));
-            registry.Add(new CadCommand("UPDATEFIELD", UpdateField));
+            registry.Add(new CadCommand("UPDATEFIELD", UpdateField, true));
             registry.AddVariable(
                 CadSystemVariable.Whole(
                     "FIELDEVAL",
@@ -150,7 +150,10 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            double height = TextSize(c);
+            string style = TextStyle(c);
+            DxfTextStyleTableRecord record = StyleRecord(c, style);
+            double fixedHeight = record != null && record.TextSize > 0.0 ? record.TextSize : 0.0;
+            double height = fixedHeight > 0.0 ? fixedHeight : TextSize(c);
             string attach = "TL";
 
             while (true)
@@ -163,9 +166,14 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Height"))
                 {
-                    yield return CadPrompt.ForDistance("Specify height", null, null, Length(height));
+                    do
+                    {
+                        yield return CadPrompt
+                            .ForDistance("Specify height", null, null, Length(height))
+                            .Refusing("Requires numeric distance or second point.");
+                    } while (NotPositive(c));
 
-                    if (c.Input.Kind == CadInputKind.Number && c.Input.Number > 0.0)
+                    if (c.Input.Kind == CadInputKind.Number)
                     {
                         height = c.Input.Number;
                     }
@@ -194,10 +202,21 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 at = c.Input.Point;
+            double elevation = PointElevation(c);
             CadUcs ucs = c.Session.Ucs;
             int place = Math.Max(0, Array.IndexOf(MTextJustifications, attach));
-            string style = TextStyle(c);
-            SetTextSizeTyped(c, height);
+            style = TextStyle(c);
+            record = StyleRecord(c, style);
+
+            if (fixedHeight <= 0.0)
+            {
+                SetTextSizeTyped(c, height);
+            }
+
+            DxfAnnotationScale scale =
+                record != null && record.Annotative == DxfAnnotativeStates.True
+                    ? CurrentScale(c.Database, c.Space.IsModel)
+                    : null;
             var context = FieldContext(c.Session, CadFieldContexts.Demand);
             bool held = true;
 
@@ -205,8 +224,8 @@ namespace OpenCAD2D
             {
                 var text = new DxfMText
                 {
-                    Location = P3(at),
-                    TextHeight = height,
+                    Location = P3(at, elevation),
+                    TextHeight = scale == null ? height : height / scale.Scale,
                     Width = 0.0,
                     Attachment = (DxfAttachmentPoint)(place + 1),
                     Contents = string.Empty,
@@ -222,8 +241,13 @@ namespace OpenCAD2D
                     text.TextStyleName = style;
                 }
 
-                s.Append(c.Space, Current(c, text));
+                s.Append(c.Space, CurrentText(c, text));
                 held = CadFields.Set(text, code, context);
+
+                if (scale != null)
+                {
+                    MakeAnnotative(s.Database, text);
+                }
             });
 
             if (!held)
@@ -247,7 +271,10 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> UpdateField(CadCommandContext c)
         {
-            yield return CadPrompt.ForSelection("Select objects");
+            foreach (CadPrompt prompt in c.SelectFirst(CadPrompt.ForSelection("Select objects")))
+            {
+                yield return prompt;
+            }
 
             if (c.Input.Kind != CadInputKind.Selection)
             {
@@ -353,7 +380,8 @@ namespace OpenCAD2D
                             continue;
                         }
 
-                        int cells = CadFields.FieldCellCount(table);
+                        IReadOnlyList<DxfCellRange> fieldCells = table.GetFieldCells();
+                        int cells = fieldCells.Count;
                         int changed = CadTableEditor.UpdateFields(
                             s.Document,
                             table,
@@ -366,8 +394,23 @@ namespace OpenCAD2D
                             CadTableEditor.Redraw(table, s.Document);
                         }
 
+                        int valid = 0;
+
+                        foreach (DxfCellRange cell in fieldCells)
+                        {
+                            string shown = table.TextString(cell.TopRow, cell.LeftColumn);
+
+                            if (
+                                !string.Equals(shown, CadTableFormula.Error, StringComparison.Ordinal)
+                                && !string.Equals(shown, CadFields.Error, StringComparison.Ordinal)
+                            )
+                            {
+                                valid++;
+                            }
+                        }
+
                         found += cells;
-                        updated += cells;
+                        updated += valid;
                     }
                 });
 
