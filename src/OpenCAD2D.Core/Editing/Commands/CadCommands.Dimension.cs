@@ -3091,7 +3091,7 @@ namespace OpenCAD2D
                     }
 
                     bool landed = Math.Abs(away.Y) > Math.Sin(Math.PI / 12.0) + 1E-12;
-                    double turnHalf = Chord(width, height, gap, inside);
+                    double turnHalf = Chord(width, height, gap, landed ? inside : inside - angle);
                     double backReach =
                         2.0 * length + clear + 2.0 * (turnHalf + (landed ? arrow : 0.0)) * Math.Abs(away.X);
                     layout.SuppressedSpanLine = new KeyValuePair<GeoPoint2, GeoPoint2>(

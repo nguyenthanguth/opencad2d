@@ -765,6 +765,45 @@ namespace OpenCAD2D.UnitTest
                 List<DxfLine> lv = Assert.IsType<DxfRotatedDimension>(LastDim(sv)).DimBlock.OfType<DxfLine>().ToList();
                 Assert.Equal(3, lv.Count);
                 Assert.True(HasSegment(lv, 45.0, 0.62, 45.0, -0.9800, 1E-3));
+
+                // Slanted 10 deg (under 15 deg, no landing) with 30 deg turned text (r3.utf8.txt S10_A30_TAD1):
+                // AutoCAD measures the chord along the dimension line (inside - angle = 20 deg, width-bounded):
+                // (240.2686, 2.0474) -> (237.7021, 1.5948); OpenCAD2D txt.shx width gap shifts end by 0.025 (tol 0.027).
+                CadCommandSession s10 = AcadStandard(
+                    (_, st) =>
+                    {
+                        st.Dimsd1 = true;
+                        st.Dimtad = 1;
+                    }
+                );
+                Run(s10, "DAL", P(240, 0), P(240.787846, 0.138919), "A", "30", P(240, 2));
+                List<DxfLine> l10 = Assert
+                    .IsType<DxfAlignedDimension>(LastDim(s10))
+                    .DimBlock.OfType<DxfLine>()
+                    .ToList();
+                Assert.Equal(3, l10.Count);
+                Assert.True(HasSegment(l10, 240.2686, 2.0474, 237.7021, 1.5948, 0.027));
+
+                // Slanted 60 deg (landed) with 15 deg turned text, TAD 1 and TAD 0 (r3.utf8.txt S60_A15_TAD1/TAD0):
+                // AutoCAD measures the chord horizontally (15 deg, width-bounded): (218.3770, 1.6530) -> (217.2385, -0.3189);
+                // OpenCAD2D txt.shx width gap shifts end by 0.0124 (tol 0.014).
+                foreach (int tad in new[] { 0, 1 })
+                {
+                    CadCommandSession s60 = AcadStandard(
+                        (_, st) =>
+                        {
+                            st.Dimsd1 = true;
+                            st.Dimtad = tad;
+                        }
+                    );
+                    Run(s60, "DAL", P(220, 0), P(220.4, 0.692820), "A", "15", P(218.4670, 1.8088));
+                    List<DxfLine> l60 = Assert
+                        .IsType<DxfAlignedDimension>(LastDim(s60))
+                        .DimBlock.OfType<DxfLine>()
+                        .ToList();
+                    Assert.Equal(3, l60.Count);
+                    Assert.True(HasSegment(l60, 218.3770, 1.6530, 217.2385, -0.3189, 0.014));
+                }
             }
         }
     }
