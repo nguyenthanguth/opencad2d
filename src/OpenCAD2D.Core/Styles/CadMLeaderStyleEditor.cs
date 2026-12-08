@@ -937,31 +937,153 @@ namespace OpenCAD2D
             double scale,
             GeoPoint3 arrow,
             GeoPoint3 landing,
-            string words
+            string words,
+            DxfDatabase database = null
         )
         {
             DxfMLeader mleader = Make(style, scale, arrow, landing, words);
-            LandWords(mleader, arrow, landing);
+            LandWords(mleader, arrow, landing, database, style);
             return mleader;
         }
 
         /// <summary>
-        /// Gives a multileader of words, made by <see cref="Make"/>, its leader and lands it as AutoCAD 2021's MLEADER does
-        /// (probe GHAQ): the leader line runs from the arrow to the landing point given, the dogleg on from it to the side away
-        /// from the arrow, the words past the dogleg and the gap (held at their left for a landing on the right of the arrow, at
-        /// their right for one on its left) with their first line's middle level with the landing, and the base of the content at
-        /// the dogleg's end. Asked for an arrow at (100, 100) and a landing at (150, 150), a style of a dogleg of 0.36, a gap of
-        /// 0.09 and words 0.18 high has the dogleg start at (150, 150), the base at (150.36, 150) and the words held at
-        /// (150.45, 150.09). The middle of the first line is half the words' height and the depth of their ink below the baseline,
-        /// as AutoCAD 2021 holds them (probed over arial.ttf and txt.shx 0.18 high): "HELLO" of arial.ttf, whose O hangs 0.00307
-        /// below the baseline, are held 0.09153 above the landing, "B-12" 0.09, "gjpqy" 0.11646 and "Default_Text" 0.11499, and
-        /// of txt.shx "gjpqy" 0.12 and "Default_Text" 0.105; no font measuring the words leaves half their height.
+        /// The angle step in degrees for a <see cref="DxfAngleConstraint"/> (15, 30, 45, 60, 90, 180; 0 for <see cref="DxfAngleConstraint.DegreesAny"/>).
+        /// </summary>
+        internal static double ConstraintDegrees(DxfAngleConstraint constraint)
+        {
+            switch (constraint)
+            {
+                case DxfAngleConstraint.Degrees015:
+                    return 15.0;
+                case DxfAngleConstraint.Degrees030:
+                    return 30.0;
+                case DxfAngleConstraint.Degrees045:
+                    return 45.0;
+                case DxfAngleConstraint.Degrees060:
+                    return 60.0;
+                case DxfAngleConstraint.Degrees090:
+                    return 90.0;
+                case DxfAngleConstraint.DegreesHorz:
+                    return 180.0;
+                default:
+                    return 0.0;
+            }
+        }
+
+        /// <summary>Counts unescaped <c>\P</c> paragraph breaks in MText contents.</summary>
+        internal static int ParagraphBreaks(string contents)
+        {
+            int breaks = 0;
+
+            for (int i = 0; contents != null && i + 1 < contents.Length; i++)
+            {
+                if (contents[i] == '\\')
+                {
+                    if (contents[i + 1] == 'P')
+                    {
+                        breaks++;
+                    }
+
+                    i++;
+                }
+            }
+
+            return breaks;
+        }
+
+        /// <summary>
+        /// Measures multileader MText words using <see cref="CadDimensionWords"/>, returning true when the
+        /// drawing's font produced a measurement.
+        /// </summary>
+        internal static bool MeasureMLeaderWords(
+            DxfDatabase database,
+            string textStyleName,
+            string contents,
+            double height,
+            out double width,
+            out double depth
+        )
+        {
+            width = 0.0;
+            depth = 0.0;
+            string font = string.IsNullOrEmpty(textStyleName) ? "Standard" : textStyleName;
+
+            if (database == null || !database.TextStyleTable.Has(font))
+            {
+                return false;
+            }
+
+            return CadDimensionWords.TryMeasure(
+                database.TextStyleTable[font],
+                contents,
+                height,
+                out width,
+                out _,
+                out depth
+            );
+        }
+
+        /// <summary>
+        /// Vertical distance from the top of MText down to where a horizontal leader lands for <paramref name="attachment"/>,
+        /// matching AutoCAD 2021 across all 9 side attachment types (0..8) for single- and multi-line text.
+        /// </summary>
+        internal static double TextAttachmentBelow(
+            DxfTextAttachmentType attachment,
+            string contents,
+            double height,
+            double lineSpacingFactor,
+            double depth
+        )
+        {
+            int breaks = ParagraphBreaks(contents);
+            double spacing = lineSpacingFactor >= 0.25 && lineSpacingFactor <= 4.0 ? lineSpacingFactor : 1.0;
+            double whole = height + (breaks * 5.0 / 3.0 * height * spacing);
+            double line = height + depth;
+
+            if (breaks == 0 && depth > 0.0)
+            {
+                whole = line;
+            }
+
+            switch (attachment)
+            {
+                case DxfTextAttachmentType.AttachmentTopOfTop:
+                    return 0.0;
+                case DxfTextAttachmentType.AttachmentMiddleOfTop:
+                    return line / 2.0;
+                case DxfTextAttachmentType.AttachmentMiddle:
+                    return whole / 2.0;
+                case DxfTextAttachmentType.AttachmentMiddleOfBottom:
+                    return whole - (line / 2.0);
+                case DxfTextAttachmentType.AttachmentBottomOfBottom:
+                    return whole;
+                case DxfTextAttachmentType.AttachmentBottomLine:
+                    return breaks == 0 && depth > 0.0
+                        ? Math.Max(whole, height + (height / 5.0))
+                        : whole + (height / 5.0);
+                case DxfTextAttachmentType.AttachmentBottomOfTopLine:
+                case DxfTextAttachmentType.AttachmentAllLine:
+                    return depth > 0.0 ? Math.Max(line, height + (height / 5.0)) : height + (height / 5.0);
+                case DxfTextAttachmentType.AttachmentBottomOfTop:
+                    return line;
+                default:
+                    return line / 2.0;
+            }
+        }
+
+        /// <summary>
+        /// Gives a multileader of words, made by <see cref="Make"/>, its leader and lands it as AutoCAD 2021's MLEADER does:
+        /// horizontally with dogleg, gap, left/right attachment offset, underline-all (<c>\L</c>), and
+        /// <see cref="DxfMLeaderStyle.TextAlignAlwaysLeft"/>; or vertically (<see cref="DxfTextAttachmentDirection.AttachmentVertical"/>)
+        /// with no horizontal dogleg and text centred (or left-aligned when <c>TextAlignAlwaysLeft</c> is set) above or below the landing.
         /// </summary>
         internal static void LandWords(
             DxfMLeader mleader,
             GeoPoint3 arrow,
             GeoPoint3 landing,
-            DxfDatabase database = null
+            DxfDatabase database = null,
+            DxfMLeaderStyle style = null,
+            GeoPoint3? sideReference = null
         )
         {
             DxfMText words = mleader.MText;
@@ -971,30 +1093,105 @@ namespace OpenCAD2D
                 return;
             }
 
-            double side = landing.X >= arrow.X ? 1.0 : -1.0;
-            double dogleg = mleader.EnableDogleg ? mleader.DoglegLength : 0.0;
-            double back = (mleader.LandingGap + dogleg) * mleader.Scale;
-            double rise = words.TextHeight;
-            string font = string.IsNullOrEmpty(words.TextStyleName) ? "Standard" : words.TextStyleName;
+            DxfMLeaderStyle resolved = style
+                ?? (
+                    database != null && !string.IsNullOrEmpty(mleader.MLeaderStyle)
+                        ? Find(database, mleader.MLeaderStyle)
+                        : null
+                );
+            bool alwaysLeft = resolved != null && resolved.TextAlignAlwaysLeft;
+            DxfTextAttachmentDirection direction =
+                mleader.IsResident || resolved == null
+                    ? mleader.TextAttachmentDirection
+                    : resolved.TextAttachmentDirection;
+            double height = words.TextHeight;
+            MeasureMLeaderWords(
+                database,
+                words.TextStyleName,
+                words.Contents,
+                height,
+                out double width,
+                out double depth
+            );
+            GeoPoint3 approach = sideReference ?? arrow;
 
-            if (
-                database != null
-                && database.TextStyleTable.Has(font)
-                && CadDimensionWords.TryMeasure(
-                    database.TextStyleTable[font],
-                    words.Contents,
-                    rise,
-                    out _,
-                    out _,
-                    out double depth
-                )
-            )
+            if (direction == DxfTextAttachmentDirection.AttachmentVertical)
             {
-                rise += depth;
+                if (!mleader.IsResident && mleader.TextAttachmentDirection != direction)
+                {
+                    mleader.TextAttachmentDirection = direction;
+                }
+
+                bool above = landing.Y >= approach.Y;
+                double gap = mleader.LandingGap * mleader.Scale;
+                int breaks = ParagraphBreaks(words.Contents);
+                double spacing =
+                    words.LineSpacingFactor >= 0.25 && words.LineSpacingFactor <= 4.0 ? words.LineSpacingFactor : 1.0;
+                double whole = height + (breaks * 5.0 / 3.0 * height * spacing);
+
+                if (breaks == 0 && depth > 0.0)
+                {
+                    whole = height + depth;
+                }
+
+                double textX = alwaysLeft ? landing.X - (width / 2.0) : landing.X;
+                double textY = above ? landing.Y + gap + whole : landing.Y - gap;
+                words.Location = new GeoPoint3(textX, textY, landing.Z);
+                words.Attachment = alwaysLeft ? DxfAttachmentPoint.TopLeft : DxfAttachmentPoint.TopCenter;
+                mleader.MText = words;
+
+                int leader = mleader.AddLeader();
+                int line = mleader.AddLeaderLine(leader);
+                mleader.AddFirstVertex(line, landing);
+                mleader.AddFirstVertex(line, arrow);
+
+                if (!above)
+                {
+                    mleader.SetDogleg(leader, new GeoVector3(-1.0, 0.0, 0.0));
+                }
+
+                return;
             }
 
-            words.Location = new GeoPoint3(landing.X + side * back, landing.Y + rise / 2.0, landing.Z);
-            words.Attachment = side > 0.0 ? DxfAttachmentPoint.TopLeft : DxfAttachmentPoint.TopRight;
+            double side = landing.X >= approach.X ? 1.0 : -1.0;
+            DxfLeaderDirectionType leaderSide =
+                side > 0.0 ? DxfLeaderDirectionType.LeftLeader : DxfLeaderDirectionType.RightLeader;
+            DxfTextAttachmentType attachment =
+                mleader.IsResident || resolved == null
+                    ? mleader.GetTextAttachmentType(leaderSide)
+                    : resolved.GetTextAttachmentType(leaderSide);
+
+            if (
+                attachment == DxfTextAttachmentType.AttachmentAllLine
+                && !string.IsNullOrEmpty(words.Contents)
+                && !words.Contents.StartsWith("\\L", StringComparison.Ordinal)
+            )
+            {
+                words.Contents = "\\L" + words.Contents;
+            }
+
+            double below = TextAttachmentBelow(attachment, words.Contents, height, words.LineSpacingFactor, depth);
+            double dogleg = mleader.EnableDogleg ? mleader.DoglegLength : 0.0;
+            double back = (mleader.LandingGap + dogleg) * mleader.Scale;
+            double horizontalX;
+
+            if (side > 0.0)
+            {
+                horizontalX = landing.X + back;
+                words.Attachment = DxfAttachmentPoint.TopLeft;
+            }
+            else if (alwaysLeft)
+            {
+                horizontalX = landing.X - back - width;
+                words.Attachment = DxfAttachmentPoint.TopLeft;
+            }
+            else
+            {
+                horizontalX = landing.X - back;
+                words.Attachment = DxfAttachmentPoint.TopRight;
+            }
+
+            words.Location = new GeoPoint3(horizontalX, landing.Y + below, landing.Z);
             mleader.MText = words;
             mleader.AddMadeLeader(arrow, landing, new GeoVector3(side, 0.0, 0.0));
         }

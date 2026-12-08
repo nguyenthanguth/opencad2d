@@ -4,6 +4,14 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `MLEADER` now reads `MaxLeaderSegmentsPoints`, `FirstSegmentAngleConstraint`, `SecondSegmentAngleConstraint`, `EnableLanding` and `DefaultMText` from the current multileader style (prompting `Overwrite default text [Yes/No] <No>:` in arrowhead- and landing-first modes and offering `OVerwrite` at `Specify insertion point for text` in content-first mode), matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
+- **FIXED.** `MLEADER` text landing (`CadMLeaderStyleEditor.LandWords`) now handles vertical attachment (`TextAttachmentDirection = AttachmentVertical`, placing centred text above or below the landing with no horizontal dogleg), all nine horizontal left/right attachment types (including `\L` underlining for `AttachmentAllLine`), and `TextAlignAlwaysLeft`, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
+- **FIXED.** `MLEADER` now supports `Maxpoints > 2` and `Maxpoints = 0` (unlimited, disabling angle constraints) with AutoCAD 2021's first/second angle mapping in `Landing first` and `Content first` modes, keeps right-side content-first MText anchored at its picked left edge with the landing past actual text width, and projects content-first block arrowheads from the resolved landing point (`docs/presenter/editing.md`).
+
+- **FIXED.** `MLEADER` `Options` now validates `Maxpoints` (`Value must be positive.` for negatives, `Invalid Input.` for `1`), `First angle`/`Second angle` (accepting only `15`, `30`, `45`, `60`, `90`, `180` and looping on `Invalid Input.`), and `Specify fixed landing distance` (`Value must be positive.` loop for negatives); `Content first` `Specify opposite corner` refuses non-point input with `Point or option keyword required.`; and the three placement-order prompts each remember their own last keyword default (`docs/presenter/editing.md`).
+
 - **FIXED.** `-TABLE` by a window (Auto columns, a fixed row count) shares the spare height equally across the rows and makes a table at the minimum row heights for a window at or below them, zero height included, as AutoCAD 2021 does; TABLE's Specify window uses the same rule.
 - **FIXED.** `PSLTSCALE` is now stored per layout in `AcDbLayout` group 70 bit 1 (syncing `$PSLTSCALE` on tab switch) and scales model-space linetypes inside layout viewports to paper units on screen and PDF (`docs/presenter/editing.md`).
 - **FIXED.** `-PAGESETUP` and `-PLOT` now persist paper units (group 72), `None` (`none_device`, accepted by `-PAGESETUP` and refused by `-PLOT`), `Shade plot` (group 76), `Plot paper space first?` (group 70 bit 512) and `Hide paperspace objects?` (group 70 bit 8), matching AutoCAD 2021 (`docs/presenter/plot.md`).
