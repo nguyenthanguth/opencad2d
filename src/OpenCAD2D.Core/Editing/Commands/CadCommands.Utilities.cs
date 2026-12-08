@@ -265,6 +265,8 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("eXit"))
                 {
+                    // AutoCAD 2021 writes the running total again when eXit leaves Add or Subtract volume.
+                    c.Write("Total Volume = " + c.FormatVolume(sum));
                     yield break;
                 }
 
