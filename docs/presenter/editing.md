@@ -360,7 +360,10 @@ command is typed; the console does not clear it between lines as long as the lin
   selection), HATCHEDIT, TEXTEDIT.
 - TRIM and EXTEND take it as the cutting or boundary edges (`Select cutting edges ...`, `2 found`) in Standard mode
   (TRIMEXTENDMODE 0); in Quick mode they ask as before and report `Edge=None` in their `Current settings:` line even
-  when `Edge=Extend` is remembered, matching AutoCAD 2021. A command started in Standard mode asks the edges as AutoCAD
+  when `EDGEMODE` is 1, matching AutoCAD 2021. Both commands accept a `REGION` as a cutting or boundary edge (without
+  extending its boundary loops even when `EDGEMODE` is 1), honour `PROJMODE` (`0` None checks true 3D intersections;
+  `1` UCS and `2` View project onto the curve's plane), and TRIM reports `Cannot TRIM this object.` for non-trimmable
+  entities and `Does not intersect with the cutting edge.` in Standard mode when no cutting edge meets the curve. A command started in Standard mode asks the edges as AutoCAD
   2021's console does, `Select objects or [mOde] <select all>:`; mOde asks `Enter a trim mode option [Quick/Standard]
   <Standard>:` (`Enter an extend mode option` for EXTEND), Quick going on in Quick mode and Standard asking the edges
   again. Switching `mOde` from Quick to Standard inside the trim/extend loop keeps the loop open (offering
@@ -3945,8 +3948,17 @@ columns (|||):`. A unit cell given by two corners gives both distances at once, 
 a negative distance lays the array the other way. It makes one MINSERT entity (`DxfMInsertBlock`) that draws, picks and plots as the block at
 each cell, saved and read in DXF and DWG. A block with attributes is placed too: its values are asked once, after the distances
 (`Enter attribute values`), and belong to the whole array, as AutoCAD 2021's MINSERT asks them. The corners of a unit cell, like the
-opposite corner INSERT takes for its scale, are measured along the UCS axes. EXPLODE refuses a MINSERT as AutoCAD 2021's does:
-`1 was minserted.`, refuses solid or gradient hatches with `Cannot explode HATCH`, and writes `Hatch boundary associativity removed.` when exploding an associative hatch.
+opposite corner INSERT takes for its scale, are measured along the UCS axes. EXPLODE filters MINSERT out at selection time with
+`1 was minserted.` (and non-uniformly or negatively scaled blocks when `EXPLMODE` is 0 with `1 was not uniformly and positively scaled.`),
+keeps non-explodable blocks (`Explodable = false`, reported after Enter as `1 could not be exploded.`) and ELLIPSE, SPLINE, RAY, XLINE,
+TOLERANCE and solid/gradient HATCH (`Cannot explode <TYPE>` after Enter), writes `Exploding this polyline has lost width information.` and
+`The UNDO command will restore it.` for each exploded wide polyline, and writes `Hatch boundary associativity removed.` when exploding an associative hatch.
+
+`BREAKATPOINT` (and `BREAK` with `@` at the second point) splits a closed `LWPOLYLINE` or 2D heavy `POLYLINE` at the break point and its
+start vertex into two open polylines (leaving it unchanged quietly at vertex 0, and refusing a closed periodic `SPLINE` with
+`Cannot break a closed, periodic curve at only one point.`). `JOIN` prompts `Combined arc segments form a circle.  Convert to circle? [Yes/No] <Yes>:`
+when concentric coplanar circular arcs cover 360 degrees (`N arcs joined and converted to circle` on Yes, untouched on No), reports
+`0 objects joined, N object(s) discarded from the operation` when nothing joins, and reports `N elliptical arcs joined into 1 arc` when joining elliptical arcs.
 
 **DIMINSPECT** picks the dimensions (`Select dimensions:`; those selected before are taken) and shows the Inspection Dimension dialog (the
 window's `DimInspectWindow`; with none listening it says to use -DIMINSPECT): Shape (Round, Angular, None), Label and Inspection rate, OK
@@ -4491,7 +4503,7 @@ and set where the presenter keeps it, listed in [`CadCommandRegistry.Variables`]
 | the window's lineweight toggle (`LWT` on the status bar, right-click for `Lineweight Settings…`) | LWDISPLAY | one lightweight undo step (no drawing copy, marks the drawing modified); written into the drawing |
 | read only | DIMSTYLE, EXTMIN, EXTMAX, TEXTJUSTIFY (kept in the drawing's `AcDbVariableDictionary`, `"."` until set by `TEXT`/`-TEXT` `Justify`, writable as a string via AutoLISP `setvar`, undone by `U`), UCSNAME, UCSORG, DWGNAME, DWGPREFIX, DATE, CDATE, TDCREATE, TDUCREATE, TDUPDATE, TDUUPDATE, TDINDWG, TDUSRTIMER | |
 | the header or drawing dictionary, too | LUNITS, LUPREC, AUNITS, AUPREC, ANGBASE, ANGDIR, INSUNITS, MEASUREMENT, UNITMODE, PLINEWID, PLINEGEN, FILLMODE, ELEVATION, THICKNESS, LIMCHECK, SPLFRAME, QTEXTMODE, ATTMODE, SPLINETYPE, SPLINESEGS, USERI1 to USERI5, USERR1 to USERR5, SKETCHINC, SKPOLY (2 survives DXF only; DWG keeps one bit), SKTOLERANCE, MIRRHATCH, REVCLOUDAPPROXARCLEN, DIMLAYER, HPLAYER, TEXTLAYER, OLEFRAME, PDFFRAME | one undo step |
-| the document or the session, too | HPNAME, HPSCALE, HPANG, HPSPACE, HPORIGIN, HPASSOC, HPDOUBLE, HPGAPTOL, HPISLANDDETECTION, HPISLANDDETECTIONMODE, HPORIGINMODE, HPDLGMODE, HPBOUNDRETAIN, HPSEPARATE, HPDRAWORDER, HPTRANSPARENCY, HPBACKGROUNDCOLOR, HPANNOTATIVE, HPCOLOR, GFANG, GFCLR1, GFCLR2, GFCLRLUM, GFCLRSTATE, GFNAME, GFSHIFT (the hatch, boundary and gradient settings), CIRCLERAD, POLYSIDES, TRIMEXTENDMODE, CMDECHO, EXPERT, HIGHLIGHT, PICKAUTO, PICKDRAG, OSNAPZ, LASTPOINT, ERRNO, ANNOAUTOSCALE, CONSTRAINTSOLVEMODE | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged) except ERRNO, ANNOAUTOSCALE, CONSTRAINTSOLVEMODE (not undone in AutoCAD 2021) |
+| the document or the session, too | HPNAME, HPSCALE, HPANG, HPSPACE, HPORIGIN, HPASSOC, HPDOUBLE, HPGAPTOL, HPISLANDDETECTION, HPISLANDDETECTIONMODE, HPORIGINMODE, HPDLGMODE, HPBOUNDRETAIN, HPSEPARATE, HPDRAWORDER, HPTRANSPARENCY, HPBACKGROUNDCOLOR, HPANNOTATIVE, HPCOLOR, GFANG, GFCLR1, GFCLR2, GFCLRLUM, GFCLRSTATE, GFNAME, GFSHIFT (the hatch, boundary and gradient settings), CIRCLERAD, POLYSIDES, TRIMEXTENDMODE, EDGEMODE, PROJMODE, EXPLMODE, CMDECHO, EXPERT, HIGHLIGHT, PICKAUTO, PICKDRAG, OSNAPZ, LASTPOINT, ERRNO, ANNOAUTOSCALE, CONSTRAINTSOLVEMODE | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged) except ERRNO, ANNOAUTOSCALE, CONSTRAINTSOLVEMODE (not undone in AutoCAD 2021) |
 | the window's Global settings, too | ARRAYASSOCIATIVITY, SAVETIME, ZOOMFACTOR, ISAVEBAK (1, the start, keeps the file QSAVE, SAVEAS and SAVE replace as `plan.bak`; 0 keeps none) | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged); kept in the settings file |
 | the `*Active` VPORT and each layout or floating viewport's VIEWPORT entity | UCSICON (group 74 in `*Active` / group 90 bits 0x20/0x40 in VIEWPORT; 0 to 3 per space and per layout viewport; 3 at first in model space, 1 in paper space, inherited from model space on new layout viewports), UCSVP (group 65 per `*Active` model tile / group 71 per layout sheet and floating VIEWPORT; 1 by default and on new `MVIEW` viewports), UCSFOLLOW (group 71 bit 8 per `*Active` model tile / group 90 bit 8 per layout sheet and floating VIEWPORT; 0 by default, copied from the active model-space tile on new `MVIEW` viewports); read on open and written on save, creating `*Active` when a minimal DXF had none | one undo step (`UCSICON` shares the UCSICON command's record and marks the drawing modified; `UCSFOLLOW` marks the drawing modified, while `UCSVP` set alone leaves a clean drawing unmodified except on a layout that has no paper-space viewport 1 yet (where creating viewport 1 modifies the drawing) — model-space undo, `UCSFOLLOW` giving `DBMOD = 4` and `UCSVP` alone leaving `DBMOD = 0` are measured in AutoCAD 2021, while undo inside a layout viewport is the presenter's reading as the 2021 console did not take it back); any transparent command that records a variable change, edit or view move (`'SETVAR`, `'VARNAME`, `'ZOOM`, `'PAN`, `'-LAYER`, etc.) lazily opens and joins the running command's single undo step as AutoCAD 2021 does (read-only transparent commands open no group, `UNDO` count/`Back` and `TEXTEDIT`'s `Undo` cancel any transparent change recorded at their own prompt while `UNDO` `Mark`/`BEgin`/`End`/`Control` keep it, and a save typed after a transparent change at one of its prompts writes the file and keeps the change) |
 | read only, too | DISTANCE, AREA, PERIMETER, VIEWCTR, VIEWSIZE | |
@@ -4508,7 +4520,9 @@ current layer, any valid name taken, creating a new default layer when a hatch i
 HPGAPTOL 0 to 5000, HPISLANDDETECTION 0 to 2 (the island style, 1 Outer at the start) and HPORIGINMODE 0 to 5 are the settings the next HATCH makes its hatch with, which the hatch dialog and
 -HATCH hold too. DIMLAYER is the layer new dimensions go on (`.` for the current layer), the same DIM's LAyer sets. TEXTLAYER is the layer new text goes on (`.` for the current layer): TEXT and MTEXT put the text on it where the drawing has that layer, whatever layer is current, and the Text Layer box of Annotate sets it. CETRANSPARENCY, the transparency of new objects, takes ByLayer, ByBlock or a whole number from 0, solid, to 90 per cent, one undo step, and says `Requires ByLayer, ByBlock or an integer between 0 and 90.` and asks again for anything else; in a drawing of R2004 or later each new object carries it.
 CIRCLERAD is the radius CIRCLE offers (`Specify radius of circle or [Diameter] <12.5000>:`), POLYSIDES the number of sides
-POLYGON offers, 3 to 1024, TRIMEXTENDMODE 1 Quick or 0 Standard the mode TRIM and EXTEND start in, and ARRAYASSOCIATIVITY
+POLYGON offers, 3 to 1024, TRIMEXTENDMODE 1 Quick or 0 Standard the mode TRIM and EXTEND start in, EDGEMODE 0 None or 1 Extend
+their implied edge extension mode, PROJMODE 0 None, 1 UCS or 2 View their projection mode, EXPLMODE 1 or 0 whether EXPLODE explodes
+non-uniformly or negatively scaled block references, and ARRAYASSOCIATIVITY
 1 associative or 0 separate objects whether ARRAYRECT, ARRAYPOLAR and ARRAYPATH (and ARRAY) make associative arrays by
 default (kept in Global settings as `GlobalSettings.ArrayAssociativity` across open drawings and restarts, undone by U as in AutoCAD 2021;
 `ASsociative` inside those commands updates it; `-ARRAY` is unaffected; drawings older than R2010 still make separate

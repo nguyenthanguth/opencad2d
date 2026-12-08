@@ -242,6 +242,12 @@ namespace OpenCAD2D
                 "The distance OFFSET offers as its default, in drawing units. A negative value makes it ask for a through point.",
             ["TRIMEXTENDMODE"] =
                 "How TRIM and EXTEND start: 1 Quick, where every object is an edge and you just pick what to cut or lengthen; 0 Standard, where you choose the edges first.",
+            ["EDGEMODE"] =
+                "Whether TRIM and EXTEND in Standard mode extend cutting and boundary edges past their ends: 0 only the edge itself, 1 along its imaginary extension.",
+            ["PROJMODE"] =
+                "How TRIM and EXTEND project objects to find intersections: 0 None (true 3D), 1 UCS XY plane, 2 current view plane.",
+            ["EXPLMODE"] =
+                "Whether EXPLODE breaks non-uniformly or negatively scaled block references: 1 allows them, 0 requires uniform positive scale.",
             ["COPYMODE"] = "0 lets COPY repeat until you stop it, 1 copies once.",
             ["MIRRTEXT"] = "1 mirrors a text with the objects, so it reads backwards; 0 leaves it readable.",
             ["MIRRHATCH"] = "1 mirrors the pattern of a hatch with MIRROR, 0 keeps the pattern as it was.",
