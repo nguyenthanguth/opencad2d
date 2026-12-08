@@ -481,12 +481,12 @@ namespace OpenCAD2D
                     "Specify an angle for the gradient",
                     null,
                     null,
-                    Counted(c, settings.Angle * Math.PI / 180.0)
+                    Counted(c, settings.GradientAngle * Math.PI / 180.0)
                 );
 
                 if (c.Input.Kind == CadInputKind.Number)
                 {
-                    settings.Angle = c.Input.Number * 180.0 / Math.PI;
+                    settings.GradientAngle = c.Input.Number * 180.0 / Math.PI;
                 }
 
                 yield return CadPrompt.ForKeyword(
@@ -937,7 +937,11 @@ namespace OpenCAD2D
         private static bool SamePattern(CadHatchSettings a, CadHatchSettings b, Tolerance tolerance) =>
             a.Type == b.Type
             && string.Equals(a.PatternName, b.PatternName, StringComparison.OrdinalIgnoreCase)
-            && Math.Abs(a.Angle - b.Angle) <= tolerance.EqualAngleRad * 180.0 / Math.PI
+            && Math.Abs(
+                (a.Type == CadHatchType.Gradient ? a.GradientAngle : a.Angle)
+                    - (b.Type == CadHatchType.Gradient ? b.GradientAngle : b.Angle)
+            )
+                <= tolerance.EqualAngleRad * 180.0 / Math.PI
             && Math.Abs(a.Scale - b.Scale) <= tolerance.EqualPoint
             && Math.Abs(a.Spacing - b.Spacing) <= tolerance.EqualPoint
             && a.Double == b.Double

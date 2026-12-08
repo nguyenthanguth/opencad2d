@@ -85,7 +85,7 @@ namespace OpenCAD2D.Wpf
             _pattern = Patterns.FirstOrDefault(p =>
                 string.Equals(p.Name, Settings.PatternName, StringComparison.OrdinalIgnoreCase)
             );
-            _angle = Text(Settings.Angle);
+            _angle = Text(IsGradient ? Settings.GradientAngle : Settings.Angle);
             _scale = Text(Settings.Scale);
             _spacing = Text(Settings.Spacing);
             _originX = Text(Settings.OriginX);
@@ -118,6 +118,8 @@ namespace OpenCAD2D.Wpf
                 if (index >= 0 && index != (int)Settings.Type)
                 {
                     Settings.Type = (CadHatchType)index;
+                    _angle = Text(IsGradient ? Settings.GradientAngle : Settings.Angle);
+                    Raise(nameof(Angle));
                     Refresh();
                 }
             }
@@ -254,7 +256,24 @@ namespace OpenCAD2D.Wpf
         public string Angle
         {
             get => _angle;
-            set => Number(ref _angle, value, v => Settings.Angle = v, false, "The angle");
+            set =>
+                Number(
+                    ref _angle,
+                    value,
+                    v =>
+                    {
+                        if (IsGradient)
+                        {
+                            Settings.GradientAngle = v;
+                        }
+                        else
+                        {
+                            Settings.Angle = v;
+                        }
+                    },
+                    false,
+                    "The angle"
+                );
         }
 
         /// <summary>Gets or sets the scale of a pattern, as typed; above nought.</summary>

@@ -233,8 +233,8 @@ namespace OpenCAD2D
                 CadSystemVariable.Angle(
                     "HPANG",
                     false,
-                    s => s.Document.HatchSettings.PatternAngle * Math.PI / 180.0,
-                    (c, v) => c.Document.HatchSettings.PatternAngle = Math.Round(v * 180.0 / Math.PI, 9),
+                    s => s.Document.HatchSettings.Angle * Math.PI / 180.0,
+                    (c, v) => c.Document.HatchSettings.Angle = Math.Round(v * 180.0 / Math.PI, 9),
                     null,
                     true
                 )

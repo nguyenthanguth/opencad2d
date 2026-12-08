@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **NEW.** `CadHatchSettings.GradientAngle` holds the gradient fill angle (`GFANG`) separately from `CadHatchSettings.Angle` (`HPANG`), and the Hatch dialog and Hatch ribbon tabs reload the angle box when switching between pattern and gradient fills.
+- **FIXED.** Single-entity prompts (`-HATCHEDIT`, `PEDIT`, `LENGTHEN`, etc.) now accept `L`/`Last` to pick the last entity, matching AutoCAD 2021.
 - **FIXED.** `EXPLODE` writes `Cannot explode HATCH` for solid/gradient/non-explodable hatches and `Hatch boundary associativity removed.` for associative hatches, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** `GRADIENT` prompts `Pick internal point or [Select objects/remove Boundaries]:`, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** `HATCH` from AutoLISP `(command "_.HATCH" ...)` runs AutoCAD 2021's classic pattern/select-objects/direct-hatch prompt flow instead of redirecting to `-HATCH` (`docs/presenter/editing.md`).

@@ -75,6 +75,8 @@ namespace OpenCAD2D.Wpf
 
             if (answers != null)
             {
+                // StartCommand advances -HATCHEDIT synchronously to its first prompt, where HatchEditTyped consumes and
+                // clears BatchHatchHandles; the finally block clears it if StartCommand returns early.
                 _current.Session.BatchHatchHandles = handles;
             }
 

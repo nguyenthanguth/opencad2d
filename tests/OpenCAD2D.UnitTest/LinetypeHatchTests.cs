@@ -628,7 +628,7 @@ namespace OpenCAD2D.UnitTest
             {
                 Type = CadHatchType.Gradient,
                 GradientName = "GR_CYLIN",
-                Angle = 30.0,
+                GradientAngle = 30.0,
                 GradientCentered = false,
                 GradientColor1 = DxfColor.FromRgb(255, 0, 0),
                 GradientColor2 = DxfColor.FromRgb(0, 128, 0),
@@ -647,6 +647,7 @@ namespace OpenCAD2D.UnitTest
 
             CadHatchSettings read = CadHatchSettings.Of(gradient);
             Assert.Equal("GR_CYLIN", read.GradientName);
+            Assert.Equal(30.0, read.GradientAngle, 9);
             Assert.False(read.GradientCentered);
             AuditsClean(document);
         }

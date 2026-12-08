@@ -286,6 +286,15 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(Math.PI / 6.0, gradientHatch.GradientAngle, 6);
             Assert.Equal(Math.PI / 4.0, (double)LispGet(session, "HPANG"), 9);
             Assert.Equal(Math.PI / 6.0, (double)LispGet(session, "GFANG"), 9);
+
+            // CadHatchSettings.Angle stays the pattern angle regardless of Type, and GradientAngle is its own property.
+            var initializerCheck = new CadHatchSettings { Angle = 30.0, Type = CadHatchType.Gradient };
+            Assert.Equal(30.0, initializerCheck.Angle, 9);
+            Assert.Equal(0.0, initializerCheck.GradientAngle, 9);
+
+            CadHatchSettings readGradient = CadHatchSettings.Of(gradientHatch);
+            Assert.Equal(30.0, readGradient.GradientAngle, 6);
+            Assert.Equal(0.0, readGradient.Angle, 9);
         }
 
         #endregion
