@@ -1085,7 +1085,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>The named plot style of an entity (group 390) in a named-plot-style drawing, or ByLayer where none is set.</summary>
-        private static string EntityPlotStyleText(DxfDatabase database, DxfEntity entity)
+        internal static string EntityPlotStyleText(DxfDatabase database, DxfEntity entity)
         {
             string handle = entity.Item?.File?.CommonValueOf(entity.Item, 390);
 

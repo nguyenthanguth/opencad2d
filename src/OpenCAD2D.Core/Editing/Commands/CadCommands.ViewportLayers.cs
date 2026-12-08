@@ -763,9 +763,11 @@ namespace OpenCAD2D
             Ref<DxfLineWeight?> weight
         )
         {
+            string prompt = LineweightPromptRange(LineweightsInInches(c.Session));
+
             while (true)
             {
-                yield return CadPrompt.ForString("Enter lineweight (0.0mm - 2.11mm)");
+                yield return CadPrompt.ForString(prompt);
 
                 if (c.Input.IsNone || c.Input.Kind != CadInputKind.Text)
                 {

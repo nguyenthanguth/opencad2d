@@ -6506,8 +6506,11 @@ namespace OpenCAD2D.Wpf
 
                 try
                 {
-                    // PSLTSCALE = 1 scales model-space linetypes inside this viewport to paper units (1 / viewport.Scale).
-                    _dashZoomFactor = viewport.PaperSpaceLinetypeScale ? (1.0 / viewport.Scale) : 1.0;
+                    // PSLTSCALE = 1 scales model-space linetypes inside this viewport to paper units (1 / viewport.Scale);
+                    // MSLTSCALE only applies in Model Space, so divide out any factor baked into the shared model list.
+                    double modelMsLtScale = viewport.Model.ModelSpaceLinetypeScale;
+                    double baseFactor = viewport.PaperSpaceLinetypeScale ? (1.0 / viewport.Scale) : 1.0;
+                    _dashZoomFactor = modelMsLtScale > 0.0 ? (baseFactor / modelMsLtScale) : baseFactor;
                     // A viewport clipped by an entity shows model space through the entity's outline, arcs kept to a tenth of a pixel.
                     ClipViewport(canvas, viewport, m, zoom, axisAligned, 0f, options.IdOf == null);
 

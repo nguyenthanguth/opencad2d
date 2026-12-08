@@ -484,7 +484,8 @@ How each entity is drawn:
 An entity that is not visible, or lies on a layer that is off or frozen, is left out. ByLayer and ByBlock colour, line weight
 and linetype are resolved here, a line weight left at the default being 0.25 mm, and dashes are the linetype's pattern
 (adjacent on-segments and adjacent gaps merged so complex linetypes such as `GAS_LINE` keep their on/off polarity)
-times LTSCALE, the entity's own scale and the enclosing block's scale. One entity that cannot be drawn never stops the others: it is passed over.
+times LTSCALE, the entity's own scale, the enclosing block's scale, and in Model Space `1 / CANNOSCALEVALUE` when `MSLTSCALE` is 1
+(without affecting Paper Space entities or layout viewports, which follow `PSLTSCALE` alone). One entity that cannot be drawn never stops the others: it is passed over.
 
 ### MTEXT
 

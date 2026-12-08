@@ -61,6 +61,28 @@ namespace OpenCAD2D
             IEnumerable<CadLinetypeDefinition> linetypes,
             string path,
             string stepName = "LINETYPE"
+        ) => LoadCore(document, linetypes, path, null, stepName, out _);
+
+        /// <summary>
+        /// Loads new linetypes and reloads already-loaded ones whose names are in <paramref name="reloadNames"/>, in
+        /// one undo step, updating reloaded records in place so handles and entity references remain intact.
+        /// </summary>
+        internal static CadLinetypeLoad LoadOrReload(
+            CadDocument document,
+            IEnumerable<CadLinetypeDefinition> linetypes,
+            string path,
+            ISet<string> reloadNames,
+            string stepName,
+            out IReadOnlyList<string> reloaded
+        ) => LoadCore(document, linetypes, path, reloadNames, stepName, out reloaded);
+
+        private static CadLinetypeLoad LoadCore(
+            CadDocument document,
+            IEnumerable<CadLinetypeDefinition> linetypes,
+            string path,
+            ISet<string> reloadNames,
+            string stepName,
+            out IReadOnlyList<string> reloadedOut
         )
         {
             if (document == null)
@@ -80,6 +102,7 @@ namespace OpenCAD2D
 
             bool own = CadLinetypeFile.IsBuiltInName(path);
             var wanted = new List<CadLinetypeDefinition>();
+            var toReload = new List<CadLinetypeDefinition>();
             var present = new List<string>();
             var refused = new List<string>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -93,7 +116,21 @@ namespace OpenCAD2D
 
                 if (document.Database.LinetypeTable.Has(linetype.Name))
                 {
-                    present.Add(linetype.Name);
+                    if (reloadNames != null && reloadNames.Contains(linetype.Name) && !IsKept(linetype.Name))
+                    {
+                        if (linetype.Fault != null)
+                        {
+                            refused.Add(linetype.Fault);
+                        }
+                        else
+                        {
+                            toReload.Add(linetype);
+                        }
+                    }
+                    else
+                    {
+                        present.Add(linetype.Name);
+                    }
                 }
                 else if (IsKept(linetype.Name))
                 {
@@ -110,8 +147,10 @@ namespace OpenCAD2D
             }
 
             var loaded = new List<string>();
+            var reloaded = new List<string>();
+            reloadedOut = reloaded;
 
-            if (wanted.Count == 0)
+            if (wanted.Count == 0 && toReload.Count == 0)
             {
                 return new CadLinetypeLoad(CadEditResult.Done(Array.Empty<CadEditRecord>()), loaded, present, refused);
             }
@@ -156,6 +195,29 @@ namespace OpenCAD2D
                             refused.Add(e.Message);
                         }
                     }
+
+                    foreach (CadLinetypeDefinition linetype in toReload)
+                    {
+                        try
+                        {
+                            DxfLinetypeTableRecord existing = s.Database.LinetypeTable[linetype.Name];
+                            PopulateRecord(s.Database, existing, linetype);
+                            reloaded.Add(existing.Name);
+                            s.Record(
+                                new CadEditRecord(
+                                    CadEditRecordKind.TableChanged,
+                                    null,
+                                    "Reload linetype",
+                                    null,
+                                    existing.Name
+                                )
+                            );
+                        }
+                        catch (ArgumentException e)
+                        {
+                            refused.Add(e.Message);
+                        }
+                    }
                 });
             }
             finally
@@ -166,6 +228,7 @@ namespace OpenCAD2D
             if (!result.Succeeded)
             {
                 loaded.Clear();
+                reloaded.Clear();
             }
 
             return new CadLinetypeLoad(result, loaded, present, refused);
@@ -223,17 +286,30 @@ namespace OpenCAD2D
                 );
             }
 
-            var record = new DxfLinetypeTableRecord
+            var record = new DxfLinetypeTableRecord { Name = linetype.Name };
+            PopulateRecord(database, record, linetype);
+            database.LinetypeTable.Add(record);
+            return record;
+        }
+
+        /// <summary>Validates <paramref name="linetype"/> and writes its description and dashes onto <paramref name="record"/>.</summary>
+        private static void PopulateRecord(
+            DxfDatabase database,
+            DxfLinetypeTableRecord record,
+            CadLinetypeDefinition linetype
+        )
+        {
+            if (linetype.Fault != null)
             {
-                Name = linetype.Name,
-                AsciiDescription = linetype.Description,
-                NumDashes = linetype.Elements.Count,
-            };
+                throw new ArgumentException(linetype.Fault, nameof(linetype));
+            }
+
+            linetype = CadLinetypeFile.InUnitsOf(linetype, database);
+            var styles = new DxfTextStyleTableRecord[linetype.Elements.Count];
 
             for (int i = 0; i < linetype.Elements.Count; i++)
             {
                 CadLinetypeElement element = linetype.Elements[i];
-                record.SetDashLengthAt(i, element.Length);
 
                 if (element.Kind == CadLinetypeElementKind.Shape)
                 {
@@ -270,16 +346,120 @@ namespace OpenCAD2D
                     );
                 }
 
+                styles[i] = style;
+            }
+
+            if (record.Item != null && record.NumDashes != linetype.Elements.Count)
+            {
+                ReplaceResidentDashes(database, record, linetype, styles);
+                record.AsciiDescription = linetype.Description;
+                record.PatternLength = linetype.PatternLength;
+                return;
+            }
+
+            WriteRecordDashes(record, linetype, styles);
+        }
+
+        /// <summary>Writes description, dash count (when unbound), all dash lengths and text/shape groups onto <paramref name="record"/> via GeometryHelper's linetype API.</summary>
+        private static void WriteRecordDashes(
+            DxfLinetypeTableRecord record,
+            CadLinetypeDefinition linetype,
+            DxfTextStyleTableRecord[] styles
+        )
+        {
+            record.AsciiDescription = linetype.Description;
+
+            if (record.Item == null)
+            {
+                record.NumDashes = linetype.Elements.Count;
+            }
+
+            for (int i = 0; i < linetype.Elements.Count; i++)
+            {
+                CadLinetypeElement element = linetype.Elements[i];
+                record.SetDashLengthAt(i, element.Length);
+
+                if (element.Kind != CadLinetypeElementKind.Text)
+                {
+                    if (record.Item != null)
+                    {
+                        if (record.TextAt(i).Length > 0)
+                        {
+                            record.SetTextAt(i, string.Empty);
+                        }
+
+                        if (record.ShapeNumberAt(i) != 0)
+                        {
+                            record.SetShapeNumberAt(i, 0);
+                        }
+                    }
+
+                    continue;
+                }
+
+                if (record.Item != null && record.ShapeNumberAt(i) != 0)
+                {
+                    record.SetShapeNumberAt(i, 0);
+                }
+
                 record.SetTextAt(i, element.Value);
-                record.SetShapeStyleAt(i, style);
+                record.SetShapeStyleAt(i, styles[i]);
                 record.SetShapeScaleAt(i, element.Scale);
                 record.SetShapeRotationAt(i, element.Rotation * Math.PI / 180.0);
                 record.SetShapeOffsetAt(i, new GeoVector2(element.X, element.Y));
                 record.SetShapeIsUcsOrientedAt(i, element.RotationKind == CadLinetypeRotation.Absolute);
             }
 
-            database.LinetypeTable.Add(record);
-            return record;
+            record.PatternLength = linetype.PatternLength;
+        }
+
+        private static readonly IReadOnlyList<int> LinetypeGroupOrder = Array.AsReadOnly(
+            new[] { 100, 100, 2, 70, 3, 72, 73, 40, 49, 74, 75, 340, 46, 50, 44, 45, 9 }
+        );
+
+        private static readonly int[] LinetypeDashCodes = { 73, 49, 74, 75, 340, 46, 50, 44, 45, 9 };
+
+        /// <summary>
+        /// Replaces the dash definition of an already-resident LTYPE record when reloading changes the element count,
+        /// keeping the record's handle intact while letting GeometryHelper's own linetype API serialize every LTYPE group
+        /// via a temporary record that is erased immediately afterwards.
+        /// </summary>
+        private static void ReplaceResidentDashes(
+            DxfDatabase database,
+            DxfLinetypeTableRecord record,
+            CadLinetypeDefinition linetype,
+            DxfTextStyleTableRecord[] styles
+        )
+        {
+            string tempName;
+
+            do
+            {
+                tempName = "__reload_" + Guid.NewGuid().ToString("N");
+            } while (database.LinetypeTable.Has(tempName));
+
+            var fresh = new DxfLinetypeTableRecord { Name = tempName };
+            WriteRecordDashes(fresh, linetype, styles);
+            database.LinetypeTable.Add(fresh);
+
+            try
+            {
+                var groups = new List<KeyValuePair<int, string>>();
+
+                foreach (DxfTypedValue group in fresh.Item.File.OwnGroupsOf(fresh.Item, 0))
+                {
+                    if (Array.IndexOf(LinetypeDashCodes, (int)group.TypeCode) >= 0)
+                    {
+                        groups.Add(new KeyValuePair<int, string>(group.TypeCode, group.Value));
+                    }
+                }
+
+                record.Item.File.ReplaceOwn(record.Item, 0, LinetypeDashCodes, groups, LinetypeGroupOrder, false);
+            }
+            finally
+            {
+                fresh.Erase();
+            }
         }
 
         /// <summary>

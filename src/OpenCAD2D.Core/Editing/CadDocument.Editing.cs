@@ -3210,12 +3210,14 @@ namespace OpenCAD2D
             public HashSet<string> Layers { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         }
 
-        /// <summary>Whether a setting changes how every space is drawn: $LTSCALE, $PDMODE, $PDSIZE, $ATTMODE, $FILLMODE and $QTEXTMODE of the header, PDFFRAME and PDFOSNAP of the document.</summary>
+        /// <summary>Whether a setting changes how every space is drawn: $LTSCALE, $PSLTSCALE, MSLTSCALE, CANNOSCALE, $PDMODE, $PDSIZE, $ATTMODE, $FILLMODE and $QTEXTMODE of the header, PDFFRAME and PDFOSNAP of the document.</summary>
         private static bool Redraws(string property) =>
             string.Equals(property, PdfFrameProperty, StringComparison.Ordinal)
             || string.Equals(property, PdfOsnapProperty, StringComparison.Ordinal)
             || string.Equals(property, "$LTSCALE", StringComparison.Ordinal)
             || string.Equals(property, "$PSLTSCALE", StringComparison.Ordinal)
+            || string.Equals(property, "MSLTSCALE", StringComparison.Ordinal)
+            || string.Equals(property, "CANNOSCALE", StringComparison.Ordinal)
             || string.Equals(property, "$PDMODE", StringComparison.Ordinal)
             || string.Equals(property, "$PDSIZE", StringComparison.Ordinal)
             || string.Equals(property, "$ATTMODE", StringComparison.Ordinal)
