@@ -44,7 +44,7 @@ namespace OpenCAD2D
                 }
             }
 
-            var session = new CadCommandSession(document);
+            var session = new CadCommandSession(document, null, attachFieldVariable: false);
             session.Start("LIST");
             session.FeedSelection(handles);
             int mark = session.History.Count;

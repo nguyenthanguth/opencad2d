@@ -1342,7 +1342,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Saves the drawing to its file as <see cref="Save()"/> does, the file it replaces kept as the .bak beside it where
         /// <paramref name="keepBackup"/> is set: QSAVE with ISAVEBAK 1. <paramref name="fieldVariable"/> is what a system variable
-        /// holds for the session that saves (see <see cref="FieldVariable"/>); null for the document's own.
+        /// holds for the session that saves (see <see cref="FieldVariable"/>); null uses <see cref="FieldVariable"/>, or a fresh
+        /// default-registry lookup when the document has no session.
         /// </summary>
         internal void Save(bool keepBackup, Func<string, string> fieldVariable = null)
         {
@@ -1467,7 +1468,7 @@ namespace OpenCAD2D
         public void SaveAs(string path, string version, IProgress<double> progress) =>
             SaveAs(path, version, progress, false);
 
-        /// <summary>Saves the drawing as <see cref="SaveAs(string, string, IProgress{double})"/> does, the file it replaces kept as the .bak beside it where <paramref name="keepBackup"/> is set, its fields worked out with <paramref name="fieldVariable"/> (null: <see cref="FieldVariable"/>).</summary>
+        /// <summary>Saves the drawing as <see cref="SaveAs(string, string, IProgress{double})"/> does, the file it replaces kept as the .bak beside it where <paramref name="keepBackup"/> is set, its fields worked out with <paramref name="fieldVariable"/> (null: <see cref="FieldVariable"/>, or a fresh default-registry lookup when the document has no session).</summary>
         internal void SaveAs(
             string path,
             string version,
@@ -1500,7 +1501,7 @@ namespace OpenCAD2D
             Times.StampSaved();
             var said = new List<string>();
             List<DxfEntity> hidden = ShowIsolated();
-            UpdateFields(CadFieldContexts.Save, fieldVariable, fieldUndo);
+            UpdateFields(CadFieldContexts.Save, fieldVariable ?? FieldVariable ?? CadCommands.VariableLookup(this), fieldUndo);
 
             try
             {

@@ -56,7 +56,19 @@ namespace OpenCAD2D.Mcp
 
         public IReadOnlyList<string> Layouts => Spaces().Select(s => s.Name).ToList();
 
-        internal CadCommandSession Session => _session ?? (_session = new CadCommandSession(Document));
+        internal CadCommandSession Session
+        {
+            get
+            {
+                if (_session == null)
+                {
+                    _session = new CadCommandSession(Document);
+                    Document.FieldVariable = CadCommands.VariableLookup(_session);
+                }
+
+                return _session;
+            }
+        }
 
         private IEnumerable<CadSpace> Spaces() => Document.Spaces.Where(s => !s.IsBlockEditor);
 

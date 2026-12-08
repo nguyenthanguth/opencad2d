@@ -171,11 +171,20 @@ namespace OpenCAD2D
         /// <param name="registry">The commands it knows; those of <see cref="CadCommandRegistry.CreateDefault"/> where null.</param>
         /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>
         public CadCommandSession(CadDocument document, CadCommandRegistry registry = null)
+            : this(document, registry, attachFieldVariable: true) { }
+
+        /// <summary>Makes a command session, optionally attaching its system-variable reader to <see cref="CadDocument.FieldVariable"/>.</summary>
+        internal CadCommandSession(CadDocument document, CadCommandRegistry registry, bool attachFieldVariable)
         {
             Document = document ?? throw new ArgumentNullException(nameof(document));
             Registry = registry ?? CadCommandRegistry.CreateDefault();
             Editor = new CadEditor(this);
             Documents = new CadDocuments(null, document);
+
+            if (attachFieldVariable)
+            {
+                Document.FieldVariable = CadCommands.VariableLookup(this);
+            }
         }
 
         /// <summary>Raised when the prompt changes: a command started, a prompt answered, a command ended.</summary>

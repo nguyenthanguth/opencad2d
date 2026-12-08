@@ -52,11 +52,37 @@ namespace OpenCAD2D
         internal static CadFieldContext FieldContext(CadCommandSession session, int reason) =>
             new CadFieldContext(session.Document, reason) { Variable = VariableLookup(session) };
 
+        private static readonly Lazy<CadCommandRegistry> DefaultFieldRegistry = new Lazy<CadCommandRegistry>(
+            CadCommandRegistry.CreateDefault
+        );
+
         /// <summary>What a field reads a system variable with in a session: <see cref="SessionVariable"/> of it.</summary>
         internal static Func<string, string> VariableLookup(CadCommandSession session) =>
             name => SessionVariable(session, name);
 
-        /// <summary>The value of a system variable as a field shows it: a text without its quotes, a real to six places, a point as x, y, z; null where there is none of the name.</summary>
+        /// <summary>
+        /// What a field reads a system variable with when no command session is attached (as when a drawing is opened or saved
+        /// without a session): creates a session against the shared default registry on first lookup and reads through
+        /// <see cref="SessionVariable"/>, reusing the same system-variable table as a command session.
+        /// </summary>
+        internal static Func<string, string> VariableLookup(CadDocument document)
+        {
+            CadCommandSession session = null;
+            return name =>
+                SessionVariable(
+                    session
+                        ?? (
+                            session = new CadCommandSession(
+                                document,
+                                DefaultFieldRegistry.Value,
+                                attachFieldVariable: false
+                            )
+                        ),
+                    name
+                );
+        }
+
+        /// <summary>The value of a system variable as a field shows it: a text without its quotes, a real to six places at full precision, a point as x, y, z; null where there is none of the name.</summary>
         private static string SessionVariable(CadCommandSession session, string name)
         {
             CadSystemVariable variable = session.Registry.FindVariable(name);
@@ -66,18 +92,39 @@ namespace OpenCAD2D
                 return null;
             }
 
-            string shown = variable.GetValue(session);
-
             switch (variable.Kind)
             {
                 case CadVariableKind.Text:
-                    return shown.Length >= 2 && shown[0] == '"' ? shown.Substring(1, shown.Length - 2) : shown;
+                    string shownText = variable.GetValue(session);
+                    return shownText.Length >= 2 && shownText[0] == '"'
+                        ? shownText.Substring(1, shownText.Length - 2)
+                        : shownText;
                 case CadVariableKind.Real:
-                    return double.TryParse(shown, NumberStyles.Float, CultureInfo.InvariantCulture, out double real)
+                    double[] realNumbers = variable.GetNumbers(session);
+
+                    if (realNumbers != null && realNumbers.Length > 0)
+                    {
+                        return realNumbers[0].ToString("F6", CultureInfo.InvariantCulture);
+                    }
+
+                    string shownReal = variable.GetValue(session);
+                    return double.TryParse(shownReal, NumberStyles.Float, CultureInfo.InvariantCulture, out double real)
                         ? real.ToString("F6", CultureInfo.InvariantCulture)
-                        : shown;
+                        : shownReal;
                 case CadVariableKind.Point:
-                    string[] parts = shown.Split(',');
+                    if (variable.ValueForLisp(session) is double[] coords && coords.Length > 0)
+                    {
+                        var exact = new List<string>(coords.Length);
+
+                        foreach (double coord in coords)
+                        {
+                            exact.Add(coord.ToString("F6", CultureInfo.InvariantCulture));
+                        }
+
+                        return string.Join(", ", exact);
+                    }
+
+                    string[] parts = variable.GetValue(session).Split(',');
                     var points = new List<string>();
 
                     foreach (string part in parts)
@@ -91,6 +138,7 @@ namespace OpenCAD2D
 
                     return string.Join(", ", points);
                 default:
+                    string shown = variable.GetValue(session);
                     return shown == "ON" ? "1"
                         : shown == "OFF" ? "0"
                         : shown;
