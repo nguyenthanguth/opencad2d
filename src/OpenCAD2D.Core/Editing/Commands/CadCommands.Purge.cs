@@ -204,7 +204,7 @@ namespace OpenCAD2D
                 purged.AddRange(chosen);
             }
 
-            WritePurged(c, kinds, purged, found);
+            WritePurged(c, kinds, purged, found, !verify);
         }
 
         /// <summary>Erases named objects, each by its kind and name, as one edit; whether it was made.</summary>
@@ -229,14 +229,17 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// "Deleting layer "TMP"." for each object purged, then "2 layers deleted." for each kind, in the order of the kinds; where
-        /// <paramref name="found"/> is given, "No unreferenced layers found." for a kind none of whose objects was found unused.
+        /// "Deleting layer "TMP"." for each object purged, then "2 layers deleted." for each kind (omitted when
+        /// <paramref name="reportDeleted"/> is false, as AutoCAD 2021 does for <c>-PURGE</c> with Verify = Yes), in the
+        /// order of the kinds; where <paramref name="found"/> is given, "No unreferenced layers found." for a kind none
+        /// of whose objects was found unused.
         /// </summary>
         private static void WritePurged(
             CadCommandContext c,
             IEnumerable<string[]> kinds,
             List<KeyValuePair<string[], string>> purged,
-            HashSet<string[]> found = null
+            HashSet<string[]> found = null,
+            bool reportDeleted = true
         )
         {
             foreach (string[] kind in kinds)
@@ -268,17 +271,20 @@ namespace OpenCAD2D
                         );
                     }
 
-                    foreach (string name in names)
+                    if (reportDeleted)
                     {
-                        c.Write("Deleting " + kind[1] + " \"" + name + "\".");
-                    }
+                        foreach (string name in names)
+                        {
+                            c.Write("Deleting " + kind[1] + " \"" + name + "\".");
+                        }
 
-                    c.Write(
-                        names.Count.ToString(CultureInfo.InvariantCulture)
-                            + " "
-                            + (names.Count == 1 ? kind[1] : kind[2])
-                            + " deleted."
-                    );
+                        c.Write(
+                            names.Count.ToString(CultureInfo.InvariantCulture)
+                                + " "
+                                + (names.Count == 1 ? kind[1] : kind[2])
+                                + " deleted."
+                        );
+                    }
                 }
                 else if (found != null && !found.Contains(kind))
                 {

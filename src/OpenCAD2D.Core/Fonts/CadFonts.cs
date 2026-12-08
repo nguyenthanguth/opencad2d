@@ -723,6 +723,22 @@ namespace OpenCAD2D
                 || string.Equals(trimmed, BuiltInName + ".shx", StringComparison.OrdinalIgnoreCase);
         }
 
+        /// <summary>Gets whether a font's name is one of AutoCAD's known big fonts (with or without .shx), reusing <see cref="BigPages"/>.</summary>
+        internal static bool IsKnownBigFont(string name)
+        {
+            string trimmed = (name ?? string.Empty).Trim();
+
+            if (trimmed.Length == 0 || trimmed.IndexOfAny(new[] { '\\', '/', ':' }) >= 0)
+            {
+                return false;
+            }
+
+            string bare = trimmed.EndsWith(".shx", StringComparison.OrdinalIgnoreCase)
+                ? trimmed.Substring(0, trimmed.Length - 4)
+                : trimmed;
+            return BigPages.ContainsKey(bare);
+        }
+
         /// <summary>A name as <see cref="Substitutions"/> gives it, by its whole name, its name without the extension, or for an SHX name with .shx; the name itself where none is given.</summary>
         private string Substitute(string name, bool tryShx)
         {

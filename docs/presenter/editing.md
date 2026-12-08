@@ -4432,20 +4432,25 @@ annotative at where it has none.
 -STYLE asks `Enter name of text style or [?] <Standard>:`, `Specify font name or font filename (for SHX) <txt>:`, then
 `Specify height of text or [Annotative] <0.0000>:`, the width factor, the obliquing angle, backwards, upside-down and, for an
 SHX font, `Vertical? [Yes/No] <No>:`. A new style starts from the defaults, txt with a height of 0 and a width of 1, whatever
-the current style is; an existing one offers its own font file, `<txt.shx>`, and says `Existing style.` (and `Full font name
-= Arial` for a TrueType font). A font typed without a `.shx`, `.ttf`, `.ttc` or `.otf` extension is the SHX file of
-AutoCAD's own names (`romans` is `romans.shx`, `txt` is `txt.shx`; the TrueType files of the same names that Windows may
-hold are not taken), else an installed TrueType family of that exact name (`Arial`, including every face of a `.ttc`
-collection such as `MS PGothic` or `Cambria Math`, written as `<family>.ttf` for faces after the first as AutoCAD 2021
-does), else an SHX file of the name typed (`nosuch` is `nosuch.shx` and `my.1` is `my.1.shx`, drawn in the presenter's
-own font where the drawing's font folders hold none; AutoCAD 2021's console refuses unknown names with `Font not
-available.` and creates no style). Typing a TrueType file name (such as `arialbd.ttf` or `arialbi.ttf`) records its
-family (`Arial`) and bold/italic flags as AutoCAD 2021 does; invalid path characters (such as `bad|name`) write `Font not
-available.` and end the command without creating a style. Annotative at the height asks `Create annotative text style [Yes/No]
-<Yes>:`, for Yes `Match text orientation to layout? [Yes/No] <No>:` (asked, not kept), and then the height again; the style
-has the extended data AcadAnnotative, and No adds nothing. `-STYLE ?` filters the styles listed by the wildcard pattern typed
-(writing `  No matching text styles found.` when none match, as AutoCAD 2021 does), and invalid style names, shape-file styles,
-width factors or obliquing angles are refused before adding or changing the style.
+the current style is; an existing one offers its own font file (or `<txt.shx,bigfont.shx>` when a big font is set) and says
+`Existing style.` (and `Full font name = Arial Bold Italic` for a TrueType font, including `Bold` / `Italic`). Comma syntax (`txt.shx,bigfont.shx` or `txt,bigfont`) sets both `FileName` (group 3) and `BigFontFileName` (group 4), refusing
+a non-bigfont second half with `<name> is a normal font, not a bigfont.`; typing a standalone big font (`bigfont` or `bigfont.shx`)
+keeps the style's primary SHX font (`txt.shx`) and sets group 4. A font typed without a `.shx`, `.ttf`, `.ttc` or `.otf` extension
+matches AutoCAD's own SHX names (`romans` is `romans.shx`, `txt` is `txt.shx`; the TrueType files of the same names that Windows
+may hold are not taken), the built-in `opencad2d` font, or an SHX file located in the drawing's font folders, else an installed
+TrueType family (including `Bold`, `Italic` and `Bold Italic` suffixes and every face of a `.ttc` collection such as `MS PGothic`
+or `Cambria Math`, written as `<family>.ttf` for faces after the first as AutoCAD 2021 does). Typing an installed or located
+TrueType file name (such as `arialbd.ttf` or `arialbi.ttf`) records its family (`Arial`) and bold/italic flags; missing `.ttf`/`.ttc`/`.otf`
+files write `Font file doesn't exist.`, and unknown font names or missing `.shx` files write `Font not available.` and end the
+command without creating a style. Annotative at the height asks `Create annotative text style [Yes/No] <Yes>:`, for Yes
+`Match text orientation to layout? [Yes/No] <No>:` (defaulting to `<Yes>` when already matched, storing `AcadAnnoPO` extended
+data `(1070 . 1)` via `CadTextStyleSettings.MatchOrientation` and removing it when set to No or when Annotative is turned off),
+and then the height again; the style has the extended data `AcadAnnotative`, and No adds nothing. `-STYLE ?` (and `-TEXT`/`-MTEXT`
+`Style` `?`) prints `Text styles:`, lists matching styles in `SORT_STRINGSORT` order (`S_*` before `Standard`) with the quoted name
+padded to 12 columns plus two spaces, `Font typeface: <full name>` for TrueType or `Font files: <shx>[,<bigfont>]` for SHX,
+space-separated `Generation:` flags (`Backwards Upside-down Vertical`), `  No matching text styles found.` when none match, and
+`Current text style: "<name>"`; invalid style names, shape-file styles, width factors or obliquing angles are refused before
+adding or changing the style.
 
 A dimension drawn by an annotative dimension style (the Annotative box of the Fit tab in the Dimension Style Manager, which is the
 style's extended data AcadAnnotative, written by Modify and New and copied by Start With) is annotative at the annotation scale of

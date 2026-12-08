@@ -313,6 +313,8 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
             Assert.DoesNotContain(session.History, l => l.StartsWith("Deleting ", StringComparison.Ordinal));
             Assert.DoesNotContain(session.History, l => l.EndsWith(" deleted.", StringComparison.Ordinal));
+            Assert.DoesNotContain(session.History, l => l.Contains("Deleting layer"));
+            Assert.DoesNotContain(session.History, l => l.Contains("layer deleted."));
             string[] layers = document.Database.LayerTable.Select(l => l.Name).ToArray();
             Assert.DoesNotContain("EMPTY1", layers);
             Assert.Contains("EMPTY2", layers);

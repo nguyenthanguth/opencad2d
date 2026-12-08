@@ -728,6 +728,8 @@ namespace OpenCAD2D.UnitTest
             Assert.False(document.Database.BlockTable.Has("OUTER"));
             Assert.True(document.Database.BlockTable.Has("INNER"));
             Assert.DoesNotContain(session.History, l => l.EndsWith(" deleted.", StringComparison.Ordinal));
+            Assert.DoesNotContain(session.History, l => l.Contains("Deleting block"));
+            Assert.DoesNotContain(session.History, l => l.Contains("block deleted."));
         }
 
         /// <summary>A line A, a circle B and a line C, and a line D, in that order.</summary>
