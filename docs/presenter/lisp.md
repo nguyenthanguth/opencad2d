@@ -892,10 +892,10 @@ ends. The first argument gives it a mode:
 | Mode | The set |
 |---|---|
 | `"X"` or `"_X"` | the whole drawing, every space, the newest object first |
-| `"A"` or `"_A"` | all objects in the current space whose layer is not frozen, the newest object first |
-| `"W"`, `"C"` | the window or crossing of two points: `(ssget "W" '(-1 -1) '(11 1))` |
-| `"WP"`, `"CP"`, `"F"` | a polygon, a crossing polygon or a fence through a list of points |
-| `"L"`, `"P"` | the last object, the previous selection |
+| `"A"` or `"_A"` | all objects in the current space whose layer is not frozen or viewport-frozen (excluding paper viewport 1), the newest object first |
+| `"W"`, `"C"` | the window or crossing of two points (limited to the current view when one is open): `(ssget "W" '(-1 -1) '(11 1))` |
+| `"WP"`, `"CP"`, `"F"` | a window polygon (limited to the current view when one is open), a crossing polygon or a fence through a list of points (crossing polygons and fences are not held to the current view, matching AutoCAD 2021) |
+| `"L"`, `"P"` | the last selectable object (skipping off/frozen/viewport-frozen layers and paper viewport 1, keeping hidden objects), the previous selection |
 | `"I"` | the objects selected before the command (PICKFIRST), which stay selected |
 | `":S"` | one pick or one window ends the selection |
 | `":L"` | leaves out the objects on a locked layer, and says how many |

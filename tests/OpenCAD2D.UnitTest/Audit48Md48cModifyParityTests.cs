@@ -294,11 +294,13 @@ namespace OpenCAD2D.UnitTest
             Near(new GeoPoint3(40, 10, 0), extended.StartPoint);
             Near(new GeoPoint3(50, 10, 0), extended.EndPoint);
 
-            // (c) With EDGEMODE=1, REGION edges are NOT extended (AutoCAD probe1 REGION_EDGEMODE1).
+            // (c) With EDGEMODE=1, REGION edges are NOT extended for TRIM or EXTEND (AutoCAD probe1 REGION_EDGEMODE1).
             CadDocument emDoc = Blank();
             DxfUnknownEntity emReg = AddRectRegion(emDoc, 50, 0, 70, 20);
             var above = new DxfLine(new GeoPoint3(40, 30, 0), new GeoPoint3(80, 30, 0));
+            var aboveStub = new DxfLine(new GeoPoint3(40, 35, 0), new GeoPoint3(45, 35, 0));
             emDoc.Database.ModelSpace.AppendEntity(above);
+            emDoc.Database.ModelSpace.AppendEntity(aboveStub);
 
             CadCommandSession emSession = Start(
                 emDoc,
@@ -316,11 +318,16 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.Contains("Does not intersect with the cutting edge.", emSession.History);
             Near(new GeoPoint3(80, 30, 0), Entity<DxfLine>(emDoc, above.Handle).EndPoint);
+
+            int extMark = emSession.History.Count;
+            Run(emSession, "EXTEND", "O", "S", "B", new[] { emReg.Handle }, Enter, P(44, 35), Enter);
+            Assert.Contains("Path does not intersect with the bounding edge.", emSession.History.Skip(extMark));
+            Near(new GeoPoint3(45, 35, 0), Entity<DxfLine>(emDoc, aboveStub.Handle).EndPoint);
         }
 
-        // Row 7 subset: EDGEMODE, PROJMODE and EXPLMODE registered, validated, undoable and honoured (AutoCAD probe1/3/4/5).
+        // Row 7 subset: EDGEMODE and PROJMODE registered/validated/honoured, and EXPLMODE=0 allows equal-magnitude positive-product (-2,-2,2) (AutoCAD probe1/4).
         [Fact]
-        public void Row7_EdgeModeProjModeExplMode_RegisteredValidatedAndHonoured()
+        public void Row7_EdgeModeProjMode_AndExplModePositiveDetScale_MatchAutoCad2021()
         {
             CadDocument doc = Blank();
             CadCommandSession session = Start(doc);
@@ -329,8 +336,6 @@ namespace OpenCAD2D.UnitTest
             Run(session, "(getvar \"EDGEMODE\")");
             Assert.Equal("0", session.History.Last());
             Run(session, "(getvar \"PROJMODE\")");
-            Assert.Equal("1", session.History.Last());
-            Run(session, "(getvar \"EXPLMODE\")");
             Assert.Equal("1", session.History.Last());
 
             // Range refusals match AutoCAD 2021 (probe1).
@@ -348,14 +353,6 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Requires an integer between 0 and 2.", session.History);
             Run(session, "0");
             Run(session, "(getvar \"PROJMODE\")");
-            Assert.Equal("0", session.History.Last());
-
-            Run(session, "SETVAR", "EXPLMODE", "-1");
-            Assert.Contains("Requires 0 or 1 only.", session.History);
-            Run(session, "2");
-            Assert.Contains("Requires 0 or 1 only.", session.History);
-            Run(session, "0");
-            Run(session, "(getvar \"EXPLMODE\")");
             Assert.Equal("0", session.History.Last());
 
             // EDGEMODE=1 honoured in TRIM Standard (cuts at implied edge), and TRIM Edge updates EDGEMODE.
@@ -406,44 +403,36 @@ namespace OpenCAD2D.UnitTest
             Run(projSession, "SETVAR", "PROJMODE", "1", "TRIM", new[] { highEdge.Handle }, Enter, P(15, 0), Enter);
             Near(new GeoPoint3(10, 0, 0), Entity<DxfLine>(projDoc, baseLine.Handle).EndPoint);
 
-            // EXPLMODE=0 rejects non-uniform and mirrored inserts at selection, allows uniform positive & (-2,-2,2).
+            // EXPLMODE=0 rejects reflections (-2,-2,-2), but explodes equal-magnitude positive-product (-2,-2,2) (AutoCAD probe4 case B & C).
             CadDocument expDoc = Blank();
             DxfBlockTableRecord blk = DefineLineBlock(expDoc, "B_XM");
-            var nus = new DxfBlockReference(new GeoPoint3(0, 0, 0), blk) { ScaleFactors = new GeoVector3(2, 1, 1) };
-            var mirrored = new DxfBlockReference(new GeoPoint3(20, 0, 0), blk)
+            var negCube = new DxfBlockReference(new GeoPoint3(0, 0, 0), blk)
             {
-                ScaleFactors = new GeoVector3(-1, 1, 1),
+                ScaleFactors = new GeoVector3(-2, -2, -2),
             };
             var rot180 = new DxfBlockReference(new GeoPoint3(40, 0, 0), blk)
             {
                 ScaleFactors = new GeoVector3(-2, -2, 2),
             };
-            expDoc.Database.ModelSpace.AppendEntity(nus);
-            expDoc.Database.ModelSpace.AppendEntity(mirrored);
+            expDoc.Database.ModelSpace.AppendEntity(negCube);
             expDoc.Database.ModelSpace.AppendEntity(rot180);
 
             CadCommandSession expSession = Start(expDoc, "SETVAR", "EXPLMODE", "0");
             int mark = expSession.History.Count;
-            Run(expSession, "EXPLODE", new[] { nus.Handle, mirrored.Handle }, Enter);
+            Run(expSession, "EXPLODE", new[] { negCube.Handle }, Enter);
             List<string> refusedOut = expSession.History.Skip(mark).ToList();
-            Assert.Contains("2 were not uniformly and positively scaled.", refusedOut);
+            Assert.Contains("1 was not uniformly and positively scaled.", refusedOut);
             Assert.Equal("None found.", refusedOut.Last());
-            Assert.NotNull(expDoc.FindEntity(nus.Handle));
-            Assert.NotNull(expDoc.FindEntity(mirrored.Handle));
+            Assert.NotNull(expDoc.FindEntity(negCube.Handle));
 
-            // (-2, -2, 2) explodes even when EXPLMODE=0 (AutoCAD probe4 case C).
             Run(expSession, "EXPLODE", new[] { rot180.Handle }, Enter);
             Assert.Null(expDoc.FindEntity(rot180.Handle));
             Assert.Single(All<DxfLine>(expDoc.ModelSpace));
-
-            // EXPLMODE=1 explodes non-uniform (2, 1, 1).
-            Run(expSession, "SETVAR", "EXPLMODE", "1", "EXPLODE", new[] { nus.Handle }, Enter);
-            Assert.Null(expDoc.FindEntity(nus.Handle));
         }
 
-        // Row 9: EXPLODE wide polyline warnings, ELLIPSE/SPLINE/RAY/XLINE after Enter, 280=0 "could not be exploded", MINSERT at selection.
+        // Row 9 (what int32 lacked): EXPLODE wide polyline warnings and ELLIPSE/SPLINE/RAY/XLINE kept until Enter.
         [Fact]
-        public void Row9_Explode_WarningsAndRefusalTiming_MatchAutoCad2021()
+        public void Row9_Explode_WidePolylineWarnings_AndEllipseSplineRayXline_MatchAutoCad2021()
         {
             // (a) Wide LWPOLYLINE prints both width-lost warning lines once per wide polyline; zero-width prints neither.
             var wide1 = new DxfPolyline();
@@ -510,32 +499,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Cannot explode XLINE", infSession.History);
             Assert.DoesNotContain("were not able to be exploded.", infSession.History);
 
-            // (c) Block with Explodable=false (280=0): kept at selection, reports "1 could not be exploded." after Enter (AutoCAD probe3).
-            CadDocument noExpDoc = Blank();
-            DxfBlockTableRecord noExpBlk = DefineLineBlock(noExpDoc, "B_NOEXP", explodable: false);
-            var noExpIns = new DxfBlockReference(new GeoPoint3(0, 0, 0), noExpBlk);
-            noExpDoc.Database.ModelSpace.AppendEntity(noExpIns);
-
-            CadCommandSession noExpSession = Start(noExpDoc, "EXPLODE", new[] { noExpIns.Handle });
-            Assert.DoesNotContain("1 was not able to be exploded.", noExpSession.History);
-            Assert.DoesNotContain("1 could not be exploded.", noExpSession.History);
-            Run(noExpSession, Enter);
-            Assert.Contains("1 could not be exploded.", noExpSession.History);
-            Assert.DoesNotContain("None found.", noExpSession.History);
-            Assert.NotNull(noExpDoc.FindEntity(noExpIns.Handle));
-
-            // (d) MINSERT: reported at selection time ("1 was minserted."), then "None found." on Enter (AutoCAD probe2/3).
-            CadDocument minDoc = Blank();
-            DxfBlockTableRecord minBlk = DefineLineBlock(minDoc, "B_MIN");
-            var minsert = new DxfMInsertBlock(new GeoPoint3(0, 0, 0), minBlk, 2, 2, 10.0, 10.0);
-            minDoc.Database.ModelSpace.AppendEntity(minsert);
-
-            CadCommandSession minSession = Start(minDoc, "EXPLODE", new[] { minsert.Handle });
-            Assert.Contains("1 was minserted.", minSession.History);
-            Run(minSession, Enter);
-            Assert.Equal("None found.", minSession.History.Last());
-
-            // (e) Associative patterned HATCH exploded prints "Hatch boundary associativity removed." (Row 9b verified).
+            // (c) Associative patterned HATCH exploded prints "Hatch boundary associativity removed." (Row 9b verified).
             CadDocument hatchDoc = Drawing(ClosedRect(0, 0, 10, 10));
             CadCommandSession hatchSession = Start(hatchDoc, "-HATCH", "P", "ANSI31", "1", "0", P(5, 5), Enter);
             DxfHatch assocHatch = Assert.Single(All<DxfHatch>(hatchDoc.ModelSpace));
@@ -545,7 +509,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Hatch boundary associativity removed.", hatchSession.History.Skip(hatchMark));
         }
 
-        // Row 12: TRIM messages for non-trimmable objects and no intersection with cutting edge (AutoCAD 01b).
+        // Row 12: TRIM messages for non-trimmable objects and no intersection with cutting edge (including MLINE).
         [Fact]
         public void Row12_TrimMessages_CannotTrimObject_AndDoesNotIntersectWithCuttingEdge()
         {
@@ -587,11 +551,23 @@ namespace OpenCAD2D.UnitTest
             Assert.DoesNotContain("This block reference cannot be trimmed.", session.History);
             Assert.DoesNotContain("This region cannot be trimmed.", session.History);
             Assert.DoesNotContain("This text cannot be trimmed.", session.History);
+
+            // TRIM of an MLINE that misses the cutting edge uses the same AutoCAD wording (MlineTrim.cs).
+            CadDocument mlineDoc = Blank();
+            CadCommandSession mlineSession = Start(mlineDoc, "MLINE", P(0, 0), P(20, 0), Enter);
+            DxfUnknownEntity mline = Assert.Single(All<DxfUnknownEntity>(mlineDoc.ModelSpace));
+            var farEdge = Line3(10, 20, 0, 10, 30, 0);
+            mlineDoc.Database.ModelSpace.AppendEntity(farEdge);
+            int mlMark = mlineSession.History.Count;
+            Run(mlineSession, "TRIM", "O", "S", "T", new[] { farEdge.Handle }, Enter, new[] { mline.Handle }, Enter);
+            List<string> mlOut = mlineSession.History.Skip(mlMark).ToList();
+            Assert.Contains("Does not intersect with the cutting edge.", mlOut);
+            Assert.DoesNotContain("Object does not intersect an edge.", mlOut);
         }
 
-        // Row 13: JOIN "0 objects joined, N objects discarded..." and "2 elliptical arcs joined into 1 arc" (AutoCAD 09b/probe2).
+        // Row 13: JOIN "0 objects joined, N objects discarded...", quiet source-alone Enter, and "2 elliptical arcs joined into 1 arc".
         [Fact]
-        public void Row13_JoinWording_ZeroObjectsJoined_AndEllipticalArcsInto1Arc()
+        public void Row13_JoinWording_ZeroObjectsJoined_QuietSourceAlone_AndEllipticalArcsInto1Arc()
         {
             // (a) Disjoint lines -> "0 objects joined, 2 objects discarded from the operation".
             DxfLine l1 = Line3(0, 0, 0, 10, 0, 0);
@@ -607,7 +583,14 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession mixedSession = Start(mixedDoc, "JOIN", new[] { ln.Handle, cir.Handle }, Enter);
             Assert.Contains("0 objects joined, 2 objects discarded from the operation", mixedSession.History);
 
-            // (c) Two elliptical arcs -> "2 elliptical arcs joined into 1 arc" (not "into 1 elliptical arc").
+            // (c) Source picked alone, then Enter at "Select objects to join:" -> AutoCAD 2021 writes nothing (rv-md48c-probe/p2.out).
+            DxfLine alone = Line3(0, 0, 0, 10, 0, 0);
+            CadDocument aloneDoc = Drawing(alone);
+            CadCommandSession aloneSession = Start(aloneDoc, "JOIN", new[] { alone.Handle }, Enter, Enter);
+            Assert.DoesNotContain(aloneSession.History, l => l.Contains("discarded"));
+            Assert.DoesNotContain(aloneSession.History, l => l.Contains("0 objects joined"));
+
+            // (d) Two elliptical arcs -> "2 elliptical arcs joined into 1 arc" (not "into 1 elliptical arc").
             var e1 = new DxfEllipse(new GeoPoint3(5, 0, 0), Up, new GeoVector3(5, 0, 0), 0.6, 0, Math.PI / 2.0);
             var e2 = new DxfEllipse(new GeoPoint3(5, 0, 0), Up, new GeoVector3(5, 0, 0), 0.6, Math.PI, 1.5 * Math.PI);
             CadDocument ellDoc = Drawing(e1, e2);

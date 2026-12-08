@@ -226,7 +226,7 @@ namespace OpenCAD2D
                 case "USED":
                     return Bool(context.IsUsed(layer));
                 case "UNRECONCILED":
-                    return Bool(false);
+                    return Bool(!CadLayerEditor.IsReconciled(layer));
                 case "VPOVERRIDES":
                     return Bool(layer.HasOverrides);
                 default:

@@ -154,7 +154,7 @@ namespace OpenCAD2D
                     return true;
                 }
 
-                c.Write("Object does not intersect an edge.");
+                c.Write("Does not intersect with the cutting edge.");
                 return false;
             }
 

@@ -13,6 +13,8 @@ namespace OpenCAD2D
         {
             registry.Add(new CadCommand("DIMOVERRIDE", DimOverride));
             registry.Add(new CadCommand("MLEADEREDIT", MLeaderEdit));
+            registry.Add(new CadCommand("AIMLEADEREDITADD", MLeaderEdit));
+            registry.Add(new CadCommand("AIMLEADEREDITREMOVE", MLeaderEditRemove));
             registry.Add(new CadCommand("TEXTALIGN", TextAlign, true));
             registry.Add(new CadCommand("MLEADERALIGN", MLeaderAlign, true));
             registry.Add(new CadCommand("MLEADERCOLLECT", MLeaderCollect, true));

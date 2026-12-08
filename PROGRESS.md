@@ -444,11 +444,16 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     unit 20899/20912 (11 fixed after, Row57 file in use, 45/45 alone); wpf 4968/4971 (StylePreview timing, 47/47
     alone); plugins 170+135; remote 483; pystubs 77; mcp 858; csharpier green; python synth/sheet reruns green on
     both runtimes. Stays on Lib 13.17.3 (GH main 1190d4cb breaks 93 Dim tests: ghfu3 first). MERGED to main.
-  - (running, 2026-12-08) int31 next. In review/rounds: ghfu3 (GH), lay43b, hat42b r2, hat42a r2, hat42c, fld1 r2,
-    lay43a r2, ghdw4 (GH). After ghfu3: GH int, GH suite, GH main, update-lib into int31, rerun the Dim tests.
-    Follow-ups: dim41b pairwise SetDimjustOverride, dim41a LEFT note, p33core Row05/06/37 budgets, radius/diameter
-    prefix overload, R2013+ closed fit spline read open, MLEADER attribute index, R2000/R2004 block records, jogged
-    radius with DIMTSZ, TABLE by window height, Row16_Pick/StylePreview flakes. Waiting on the maintainer: a
+  - fix3/int31 (from main 144af4a4): fld1, fu10, fu11, fu12, lay43a, lay43b, hat42b, hat42c, Lib from GeometryHelper
+    b7cd51cf (ghfu3), lead fixes (a session's field reader held weakly: closed sessions leaked through
+    Document.FieldVariable; csharpier; review nits). F3INT31B: build; unit 21000/21001; wpf over its 40 min under load
+    twice, rerun alone 4972/4974 (NewFromTemplate CtrlShiftN reads the real keyboard state, 11/11 alone); plugins
+    170+135; remote 483; pystubs 77; mcp 859; python 1879 (both); csharpier green. MERGED to main.
+  - (running, 2026-12-08 night) int32 next (approved): fu9, fld2, b44a, b44b, b44c (row parked by the three-rounds
+    rule), b44d, m45c, m45b, s47b; then the Lib from GH main 081f5abb (ghfu6-ghfu9) with its four fixes. GH ghint6:
+    ghfu10 (multiline attributes R2000-R2018). In review/rounds: hat42a r5 (last), m45a r3, l46a r2, l46b, s47a,
+    i48, md48a/b/c (audit48 modify commands), ghfu11 r2, ghfu12 (GH); audit49 (draw commands) running. Parked:
+    hatch follow cost grows with drawing size (50 ms a hatch at 300 000 LINEs). Waiting on the maintainer: a
     viewport on a layout's first visit (LAYOUTCREATEVIEWPORT, audit43 row 12) vs MCP/API-built sheets.
   - (running) Read-only audits 2026-12-06 (from main 4638eba5), each turned into fix packages after: audit9 draw/modify
     commands in Editing/Commands (other1), audit10 Rendering + Mcp (G3; G1 quota), audit11 Wpf + Remote client (G3; G2, G4 quota), audit12 Core top-level files, Plugins/Pythons/Lisps/Spatial/Standards/

@@ -524,6 +524,10 @@ namespace OpenCAD2D.Remote
 
             var made = new DxfBlockTableRecord { Name = source.Name, Origin = source.Origin };
             batch.BlockTable.Add(made);
+            made.Comments = source.Comments ?? string.Empty;
+            made.Units = source.Units;
+            made.Explodable = source.Explodable;
+            made.BlockScaling = source.BlockScaling;
 
             foreach (DxfEntity inside in source)
             {

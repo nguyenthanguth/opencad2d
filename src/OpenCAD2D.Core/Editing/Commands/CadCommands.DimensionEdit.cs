@@ -1051,35 +1051,16 @@ namespace OpenCAD2D
             {
                 bool left = side == "Left";
 
-                if (dimension is DxfRotatedDimension || dimension is DxfAlignedDimension)
+                if (dimension is DxfRotatedDimension rotated)
                 {
-                    GeoPoint2 p1;
-                    GeoPoint2 p2;
-                    GeoPoint2 onLine;
-                    double angle;
-
-                    if (dimension is DxfRotatedDimension rotated)
-                    {
-                        p1 = P2(rotated.XLine1Point);
-                        p2 = P2(rotated.XLine2Point);
-                        onLine = P2(rotated.DimLinePoint);
-                        angle = rotated.Rotation;
-                    }
-                    else
-                    {
-                        var aligned = (DxfAlignedDimension)dimension;
-                        p1 = P2(aligned.XLine1Point);
-                        p2 = P2(aligned.XLine2Point);
-                        onLine = P2(aligned.DimLinePoint);
-                        angle = Math.Atan2(p2.Y - p1.Y, p2.X - p1.X);
-                    }
-
-                    var along = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
-                    double oblique = ObliqueOf(dimension);
-                    GeoPoint2 q1 = Foot(p1, onLine, along, oblique);
-                    GeoPoint2 q2 = Foot(p2, onLine, along, oblique);
-                    // AutoCAD 2021 picks DIMJUST 1 vs 2 from the dimension's own plane, independent of the current UCS.
-                    bool firstLeft = (q2 - q1).X > 1E-9;
+                    // AutoCAD 2021 picks DIMJUST 1 vs 2 from the world X span between the extension-line origins
+                    // (independent of the current UCS, rotation angle, and +Z/-Z normal).
+                    bool firstLeft = rotated.XLine2Point.X - rotated.XLine1Point.X > 1E-9;
+                    just = left == firstLeft ? 1 : 2;
+                }
+                else if (dimension is DxfAlignedDimension aligned)
+                {
+                    bool firstLeft = aligned.XLine2Point.X - aligned.XLine1Point.X > 1E-9;
                     just = left == firstLeft ? 1 : 2;
                 }
                 else if (dimension is DxfArcDimension)
@@ -1094,6 +1075,94 @@ namespace OpenCAD2D
 
             SetDimjustOverride(dimension, just);
             dimension.UsingDefaultTextPosition = true;
+        }
+
+        /// <summary>
+        /// Locates a DXF group code inside ACAD's <c>DSTYLE { ... }</c> override list, stepping in code/value pairs from
+        /// the opening brace so a <c>1070</c> override value (such as a <c>DIMDSEP</c> character of 280) is never
+        /// mistaken for a group code. Returns the index of the matching <c>1070</c> code entry (its value is at
+        /// <c>index + 1</c>), or <c>-1</c> when absent, and reports the brace indices <paramref name="open"/> and
+        /// <paramref name="close"/>.
+        /// </summary>
+        internal static int FindDstyleOverride(
+            IReadOnlyList<DxfTypedValue> xdata,
+            int targetCode,
+            out int open,
+            out int close
+        )
+        {
+            open = -1;
+            close = -1;
+
+            if (xdata == null || xdata.Count == 0)
+            {
+                return -1;
+            }
+
+            bool inAcad = false;
+
+            for (int i = 0; i < xdata.Count; i++)
+            {
+                DxfTypedValue group = xdata[i];
+
+                if (group.TypeCode == 1001)
+                {
+                    inAcad = string.Equals(group.Value?.Trim(), "ACAD", StringComparison.OrdinalIgnoreCase);
+                    continue;
+                }
+
+                if (!inAcad)
+                {
+                    continue;
+                }
+
+                if (
+                    group.TypeCode == 1000
+                    && string.Equals(group.Value?.Trim(), "DSTYLE", StringComparison.OrdinalIgnoreCase)
+                    && i + 1 < xdata.Count
+                    && xdata[i + 1].TypeCode == 1002
+                    && xdata[i + 1].Value?.Trim() == "{"
+                )
+                {
+                    open = i + 1;
+                    int found = -1;
+
+                    for (int j = open + 1; j < xdata.Count; j++)
+                    {
+                        DxfTypedValue entry = xdata[j];
+
+                        if (entry.TypeCode == 1002 && entry.Value?.Trim() == "}")
+                        {
+                            close = j;
+                            return found;
+                        }
+
+                        if (entry.TypeCode == 1070 && j + 1 < xdata.Count && xdata[j + 1].TypeCode != 1002)
+                        {
+                            if (
+                                found < 0
+                                && entry.Value != null
+                                && int.TryParse(
+                                    entry.Value.Trim(),
+                                    NumberStyles.Integer,
+                                    CultureInfo.InvariantCulture,
+                                    out int code
+                                )
+                                && code == targetCode
+                            )
+                            {
+                                found = j;
+                            }
+
+                            j++;
+                        }
+                    }
+
+                    return found;
+                }
+            }
+
+            return -1;
         }
 
         /// <summary>
@@ -1118,58 +1187,30 @@ namespace OpenCAD2D
                 return;
             }
 
-            var kept = new List<DxfTypedValue>(acad.Count);
-            bool removed = false;
-            int dstyleStart = -1;
+            int found = FindDstyleOverride(acad, 280, out int open, out int close);
 
-            for (int i = 0; i < acad.Count; i++)
+            if (found < 0)
             {
-                DxfTypedValue item = acad[i];
-
-                if (
-                    dstyleStart < 0
-                    && item.TypeCode == 1000
-                    && string.Equals(item.Value, "DSTYLE", StringComparison.OrdinalIgnoreCase)
-                    && i + 1 < acad.Count
-                    && acad[i + 1].TypeCode == 1002
-                    && acad[i + 1].Value == "{"
-                )
-                {
-                    dstyleStart = kept.Count;
-                    kept.Add(item);
-                    kept.Add(acad[++i]);
-                    continue;
-                }
-
-                if (dstyleStart >= 0 && item.TypeCode == 1002 && item.Value == "}")
-                {
-                    if (kept.Count == dstyleStart + 2)
-                    {
-                        kept.RemoveRange(dstyleStart, 2);
-                    }
-                    else
-                    {
-                        kept.Add(item);
-                    }
-
-                    dstyleStart = -1;
-                    continue;
-                }
-
-                if (dstyleStart >= 0 && item.TypeCode == 1070 && item.Value.Trim() == "280" && i + 1 < acad.Count)
-                {
-                    removed = true;
-                    i++;
-                    continue;
-                }
-
-                kept.Add(item);
+                return;
             }
 
-            if (removed)
+            var kept = new List<DxfTypedValue>(acad);
+
+            while (found >= 0)
             {
-                dimension.XData = kept.ToArray();
+                if (close >= 0 && close - open == 3)
+                {
+                    kept.RemoveRange(open - 1, close - open + 2);
+                }
+                else
+                {
+                    kept.RemoveRange(found, 2);
+                }
+
+                found = FindDstyleOverride(kept, 280, out open, out close);
             }
+
+            dimension.XData = kept.ToArray();
         }
 
         /// <summary>The angle words along a direction are turned to, so that they read from the left or from below, as AutoCAD turns them.</summary>

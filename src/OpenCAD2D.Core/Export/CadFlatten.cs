@@ -879,7 +879,7 @@ namespace OpenCAD2D
             /// the plain reference of its first cell (a reference of no drawing, which the library explodes as any), and the
             /// pieces of the other cells are those moved along the turned axes of the array.
             /// </summary>
-            private static List<KeyValuePair<DxfEntity, GeoTransform3>> Pieces(
+            internal static List<KeyValuePair<DxfEntity, GeoTransform3>> Pieces(
                 DxfBlockReference insert,
                 out int cellParts,
                 out bool skippedEmptyMInsert
@@ -976,6 +976,23 @@ namespace OpenCAD2D
 
                 return result;
             }
+        }
+
+        /// <summary>
+        /// Expands one level of a <see cref="DxfBlockReference"/> (including <see cref="DxfMInsertBlock"/> arrays)
+        /// into placed world-space copies, reusing <see cref="Walker.Pieces"/>.
+        /// </summary>
+        internal static IReadOnlyList<DxfEntity> ExpandInsertPieces(DxfBlockReference insert)
+        {
+            List<KeyValuePair<DxfEntity, GeoTransform3>> pieces = Walker.Pieces(insert, out _, out _);
+            var list = new List<DxfEntity>(pieces.Count);
+
+            foreach (KeyValuePair<DxfEntity, GeoTransform3> pair in pieces)
+            {
+                list.Add(pair.Key);
+            }
+
+            return list;
         }
     }
 }

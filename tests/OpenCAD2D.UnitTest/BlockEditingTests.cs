@@ -222,7 +222,7 @@ namespace OpenCAD2D.UnitTest
             string insert = Assert.Single(All<DxfBlockReference>(document.ModelSpace)).Handle;
 
             CadCommandSession session = Start(document, "-ATE", Enter, Enter, Enter, Enter, P(0, 5), Enter);
-            Assert.Contains("0 attributes selected.", session.History);
+            Assert.Contains("0 attributes selected.*Invalid*", session.History);
             Assert.False(session.IsRunning);
 
             session = Start(document, "-ATE", Enter, Enter, Enter, Enter, P(16.5, 11.5), new[] { insert }, Enter);
@@ -403,7 +403,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void TypedInsertOfAnotherDrawingsBlock_AsksToRedefineTheDrawingsOwn_YesTakingTheirs_NoKeepingIt()
+        public void TypedInsertOfAnotherDrawingsBlock_AsksToRedefineTheDrawingsOwn_YesTakingTheirs_NoEndingTheCommand()
         {
             string folder = Path.Combine(Path.GetTempPath(), "gh-c13b-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
@@ -415,10 +415,17 @@ namespace OpenCAD2D.UnitTest
 
                 CadDocument kept = Bubble();
                 Start(kept, "-B", "GB", P(0, 0), new[] { All<DxfLine>(kept.ModelSpace).Single().Handle }, Enter);
+                int entitiesBefore = kept.ModelSpace.Block.Count;
                 CadCommandSession session = Start(kept, "-I", "GB=" + file);
-                Assert.Equal("Block \"GB\" already exists. Redefine it? [Yes/No] <No>:", session.PromptText);
-                Run(session, Enter, P(10, 20), Enter, Enter, Enter);
+                Assert.Equal("Block \"GB\" already exists. Redefine it? [Yes/No] <N>:", session.PromptText);
+                int historyBefore = session.History.Count;
+                Run(session, "N");
+                Assert.False(session.IsRunning);
+                Assert.Equal(entitiesBefore, kept.ModelSpace.Block.Count);
+                Assert.Empty(All<DxfBlockReference>(kept.ModelSpace));
                 Assert.IsType<DxfLine>(Assert.Single(kept.Database.BlockTable["GB"]));
+                Assert.Equal(historyBefore + 1, session.History.Count);
+                Assert.Null(session.LastBlock);
 
                 CadDocument document = Bubble();
                 Start(
@@ -441,6 +448,38 @@ namespace OpenCAD2D.UnitTest
                 Near(new GeoPoint3(10, 50, 0), insert.BlockTransform.Transform(new GeoPoint3(0, 30, 0)), 1E-9);
                 AssertReopens(document);
                 UndoesToStart(document, start, "-INSERT");
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [Fact]
+        public void TypedInsertOfAnotherDrawingsBlock_EnterAtRedefinePromptDefaultsToNoAndEndsTheCommand()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "gh-c13b-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                string file = Path.Combine(folder, "bubbles.dxf");
+                WithGridBubble().Database.Save(file);
+
+                CadDocument kept = Bubble();
+                Start(kept, "-B", "GB", P(0, 0), new[] { All<DxfLine>(kept.ModelSpace).Single().Handle }, Enter);
+                int entitiesBefore = kept.ModelSpace.Block.Count;
+                CadCommandSession session = Start(kept, "-I", "GB=" + file);
+                Assert.Equal("Block \"GB\" already exists. Redefine it? [Yes/No] <N>:", session.PromptText);
+                int historyBefore = session.History.Count;
+                Run(session, Enter);
+
+                Assert.False(session.IsRunning);
+                Assert.Equal(entitiesBefore, kept.ModelSpace.Block.Count);
+                Assert.Empty(All<DxfBlockReference>(kept.ModelSpace));
+                Assert.IsType<DxfLine>(Assert.Single(kept.Database.BlockTable["GB"]));
+                Assert.Equal(historyBefore + 1, session.History.Count);
+                Assert.Null(session.LastBlock);
             }
             finally
             {

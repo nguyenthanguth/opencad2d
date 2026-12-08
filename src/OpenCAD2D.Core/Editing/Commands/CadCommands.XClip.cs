@@ -885,6 +885,27 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// AutoCAD 2021's refusal message when <paramref name="next"/> would create a zero-length segment or a strictly
+        /// self-intersecting edge (new edge or closing edge) on a polygon being picked; null when the point is valid.
+        /// </summary>
+        internal static string PolygonNextPointRefusal(IReadOnlyList<GeoPoint2> points, GeoPoint2 next)
+        {
+            int n = points.Count;
+
+            if (n > 0 && (next - points[n - 1]).Length <= ClipSegmentTolerance(points[n - 1], next))
+            {
+                return "Invalid point, polygon segment is zero length.";
+            }
+
+            if (n >= 2 && Crosses(points, next, ClipIntersectionTolerance(ClipScale(points, next))))
+            {
+                return "Invalid point, polygon segments cannot intersect.";
+            }
+
+            return null;
+        }
+
+        /// <summary>
         /// Whether a point added to a chain of points would make its last side or the closing side strictly cross a side that
         /// does not share that corner (matching AutoCAD 2021: proper crossings are refused at pick time, while touching
         /// T-junctions and collinear fold-backs are caught on Enter by <see cref="IsSelfIntersecting"/>).

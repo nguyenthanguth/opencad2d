@@ -79,7 +79,14 @@ namespace OpenCAD2D
                 seeds = c.Input.Handles;
             }
 
-            c.Document.Selection.Set(CadSelectSimilar.Find(c.Document, c.Space, seeds, SelectSimilarMode(c.Session)));
+            IReadOnlyList<string> similar = CadSelectSimilar.Find(
+                c.Document,
+                c.Space,
+                seeds,
+                SelectSimilarMode(c.Session)
+            );
+            c.Document.Selection.Set(similar);
+            c.Session.RememberSelection(similar);
         }
 
         /// <summary>

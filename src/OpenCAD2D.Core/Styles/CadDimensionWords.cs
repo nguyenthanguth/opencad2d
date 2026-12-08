@@ -61,11 +61,26 @@ namespace OpenCAD2D
             out double width,
             out double tall,
             out double depth
+        ) => TryMeasure(style, words, height, out width, out tall, out depth, out _);
+
+        /// <summary>
+        /// Measures words as <see cref="TryMeasure(DxfTextStyleTableRecord, string, double, out double, out double, out double)"/>
+        /// does, and also returns how far the ink of their last line hangs below its baseline (<paramref name="lastDepth"/>).
+        /// </summary>
+        internal static bool TryMeasure(
+            DxfTextStyleTableRecord style,
+            string words,
+            double height,
+            out double width,
+            out double tall,
+            out double depth,
+            out double lastDepth
         )
         {
             width = 0.0;
             tall = 0.0;
             depth = 0.0;
+            lastDepth = 0.0;
 
             if (style == null || string.IsNullOrWhiteSpace(words) || !(height > 0.0) || double.IsInfinity(height))
             {
@@ -133,6 +148,7 @@ namespace OpenCAD2D
                     width = known.Width;
                     tall = known.Tall;
                     depth = known.Depth;
+                    lastDepth = known.LastDepth;
                     return tall > 0.0;
                 }
 
@@ -150,7 +166,8 @@ namespace OpenCAD2D
                     height,
                     out width,
                     out tall,
-                    out depth
+                    out depth,
+                    out lastDepth
                 );
 
                 if (Equals(CadTrueTypeFonts.MeasureWidth, measure))
@@ -160,7 +177,7 @@ namespace OpenCAD2D
                         kept.Items.Clear();
                     }
 
-                    kept.Items[key] = new Measurement(width, tall, depth);
+                    kept.Items[key] = new Measurement(width, tall, depth, lastDepth);
                 }
 
                 return tall > 0.0;
@@ -176,14 +193,15 @@ namespace OpenCAD2D
             );
         }
 
-        /// <summary>What was measured of some words: their width, their height and how high their first line reaches above its baseline.</summary>
+        /// <summary>What was measured of some words: their width, their height and the baseline depths of their first and last lines.</summary>
         private readonly struct Measurement
         {
-            internal Measurement(double width, double tall, double depth)
+            internal Measurement(double width, double tall, double depth, double lastDepth)
             {
                 Width = width;
                 Tall = tall;
                 Depth = depth;
+                LastDepth = lastDepth;
             }
 
             internal double Width { get; }
@@ -191,6 +209,8 @@ namespace OpenCAD2D
             internal double Tall { get; }
 
             internal double Depth { get; }
+
+            internal double LastDepth { get; }
         }
 
         private static void Measure(
@@ -207,12 +227,14 @@ namespace OpenCAD2D
             double height,
             out double width,
             out double tall,
-            out double depth
+            out double depth,
+            out double lastDepth
         )
         {
             width = 0.0;
             tall = 0.0;
             depth = 0.0;
+            lastDepth = 0.0;
             double factor = xscale > 0.0 && !double.IsInfinity(xscale) ? xscale : 1.0;
             double safeOblique = !double.IsNaN(oblique) && !double.IsInfinity(oblique) ? oblique : 0.0;
 
@@ -268,6 +290,7 @@ namespace OpenCAD2D
                     width = measured;
                     tall = high;
                     depth = layout.FirstLineDepth;
+                    lastDepth = layout.LastLineDepth;
                 }
             }
             catch (Exception exception) when (exception is InvalidOperationException || exception is ArgumentException)

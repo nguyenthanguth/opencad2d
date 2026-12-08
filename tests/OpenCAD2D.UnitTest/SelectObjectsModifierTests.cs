@@ -131,7 +131,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, Enter);
 
-            Assert.Equal("1 found", session.History.Last());
+            Assert.Equal("1 selected, 1 found", session.History.Last());
             Assert.Equal(new[] { "A1" }, session.Gathering);
         }
 

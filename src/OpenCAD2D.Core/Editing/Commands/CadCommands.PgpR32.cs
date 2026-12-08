@@ -36,13 +36,13 @@ namespace OpenCAD2D
         /// <summary>
         /// CTABLESTYLE: a table style of the drawing made current, letters of either case alike, as Set Current makes it, one
         /// undo step; a name the drawing has no style of is refused as AutoCAD 2021 refuses it: "Cannot set CTABLESTYLE to
-        /// that value."
+        /// that value." followed by "*Invalid*".
         /// </summary>
         private static string CurrentTableStyle(CadCommandContext c, string typed)
         {
             if (CadTableStyleEditor.Find(c.Database, typed) == null)
             {
-                return "Cannot set CTABLESTYLE to that value.";
+                return RefuseInvalidValue(c, "CTABLESTYLE");
             }
 
             c.OpenUndoStep();

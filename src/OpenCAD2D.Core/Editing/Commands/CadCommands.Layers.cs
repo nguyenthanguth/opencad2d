@@ -13,8 +13,12 @@ namespace OpenCAD2D
     /// </summary>
     internal static partial class CadCommands
     {
-        /// <summary>The prefix the layers LAYISO turned off are remembered under, for LAYUNISO.</summary>
+        /// <summary>The prefixes LAYISO remembers isolated layers and the previous current layer under, for LAYUNISO.</summary>
         private const string Isolated = "layiso:";
+        private const string IsolatedOff = "layiso:off:";
+        private const string IsolatedLock = "layiso:lock:";
+        private const string IsolatedVpFreeze = "layiso:vpf:";
+        private const string IsolatedCurrent = "layiso:clayer:";
 
         // The settings of LAYOFF and LAYFRZ, kept for the session as AutoCAD keeps them for each: how an object in a paper space
         // viewport is treated (0 Vpfreeze, 1 Off at LAYOFF and Freeze at LAYFRZ, which says Off for both) and how deep a pick in
@@ -322,19 +326,52 @@ namespace OpenCAD2D
             yield break;
         }
 
-        /// <summary>LAYISO: the layers of the objects selected kept on, every other turned off, the current layer moved to one kept.</summary>
+        /// <summary>
+        /// LAYISO: isolates the layers of selected objects by turning off (or VP-freezing) or locking and fading all other
+        /// layers, with AutoCAD 2021's Settings [Off/Lock and fade] options, current-layer switch and wording.
+        /// </summary>
         private static IEnumerable<CadPrompt> LayerIsolate(CadCommandContext c)
         {
-            foreach (
-                CadPrompt prompt in c.SelectFirst(
-                    CadPrompt.ForSelection("Select objects on the layer(s) to be isolated")
-                )
-            )
+            bool lockMode = c.Remembered("layiso.mode", 0.0) > 0.5;
+            bool vpOff = c.Remembered("layiso.viewports", 1.0) > 0.5;
+            c.Write(
+                lockMode
+                    ? "Current setting: Lock layers, Fade="
+                        + Math.Abs(c.Document.LayerLockFadeControl).ToString(CultureInfo.InvariantCulture)
+                    : "Current setting: Hide layers, Viewports=" + (vpOff ? "Off" : "Vpfreeze")
+            );
+
+            while (true)
             {
-                yield return prompt;
+                foreach (
+                    CadPrompt prompt in c.SelectFirst(
+                        CadPrompt.ForSelection("Select objects on the layer(s) to be isolated", new[] { "Settings" })
+                    )
+                )
+                {
+                    yield return prompt;
+                }
+
+                if (c.Input.Is("Settings"))
+                {
+                    foreach (CadPrompt prompt in LayerIsolateSettings(c))
+                    {
+                        yield return prompt;
+                    }
+
+                    continue;
+                }
+
+                break;
             }
 
-            var kept = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)
+            {
+                yield break;
+            }
+
+            var keptOrder = new List<string>();
+            var kept = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (string handle in c.Input.Handles)
             {
@@ -342,7 +379,12 @@ namespace OpenCAD2D
 
                 if (entity != null && c.Database.LayerTable.Has(entity.Layer))
                 {
-                    kept.Add(c.Database.LayerTable[entity.Layer].Name);
+                    string canonical = c.Database.LayerTable[entity.Layer].Name;
+
+                    if (kept.Add(canonical))
+                    {
+                        keptOrder.Add(canonical);
+                    }
                 }
             }
 
@@ -351,13 +393,17 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            lockMode = c.Remembered("layiso.mode", 0.0) > 0.5;
+            vpOff = c.Remembered("layiso.viewports", 1.0) > 0.5;
             c.OpenUndoStep();
 
-            if (!kept.Contains(c.Database.Clayer))
+            string previousCurrent = c.Database.Clayer;
+
+            if (!kept.Contains(previousCurrent))
             {
                 bool switched = false;
 
-                foreach (string candidate in kept)
+                foreach (string candidate in keptOrder)
                 {
                     if (CadLayerEditor.SetCurrent(c.Document, candidate).Succeeded)
                     {
@@ -366,66 +412,224 @@ namespace OpenCAD2D
                     }
                 }
 
-                if (!switched)
+                if (switched)
                 {
-                    kept.Add(c.Database.Clayer);
+                    RememberPreviousIsolatedCurrent(c, previousCurrent);
+                }
+                else
+                {
+                    kept.Add(previousCurrent);
                 }
             }
 
+            DxfViewport viewport = !lockMode && !vpOff ? c.Document.ActiveViewport : null;
+
             foreach (string name in LayerNames(c))
             {
-                if (
-                    !kept.Contains(name)
-                    && !c.Database.LayerTable[name].IsOff
-                    && CadLayerEditor.SetOn(c.Document, name, false).Succeeded
-                )
+                if (kept.Contains(name))
                 {
-                    c.Remember(Isolated + name, 1.0);
+                    continue;
+                }
+
+                DxfLayerTableRecord record = c.Database.LayerTable[name];
+
+                if (lockMode)
+                {
+                    if (!record.IsLocked && CadLayerEditor.SetLocked(c.Document, name, true).Succeeded)
+                    {
+                        c.Remember(IsolatedLock + name, 1.0);
+                    }
+                }
+                else if (viewport != null)
+                {
+                    if (
+                        !viewport.IsLayerFrozenInViewport(record)
+                        && CadViewportLayerEditor
+                            .SetFrozen(c.Document, new[] { viewport.Handle }, new[] { name }, true, "LAYISO")
+                            .Succeeded
+                    )
+                    {
+                        c.Remember(IsolatedVpFreeze + viewport.Handle + "|" + name, 1.0);
+                    }
+                }
+                else if (!record.IsOff && CadLayerEditor.SetOn(c.Document, name, false).Succeeded)
+                {
+                    c.Remember(IsolatedOff + name, 1.0);
                 }
             }
 
             c.ClearsSelection = true;
             c.Write(
-                kept.Count == 1
-                    ? "Layer \"" + kept.Min + "\" has been isolated."
-                    : kept.Count.ToString(CultureInfo.InvariantCulture) + " layers have been isolated."
+                keptOrder.Count == 1
+                    ? "Layer " + keptOrder[0] + " has been isolated."
+                    : keptOrder.Count.ToString(CultureInfo.InvariantCulture)
+                        + " layers have been isolated. Layer "
+                        + c.Database.Clayer
+                        + " is current."
             );
         }
 
-        /// <summary>LAYUNISO: the layers the last LAYISOs turned off turned on again.</summary>
+        /// <summary>Settings option of LAYISO: [Off/Lock and fade], then [Vpfreeze/Off] or fade value (0-90) updating LAYLOCKFADECTL.</summary>
+        private static IEnumerable<CadPrompt> LayerIsolateSettings(CadCommandContext c)
+        {
+            bool lockMode = c.Remembered("layiso.mode", 0.0) > 0.5;
+            yield return CadPrompt.ForKeyword(
+                "Enter setting for layers not isolated",
+                new[] { "Off", "Lock and fade" },
+                lockMode ? "Lock and fade" : "Off"
+            );
+
+            if (c.Input.Is("Off"))
+            {
+                c.Remember("layiso.mode", 0.0);
+                bool vpOff = c.Remembered("layiso.viewports", 1.0) > 0.5;
+                yield return CadPrompt.ForKeyword(
+                    "In paper space viewport use",
+                    new[] { "Vpfreeze", "Off" },
+                    vpOff ? "Off" : "Vpfreeze"
+                );
+
+                if (c.Input.Kind == CadInputKind.Keyword)
+                {
+                    c.Remember("layiso.viewports", c.Input.Is("Vpfreeze") ? 0.0 : 1.0);
+                }
+            }
+            else if (c.Input.Is("Lock and fade"))
+            {
+                c.Remember("layiso.mode", 1.0);
+                int currentFade = Math.Abs(c.Document.LayerLockFadeControl);
+
+                while (true)
+                {
+                    yield return CadPrompt
+                        .ForInteger("Enter fade value (0-90)", null, currentFade.ToString(CultureInfo.InvariantCulture))
+                        .Refusing("Requires an integer between 0 and 90.");
+
+                    if (c.Input.IsNone)
+                    {
+                        c.Document.LayerLockFadeControl = currentFade;
+                        yield break;
+                    }
+
+                    if (c.Input.Kind != CadInputKind.Number)
+                    {
+                        yield break;
+                    }
+
+                    int fade = (int)c.Input.Number;
+
+                    if (fade >= 0 && fade <= 90)
+                    {
+                        c.Document.LayerLockFadeControl = fade;
+                        yield break;
+                    }
+
+                    c.Write("Requires an integer between 0 and 90.");
+                }
+            }
+        }
+
+        private static void RememberPreviousIsolatedCurrent(CadCommandContext c, string previousCurrent)
+        {
+            foreach (string key in c.Session.Remembered.Keys)
+            {
+                if (key.StartsWith(IsolatedCurrent, StringComparison.Ordinal))
+                {
+                    return;
+                }
+            }
+
+            c.Remember(IsolatedCurrent + previousCurrent, 1.0);
+        }
+
+        /// <summary>LAYUNISO: restores layers turned off, locked or VP-frozen by LAYISO, and restores the previous CLAYER.</summary>
         private static IEnumerable<CadPrompt> LayerUnisolate(CadCommandContext c)
         {
-            var names = new List<string>();
+            var keys = new List<string>();
 
             foreach (string key in c.Session.Remembered.Keys)
             {
                 if (key.StartsWith(Isolated, StringComparison.Ordinal))
                 {
-                    names.Add(key);
+                    keys.Add(key);
                 }
             }
 
-            if (names.Count == 0)
+            if (keys.Count == 0)
             {
-                c.Write("No layers were isolated by LAYISO.");
+                c.Write("No layers to restore from LAYISO command.");
                 yield break;
             }
 
-            names.Sort(StringComparer.Ordinal);
+            keys.Sort(StringComparer.Ordinal);
             c.OpenUndoStep();
+            string restoreCurrent = null;
 
-            foreach (string key in names)
+            foreach (string key in keys)
             {
                 c.Session.Remembered.Remove(key);
-                string name = key.Substring(Isolated.Length);
 
-                if (c.Database.LayerTable.Has(name))
+                if (key.StartsWith(IsolatedCurrent, StringComparison.Ordinal))
                 {
-                    CadLayerEditor.SetOn(c.Document, name, true);
+                    restoreCurrent = key.Substring(IsolatedCurrent.Length);
+                }
+                else if (key.StartsWith(IsolatedLock, StringComparison.Ordinal))
+                {
+                    string name = key.Substring(IsolatedLock.Length);
+
+                    if (c.Database.LayerTable.Has(name))
+                    {
+                        CadLayerEditor.SetLocked(c.Document, name, false);
+                    }
+                }
+                else if (key.StartsWith(IsolatedVpFreeze, StringComparison.Ordinal))
+                {
+                    string rest = key.Substring(IsolatedVpFreeze.Length);
+                    int bar = rest.IndexOf('|');
+
+                    if (bar > 0)
+                    {
+                        string vpHandle = rest.Substring(0, bar);
+                        string name = rest.Substring(bar + 1);
+
+                        if (c.Database.LayerTable.Has(name))
+                        {
+                            CadViewportLayerEditor.SetFrozen(
+                                c.Document,
+                                new[] { vpHandle },
+                                new[] { name },
+                                false,
+                                "LAYUNISO"
+                            );
+                        }
+                    }
+                }
+                else if (key.StartsWith(IsolatedOff, StringComparison.Ordinal))
+                {
+                    string name = key.Substring(IsolatedOff.Length);
+
+                    if (c.Database.LayerTable.Has(name))
+                    {
+                        CadLayerEditor.SetOn(c.Document, name, true);
+                    }
+                }
+                else
+                {
+                    string name = key.Substring(Isolated.Length);
+
+                    if (c.Database.LayerTable.Has(name))
+                    {
+                        CadLayerEditor.SetOn(c.Document, name, true);
+                    }
                 }
             }
 
-            c.Write("Layers isolated by LAYISO have been restored.");
+            if (restoreCurrent != null && c.Database.LayerTable.Has(restoreCurrent))
+            {
+                CadLayerEditor.SetCurrent(c.Document, restoreCurrent);
+            }
+
+            c.Write("Layers isolated by LAYISO command have been restored.");
         }
 
         /// <summary>

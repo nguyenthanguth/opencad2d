@@ -75,7 +75,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
-            Assert.Equal(1, document.PickAdd);
+            Assert.Equal(2, document.PickAdd);
 
             // AutoCAD 2021: LINE, 'PICKADD 0, 0,0, 10,0, Enter, then one U undoes both LINE and PICKADD.
             Run(session, "LINE", "'PICKADD", "0", "0,0", "10,0", Enter);
@@ -87,7 +87,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "U");
 
             Assert.Empty(All<DxfLine>(document.ModelSpace));
-            Assert.Equal(1, document.PickAdd);
+            Assert.Equal(2, document.PickAdd);
             Assert.False(document.CanUndo);
             Assert.Contains("LINE", session.History);
         }
@@ -108,7 +108,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "U");
 
             Assert.Empty(All<DxfLine>(document.ModelSpace));
-            Assert.Equal(1, document.PickAdd);
+            Assert.Equal(2, document.PickAdd);
             Assert.Equal(1.0, document.Database.Ltscale, 9);
             Assert.False(document.CanUndo);
         }
@@ -126,7 +126,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "U");
 
-            Assert.Equal(1, document.PickAdd);
+            Assert.Equal(2, document.PickAdd);
             Assert.False(document.CanUndo);
         }
 
@@ -135,7 +135,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
-            Assert.Equal(1, document.PickAdd);
+            Assert.Equal(2, document.PickAdd);
 
             Run(session, "LINE", "0,0", "10,0", Enter);
             Run(session, "LINE", "0,10", "10,10", Enter);
@@ -143,24 +143,24 @@ namespace OpenCAD2D.UnitTest
 
             // AutoCAD 2021 (r3_undo_redo Case 1 & r3b_undo_redo_detail D2): two LINEs, UNDO, 'PICKADD, 0, 1 undoes the
             // last LINE and rolls PICKADD back. Immediate REDO (with no intervening ssget) puts the LINE back and writes
-            // "LINE" / "Everything has been redone"; OpenCAD2D keeps PICKADD at 1 because UNDO cancelled the transparent
+            // "LINE" / "Everything has been redone"; OpenCAD2D keeps PICKADD at 2 because UNDO cancelled the transparent
             // change rather than joining it to the undone LINE (in AutoCAD D2, REDO also restores PICKADD to 0).
             Run(session, "UNDO", "'PICKADD", "0", "1");
 
             Assert.Single(All<DxfLine>(document.ModelSpace));
-            Assert.Equal(1, document.PickAdd);
+            Assert.Equal(2, document.PickAdd);
             Assert.DoesNotContain("Everything has been undone", session.History);
             Assert.True(document.CanRedo);
 
             Run(session, "REDO");
             Assert.Equal(2, All<DxfLine>(document.ModelSpace).Count());
-            Assert.Equal(1, document.PickAdd);
+            Assert.Equal(2, document.PickAdd);
             Assert.Contains("Everything has been redone", session.History);
 
             // UNDO with count 2 after transparent 'PICKADD undoes both LINEs.
             Run(session, "UNDO", "'PICKADD", "0", "2");
             Assert.Empty(All<DxfLine>(document.ModelSpace));
-            Assert.Equal(1, document.PickAdd);
+            Assert.Equal(2, document.PickAdd);
         }
 
         [Fact]
@@ -180,7 +180,7 @@ namespace OpenCAD2D.UnitTest
                 CadCommandSession session = Session(document);
                 Run(session, "FILEDIA", "0");
                 Run(session, "LINE", "0,0", "10,0", Enter);
-                Assert.Equal(1, document.PickAdd);
+                Assert.Equal(2, document.PickAdd);
 
                 Run(session, "SAVEAS", "Dxf", "'PICKADD", "0", Enter, file);
 
