@@ -239,6 +239,17 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The intersection reference at <paramref name="point"/> for <paramref name="entity"/> where another curve meets it,
+        /// as QDIM's <c>seTtings -&gt; Intersection</c> priority ties corner points; null when no second curve meets there.
+        /// </summary>
+        internal static DxfOsnapPointRef IntersectionAt(
+            CadDocument document,
+            int pointIndex,
+            DxfEntity entity,
+            GeoPoint2 point
+        ) => Crossing(document, pointIndex, entity, new GeoPoint3(point.X, point.Y, 0.0));
+
+        /// <summary>
         /// The reference of a point snapped where two objects cross: the line, arc, circle or light polyline drawn later first
         /// (group 331), the other second (332), each polyline with its segment (groups 91 and 92), its parameter on the first,
         /// as AutoCAD 2021 wrote a DIMLINEAR snapped to the crossing of two lines, and of a line drawn after a polyline across

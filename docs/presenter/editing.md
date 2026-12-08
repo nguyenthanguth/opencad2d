@@ -1439,10 +1439,10 @@ Under DIMTMOVE 2 the leader stays where it ends and does not run on under the wo
 DIMLINEAR asks `Specify dimension line location or\n[Mtext/Text/Angle/Horizontal/Vertical/Rotated]:`, DIMALIGNED asks
 `Specify dimension line location or\n[Mtext/Text/Angle]:` (putting `[Mtext/Text/Angle]` on a second line after both two
 origins and `<select object>`), DIMRADIUS and DIMDIAMETER ask `Select arc or circle:` (repeating after an ineligible pick with `Object selected is not a circle or arc.` or quietly after a miss, as DIMJOGGED does, while DIMCENTER repeats with `No Object Found.` on a miss and DIMARC repeats `Select arc or polyline arc segment:` with `Object selected is not an arc or polyline arc segment.` or quietly after a miss) and `Specify dimension line location or [Mtext/Text/Angle]:`
-on one line, and DIMANGULAR asks `Specify dimension arc line location or [Mtext/Text/Angle/Quadrant]:` on one line
+on one line, and DIMANGULAR re-prompts on non-eligible picks at `Select arc, circle, line, or <specify vertex>:` (`Object selected is not a line, arc or circle.`) and `Select second line:` (`Object selected is not a line.`), exits with `Lines are parallel.` when the same line or a parallel line is picked second, and asks `Specify dimension arc line location or [Mtext/Text/Angle/Quadrant]:` on one line
 (each refusing unrecognised text with `Invalid point input.`, and DIMANGULAR's `Quadrant` asking `Specify quadrant:` —
 re-asking silently on invalid text or Enter — to lock the measured sector, offer that sector's angle at `Enter
-dimension text <...>:`, and place the dimension text at the chosen location), as AutoCAD 2021: `<select object>` (Enter at the first origin prompt) takes a line, the picked
+dimension text <...>:`, write XDATA `ACAD_DSTYLE_DIMANGULAR_EXTENSION` (`1070 387`, `1070 1`), and place the dimension text at the chosen location), as AutoCAD 2021: `<select object>` (Enter at the first origin prompt) takes a line, the picked
 segment of a light polyline (straight or arc, tied directly to the picked segment's ends), a circle (measuring its
 diameter along the chosen horizontal, vertical or rotated direction for DIMLINEAR, or through the pick point for
 DIMALIGNED, tied as Quadrant at each end's angle) or an arc (its chord ends), refusing any other object with
@@ -1468,7 +1468,7 @@ corners such as (200, 60) and 50 at 90 degrees beside the span at (150, 25)). QD
 rule with base angle 0 except that it stays level on the X-span edge (flips only strictly outside the X span and
 strictly inside the Y span: (0, 0) to (100, 50) at (100, 25) gives 100 at 0 degrees) and stores upright dimensions at 270
 degrees in the UCS (normalised to [0, 360) in world space, e.g. 300 degrees in a UCS turned 30 degrees) with the same
-drawn picture, stepping upright Baseline and Staggered rows outward (with Staggered keeping the innermost dimension centred and alternating `DIMJUST` 2 and 1 on each outer nested dimension, matching AutoCAD 2021). Explicit Horizontal and Vertical never flip,
+drawn picture, stepping upright Baseline and Staggered rows outward (with Baseline stepping left and right of an interior `datumPoint` independently, Staggered dropping the last point of an odd count and keeping the innermost dimension centred while alternating `DIMJUST` 2 and 1 outward, `QDIM` editing and replacing selected existing linear and ordinate dimensions, remembering the last linear/ordinate mode between runs while defaulting a single circle/arc to `<Radius>`, writing `LeaderLength = 0.0` on Radius/Diameter, honouring `seTtings` `Intersection` priority for corner `DIMASSOC` ties, and writing `No objects found to dimension.` / `One dimension point removed`, matching AutoCAD 2021). Explicit Horizontal and Vertical never flip,
 creating a 0 dimension when the origins have zero projection along them, and drop Horizontal/Vertical/Rotated and the
 line break from the prompt (`Specify dimension line location or [Mtext/Text/Angle]:`), while Rotated keeps all six
 options until Horizontal or Vertical is chosen, as in AutoCAD 2021. Two origins typed or picked with no snap that holds on to an object make a dimension nothing follows, and DIMLINEAR, DIMALIGNED and 3-point DIMANGULAR say `Non-associative dimension created.` before asking the line's place (DIMASSOC 2); their origin/vertex point prompts refuse invalid text with `Invalid point input.`, and `Dimension text = ...` echoes the measured value even when overridden via `Text`/`Mtext`. `DIMEDIT` `Rotate` and `DIMTEDIT` `Angle` write `Assigning default text angle.` when given `0` (or `360`), and `DIMTEDIT` keeps prompting `Select dimension:` on non-dimensions (`Selected object is not a dimension.`) and misses (`No object selected.`), refusing invalid angle input with `Invalid Input.`. Words turned by Angle stand centred on the line whatever DIMTAD says, the line broken where their turned box
@@ -1979,11 +1979,11 @@ DIM's first prompt) and then `Specify dimension line location or second line for
 (no Horizontal/Vertical/Rotated, refusing unrecognised text silently by re-asking with no message; Mtext and Text ask for the words, `text aNgle` (`N`) turns them, Undo steps back to the
 second origin keeping entered text and text angle, Enter exits DIM, and `Non-associative dimension created.` is written
 when placed from unsnapped points under DIMASSOC 2). Angular on an arc asks "Specify angular dimension location or [Radius/Diameter/Mtext/Text/text aNgle/Undo]",
-and Radius or Diameter there go back to the arc's own prompt, the words given on the way kept. Its options run the commands of their names, and Layer puts the dimensions made next on a layer. DIM asks as
+and Radius or Diameter there go back to the arc's own prompt, the words given on the way kept. Its options run the commands of their names: `Ordinate` loops `Specify feature location or [Undo]:` (with `Undo` at `Specify leader endpoint or [Xdatum/Ydatum/Mtext/Text/Angle/Undo]:` cancelling the current feature point, and `Undo` or Enter at the feature prompt returning to `DIM`), and `Layer` loops `Enter layer name or select object to specify layer to place dimensions or . for use current [?/eXit] <"Use Current">:` (supporting `?` layer listing, layer names, `.`, entity picks and `eXit`/Enter). DIM asks as
 AutoCAD 2021's own DIM does: a circle offers Radius or Diameter and no angle ("Specify diameter dimension location or
 [Radius/Mtext/Text/text aNgle/Undo]"), an arc also Angular; Continue asks "Select extension line origin to continue or
 [Baseline]" and Baseline "Select extension line origin as baseline or [Continue]" (each turns into the other), then
-"Specify second extension line origin or [Select/Undo] <Select>", with Offset for the spacing of a baseline row; the
+"Specify second extension line origin or [Select/Undo] <Select>" (and "Specify feature location or [Undo/Select] <Select>" for ordinate rows in both `DIMCONTINUE` and `DIMBASELINE`), with Offset for the spacing of a baseline row; the
 row goes on from the extension line picked, where DIMCONTINUE and DIMBASELINE go on from the last dimension.
 A new dimension is drawn by the drawing's current dimension variables (its header's), not its style's, and writes each
 that differs from the style as an override, in the order of their groups, as AutoCAD 2021 does: DIMSCALE 10 typed with
@@ -1997,7 +1997,7 @@ space and, through a viewport, at one over the viewport's scale, as a leader doe
 in the style of the dimension they go on from, with its overrides and its DIMSCALE, on its layer, whatever style, scale
 and layer are current and whatever DIM's LAyer names: based on a dimension made with DIMASZ 4 over ISO-25, a dimension
 writes `41` again though DIMASZ is back to 2.5, and based on one made on L1 at DIMSCALE 2, it goes on L1 and writes
-`1070 40, 1040 2`, DIMBASELINE's line twice DIMDLI further out. DIMCONTINUE draws each linear
+`1070 40, 1040 2`, DIMBASELINE's line twice the current `$DIMDLI` further out (always using the current `$DIMDLI` scaled by the drawn dimension's `DIMSCALE`, matching AutoCAD 2021). DIMCONTINUE draws each linear
 and angular dimension with DIMTMOVE 1 where that is nought and writes it first (`279 41` from that base): words too wide
 for a continued dimension of 0.5 stand over its line past a leader from its middle. DIMBASELINE adds nothing of its own,
 nor do the rows of ordinate dimensions and QDIM; a style that holds DIMTMOVE 1 already gets no `279`. DIMCONTINUEMODE,

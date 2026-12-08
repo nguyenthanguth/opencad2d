@@ -272,7 +272,7 @@ namespace OpenCAD2D.UnitTest
             List<DxfRotatedDimension> dims = All<DxfRotatedDimension>(document.ModelSpace);
 
             // DIM -> Layer "DIMS" -> aliGn dims[1] to dims[0] -> Undo (reverses aliGn) -> Undo (reverses Layer).
-            Run(session, "DIM", "LA", "DIMS", "G", new[] { dims[0].Handle }, new[] { dims[1].Handle }, Enter);
+            Run(session, "DIM", "LA", "DIMS", "X", "G", new[] { dims[0].Handle }, new[] { dims[1].Handle }, Enter);
             Assert.Equal("DIMS", session.DimLayer);
             Assert.Equal(10.0, Entity<DxfRotatedDimension>(document, dims[1].Handle).DimLinePoint.Y, 6);
 

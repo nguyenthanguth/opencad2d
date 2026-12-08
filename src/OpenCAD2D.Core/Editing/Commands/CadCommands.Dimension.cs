@@ -1109,12 +1109,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            if (given == null)
-            {
-                yield return CadPrompt.ForEntity("Select arc, circle, line, or", null, "specify vertex");
-            }
-
-            GeoPoint2 vertex;
+            GeoPoint2 vertex = default;
             DxfLine first = null;
             DxfArc tiedArc = null;
             DxfLine second = null;
@@ -1126,10 +1121,37 @@ namespace OpenCAD2D
             var points = new GeoPoint2[2];
             var snapped = new DxfOsnapPointRef[3];
 
-            if (given != null || c.Input.Kind == CadInputKind.Selection)
-            {
-                DxfEntity picked = given ?? c.Document.FindEntity(c.Input.Handles[0]);
+            DxfEntity picked = given;
 
+            while (picked == null)
+            {
+                yield return CadPrompt.ForEntity("Select arc, circle, line, or", null, "specify vertex");
+
+                if (c.Input.Kind == CadInputKind.Selection)
+                {
+                    DxfEntity candidate = c.Document.FindEntity(c.Input.Handles[0]);
+
+                    if (
+                        (candidate is DxfArc a && a.Normal.Z > 0.0 && a.Radius > c.Session.Tolerance.EqualPoint)
+                        || (
+                            candidate is DxfCircle ci && ci.Normal.Z > 0.0 && ci.Radius > c.Session.Tolerance.EqualPoint
+                        )
+                        || candidate is DxfLine
+                    )
+                    {
+                        picked = candidate;
+                        break;
+                    }
+
+                    c.Write("Object selected is not a line, arc or circle.");
+                    continue;
+                }
+
+                break;
+            }
+
+            if (picked != null)
+            {
                 if (picked is DxfArc arc && arc.Normal.Z > 0.0 && arc.Radius > c.Session.Tolerance.EqualPoint)
                 {
                     vertex = new GeoPoint2(arc.Center.X, arc.Center.Y);
@@ -1163,19 +1185,21 @@ namespace OpenCAD2D
                     first = line;
                     DxfLine other = secondGiven;
 
-                    if (other == null)
+                    while (other == null)
                     {
                         yield return CadPrompt.ForEntity("Select second line");
-                        other =
-                            c.Input.Kind == CadInputKind.Selection
-                                ? c.Document.FindEntity(c.Input.Handles[0]) as DxfLine
-                                : null;
-                    }
 
-                    if (other == null || ReferenceEquals(other, line))
-                    {
-                        c.Write("Object selected is not a second line.");
-                        yield break;
+                        if (c.Input.Kind != CadInputKind.Selection)
+                        {
+                            yield break;
+                        }
+
+                        other = c.Document.FindEntity(c.Input.Handles[0]) as DxfLine;
+
+                        if (other == null)
+                        {
+                            c.Write("Object selected is not a line.");
+                        }
                     }
 
                     // The line selected second is the dimension's first (groups 13 and 14), as AutoCAD 2021 writes it whichever
@@ -1192,7 +1216,7 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    if (!Meet(first, second, c.Session.Tolerance, out vertex))
+                    if (ReferenceEquals(first, second) || !Meet(first, second, c.Session.Tolerance, out vertex))
                     {
                         c.Write("Lines are parallel.");
                         yield break;
@@ -1391,6 +1415,13 @@ namespace OpenCAD2D
                 {
                     made.TextPosition = P3(location);
                     made.UsingDefaultTextPosition = false;
+                    // AutoCAD 2021 (01b:457, 03:188-189, 01:662-664): locking Quadrant always writes ACAD_DSTYLE_DIMANGULAR_EXTENSION.
+                    made.XData = new[]
+                    {
+                        new DxfTypedValue(1001, "ACAD_DSTYLE_DIMANGULAR_EXTENSION"),
+                        new DxfTypedValue(1070, "387"),
+                        new DxfTypedValue(1070, "1"),
+                    };
                 }
 
                 return WithTextAngle(style, made, laid, turned);
