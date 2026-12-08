@@ -127,26 +127,12 @@ namespace OpenCAD2D.Wpf
         public const string NotBuiltYet = "Not built yet.";
 
         /// <summary>
-        /// AutoCAD's fourteen object snaps in the order of its Object Snap tab: the name, the marker, the flag (none for a snap
-        /// not built yet), the keyword typed at a point prompt, and the word it starts.
+        /// AutoCAD's fourteen object snaps in the order of its Object Snap tab, built from Core's single
+        /// <see cref="CadCommandSession.BuiltInSnapWords"/> table.
         /// </summary>
-        internal static readonly IReadOnlyList<SnapModeInfo> SnapModeTable = new[]
-        {
-            new SnapModeInfo(CadSnapKind.Endpoint, CadSnapModes.Endpoint, "END", "ENDPOINT"),
-            new SnapModeInfo(CadSnapKind.Midpoint, CadSnapModes.Midpoint, "MID", "MIDPOINT"),
-            new SnapModeInfo(CadSnapKind.Center, CadSnapModes.Center, "CEN", "CENTER"),
-            new SnapModeInfo(CadSnapKind.GeometricCenter, CadSnapModes.GeometricCenter, "GCE", "GCENTER"),
-            new SnapModeInfo(CadSnapKind.Node, CadSnapModes.Node, "NOD", "NODE"),
-            new SnapModeInfo(CadSnapKind.Quadrant, CadSnapModes.Quadrant, "QUA", "QUADRANT"),
-            new SnapModeInfo(CadSnapKind.Intersection, CadSnapModes.Intersection, "INT", "INTERSECTION"),
-            new SnapModeInfo(CadSnapKind.Extension, CadSnapModes.Extension, "EXT", "EXTENSION"),
-            new SnapModeInfo(CadSnapKind.Insertion, CadSnapModes.Insertion, "INS", "INSERTION"),
-            new SnapModeInfo(CadSnapKind.Perpendicular, CadSnapModes.Perpendicular, "PER", "PERPENDICULAR"),
-            new SnapModeInfo(CadSnapKind.Tangent, CadSnapModes.Tangent, "TAN", "TANGENT"),
-            new SnapModeInfo(CadSnapKind.Nearest, CadSnapModes.Nearest, "NEA", "NEAREST"),
-            new SnapModeInfo(CadSnapKind.ApparentIntersection, CadSnapModes.ApparentIntersection, "APP", "APPINT"),
-            new SnapModeInfo(CadSnapKind.Parallel, CadSnapModes.Parallel, "PAR", "PARALLEL"),
-        };
+        internal static readonly IReadOnlyList<SnapModeInfo> SnapModeTable = CadCommandSession
+            .BuiltInSnapWords.Select(w => new SnapModeInfo(w.Kind, w.Mode, w.Keyword, w.Word))
+            .ToArray();
 
         /// <summary>The order of AutoCAD's Shift+right-click menu, its object snaps.</summary>
         private static readonly CadSnapKind[] OverrideMenuOrder =

@@ -596,6 +596,11 @@ namespace OpenCAD2D
                     z = mtext.Location.Z;
                     return true;
                 case DxfBlockReference block:
+                    if (TryBlockSubEntityZAt(block, at, out z))
+                    {
+                        return true;
+                    }
+
                     z = block.Position.Z;
                     return true;
                 case DxfSolid solid:
@@ -621,6 +626,275 @@ namespace OpenCAD2D
 
             z = 0.0;
             return false;
+        }
+
+        /// <summary>
+        /// Collects all world Z elevations of <paramref name="entity"/> passing within <paramref name="tolerance"/> of
+        /// <paramref name="at"/> in 2D XY, walking transformed sub-entities inside a <see cref="DxfBlockReference"/>.
+        /// </summary>
+        internal static bool TryEntityZsAt(DxfEntity entity, GeoPoint2 at, double tolerance, List<double> zs)
+        {
+            if (entity is DxfBlockReference block)
+            {
+                CollectBlockSubEntityZsAt(block, block.BlockTransform, at, tolerance, 0, zs);
+                return zs.Count > 0;
+            }
+
+            if (TryEntityZAt(entity, at, out double z))
+            {
+                zs.Add(z);
+                return true;
+            }
+
+            return false;
+        }
+
+        private static bool TryBlockSubEntityZAt(DxfBlockReference block, GeoPoint2 at, out double z)
+        {
+            double bestDist = 1E-3;
+            double bestZ = 0.0;
+            bool found = false;
+            FindClosestBlockSubEntityZ(block, block.BlockTransform, at, 0, ref bestDist, ref bestZ, ref found);
+            z = bestZ;
+            return found;
+        }
+
+        private static void CollectBlockSubEntityZsAt(
+            DxfBlockReference reference,
+            GeoTransform3 placing,
+            GeoPoint2 at,
+            double tolerance,
+            int depth,
+            List<double> zs
+        )
+        {
+            if (depth > 16 || reference == null)
+            {
+                return;
+            }
+
+            DxfBlockTableRecord record = reference.BlockTableRecord;
+
+            if (record == null)
+            {
+                return;
+            }
+
+            foreach (DxfEntity inside in record)
+            {
+                if (inside == null || inside.IsErased || !inside.Visible)
+                {
+                    continue;
+                }
+
+                if (!BlockChildNear(inside, placing, at, tolerance))
+                {
+                    continue;
+                }
+
+                if (inside is DxfBlockReference nested)
+                {
+                    CollectBlockSubEntityZsAt(
+                        nested,
+                        placing.Multiply(nested.BlockTransform),
+                        at,
+                        tolerance,
+                        depth + 1,
+                        zs
+                    );
+                    continue;
+                }
+
+                DxfEntity copy = TryTransformedCopy(inside, placing);
+
+                if (copy == null)
+                {
+                    continue;
+                }
+
+                if (Distance2DToEntity(copy, at) <= tolerance && TryEntityZAt(copy, at, out double childZ))
+                {
+                    zs.Add(childZ);
+                }
+            }
+        }
+
+        private static void FindClosestBlockSubEntityZ(
+            DxfBlockReference reference,
+            GeoTransform3 placing,
+            GeoPoint2 at,
+            int depth,
+            ref double bestDist,
+            ref double bestZ,
+            ref bool found
+        )
+        {
+            if (depth > 16 || reference == null)
+            {
+                return;
+            }
+
+            DxfBlockTableRecord record = reference.BlockTableRecord;
+
+            if (record == null)
+            {
+                return;
+            }
+
+            foreach (DxfEntity inside in record)
+            {
+                if (inside == null || inside.IsErased || !inside.Visible)
+                {
+                    continue;
+                }
+
+                if (!BlockChildNear(inside, placing, at, bestDist))
+                {
+                    continue;
+                }
+
+                if (inside is DxfBlockReference nested)
+                {
+                    FindClosestBlockSubEntityZ(
+                        nested,
+                        placing.Multiply(nested.BlockTransform),
+                        at,
+                        depth + 1,
+                        ref bestDist,
+                        ref bestZ,
+                        ref found
+                    );
+                    continue;
+                }
+
+                DxfEntity copy = TryTransformedCopy(inside, placing);
+
+                if (copy == null)
+                {
+                    continue;
+                }
+
+                double d = Distance2DToEntity(copy, at);
+
+                if (d <= bestDist && TryEntityZAt(copy, at, out double childZ))
+                {
+                    bestDist = d;
+                    bestZ = childZ;
+                    found = true;
+                }
+            }
+        }
+
+        private static bool BlockChildNear(DxfEntity inside, GeoTransform3 placing, GeoPoint2 at, double margin)
+        {
+            try
+            {
+                GeoAabb3 box = inside is DxfBlockReference nested
+                    ? nested.GeometryExtentsBestFit(placing)
+                    : placing.Transform(inside.GeometricExtents);
+                return !box.IsEmpty
+                    && at.X >= box.Min.X - margin
+                    && at.X <= box.Max.X + margin
+                    && at.Y >= box.Min.Y - margin
+                    && at.Y <= box.Max.Y + margin;
+            }
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is InvalidOperationException
+                    || exception is NotSupportedException
+                )
+            {
+                return false;
+            }
+        }
+
+        private static DxfEntity TryTransformedCopy(DxfEntity entity, GeoTransform3 placing)
+        {
+            try
+            {
+                return entity.GetTransformedCopy(placing);
+            }
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is InvalidOperationException
+                    || exception is NotSupportedException
+                )
+            {
+                return null;
+            }
+        }
+
+        private static double Distance2DToEntity(DxfEntity entity, GeoPoint2 at)
+        {
+            switch (entity)
+            {
+                case DxfLine line:
+                    return Distance2DToSegment(
+                        at,
+                        new GeoPoint2(line.StartPoint.X, line.StartPoint.Y),
+                        new GeoPoint2(line.EndPoint.X, line.EndPoint.Y)
+                    );
+                case DxfCircle circle:
+                {
+                    double dx = at.X - circle.Center.X;
+                    double dy = at.Y - circle.Center.Y;
+                    return Math.Abs(Math.Sqrt(dx * dx + dy * dy) - circle.Radius);
+                }
+                case DxfArc arc:
+                {
+                    double dx = at.X - arc.Center.X;
+                    double dy = at.Y - arc.Center.Y;
+                    return Math.Abs(Math.Sqrt(dx * dx + dy * dy) - arc.Radius);
+                }
+                case DxfDBPoint pt:
+                {
+                    double dx = at.X - pt.Position.X;
+                    double dy = at.Y - pt.Position.Y;
+                    return Math.Sqrt(dx * dx + dy * dy);
+                }
+                case DxfPolyline pline when pline.NumberOfVertices > 0:
+                {
+                    double best = double.PositiveInfinity;
+                    int n = pline.NumberOfVertices;
+                    int segs = pline.Closed ? n : n - 1;
+
+                    for (int i = 0; i < segs; i++)
+                    {
+                        GeoPoint3 p0 = pline.GetPoint3dAt(i);
+                        GeoPoint3 p1 = pline.GetPoint3dAt((i + 1) % n);
+                        double d = Distance2DToSegment(at, new GeoPoint2(p0.X, p0.Y), new GeoPoint2(p1.X, p1.Y));
+
+                        if (d < best)
+                        {
+                            best = d;
+                        }
+                    }
+
+                    return best;
+                }
+                default:
+                    return 0.0;
+            }
+        }
+
+        private static double Distance2DToSegment(GeoPoint2 p, GeoPoint2 a, GeoPoint2 b)
+        {
+            double vx = b.X - a.X;
+            double vy = b.Y - a.Y;
+            double len2 = vx * vx + vy * vy;
+
+            if (len2 <= 1E-18)
+            {
+                double dx0 = p.X - a.X;
+                double dy0 = p.Y - a.Y;
+                return Math.Sqrt(dx0 * dx0 + dy0 * dy0);
+            }
+
+            double t = ((p.X - a.X) * vx + (p.Y - a.Y) * vy) / len2;
+            t = Math.Max(0.0, Math.Min(1.0, t));
+            double dx = p.X - (a.X + t * vx);
+            double dy = p.Y - (a.Y + t * vy);
+            return Math.Sqrt(dx * dx + dy * dy);
         }
 
         /// <summary>

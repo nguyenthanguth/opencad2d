@@ -346,6 +346,11 @@ namespace OpenCAD2D
         )
         {
             Curve offer = null;
+            Candidate bestNear = null;
+            Curve bestNearA = null;
+            Curve bestNearB = null;
+            Candidate bestOnObject = null;
+            Curve bestOnObjectCurve = null;
 
             for (int i = 0; i < curves.Count; i++)
             {
@@ -370,21 +375,26 @@ namespace OpenCAD2D
                     for (int k = 0; k < made; k++)
                     {
                         GeoPoint2 point = k == 0 ? first : second;
-                        string handle = string.CompareOrdinal(a.Handle, b.Handle) <= 0 ? a.Handle : b.Handle;
-                        double? explicitZ = ApparentZ(list, a, b, point);
                         double reach = (point - cursor).Length;
 
-                        if (SnapOnHit || reach <= aperture)
+                        if (!SnapOnHit && reach > aperture)
                         {
-                            near.Add(
-                                new Candidate(
-                                    CadSnapKind.ApparentIntersection,
-                                    point,
-                                    handle,
-                                    reach,
-                                    explicitZ: explicitZ
-                                )
-                            );
+                            continue;
+                        }
+
+                        if (bestNear != null && reach > bestNear.Reach)
+                        {
+                            continue;
+                        }
+
+                        string handle = string.CompareOrdinal(a.Handle, b.Handle) <= 0 ? a.Handle : b.Handle;
+                        var candidate = new Candidate(CadSnapKind.ApparentIntersection, point, handle, reach);
+
+                        if (bestNear == null || Compare(candidate, bestNear) < 0)
+                        {
+                            bestNear = candidate;
+                            bestNearA = a;
+                            bestNearB = b;
                         }
                     }
                 }
@@ -397,15 +407,20 @@ namespace OpenCAD2D
                     for (int k = 0; k < made; k++)
                     {
                         GeoPoint2 point = k == 0 ? first : second;
-                        onObject.Add(
-                            new Candidate(
-                                CadSnapKind.ApparentIntersection,
-                                point,
-                                a.Handle,
-                                a.Reach + (point - cursor).Length * 1E-9,
-                                explicitZ: ApparentZ(list, _firstObject, a, point)
-                            )
-                        );
+                        double reach = a.Reach + (point - cursor).Length * 1E-9;
+
+                        if (bestOnObject != null && reach > bestOnObject.Reach)
+                        {
+                            continue;
+                        }
+
+                        var candidate = new Candidate(CadSnapKind.ApparentIntersection, point, a.Handle, reach);
+
+                        if (bestOnObject == null || Compare(candidate, bestOnObject) < 0)
+                        {
+                            bestOnObject = candidate;
+                            bestOnObjectCurve = a;
+                        }
                     }
                 }
 
@@ -413,6 +428,33 @@ namespace OpenCAD2D
                 {
                     offer = a;
                 }
+            }
+
+            // Compute Z at most once for the winning candidate rather than for every crossing pair.
+            if (bestNear != null)
+            {
+                near.Add(
+                    new Candidate(
+                        bestNear.Kind,
+                        bestNear.Point,
+                        bestNear.Handle,
+                        bestNear.Reach,
+                        explicitZ: ApparentZ(list, bestNearA, bestNearB, bestNear.Point)
+                    )
+                );
+            }
+
+            if (bestOnObject != null)
+            {
+                onObject.Add(
+                    new Candidate(
+                        bestOnObject.Kind,
+                        bestOnObject.Point,
+                        bestOnObject.Handle,
+                        bestOnObject.Reach,
+                        explicitZ: ApparentZ(list, _firstObject, bestOnObjectCurve, bestOnObject.Point)
+                    )
+                );
             }
 
             if (offer != null)

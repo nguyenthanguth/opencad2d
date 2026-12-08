@@ -4649,17 +4649,19 @@ gives where two objects under the cursor would cross run on, lines as endless li
 (0, 0) to (98, 0) and (100, 2) to (100, 50) give (100, 0). With one object under the cursor it offers it as the first of
 an Extended Apparent Intersection; a click picks it (`TakeFirstObject`) and takes no point, and the object under the
 cursor after gives where the two would cross. Insertion gives the insertion point of an INSERT from anywhere on its lines,
-the point a TEXT, an MTEXT or an attribute is placed by, and the insertion point of a DIMENSION's text. Ellipses and
-splines carry analytical curve geometry for snaps: an ELLIPSE gives its centre (`CEN`), axis quadrants (`QUA`, staying on
-the ellipse axes even in a rotated UCS), arc-length midpoint (`MID`), exact `TAN`, `PER` and `NEA` (plus `END` on an
-elliptical arc), and a SPLINE gives its arc-length `MID`, `PER`, `TAN` and `NEA` (plus `END` on an open spline); neither
-gives `GCE`. Closed polylines with bulge arcs (including two-vertex circular polylines) compute their exact analytical
-area centroid for `GCE`. Pattern HATCH lines snap for `END`, `MID`, `NEA`, `INT` and `PER` (never `GCE`) when `OSOPTIONS`
-bit `1` is clear and are ignored when bit `1` is set; `SOLID` hatches never snap. In 3D, `INT` requires both objects to
-meet at the same world Z, skew `APP` returns the Z of the later-drawn object, and `ID` and AutoLISP `(osnap)` report the
-snapped entity's Z unless `OSNAPZ` is `1`. `-OSNAP` works in Core as well as the window, accepting `OFF` or empty Enter to
-clear `OSMODE` to `0` and clearing bit `16384` whenever a mode list is entered; `STATUS` prints bit `1024` as `Gcenter`
-and matches AutoCAD 2021's formatting when bit `16384` is set.
+the point a TEXT, an MTEXT or an attribute is placed by, and the single text position (group `11`) of a DIMENSION.
+Ellipses and splines carry parametric curve metadata for snaps without altering their display vertices: an ELLIPSE gives
+its centre (`CEN`), axis quadrants (`QUA`, staying on the ellipse axes even in a rotated UCS), arc-length midpoint
+(`MID`), closed-form `TAN`, and sampled-bisection `PER` and `NEA` (plus `END` on an elliptical arc), and a SPLINE gives
+its chord-length-refined `MID` and sampled-bisection `PER`, `TAN` and `NEA` (plus `END` on an open spline); neither gives
+`GCE`. Closed polylines with bulge arcs (including two-vertex circular polylines) compute their exact analytical area
+centroid for `GCE`. Pattern HATCH lines snap for `END`, `MID`, `NEA`, `INT` and `PER` (never `GCE`) when `OSOPTIONS` bit
+`1` is clear and are ignored when bit `1` is set; `SOLID` hatches never snap. In 3D, `INT` requires both objects
+(including transformed sub-entities inside `INSERT` blocks) to meet at the same world Z, skew `APP` returns the Z of the
+later-drawn object, and `ID` and AutoLISP `(osnap)` report the snapped entity's Z unless `OSNAPZ` is `1`. `-OSNAP` works
+in Core as well as the window, accepting `OFF` or empty Enter to clear `OSMODE` to `0` and clearing bit `16384` whenever
+a mode list is entered; `STATUS` prints bit `1024` as `Gcenter` and matches AutoCAD 2021's formatting when bit `16384`
+is set.
 
 An XLINE and a RAY snap along their whole length, as AutoCAD's do: Nearest, Perpendicular and Intersection (with lines,
 arcs, circles and other xlines and rays) however far from their base points, and none behind the base point of a ray. The

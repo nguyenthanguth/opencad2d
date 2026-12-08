@@ -81,24 +81,64 @@ namespace OpenCAD2D
         internal bool FeedTyped(string text) =>
             (TypedWordTaker != null ? TypedWordTaker(text) : TakeBuiltInSnapOverride(text)) || Feed(text);
 
-        // Single source of truth for AutoCAD's 14 snap override words, keywords, and -OSNAP short names (shared by Core and WPF).
-        private static readonly (CadSnapModes Mode, string Keyword, string Word, string ShortName)[] BuiltInSnapWords =
+        /// <summary>One built-in AutoCAD object snap definition, shared by Core, WPF and AutoLISP.</summary>
+        internal readonly struct BuiltInSnapWord
         {
-            (CadSnapModes.Endpoint, "END", "ENDPOINT", "End"),
-            (CadSnapModes.Midpoint, "MID", "MIDPOINT", "Mid"),
-            (CadSnapModes.Center, "CEN", "CENTER", "Cen"),
-            (CadSnapModes.Node, "NOD", "NODE", "Node"),
-            (CadSnapModes.Quadrant, "QUA", "QUADRANT", "Quad"),
-            (CadSnapModes.Intersection, "INT", "INTERSECTION", "Int"),
-            (CadSnapModes.Insertion, "INS", "INSERTION", "Ins"),
-            (CadSnapModes.Perpendicular, "PER", "PERPENDICULAR", "Perp"),
-            (CadSnapModes.Tangent, "TAN", "TANGENT", "Tan"),
-            (CadSnapModes.Nearest, "NEA", "NEAREST", "Near"),
-            (CadSnapModes.GeometricCenter, "GCE", "GCENTER", "Gcen"),
-            (CadSnapModes.ApparentIntersection, "APP", "APPINT", "App Int"),
-            (CadSnapModes.Extension, "EXT", "EXTENSION", "Ext"),
-            (CadSnapModes.Parallel, "PAR", "PARALLEL", "Par"),
+            public BuiltInSnapWord(
+                CadSnapKind kind,
+                CadSnapModes mode,
+                string keyword,
+                string word,
+                string shortName,
+                string altWord = null
+            )
+            {
+                Kind = kind;
+                Mode = mode;
+                Keyword = keyword;
+                Word = word;
+                ShortName = shortName;
+                AltWord = altWord;
+            }
+
+            public CadSnapKind Kind { get; }
+            public CadSnapModes Mode { get; }
+            public string Keyword { get; }
+            public string Word { get; }
+            public string ShortName { get; }
+            public string AltWord { get; }
+        }
+
+        // Single source of truth for AutoCAD's 14 object snap modes in Drafting Settings tab order (shared by Core, WPF, and AutoLISP).
+        internal static readonly BuiltInSnapWord[] BuiltInSnapWords =
+        {
+            new BuiltInSnapWord(CadSnapKind.Endpoint, CadSnapModes.Endpoint, "END", "ENDPOINT", "End"),
+            new BuiltInSnapWord(CadSnapKind.Midpoint, CadSnapModes.Midpoint, "MID", "MIDPOINT", "Mid"),
+            new BuiltInSnapWord(CadSnapKind.Center, CadSnapModes.Center, "CEN", "CENTER", "Cen"),
+            new BuiltInSnapWord(CadSnapKind.GeometricCenter, CadSnapModes.GeometricCenter, "GCE", "GCENTER", "Gcen"),
+            new BuiltInSnapWord(CadSnapKind.Node, CadSnapModes.Node, "NOD", "NODE", "Node"),
+            new BuiltInSnapWord(CadSnapKind.Quadrant, CadSnapModes.Quadrant, "QUA", "QUADRANT", "Quad"),
+            new BuiltInSnapWord(CadSnapKind.Intersection, CadSnapModes.Intersection, "INT", "INTERSECTION", "Int"),
+            new BuiltInSnapWord(CadSnapKind.Extension, CadSnapModes.Extension, "EXT", "EXTENSION", "Ext"),
+            new BuiltInSnapWord(CadSnapKind.Insertion, CadSnapModes.Insertion, "INS", "INSERTION", "Ins"),
+            new BuiltInSnapWord(CadSnapKind.Perpendicular, CadSnapModes.Perpendicular, "PER", "PERPENDICULAR", "Perp"),
+            new BuiltInSnapWord(CadSnapKind.Tangent, CadSnapModes.Tangent, "TAN", "TANGENT", "Tan"),
+            new BuiltInSnapWord(CadSnapKind.Nearest, CadSnapModes.Nearest, "NEA", "NEAREST", "Near"),
+            new BuiltInSnapWord(
+                CadSnapKind.ApparentIntersection,
+                CadSnapModes.ApparentIntersection,
+                "APP",
+                "APPINT",
+                "App Int",
+                "APPARENT"
+            ),
+            new BuiltInSnapWord(CadSnapKind.Parallel, CadSnapModes.Parallel, "PAR", "PARALLEL", "Par"),
         };
+
+        // Same entries ordered by OSMODE bit value for -OSNAP's "Current osnap modes:" listing.
+        private static readonly BuiltInSnapWord[] BuiltInSnapWordsByBit = BuiltInSnapWords
+            .OrderBy(w => (int)w.Mode)
+            .ToArray();
 
         /// <summary>Parses a single snap override word (e.g. END, _END, _NON, NONE, GCE); returns false when not a snap word.</summary>
         internal static bool TryParseSnapOverrideWord(string word, out CadSnapModes mode, out string keyword)
@@ -125,16 +165,16 @@ namespace OpenCAD2D
                 return true;
             }
 
-            foreach ((CadSnapModes m, string kw, string full, string _) in BuiltInSnapWords)
+            foreach (BuiltInSnapWord entry in BuiltInSnapWords)
             {
                 if (
                     typed.Length >= 3
-                    && typed.StartsWith(kw, StringComparison.Ordinal)
-                    && full.StartsWith(typed, StringComparison.Ordinal)
+                    && typed.StartsWith(entry.Keyword, StringComparison.Ordinal)
+                    && entry.Word.StartsWith(typed, StringComparison.Ordinal)
                 )
                 {
-                    mode = m;
-                    keyword = kw.ToLowerInvariant();
+                    mode = entry.Mode;
+                    keyword = entry.Keyword.ToLowerInvariant();
                     return true;
                 }
             }
@@ -155,11 +195,11 @@ namespace OpenCAD2D
 
             if (string.IsNullOrEmpty(keyword))
             {
-                foreach ((CadSnapModes m, string kw, string _, string _) in BuiltInSnapWords)
+                foreach (BuiltInSnapWord entry in BuiltInSnapWords)
                 {
-                    if (m == mode)
+                    if (entry.Mode == mode)
                     {
-                        keyword = kw.ToLowerInvariant();
+                        keyword = entry.Keyword.ToLowerInvariant();
                         break;
                     }
                 }
@@ -178,11 +218,11 @@ namespace OpenCAD2D
         {
             var names = new List<string>();
 
-            foreach ((CadSnapModes m, string _, string _, string shortName) in BuiltInSnapWords)
+            foreach (BuiltInSnapWord entry in BuiltInSnapWordsByBit)
             {
-                if ((modes & m) == m)
+                if ((modes & entry.Mode) == entry.Mode)
                 {
-                    names.Add(shortName);
+                    names.Add(entry.ShortName);
                 }
             }
 
@@ -390,8 +430,10 @@ namespace OpenCAD2D
                         return TypedSnapResult.Missing;
                     }
 
-                    // Prompts without deferred support (such as ID) use LASTPOINT for _PER/_TAN (AutoCAD 2021).
-                    from = LastPoint;
+                    // Prompts without BasePoint, SnapFrom, or SupportsDeferredSnap (such as CIRCLE Ttr's tangent prompts)
+                    // pass the typed pick through so the command resolves its own tangent constraint.
+                    missing = null;
+                    return TypedSnapResult.Point;
                 }
             }
             GeoPoint2? best = null;

@@ -2913,8 +2913,6 @@ namespace OpenCAD2D
                         return;
                     }
 
-                    int dimBefore = list.Count;
-
                     if (TryDimensionPlacing(dimension, picture, out Affine2 placement, out GeoTransform3 dimPlacing))
                     {
                         DrawBlock(
@@ -2944,15 +2942,19 @@ namespace OpenCAD2D
                         );
                     }
 
-                    // AutoCAD 2021: INS snaps to the dimension text's insertion point inside its *D block.
+                    // AutoCAD 2021: INS snaps to the dimension's single text position (DXF group 11).
                     if (frame.RootHandle == null && forcedHandle == null)
                     {
-                        for (int i = dimBefore; i < list.Count; i++)
+                        GeoPoint3 tp = dimension.TextPosition;
+
+                        if (frame.Depth == 0 && _projection != null)
                         {
-                            if (list.Items[i] is DisplayText2 dimText)
-                            {
-                                list.AddInsertionPoint(handle, dimText.X, dimText.Y);
-                            }
+                            tp = _projection.Transform(tp);
+                            list.AddInsertionPoint(handle, tp.X, tp.Y);
+                        }
+                        else
+                        {
+                            list.AddInsertionPoint(handle, frame.Matrix.X(tp.X, tp.Y), frame.Matrix.Y(tp.X, tp.Y));
                         }
                     }
 
@@ -3185,9 +3187,6 @@ namespace OpenCAD2D
                 case DxfPdfUnderlay pdf:
                     DrawPdf(pdf, frame, list, style, handle, layerName);
                     return;
-                case DxfEllipse ellipse:
-                    DrawEllipse(ellipse, frame, list, style, handle, layerName);
-                    return;
             }
 
             Shapes:
@@ -3207,6 +3206,8 @@ namespace OpenCAD2D
                 under = Affine2.Identity;
             }
 
+            int beforeShapes = list.Count;
+
             // The one shape most entities have is taken bare, and a list is walked by place: neither makes an enumerator.
             if (shapes == null)
             {
@@ -3217,6 +3218,24 @@ namespace OpenCAD2D
                 for (int i = 0; i < shapes.Count; i++)
                 {
                     AddShape(Projected(shapes[i], projection), under, list, style, handle, layerName, fill, mask);
+                }
+            }
+
+            // Attach the parametric ellipse snap metadata without changing the base display vertices (including elliptical arcs,
+            // which GeometryOrOne represents as a GeoSpline3).
+            if (entity is DxfEllipse ellipseEntity && !ellipseEntity.IsNull && list.Count > beforeShapes)
+            {
+                DisplaySnapMeta meta = new DisplaySnapMeta
+                {
+                    Ellipse = BuildSnapEllipse(ellipseEntity, under, projection),
+                };
+
+                for (int i = beforeShapes; i < list.Count; i++)
+                {
+                    if (list.Items[i] is DisplayPolyline2 poly)
+                    {
+                        poly.SnapMeta = meta;
+                    }
                 }
             }
 

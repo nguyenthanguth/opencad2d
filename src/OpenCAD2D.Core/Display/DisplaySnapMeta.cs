@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using GeometryHelper;
+using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
@@ -75,7 +76,10 @@ namespace OpenCAD2D
                 my += (ay + by) * cross / 6.0;
 
                 double bulge = bulges[i];
-                GeoVector3 normal = normals != null ? normals[i] : loop.GetNormalAt(i);
+                GeoVector3 normal =
+                    normals != null ? normals[i]
+                    : loop != null ? loop.GetNormalAt(i)
+                    : new GeoVector3(0.0, 0.0, 1.0);
                 double chord = Math.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
 
                 if (
@@ -131,6 +135,187 @@ namespace OpenCAD2D
             double lx = ox + mx / area;
             double ly = oy + my / area;
             centroid = new GeoPoint2(m.X(lx, ly), m.Y(lx, ly));
+            return true;
+        }
+
+        /// <summary>
+        /// Computes the analytical area centroid of a closed <see cref="DxfPolyline"/> or <see cref="DxfPolyline2d"/>
+        /// on demand at snap time, avoiding any display-list allocation during rendering.
+        /// </summary>
+        public static bool TryEntityBulgeCentroid(DxfEntity entity, out GeoPoint2 centroid)
+        {
+            centroid = default;
+
+            if (entity is DxfPolyline lw && lw.Closed && lw.NumberOfVertices >= 2)
+            {
+                int n = lw.NumberOfVertices;
+                var verts = new GeoPoint3[n];
+                var bulges = new double[n];
+                var normals = new GeoVector3[n];
+                GeoVector3 normal = lw.Normal;
+
+                for (int i = 0; i < n; i++)
+                {
+                    verts[i] = lw.GetPoint3dAt(i);
+                    bulges[i] = lw.GetBulgeAt(i);
+                    normals[i] = normal;
+                }
+
+                return TryClosedBulgeCentroid(verts, bulges, normals, null, Affine2.Identity, out centroid);
+            }
+
+            if (entity is DxfPolyline2d heavy && heavy.Closed)
+            {
+                IReadOnlyList<object> shapes = heavy.GeometryOrOne(out object one);
+                GeoPolygonArc3 loop = one as GeoPolygonArc3;
+
+                if (loop == null && shapes != null && shapes.Count > 0)
+                {
+                    loop = shapes[0] as GeoPolygonArc3;
+                }
+
+                if (loop != null && loop.Vertices.Count >= 2)
+                {
+                    return TryClosedBulgeCentroid(
+                        loop.Vertices,
+                        loop.Bulges,
+                        null,
+                        loop,
+                        Affine2.Identity,
+                        out centroid
+                    );
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Computes the analytical area centroid of a closed multi-piece display loop (straight <see cref="DisplayPolyline2"/>
+        /// runs plus <see cref="DisplayArc2"/> bulge segments sharing <paramref name="handle"/>) via Green's theorem,
+        /// used when <c>EntityOf</c> is unavailable or for block references.
+        /// </summary>
+        public static bool TryItemsBulgeCentroid(DisplayList2 list, string handle, out GeoPoint2 centroid)
+        {
+            centroid = default;
+
+            if (list == null || string.IsNullOrEmpty(handle))
+            {
+                return false;
+            }
+
+            bool hasOrigin = false;
+            double ox = 0.0;
+            double oy = 0.0;
+            double area = 0.0;
+            double mx = 0.0;
+            double my = 0.0;
+            double perimeter = 0.0;
+            int pieces = 0;
+            var starts = new List<GeoPoint2>();
+            var ends = new List<GeoPoint2>();
+
+            void AddChord(double p0x, double p0y, double p1x, double p1y)
+            {
+                if (!hasOrigin)
+                {
+                    ox = p0x;
+                    oy = p0y;
+                    hasOrigin = true;
+                }
+
+                double ax = p0x - ox;
+                double ay = p0y - oy;
+                double bx = p1x - ox;
+                double by = p1y - oy;
+                double cross = ax * by - bx * ay;
+                area += 0.5 * cross;
+                mx += (ax + bx) * cross / 6.0;
+                my += (ay + by) * cross / 6.0;
+                double dx = p1x - p0x;
+                double dy = p1y - p0y;
+                perimeter += Math.Sqrt(dx * dx + dy * dy);
+            }
+
+            IReadOnlyList<DisplayItem2> items = list.Items;
+
+            for (int idx = 0; idx < items.Count; idx++)
+            {
+                DisplayItem2 it = items[idx];
+
+                if (!string.Equals(it.Handle, handle, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (it is DisplayPolyline2 poly && !poly.IsSampled && poly.Count >= 2)
+                {
+                    IReadOnlyList<double> xy = poly.Xy;
+                    int segs = poly.Closed && poly.Count > 2 ? poly.Count : poly.Count - 1;
+
+                    for (int i = 0; i < segs; i++)
+                    {
+                        int j = (i + 1) % poly.Count;
+                        AddChord(xy[2 * i], xy[2 * i + 1], xy[2 * j], xy[2 * j + 1]);
+                    }
+
+                    if (!poly.Closed)
+                    {
+                        starts.Add(new GeoPoint2(xy[0], xy[1]));
+                        ends.Add(new GeoPoint2(xy[2 * (poly.Count - 1)], xy[2 * (poly.Count - 1) + 1]));
+                    }
+
+                    pieces++;
+                }
+                else if (it is DisplayArc2 arc && !arc.IsCircle)
+                {
+                    arc.PointAt(arc.Start, out double sx, out double sy);
+                    arc.PointAt(arc.Start + arc.Sweep, out double ex, out double ey);
+                    AddChord(sx, sy, ex, ey);
+                    starts.Add(new GeoPoint2(sx, sy));
+                    ends.Add(new GeoPoint2(ex, ey));
+
+                    double segArea = 0.5 * arc.Radius * arc.Radius * (arc.Sweep - Math.Sin(arc.Sweep));
+                    double halfSin = Math.Sin(0.5 * arc.Sweep);
+                    double momentMag = (2.0 / 3.0) * arc.Radius * arc.Radius * arc.Radius * halfSin * halfSin * halfSin;
+                    double midAngle = arc.Start + 0.5 * arc.Sweep;
+                    area += segArea;
+                    mx += segArea * (arc.Cx - ox) + momentMag * Math.Cos(midAngle);
+                    my += segArea * (arc.Cy - oy) + momentMag * Math.Sin(midAngle);
+                    perimeter += arc.Radius * Math.Abs(arc.Sweep);
+                    pieces++;
+                }
+            }
+
+            if (pieces < 2 || starts.Count != ends.Count || Math.Abs(area) <= 1E-9 * Math.Max(1.0, perimeter))
+            {
+                return false;
+            }
+
+            // Verify open pieces form a closed loop: each start must match an end.
+            var used = new bool[ends.Count];
+
+            for (int i = 0; i < starts.Count; i++)
+            {
+                bool matched = false;
+
+                for (int j = 0; j < ends.Count; j++)
+                {
+                    if (!used[j] && (starts[i] - ends[j]).Length <= 1E-5)
+                    {
+                        used[j] = true;
+                        matched = true;
+                        break;
+                    }
+                }
+
+                if (!matched)
+                {
+                    return false;
+                }
+            }
+
+            centroid = new GeoPoint2(ox + mx / area, oy + my / area);
             return true;
         }
     }
@@ -487,6 +672,7 @@ namespace OpenCAD2D
         private readonly GeoSpline3 _spline;
         private readonly Affine2 _m;
         private GeoPoint2? _midpoint;
+        private double[] _sampleParams;
 
         public DisplaySnapSpline(GeoSpline3 spline, Affine2 m, bool isClosed)
         {
@@ -512,7 +698,73 @@ namespace OpenCAD2D
             return new GeoVector2(_m.A * d.X + _m.C * d.Y, _m.B * d.X + _m.D * d.Y);
         }
 
-        /// <summary>Exact arc-length midpoint of an open spline in the 2D display plane.</summary>
+        /// <summary>
+        /// Sample parameters covering every distinct knot span (at least 4 subdivisions per span, minimum 64 total)
+        /// so high-knot zig-zag splines never hide sign changes inside a coarse interval.
+        /// </summary>
+        private double[] SampleParameters()
+        {
+            if (_sampleParams != null)
+            {
+                return _sampleParams;
+            }
+
+            var spans = new List<double>();
+            double domStart = _spline.DomainStart;
+            double domSpan = _spline.DomainEnd - domStart;
+
+            if (domSpan > 1E-12 && _spline.Knots != null && _spline.Knots.Count > 0)
+            {
+                foreach (double k in _spline.Knots)
+                {
+                    double t = (k - domStart) / domSpan;
+
+                    if (t < -1E-12 || t > 1.0 + 1E-12)
+                    {
+                        continue;
+                    }
+
+                    t = Math.Max(0.0, Math.Min(1.0, t));
+
+                    if (spans.Count == 0 || t - spans[spans.Count - 1] > 1E-9)
+                    {
+                        spans.Add(t);
+                    }
+                }
+            }
+
+            if (spans.Count < 2)
+            {
+                spans.Clear();
+                spans.Add(0.0);
+                spans.Add(1.0);
+            }
+            else
+            {
+                spans[0] = 0.0;
+                spans[spans.Count - 1] = 1.0;
+            }
+
+            int spanCount = spans.Count - 1;
+            int subPerSpan = Math.Max(4, (64 + spanCount - 1) / spanCount);
+            var list = new List<double>(spanCount * subPerSpan + 1) { 0.0 };
+
+            for (int s = 0; s < spanCount; s++)
+            {
+                double a = spans[s];
+                double b = spans[s + 1];
+
+                for (int k = 1; k <= subPerSpan; k++)
+                {
+                    list.Add(a + (b - a) * k / subPerSpan);
+                }
+            }
+
+            _sampleParams = list.ToArray();
+            return _sampleParams;
+        }
+
+        /// <summary>Chord-length refined midpoint of an open spline in the 2D display plane.</summary>
         public GeoPoint2 Midpoint()
         {
             if (_midpoint.HasValue)
@@ -520,14 +772,29 @@ namespace OpenCAD2D
                 return _midpoint.Value;
             }
 
-            // Build cumulative arc length across 128 intervals in the 2D display plane, then refine the bracket.
-            const int n = 128;
+            // Use at least 128 intervals (and at least 4 per knot span) so high-knot splines stay accurate.
+            double[] grid = SampleParameters();
+            int n = Math.Max(128, grid.Length - 1);
+            var ts = new double[n + 1];
+
+            if (n == grid.Length - 1)
+            {
+                Array.Copy(grid, ts, n + 1);
+            }
+            else
+            {
+                for (int i = 0; i <= n; i++)
+                {
+                    ts[i] = (double)i / n;
+                }
+            }
+
             var cum = new double[n + 1];
-            GeoPoint2 prev = PointAt(0.0);
+            GeoPoint2 prev = PointAt(ts[0]);
 
             for (int i = 1; i <= n; i++)
             {
-                GeoPoint2 cur = PointAt((double)i / n);
+                GeoPoint2 cur = PointAt(ts[i]);
                 cum[i] = cum[i - 1] + (cur - prev).Length;
                 prev = cur;
             }
@@ -540,19 +807,15 @@ namespace OpenCAD2D
                 idx++;
             }
 
-            double segLen = cum[idx] - cum[idx - 1];
-            double frac = segLen > 1E-12 ? (half - cum[idx - 1]) / segLen : 0.5;
-            double t = ((idx - 1) + frac) / n;
-
-            // Fine refinement around the bracket using 16-subdivision chord length.
-            double t0 = (double)(idx - 1) / n;
-            double t1 = (double)idx / n;
+            double tStart = ts[idx - 1];
+            double t0 = tStart;
+            double t1 = ts[idx];
             double target = half - cum[idx - 1];
 
             for (int iter = 0; iter < 24; iter++)
             {
                 double mid = 0.5 * (t0 + t1);
-                double len = SubLength((double)(idx - 1) / n, mid);
+                double len = SubLength(tStart, mid);
 
                 if (len < target)
                 {
@@ -588,6 +851,84 @@ namespace OpenCAD2D
         public List<GeoPoint2> PerpendicularsFrom(GeoPoint2 from) => SolveRoots(t => Dot(t, from), from, false);
 
         public List<GeoPoint2> TangentsFrom(GeoPoint2 from) => SolveRoots(t => Cross(t, from), from, true);
+
+        /// <summary>
+        /// Refines the nearest point on the spline within the parameter window <c>[tStart, tEnd]</c> surrounding the
+        /// closest hit display segment, comparing against <paramref name="fallbackFoot"/> so the result is both O(1)
+        /// fast and never farther from <paramref name="cursor"/> than the segment foot.
+        /// </summary>
+        public GeoPoint2 NearestNearSegment(
+            GeoPoint2 cursor,
+            double tStart,
+            double tEnd,
+            GeoPoint2 fallbackFoot,
+            double fallbackReach
+        )
+        {
+            GeoPoint2 best = fallbackFoot;
+            double bestDist2 = fallbackReach * fallbackReach;
+
+            void Consider(GeoPoint2 candidate)
+            {
+                double d2 = Dist2(candidate, cursor);
+
+                if (d2 < bestDist2)
+                {
+                    bestDist2 = d2;
+                    best = candidate;
+                }
+            }
+
+            double loT = Math.Max(0.0, tStart);
+            double hiT = Math.Min(1.0, tEnd);
+
+            if (hiT <= loT)
+            {
+                return best;
+            }
+
+            const int localSamples = 12;
+            double prevT = loT;
+            double prevF = Dot(prevT, cursor);
+            Consider(PointAt(prevT));
+
+            for (int i = 1; i <= localSamples; i++)
+            {
+                double curT = loT + (hiT - loT) * i / localSamples;
+                double curF = Dot(curT, cursor);
+                Consider(PointAt(curT));
+
+                if (prevF * curF <= 0.0)
+                {
+                    double a = prevT;
+                    double b = curT;
+                    double fA = prevF;
+
+                    for (int iter = 0; iter < 24; iter++)
+                    {
+                        double mid = 0.5 * (a + b);
+                        double fMid = Dot(mid, cursor);
+
+                        if (fA * fMid <= 0.0)
+                        {
+                            b = mid;
+                        }
+                        else
+                        {
+                            a = mid;
+                            fA = fMid;
+                        }
+                    }
+
+                    Consider(PointAt(0.5 * (a + b)));
+                }
+
+                prevT = curT;
+                prevF = curF;
+            }
+
+            return best;
+        }
 
         public GeoPoint2 NearestTo(GeoPoint2 cursor)
         {
@@ -633,8 +974,8 @@ namespace OpenCAD2D
         private List<GeoPoint2> SolveRoots(Func<double, double> fn, GeoPoint2 from, bool skipFrom)
         {
             var points = new List<GeoPoint2>();
-            const int samples = 64;
-            double prevT = 0.0;
+            double[] grid = SampleParameters();
+            double prevT = grid[0];
             double prevF = fn(prevT);
 
             void TryAdd(double t)
@@ -657,9 +998,9 @@ namespace OpenCAD2D
                 points.Add(p);
             }
 
-            for (int i = 1; i <= samples; i++)
+            for (int i = 1; i < grid.Length; i++)
             {
-                double curT = (double)i / samples;
+                double curT = grid[i];
                 double curF = fn(curT);
 
                 if (Math.Abs(prevF) <= 1E-12)

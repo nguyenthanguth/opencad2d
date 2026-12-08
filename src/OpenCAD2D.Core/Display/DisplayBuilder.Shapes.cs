@@ -210,25 +210,11 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Draws a <see cref="DxfEllipse"/> (full ellipse or elliptical arc) as a sampled polyline carrying its exact
-        /// parametric <see cref="DisplaySnapEllipse"/> so CEN, QUA, MID, PER, TAN and NEA snaps stay analytical.
+        /// Builds the parametric 2D <see cref="DisplaySnapEllipse"/> for a <see cref="DxfEllipse"/> (full ellipse or
+        /// elliptical arc) without altering its drawn vertices.
         /// </summary>
-        private void DrawEllipse(
-            DxfEllipse ellipse,
-            Frame frame,
-            DisplayList2 list,
-            DisplayStyle style,
-            string handle,
-            string layer
-        )
+        private static DisplaySnapEllipse BuildSnapEllipse(DxfEllipse ellipse, Affine2 m, GeoTransform3 projection)
         {
-            if (ellipse.IsNull)
-            {
-                return;
-            }
-
-            GeoTransform3 projection = frame.Depth == 0 ? _projection : null;
-            Affine2 m = projection != null ? Affine2.Identity : frame.Matrix;
             GeoPoint3 center = ellipse.Center;
             GeoVector3 major = ellipse.MajorAxis;
             GeoVector3 minor = ellipse.MinorAxis;
@@ -246,28 +232,7 @@ namespace OpenCAD2D
             var c2 = new GeoPoint2(m.X(center.X, center.Y), m.Y(center.X, center.Y));
             var u2 = new GeoVector2(m.A * major.X + m.C * major.Y, m.B * major.X + m.D * major.Y);
             var v2 = new GeoVector2(m.A * minor.X + m.C * minor.Y, m.B * minor.X + m.D * minor.Y);
-            var snapEllipse = new DisplaySnapEllipse(c2, u2, v2, ellipse.StartParam, ellipse.EndParam, ellipse.Closed);
-
-            double span = snapEllipse.EndParam - snapEllipse.StartParam;
-            int steps = snapEllipse.IsClosed ? 180 : Math.Max(4, (int)Math.Ceiling(span / ArcStep));
-            int vertexCount = snapEllipse.IsClosed ? steps : steps + 1;
-            var xy = new double[2 * vertexCount];
-
-            for (int i = 0; i < vertexCount; i++)
-            {
-                double t = snapEllipse.StartParam + span * i / steps;
-                GeoPoint2 p = snapEllipse.PointAt(t);
-                xy[2 * i] = p.X;
-                xy[2 * i + 1] = p.Y;
-            }
-
-            list.Add(
-                new DisplayPolyline2(xy, snapEllipse.IsClosed, style, handle, layer)
-                {
-                    IsSampled = true,
-                    SnapMeta = new DisplaySnapMeta { Ellipse = snapEllipse },
-                }
-            );
+            return new DisplaySnapEllipse(c2, u2, v2, ellipse.StartParam, ellipse.EndParam, ellipse.Closed);
         }
 
         /// <summary>
@@ -476,7 +441,6 @@ namespace OpenCAD2D
             // A loop or a chain is given as itself, its normals not asked for: the array of them is not kept where its arcs share one.
             int n = vertices.Count;
             int edges = closed ? n : n - 1;
-            int startCount = list.Count;
 
             // The numbers of the run being made are kept in a list of the builder's, emptied for each chain, where a list grown
             // from nothing made three arrays of its own for each polyline of four vertices (some 300 bytes).
@@ -589,22 +553,22 @@ namespace OpenCAD2D
                 }
             }
 
-            bool anyArcClosed = false;
-
             if (closed && run.Count >= 2 && edges > 0)
             {
+                bool anyArc = false;
+
                 for (int i = 0; i < edges; i++)
                 {
                     if (Math.Abs(bulges[i]) >= 1E-12)
                     {
-                        anyArcClosed = true;
+                        anyArc = true;
                         break;
                     }
                 }
 
                 // A closed chain that is only straight edges is one closed polyline; one with arcs keeps its last straight
                 // run, which ends back at the first vertex, as it is.
-                if (!anyArcClosed)
+                if (!anyArc)
                 {
                     GeoPoint3 first = vertices[0];
                     double fx = m.X(first.X, first.Y);
@@ -623,34 +587,8 @@ namespace OpenCAD2D
                     }
                 }
             }
-            else if (closed && edges > 0)
-            {
-                for (int i = 0; i < edges; i++)
-                {
-                    if (Math.Abs(bulges[i]) >= 1E-12)
-                    {
-                        anyArcClosed = true;
-                        break;
-                    }
-                }
-            }
 
             Flush();
-
-            // Closed polylines with bulge arcs split across straight and arc items; attach the exact analytical loop centroid to each.
-            if (
-                anyArcClosed
-                && list.Count > startCount
-                && DisplaySnapMeta.TryClosedBulgeCentroid(vertices, bulges, normals, loop, m, out GeoPoint2 gce)
-            )
-            {
-                var meta = new DisplaySnapMeta { GeometricCenter = gce };
-
-                for (int k = startCount; k < list.Count; k++)
-                {
-                    list.Items[k].SnapMeta = meta;
-                }
-            }
 
             // A chain of very many vertices does not leave its room in the list for every chain after it.
             if (run.Capacity > MostKeptChainNumbers)

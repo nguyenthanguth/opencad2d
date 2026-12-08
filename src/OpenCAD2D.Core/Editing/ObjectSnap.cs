@@ -306,6 +306,9 @@ namespace OpenCAD2D
         // Reused buffer for clip boundary cut parameters in SegmentMeetsClip and ArcSpanMeetsClip.
         private readonly List<double> _clipCuts = new List<double>();
 
+        // Active display list during Gather, used on demand for closed bulge-polyline GCE without DisplayList allocation.
+        private DisplayList2 _gatherList;
+
         private IReadOnlyList<double> _additionalPolarAngles = Array.Empty<double>();
 
         /// <summary>Makes the snaps of AutoCAD's default: endpoint, midpoint, centre, quadrant and intersection, on.</summary>
@@ -1392,6 +1395,7 @@ namespace OpenCAD2D
         /// <summary>The snaps of the items under the aperture: the points near the cursor, those the objects under it give, the nearest points, and the curves under it.</summary>
         private void Gather(PickIndex index, GeoPoint2 cursor, double aperture, GeoPoint2? basePoint, Found found)
         {
+            _gatherList = index.List;
             var box = new DisplayBox(
                 cursor.X - aperture,
                 cursor.Y - aperture,
@@ -1628,9 +1632,18 @@ namespace OpenCAD2D
             // The walls, symbols and words of a feature control frame give no End, Mid, Intersection or Extension: its rows do, as
             // AutoCAD 2021 gives them (a line through a frame meets the sides of its rows, no wall; a wall meets no side).
             bool inside = item.IsFrameInside;
-            DisplaySnapMeta meta = sampled || Has(CadSnapModes.GeometricCenter) ? item.SnapMeta : null;
-            DisplaySnapEllipse snapEllipse = meta?.Ellipse;
-            DisplaySnapSpline snapSpline = meta?.Spline;
+            bool needAnalytical =
+                sampled
+                && (
+                    Has(CadSnapModes.Center)
+                    || Has(CadSnapModes.Quadrant)
+                    || Has(CadSnapModes.Midpoint)
+                    || Has(CadSnapModes.Nearest)
+                    || (basePoint.HasValue && (Has(CadSnapModes.Perpendicular) || Has(CadSnapModes.Tangent)))
+                );
+            DisplaySnapMeta meta = needAnalytical || Has(CadSnapModes.GeometricCenter) ? item.SnapMeta : null;
+            DisplaySnapEllipse snapEllipse = needAnalytical ? meta?.Ellipse : null;
+            DisplaySnapSpline snapSpline = needAnalytical ? meta?.Spline : null;
             bool hasAnalytical = snapEllipse != null || snapSpline != null;
 
             if (!SnapOnHit && clip == null && !inside && Has(CadSnapModes.Endpoint))
@@ -1655,6 +1668,9 @@ namespace OpenCAD2D
 
             int segments = closed && count > 2 ? count : count - 1;
             bool under = false;
+            double bestSegReach = double.MaxValue;
+            GeoPoint2 bestSegFoot = default;
+            int bestSegIndex = -1;
 
             for (int i = 0; i < segments; i++)
             {
@@ -1744,6 +1760,13 @@ namespace OpenCAD2D
 
                 under = true;
 
+                if (reach < bestSegReach)
+                {
+                    bestSegReach = reach;
+                    bestSegFoot = foot;
+                    bestSegIndex = i;
+                }
+
                 if (!inside)
                 {
                     curves.Add(
@@ -1793,21 +1816,54 @@ namespace OpenCAD2D
 
             if (!inside && snapEllipse != null)
             {
-                AddEllipseSnaps(snapEllipse, item, under, cursor, aperture, basePoint, near, onObject, nearest);
+                AddEllipseSnaps(
+                    snapEllipse,
+                    item,
+                    under,
+                    bestSegReach,
+                    cursor,
+                    aperture,
+                    basePoint,
+                    near,
+                    onObject,
+                    nearest
+                );
             }
             else if (!inside && snapSpline != null)
             {
-                AddSplineSnaps(snapSpline, item, under, cursor, aperture, basePoint, near, onObject, nearest);
+                AddSplineSnaps(
+                    snapSpline,
+                    item,
+                    under,
+                    bestSegReach,
+                    bestSegFoot,
+                    bestSegIndex,
+                    segments,
+                    cursor,
+                    aperture,
+                    basePoint,
+                    near,
+                    onObject,
+                    nearest
+                );
             }
 
             // The centroid of a closed polyline (straight or with bulge arcs): never on a sampled curve (ellipse/spline).
-            if (Has(CadSnapModes.GeometricCenter) && !inside && item is DisplayPolyline2)
+            if (Has(CadSnapModes.GeometricCenter) && !inside && !sampled && item is DisplayPolyline2)
             {
                 GeoPoint2? gce = meta?.GeometricCenter;
 
-                if (!gce.HasValue && closed && !sampled && count > 2 && Centroid(xy, count, out GeoPoint2 centroid))
+                if (!gce.HasValue && closed && count > 2 && Centroid(xy, count, out GeoPoint2 centroid))
                 {
                     gce = centroid;
+                }
+                else if (
+                    !gce.HasValue
+                    && !closed
+                    && TryResolveBulgeGeometricCenter(item.Handle, out GeoPoint2 bulgeGce)
+                )
+                {
+                    gce = bulgeGce;
                 }
 
                 if (gce.HasValue)
@@ -1830,6 +1886,37 @@ namespace OpenCAD2D
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// Computes the analytical area centroid of a closed bulge polyline on demand at GCE snap time, keeping zero
+        /// display-building allocation overhead.
+        /// </summary>
+        private bool TryResolveBulgeGeometricCenter(string handle, out GeoPoint2 gce)
+        {
+            gce = default;
+
+            if (string.IsNullOrEmpty(handle))
+            {
+                return false;
+            }
+
+            if (EntityOf != null)
+            {
+                DxfEntity entity = EntityOf(handle);
+
+                if (entity is DxfPolyline || entity is DxfPolyline2d)
+                {
+                    return DisplaySnapMeta.TryEntityBulgeCentroid(entity, out gce);
+                }
+
+                if (!(entity is DxfBlockReference))
+                {
+                    return false;
+                }
+            }
+
+            return DisplaySnapMeta.TryItemsBulgeCentroid(_gatherList, handle, out gce);
         }
 
         /// <summary>Snaps to pattern lines of a non-solid HATCH when OSOPTIONS bit 1 is clear (AutoCAD 2021).</summary>
@@ -1948,6 +2035,7 @@ namespace OpenCAD2D
             DisplaySnapEllipse ellipse,
             DisplayItem2 item,
             bool under,
+            double segReach,
             GeoPoint2 cursor,
             double aperture,
             GeoPoint2? basePoint,
@@ -1991,11 +2079,12 @@ namespace OpenCAD2D
                 return;
             }
 
-            GeoPoint2 closest = ellipse.NearestTo(cursor);
-            double reach = (closest - cursor).Length;
+            double reach = segReach;
 
             if (Has(CadSnapModes.Nearest))
             {
+                GeoPoint2 closest = ellipse.NearestTo(cursor);
+                reach = (closest - cursor).Length;
                 nearest.Add(new Candidate(CadSnapKind.Nearest, closest, item.Handle, reach));
             }
 
@@ -2030,11 +2119,15 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Analytical MID, PER, TAN and NEA snaps for a spline curve.</summary>
+        /// <summary>MID, PER, TAN and NEA snaps for a spline curve; root searches run only for active modes.</summary>
         private void AddSplineSnaps(
             DisplaySnapSpline spline,
             DisplayItem2 item,
             bool under,
+            double segReach,
+            GeoPoint2 segFoot,
+            int segIndex,
+            int segments,
             GeoPoint2 cursor,
             double aperture,
             GeoPoint2? basePoint,
@@ -2055,11 +2148,24 @@ namespace OpenCAD2D
                 return;
             }
 
-            GeoPoint2 closest = spline.NearestTo(cursor);
-            double reach = (closest - cursor).Length;
+            double reach = segReach;
 
             if (Has(CadSnapModes.Nearest))
             {
+                GeoPoint2 closest;
+
+                if (segIndex >= 0 && segments > 0)
+                {
+                    double t0 = Math.Max(0.0, (segIndex - 1.0) / segments);
+                    double t1 = Math.Min(1.0, (segIndex + 2.0) / segments);
+                    closest = spline.NearestNearSegment(cursor, t0, t1, segFoot, segReach);
+                }
+                else
+                {
+                    closest = spline.NearestTo(cursor);
+                }
+
+                reach = (closest - cursor).Length;
                 nearest.Add(new Candidate(CadSnapKind.Nearest, closest, item.Handle, reach));
             }
 
@@ -2191,20 +2297,30 @@ namespace OpenCAD2D
                 }
             }
 
-            if (Has(CadSnapModes.GeometricCenter) && arc.SnapMeta?.GeometricCenter is GeoPoint2 arcGce)
+            if (Has(CadSnapModes.GeometricCenter) && !arc.IsCircle)
             {
-                bool onArc = SnapOnHit || reach <= aperture;
+                GeoPoint2? maybeGce = arc.SnapMeta?.GeometricCenter;
 
-                if ((!SnapOnHit && clip == null) || onArc)
+                if (!maybeGce.HasValue && TryResolveBulgeGeometricCenter(arc.Handle, out GeoPoint2 resolvedGce))
                 {
-                    Near(near, CadSnapKind.GeometricCenter, arcGce, arc.Handle, cursor, aperture);
+                    maybeGce = resolvedGce;
                 }
 
-                if (onArc)
+                if (maybeGce is GeoPoint2 arcGce)
                 {
-                    onObject.Add(
-                        new Candidate(CadSnapKind.GeometricCenter, arcGce, arc.Handle, (arcGce - cursor).Length)
-                    );
+                    bool onArc = SnapOnHit || reach <= aperture;
+
+                    if ((!SnapOnHit && clip == null) || onArc)
+                    {
+                        Near(near, CadSnapKind.GeometricCenter, arcGce, arc.Handle, cursor, aperture);
+                    }
+
+                    if (onArc)
+                    {
+                        onObject.Add(
+                            new Candidate(CadSnapKind.GeometricCenter, arcGce, arc.Handle, (arcGce - cursor).Length)
+                        );
+                    }
                 }
             }
 
@@ -2928,7 +3044,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Whether two curves crossing in 2D also meet at the same world Z (within <see cref="Tolerance.EqualPoint"/>);
-        /// returns true when <see cref="EntityOf"/> is unavailable so pure 2D callers keep zero overhead.
+        /// evaluates transformed sub-entities inside <see cref="DxfBlockReference"/>s rather than the INSERT's origin Z.
+        /// Returns true when <see cref="EntityOf"/> is unavailable so pure 2D callers keep zero overhead.
         /// </summary>
         private bool SameZ(Curve a, Curve b, GeoPoint2 point)
         {
@@ -2945,15 +3062,44 @@ namespace OpenCAD2D
                 return true;
             }
 
-            if (
-                CadCommands.TryEntityZAt(entityA, point, out double za)
-                && CadCommands.TryEntityZAt(entityB, point, out double zb)
-            )
+            // Fast path when neither entity is a block reference.
+            if (!(entityA is DxfBlockReference) && !(entityB is DxfBlockReference))
             {
-                return Math.Abs(za - zb) <= Tolerance.EqualPoint;
+                if (
+                    CadCommands.TryEntityZAt(entityA, point, out double za)
+                    && CadCommands.TryEntityZAt(entityB, point, out double zb)
+                )
+                {
+                    return Math.Abs(za - zb) <= Tolerance.EqualPoint;
+                }
+
+                return true;
             }
 
-            return true;
+            var zsA = new List<double>(2);
+            var zsB = new List<double>(2);
+            double tol = Math.Max(Tolerance.EqualPoint, 1E-4);
+
+            if (
+                !CadCommands.TryEntityZsAt(entityA, point, tol, zsA)
+                || !CadCommands.TryEntityZsAt(entityB, point, tol, zsB)
+            )
+            {
+                return true;
+            }
+
+            for (int i = 0; i < zsA.Count; i++)
+            {
+                for (int j = 0; j < zsB.Count; j++)
+                {
+                    if (Math.Abs(zsA[i] - zsB[j]) <= Tolerance.EqualPoint)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         /// <summary>

@@ -47,7 +47,7 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> Id(CadCommandContext c)
         {
-            yield return CadPrompt.ForPoint("Specify point");
+            yield return CadPrompt.ForPoint("Specify point").SnappingFrom(c.Session.LastPoint);
 
             if (c.Input.IsPoint)
             {

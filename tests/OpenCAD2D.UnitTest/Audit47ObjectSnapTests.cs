@@ -50,6 +50,15 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(z, actual[2], digits);
         }
 
+        private static void AssertPointWithin(double[] actual, double x, double y, double z, double tolerance)
+        {
+            Assert.NotNull(actual);
+            Assert.Equal(3, actual.Length);
+            Assert.True(Math.Abs(actual[0] - x) <= tolerance, $"X expected {x} +/- {tolerance}, actual {actual[0]}");
+            Assert.True(Math.Abs(actual[1] - y) <= tolerance, $"Y expected {y} +/- {tolerance}, actual {actual[1]}");
+            Assert.True(Math.Abs(actual[2] - z) <= tolerance, $"Z expected {z} +/- {tolerance}, actual {actual[2]}");
+        }
+
         #region Row 1: Ellipse, elliptical arc, and spline object snaps
 
         [Fact]
@@ -129,19 +138,43 @@ namespace OpenCAD2D.UnitTest
             Run(session, "SPLINE", "0,20", "5,25", "10,20", Enter);
             AssertPointNear(EvalPoint(session, "(osnap '(5.0 24.5 0.0) \"mid\")"), 5.0, 25.0, 0.0);
 
-            // Asymmetric fit spline (0,50)-(2,54)-(10,50): MID is arc-length midpoint, TAN/PER work analytically.
+            // Asymmetric fit spline (0,50)-(2,54)-(10,50): MID is chord-length midpoint, TAN/PER match AutoCAD 2021 to 1E-4.
             Run(session, "SPLINE", "0,50", "2,54", "10,50", Enter);
-            AssertPointNear(EvalPoint(session, "(osnap '(4.0 53.5 0.0) \"mid\")"), 4.3525, 54.0808, 0.0, 2);
+            AssertPointWithin(EvalPoint(session, "(osnap '(4.0 53.5 0.0) \"mid\")"), 4.3525, 54.0808, 0.0, 1.5E-4);
 
             Run(session, "(setvar \"LASTPOINT\" '(0.0 55.0 0.0))");
-            AssertPointNear(EvalPoint(session, "(osnap '(3.0 54.2 0.0) \"tan\")"), 3.6117, 54.3034, 0.0, 2);
+            AssertPointWithin(EvalPoint(session, "(osnap '(3.0 54.2 0.0) \"tan\")"), 3.6117, 54.3034, 0.0, 1.5E-4);
 
             Run(session, "(setvar \"LASTPOINT\" '(5.0 60.0 0.0))");
-            AssertPointNear(EvalPoint(session, "(osnap '(4.0 54.2 0.0) \"per\")"), 3.7126, 54.2823, 0.0, 2);
+            AssertPointWithin(EvalPoint(session, "(osnap '(4.0 54.2 0.0) \"per\")"), 3.7126, 54.2823, 0.0, 1.5E-4);
 
             // Closed spline has no GCE (AutoCAD 2021 probe2: SPL_CLOSED_GCE => NIL).
             Run(session, "SPLINE", "20,20", "30,20", "30,30", "20,30", "C", Enter);
             Assert.Null(EvalPoint(session, "(osnap '(25.0 20.1 0.0) \"gce\")"));
+        }
+
+        [Fact]
+        public void Row01_ZigZagSpline_NearestSnap_NeverReturnsPointFartherThanSegmentFoot()
+        {
+            var db = new DxfDatabase("AC1027");
+            var fit = new List<GeoPoint3>(81);
+
+            for (int i = 0; i < 81; i++)
+            {
+                fit.Add(new GeoPoint3(2.0 * i, (i % 2) * 4.0, 0.0));
+            }
+
+            db.ModelSpace.AppendEntity(new DxfSpline { FitData = new DxfFitData(fit, 3, 0.0) });
+            CadCommandSession session = OpenSession(db, aperture: 1.0);
+            Run(session, "(setvar \"OSMODE\" 0)");
+
+            foreach (double x in new[] { 41.0, 81.0, 100.5, 121.0 })
+            {
+                double[] pt = EvalPoint(session, $"(osnap '({x} 0.05 0.0) \"nea\")");
+                Assert.NotNull(pt);
+                double dist = Math.Sqrt(Math.Pow(pt[0] - x, 2) + Math.Pow(pt[1] - 0.05, 2));
+                Assert.True(dist <= 0.89, $"x={x}: nearest ({pt[0]:F4}, {pt[1]:F4}) is {dist:F4} from cursor (> 0.89)");
+            }
         }
 
         #endregion
@@ -418,12 +451,35 @@ namespace OpenCAD2D.UnitTest
         {
             var db = new DxfDatabase("AC1027");
             CadCommandSession session = OpenSession(db, aperture: 2.0);
-            Run(session, "(setvar \"OSMODE\" 0)", "DIMLINEAR", "0,40", "10,40", "5,45");
+            Run(session, "(setvar \"OSMODE\" 0)");
 
-            double[] ins = EvalPoint(session, "(osnap '(5.0 45.2 0.0) \"ins\")");
-            Assert.NotNull(ins);
-            Assert.Equal(5.0, ins[0], 1);
-            Assert.InRange(ins[1], 44.0, 47.0);
+            // DIMTAD 0 with DIMTXT 0.18 and DIMASZ 0.18 (matching AutoCAD 2021's imperial Standard dimstyle in probe8-dim):
+            // text fits centred on the dimension line, giving exact INS = (5.0, 45.0, 0.0).
+            Run(
+                session,
+                "(setvar \"DIMTAD\" 0)",
+                "(setvar \"DIMTXT\" 0.18)",
+                "(setvar \"DIMASZ\" 0.18)",
+                "DIMLINEAR",
+                "0,40",
+                "10,40",
+                "5,45"
+            );
+            AssertPointWithin(EvalPoint(session, "(osnap '(5.0 45.2 0.0) \"ins\")"), 5.0, 45.0, 0.0, 1E-4);
+
+            // DIMTAD 1 (text above dimension line): INS matches the dimension's TextPosition (group 11) with one INS point.
+            Run(session, "(setvar \"DIMTAD\" 1)", "DIMLINEAR", "20,40", "30,40", "25,45");
+            DxfDimension dimAbove = session.Document.ModelSpace.Block.OfType<DxfDimension>().Last();
+            AssertPointWithin(
+                EvalPoint(session, "(osnap '(25.0 45.2 0.0) \"ins\")"),
+                dimAbove.TextPosition.X,
+                dimAbove.TextPosition.Y,
+                dimAbove.TextPosition.Z,
+                1E-4
+            );
+            Assert.Single(
+                session.Document.GetPickIndex(session.Document.ModelSpace).List.InsertionPointsOf(dimAbove.Handle)
+            );
         }
 
         #endregion
@@ -470,6 +526,32 @@ namespace OpenCAD2D.UnitTest
             AssertPointNear(EvalPoint(session, "(osnap '(185.0 40.1 0.0) \"qua\")"), 185.0, 40.0, 7.0);
             AssertPointNear(EvalPoint(session, "(osnap '(190.1 40.1 0.0) \"end\")"), 190.0, 40.0, 7.0);
             AssertPointNear(EvalPoint(session, "(osnap '(195.0 40.1 0.0) \"gce\")"), 195.0, 45.0, 7.0);
+        }
+
+        [Fact]
+        public void Row16_BlockReferenceIntersection_UsesTransformedSubEntityWorldZ_NotInsertOriginZ()
+        {
+            var db = new DxfDatabase("AC1027");
+
+            // Case 1: block line at local Z = -5 inserted at Z = +5 -> world Z = 0, meets Z = 0 line at (50, 0, 0).
+            var blockMatch = new DxfBlockTableRecord { Name = "BLK_Z_MATCH" };
+            db.BlockTable.Add(blockMatch);
+            blockMatch.AppendEntity(new DxfLine(new GeoPoint3(-5, 0, -5), new GeoPoint3(5, 0, -5)));
+            db.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(50, 0, 5), blockMatch));
+            db.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(50, -5, 0), new GeoPoint3(50, 5, 0)));
+
+            // Case 2: block line at local Z = 100 inserted at Z = 0 -> world Z = 100, skew to Z = 0 line -> INT is nil.
+            var blockSkew = new DxfBlockTableRecord { Name = "BLK_Z_SKEW" };
+            db.BlockTable.Add(blockSkew);
+            blockSkew.AppendEntity(new DxfLine(new GeoPoint3(-5, 0, 100), new GeoPoint3(5, 0, 100)));
+            db.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(80, 0, 0), blockSkew));
+            db.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(80, -5, 0), new GeoPoint3(80, 5, 0)));
+
+            CadCommandSession session = OpenSession(db, aperture: 1.5);
+            Run(session, "(setvar \"OSMODE\" 0)", "(setvar \"OSNAPZ\" 0)");
+
+            AssertPointNear(EvalPoint(session, "(osnap '(50.1 0.1 0.0) \"int\")"), 50.0, 0.0, 0.0);
+            Assert.Null(EvalPoint(session, "(osnap '(80.1 0.1 0.0) \"int\")"));
         }
 
         #endregion
