@@ -134,8 +134,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new GeoVector3(-1, 0, 0), mleader.GetDogleg(leader));
             Assert.Equal(DxfAttachmentPoint.TopRight, mleader.MText.Attachment);
             Assert.Equal(30 - style.DoglegLength - style.LandingGap, mleader.MText.Location.X, 9);
-            // AutoCAD 2021's Standard right attachment is 178 = 6 (AttachmentBottomOfTopLine: underline top line).
-            Assert.Equal(20 + style.TextHeight + (style.TextHeight / 5.0), mleader.MText.Location.Y, 9);
+            Assert.Equal(20 + style.TextHeight / 2.0, mleader.MText.Location.Y, 9);
             AssertReopens(document);
         }
 

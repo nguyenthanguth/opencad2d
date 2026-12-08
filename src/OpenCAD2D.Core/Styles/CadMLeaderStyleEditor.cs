@@ -106,7 +106,7 @@ namespace OpenCAD2D
         public DxfTextAttachmentType LeftAttachment { get; set; } = DxfTextAttachmentType.AttachmentMiddleOfTop;
 
         /// <summary>Gets or sets where a leader on the right meets the text.</summary>
-        public DxfTextAttachmentType RightAttachment { get; set; } = DxfTextAttachmentType.AttachmentBottomOfTopLine;
+        public DxfTextAttachmentType RightAttachment { get; set; } = DxfTextAttachmentType.AttachmentMiddleOfTop;
 
         /// <summary>Gets or sets where a leader at the top meets the text.</summary>
         public DxfTextAttachmentType TopAttachment { get; set; } = DxfTextAttachmentType.AttachmentCenter;
@@ -786,6 +786,7 @@ namespace OpenCAD2D
                 settings.LandingDistance = 0.36;
                 settings.TextHeight = 0.18;
                 settings.LandingGap = 0.09;
+                settings.RightAttachment = DxfTextAttachmentType.AttachmentBottomOfTopLine;
             }
 
             settings.TextStyle = CadTextStyleEditor.DefaultOrCurrent(database);
@@ -794,9 +795,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Makes the multileader style Standard and makes it current, for MLEADER in a drawing with no style to draw in, as
-        /// AutoCAD 2021's drawing always has one: the presenter's metric Standard in a metric drawing (MEASUREMENT 1), and in
-        /// an imperial one AutoCAD's own, text and arrows 0.18, landing 0.36, gap 0.09 and break 0.125, as AutoCAD 2021 gives a
-        /// drawing read with no style.
+        /// AutoCAD 2021's drawing always has one: the presenter's metric Standard in a metric drawing (MEASUREMENT 1, keeping
+        /// AutoCAD's template right attachment 178 = 1), and in an imperial one AutoCAD's no-style Standard, text and arrows
+        /// 0.18, landing 0.36, gap 0.09, break 0.125 and right attachment 178 = 6 (underline top line), as AutoCAD 2021 gives
+        /// a drawing read with no style.
         /// </summary>
         internal static void MakeStandard(DxfDatabase database)
         {
@@ -996,9 +998,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Measures multileader MText words using <see cref="CadDimensionWords"/>, returning true when the
-        /// drawing's font produced a measurement (with <paramref name="depth"/> set to the last line's baseline depth, as
-        /// AutoCAD 2021's MLEADER uses). When the font cannot be read, falls back to the 0.7 × height per character width
-        /// estimate (matching <see cref="CadDimensionWords"/>) with zero depth and returns false.
+        /// drawing's font produced a measurement (<paramref name="tall"/> being its ink-box <c>ActualHeight</c> and
+        /// <paramref name="depth"/> its last line's baseline depth, as AutoCAD 2021's MLEADER uses). When the font cannot
+        /// be read, falls back to the 0.7 × height per character width estimate (matching <see cref="CadDimensionWords"/>)
+        /// with zero <paramref name="tall"/> and <paramref name="depth"/> and returns false.
         /// </summary>
         internal static bool MeasureMLeaderWords(
             DxfDatabase database,
@@ -1006,10 +1009,12 @@ namespace OpenCAD2D
             string contents,
             double height,
             out double width,
+            out double tall,
             out double depth
         )
         {
             width = 0.0;
+            tall = 0.0;
             depth = 0.0;
             string font = string.IsNullOrEmpty(textStyleName) ? "Standard" : textStyleName;
             DxfTextStyleTableRecord textStyle =
@@ -1017,13 +1022,14 @@ namespace OpenCAD2D
 
             if (
                 textStyle != null
-                && CadDimensionWords.TryMeasure(textStyle, contents, height, out width, out _, out _, out depth)
+                && CadDimensionWords.TryMeasure(textStyle, contents, height, out width, out tall, out _, out depth)
             )
             {
                 return true;
             }
 
             width = EstimateWordsWidth(contents, height, textStyle);
+            tall = 0.0;
             depth = 0.0;
             return false;
         }
@@ -1079,6 +1085,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Total height of MText with paragraph breaks and optional last-line descender <paramref name="depth"/>,
+        /// using the font-measured ink-box height <paramref name="measuredTall"/> when available at default line spacing,
         /// also returning <paramref name="baseStack"/> (height plus paragraph spacing without descender).
         /// </summary>
         internal static double TextStackHeight(
@@ -1086,13 +1093,22 @@ namespace OpenCAD2D
             double height,
             double lineSpacingFactor,
             double depth,
-            out double baseStack
+            out double baseStack,
+            double measuredTall = 0.0
         )
         {
-            int breaks = ParagraphBreaks(contents);
             double spacing = lineSpacingFactor >= 0.25 && lineSpacingFactor <= 4.0 ? lineSpacingFactor : 1.0;
+            double descender = depth > 0.0 ? depth : 0.0;
+
+            if (measuredTall > 0.0 && Math.Abs(spacing - 1.0) <= 1E-9)
+            {
+                baseStack = Math.Max(height, measuredTall - descender);
+                return measuredTall;
+            }
+
+            int breaks = ParagraphBreaks(contents);
             baseStack = height + (breaks * 5.0 / 3.0 * height * spacing);
-            return baseStack + (depth > 0.0 ? depth : 0.0);
+            return baseStack + descender;
         }
 
         /// <summary>
@@ -1104,10 +1120,18 @@ namespace OpenCAD2D
             string contents,
             double height,
             double lineSpacingFactor,
-            double depth
+            double depth,
+            double measuredTall = 0.0
         )
         {
-            double whole = TextStackHeight(contents, height, lineSpacingFactor, depth, out double baseStack);
+            double whole = TextStackHeight(
+                contents,
+                height,
+                lineSpacingFactor,
+                depth,
+                out double baseStack,
+                measuredTall
+            );
             double descender = depth > 0.0 ? depth : 0.0;
             double line = height + descender;
 
@@ -1177,6 +1201,7 @@ namespace OpenCAD2D
                 words.Contents,
                 height,
                 out double width,
+                out double tall,
                 out double depth
             );
             GeoPoint3 approach = sideReference ?? arrow;
@@ -1191,7 +1216,7 @@ namespace OpenCAD2D
 
                 bool above = landing.Y >= approach.Y - equalPoint;
                 double gap = mleader.LandingGap * mleader.Scale;
-                double whole = TextStackHeight(words.Contents, height, words.LineSpacingFactor, depth, out _);
+                double whole = TextStackHeight(words.Contents, height, words.LineSpacingFactor, depth, out _, tall);
                 double textX = alwaysLeft ? landing.X - (width / 2.0) : landing.X;
                 double textY = above ? landing.Y + gap + whole : landing.Y - gap;
                 var contentBase = new GeoPoint3(
@@ -1202,8 +1227,9 @@ namespace OpenCAD2D
                 var textLocation = new GeoPoint3(textX, textY, landing.Z);
                 words.Attachment = alwaysLeft ? DxfAttachmentPoint.TopLeft : DxfAttachmentPoint.TopCenter;
 
-                // Resetting MText while loose and vertical (271 = 1) lets DxfMLeader.Based record CONTEXT_DATA 10 at
-                // contentBase before placing MText 12 at textLocation (AutoCAD 2021 probe2b:105, 223, 577).
+                // Depends on GeometryHelper DxfMLeader.MText/Based semantics while loose (no leaders) and vertical (271 != 0):
+                // clearing MText first makes the first assignment (first = true) write CONTEXT_DATA 10 = contentBase,
+                // and the second assignment (had = true) updates MText 12 = textLocation without moving 10 (probe2b:105/223/577).
                 words.Location = contentBase;
                 mleader.MText = null;
                 mleader.MText = words;
@@ -1240,7 +1266,14 @@ namespace OpenCAD2D
                 words.Contents = "\\L" + words.Contents;
             }
 
-            double below = TextAttachmentBelow(attachment, words.Contents, height, words.LineSpacingFactor, depth);
+            double below = TextAttachmentBelow(
+                attachment,
+                words.Contents,
+                height,
+                words.LineSpacingFactor,
+                depth,
+                tall
+            );
             double dogleg = mleader.EnableDogleg ? mleader.DoglegLength : 0.0;
             double back = (mleader.LandingGap + dogleg) * mleader.Scale;
             double horizontalX;

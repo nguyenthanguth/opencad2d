@@ -112,8 +112,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(-1.0, two.GetDogleg(two.GetLeaderIndexes()[0]).X, 6);
             GeoPoint3 landing = Landing(two);
             Assert.Equal(two.TextLocation.X + Gap(two) + Dogleg(two), landing.X, 6);
-            // Standard style right attachment is 178 = 6 (AttachmentBottomOfTopLine: underline top line).
-            Assert.Equal(two.TextLocation.Y - (two.TextHeight + (two.TextHeight / 5.0)), landing.Y, 6);
+            Assert.Equal(two.TextLocation.Y - two.TextHeight / 2.0, landing.Y, 6);
             Assert.Equal(1, two.GetLeaderIndexes()[0]);
             Assert.Equal(DxfAttachmentPoint.TopLeft, Held(one));
             Assert.Equal("MLEADERALIGN", document.NextUndo.Name);

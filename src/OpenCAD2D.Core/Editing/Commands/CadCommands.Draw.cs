@@ -1718,6 +1718,7 @@ namespace OpenCAD2D
                         words,
                         scaledHeight,
                         out double measuredWidth,
+                        out double measuredTall,
                         out double depth
                     );
                     double actualWidth =
@@ -1733,14 +1734,16 @@ namespace OpenCAD2D
                         words,
                         scaledHeight,
                         1.0,
-                        depth
+                        depth,
+                        measuredTall
                     );
                     double rightBelow = CadMLeaderStyleEditor.TextAttachmentBelow(
                         activeStyle.GetTextAttachmentType(DxfLeaderDirectionType.RightLeader),
                         words,
                         scaledHeight,
                         1.0,
-                        depth
+                        depth,
+                        measuredTall
                     );
                     double midX = actualWidth > 0.0 ? boxLeft + (actualWidth / 2.0) : (boxLeft + boxRight) / 2.0;
                     double equalPoint = c.Session.Tolerance.EqualPoint;
