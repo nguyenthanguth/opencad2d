@@ -356,13 +356,12 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Reads a ZOOM scale answer: a positive finite factor (or fraction such as <c>1/50</c>), optionally followed by
-        /// <c>X</c> (relative to the current view) or, when <paramref name="parsePaper"/> is true, <c>XP</c> (paper-space
-        /// scale through an unlocked viewport, or relative to the current view outside one, as AutoCAD 2021 treats it). Sets
-        /// <paramref name="nonPositive"/> for a valid number that is nought or negative.
+        /// <c>X</c> (relative to the current view) or <c>XP</c> (paper-space scale through an unlocked viewport, or
+        /// relative to the current view outside one, as AutoCAD 2021 treats it). Sets <paramref name="nonPositive"/>
+        /// for a valid number that is nought or negative.
         /// </summary>
         private static bool TryZoomScale(
             string text,
-            bool parsePaper,
             out double factor,
             out bool paper,
             out bool relative,
@@ -370,7 +369,7 @@ namespace OpenCAD2D
         )
         {
             string typed = text.Trim();
-            paper = parsePaper && typed.EndsWith("XP", StringComparison.OrdinalIgnoreCase);
+            paper = typed.EndsWith("XP", StringComparison.OrdinalIgnoreCase);
             relative = !paper && typed.EndsWith("X", StringComparison.OrdinalIgnoreCase);
             string number = typed.Substring(
                 0,
@@ -454,7 +453,6 @@ namespace OpenCAD2D
                     if (
                         !TryZoomScale(
                             c.Input.Text,
-                            parsePaper: true,
                             out typedFactor,
                             out typedPaper,
                             out typedRelative,
@@ -644,11 +642,10 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    // A number is the height of the view; nX is the height now, over n (3X from 30 is 10); nXP in a viewport sets its paper scale.
+                    // A number is the height of the view; nX (and nXP outside an unlocked viewport) is the height now, over n (3X from 30 is 10); nXP in an unlocked viewport sets its paper scale.
                     if (
                         TryZoomScale(
                             c.Input.Text,
-                            parsePaper: intoViewport,
                             out double factor,
                             out bool paper,
                             out bool relative,
@@ -657,8 +654,8 @@ namespace OpenCAD2D
                     )
                     {
                         double next =
-                            paper ? viewport.Height / factor
-                            : relative ? height / factor
+                            paper && intoViewport ? viewport.Height / factor
+                            : relative || paper ? height / factor
                             : factor;
 
                         if (!(next > c.Session.Tolerance.EqualPoint) || double.IsNaN(next) || double.IsInfinity(next))
@@ -698,16 +695,7 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    if (
-                        TryZoomScale(
-                            c.Input.Text,
-                            parsePaper: true,
-                            out factor,
-                            out paper,
-                            out relative,
-                            out bool nonPositive
-                        )
-                    )
+                    if (TryZoomScale(c.Input.Text, out factor, out paper, out relative, out bool nonPositive))
                     {
                         break;
                     }

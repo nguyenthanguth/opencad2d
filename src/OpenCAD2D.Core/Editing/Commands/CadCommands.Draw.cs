@@ -1925,17 +1925,60 @@ namespace OpenCAD2D
             "Other",
         };
 
-        private static readonly (string Name, int TypeCode)[] MViewBuiltInVisualStyles =
+        private const string MViewVisualStyleKinds = "9999446996699496499969992949222222222944969962999296491244";
+
+        private static readonly int[] MViewVisualStyleCodes2010 =
         {
-            ("Conceptual", 9),
-            ("Hidden", 6),
-            ("Realistic", 8),
-            ("Shaded", 16),
-            ("Shaded with edges", 17),
-            ("Shades of Gray", 18),
-            ("Sketchy", 19),
-            ("Wireframe", 5),
-            ("X-Ray", 20),
+            71,
+            72,
+            73,
+            90,
+            40,
+            41,
+            63,
+            74,
+            91,
+            64,
+            65,
+            75,
+            175,
+            42,
+            92,
+            66,
+            43,
+            76,
+            77,
+            78,
+            67,
+            79,
+            170,
+            171,
+            290,
+            93,
+            44,
+            173,
+        };
+
+        /// <summary>The 30 post-2010 visual-style properties AutoCAD 2021 writes identically on all 9 built-in 3D visual styles.</summary>
+        private const string MViewVisualStyleTail =
+            "0 1 1 0 0 0 0 0 0 50 0.0 1.0 0 18,0 50 3 5,255 0 50 50 50 0 50 256@0 1.0@0 2 strokes_ogs.tif 0 1.0 1.0";
+
+        /// <summary>AutoCAD 2021's 9 built-in 3D visual styles: canonical name, group 70 type code and the 28 head properties.</summary>
+        private static readonly (string Name, int TypeCode, string Head)[] MViewBuiltInVisualStyles =
+        {
+            ("Conceptual", 9, "3 2 0 0 0.6 30.0 7,16777215 2 2 7 257 1 1 179.0 8 7 1.0 1 6 2 7 3 0 0 0 1 0.0 0"),
+            ("Hidden", 6, "1 2 2 0 0.6 30.0 7,16777215 2 2 7 257 2 1 40.0 0 257 1.0 1 6 2 7 3 0 0 0 1 0.0 0"),
+            ("Realistic", 8, "2 3 0 2 0.6 30.0 7,16777215 0 0 7 257 1 1 1.0 8 257 1.0 1 6 2 7 3 0 0 0 13 0.0 0"),
+            ("Shaded", 27, "2 2 1 2 0.6 30.0 7,16777215 0 4 7 257 1 1 1.0 8 257 1.0 1 6 2 8,7895160 3 0 0 0 5 0.0 0"),
+            (
+                "Shaded with edges",
+                26,
+                "2 2 1 2 0.6 30.0 7,16777215 1 2 7 257 2 1 1.0 8 257 1.0 1 6 2 7 3 0 0 0 5 0.0 0"
+            ),
+            ("Shades of Gray", 23, "2 2 3 0 0.6 30.0 7,16777215 2 2 7 7 1 1 40.0 8 7 1.0 1 6 2 7 3 0 0 0 1 0.0 0"),
+            ("Sketchy", 24, "1 2 2 0 0.6 30.0 7,16777215 2 2 7 7 1 1 40.0 11 7 1.0 1 6 2 7 6 0 0 0 1 0.0 0"),
+            ("Wireframe", 5, "0 2 0 0 0.6 30.0 7,16777215 1 4 7 257 1 1 1.0 0 257 1.0 1 6 2 7 3 0 0 0 1 0.0 0"),
+            ("X-Ray", 25, "2 2 1 1 0.5 30.0 7,16777215 1 0 7 257 1 1 1.0 8 7 1.0 1 6 2 7 3 0 0 0 13 0.0 0"),
         };
 
         /// <summary>A viewport to create on the current layout: its paper frame and optional explicit model view.</summary>
@@ -2372,7 +2415,7 @@ namespace OpenCAD2D
 
             if (!c.Database.File.Supports(1021))
             {
-                c.Write("Visual style shade plot requires DXF R2007 or later.");
+                c.Write("A drawing before R2007 holds no visual styles: save it as R2007 or later.");
                 yield break;
             }
 
@@ -2418,12 +2461,18 @@ namespace OpenCAD2D
         }
 
         private static bool CanResolveVisualStyle(DxfDatabase database, string name) =>
-            FindVisualStyle(database, name) != null || TryFindBuiltInVisualStyle(name, out _, out _);
+            FindVisualStyle(database, name) != null || TryFindBuiltInVisualStyle(name, out _, out _, out _);
 
-        private static bool TryFindBuiltInVisualStyle(string name, out string canonicalName, out int typeCode)
+        private static bool TryFindBuiltInVisualStyle(
+            string name,
+            out string canonicalName,
+            out int typeCode,
+            out string head
+        )
         {
             canonicalName = null;
             typeCode = 0;
+            head = null;
 
             if (string.IsNullOrWhiteSpace(name))
             {
@@ -2437,12 +2486,13 @@ namespace OpenCAD2D
                 candidate = "Shades of Gray";
             }
 
-            foreach ((string styleName, int code) in MViewBuiltInVisualStyles)
+            foreach ((string styleName, int code, string props) in MViewBuiltInVisualStyles)
             {
                 if (string.Equals(styleName, candidate, StringComparison.OrdinalIgnoreCase))
                 {
                     canonicalName = styleName;
                     typeCode = code;
+                    head = props;
                     return true;
                 }
             }
@@ -2454,7 +2504,7 @@ namespace OpenCAD2D
         {
             var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            foreach ((string styleName, _) in MViewBuiltInVisualStyles)
+            foreach ((string styleName, _, _) in MViewBuiltInVisualStyles)
             {
                 names.Add(styleName);
             }
@@ -2547,7 +2597,7 @@ namespace OpenCAD2D
                 return existing;
             }
 
-            if (!TryFindBuiltInVisualStyle(name, out string canonicalName, out int typeCode))
+            if (!TryFindBuiltInVisualStyle(name, out string canonicalName, out int typeCode, out string head))
             {
                 throw new InvalidOperationException("The \"" + name + "\" visual style does not exist.");
             }
@@ -2559,13 +2609,103 @@ namespace OpenCAD2D
 
             DxfDBDictionary dict = database.VisualStyleDictionary;
             DxfFile file = dict.Item.File;
+            bool r2013Plus = file.Supports(1027);
+            bool r2010Plus = file.Supports(1024);
+            string[] headTokens = head.Split(' ');
+            string[] tailTokens = MViewVisualStyleTail.Split(' ');
             file.AddClass("VISUALSTYLE", "AcDbVisualStyle", 4095);
             dict.Add(canonicalName, "VISUALSTYLE", b =>
             {
                 b.Group(100, "AcDbVisualStyle");
                 b.Group(2, canonicalName);
                 b.Group(70, typeCode.ToString(CultureInfo.InvariantCulture));
-                b.Group(291, "0");
+
+                if (r2010Plus)
+                {
+                    b.Group(177, r2013Plus ? "3" : "2");
+                    b.Group(291, "0");
+
+                    if (r2013Plus)
+                    {
+                        b.Group(70, MViewVisualStyleKinds.Length.ToString(CultureInfo.InvariantCulture));
+                    }
+                }
+
+                int modifiers = int.Parse(headTokens[3], CultureInfo.InvariantCulture);
+                int count = r2013Plus ? MViewVisualStyleKinds.Length : MViewVisualStyleCodes2010.Length;
+
+                for (int i = 0; i < count; i++)
+                {
+                    string raw = i < headTokens.Length ? headTokens[i] : tailTokens[i - headTokens.Length];
+                    int atOp = raw.IndexOf('@');
+                    string value = atOp >= 0 ? raw.Substring(0, atOp) : raw;
+                    string op = atOp >= 0 ? raw.Substring(atOp + 1) : "1";
+                    char kind = MViewVisualStyleKinds[i];
+                    int code = r2013Plus ? 0 : MViewVisualStyleCodes2010[i];
+
+                    switch (kind)
+                    {
+                        case '9':
+                            int whole = int.Parse(value, CultureInfo.InvariantCulture);
+                            if (!r2010Plus && code == 72 && whole > 2)
+                            {
+                                whole = 2;
+                            }
+
+                            b.Group(r2013Plus ? 90 : code, whole.ToString(CultureInfo.InvariantCulture));
+                            break;
+                        case '4':
+                            string real = value;
+                            if (
+                                !r2010Plus
+                                && (code == 40 || code == 41)
+                                && (modifiers & (code == 40 ? 1 : 2)) == 0
+                                && double.Parse(real, CultureInfo.InvariantCulture) != 0.0
+                            )
+                            {
+                                real = "-" + real;
+                            }
+
+                            b.Group(r2013Plus ? 40 : code, real);
+                            break;
+                        case '6':
+                            int comma = value.IndexOf(',');
+                            string aci = comma >= 0 ? value.Substring(0, comma) : value;
+                            b.Group(r2013Plus ? 62 : code, aci);
+
+                            if (comma >= 0)
+                            {
+                                b.Group(r2013Plus ? 420 : code + 358, value.Substring(comma + 1));
+                            }
+
+                            break;
+                        case '2':
+                            b.Group(r2013Plus ? 290 : code, value);
+                            break;
+                        default:
+                            b.Group(1, value);
+                            break;
+                    }
+
+                    if (r2010Plus)
+                    {
+                        b.Group(176, op);
+                    }
+                    else if (code == 41)
+                    {
+                        b.Group(62, "5");
+                    }
+                    else if (code == 290)
+                    {
+                        b.Group(174, "0");
+                    }
+                }
+
+                if (!r2010Plus)
+                {
+                    b.Group(291, "0");
+                    b.Group(45, "0.0");
+                }
             });
             file.CountClass("VISUALSTYLE");
             return dict.GetAt(canonicalName);
@@ -2850,7 +2990,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// AutoCAD 2021's MVIEW NEw / NAmed default frame: largest scale &lt;= 1:1 from the drawing's scale list
-        /// whose scaled view fits strictly within 0.45 * sheet width and 0.95 * sheet height, centred at the picked point.
+        /// whose scaled view fits within 0.45 * sheet width and 0.95 * sheet height (within tolerance), centred at the picked point.
         /// </summary>
         private static DisplayBox SizedFrameAt(
             DxfDatabase database,
@@ -2873,6 +3013,7 @@ namespace OpenCAD2D
             double modelHeight
         )
         {
+            const double FitTolerance = 1e-6;
             double maxW = sheet.Width * 0.45;
             double maxH = sheet.Height * 0.95;
 
@@ -2917,7 +3058,11 @@ namespace OpenCAD2D
                         smallest = scale;
                     }
 
-                    if (modelWidth * scale < maxW && modelHeight * scale < maxH && scale > best)
+                    if (
+                        modelWidth * scale <= maxW + FitTolerance
+                        && modelHeight * scale <= maxH + FitTolerance
+                        && scale > best
+                    )
                     {
                         best = scale;
                     }

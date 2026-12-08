@@ -4,20 +4,13 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **NEW.** `MVIEW` (and `VPORTS`/`-VPORTS` on a layout) now offers AutoCAD 2021's full option set (`[ON/OFF/Fit/Shadeplot/Lock/NEw/NAmed/Object/Polygonal/Restore/LAyer/2/3/4] <Fit>`), supporting `ON`/`OFF`, `Lock` (`ON`/`OFF`), `Shadeplot` (`As Displayed`, `Wireframe`, `Hidden`, `Visual styles` including creating missing built-in `ACAD_VISUALSTYLE` objects on new drawings, `Rendered`), `LAyer` (reset viewport layer property overrides), `2`/`3`/`4` multi-viewport arrangements, `Restore` of model viewport configurations, `NEw`, and `NAmed` views sized from the drawing's scale list (`docs/presenter/editing.md`).
-
-- **FIXED.** `MVIEW Fit` now sizes the new viewport to the layout's printable area (inside the plot margins, e.g. 10.5×8.0 on Letter with 0.25 in margins and 405×257 on A3 with 7.5/20 mm margins, for both zero and non-zero plot origins) instead of the whole paper sheet, matching AutoCAD 2021 (`docs/presenter/editing.md`).
-
-- **FIXED.** `ZOOM` now accepts `nXP` in Model Space, Paper Space and locked viewports (scaling relative to the current view like `nX`, matching AutoCAD 2021) and prints `Viewport is view-locked. Switching to Paper space.` and `Switching back to Model space.` when zooming inside a locked viewport (`docs/presenter/editing.md`).
-
-- **FIXED.** `VPMAX` in Paper Space now reports `No viewports available to maximize.` and exits when the layout has no viewports, maximizes the sole viewport directly without prompting when the layout has only one enterable on viewport, and prompts `Select a viewport to maximize:` otherwise (including when the layout's only viewport is off), matching AutoCAD 2021 (`docs/presenter/editing.md`).
-
-- **CHANGED.** `VPSCALE` now ends immediately after reporting `PS:MS == ...` and `Viewport Scale Factor = ...`, without prompting for a new scale, matching AutoCAD Express Tools; to change a viewport's scale, use the Properties palette or the status-bar scale list (`docs/presenter/editing.md`).
-
+- **NEW.** `MVIEW` (and `VPORTS`/`-VPORTS` on a layout) now offers AutoCAD 2021's full option set (`[ON/OFF/Fit/Shadeplot/Lock/NEw/NAmed/Object/Polygonal/Restore/LAyer/2/3/4] <Fit>`), including `ON`/`OFF`, `Lock`, `Shadeplot` (creating full built-in `ACAD_VISUALSTYLE` objects that survive DXF and DWG saves), `LAyer`, `2`/`3`/`4`, `Restore`, `NEw`, and `NAmed` (`docs/presenter/editing.md`).
+- **FIXED.** `MVIEW Fit` now sizes the new viewport to the layout's printable area inside plot margins (matching AutoCAD 2021 for zero and non-zero plot origins) instead of the whole paper sheet (`docs/presenter/editing.md`).
+- **FIXED.** `ZOOM` now accepts `nXP` at the main prompt, `Scale` and `Center` in Model Space, Paper Space and locked viewports (scaling like `nX`, matching AutoCAD 2021) and writes `Viewport is view-locked. Switching to Paper space.` / `Switching back to Model space.` when zooming inside a locked viewport (`docs/presenter/editing.md`).
+- **FIXED.** `VPMAX` in Paper Space now reports `No viewports available to maximize.` only when the layout has no viewports, maximizes a sole on viewport directly, and prompts `Select a viewport to maximize:` otherwise (`docs/presenter/editing.md`).
+- **CHANGED.** `VPSCALE` now ends immediately after reporting `PS:MS == ...` and `Viewport Scale Factor = ...`, matching AutoCAD Express Tools; use Properties or the status-bar scale list to change a viewport's scale (`docs/presenter/editing.md`).
 - **FIXED.** `VPCLIP` now shows `Delete` in its prompt (`Select clipping object or [Polygonal/Delete] <Polygonal>:`) when the selected viewport is already clipped, matching AutoCAD 2021 (`docs/presenter/editing.md`).
-
 - **FIXED.** The first `MSPACE` on a layout with several viewports now enters the newest viewport instead of the first one, matching AutoCAD 2021 (`docs/presenter/editing.md`).
-
 - **FIXED.** `REGION` leaves out a `LINE` whose ends meet, as AutoCAD 2021 does, and still makes the region of the other lines: a square of four lines with a line of no length at one corner extracts 1 loop (it extracted 0, the corner being a meeting of four ends), and its region measures area 100 and perimeter 40 in `MASSPROP`, as AutoCAD's console gives it. `Audit8Batch1Tests.MassProperties_ZeroLengthLineInLoop_ReturnsValidArea` (red before).
 - **NEW.** Remote: a `dryRun` request (`action` `begin` or `end`, feature `dryRun`) makes the app refuse every write of the drawing's file while a program tries out a plan; the MCP server uses it for its dry runs.
 - **FIXED.** `STRETCH` now supports the standard `Select objects:` options (except `Group`, matching AutoCAD 2021) and lists them on invalid input while keeping crossing-window and crossing-polygon stretching and first-pick semantics (`docs/presenter/editing.md`).

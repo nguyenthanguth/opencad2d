@@ -173,12 +173,19 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
             Assert.Equal(0.5 * extentsPpu, view.PixelsPerUnit, 9);
 
-            // ZOOM Center in model space: nXP is refused and re-asked (not ended with the paper-scale note), <= 0 says positive/nonzero, fractions work.
+            // ZOOM Center in model space: nXP scales relative to the current view (AutoCAD 2021 probe3), invalid text re-asks, <= 0 says positive/nonzero, fractions work.
+            double heightBeforeCenter = view.Height / view.PixelsPerUnit;
             Run(session, "ZOOM", "C", "50,60", "2XP");
+            Assert.False(session.IsRunning);
+            Assert.Equal(50.0, view.CenterX, 6);
+            Assert.Equal(60.0, view.CenterY, 6);
+            Assert.Equal(heightBeforeCenter / 2.0, view.Height / view.PixelsPerUnit, 6);
+
+            Run(session, "ZOOM", "C", "50,60", "fooXP");
             Assert.True(session.IsRunning);
             Assert.Equal("Requires a distance (or numberX).", session.History.Last());
 
-            foreach (string nonPositive in new[] { "0", "-2", "-2X" })
+            foreach (string nonPositive in new[] { "0XP", "0", "-2", "-2X" })
             {
                 Run(session, nonPositive);
                 Assert.True(session.IsRunning);
