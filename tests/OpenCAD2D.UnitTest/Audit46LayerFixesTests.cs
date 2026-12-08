@@ -576,10 +576,22 @@ namespace OpenCAD2D.UnitTest
                 Height = 100,
                 Background = 0x000000,
             };
-            doc.LayerLockFadeControl = 50;
-            byte at50 = PeakRed(CadRender.Draw(doc, renderOptions));
-            doc.LayerLockFadeControl = 0;
-            byte at0 = PeakRed(CadRender.Draw(doc, renderOptions));
+            // CadRender sets the process-wide letter measure to Skia's; the other UnitTest classes expect it unset.
+            Func<string, bool, bool, string, double> measure = CadTrueTypeFonts.MeasureWidth;
+            byte at50;
+            byte at0;
+
+            try
+            {
+                doc.LayerLockFadeControl = 50;
+                at50 = PeakRed(CadRender.Draw(doc, renderOptions));
+                doc.LayerLockFadeControl = 0;
+                at0 = PeakRed(CadRender.Draw(doc, renderOptions));
+            }
+            finally
+            {
+                CadTrueTypeFonts.MeasureWidth = measure;
+            }
 
             Assert.Equal(at0, at50);
             Assert.True(at50 >= 120, $"Expected unfaded red pixel in CadRender, got {at50}.");
