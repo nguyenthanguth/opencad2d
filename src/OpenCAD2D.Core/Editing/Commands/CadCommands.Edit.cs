@@ -659,6 +659,80 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Whether EXPLMODE is 0, refusing non-uniformly or negatively scaled block references.</summary>
+        private static bool IsExplodeModeOff(CadCommandContext c) => c.Remembered("explmode", 1.0) < 0.5;
+
+        /// <summary>Whether a block reference has positive and equal X, Y and Z scale factors within tolerance.</summary>
+        private static bool IsUniformPositiveScale(DxfBlockReference insert, Tolerance tolerance)
+        {
+            GeoVector3 s = insert.ScaleFactors;
+            double tol = tolerance.EqualPoint;
+            return s.X > 0.0 && s.Y > 0.0 && s.Z > 0.0 && Math.Abs(s.X - s.Y) <= tol && Math.Abs(s.X - s.Z) <= tol;
+        }
+
+        /// <summary>Whether EXPLMODE=0 refuses exploding <paramref name="entity"/> (a non-uniform or negatively scaled INSERT).</summary>
+        private static bool BlockedByExplodeMode(CadCommandContext c, DxfEntity entity) =>
+            IsExplodeModeOff(c)
+            && entity is DxfBlockReference blockRef
+            && !(entity is DxfMInsertBlock)
+            && CadArrays.Find(c.Database, blockRef) == null
+            && !IsUniformPositiveScale(blockRef, c.Session.Tolerance);
+
+        /// <summary>Commits exploded entities, adds any SHX text styles, redraws exploded dimensions and reports disassociated hatches.</summary>
+        private static CadEditResult ApplyExplodedParts(
+            CadCommandContext c,
+            List<KeyValuePair<string, IReadOnlyList<DxfEntity>>> parts,
+            Dictionary<string, string> styles,
+            int disassociatedHatches
+        )
+        {
+            var planned = new List<CadEditRecord>(parts.Count);
+
+            foreach (KeyValuePair<string, IReadOnlyList<DxfEntity>> pair in parts)
+            {
+                planned.Add(new CadEditRecord(CadEditRecordKind.Erased, pair.Key));
+            }
+
+            CadEditResult applied = c.Apply(planned, s =>
+            {
+                // The styles of the runs of an MTEXT in SHX fonts of their own, before the TEXTs in them.
+                CadMTextEdit.AddExplodedStyles(s.Database, styles);
+
+                var explodedDimensions = new List<DxfDimension>();
+
+                foreach (KeyValuePair<string, IReadOnlyList<DxfEntity>> pair in parts)
+                {
+                    if (s.IsHandled(pair.Key))
+                    {
+                        continue;
+                    }
+
+                    CadSpace space = s.Document.FindSpace(pair.Key);
+                    DxfEntity entity = s.Document.FindEntity(pair.Key);
+
+                    foreach (DxfEntity piece in pair.Value)
+                    {
+                        s.Append(space, piece);
+                        CollectExplodedDimension(entity as DxfBlockReference, piece, explodedDimensions);
+                    }
+
+                    entity.Erase();
+                }
+
+                RedrawExplodedDimensions(s.Database, explodedDimensions);
+            });
+
+            if (applied.Succeeded)
+            {
+                for (int i = 0; i < disassociatedHatches; i++)
+                {
+                    c.Write("Hatch boundary associativity removed.");
+                }
+            }
+
+            return applied;
+        }
+
         private static IEnumerable<CadPrompt> Explode(CadCommandContext c)
         {
             IReadOnlyList<string> chosen;
@@ -679,11 +753,15 @@ namespace OpenCAD2D
             else
             {
                 int rejected = 0;
+                int foundMinserted = 0;
+                int foundNonUniform = 0;
                 yield return CadPrompt
                     .ForSelection("Select objects")
                     .FilteringFound(found =>
                     {
                         rejected = 0;
+                        foundMinserted = 0;
+                        foundNonUniform = 0;
                         Func<string, bool> held = c.Document.RefEditLockTest();
                         var kept = new List<string>(found.Count);
 
@@ -702,11 +780,17 @@ namespace OpenCAD2D
                                 continue;
                             }
 
-                            // Keep MINSERT, TOLERANCE, HATCH and owner-restricted objects in the selection so the body writes
+                            // AutoCAD 2021 rejects MINSERT right at Select objects with "N was/were minserted.".
+                            if (entity is DxfMInsertBlock)
+                            {
+                                foundMinserted++;
+                                continue;
+                            }
+
+                            // Keep TOLERANCE, HATCH and owner-restricted objects in the selection so the body writes
                             // their dedicated messages after Enter.
                             if (
-                                entity is DxfMInsertBlock
-                                || entity is DxfTolerance
+                                entity is DxfTolerance
                                 || entity is DxfHatch
                                 || c.Document.Owners.GetEditRule(entity) != CadEditRule.Free
                             )
@@ -715,13 +799,22 @@ namespace OpenCAD2D
                                 continue;
                             }
 
+                            // AutoCAD 2021 rejects non-uniform/negative inserts under EXPLMODE=0 right at Select objects.
+                            if (BlockedByExplodeMode(c, entity))
+                            {
+                                foundNonUniform++;
+                                continue;
+                            }
+
+                            // AutoCAD 2021 accepts non-explodable (280=0) blocks during selection and reports
+                            // "N could not be exploded." after Enter.
                             if (
                                 entity is DxfBlockReference blockRef
                                 && blockRef.BlockTableRecord != null
                                 && !blockRef.BlockTableRecord.Explodable
                             )
                             {
-                                rejected++;
+                                kept.Add(handle);
                                 continue;
                             }
 
@@ -753,6 +846,24 @@ namespace OpenCAD2D
                     {
                         c.ReportLocked(found);
 
+                        if (foundMinserted > 0)
+                        {
+                            c.Write(
+                                foundMinserted.ToString(CultureInfo.InvariantCulture)
+                                    + (foundMinserted == 1 ? " was" : " were")
+                                    + " minserted."
+                            );
+                        }
+
+                        if (foundNonUniform > 0)
+                        {
+                            c.Write(
+                                foundNonUniform.ToString(CultureInfo.InvariantCulture)
+                                    + (foundNonUniform == 1 ? " was" : " were")
+                                    + " not uniformly and positively scaled."
+                            );
+                        }
+
                         if (rejected > 0)
                         {
                             c.Write(
@@ -777,7 +888,9 @@ namespace OpenCAD2D
             var parts = new List<KeyValuePair<string, IReadOnlyList<DxfEntity>>>();
             var styles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             int refused = 0;
+            int couldNotExplode = 0;
             int minserted = 0;
+            int nonUniform = 0;
             int disassociatedHatches = 0;
 
             foreach (string handle in chosen)
@@ -807,14 +920,21 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                // A block kept from exploding (Allow exploding cleared) is refused, as AutoCAD's EXPLODE refuses it.
+                // EXPLMODE=0 refuses non-uniform or negatively scaled inserts (including pre-selected ones).
+                if (BlockedByExplodeMode(c, entity))
+                {
+                    nonUniform++;
+                    continue;
+                }
+
+                // A block kept from exploding (Allow exploding cleared, 280=0) is reported after Enter as "N could not be exploded.".
                 if (
                     entity is DxfBlockReference insert
                     && insert.BlockTableRecord != null
                     && !insert.BlockTableRecord.Explodable
                 )
                 {
-                    refused++;
+                    couldNotExplode++;
                     continue;
                 }
 
@@ -877,6 +997,20 @@ namespace OpenCAD2D
                 );
             }
 
+            if (nonUniform > 0)
+            {
+                c.Write(
+                    nonUniform.ToString(CultureInfo.InvariantCulture)
+                        + (nonUniform == 1 ? " was" : " were")
+                        + " not uniformly and positively scaled."
+                );
+            }
+
+            if (couldNotExplode > 0)
+            {
+                c.Write(couldNotExplode.ToString(CultureInfo.InvariantCulture) + " could not be exploded.");
+            }
+
             if (refused > 0)
             {
                 c.Write(
@@ -891,48 +1025,536 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            var planned = new List<CadEditRecord>();
+            ApplyExplodedParts(c, parts, styles, disassociatedHatches);
+        }
 
-            foreach (KeyValuePair<string, IReadOnlyList<DxfEntity>> pair in parts)
+        private static readonly string[] XPlodeOptions =
+        {
+            "All",
+            "Color",
+            "LAyer",
+            "LType",
+            "LWeight",
+            "Inherit from parent block",
+            "Explode",
+        };
+
+        /// <summary>
+        /// XPLODE: explodes compound objects while controlling colour, layer, linetype, lineweight or parent-block
+        /// inheritance, either globally across the selection or individually per object, matching AutoCAD 2021.
+        /// </summary>
+        private static IEnumerable<CadPrompt> XPlode(CadCommandContext c)
+        {
+            if (!c.HasPreSelection)
             {
-                planned.Add(new CadEditRecord(CadEditRecordKind.Erased, pair.Key));
+                c.Write("Select objects to XPlode.");
             }
 
-            CadEditResult applied = c.Apply(planned, s =>
+            foreach (CadPrompt prompt in c.SelectObjects())
             {
-                // The styles of the runs of an MTEXT in SHX fonts of their own, before the TEXTs in them.
-                CadMTextEdit.AddExplodedStyles(s.Database, styles);
+                yield return prompt;
+            }
 
-                var explodedDimensions = new List<DxfDimension>();
+            if (c.Selected.Count == 0)
+            {
+                yield break;
+            }
 
-                foreach (KeyValuePair<string, IReadOnlyList<DxfEntity>> pair in parts)
+            var valid = new List<string>(c.Selected.Count);
+            var cached = new Dictionary<string, KeyValuePair<IReadOnlyList<DxfEntity>, Dictionary<string, string>>>(
+                StringComparer.OrdinalIgnoreCase
+            );
+            int invalid = 0;
+
+            foreach (string handle in c.Selected)
+            {
+                DxfEntity entity = c.Document.FindEntity(handle);
+
+                if (entity == null)
                 {
-                    if (s.IsHandled(pair.Key))
+                    continue;
+                }
+
+                if (
+                    entity is DxfMInsertBlock
+                    || entity is DxfTolerance
+                    || c.Document.Owners.GetEditRule(entity) != CadEditRule.Free
+                )
+                {
+                    invalid++;
+                    continue;
+                }
+
+                // AutoCAD 2021 counts all non-MINSERT block references as valid during selection and checks
+                // 280=0 (non-explodable) and EXPLMODE=0 after the option prompt.
+                if (entity is DxfBlockReference)
+                {
+                    valid.Add(handle);
+                    continue;
+                }
+
+                var localStyles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                IReadOnlyList<DxfEntity> preview = TryExplodePieces(c, entity, localStyles);
+
+                if (preview == null)
+                {
+                    invalid++;
+                    continue;
+                }
+
+                cached[handle] = new KeyValuePair<IReadOnlyList<DxfEntity>, Dictionary<string, string>>(
+                    preview,
+                    localStyles
+                );
+                valid.Add(handle);
+            }
+
+            int total = valid.Count + invalid;
+
+            if (total == 0)
+            {
+                yield break;
+            }
+
+            c.Write(
+                invalid > 0
+                    ? total.ToString(CultureInfo.InvariantCulture)
+                        + " objects found. "
+                        + invalid.ToString(CultureInfo.InvariantCulture)
+                        + " invalid."
+                    : total.ToString(CultureInfo.InvariantCulture) + " objects found."
+            );
+
+            if (valid.Count == 0)
+            {
+                yield break;
+            }
+
+            bool individually = false;
+
+            if (valid.Count > 1)
+            {
+                yield return CadPrompt
+                    .ForKeyword("XPlode Individually/<Globally>", Array.Empty<string>(), null)
+                    .Hiding("Individually", "Globally");
+                individually = c.Input.Is("Individually");
+            }
+
+            if (individually)
+            {
+                foreach (string handle in valid)
+                {
+                    foreach (CadPrompt prompt in XPlodeBatch(c, new[] { handle }, cached, false))
+                    {
+                        yield return prompt;
+                    }
+                }
+            }
+            else
+            {
+                foreach (CadPrompt prompt in XPlodeBatch(c, valid, cached, valid.Count > 1))
+                {
+                    yield return prompt;
+                }
+            }
+        }
+
+        private static IEnumerable<CadPrompt> XPlodeBatch(
+            CadCommandContext c,
+            IReadOnlyList<string> handles,
+            Dictionary<string, KeyValuePair<IReadOnlyList<DxfEntity>, Dictionary<string, string>>> cached,
+            bool plural
+        )
+        {
+            yield return CadPrompt.ForKeyword("Enter an option", XPlodeOptions, "Explode");
+
+            string option = c.Input.Kind == CadInputKind.Keyword ? c.Input.Text : "Explode";
+            DxfColor chosenColor = null;
+            string chosenLinetype = null;
+            DxfLineWeight? chosenWeight = null;
+            string chosenLayer = null;
+            bool inherit = string.Equals(option, "Inherit from parent block", StringComparison.OrdinalIgnoreCase);
+
+            if (
+                string.Equals(option, "All", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(option, "Color", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                foreach (CadPrompt prompt in AskXPlodeColor(c, v => chosenColor = v))
+                {
+                    yield return prompt;
+                }
+
+                if (chosenColor == null)
+                {
+                    yield break;
+                }
+            }
+
+            if (
+                string.Equals(option, "All", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(option, "LType", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                foreach (CadPrompt prompt in AskXPlodeLinetype(c, v => chosenLinetype = v))
+                {
+                    yield return prompt;
+                }
+
+                if (chosenLinetype == null)
+                {
+                    yield break;
+                }
+            }
+
+            if (
+                string.Equals(option, "All", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(option, "LWeight", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                foreach (CadPrompt prompt in AskXPlodeLineweight(c, v => chosenWeight = v))
+                {
+                    yield return prompt;
+                }
+
+                if (!chosenWeight.HasValue)
+                {
+                    yield break;
+                }
+            }
+
+            if (
+                string.Equals(option, "All", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(option, "LAyer", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                foreach (CadPrompt prompt in AskXPlodeLayer(c, v => chosenLayer = v))
+                {
+                    yield return prompt;
+                }
+
+                if (chosenLayer == null)
+                {
+                    yield break;
+                }
+            }
+
+            var parts = new List<KeyValuePair<string, IReadOnlyList<DxfEntity>>>();
+            var styles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            int disassociatedHatches = 0;
+
+            foreach (string handle in handles)
+            {
+                DxfEntity entity = c.Document.FindEntity(handle);
+
+                if (entity == null)
+                {
+                    continue;
+                }
+
+                if (
+                    entity is DxfBlockReference blockRef
+                    && blockRef.BlockTableRecord != null
+                    && !blockRef.BlockTableRecord.Explodable
+                )
+                {
+                    c.Write("Cannot explode that block.");
+                    continue;
+                }
+
+                if (BlockedByExplodeMode(c, entity))
+                {
+                    c.Write("The object is not uniformly and positively scaled.");
+                    continue;
+                }
+
+                IReadOnlyList<DxfEntity> pieces;
+
+                if (
+                    cached.TryGetValue(
+                        handle,
+                        out KeyValuePair<IReadOnlyList<DxfEntity>, Dictionary<string, string>> hit
+                    )
+                )
+                {
+                    pieces = hit.Key;
+
+                    foreach (KeyValuePair<string, string> entry in hit.Value)
+                    {
+                        styles[entry.Key] = entry.Value;
+                    }
+                }
+                else
+                {
+                    pieces = TryExplodePieces(c, entity, styles);
+                }
+
+                if (pieces == null || pieces.Count == 0)
+                {
+                    continue;
+                }
+
+                DxfBlockReference parent = entity as DxfBlockReference;
+
+                foreach (DxfEntity piece in pieces)
+                {
+                    if (inherit && parent != null)
+                    {
+                        if (string.Equals(piece.Layer, "0", StringComparison.OrdinalIgnoreCase))
+                        {
+                            piece.Layer = parent.Layer;
+                        }
+
+                        if (piece.Color.IsByBlock)
+                        {
+                            piece.Color = parent.Color;
+                        }
+                    }
+
+                    if (chosenColor != null)
+                    {
+                        piece.Color = chosenColor;
+                    }
+
+                    if (chosenLinetype != null)
+                    {
+                        piece.Linetype = chosenLinetype;
+                    }
+
+                    if (chosenWeight.HasValue)
+                    {
+                        piece.LineWeight = chosenWeight.Value;
+                    }
+
+                    if (chosenLayer != null)
+                    {
+                        piece.Layer = chosenLayer;
+                    }
+                }
+
+                if (entity is DxfHatch associativeHatch && associativeHatch.Associative)
+                {
+                    disassociatedHatches++;
+                }
+
+                parts.Add(new KeyValuePair<string, IReadOnlyList<DxfEntity>>(handle, pieces));
+            }
+
+            if (parts.Count == 0)
+            {
+                yield break;
+            }
+
+            CadEditResult applied = ApplyExplodedParts(c, parts, styles, disassociatedHatches);
+
+            if (!applied.Succeeded)
+            {
+                yield break;
+            }
+
+            string prefix = plural ? "Objects exploded" : "Object exploded";
+
+            if (string.Equals(option, "All", StringComparison.OrdinalIgnoreCase))
+            {
+                c.Write(
+                    prefix
+                        + " with color of "
+                        + XPlodeColorSummary(chosenColor)
+                        + ", linetype of "
+                        + chosenLinetype
+                        + ", and layer "
+                        + chosenLayer
+                        + "."
+                );
+            }
+            else if (string.Equals(option, "Color", StringComparison.OrdinalIgnoreCase))
+            {
+                c.Write(prefix + " with color of " + XPlodeColorSummary(chosenColor) + ".");
+            }
+            else if (string.Equals(option, "LAyer", StringComparison.OrdinalIgnoreCase))
+            {
+                c.Write(prefix + " onto layer " + chosenLayer + ".");
+            }
+            else if (string.Equals(option, "LType", StringComparison.OrdinalIgnoreCase))
+            {
+                c.Write(prefix + " with linetype of " + chosenLinetype + ".");
+            }
+            else if (string.Equals(option, "LWeight", StringComparison.OrdinalIgnoreCase))
+            {
+                c.Write(prefix + " with lineweight of " + XPlodeWeightSummary(chosenWeight.Value) + ".");
+            }
+            else
+            {
+                c.Write(prefix + ".");
+            }
+        }
+
+        private static IEnumerable<CadPrompt> AskXPlodeColor(CadCommandContext c, Action<DxfColor> got)
+        {
+            DxfColor current = c.Database.Cecolor;
+
+            while (true)
+            {
+                yield return CadPrompt.ForKeywordOrText(
+                    "New Color",
+                    new[] { "Truecolor", "COlorbook" },
+                    ColorOffered(current)
+                );
+
+                if (c.Input.Is("COlorbook"))
+                {
+                    c.Write("Color books are not available here.");
+                    continue;
+                }
+
+                string typed;
+                bool expectRgb = false;
+
+                if (c.Input.Is("Truecolor"))
+                {
+                    yield return CadPrompt.ForString("Red,Green,Blue");
+                    typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : null;
+                    expectRgb = true;
+                }
+                else if (c.Input.Kind == CadInputKind.None)
+                {
+                    got(current);
+                    yield break;
+                }
+                else
+                {
+                    typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : null;
+                }
+
+                if (string.IsNullOrEmpty(typed))
+                {
+                    if (expectRgb)
                     {
                         continue;
                     }
 
-                    CadSpace space = s.Document.FindSpace(pair.Key);
-                    DxfEntity entity = s.Document.FindEntity(pair.Key);
-
-                    foreach (DxfEntity piece in pair.Value)
-                    {
-                        s.Append(space, piece);
-                        CollectExplodedDimension(entity as DxfBlockReference, piece, explodedDimensions);
-                    }
-
-                    entity.Erase();
+                    got(current);
+                    yield break;
                 }
 
-                RedrawExplodedDimensions(s.Database, explodedDimensions);
-            });
-
-            if (applied.Succeeded)
-            {
-                for (int i = 0; i < disassociatedHatches; i++)
+                if (
+                    CadPropertyEditor.ParseColor(typed, out DxfColor parsed) != null
+                    || (expectRgb && !parsed.IsByColor)
+                )
                 {
-                    c.Write("Hatch boundary associativity removed.");
+                    c.Write("A color number or standard color name is required.");
+                    continue;
                 }
+
+                got(parsed);
+                yield break;
+            }
+        }
+
+        private static IEnumerable<CadPrompt> AskXPlodeLinetype(CadCommandContext c, Action<string> got)
+        {
+            DxfDatabase db = c.Database;
+            string current = db.Celtype;
+
+            while (true)
+            {
+                yield return CadPrompt.ForString("Enter new linetype name for exploded objects", current);
+                string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : current;
+
+                if (string.Equals(typed, "ByLayer", StringComparison.OrdinalIgnoreCase))
+                {
+                    got("ByLayer");
+                    yield break;
+                }
+
+                if (string.Equals(typed, "ByBlock", StringComparison.OrdinalIgnoreCase))
+                {
+                    got("ByBlock");
+                    yield break;
+                }
+
+                if (typed.Length > 0 && db.LinetypeTable.Has(typed))
+                {
+                    got(db.LinetypeTable[typed].Name);
+                    yield break;
+                }
+
+                c.Write("Invalid linetype name.");
+            }
+        }
+
+        private static IEnumerable<CadPrompt> AskXPlodeLineweight(CadCommandContext c, Action<DxfLineWeight> got)
+        {
+            DxfLineWeight current = c.Database.Celweight;
+
+            while (true)
+            {
+                yield return CadPrompt.ForString("Enter new lineweight", ChangeWeightText(current));
+                string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().TrimStart('_') : null;
+
+                if (string.IsNullOrEmpty(typed))
+                {
+                    got(current);
+                    yield break;
+                }
+
+                if (ChangeWeight(c, typed, out DxfLineWeight parsed))
+                {
+                    got(parsed);
+                    yield break;
+                }
+            }
+        }
+
+        private static IEnumerable<CadPrompt> AskXPlodeLayer(CadCommandContext c, Action<string> got)
+        {
+            DxfDatabase db = c.Database;
+            string current = db.Clayer;
+
+            while (true)
+            {
+                yield return CadPrompt.ForString("Enter new layer name for exploded objects", current);
+                string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : current;
+
+                if (typed.Length > 0 && db.LayerTable.Has(typed))
+                {
+                    got(db.LayerTable[typed].Name);
+                    yield break;
+                }
+
+                c.Write("Invalid layer name.");
+            }
+        }
+
+        private static string XPlodeColorSummary(DxfColor color)
+        {
+            string name = CadPropertyEditor.ColorName(color);
+
+            if (color.IsByLayer || color.IsByBlock)
+            {
+                return name.ToUpperInvariant();
+            }
+
+            if (color.IsByAci && color.ColorIndex >= 1 && color.ColorIndex <= 7)
+            {
+                return name.ToLowerInvariant();
+            }
+
+            return name;
+        }
+
+        private static string XPlodeWeightSummary(DxfLineWeight weight)
+        {
+            switch (weight)
+            {
+                case DxfLineWeight.ByLayer:
+                    return "ByLayer";
+                case DxfLineWeight.ByBlock:
+                    return "ByBlock";
+                case DxfLineWeight.ByLineWeightDefault:
+                    return "Default";
+                default:
+                    return ((int)weight / 100.0).ToString("0.00", CultureInfo.InvariantCulture);
             }
         }
 

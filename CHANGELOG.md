@@ -4,6 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Added the `XPLODE` command (`Individually`/`Globally` and `All`/`Color`/`LAyer`/`LType`/`LWeight`/`Inherit from parent block`/`Explode`) matching AutoCAD 2021's prompts, validation and summary messages (`docs/presenter/editing.md`).
+- **FIXED.** Registered `EXPLMODE` (`0` or `1`, default `1`), and `EXPLODE` and `XPLODE` now honour `EXPLMODE = 0` by refusing non-uniformly or negatively scaled block references (`N was/were not uniformly and positively scaled.` / `The object is not uniformly and positively scaled.`; `docs/presenter/editing.md`).
+- **FIXED.** `-INSERT *<block>` now asks `Block cannot be exploded. Insert as block? [Yes/No] <N>:` when exploding is disabled (`280 = 0`), and for explodable blocks omits the `Units:` line and prompts `Specify insertion point for block:` and a positive nonzero `Specify scale factor for XYZ axes:` (`docs/presenter/editing.md`).
+- **FIXED.** `EXPLODE` now filters `MINSERT` during object selection (`N was/were minserted.` followed by `None found.` on Enter if nothing remains) and keeps non-explodable (`280 = 0`) blocks through selection to report `N could not be exploded.` after Enter, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** `-TABLE` by a window (Auto columns, a fixed row count) shares the spare height equally across the rows and makes a table at the minimum row heights for a window at or below them, zero height included, as AutoCAD 2021 does; TABLE's Specify window uses the same rule.
 - **FIXED.** `PSLTSCALE` is now stored per layout in `AcDbLayout` group 70 bit 1 (syncing `$PSLTSCALE` on tab switch) and scales model-space linetypes inside layout viewports to paper units on screen and PDF (`docs/presenter/editing.md`).
 - **FIXED.** `-PAGESETUP` and `-PLOT` now persist paper units (group 72), `None` (`none_device`, accepted by `-PAGESETUP` and refused by `-PLOT`), `Shade plot` (group 76), `Plot paper space first?` (group 70 bit 512) and `Hide paperspace objects?` (group 70 bit 8), matching AutoCAD 2021 (`docs/presenter/plot.md`).

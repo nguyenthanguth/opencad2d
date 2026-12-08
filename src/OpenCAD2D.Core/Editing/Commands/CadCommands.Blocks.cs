@@ -1264,11 +1264,26 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            if (explode && !c.Database.BlockTable[name].Explodable)
+            {
+                yield return CadPrompt
+                    .ForKeyword("Block cannot be exploded. Insert as block?", new[] { "Yes", "No" }, "N")
+                    .Refusing("Yes or No, please.");
+
+                if (!c.Input.Is("Yes"))
+                {
+                    yield break;
+                }
+
+                explode = false;
+            }
+
             var placing = new Placing
             {
                 Scale = new GeoVector3(1.0, 1.0, 1.0),
                 Options = true,
                 Explode = explode,
+                StarExplode = explode,
             };
 
             // REpeat places the block again and again, its units said once, until Enter is given at the insertion point.
@@ -1308,6 +1323,9 @@ namespace OpenCAD2D
 
             /// <summary>Whether the options of the insertion point list Explode and REpeat, as -INSERT's do (WMFIN's list them through <see cref="Wmf"/>).</summary>
             public bool Options { get; set; }
+
+            /// <summary>Whether the block was named with a leading '*' in -INSERT, omitting Units and insertion-point options and asking a positive XYZ scale.</summary>
+            public bool StarExplode { get; set; }
 
             /// <summary>Whether the block is placed again by REpeat, its units already said.</summary>
             public bool Again { get; set; }
@@ -1625,8 +1643,9 @@ namespace OpenCAD2D
                 );
 
             // The conversion stands in a field of ten, as AutoCAD 2021 writes it ("Units: Millimeters   Conversion:    1.0000");
-            // WMFIN calls the units of its block of inches "Unitless". A block placed again by REpeat says it once.
-            if (!placing.Again)
+            // WMFIN calls the units of its block of inches "Unitless". A block placed again by REpeat says it once, and
+            // -INSERT *<block> omits the line (applying unit conversion silently).
+            if (!placing.Again && !placing.StarExplode)
             {
                 c.Write(
                     (placing.Wmf ? "Units: Unitless" : "Units: " + UnitName(record.Units))
@@ -1650,7 +1669,20 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            if (askPoint)
+            if (askPoint && placing.StarExplode)
+            {
+                yield return CadPrompt
+                    .ForPoint("Specify insertion point for block")
+                    .Dragging(DragOf(CadBlockDragMode.Point));
+
+                if (!c.Input.IsPoint)
+                {
+                    yield break;
+                }
+
+                placing.Point = InputPoint3(c);
+            }
+            else if (askPoint)
             {
                 while (true)
                 {
@@ -1778,10 +1810,12 @@ namespace OpenCAD2D
                         CadPrompt prompt in AskNonZeroScale(
                             c,
                             "Specify scale factor for XYZ axes",
-                            Length(1.0),
+                            placing.StarExplode ? null : Length(1.0),
                             1.0,
                             DragOf(CadBlockDragMode.Scale),
-                            v => factor = v
+                            v => factor = v,
+                            placing.StarExplode ? "Requires numeric value." : null,
+                            placing.StarExplode
                         )
                     )
                     {
@@ -2102,7 +2136,7 @@ namespace OpenCAD2D
         private static bool IsNonZeroScale(double value) =>
             !double.IsNaN(value) && !double.IsInfinity(value) && value != 0.0;
 
-        /// <summary>Asks a finite nonzero scale factor, repeating with "Value must be nonzero." when zero is given; returns <paramref name="defaultValue"/> on Enter when provided.</summary>
+        /// <summary>Asks a finite nonzero (or strictly positive when <paramref name="positiveOnly"/>) scale factor, repeating on refusal; returns <paramref name="defaultValue"/> on Enter when provided.</summary>
         private static IEnumerable<CadPrompt> AskNonZeroScale(
             CadCommandContext c,
             string message,
@@ -2110,7 +2144,8 @@ namespace OpenCAD2D
             double? defaultValue,
             CadBlockDrag drag,
             Action<double> got,
-            string refusal = null
+            string refusal = null,
+            bool positiveOnly = false
         )
         {
             while (true)
@@ -2142,6 +2177,12 @@ namespace OpenCAD2D
                 if (c.Input.Kind != CadInputKind.Number)
                 {
                     yield break;
+                }
+
+                if (positiveOnly && (!IsNonZeroScale(c.Input.Number) || c.Input.Number <= 0.0))
+                {
+                    c.Write("Value must be positive and nonzero.");
+                    continue;
                 }
 
                 if (!IsNonZeroScale(c.Input.Number))
