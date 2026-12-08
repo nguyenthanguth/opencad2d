@@ -1524,7 +1524,10 @@ namespace OpenCAD2D
                 // An edit refused has said why already; the reason given is written where there is one.
                 if (!string.IsNullOrEmpty(refused))
                 {
-                    c.Write(refused);
+                    foreach (string line in refused.Split('\n'))
+                    {
+                        c.Write(line);
+                    }
 
                     if (reprompt)
                     {

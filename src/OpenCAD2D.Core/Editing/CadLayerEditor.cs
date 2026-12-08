@@ -738,10 +738,30 @@ namespace OpenCAD2D
         private static readonly int[] LayerGroupOrder = { 100, 100, 2, 70, 62, 420, 430, 6, 290, 370, 390, 347 };
 
         /// <summary>Gets whether a layer has been marked reconciled via <c>ADSK_XREC_LAYER_RECONCILED</c>.</summary>
-        internal static bool IsReconciled(DxfLayerTableRecord layer) =>
-            layer?.ExtensionDictionary != null && layer.ExtensionDictionary.Contains(ReconciledKey);
+        internal static bool IsReconciled(DxfLayerTableRecord layer)
+        {
+            DxfDBDictionary dict = layer?.ExtensionDictionary;
 
-        /// <summary>Marks a layer reconciled by writing the <c>ADSK_XREC_LAYER_RECONCILED</c> xrecord in its extension dictionary, as AutoCAD 2021's <c>-LAYER rEconcile</c> does.</summary>
+            if (dict == null || !dict.Contains(ReconciledKey))
+            {
+                return false;
+            }
+
+            if (dict.GetAt(ReconciledKey) is DxfXrecord xrecord)
+            {
+                foreach (DxfTypedValue group in xrecord.Data)
+                {
+                    if (group.TypeCode == 290)
+                    {
+                        return !string.Equals(group.Value?.Trim(), "0", StringComparison.Ordinal);
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>Marks a layer reconciled by writing the <c>ADSK_XREC_LAYER_RECONCILED</c> xrecord (<c>280=1, 290=1</c>) in its extension dictionary, as AutoCAD 2021's <c>-LAYER rEconcile</c> does.</summary>
         internal static CadEditResult Reconcile(CadDocument document, string name)
         {
             DxfLayerTableRecord layer = Find(document, name, out CadEditResult refused);
@@ -767,17 +787,14 @@ namespace OpenCAD2D
                     target.CreateExtensionDictionary();
                 }
 
-                if (!target.ExtensionDictionary.Contains(ReconciledKey))
-                {
-                    target.ExtensionDictionary.SetAt(
-                        ReconciledKey,
-                        new DxfXrecord { Data = new[] { new DxfTypedValue(70, "1") } }
-                    );
-                }
+                target.ExtensionDictionary.SetAt(
+                    ReconciledKey,
+                    new DxfXrecord { Data = new[] { new DxfTypedValue(290, "1") } }
+                );
             });
         }
 
-        /// <summary>Assigns a material handle (group 347) to a layer, as AutoCAD 2021's <c>-LAYER MATerial</c> does.</summary>
+        /// <summary>Assigns a material handle (group 347) to a layer, creating <c>ACAD_MATERIAL</c> with <c>ByBlock</c>, <c>ByLayer</c> and <c>Global</c> when absent in R2007+ drawings, as AutoCAD 2021's <c>-LAYER MATerial</c> does.</summary>
         internal static CadEditResult SetMaterial(
             CadDocument document,
             string name,
@@ -792,7 +809,7 @@ namespace OpenCAD2D
                 return refused;
             }
 
-            if (string.IsNullOrEmpty(materialHandle) || !layer.Item.File.Supports(1021))
+            if (!layer.Item.File.Supports(1021))
             {
                 return CadEditResult.Done(Array.Empty<CadEditRecord>());
             }
@@ -800,7 +817,10 @@ namespace OpenCAD2D
             string layerName = layer.Name;
             string old = layer.Item.File.ValueOf(layer.Item, 347);
 
-            if (string.Equals(old, materialHandle, StringComparison.OrdinalIgnoreCase))
+            if (
+                !string.IsNullOrEmpty(materialHandle)
+                && string.Equals(old, materialHandle, StringComparison.OrdinalIgnoreCase)
+            )
             {
                 return CadEditResult.Done(Array.Empty<CadEditRecord>());
             }
@@ -814,14 +834,64 @@ namespace OpenCAD2D
             );
             return document.ApplyEdit("LAYER", new[] { record }, s =>
             {
+                string handle = materialHandle;
+
+                if (string.IsNullOrEmpty(handle))
+                {
+                    DxfDBDictionary materials = EnsureMaterialDictionary(s.Database);
+                    handle =
+                        materials != null && materials.Contains(materialName)
+                            ? materials.GetAt(materialName)?.Handle
+                            : null;
+                }
+
+                if (string.IsNullOrEmpty(handle))
+                {
+                    return;
+                }
+
                 DxfLayerTableRecord target = s.Database.LayerTable[layerName];
                 target.Item.File.SetValues(
                     target.Item,
-                    new[] { new KeyValuePair<int, string>(347, materialHandle) },
+                    new[] { new KeyValuePair<int, string>(347, handle) },
                     LayerGroupOrder,
                     false
                 );
             });
+        }
+
+        private static DxfDBDictionary EnsureMaterialDictionary(DxfDatabase database)
+        {
+            DxfDBDictionary materials = database.MaterialDictionary;
+
+            if (materials == null)
+            {
+                if (database.NamedObjectsDictionary == null)
+                {
+                    return null;
+                }
+
+                database.NamedObjectsDictionary.SetAt("ACAD_MATERIAL", new DxfDBDictionary());
+                materials = database.MaterialDictionary;
+            }
+
+            if (materials != null)
+            {
+                foreach (string builtIn in new[] { "ByBlock", "ByLayer", "Global" })
+                {
+                    if (!materials.Contains(builtIn))
+                    {
+                        materials.Add(builtIn, "MATERIAL", b =>
+                        {
+                            b.Group(100, "AcDbMaterial");
+                            b.Group(1, builtIn);
+                            b.Group(2, string.Empty);
+                        });
+                    }
+                }
+            }
+
+            return materials;
         }
 
         private static CadEditResult Refuse(string message) => CadEditResult.Refuse(message);

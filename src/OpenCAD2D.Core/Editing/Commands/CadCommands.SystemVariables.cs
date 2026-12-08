@@ -921,9 +921,16 @@ namespace OpenCAD2D
         private static double Kept(CadCommandSession session, string key, double fallback) =>
             session.Remembered.TryGetValue(key, out double value) ? value : fallback;
 
-        /// <summary>CLAYER: a layer of the drawing made current, as LAYER Set makes it, one undo step; one not found or frozen refused.</summary>
+        /// <summary>CLAYER: a layer of the drawing made current, as AutoCAD's SETVAR CLAYER does; a frozen layer is refused with "Cannot set CLAYER to that value." then "*Invalid*".</summary>
         private static string CurrentLayer(CadCommandContext c, string typed)
         {
+            string trimmed = (typed ?? string.Empty).Trim();
+
+            if (trimmed.Length > 0 && c.Database.LayerTable.Has(trimmed) && c.Database.LayerTable[trimmed].IsFrozen)
+            {
+                return "Cannot set CLAYER to that value.\n*Invalid*";
+            }
+
             c.OpenUndoStep();
             CadEditResult result = CadLayerEditor.SetCurrent(c.Document, typed);
             return result.Succeeded ? null : result.Message;

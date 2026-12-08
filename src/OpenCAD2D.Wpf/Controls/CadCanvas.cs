@@ -845,7 +845,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets how the space is drawn: background, paper and selection colours, the entity under the cursor.</summary>
-        public CanvasOptions Options { get; } = new CanvasOptions();
+        public CanvasOptions Options { get; } = new CanvasOptions { FadeLockedLayers = true };
 
         /// <summary>Gets or sets how much a notch of the wheel zooms: 1.2 by default, as AutoCAD's ZOOMFACTOR (Global settings › Canvas and cursor).</summary>
         public double WheelZoomFactor { get; set; } = 1.2;

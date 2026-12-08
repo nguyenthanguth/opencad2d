@@ -223,7 +223,8 @@ namespace OpenCAD2D
         private static List<DxfEntity> EntitiesOn(
             DxfDatabase database,
             IEnumerable<DxfLayerTableRecord> layers,
-            bool inBlocks = true
+            bool inBlocks = true,
+            ISet<string> referencingBlocks = null
         )
         {
             var wanted = new HashSet<string>(layers.Select(l => l.Name), StringComparer.OrdinalIgnoreCase);
@@ -246,6 +247,11 @@ namespace OpenCAD2D
                     if (wanted.Contains(entity.Layer))
                     {
                         found.Add(entity);
+
+                        if (!block.IsLayout)
+                        {
+                            referencingBlocks?.Add(block.Name);
+                        }
                     }
 
                     if (entity is DxfBlockReference reference)
@@ -255,6 +261,11 @@ namespace OpenCAD2D
                             if (wanted.Contains(attribute.Layer))
                             {
                                 found.Add(attribute);
+
+                                if (!block.IsLayout)
+                                {
+                                    referencingBlocks?.Add(block.Name);
+                                }
                             }
                         }
                     }
@@ -291,62 +302,21 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Counts non-layout, non-xref block definitions that contain at least one non-erased entity (or attribute on a block
-        /// reference) on any of <paramref name="layerNames"/>, matching AutoCAD 2021's LAYDEL and LAYMRG warning.
+        /// reference) on any of <paramref name="layerNames"/>, reusing <see cref="EntitiesOn"/> to match AutoCAD 2021's LAYDEL
+        /// and LAYMRG warning.
         /// </summary>
         internal static int CountReferencingBlocks(DxfDatabase database, IEnumerable<string> layerNames)
         {
-            var wanted = new HashSet<string>(layerNames, StringComparer.OrdinalIgnoreCase);
-            int count = 0;
-
-            foreach (DxfBlockTableRecord block in database.BlockTable)
-            {
-                if (block.IsLayout || block.IsFromExternalReference)
-                {
-                    continue;
-                }
-
-                if (BlockReferencesLayer(block, wanted))
-                {
-                    count++;
-                }
-            }
-
-            return count;
-        }
-
-        private static bool BlockReferencesLayer(DxfBlockTableRecord block, HashSet<string> wanted)
-        {
-            foreach (DxfEntity entity in block)
-            {
-                if (entity.IsErased)
-                {
-                    continue;
-                }
-
-                if (wanted.Contains(entity.Layer))
-                {
-                    return true;
-                }
-
-                if (entity is DxfBlockReference reference)
-                {
-                    foreach (DxfAttributeReference attribute in reference.AttributeCollection)
-                    {
-                        if (wanted.Contains(attribute.Layer))
-                        {
-                            return true;
-                        }
-                    }
-                }
-            }
-
-            return false;
+            var records = layerNames.Where(database.LayerTable.Has).Select(n => database.LayerTable[n]);
+            var blocks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            EntitiesOn(database, records, true, blocks);
+            return blocks.Count;
         }
 
         /// <summary>
         /// Erases a layer record for LAYMRG/LAYDEL: delegates to <see cref="DxfLayerTableRecord.Erase"/> for ordinary layers,
-        /// and removes Defpoints once its objects and references are cleared (AutoCAD 2021's LAYDEL/LAYMRG delete Defpoints,
-        /// whereas DxfLayerTableRecord.Erase keeps Defpoints for -PURGE).
+        /// and removes Defpoints once its objects and references (including pre-R2000 viewport freeze-by-name) are cleared
+        /// (AutoCAD 2021's LAYDEL/LAYMRG delete Defpoints, whereas DxfLayerTableRecord.Erase keeps Defpoints for -PURGE).
         /// </summary>
         private static void EraseLayer(DxfDatabase database, string name)
         {
@@ -365,7 +335,7 @@ namespace OpenCAD2D
                 );
             }
 
-            if (layer.Item.File.PointedAt(layer.Handle))
+            if (layer.Item.File.PointedAt(layer.Handle) || IsFrozenByNamePreR2000(database, layer))
             {
                 throw new InvalidOperationException(
                     "The layer "
@@ -375,6 +345,27 @@ namespace OpenCAD2D
             }
 
             layer.Item.File.RemoveTableRecord(layer.Item, "LAYER");
+        }
+
+        private static bool IsFrozenByNamePreR2000(DxfDatabase database, DxfLayerTableRecord layer)
+        {
+            if (layer.Item.File.Supports(1015))
+            {
+                return false;
+            }
+
+            foreach (DxfBlockTableRecord block in database.BlockTable)
+            {
+                foreach (DxfEntity entity in block)
+                {
+                    if (entity is DxfViewport viewport && viewport.IsLayerFrozenInViewport(layer))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
     }
 }

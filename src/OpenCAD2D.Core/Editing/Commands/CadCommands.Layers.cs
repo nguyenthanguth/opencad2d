@@ -394,6 +394,7 @@ namespace OpenCAD2D
             }
 
             lockMode = c.Remembered("layiso.mode", 0.0) > 0.5;
+            vpOff = c.Remembered("layiso.viewports", 1.0) > 0.5;
             c.OpenUndoStep();
 
             string previousCurrent = c.Database.Clayer;
@@ -421,7 +422,7 @@ namespace OpenCAD2D
                 }
             }
 
-            DxfViewport viewport = !lockMode ? ViewportToFreezeIn(c, "layiso") : null;
+            DxfViewport viewport = !lockMode && !vpOff ? c.Document.ActiveViewport : null;
 
             foreach (string name in LayerNames(c))
             {

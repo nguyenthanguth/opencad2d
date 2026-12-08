@@ -312,7 +312,7 @@ namespace OpenCAD2D.Wpf
             HashSet<string> lockedLayers = null;
             double lockedLayerFade = 0.0;
 
-            if (options.PlotPreview == null && options.IdOf == null)
+            if (options.FadeLockedLayers && options.PlotPreview == null && options.IdOf == null)
             {
                 InitLockedLayers(document, out lockedLayers, out lockedLayerFade);
             }

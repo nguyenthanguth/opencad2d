@@ -96,6 +96,13 @@ namespace OpenCAD2D.Wpf
         internal double Fade { get; set; }
 
         /// <summary>
+        /// Gets or sets whether locked layers are faded by <see cref="CadDocument.LayerLockFadeControl"/> during screen
+        /// rendering: true for the interactive app canvas, false (the default) for headless <see cref="CadRender"/>, MCP
+        /// and output jobs so non-screen renders are never faded.
+        /// </summary>
+        internal bool FadeLockedLayers { get; set; }
+
+        /// <summary>
         /// Gets or sets the handle of the entity under the cursor, drawn one device pixel thicker (and at least 2 pixels wide)
         /// on the canvas in its colour taken halfway to the selection colour, so that a white line under the cursor turns a
         /// light blue; may be null.
@@ -2742,7 +2749,11 @@ namespace OpenCAD2D.Wpf
             // In id mode nothing is antialiased: a pixel holds the id of one item or none.
             bool smooth = options.IdOf == null;
             bool ownLocked =
-                _lockedLayers == null && _plot == null && options.PlotPreview == null && options.IdOf == null;
+                _lockedLayers == null
+                && options.FadeLockedLayers
+                && _plot == null
+                && options.PlotPreview == null
+                && options.IdOf == null;
 
             if (ownLocked)
             {

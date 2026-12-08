@@ -365,7 +365,16 @@ namespace OpenCAD2D.UnitTest
                 new[] { "0", "A1" },
                 Sorted(CadLayerFilters.Visible(db, new[] { "All Used Layers" }, false, null))
             );
-            Assert.Empty(CadLayerFilters.Visible(db, new[] { "Unreconciled New Layers" }, false, null));
+            // Unreconciled New Layers agrees with -LAYER rEconcile ?: layers without ADSK_XREC_LAYER_RECONCILED pass until reconciled.
+            Assert.Equal(
+                new[] { "0", "A1", "A2", "B1", "T1", "Wall" },
+                Sorted(CadLayerFilters.Visible(db, new[] { "Unreconciled New Layers" }, false, null))
+            );
+            Assert.True(CadLayerEditor.Reconcile(document, "A1").Succeeded);
+            Assert.Equal(
+                new[] { "0", "A2", "B1", "T1", "Wall" },
+                Sorted(CadLayerFilters.Visible(db, new[] { "Unreconciled New Layers" }, false, null))
+            );
             Assert.Empty(CadLayerFilters.Visible(db, new[] { "Viewport Overrides" }, false, null));
             Assert.Equal(
                 new[] { "A2", "B1", "T1", "Wall" },

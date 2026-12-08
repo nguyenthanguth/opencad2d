@@ -101,7 +101,7 @@ namespace OpenCAD2D.UnitTest
 
             var view = new CadView(200, 100);
             view.ZoomTo(new DisplayBox(0, 0, 200, 100), 0.0);
-            var options = new CanvasOptions { Background = 0x000000 };
+            var options = new CanvasOptions { Background = 0x000000, FadeLockedLayers = true };
 
             byte RenderPeakRedAtCenter()
             {
@@ -498,6 +498,172 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "-LAYER", "Ltype", "?", "NO_SUCH*", Enter);
             Assert.Contains("---------------- ------------------  No matching linetype names found.", session.History);
+        }
+
+        // --- Round 2 ---
+
+        [Fact]
+        public void Round2_Finding1_LayisoInLayoutViewport_DefaultTurnsLayersOff_AndVpfreezeFreezesInViewport()
+        {
+            CadDocument doc = Blank();
+            Assert.True(CadLayerEditor.Add(doc, "WALLS").Succeeded);
+            Assert.True(CadLayerEditor.Add(doc, "OTHER").Succeeded);
+
+            var wallLine = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(20, 0, 0)) { Layer = "WALLS" };
+            var otherLine = new DxfLine(new GeoPoint3(0, 10, 0), new GeoPoint3(20, 10, 0)) { Layer = "OTHER" };
+            doc.Database.ModelSpace.AppendEntity(wallLine);
+            doc.Database.ModelSpace.AppendEntity(otherLine);
+            doc = CadDocument.From(doc.Database, "layiso-vp.dxf");
+
+            CadCommandSession session = StartSession(doc);
+            CadSpace layout = doc.Spaces.First(s => !s.IsModel);
+            doc.CurrentSpace = layout;
+            Run(session, "MVIEW", P(10, 10), P(190, 140));
+            Run(session, "MSPACE");
+            DxfViewport viewport = doc.ActiveViewport;
+            Assert.NotNull(viewport);
+
+            DxfLayerTableRecord other = doc.Database.LayerTable["OTHER"];
+
+            // Default LAYISO setting is Viewports=Off: turns OTHER off globally and does NOT VP-freeze it.
+            Run(session, "LAYISO", new[] { wallLine.Handle }, Enter);
+            Assert.Contains("Current setting: Hide layers, Viewports=Off", session.History);
+            Assert.True(other.IsOff);
+            Assert.False(viewport.IsLayerFrozenInViewport(other));
+
+            Run(session, "LAYUNISO");
+            Assert.False(other.IsOff);
+            Assert.NotNull(doc.ActiveViewport);
+
+            // Settings -> Off -> Vpfreeze: VP-freezes OTHER in active viewport without turning it off globally.
+            Run(session, "LAYISO", "Settings", "Off", "Vpfreeze", new[] { wallLine.Handle }, Enter);
+            Assert.False(other.IsOff);
+            Assert.True(viewport.IsLayerFrozenInViewport(other));
+
+            Run(session, "LAYUNISO");
+            Assert.False(viewport.IsLayerFrozenInViewport(other));
+        }
+
+        [Fact]
+        public void Round2_Finding2_LockedLayerFading_CadRenderDoesNotFade()
+        {
+            DxfDatabase db = TestDrawings.Drawing(
+                TestDrawings.Layer("LOCKED", 1),
+                null,
+                TestDrawings.Line(10, 50, 190, 50, "LOCKED", handle: "A1")
+            );
+            db.LayerTable["LOCKED"].IsLocked = true;
+            CadDocument doc = CadDocument.From(db, "cadrender-locked.dxf");
+
+            byte PeakRed(CadRenderImage image)
+            {
+                byte peak = 0;
+
+                for (int i = 0; i < image.Rgb.Length; i += 3)
+                {
+                    if (image.Rgb[i] > peak)
+                    {
+                        peak = image.Rgb[i];
+                    }
+                }
+
+                return peak;
+            }
+
+            var renderOptions = new CadRenderOptions
+            {
+                Width = 200,
+                Height = 100,
+                Background = 0x000000,
+            };
+            doc.LayerLockFadeControl = 50;
+            byte at50 = PeakRed(CadRender.Draw(doc, renderOptions));
+            doc.LayerLockFadeControl = 0;
+            byte at0 = PeakRed(CadRender.Draw(doc, renderOptions));
+
+            Assert.Equal(at0, at50);
+            Assert.True(at50 >= 120, $"Expected unfaded red pixel in CadRender, got {at50}.");
+        }
+
+        [Fact]
+        public void Round2_Finding3_ReconcileWritesAutoCad280And290Xrecord_AndAgreesWithUnreconciledFilter()
+        {
+            CadDocument doc = Blank();
+            Assert.True(CadLayerEditor.Add(doc, "L1").Succeeded);
+            Assert.True(CadLayerEditor.Add(doc, "L2").Succeeded);
+            CadCommandSession session = StartSession(doc);
+
+            // Before reconciling, Unreconciled New Layers agrees with -LAYER rEconcile ?.
+            Assert.Contains(
+                "L1",
+                CadLayerFilters.Visible(doc.Database, new[] { "Unreconciled New Layers" }, false, null)
+            );
+            Assert.Contains(
+                "L2",
+                CadLayerFilters.Visible(doc.Database, new[] { "Unreconciled New Layers" }, false, null)
+            );
+
+            Run(session, "-LAYER", "rEconcile", "L1", Enter);
+
+            DxfLayerTableRecord l1 = doc.Database.LayerTable["L1"];
+            Assert.NotNull(l1.ExtensionDictionary);
+            var xrec = Assert.IsType<DxfXrecord>(l1.ExtensionDictionary.GetAt("ADSK_XREC_LAYER_RECONCILED"));
+            Assert.Contains(xrec.Data, g => g.TypeCode == 290 && g.Value.Trim() == "1");
+            Assert.DoesNotContain(xrec.Data, g => g.TypeCode == 70);
+            string dxf = doc.Database.ToText();
+            Assert.Contains("AcDbXrecord\n280\n1\n290\n1\n", dxf.Replace("\r\n", "\n"));
+
+            // After reconciling L1, Unreconciled New Layers excludes L1 and still includes L2.
+            var remaining = CadLayerFilters.Visible(doc.Database, new[] { "Unreconciled New Layers" }, false, null);
+            Assert.DoesNotContain("L1", remaining);
+            Assert.Contains("L2", remaining);
+        }
+
+        [Fact]
+        public void Round2_Finding5_LayerMaterialOnBlankDrawing_CreatesMaterialDictionaryAndWritesGroup347()
+        {
+            CadDocument doc = Blank();
+            Assert.True(CadLayerEditor.Add(doc, "L1").Succeeded);
+            Assert.Null(doc.Database.MaterialDictionary);
+
+            CadCommandSession session = StartSession(doc);
+            Run(session, "-LAYER", "MATerial", "Global", "L1", Enter);
+
+            DxfDBDictionary materials = doc.Database.MaterialDictionary;
+            Assert.NotNull(materials);
+            Assert.True(materials.Contains("ByBlock"));
+            Assert.True(materials.Contains("ByLayer"));
+            Assert.True(materials.Contains("Global"));
+
+            string globalHandle = materials.GetAt("Global").Handle;
+            string dxf = doc.Database.ToText().Replace("\r\n", "\n");
+            Assert.Contains("\n347\n" + globalHandle + "\n", dxf);
+        }
+
+        [Fact]
+        public void Round2_Finding6_SetvarClayerFrozenLayer_WritesAutoCadInvalidMessages_WhileLayerSetKeepsFrozenMessage()
+        {
+            CadDocument doc = Blank();
+            Assert.True(CadLayerEditor.Add(doc, "L2").Succeeded);
+            Assert.True(CadLayerEditor.SetFrozen(doc, "L2", true).Succeeded);
+            CadCommandSession session = StartSession(doc);
+
+            Run(session, "SETVAR", "CLAYER", "L2");
+            Assert.False(session.IsRunning);
+            Assert.Equal("0", doc.Database.Clayer);
+            Assert.Equal("Cannot set CLAYER to that value.", session.History[session.History.Count - 2]);
+            Assert.Equal("*Invalid*", session.History.Last());
+
+            Run(session, "CLAYER", "L2");
+            Assert.False(session.IsRunning);
+            Assert.Equal("0", doc.Database.Clayer);
+            Assert.Equal("Cannot set CLAYER to that value.", session.History[session.History.Count - 2]);
+            Assert.Equal("*Invalid*", session.History.Last());
+
+            // -LAYER Set still keeps its own AutoCAD message.
+            Run(session, "-LAYER", "Set", "L2");
+            Assert.Equal("Layer \"L2\" is frozen.  Cannot be current layer until thawed.", session.History.Last());
+            Run(session, Enter);
         }
     }
 }
