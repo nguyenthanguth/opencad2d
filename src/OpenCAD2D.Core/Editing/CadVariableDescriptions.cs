@@ -386,7 +386,7 @@ namespace OpenCAD2D
             ["DIMAPOST"] = "A prefix or suffix written with the alternate units of a dimension, such as in.",
             ["DIMAUNIT"] =
                 "How the angle of an angular dimension is written: 0 decimal degrees, 1 degrees minutes seconds, 2 grads, 3 radians.",
-            ["DIMADEC"] = "The decimal places of an angular dimension, 0 to 8; -1 takes AUPREC.",
+            ["DIMADEC"] = "The decimal places of an angular dimension, 0 to 8; -1 takes the current DIMDEC.",
             ["DIMAZIN"] = "Which zeros are dropped from an angular dimension: 0 none, 1 leading, 2 trailing, 3 both.",
             ["DIMTXT"] = "The height of a dimension's text, in drawing units: 2.5 for 2.5 mm text at DIMSCALE 1.",
             ["DIMTXSTY"] = "The text style a dimension's text is written in.",

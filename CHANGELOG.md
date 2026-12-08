@@ -4,6 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Radius, diameter and jogged dimensions (`DIMRADIUS`, `DIMDIAMETER`, `DIMJOGGED`, `QDIM`, `DIMTEDIT`, redraws and Properties `Text override`) now place the default `R` / diameter prefix after leading tolerance alignment codes (`\A1;`/`\A2;`), apply it to alternate units when `DIMALT` is on (unless `DIMAPOST` contains `[]`), and expand `[]` alternate placeholders in text overrides, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
+- **FIXED.** `DIMADEC`'s system-variable help now states that `-1` copies the current `DIMDEC` rather than `AUPREC`, matching AutoCAD 2021 (`SETVAR` and styles saved via `-DIMSTYLE Save` store the resolved `DIMDEC` value; `docs/presenter/editing.md`).
+
 - **NEW.** Plugin API 1.6: `CadEditor.Check(edit, ignoreLockedLayers)` dry-runs an edit leaving locked layers out of the check; a plugin that uses it states `[assembly: CadPluginApi("1.6")]`.
 - **FIXED.** Saving drawings, settings, exports and external references (`QSAVE`, `SAVEAS`, `DXFOUT`, `REFCLOSE Save`, `WMFOUT`, `PSOUT`, `SVGOUT`, `TABLEEXPORT`, `ATTEXT`, `MASSPROP`, `PNGOUT`, `JPGOUT`, `BMPOUT`, Remote export and eTransmit) now writes safely without losing both the old file and the new save if writing fails partway, restores saved timestamps and `SaveDate` fields on failure, and supports folders deeper than 260 characters and directory junctions (`docs/presenter/app.md`).
 - **FIXED.** `QSAVE` on a read-only or locked drawing now reports a clear save error instead of failing the command, and saving or exporting rejects Windows reserved device names (`CON`, `NUL`, `PRN`, `AUX`, `COM1`–`COM9`, `LPT1`–`LPT9`) before writing while still allowing existing files on disk to open.

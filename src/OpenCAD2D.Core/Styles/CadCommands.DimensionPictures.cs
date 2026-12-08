@@ -692,8 +692,12 @@ namespace OpenCAD2D
         {
             DxfDimStyleTableRecord data = dimension.GetDimstyleData();
             double scale = PositiveScale(data.Dimscale);
-            string prefix = dimension is DxfDiametricDimension ? "%%c" : "R";
-            return WordsWidth(data, Formatted(dimension, measured, prefix), data.Dimtxt * scale, out _);
+            return WordsWidth(
+                data,
+                Formatted(dimension, measured, DimensionPrefix(dimension)),
+                data.Dimtxt * scale,
+                out _
+            );
         }
 
         /// <summary>The words of a dimension of a drawing: the measurement as it writes it, in place of the &lt;&gt; of its own text.</summary>
