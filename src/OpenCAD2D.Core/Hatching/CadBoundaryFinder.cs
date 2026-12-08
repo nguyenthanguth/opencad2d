@@ -170,37 +170,32 @@ namespace OpenCAD2D
                 deferredInserts
             );
 
-            // Pass 1: trace plain (non-INSERT, non-analytic-curve) geometry first. If that already encloses
-            // point in a closed face outer, any INSERT or ellipse/spline whose conservative world box is
-            // strictly disjoint from outer's box (expanded by gap reach) cannot cross outer or form an island
-            // inside it, so we never explode or tessellate off-area blocks and curves.
-            List<Raw> pass1Raws;
+            // Pass 1: trace plain (non-INSERT, non-analytic-curve) geometry first when plain geometry can enclose point.
+            // If that already encloses point in a closed face outer, any INSERT or ellipse/spline whose conservative
+            // world box is strictly disjoint from outer's box (expanded by gap reach) cannot cross outer or form an
+            // island inside it, so we never explode or tessellate off-area blocks and curves.
+            // If plain geometry cannot bracket point on all four cardinal rays, skip Pass 1 completely so we never
+            // trace plain geometry twice. If Pass 1 runs and still finds no outer loop, reuse plainRaws with its
+            // already-computed pairwise Cuts and only cut newly added INSERT/curve raws against plainRaws and each other.
+            double expand = gap > tol ? 2.0 * gap + pixel + tol : tol;
+            bool hasDeferred = deferredInserts.Count > 0 || curves.Count > 0;
+            bool runPass1 = !hasDeferred || PlainRawsMayEnclose(plainRaws, point, expand);
+            List<Cycle> cycles = null;
+            Cycle outer = null;
 
-            if (deferredInserts.Count == 0 && curves.Count == 0)
+            if (runPass1)
             {
-                pass1Raws = plainRaws;
-            }
-            else
-            {
-                pass1Raws = new List<Raw>(plainRaws.Count);
-
-                foreach (Raw raw in plainRaws)
-                {
-                    pass1Raws.Add(new Raw(raw.Start, raw.End, raw.Bulge, raw.Source));
-                }
+                var graph = new Graph(tol);
+                graph.Build(plainRaws, gap, pixel);
+                cycles = graph.Trace();
+                outer = SmallestOuter(cycles, point, tol);
             }
 
-            var graph = new Graph(tol);
-            graph.Build(pass1Raws, gap, pixel);
-            List<Cycle> cycles = graph.Trace();
-            Cycle outer = SmallestOuter(cycles, point, tol);
-
-            if (deferredInserts.Count > 0 || curves.Count > 0)
+            if (hasDeferred)
             {
                 if (outer != null)
                 {
                     DisplayBox outerBox = OutlineBox(outer.Outline);
-                    double expand = gap > tol ? 2.0 * gap + pixel + tol : tol;
                     var searchBox = new DisplayBox(
                         outerBox.MinX - expand,
                         outerBox.MinY - expand,
@@ -286,14 +281,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    var fullRaws = new List<Raw>(plainRaws.Count);
-
-                    foreach (Raw raw in plainRaws)
-                    {
-                        fullRaws.Add(new Raw(raw.Start, raw.End, raw.Bulge, raw.Source));
-                    }
-
-                    var fullCurves = new List<CurveSource>(curves);
+                    int alreadyCutPrefix = runPass1 ? plainRaws.Count : 0;
 
                     if (deferredInserts.Count > 0)
                     {
@@ -303,21 +291,25 @@ namespace OpenCAD2D
                             within,
                             tolerance,
                             tol,
-                            fullRaws,
-                            fullCurves,
+                            plainRaws,
+                            curves,
                             textEntities
                         );
                     }
 
-                    if (fullCurves.Count > 0)
+                    if (curves.Count > 0)
                     {
-                        EmitCurveRaws(fullCurves, fullRaws, tolerance, tol);
+                        EmitCurveRaws(curves, plainRaws, tolerance, tol);
                     }
 
-                    var fullGraph = new Graph(tol);
-                    fullGraph.Build(fullRaws, gap, pixel);
-                    cycles = fullGraph.Trace();
-                    outer = SmallestOuter(cycles, point, tol);
+                    // If nothing new was added after Pass 1 already ran, plainRaws has no outer loop.
+                    if (!runPass1 || plainRaws.Count > alreadyCutPrefix)
+                    {
+                        var fullGraph = new Graph(tol);
+                        fullGraph.Build(plainRaws, gap, pixel, alreadyCutPrefix);
+                        cycles = fullGraph.Trace();
+                        outer = SmallestOuter(cycles, point, tol);
+                    }
                 }
             }
 
@@ -3107,6 +3099,64 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Necessary O(n) check for whether <paramref name="raws"/> (even after gap bridging up to <paramref name="expand"/>)
+        /// can possibly enclose <paramref name="point"/>: every closed loop around <paramref name="point"/> must cross all
+        /// four cardinal rays (-X, +X, -Y, +Y) from <paramref name="point"/>.
+        /// </summary>
+        private static bool PlainRawsMayEnclose(List<Raw> raws, GeoPoint2 point, double expand)
+        {
+            if (raws.Count < 2)
+            {
+                return false;
+            }
+
+            double px = point.X;
+            double py = point.Y;
+            bool left = false;
+            bool right = false;
+            bool bottom = false;
+            bool top = false;
+
+            for (int i = 0; i < raws.Count; i++)
+            {
+                Raw r = raws[i];
+
+                if (r.MinY - expand <= py && r.MaxY + expand >= py)
+                {
+                    if (r.MinX - expand <= px)
+                    {
+                        left = true;
+                    }
+
+                    if (r.MaxX + expand >= px)
+                    {
+                        right = true;
+                    }
+                }
+
+                if (r.MinX - expand <= px && r.MaxX + expand >= px)
+                {
+                    if (r.MinY - expand <= py)
+                    {
+                        bottom = true;
+                    }
+
+                    if (r.MaxY + expand >= py)
+                    {
+                        top = true;
+                    }
+                }
+
+                if (left && right && bottom && top)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private static PieceBoxes BuildRawBoxes(List<Raw> raws, int count, double tol)
         {
             if (count == 0)
@@ -3118,10 +3168,6 @@ namespace OpenCAD2D
             var maxX = new double[count];
             var minY = new double[count];
             var maxY = new double[count];
-            double allMinX = double.PositiveInfinity;
-            double allMaxX = double.NegativeInfinity;
-            double allMinY = double.PositiveInfinity;
-            double allMaxY = double.NegativeInfinity;
 
             for (int i = 0; i < count; i++)
             {
@@ -3130,22 +3176,9 @@ namespace OpenCAD2D
                 maxX[i] = r.MaxX;
                 minY[i] = r.MinY;
                 maxY[i] = r.MaxY;
-                if (r.MinX < allMinX)
-                    allMinX = r.MinX;
-                if (r.MaxX > allMaxX)
-                    allMaxX = r.MaxX;
-                if (r.MinY < allMinY)
-                    allMinY = r.MinY;
-                if (r.MaxY > allMaxY)
-                    allMaxY = r.MaxY;
             }
 
-            double spanX = allMaxX - allMinX;
-            double spanY = allMaxY - allMinY;
-            bool alongX = spanX >= spanY;
-            double span = alongX ? spanX : spanY;
-            double longer = Math.Max(8.0 * tol, span / Math.Max(4.0, Math.Sqrt(count)));
-            return new PieceBoxes(minX, maxX, minY, maxY, alongX, longer);
+            return BuildBoxes(minX, maxX, minY, maxY, tol);
         }
 
         private static PieceBoxes BuildCurveBoxes(List<CurveSource> curves, double tol)
@@ -3155,10 +3188,6 @@ namespace OpenCAD2D
             var maxX = new double[count];
             var minY = new double[count];
             var maxY = new double[count];
-            double allMinX = double.PositiveInfinity;
-            double allMaxX = double.NegativeInfinity;
-            double allMinY = double.PositiveInfinity;
-            double allMaxY = double.NegativeInfinity;
 
             for (int i = 0; i < count; i++)
             {
@@ -3167,14 +3196,29 @@ namespace OpenCAD2D
                 maxX[i] = c.MaxX;
                 minY[i] = c.MinY;
                 maxY[i] = c.MaxY;
-                if (c.MinX < allMinX)
-                    allMinX = c.MinX;
-                if (c.MaxX > allMaxX)
-                    allMaxX = c.MaxX;
-                if (c.MinY < allMinY)
-                    allMinY = c.MinY;
-                if (c.MaxY > allMaxY)
-                    allMaxY = c.MaxY;
+            }
+
+            return BuildBoxes(minX, maxX, minY, maxY, tol);
+        }
+
+        private static PieceBoxes BuildBoxes(double[] minX, double[] maxX, double[] minY, double[] maxY, double tol)
+        {
+            int count = minX.Length;
+            double allMinX = double.PositiveInfinity;
+            double allMaxX = double.NegativeInfinity;
+            double allMinY = double.PositiveInfinity;
+            double allMaxY = double.NegativeInfinity;
+
+            for (int i = 0; i < count; i++)
+            {
+                if (minX[i] < allMinX)
+                    allMinX = minX[i];
+                if (maxX[i] > allMaxX)
+                    allMaxX = maxX[i];
+                if (minY[i] < allMinY)
+                    allMinY = minY[i];
+                if (maxY[i] > allMaxY)
+                    allMaxY = maxY[i];
             }
 
             double spanX = allMaxX - allMinX;
@@ -4033,9 +4077,16 @@ namespace OpenCAD2D
                 _tol = tol;
             }
 
-            public void Build(List<Raw> raws, double gap, double pixel)
+            public void Build(List<Raw> raws, double gap, double pixel, int alreadyCutPrefix = 0)
             {
-                Cut(raws);
+                if (alreadyCutPrefix > 0 && alreadyCutPrefix < raws.Count)
+                {
+                    CutIncremental(raws, alreadyCutPrefix);
+                }
+                else if (alreadyCutPrefix == 0)
+                {
+                    Cut(raws);
+                }
                 // The first piece between two corners, and the others of the pair where more than one lies between them.
                 var seen = new Dictionary<(int, int), Piece>();
                 var seenMore = new Dictionary<(int, int), List<Piece>>();
@@ -4735,6 +4786,75 @@ namespace OpenCAD2D
             }
 
             /// <summary>Cuts every pair of edges where they cross or one ends on the other, the pairs found by a sweep along the axis that gives the fewer.</summary>
+            /// <summary>
+            /// Cuts only the newly appended suffix <c>raws[alreadyCutPrefix..]</c> against each other and against the
+            /// already-cut prefix <c>raws[0..alreadyCutPrefix-1]</c> (via <see cref="PieceBoxes"/>), avoiding re-intersecting
+            /// plain-vs-plain pairs already cut in Pass 1.
+            /// </summary>
+            private void CutIncremental(List<Raw> raws, int alreadyCutPrefix)
+            {
+                int newCount = raws.Count - alreadyCutPrefix;
+                var tolerance = new Tolerance(_tol, 1E-9);
+
+                if (newCount > 1)
+                {
+                    var suffix = new List<Raw>(newCount);
+
+                    for (int i = alreadyCutPrefix; i < raws.Count; i++)
+                    {
+                        suffix.Add(raws[i]);
+                    }
+
+                    Cut(suffix);
+                }
+
+                PieceBoxes prefixBoxes = BuildRawBoxes(raws, alreadyCutPrefix, _tol);
+
+                if (prefixBoxes == null)
+                {
+                    return;
+                }
+
+                var near = new List<int>(16);
+
+                for (int i = alreadyCutPrefix; i < raws.Count; i++)
+                {
+                    Raw b = raws[i];
+                    near.Clear();
+                    prefixBoxes.Near(b.MinX - _tol, b.MaxX + _tol, b.MinY - _tol, b.MaxY + _tol, near);
+
+                    for (int k = 0; k < near.Count; k++)
+                    {
+                        CutPair(raws[near[k]], b, tolerance);
+                    }
+                }
+            }
+
+            private void CutPair(Raw a, Raw b, Tolerance tolerance)
+            {
+                if (
+                    a.MaxX < b.MinX - _tol
+                    || b.MaxX < a.MinX - _tol
+                    || a.MaxY < b.MinY - _tol
+                    || b.MaxY < a.MinY - _tol
+                )
+                {
+                    return;
+                }
+
+                foreach (GeoPoint2 point in a.Edge.GetIntersections(b.Edge, tolerance))
+                {
+                    AddCut(a, point);
+                    AddCut(b, point);
+                }
+
+                // An end lying on the other edge cuts it there: a T, or two lines over each other.
+                AddCut(a, b.Start);
+                AddCut(a, b.End);
+                AddCut(b, a.Start);
+                AddCut(b, a.End);
+            }
+
             private void Cut(List<Raw> raws)
             {
                 bool alongX = SweepsAlongX(raws);
@@ -4749,34 +4869,7 @@ namespace OpenCAD2D
 
                     for (int j = i + 1; j < order.Length && low(raws[order[j]]) <= high(a) + _tol; j++)
                     {
-                        Raw b = raws[order[j]];
-
-                        if (
-                            a.MaxX < b.MinX - _tol
-                            || b.MaxX < a.MinX - _tol
-                            || a.MaxY < b.MinY - _tol
-                            || b.MaxY < a.MinY - _tol
-                        )
-                        {
-                            continue;
-                        }
-
-                        foreach (GeoPoint2 point in a.Edge.GetIntersections(b.Edge, tolerance))
-                        {
-                            AddCut(a, point);
-                            AddCut(b, point);
-                        }
-
-                        // An end lying on the other edge cuts it there: a T, or two lines over each other.
-                        foreach (GeoPoint2 end in new[] { b.Start, b.End })
-                        {
-                            AddCut(a, end);
-                        }
-
-                        foreach (GeoPoint2 end in new[] { a.Start, a.End })
-                        {
-                            AddCut(b, end);
-                        }
+                        CutPair(a, raws[order[j]], tolerance);
                     }
                 }
             }
