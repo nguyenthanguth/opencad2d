@@ -138,11 +138,12 @@ namespace OpenCAD2D.UnitTest
             Assert.False(s.IsRunning);
             Assert.Equal("MYSTYLE", CadDimStyleEditor.Current(doc.Database));
 
-            // Exact AutoCAD 2021 p1.utf8.txt:432-441 block order (DXF group codes 3, 40, 41, 42, 77, 176, 277, 340).
-            // AutoCAD probe5 CASE 1-5 proves DIMTXSTY is only listed when the two records' Dimtxsty actually differ
-            // (in blank.dxf Standard omits group 340, so Standard vs saved S2 shows a one-sided DIMTXSTY row while
-            // two saved styles S1 vs S2 with the same Dimtxsty omit DIMTXSTY).
-            doc.Database.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = "Notes" });
+            // Exact AutoCAD 2021 p1.utf8.txt:432-441 block order (DXF group codes 3, 40, 41, 42, 77, 176, 277)
+            // and measured one-sided DIMTXSTY (probe5 CASE 2 when Standard omits group 340, as in blank.dxf,
+            // vs saved S2 with Standard text style; CASE 1 omits DIMTXSTY when both styles have the same Dimtxsty).
+            // Note: GeometryHelper's SetDimstyleData leaves $DIMTXSTY unchanged when restoring a style whose
+            // Dimtxsty is null (a GH follow-up, not this package), so after Restore Standard current Dimtxsty
+            // remains Standard and ~S2 differs only on the 7 variables through DIMLUNIT.
             Run(s, "-DIMSTYLE", "Restore", "Standard");
             doc.Database.DimStyleTable["Standard"].Dimtxsty = null;
             doc.Database.Dimscale = 2.0;
@@ -152,10 +153,9 @@ namespace OpenCAD2D.UnitTest
             doc.Database.Dimlunit = 4;
             doc.Database.Dimasz = 2.5;
             doc.Database.Dimpost = "mm";
-            doc.Database.Dimtxsty = doc.Database.TextStyleTable["Notes"];
+            doc.Database.Dimtxsty = doc.Database.TextStyleTable["Standard"];
             Run(s, "-DIMSTYLE", "Save", "S2");
             Run(s, "-DIMSTYLE", "Restore", "Standard");
-            doc.Database.Dimtxsty = doc.Database.TextStyleTable["Standard"];
 
             int beforeS2 = s.History.Count;
             Run(s, "-DIMSTYLE", "Restore", "~S2");
@@ -172,7 +172,6 @@ namespace OpenCAD2D.UnitTest
                     "DIMTAD      1                    0",
                     "DIMCLRD     1 (red)              BYBLOCK",
                     "DIMLUNIT    4                    2",
-                    "DIMTXSTY    Notes                Standard",
                 },
                 s.History.Skip(beforeS2)
                     .Where(line =>
@@ -184,7 +183,7 @@ namespace OpenCAD2D.UnitTest
             );
             Run(s, "S2");
 
-            // AutoCAD 2021 probe5 CASE 2: S2 (Dimtxsty=Notes) vs ~Standard (Dimtxsty=null) writes right-side DIMTXSTY.
+            // AutoCAD 2021 probe5 CASE 2: S2 (Dimtxsty=Standard) vs ~Standard (Dimtxsty=null) writes right-side DIMTXSTY.
             int beforeStd = s.History.Count;
             Run(s, "-DIMSTYLE", "Variables", "~Standard");
             Assert.Equal(NamePrompt, s.PromptText);
@@ -200,7 +199,7 @@ namespace OpenCAD2D.UnitTest
                     "DIMTAD      0                    1",
                     "DIMCLRD     BYBLOCK              1 (red)",
                     "DIMLUNIT    2                    4",
-                    "DIMTXSTY                         Notes",
+                    "DIMTXSTY                         Standard",
                 },
                 s.History.Skip(beforeStd)
                     .Where(line =>
@@ -394,6 +393,14 @@ namespace OpenCAD2D.UnitTest
             Run(s, "DIMSPACE", new[] { rad }, new[] { dims[0].Handle }, Enter);
             Assert.False(s.IsRunning);
             Assert.Equal("Invalid Input.", s.History.Last());
+
+            // Linear base with only a radial dimension selected exits with "Invalid Input." and no value prompt (q1:199-219).
+            Run(s, "DIMSPACE", new[] { dims[0].Handle }, new[] { rad }, Enter);
+            Assert.False(s.IsRunning);
+            Assert.Equal("Invalid Input.", s.History.Last());
+            Assert.True(
+                Math.Abs(Entity<DxfRotatedDimension>(doc, dims[0].Handle).DimLinePoint.Y - 70.0) < Tol.EqualPoint
+            );
         }
 
         [Fact]

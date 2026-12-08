@@ -316,7 +316,7 @@ namespace OpenCAD2D
                 }
             }
 
-            if (effectiveBase == null || (!IsChained(baseDimension) && supportedHandles.Count == 0))
+            if (effectiveBase == null || supportedHandles.Count == 0)
             {
                 c.Write("Invalid Input.");
                 yield break;
