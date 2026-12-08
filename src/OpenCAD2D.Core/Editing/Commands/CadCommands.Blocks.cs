@@ -1412,10 +1412,11 @@ namespace OpenCAD2D
 
         /// <summary>
         /// A block of another drawing's file, or the whole file as one block of the file's name, brought into the drawing. Where
-        /// the drawing has a block of the name, "Block "GB" already exists. Redefine it? [Yes/No] &lt;No&gt;:" is asked, as AutoCAD's
+        /// the drawing has a block of the name, "Block "GB" already exists. Redefine it? [Yes/No] &lt;N&gt;:" is asked, as AutoCAD's
         /// -INSERT asks it, the window first where <paramref name="window"/> says so (the request REDEFINE, the name its
         /// payload, Yes its answer): Yes gives the drawing's block the other's entities, base point and unit, as one edit; No
-        /// places the drawing's own.
+        /// from the window places the drawing's own, while No (or Enter) at the command line ends the command without placing
+        /// anything, matching AutoCAD 2021.
         /// </summary>
         private static IEnumerable<CadPrompt> BringInFile(
             CadCommandContext c,
@@ -1481,7 +1482,11 @@ namespace OpenCAD2D
 
                 if (!redefine)
                 {
-                    brought(c.Database.BlockTable[whole].Name);
+                    if (asked != null && asked.Handled)
+                    {
+                        brought(c.Database.BlockTable[whole].Name);
+                    }
+
                     yield break;
                 }
             }

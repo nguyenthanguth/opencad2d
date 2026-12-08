@@ -4,6 +4,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Answering `No` (or pressing Enter for the `<N>` default) to the redefine prompt of `-INSERT name=file` now ends the command quietly without inserting the existing block, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** Registered `INSUNITSDEFSOURCE` and `INSUNITSDEFTARGET` (0–24, default `1` inches, persisted in app settings) and applied them in `INSERT`, `-INSERT`, `MINSERT`, `XATTACH`, `-XREF` and sheet-set `Place on Sheet` whenever the block, external reference or target drawing is unitless (`0`), matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** `BLOCK`, `-BLOCK`, `WBLOCK` and `-WBLOCK` now preserve `INSUNITS = 0` (Unitless) instead of substituting millimetres; new blocks created via `BEDIT`, MCP `define_block` and Python `blocks.add` inherit the drawing's `INSUNITS`, and `-XBIND`, Remote block commits and symbol copies preserve block units (`docs/presenter/editing.md`, `docs/presenter/mcp.md`).
 - **FIXED.** `-BLOCK` with `Annotative` set to `Yes` now sets uniform block scaling (`281 = 1`), `-WBLOCK` `<define new drawing>` now offers `[mOde]` (`Convert to block`/`Retain`/`Delete`), and redefining a block via `-BLOCK` or `-INSERT name=file` now writes `Block "<name>" redefined` while `-INSERT name=file` uses `<N>` with `Yes or No, please.` validation (`docs/presenter/editing.md`).
