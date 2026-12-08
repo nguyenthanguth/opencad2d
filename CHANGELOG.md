@@ -4,6 +4,14 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `PICKSTYLE` bit 2 (`2` and `3`) now selects an associative hatch's boundary objects when the hatch is picked, and group expansion skips frozen, viewport-frozen and other-space members (`docs/presenter/editing.md`).
+
+- **FIXED.** `SELECT` now keeps locked-layer objects without a locked-layer warning, defaults `PICKADD` to `2`, keeps implied selection after typed `SELECT` only when `PICKADD` is `2`, lists and accepts `SUbobject`/`Object`, and re-prompts on unknown or unselectable groups in `SELECT` `Group` (`docs/presenter/editing.md`).
+
+- **FIXED.** `WPolygon` and `CPolygon` now refuse zero-length and self-intersecting segments, `CPolygon` and `Fence` (and `(ssget "_CP"/"_F")`) are limited to the current view, `SELECTSIMILAR` updates `Previous`, `Last`/`(ssget "_L")` include hidden objects while skipping off/frozen/viewport-frozen layers and paper viewport 1, `(ssget "_A")` skips viewport-frozen layers and paper viewport 1, and selection count lines match AutoCAD 2021 for `Multiple`, `Remove` and selectable groups (`docs/presenter/editing.md`, `docs/presenter/lisp.md`).
+
+- **FIXED.** `-GROUP`, `GROUPEDIT` and `UNGROUP` now match AutoCAD 2021 behaviour and wording: `-GROUP` `Create` offers `Redefine it? <N>` and creates silently, `Order` refuses fewer than two members and adds `Reverse order`, `Add` keeps `PICKSTYLE` expansion while `Remove` reports non-members (`unable to remove`), `GROUPEDIT` exits after one option with `<current>` on `REName`, `-GROUP ?` lists only named groups with `Selectable` and `Description:`, and `-GROUP` `Selectable`/`Explode` and `UNGROUP` use AutoCAD 2021's prompts and messages (`docs/presenter/editing.md`).
+
 - **FIXED.** `-TABLE` by a window (Auto columns, a fixed row count) shares the spare height equally across the rows and makes a table at the minimum row heights for a window at or below them, zero height included, as AutoCAD 2021 does; TABLE's Specify window uses the same rule.
 - **FIXED.** `PSLTSCALE` is now stored per layout in `AcDbLayout` group 70 bit 1 (syncing `$PSLTSCALE` on tab switch) and scales model-space linetypes inside layout viewports to paper units on screen and PDF (`docs/presenter/editing.md`).
 - **FIXED.** `-PAGESETUP` and `-PLOT` now persist paper units (group 72), `None` (`none_device`, accepted by `-PAGESETUP` and refused by `-PLOT`), `Shade plot` (group 76), `Plot paper space first?` (group 70 bit 512) and `Hide paperspace objects?` (group 70 bit 8), matching AutoCAD 2021 (`docs/presenter/plot.md`).

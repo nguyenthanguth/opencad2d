@@ -265,7 +265,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Empty(layout.Layout.GetViewports());
             Assert.True(document.Ucs.IconOn);
             Assert.False(document.Ucs.FollowToPlan);
-            Assert.Equal(1, document.PickAdd);
+            Assert.Equal(2, document.PickAdd);
             Assert.False(document.IsModified);
             Assert.Equal(1, ucsChanged);
 
@@ -290,7 +290,7 @@ namespace OpenCAD2D.UnitTest
             document.CancelGroup();
 
             Assert.Same(databaseBefore, document.Database);
-            Assert.Equal(1, document.PickAdd);
+            Assert.Equal(2, document.PickAdd);
             Assert.Equal(before.MinX, view.VisibleBox.MinX, 4);
             Assert.Equal(before.MaxX, view.VisibleBox.MaxX, 4);
             Assert.Equal(before.MinY, view.VisibleBox.MinY, 4);

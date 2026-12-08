@@ -499,7 +499,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument doc = OneLine();
             CadCommandSession s1 = Start(doc, "MOVE", "abc");
             Assert.Contains(
-                "Expects a point or Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Group/Add/Remove/Multiple/Previous/Undo/AUto/SIngle",
+                "Expects a point or Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Group/Add/Remove/Multiple/Previous/Undo/AUto/SIngle/SUbobject/Object",
                 s1.History
             );
 
