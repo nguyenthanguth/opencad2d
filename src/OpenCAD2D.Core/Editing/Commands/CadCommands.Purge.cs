@@ -1044,7 +1044,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Returns true when the raw SPLINE record is a valid clamped, non-periodic, non-rational control-point B-spline
         /// with no fit points whose first and last control points (= exact curve endpoints) are farther apart than
-        /// <paramref name="tolerance"/>. Any other spline returns false and falls through to the NURBS path.
+        /// <paramref name="tolerance"/>. This hand parser only ever answers "not zero-length" (true); any other spline
+        /// returns false and falls through to the NURBS path.
         /// </summary>
         private static bool FastRejectOpenClampedSpline(DxfItem item, double tolerance)
         {

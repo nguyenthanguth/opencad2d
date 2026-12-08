@@ -454,18 +454,23 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row12_RenameTyped_MaterialDetailAndSectionViewStyles_FindAndRenameExistingObjectsWithUndo()
         {
-            // Measured in AutoCAD 2021 (un51b probe_r2 / probe_r2b):
-            // -RENAME Material finds and renames entries in ACAD_MATERIAL (updating group 1) and refuses collisions;
-            // dEtailviewstyle and seCtionviewstyle find and rename entries in ACAD_DETAILVIEWSTYLE / ACAD_SECTIONVIEWSTYLE
-            // (updating name groups and CVIEWDETAILSTYLE / CVIEWSECTIONSTYLE when current).
+            // Measured in AutoCAD 2021 (un51b probe_r2 / probe_r2b / probe_r3):
+            // -RENAME Material renames entries in ACAD_MATERIAL (updating group 1) and ends on collisions without *Invalid*;
+            // dEtailviewstyle and seCtionviewstyle rename non-built-in entries in ACAD_DETAILVIEWSTYLE / ACAD_SECTIONVIEWSTYLE
+            // (preserving group 3 description, updating the AcDbModelDocViewStyle group 300 name, updating CVIEWDETAILSTYLE /
+            // CVIEWSECTIONSTYLE when the renamed user style is current, and ending on collisions without *Invalid*).
             var seed = new DxfDatabase("AC1032");
             seed.NamedObjectsDictionary.SetAt("ACAD_MATERIAL", new DxfDBDictionary());
             seed.MaterialDictionary.SetAt("Concrete", new DxfXrecord());
             seed.MaterialDictionary.SetAt("Steel", new DxfXrecord());
             seed.NamedObjectsDictionary.SetAt("ACAD_DETAILVIEWSTYLE", new DxfDBDictionary());
+            seed.DetailViewStyleDictionary.SetAt("Imperial24", new DxfXrecord());
             seed.DetailViewStyleDictionary.SetAt("MyDetail", new DxfXrecord());
+            seed.DetailViewStyleDictionary.SetAt("MyDetailB", new DxfXrecord());
             seed.NamedObjectsDictionary.SetAt("ACAD_SECTIONVIEWSTYLE", new DxfDBDictionary());
+            seed.SectionViewStyleDictionary.SetAt("Imperial24", new DxfXrecord());
             seed.SectionViewStyleDictionary.SetAt("MySection", new DxfXrecord());
+            seed.SectionViewStyleDictionary.SetAt("MySectionB", new DxfXrecord());
 
             string dxf = seed.ToText();
             dxf = ReplaceXrecord(
@@ -482,23 +487,47 @@ namespace OpenCAD2D.UnitTest
             );
             dxf = ReplaceXrecord(
                 dxf,
+                seed.DetailViewStyleDictionary.GetAt("Imperial24").Handle,
+                "ACDBDETAILVIEWSTYLE",
+                "100\nAcDbModelDocViewStyle\n 70\n     0\n  3\nImperial24\n290\n     1\n300\nImperial24\n100\nAcDbDetailViewStyle\n300\nDETAIL_TEMPLATE"
+            );
+            dxf = ReplaceXrecord(
+                dxf,
                 seed.DetailViewStyleDictionary.GetAt("MyDetail").Handle,
                 "ACDBDETAILVIEWSTYLE",
-                "100\nAcDbModelDocViewStyle\n 70\n     0\n  3\nMyDetail\n290\n     0\n300\nMyDetail\n100\nAcDbDetailViewStyle\n300\nDETAIL_TEMPLATE"
+                "100\nAcDbModelDocViewStyle\n 70\n     0\n  3\nMyDetailDesc\n290\n     0\n300\nMyDetail\n100\nAcDbDetailViewStyle\n300\nDETAIL_TEMPLATE"
+            );
+            dxf = ReplaceXrecord(
+                dxf,
+                seed.DetailViewStyleDictionary.GetAt("MyDetailB").Handle,
+                "ACDBDETAILVIEWSTYLE",
+                "100\nAcDbModelDocViewStyle\n 70\n     0\n  3\nMyDetailBDesc\n290\n     0\n300\nMyDetailB\n100\nAcDbDetailViewStyle\n300\nDETAIL_TEMPLATE"
+            );
+            dxf = ReplaceXrecord(
+                dxf,
+                seed.SectionViewStyleDictionary.GetAt("Imperial24").Handle,
+                "ACDBSECTIONVIEWSTYLE",
+                "100\nAcDbModelDocViewStyle\n 70\n     0\n  3\nImperial24\n290\n     1\n300\nImperial24\n100\nAcDbSectionViewStyle\n300\nSECTION_TEMPLATE"
             );
             dxf = ReplaceXrecord(
                 dxf,
                 seed.SectionViewStyleDictionary.GetAt("MySection").Handle,
                 "ACDBSECTIONVIEWSTYLE",
-                "100\nAcDbModelDocViewStyle\n 70\n     0\n  3\nMySection\n290\n     0\n300\nMySection\n100\nAcDbSectionViewStyle\n300\nSECTION_TEMPLATE"
+                "100\nAcDbModelDocViewStyle\n 70\n     0\n  3\nMySectionDesc\n290\n     0\n300\nMySection\n100\nAcDbSectionViewStyle\n300\nSECTION_TEMPLATE"
+            );
+            dxf = ReplaceXrecord(
+                dxf,
+                seed.SectionViewStyleDictionary.GetAt("MySectionB").Handle,
+                "ACDBSECTIONVIEWSTYLE",
+                "100\nAcDbModelDocViewStyle\n 70\n     0\n  3\nMySectionBDesc\n290\n     0\n300\nMySectionB\n100\nAcDbSectionViewStyle\n300\nSECTION_TEMPLATE"
             );
 
             DxfDatabase db = DxfDatabase.Parse(dxf);
-            db.DetailViewStyle = "MyDetail";
-            db.SectionViewStyle = "MySection";
+            db.DetailViewStyle = "Imperial24";
+            db.SectionViewStyle = "Imperial24";
             CadDocument document = CadDocument.From(db, "rename-dict-styles.dxf");
 
-            // Material: rename Concrete -> Concrete2, check group 1 in DXF, refuse collision with Steel, undo restores Concrete.
+            // Material: rename Concrete -> Concrete2, check group 1 in DXF, refuse collision with Steel (no *Invalid*), undo restores Concrete.
             CadCommandSession session = Start(document, "-RENAME", "M", "Concrete", "Concrete2");
             Assert.False(session.IsRunning);
             Assert.False(document.Database.MaterialDictionary.Contains("Concrete"));
@@ -507,42 +536,142 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "-RENAME", "M", "Concrete2", "Steel");
             Assert.False(session.IsRunning);
-            Assert.Contains("A material named \"Steel\" already exists.", session.History);
+            Assert.Equal("A material named \"Steel\" already exists.", session.History.Last());
             Assert.True(document.Database.MaterialDictionary.Contains("Concrete2"));
 
             Assert.True(document.Undo());
             Assert.True(document.Database.MaterialDictionary.Contains("Concrete"));
             Assert.False(document.Database.MaterialDictionary.Contains("Concrete2"));
 
-            // Detail view style: rename MyDetail -> MyDetail2, preserve template group 300, update CVIEWDETAILSTYLE, undo.
+            // Detail view style (non-current): rename MyDetail -> MyDetail2, preserve group 3 description and template group 300, leave CVIEWDETAILSTYLE untouched.
             Run(session, "-RENAME", "E", "MyDetail", "MyDetail2");
             Assert.False(session.IsRunning);
             Assert.False(document.Database.DetailViewStyleDictionary.Contains("MyDetail"));
             Assert.True(document.Database.DetailViewStyleDictionary.Contains("MyDetail2"));
-            Assert.Equal("MyDetail2", document.Database.DetailViewStyle);
+            Assert.Equal("Imperial24", document.Database.DetailViewStyle);
             string afterDet = document.Database.ToText();
-            Assert.Contains("\n  3\nMyDetail2\n", afterDet);
+            Assert.Contains("\n  3\nMyDetailDesc\n", afterDet);
             Assert.Contains("\n300\nMyDetail2\n", afterDet);
             Assert.Contains("\n300\nDETAIL_TEMPLATE\n", afterDet);
 
+            // Detail view style collision writes no *Invalid*.
+            Run(session, "-RENAME", "E", "MyDetail2", "MyDetailB");
+            Assert.False(session.IsRunning);
+            Assert.Equal("A detail view style named \"MyDetailB\" already exists.", session.History.Last());
+
             Assert.True(document.Undo());
             Assert.True(document.Database.DetailViewStyleDictionary.Contains("MyDetail"));
-            Assert.Equal("MyDetail", document.Database.DetailViewStyle);
+            Assert.Equal("Imperial24", document.Database.DetailViewStyle);
 
-            // Section view style: rename MySection -> MySection2, preserve template group 300, update CVIEWSECTIONSTYLE, undo.
+            // Section view style (non-current): rename MySection -> MySection2, preserve group 3 description and template group 300, leave CVIEWSECTIONSTYLE untouched.
             Run(session, "-RENAME", "C", "MySection", "MySection2");
             Assert.False(session.IsRunning);
             Assert.False(document.Database.SectionViewStyleDictionary.Contains("MySection"));
             Assert.True(document.Database.SectionViewStyleDictionary.Contains("MySection2"));
-            Assert.Equal("MySection2", document.Database.SectionViewStyle);
+            Assert.Equal("Imperial24", document.Database.SectionViewStyle);
             string afterSec = document.Database.ToText();
-            Assert.Contains("\n  3\nMySection2\n", afterSec);
+            Assert.Contains("\n  3\nMySectionDesc\n", afterSec);
             Assert.Contains("\n300\nMySection2\n", afterSec);
             Assert.Contains("\n300\nSECTION_TEMPLATE\n", afterSec);
 
+            // Section view style collision writes no *Invalid*.
+            Run(session, "-RENAME", "C", "MySection2", "MySectionB");
+            Assert.False(session.IsRunning);
+            Assert.Equal("A section view style named \"MySectionB\" already exists.", session.History.Last());
+
             Assert.True(document.Undo());
             Assert.True(document.Database.SectionViewStyleDictionary.Contains("MySection"));
-            Assert.Equal("MySection", document.Database.SectionViewStyle);
+            Assert.Equal("Imperial24", document.Database.SectionViewStyle);
+
+            // Current user detail & section view styles: renaming updates CVIEWDETAILSTYLE / CVIEWSECTIONSTYLE, preserves group 3, and undo restores.
+            DxfDatabase currentDb = DxfDatabase.Parse(dxf);
+            currentDb.DetailViewStyle = "MyDetail";
+            currentDb.SectionViewStyle = "MySection";
+            CadDocument currentDoc = CadDocument.From(currentDb, "rename-current-viewstyles.dxf");
+
+            CadCommandSession currentSession = Start(currentDoc, "-RENAME", "E", "MyDetail", "MyDetail3");
+            Assert.False(currentSession.IsRunning);
+            Assert.True(currentDoc.Database.DetailViewStyleDictionary.Contains("MyDetail3"));
+            Assert.Equal("MyDetail3", currentDoc.Database.DetailViewStyle);
+            Assert.Contains("\n  3\nMyDetailDesc\n", currentDoc.Database.ToText());
+            Assert.True(currentDoc.Undo());
+            Assert.True(currentDoc.Database.DetailViewStyleDictionary.Contains("MyDetail"));
+            Assert.Equal("MyDetail", currentDoc.Database.DetailViewStyle);
+
+            Run(currentSession, "-RENAME", "C", "MySection", "MySection3");
+            Assert.False(currentSession.IsRunning);
+            Assert.True(currentDoc.Database.SectionViewStyleDictionary.Contains("MySection3"));
+            Assert.Equal("MySection3", currentDoc.Database.SectionViewStyle);
+            Assert.Contains("\n  3\nMySectionDesc\n", currentDoc.Database.ToText());
+            Assert.True(currentDoc.Undo());
+            Assert.True(currentDoc.Database.SectionViewStyleDictionary.Contains("MySection"));
+            Assert.Equal("MySection", currentDoc.Database.SectionViewStyle);
+        }
+
+        [Fact]
+        public void Row12_RenameTyped_DetailAndSectionViewStyles_RefuseBuiltInImperial24AndMetric50()
+        {
+            // Measured in AutoCAD 2021 (un51b probe_r2b / probe_r3 / probe_r3b / probe_r3c / probe_r3d):
+            // Built-in Imperial24 and Metric50 detail/section view styles are refused (case-insensitively, whether current
+            // or non-current) with `Cannot rename <kind> "<old>".` and re-prompt; absent Metric50 writes `Cannot find ...`
+            // without a trailing period.
+            var seed = new DxfDatabase("AC1032");
+            seed.NamedObjectsDictionary.SetAt("ACAD_DETAILVIEWSTYLE", new DxfDBDictionary());
+            seed.DetailViewStyleDictionary.SetAt("Imperial24", new DxfXrecord());
+            seed.DetailViewStyleDictionary.SetAt("CustomA", new DxfXrecord());
+            seed.NamedObjectsDictionary.SetAt("ACAD_SECTIONVIEWSTYLE", new DxfDBDictionary());
+            seed.SectionViewStyleDictionary.SetAt("Imperial24", new DxfXrecord());
+            seed.SectionViewStyleDictionary.SetAt("CustomA", new DxfXrecord());
+            seed.DetailViewStyle = "Imperial24";
+            seed.SectionViewStyle = "Imperial24";
+            CadDocument document = CadDocument.From(seed, "builtin-viewstyles.dxf");
+
+            // Current Imperial24 (and lowercase imperial24) refused; absent Metric50 reports Cannot find without period.
+            CadCommandSession session = Start(document, "-RENAME", "E", "Imperial24");
+            Assert.True(session.IsRunning);
+            Assert.Equal("Cannot rename detail view style \"Imperial24\".", session.History.Last());
+            Assert.Equal("Enter old detail view style name:", session.PromptText);
+            Run(session, "imperial24");
+            Assert.Equal("Cannot rename detail view style \"imperial24\".", session.History.Last());
+            Run(session, "Metric50");
+            Assert.Equal("Cannot find detail view style \"Metric50\"", session.History.Last());
+            Run(session, Enter);
+            Assert.False(session.IsRunning);
+            Assert.True(document.Database.DetailViewStyleDictionary.Contains("Imperial24"));
+            Assert.Equal("Imperial24", document.Database.DetailViewStyle);
+
+            session = Start(document, "-RENAME", "C", "Imperial24");
+            Assert.True(session.IsRunning);
+            Assert.Equal("Cannot rename section view style \"Imperial24\".", session.History.Last());
+            Assert.Equal("Enter old section view style name:", session.PromptText);
+            Run(session, "imperial24");
+            Assert.Equal("Cannot rename section view style \"imperial24\".", session.History.Last());
+            Run(session, "Metric50");
+            Assert.Equal("Cannot find section view style \"Metric50\"", session.History.Last());
+            Run(session, Enter);
+            Assert.False(session.IsRunning);
+            Assert.True(document.Database.SectionViewStyleDictionary.Contains("Imperial24"));
+            Assert.Equal("Imperial24", document.Database.SectionViewStyle);
+
+            // When Metric50 is present and CustomA is current, both non-current Imperial24 and Metric50 are still refused.
+            document.Database.DetailViewStyleDictionary.SetAt("Metric50", new DxfXrecord());
+            document.Database.SectionViewStyleDictionary.SetAt("Metric50", new DxfXrecord());
+            document.Database.DetailViewStyle = "CustomA";
+            document.Database.SectionViewStyle = "CustomA";
+
+            session = Start(document, "-RENAME", "E", "Imperial24");
+            Assert.Equal("Cannot rename detail view style \"Imperial24\".", session.History.Last());
+            Run(session, "Metric50");
+            Assert.Equal("Cannot rename detail view style \"Metric50\".", session.History.Last());
+            Run(session, Enter);
+            Assert.False(session.IsRunning);
+
+            session = Start(document, "-RENAME", "C", "Imperial24");
+            Assert.Equal("Cannot rename section view style \"Imperial24\".", session.History.Last());
+            Run(session, "Metric50");
+            Assert.Equal("Cannot rename section view style \"Metric50\".", session.History.Last());
+            Run(session, Enter);
+            Assert.False(session.IsRunning);
         }
 
         private static string ReplaceXrecord(string dxf, string handle, string dxfType, string ownBody)

@@ -166,10 +166,12 @@ namespace OpenCAD2D
         /// <summary>
         /// -RENAME: asks the kind (Block, dEtailviewstyle, Dimstyle, LAyer, LType, Material, multileadeRstyle, seCtionviewstyle,
         /// Style, Tablestyle, Ucs, VIew, VPort), the old name, asked again where it is empty (table kinds) or no name, nothing
-        /// has it, or it is a protected dictionary name (Standard multileader/table style; Global/ByLayer/ByBlock material), and
-        /// the new name, asked again where it is empty (table kinds) or invalid. Empty Enter exits cleanly for dictionary kinds.
-        /// Layer 0 and Continuous, and a new name another object has, end it with <c>*Invalid*</c>, as AutoCAD 2021 does; the
-        /// Standard text and dimension styles are renamed as any other. One undo step.
+        /// has it, or it is a protected dictionary name (Standard multileader/table style; Global/ByLayer/ByBlock material;
+        /// Imperial24/Metric50 detail/section view style when present), and the new name, asked again where it is empty (table
+        /// kinds) or invalid. Empty Enter exits cleanly for dictionary kinds. Layer 0 and Continuous, and a new name another
+        /// object has, end the command (with <c>*Invalid*</c> for table kinds, and without <c>*Invalid*</c> for material and
+        /// detail/section view style collisions, as AutoCAD 2021 does); the Standard text and dimension styles are renamed as
+        /// any other. One undo step.
         /// </summary>
         private static IEnumerable<CadPrompt> RenameTyped(CadCommandContext c)
         {
@@ -234,6 +236,12 @@ namespace OpenCAD2D
                     if (!RenameExists(c, kind, old))
                     {
                         c.Write("Cannot find " + word + " \"" + old + "\"");
+                        continue;
+                    }
+
+                    if ((kind == "dEtailviewstyle" || kind == "seCtionviewstyle") && IsProtectedViewStyle(old))
+                    {
+                        c.Write("Cannot rename " + noun + " \"" + old + "\".");
                         continue;
                     }
 
@@ -310,7 +318,12 @@ namespace OpenCAD2D
                 if (!string.Equals(wanted, old, StringComparison.OrdinalIgnoreCase) && RenameExists(c, kind, wanted))
                 {
                     c.Write("A " + noun + " named \"" + wanted + "\" already exists.");
-                    c.Write("*Invalid*");
+
+                    if (kind != "Material" && kind != "dEtailviewstyle" && kind != "seCtionviewstyle")
+                    {
+                        c.Write("*Invalid*");
+                    }
+
                     yield break;
                 }
 
@@ -336,6 +349,10 @@ namespace OpenCAD2D
 
         private static bool IsContinuous(string name) =>
             string.Equals(name, "Continuous", StringComparison.OrdinalIgnoreCase);
+
+        private static bool IsProtectedViewStyle(string name) =>
+            string.Equals(name, "Imperial24", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "Metric50", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>Whether a name, the spaces round it taken off, can be one of the kind: no name is empty, holds one of &lt; &gt; / \ " : ; ? * | , = ` or is a control character, and ByLayer and ByBlock are no linetypes.</summary>
         private static bool RenameNameFits(string kind, string name) =>
@@ -509,6 +526,11 @@ namespace OpenCAD2D
                 return "Cannot find " + noun + " \"" + old + "\"";
             }
 
+            if ((kind == "dEtailviewstyle" || kind == "seCtionviewstyle") && IsProtectedViewStyle(actualOld))
+            {
+                return "Cannot rename " + noun + " \"" + old + "\".";
+            }
+
             if (string.Equals(actualOld, wanted, StringComparison.Ordinal))
             {
                 return null;
@@ -559,7 +581,7 @@ namespace OpenCAD2D
         }
 
         private static readonly int[] MaterialNameOrder = { 1 };
-        private static readonly int[] ViewStyleNameOrder = { 3, 300 };
+        private static readonly int[] ViewStyleNameOrder = { 300 };
 
         private static void UpdateDictionaryObjectNameGroups(string kind, DxfItem item, string oldName, string newName)
         {
@@ -574,40 +596,32 @@ namespace OpenCAD2D
                 return;
             }
 
-            // AcDbModelDocViewStyle carries the style name in group 3 and its first group 300 (before AcDbDetailViewStyle
-            // / AcDbSectionViewStyle's own group 300 label template). Update only groups that exist and hold the style name.
-            bool hasGroup3 = false;
+            // AcDbModelDocViewStyle stores the description in group 3 (never overwritten on rename) and the style name in
+            // its own group 300 (before AcDbDetailViewStyle / AcDbSectionViewStyle's label-template group 300).
+            bool inModelDoc = false;
             bool first300MatchesName = false;
-            bool saw300 = false;
 
             foreach (DxfTypedValue group in item.Groups)
             {
-                if (group.TypeCode == 3)
+                if (group.TypeCode == 100)
                 {
-                    hasGroup3 = true;
+                    inModelDoc = string.Equals(group.Value, "AcDbModelDocViewStyle", StringComparison.Ordinal);
                 }
-                else if (group.TypeCode == 300 && !saw300)
+                else if (inModelDoc && group.TypeCode == 300)
                 {
-                    saw300 = true;
                     first300MatchesName = string.Equals(group.Value, oldName, StringComparison.OrdinalIgnoreCase);
+                    break;
                 }
-            }
-
-            var updates = new List<KeyValuePair<int, string>>(2);
-
-            if (hasGroup3)
-            {
-                updates.Add(new KeyValuePair<int, string>(3, newName));
             }
 
             if (first300MatchesName)
             {
-                updates.Add(new KeyValuePair<int, string>(300, newName));
-            }
-
-            if (updates.Count > 0)
-            {
-                item.File.SetValues(item, updates, ViewStyleNameOrder, false);
+                item.File.SetValues(
+                    item,
+                    new[] { new KeyValuePair<int, string>(300, newName) },
+                    ViewStyleNameOrder,
+                    false
+                );
             }
         }
     }
