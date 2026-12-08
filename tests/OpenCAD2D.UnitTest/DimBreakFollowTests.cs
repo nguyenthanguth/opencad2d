@@ -35,7 +35,7 @@ namespace OpenCAD2D.UnitTest
             standard.Dimtxt = 0.0;
             standard.Dimgap = 0.0;
             standard.Dimcen = 0.09;
-            StandardCurrent(document.Database);
+            document = StandardCurrentAsRead(document);
             session = Session(document);
             return document;
         }
