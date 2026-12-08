@@ -115,6 +115,63 @@ namespace OpenCAD2D
             !string.IsNullOrEmpty(property) && NonGeometricProperties.Contains(property);
 
         /// <summary>
+        /// Captures the pre-edit <see cref="DxfBlockReference.BlockTransform"/> of any block reference targeted by a
+        /// geometric <see cref="CadEditRecordKind.PropertyChanged"/> or <see cref="CadEditRecordKind.Reshaped"/> record
+        /// so <see cref="Follow"/> can compute the exact placement delta (<c>after * before.Inverse()</c>) for
+        /// Properties palette edits (Position, Scale, Rotation).
+        /// </summary>
+        internal static Dictionary<string, GeoTransform3> CaptureBlockTransforms(
+            CadDocument document,
+            IReadOnlyList<CadEditRecord> planned
+        )
+        {
+            if (!document.HasHatch || planned == null || planned.Count == 0)
+            {
+                return null;
+            }
+
+            Dictionary<string, GeoTransform3> captured = null;
+
+            for (int r = 0; r < planned.Count; r++)
+            {
+                CadEditRecord record = planned[r];
+
+                if (record.Handle == null || record.Transform != null)
+                {
+                    continue;
+                }
+
+                bool maybeBlockPlacement =
+                    record.Kind == CadEditRecordKind.Reshaped
+                    || (record.Kind == CadEditRecordKind.PropertyChanged && !IsNonGeometricProperty(record.Property));
+
+                if (!maybeBlockPlacement)
+                {
+                    continue;
+                }
+
+                if (document.FindEntity(record.Handle) is DxfBlockReference blockRef && !blockRef.IsErased)
+                {
+                    if (captured == null)
+                    {
+                        captured = new Dictionary<string, GeoTransform3>(StringComparer.OrdinalIgnoreCase);
+                    }
+
+                    if (!captured.ContainsKey(blockRef.Handle))
+                    {
+                        try
+                        {
+                            captured[blockRef.Handle] = blockRef.BlockTransform;
+                        }
+                        catch (Exception e) when (e is ArgumentException || e is InvalidOperationException) { }
+                    }
+                }
+            }
+
+            return captured;
+        }
+
+        /// <summary>
         /// Follows an edit: updates every associative hatch whose boundary objects changed, drops deleted island loops, and
         /// disassociates hatches whose outer boundary was erased/opened or that were transformed alone.
         /// </summary>
@@ -122,7 +179,8 @@ namespace OpenCAD2D
             CadDocument document,
             IReadOnlyList<CadEditRecord> planned,
             IReadOnlyList<CadEditRecord> made,
-            List<string> notices
+            List<string> notices,
+            Dictionary<string, GeoTransform3> insertBefore = null
         )
         {
             var followed = new List<CadEditRecord>();
@@ -237,6 +295,27 @@ namespace OpenCAD2D
                         case CadEditRecordKind.PropertyChanged when !IsNonGeometricProperty(record.Property):
                             geoPropChanged.Add(record.Handle);
                             break;
+                    }
+                }
+            }
+
+            if (insertBefore != null)
+            {
+                foreach (KeyValuePair<string, GeoTransform3> pair in insertBefore)
+                {
+                    if (
+                        !transforms.ContainsKey(pair.Key)
+                        && !erased.Contains(pair.Key)
+                        && document.FindEntity(pair.Key) is DxfBlockReference afterRef
+                        && !afterRef.IsErased
+                    )
+                    {
+                        GeoTransform3 delta = TryBlockDelta(pair.Value, afterRef);
+
+                        if (delta != null)
+                        {
+                            transforms[pair.Key] = delta;
+                        }
                     }
                 }
             }
@@ -460,23 +539,42 @@ namespace OpenCAD2D
                 DxfHatchLoopTypes flags = originalType & ~DxfHatchLoopTypes.Polyline;
                 GeoTransform3 commonTransform = CommonTransformOf(liveEntities, transforms, reshaped, geoPropChanged);
 
-                // A moved/rotated/scaled INSERT transforms ONLY the loops that came from that INSERT by the INSERT's
-                // transform, keeping every loop's stored flags verbatim and never adding unhatched rooms from the block.
-                if (liveEntities.Count == 1 && liveEntities[0] is DxfBlockReference && commonTransform != null)
+                // A moved/rotated/scaled INSERT (whether via MOVE/SCALE/ROTATE/MIRROR or via Properties Position/Scale/Rotation)
+                // transforms ONLY the loops that came from that INSERT by the INSERT's placement delta, keeping every loop's
+                // stored flags verbatim and never adding unhatched rooms from the block.
+                if (liveEntities.Count == 1 && liveEntities[0] is DxfBlockReference blockRef)
                 {
-                    DxfHatchLoop transformedLoop = TransformExistingLoop(hatch, existingLoop, commonTransform);
+                    GeoTransform3 blockTransform = commonTransform;
 
-                    if (transformedLoop == null)
+                    if (blockTransform == null && transforms.TryGetValue(blockRef.Handle, out GeoTransform3 propDelta))
                     {
-                        hatch.Associative = false;
-                        return FollowResult.Disassociated;
+                        if (SameTransform(propDelta, GeoTransform3.Identity))
+                        {
+                            rebuiltEntries.Add(
+                                new RebuiltLoop(existingLoop, null, liveEntities, isExternal, null, oldShape)
+                            );
+                            continue;
+                        }
+
+                        blockTransform = propDelta;
                     }
 
-                    anyLoopChanged = true;
-                    rebuiltEntries.Add(
-                        new RebuiltLoop(transformedLoop, null, liveEntities, isExternal, commonTransform, oldShape)
-                    );
-                    continue;
+                    if (blockTransform != null)
+                    {
+                        DxfHatchLoop transformedLoop = TransformExistingLoop(hatch, existingLoop, blockTransform);
+
+                        if (transformedLoop == null)
+                        {
+                            hatch.Associative = false;
+                            return FollowResult.Disassociated;
+                        }
+
+                        anyLoopChanged = true;
+                        rebuiltEntries.Add(
+                            new RebuiltLoop(transformedLoop, null, liveEntities, isExternal, blockTransform, oldShape)
+                        );
+                        continue;
+                    }
                 }
 
                 CadBoundaryLoop rebuilt = RebuildLoop(
@@ -740,6 +838,20 @@ namespace OpenCAD2D
             return common;
         }
 
+        private static GeoTransform3 TryBlockDelta(GeoTransform3 before, DxfBlockReference afterRef)
+        {
+            try
+            {
+                GeoTransform3 after = afterRef.BlockTransform;
+                GeoTransform3 inverse = before.Inverse();
+                return after.Multiply(inverse);
+            }
+            catch (Exception e) when (e is ArgumentException || e is InvalidOperationException)
+            {
+                return null;
+            }
+        }
+
         private static bool SameTransform(GeoTransform3 a, GeoTransform3 b)
         {
             for (int r = 0; r < 4; r++)
@@ -806,10 +918,7 @@ namespace OpenCAD2D
                     return loop;
                 }
 
-                if (!(single is DxfBlockReference) || found.Count == 0)
-                {
-                    return null;
-                }
+                return null;
             }
 
             if (space == null)

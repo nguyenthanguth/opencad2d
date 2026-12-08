@@ -824,5 +824,43 @@ namespace OpenCAD2D.Mcp.UnitTest
             Dictionary<string, object> hatchDetails = EntityDetails.Of(emptyHatch);
             Assert.True(hatchDetails["area"] == null || !double.IsNaN((double)hatchDetails["area"]));
         }
+
+        [Fact]
+        public void EntityDetails_HatchWithTextboxLoop_ExcludesTextboxFromAreaInsideAndOutside()
+        {
+            DxfHatch BuildHatchWithTextbox(DxfHatchLoopTypes textFlags, double offsetX)
+            {
+                var hatch = new DxfHatch();
+                hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "ANSI31");
+                hatch.AppendLoop(
+                    DxfHatchLoopTypes.External,
+                    new[]
+                    {
+                        new GeoPoint2(0, 0),
+                        new GeoPoint2(200, 0),
+                        new GeoPoint2(200, 200),
+                        new GeoPoint2(0, 200),
+                    },
+                    null
+                );
+                var a = new GeoPoint3(offsetX, 40, 0);
+                var b = new GeoPoint3(offsetX + 50, 40, 0);
+                var c = new GeoPoint3(offsetX + 50, 55, 0);
+                var d = new GeoPoint3(offsetX, 55, 0);
+                hatch.AppendLoop(
+                    new DxfHatchLoop(
+                        textFlags,
+                        new object[] { new GeoLine3(a, b), new GeoLine3(b, c), new GeoLine3(c, d), new GeoLine3(d, a) }
+                    )
+                );
+                return hatch;
+            }
+
+            DxfHatch textInside = BuildHatchWithTextbox(DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Textbox, 35.0);
+            DxfHatch textOutside = BuildHatchWithTextbox(DxfHatchLoopTypes.External | DxfHatchLoopTypes.Textbox, 535.0);
+
+            Assert.Equal(40000.0, (double)EntityDetails.Of(textInside)["area"], 4);
+            Assert.Equal(40000.0, (double)EntityDetails.Of(textOutside)["area"], 4);
+        }
     }
 }

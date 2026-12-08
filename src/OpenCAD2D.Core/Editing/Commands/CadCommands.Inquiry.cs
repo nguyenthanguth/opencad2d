@@ -870,7 +870,7 @@ namespace OpenCAD2D
 
                 try
                 {
-                    area = hatch.Area;
+                    area = CadHatchBoundaries.MeasureArea(hatch);
                 }
                 catch (InvalidOperationException)
                 {
