@@ -361,6 +361,33 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(DxfAttachmentPoint.MiddleCenter, styMText.Attachment);
         }
 
+        [Theory]
+        [InlineData("AC1009")]
+        [InlineData("AC1014")]
+        public void Row6_Attdef_MultipleLines_OnAnR12OrR14Drawing_IsRefusedAndStaysOnTheModePrompt(string version)
+        {
+            string dxf =
+                "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\n"
+                + version
+                + "\n0\nENDSEC\n0\nSECTION\n2\nTABLES\n"
+                + "0\nTABLE\n2\nLTYPE\n70\n1\n0\nLTYPE\n2\nContinuous\n70\n0\n3\nSolid line\n72\n65\n73\n0\n40\n0\n0\nENDTAB\n"
+                + "0\nTABLE\n2\nLAYER\n70\n1\n0\nLAYER\n2\n0\n70\n0\n62\n7\n6\nContinuous\n0\nENDTAB\n"
+                + "0\nTABLE\n2\nSTYLE\n70\n1\n0\nSTYLE\n2\nStandard\n70\n0\n40\n0\n41\n1\n50\n0\n71\n0\n42\n2.5\n3\ntxt\n4\n\n0\nENDTAB\n"
+                + "0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n";
+            CadDocument document = CadDocument.Open(
+                new MemoryStream(System.Text.Encoding.UTF8.GetBytes(dxf)),
+                "old.dxf"
+            );
+            CadCommandSession session = Start(document, "-ATTDEF", "M");
+
+            Assert.DoesNotContain(session.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
+            Assert.True(session.IsRunning);
+            Assert.Equal(
+                "Enter an option to change [Invisible/Constant/Verify/Preset/Lock position/Annotative/Multiple lines] <done>:",
+                session.PromptText
+            );
+        }
+
         [Fact]
         public void Row6_Attdef_MultipleLines_RefusedUpFrontOnPreR2018TemplateDrawing()
         {
