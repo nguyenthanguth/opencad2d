@@ -207,11 +207,12 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal("*Invalid*", setvarLines[setvarLines.Length - 1]);
             }
 
-            // AutoCAD 2021 (probe-m45c:473-488): AutoLISP setvar rejects without printing "Cannot set ...".
+            // AutoCAD 2021 (probe-m45c:473-488 and lib32 accoreconsole probe): AutoLISP setvar rejects without printing "Cannot set ...".
             int beforeLisp = session.History.Count;
             Assert.False(session.Registry.FindVariable("MLEADERSCALE").SetFromLisp(session, -1.0));
             Assert.False(session.Registry.FindVariable("CMLEADERSTYLE").SetFromLisp(session, "NOSUCH"));
             Assert.False(session.Registry.FindVariable("CTABLESTYLE").SetFromLisp(session, "NOSUCH"));
+            Assert.False(session.Registry.FindVariable("CANNOSCALE").SetFromLisp(session, "NOSUCH"));
             Assert.Equal(beforeLisp, session.History.Count);
         }
 
