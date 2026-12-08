@@ -45,7 +45,7 @@ namespace OpenCAD2D
                                     "Select an annotation object",
                                     single ? new[] { "Mode" } : new[] { "Undo", "Mode" }
                                 )
-                                .Expecting("Last/Undo")
+                                .Expecting(single ? "Last/Mode]:" : "Last/Undo")
                         )
                     )
                     {

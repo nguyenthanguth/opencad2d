@@ -2701,7 +2701,7 @@ takes the whole of a selectable group (skipping frozen/viewport-frozen and other
 what AutoCAD keeps: layer 0 and Defpoints, the linetypes ByLayer, ByBlock and Continuous, the styles Standard and the
 current ones, the blocks of the spaces, the plot style Normal and every visual style; a group it deletes when the group
 holds nothing, named or unnamed (`Deleting group "*A1".`), whether it was never given a member or its members were all
-erased; with "Verify each name to be purged?" Yes (`[Yes/No] <Y>:`) it asks `Purge layer "EMPTY1"? <N>` of each. -PURGE says `Nested items = Off    Orphaned data = Off` first, as AutoCAD 2021 does (it purges nested items all the same), and at the end each kind in AutoCAD's order says what it deleted or `No unreferenced layers found.`: blocks, layers, linetypes, text styles, shape files, dimension styles, mlinestyles, plotstyles, table styles, materials, visual styles, multileader styles, groups, Detail view styles, Section view styles; `Regapps` (by its own option, left out of `All` as AutoCAD leaves it, and in the PURGE dialog's Registered Applications row) deletes registered applications whose names no extended data in the drawing uses and keeps `ACAD`, listed in AutoCAD 2021's `SORT_STRINGSORT` order across ASCII punctuation (`'`, `-`, spaces and other punctuation, `+<=>`, digits, letters) and non-ASCII letters (folding the accented letters of Latin-1, Latin Extended-A, Romanian `Ș`/`ș` and `Ț`/`ț`, Vietnamese such as `É`, `Ä`, `Ö`, `Đ` and `Ư`, decomposed combining accents such as `E` + U+0301, and fullwidth ASCII digits and Latin letters to their base characters with fixed diacritic and combining-mark tie-breaks (names that differ only in width keep code order; AutoCAD's own order among them follows no sort), and placing non-Latin scripts such as Greek (`Α..Ω`, folding tonos, dialytika, polytonic forms and final sigma `ς` to their base Greek letters with combining-mark tie-breaks, e.g. `ΑA < ΆA < ΑB < ΈA`, `ΑA < άa < ΑB < ΈA`, `Ι < Ί < Ϊ < ΐ`), Cyrillic and CJK after `Z`, while `-LAYER ?` and `VPLAYER` `?` keep their ordinal-class order); Orphaned data says `No orphaned data found.` The presenter purges none of the mlinestyles, materials, Detail view styles and Section view styles, which it says it found none of. It purges pass after pass until nothing more is
+erased; with "Verify each name to be purged?" Yes (`[Yes/No] <Y>:`) it asks `Purge layer "EMPTY1"? <N>` of each and omits the `Deleting ...` / `N ... deleted.` lines (matching AutoCAD 2021; `No unreferenced ... found.` is still written for kinds with nothing unused). -PURGE says `Nested items = Off    Orphaned data = Off` first, as AutoCAD 2021 does (it purges nested items all the same), and at the end (when Verify is No) each kind in AutoCAD's order says what it deleted or `No unreferenced layers found.`: blocks, layers, linetypes, text styles, shape files, dimension styles, mlinestyles, plotstyles, table styles, materials, visual styles, multileader styles, groups, Detail view styles, Section view styles; `Regapps` (by its own option, left out of `All` as AutoCAD leaves it, and in the PURGE dialog's Registered Applications row) deletes registered applications whose names no extended data in the drawing uses and keeps `ACAD`, listed in AutoCAD 2021's `SORT_STRINGSORT` order across ASCII punctuation (`'`, `-`, spaces and other punctuation, `+<=>`, digits, letters) and non-ASCII letters (folding the accented letters of Latin-1, Latin Extended-A, Romanian `Ș`/`ș` and `Ț`/`ț`, Vietnamese such as `É`, `Ä`, `Ö`, `Đ` and `Ư`, decomposed combining accents such as `E` + U+0301, and fullwidth ASCII digits and Latin letters to their base characters with fixed diacritic and combining-mark tie-breaks (names that differ only in width keep code order; AutoCAD's own order among them follows no sort), and placing non-Latin scripts such as Greek (`Α..Ω`, folding tonos, dialytika, polytonic forms and final sigma `ς` to their base Greek letters with combining-mark tie-breaks, e.g. `ΑA < ΆA < ΑB < ΈA`, `ΑA < άa < ΑB < ΈA`, `Ι < Ί < Ϊ < ΐ`), Cyrillic and CJK after `Z`, while `-LAYER ?` and `VPLAYER` `?` keep their ordinal-class order); Orphaned data says `No orphaned data found.` The presenter purges none of the mlinestyles, materials, Detail view styles and Section view styles, which it says it found none of. It purges pass after pass until nothing more is
 unused, so that a block OUTER inserted nowhere, holding the only INSERT of INNER, takes INNER with it, and the layer only
 INNER's circle was on; a name answered No is not asked again. PURGE shows the Purge dialog where there is a window (the
 typed form otherwise): the named objects nothing uses by kind, with Confirm each item (which asks of each object in
@@ -4414,20 +4414,25 @@ annotative at where it has none.
 -STYLE asks `Enter name of text style or [?] <Standard>:`, `Specify font name or font filename (for SHX) <txt>:`, then
 `Specify height of text or [Annotative] <0.0000>:`, the width factor, the obliquing angle, backwards, upside-down and, for an
 SHX font, `Vertical? [Yes/No] <No>:`. A new style starts from the defaults, txt with a height of 0 and a width of 1, whatever
-the current style is; an existing one offers its own font file, `<txt.shx>`, and says `Existing style.` (and `Full font name
-= Arial` for a TrueType font). A font typed without a `.shx`, `.ttf`, `.ttc` or `.otf` extension is the SHX file of
-AutoCAD's own names (`romans` is `romans.shx`, `txt` is `txt.shx`; the TrueType files of the same names that Windows may
-hold are not taken), else an installed TrueType family of that exact name (`Arial`, including every face of a `.ttc`
-collection such as `MS PGothic` or `Cambria Math`, written as `<family>.ttf` for faces after the first as AutoCAD 2021
-does), else an SHX file of the name typed (`nosuch` is `nosuch.shx` and `my.1` is `my.1.shx`, drawn in the presenter's
-own font where the drawing's font folders hold none; AutoCAD 2021's console refuses unknown names with `Font not
-available.` and creates no style). Typing a TrueType file name (such as `arialbd.ttf` or `arialbi.ttf`) records its
-family (`Arial`) and bold/italic flags as AutoCAD 2021 does; invalid path characters (such as `bad|name`) write `Font not
-available.` and end the command without creating a style. Annotative at the height asks `Create annotative text style [Yes/No]
-<Yes>:`, for Yes `Match text orientation to layout? [Yes/No] <No>:` (asked, not kept), and then the height again; the style
-has the extended data AcadAnnotative, and No adds nothing. `-STYLE ?` filters the styles listed by the wildcard pattern typed
-(writing `  No matching text styles found.` when none match, as AutoCAD 2021 does), and invalid style names, shape-file styles,
-width factors or obliquing angles are refused before adding or changing the style.
+the current style is; an existing one offers its own font file (or `<txt.shx,bigfont.shx>` when a big font is set) and says
+`Existing style.` (and `Full font name = Arial Bold Italic` for a TrueType font, including `Bold` / `Italic`). Comma syntax
+(`txt.shx,bigfont.shx` or `txt,bigfont`) sets both `FileName` (group 3) and `BigFontFileName` (group 4), refusing a non-bigfont
+second half with `<name> is a normal font, not a bigfont.`. A font typed without a `.shx`, `.ttf`, `.ttc` or `.otf` extension
+matches AutoCAD's own SHX names (`romans` is `romans.shx`, `txt` is `txt.shx`; the TrueType files of the same names that Windows
+may hold are not taken), the built-in `opencad2d` font, or an SHX file located in the drawing's font folders, else an installed
+TrueType family (including `Bold`, `Italic` and `Bold Italic` suffixes and every face of a `.ttc` collection such as `MS PGothic`
+or `Cambria Math`, written as `<family>.ttf` for faces after the first as AutoCAD 2021 does). Typing an installed or located
+TrueType file name (such as `arialbd.ttf` or `arialbi.ttf`) records its family (`Arial`) and bold/italic flags; missing `.ttf`/`.ttc`/`.otf`
+files write `Font file doesn't exist.`, and unknown font names or missing `.shx` files write `Font not available.` and end the
+command without creating a style. Annotative at the height asks `Create annotative text style [Yes/No] <Yes>:`, for Yes
+`Match text orientation to layout? [Yes/No] <No>:` (defaulting to `<Yes>` when already matched, storing `AcadAnnoPO` extended
+data `(1070 . 1)` via `CadTextStyleSettings.MatchOrientation` and removing it when set to No or when Annotative is turned off),
+and then the height again; the style has the extended data `AcadAnnotative`, and No adds nothing. `-STYLE ?` (and `-TEXT`/`-MTEXT`
+`Style` `?`) prints `Text styles:`, lists matching styles sorted by name with `Font typeface: <full name>` for TrueType or
+`Font files: <shx>[,<bigfont>]` for SHX, space-separated `Generation:` flags (`Backwards Upside-down Vertical`), `  No matching
+text styles found.` when none match, and `Current text style: "<name>"`; invalid style names, shape-file styles, width factors
+or obliquing angles are refused before adding or changing the style. Switching to a variable-height style in `-TEXT` `Style`
+adopts the target style's `PriorSize` (group 42) when positive, matching AutoCAD 2021.
 
 A dimension drawn by an annotative dimension style (the Annotative box of the Fit tab in the Dimension Style Manager, which is the
 style's extended data AcadAnnotative, written by Modify and New and copied by Start With) is annotative at the annotation scale of

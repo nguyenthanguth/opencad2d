@@ -585,19 +585,14 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void StyleTyped_AFontOfNoKnownNameOrFile_KeepsItsNameAsAnShxFile()
+        public void StyleTyped_AFontOfNoKnownNameOrFile_IsRefusedAsFontNotAvailable()
         {
-            // AutoCAD 2021 (l2p spec D1119): where the presenter has no file for an SHX font it keeps the name, written
-            // name.shx, and draws it with its substitute.
+            // AutoCAD 2021 (03-style-rename-purge.utf8.txt:268-295): an unknown font name writes "Font not available."
+            // and ends the command without creating the style.
             CadCommandSession session = Typed(Blank(), "-STYLE", "GHT5", "nosuchfontname");
-            Assert.Equal("Specify height of text or [Annotative] <0.0000>:", session.PromptText);
-
-            Run(session, "0", "1", "0", "N", "N", "N");
-            Assert.Contains(
-                "(3 . \"nosuchfontname.shx\")",
-                Value(session, "(tblsearch \"STYLE\" \"GHT5\")"),
-                StringComparison.Ordinal
-            );
+            Assert.False(session.IsRunning);
+            Assert.Contains("Font not available.", session.History);
+            Assert.Equal("nil", Value(session, "(tblsearch \"STYLE\" \"GHT5\")"));
         }
 
         [Fact]

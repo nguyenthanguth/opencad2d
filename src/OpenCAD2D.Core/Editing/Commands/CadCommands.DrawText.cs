@@ -613,61 +613,7 @@ namespace OpenCAD2D
             );
             string pattern =
                 c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim() : "*";
-            var names = new List<string>();
-
-            foreach (DxfTextStyleTableRecord style in c.Database.TextStyleTable)
-            {
-                if (
-                    !style.IsShapeFile
-                    && !string.IsNullOrEmpty(style.Name)
-                    && CadWildcard.IsMatch(style.Name, pattern, true)
-                )
-                {
-                    names.Add(style.Name);
-                }
-            }
-
-            names.Sort(StringComparer.OrdinalIgnoreCase);
-            c.Write("Text styles:");
-
-            foreach (string name in names)
-            {
-                DxfTextStyleTableRecord style = c.Database.TextStyleTable[name];
-                c.Write("Style name: \"" + name + "\"  Font files: " + style.FileName);
-                c.Write(
-                    "   Height: "
-                        + Length(style.TextSize)
-                        + "  Width factor: "
-                        + Length(style.XScale)
-                        + "  Obliquing angle: "
-                        + Number(style.ObliquingAngle * 180.0 / Math.PI)
-                );
-                c.Write("   Generation: " + StyleGeneration(style));
-            }
-
-            c.Write("Current text style: \"" + current + "\"");
-        }
-
-        private static string StyleGeneration(DxfTextStyleTableRecord style)
-        {
-            var flags = new List<string>();
-
-            if ((style.FlagBits & 2) != 0)
-            {
-                flags.Add("Backwards");
-            }
-
-            if ((style.FlagBits & 4) != 0)
-            {
-                flags.Add("Upside-down");
-            }
-
-            if (style.IsVertical)
-            {
-                flags.Add("Vertical");
-            }
-
-            return flags.Count == 0 ? "Normal" : string.Join(", ", flags);
+            ListStyles(c, pattern, current);
         }
 
         private static void RealignDbText(CadDocument document, DxfDBText text)
@@ -764,15 +710,38 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                string set = c.Database.TextStyleTable[typed].Name;
+                DxfTextStyleTableRecord target = c.Database.TextStyleTable[typed];
+                string set = target.Name;
 
                 if (!string.Equals(set, TextStyle(c), StringComparison.Ordinal))
                 {
                     string old = c.Database.Textstyle;
-                    c.Apply(
-                        new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "$TEXTSTYLE", old, set) },
-                        s => s.Database.Textstyle = set
-                    );
+                    bool adoptPrior = !mtext && target.TextSize <= 0.0 && target.PriorSize > 0.0;
+                    double prior = adoptPrior ? target.PriorSize : 0.0;
+                    double oldSize = adoptPrior ? TextSize(c) : 0.0;
+                    bool changeSize = adoptPrior && !prior.Equals(oldSize);
+                    CadEditRecord[] edits = changeSize
+                        ? new[]
+                        {
+                            new CadEditRecord(CadEditRecordKind.SettingChanged, null, "$TEXTSTYLE", old, set),
+                            new CadEditRecord(
+                                CadEditRecordKind.SettingChanged,
+                                null,
+                                "$TEXTSIZE",
+                                Values(oldSize),
+                                Values(prior)
+                            ),
+                        }
+                        : new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "$TEXTSTYLE", old, set) };
+                    c.Apply(edits, s =>
+                    {
+                        s.Database.Textstyle = set;
+
+                        if (changeSize)
+                        {
+                            s.Database.Textsize = prior;
+                        }
+                    });
                 }
 
                 yield break;
