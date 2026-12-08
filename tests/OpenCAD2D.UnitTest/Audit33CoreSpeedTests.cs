@@ -139,9 +139,31 @@ namespace OpenCAD2D.UnitTest
             }
 
             double t1 = Measure(5000);
-            double t2 = Measure(20000);
-            _output.WriteLine($"Row #4 UseModel: N=5000 -> {t1:0.00} ms, N=20000 -> {t2:0.00} ms");
-            Assert.True(t2 < 3.0, $"Row #4 UseModel regressed: N=20000 took {t2:0.00} ms");
+            var (largeDoc, largeLayout, largeVp) = MakeScaledViewportDoc(20000);
+            string largeHandle = largeVp.Handle;
+            DisplayList2 beforeModel = largeDoc.GetDisplay(largeLayout).Items.OfType<DisplayViewport2>().Single().Model;
+            int panStep = 0;
+            DisplayList2 afterPan = null;
+            TimeSpan best = SpeedGuard.AssertWithin(
+                0.003,
+                () =>
+                {
+                    panStep++;
+                    largeDoc.SetViewportView(largeHandle, new GeoPoint2(500 + panStep * 10, 500), 5000, "PAN");
+                    return largeDoc;
+                },
+                doc =>
+                {
+                    afterPan = doc.GetDisplay(largeLayout);
+                    Assert.True(afterPan.Count > 0);
+                },
+                attempts: 5
+            );
+            DisplayList2 afterModel = afterPan.Items.OfType<DisplayViewport2>().Single().Model;
+            _output.WriteLine(
+                $"Row #4 UseModel: N=5000 -> {t1:0.00} ms, N=20000 best -> {best.TotalMilliseconds:0.00} ms"
+            );
+            Assert.Same(beforeModel, afterModel);
         }
 
         [Fact]
@@ -283,7 +305,7 @@ namespace OpenCAD2D.UnitTest
         [Trait("Category", "Timing")]
         public void Row06_LayerBitOverflow_ToggleLayer120()
         {
-            (double offMs, double onMs) Measure(int n)
+            CadDocument BuildLayeredDoc(int n)
             {
                 var db = new DxfDatabase("AC1027");
                 int layerCount = 150;
@@ -307,7 +329,12 @@ namespace OpenCAD2D.UnitTest
 
                 CadDocument doc = CadDocument.From(db, "layers150.dxf");
                 doc.GetDisplay(doc.ModelSpace);
+                return doc;
+            }
 
+            (double offMs, double onMs) Measure(int n)
+            {
+                CadDocument doc = BuildLayeredDoc(n);
                 double[] offs = new double[3];
                 double[] ons = new double[3];
 
@@ -340,12 +367,54 @@ namespace OpenCAD2D.UnitTest
             }
 
             var r1 = Measure(15000);
-            var r2 = Measure(60000);
-            _output.WriteLine(
-                $"Row #6 LayerBit>=63: N=15000 -> off {r1.offMs:0.00} ms / on {r1.onMs:0.00} ms; N=60000 -> off {r2.offMs:0.00} ms / on {r2.onMs:0.00} ms"
+            const int largeN = 60000;
+            CadDocument largeDoc = BuildLayeredDoc(largeN);
+            DisplayList2 initial = largeDoc.GetDisplay(largeDoc.ModelSpace);
+            DisplayItem2 untouchedBefore = initial.Items.First(item => item.Layer == "L121");
+            DisplayList2 lastOff = null;
+            DisplayList2 lastOn = null;
+
+            TimeSpan bestOff = SpeedGuard.AssertWithin(
+                0.020,
+                () =>
+                {
+                    Assert.True(CadLayerEditor.SetOn(largeDoc, "L120", true).Succeeded);
+                    largeDoc.GetDisplay(largeDoc.ModelSpace);
+                    Assert.True(CadLayerEditor.SetOn(largeDoc, "L120", false).Succeeded);
+                    return largeDoc;
+                },
+                doc =>
+                {
+                    lastOff = doc.GetDisplay(doc.ModelSpace);
+                    Assert.True(lastOff.Count < largeN);
+                },
+                attempts: 5
             );
-            Assert.True(r2.offMs < 60.0, $"Row #6 layer off regressed: N=60000 took {r2.offMs:0.00} ms");
-            Assert.True(r2.onMs < 60.0, $"Row #6 layer on regressed: N=60000 took {r2.onMs:0.00} ms");
+            DisplayItem2 untouchedAfterOff = lastOff.Items.First(item => item.Handle == untouchedBefore.Handle);
+
+            TimeSpan bestOn = SpeedGuard.AssertWithin(
+                0.020,
+                () =>
+                {
+                    Assert.True(CadLayerEditor.SetOn(largeDoc, "L120", false).Succeeded);
+                    largeDoc.GetDisplay(largeDoc.ModelSpace);
+                    Assert.True(CadLayerEditor.SetOn(largeDoc, "L120", true).Succeeded);
+                    return largeDoc;
+                },
+                doc =>
+                {
+                    lastOn = doc.GetDisplay(doc.ModelSpace);
+                    Assert.Equal(largeN, lastOn.Count);
+                },
+                attempts: 5
+            );
+            DisplayItem2 untouchedAfterOn = lastOn.Items.First(item => item.Handle == untouchedBefore.Handle);
+
+            _output.WriteLine(
+                $"Row #6 LayerBit>=63: N=15000 -> off {r1.offMs:0.00} ms / on {r1.onMs:0.00} ms; N=60000 best -> off {bestOff.TotalMilliseconds:0.00} ms / on {bestOn.TotalMilliseconds:0.00} ms"
+            );
+            Assert.Same(untouchedBefore, untouchedAfterOff);
+            Assert.Same(untouchedBefore, untouchedAfterOn);
         }
 
         [Fact]
@@ -553,7 +622,7 @@ namespace OpenCAD2D.UnitTest
         [Trait("Category", "Timing")]
         public void Row37_PdfUnderlay_StyleKeysAndNestedClipCache()
         {
-            double Measure(int p)
+            (CadDocument doc, string folder) BuildPdfDoc(int p)
             {
                 string folder = Path.Combine(
                     Path.GetTempPath(),
@@ -561,79 +630,106 @@ namespace OpenCAD2D.UnitTest
                 );
                 Directory.CreateDirectory(folder);
 
-                try
+                var sb = new StringBuilder();
+                sb.AppendLine("1 w [4 2] 0 d");
+
+                // Two nested clipping scopes alternating so each stroke hits nested clips.
+                for (int i = 0; i < p; i++)
                 {
-                    var sb = new StringBuilder();
-                    sb.AppendLine("1 w [4 2] 0 d");
-
-                    // Two nested clipping scopes alternating so each stroke hits nested clips.
-                    for (int i = 0; i < p; i++)
+                    double x = (i % 100) * 1.5;
+                    double y = (i / 100) * 0.5;
+                    if (i % 2 == 0)
                     {
-                        double x = (i % 100) * 1.5;
-                        double y = (i / 100) * 0.5;
-                        if (i % 2 == 0)
-                        {
-                            sb.AppendLine("q 0 0 200 100 re W n q 10 10 180 80 re W n");
-                            sb.AppendFormat(
-                                CultureInfo.InvariantCulture,
-                                "0.2 0.3 0.4 RG {0:0.##} {1:0.##} m {2:0.##} {3:0.##} l S\n",
-                                x,
-                                y,
-                                x + 10.0,
-                                y + 10.0
-                            );
-                            sb.AppendLine("Q Q");
-                        }
-                        else
-                        {
-                            sb.AppendLine("q 5 5 190 90 re W n q 10 10 180 80 re W n");
-                            sb.AppendFormat(
-                                CultureInfo.InvariantCulture,
-                                "0.5 0.1 0.2 RG {0:0.##} {1:0.##} m {2:0.##} {3:0.##} l S\n",
-                                x,
-                                y,
-                                x + 10.0,
-                                y + 10.0
-                            );
-                            sb.AppendLine("Q Q");
-                        }
+                        sb.AppendLine("q 0 0 200 100 re W n q 10 10 180 80 re W n");
+                        sb.AppendFormat(
+                            CultureInfo.InvariantCulture,
+                            "0.2 0.3 0.4 RG {0:0.##} {1:0.##} m {2:0.##} {3:0.##} l S\n",
+                            x,
+                            y,
+                            x + 10.0,
+                            y + 10.0
+                        );
+                        sb.AppendLine("Q Q");
                     }
-
-                    string pdfPath = Path.Combine(folder, "many.pdf");
-                    File.WriteAllBytes(pdfPath, PdfTestFile.OnePage(sb.ToString(), flate: true));
-
-                    var db = new DxfDatabase("AC1027");
-                    var def = new DxfPdfDefinition(pdfPath, "1");
-                    DxfPdfDefinition.CreatePdfDictionary(db).SetAt("P", def);
-                    var underlay = new DxfPdfUnderlay(def) { IsOn = true };
-                    db.ModelSpace.AppendEntity(underlay);
-                    CadDocument doc = CadDocument.From(db, "pdf-probe.dxf");
-                    // Warm up PDF parsing cache
-                    doc.GetDisplay(doc.ModelSpace);
-
-                    return MedianMs(() =>
+                    else
                     {
-                        doc.Regen();
-                        var sw = Stopwatch.StartNew();
-                        DisplayList2 list = doc.GetDisplay(doc.ModelSpace);
-                        sw.Stop();
-                        Assert.True(list.Count > 0);
-                        return sw.Elapsed.TotalMilliseconds;
-                    });
+                        sb.AppendLine("q 5 5 190 90 re W n q 10 10 180 80 re W n");
+                        sb.AppendFormat(
+                            CultureInfo.InvariantCulture,
+                            "0.5 0.1 0.2 RG {0:0.##} {1:0.##} m {2:0.##} {3:0.##} l S\n",
+                            x,
+                            y,
+                            x + 10.0,
+                            y + 10.0
+                        );
+                        sb.AppendLine("Q Q");
+                    }
                 }
-                finally
+
+                string pdfPath = Path.Combine(folder, "many.pdf");
+                File.WriteAllBytes(pdfPath, PdfTestFile.OnePage(sb.ToString(), flate: true));
+
+                var db = new DxfDatabase("AC1027");
+                var def = new DxfPdfDefinition(pdfPath, "1");
+                DxfPdfDefinition.CreatePdfDictionary(db).SetAt("P", def);
+                var underlay = new DxfPdfUnderlay(def) { IsOn = true };
+                db.ModelSpace.AppendEntity(underlay);
+                CadDocument doc = CadDocument.From(db, "pdf-probe.dxf");
+                // Warm up PDF parsing cache
+                doc.GetDisplay(doc.ModelSpace);
+                return (doc, folder);
+            }
+
+            double t1;
+            var (smallDoc, smallFolder) = BuildPdfDoc(2000);
+            try
+            {
+                t1 = MedianMs(() =>
                 {
-                    if (Directory.Exists(folder))
-                    {
-                        Directory.Delete(folder, true);
-                    }
+                    smallDoc.Regen();
+                    var sw = Stopwatch.StartNew();
+                    DisplayList2 list = smallDoc.GetDisplay(smallDoc.ModelSpace);
+                    sw.Stop();
+                    Assert.True(list.Count > 0);
+                    return sw.Elapsed.TotalMilliseconds;
+                });
+            }
+            finally
+            {
+                if (Directory.Exists(smallFolder))
+                {
+                    Directory.Delete(smallFolder, true);
                 }
             }
 
-            double t1 = Measure(2000);
-            double t2 = Measure(8000);
-            _output.WriteLine($"Row #37 PDF style/clip: P=2000 -> {t1:0.00} ms, P=8000 -> {t2:0.00} ms");
-            Assert.True(t2 < 60.0, $"Row #37 regressed: P=8000 took {t2:0.00} ms");
+            var (largeDoc, largeFolder) = BuildPdfDoc(8000);
+            try
+            {
+                TimeSpan best = SpeedGuard.AssertWithin(
+                    0.015,
+                    () =>
+                    {
+                        largeDoc.Regen();
+                        return largeDoc;
+                    },
+                    doc =>
+                    {
+                        DisplayList2 list = doc.GetDisplay(doc.ModelSpace);
+                        Assert.True(list.Count > 0);
+                    },
+                    attempts: 5
+                );
+                _output.WriteLine(
+                    $"Row #37 PDF style/clip: P=2000 -> {t1:0.00} ms, P=8000 best -> {best.TotalMilliseconds:0.00} ms"
+                );
+            }
+            finally
+            {
+                if (Directory.Exists(largeFolder))
+                {
+                    Directory.Delete(largeFolder, true);
+                }
+            }
         }
 
         [Fact]
