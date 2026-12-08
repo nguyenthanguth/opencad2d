@@ -474,6 +474,71 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void M1_ExplodeMTextWithPercentCodes_EscapesPercentSignsAsAutoCadDoes()
+        {
+            // AutoCAD 2021 (08-final-probes.utf8.txt:76-80, 176-186):
+            // EXPLODE of MTEXT "%%c %%d %%p %%% %%65" gives TEXT (1 . "∅ ° ± %%%%%%%%% %%%%%%65")
+            // and EXPLODE of MTEXT "%%uABC%%u" gives TEXT (1 . "%%%%%%uABC%%%%%%u"),
+            // so the exploded TEXT draws the exact same words as the MTEXT did.
+            var database = new DxfDatabase("AC1032");
+            var mCdp = new DxfMText
+            {
+                Location = new GeoPoint3(0.0, 60.0, 0.0),
+                TextHeight = 10.0,
+                Width = 0.0,
+                Attachment = DxfAttachmentPoint.TopLeft,
+                Contents = "%%c %%d %%p %%% %%65",
+            };
+            var mUnder = new DxfMText
+            {
+                Location = new GeoPoint3(0.0, 0.0, 0.0),
+                TextHeight = 10.0,
+                Width = 0.0,
+                Attachment = DxfAttachmentPoint.TopLeft,
+                Contents = "%%uABC%%u",
+            };
+            var mFormatted = new DxfMText
+            {
+                Location = new GeoPoint3(0.0, 120.0, 0.0),
+                TextHeight = 10.0,
+                Width = 0.0,
+                Attachment = DxfAttachmentPoint.TopLeft,
+                Contents = @"{\L50%\l}",
+            };
+            database.ModelSpace.AppendEntity(mCdp);
+            database.ModelSpace.AppendEntity(mUnder);
+            database.ModelSpace.AppendEntity(mFormatted);
+            CadDocument document = CadDocument.From(database, "m1explode.dxf");
+
+            Start(document, "EXPLODE", new[] { mCdp.Handle }, Enter);
+            DxfDBText explodedCdp = Assert.Single(All<DxfDBText>(document.ModelSpace));
+            Assert.Equal("\u2205 ° ± %%%%%%%%% %%%%%%65", explodedCdp.TextString);
+            DisplayText2 shownCdp = Assert.Single(
+                document.GetDisplay(document.ModelSpace).Items.OfType<DisplayText2>(),
+                t => t.Handle == explodedCdp.Handle
+            );
+            Assert.Equal("\u2205 ° ± %%% %%65", shownCdp.Text);
+
+            Start(document, "EXPLODE", new[] { mUnder.Handle }, Enter);
+            DxfDBText explodedUnder = All<DxfDBText>(document.ModelSpace).Last();
+            Assert.Equal("%%%%%%uABC%%%%%%u", explodedUnder.TextString);
+            DisplayText2 shownUnder = Assert.Single(
+                document.GetDisplay(document.ModelSpace).Items.OfType<DisplayText2>(),
+                t => t.Handle == explodedUnder.Handle
+            );
+            Assert.Equal("%%uABC%%u", shownUnder.Text);
+
+            Start(document, "EXPLODE", new[] { mFormatted.Handle }, Enter);
+            DxfDBText explodedFormatted = All<DxfDBText>(document.ModelSpace).Last();
+            Assert.Equal("%%U50%%%", explodedFormatted.TextString);
+            DisplayText2 shownFormatted = Assert.Single(
+                document.GetDisplay(document.ModelSpace).Items.OfType<DisplayText2>(),
+                t => t.Handle == explodedFormatted.Handle
+            );
+            Assert.Equal("50%", shownFormatted.Text);
+        }
+
+        [Fact]
         public void M2_DashMTextStyleWithHeightZero_ResetsHeightToTextSize_AndSetsFlowDirectionByStyle()
         {
             // AutoCAD 2021 (02-mtext.utf8.txt:52-120; probe1.utf8.txt:654-711):

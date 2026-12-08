@@ -157,7 +157,7 @@ namespace OpenCAD2D.Wpf
             {
                 Percent("Degrees", 'd', 0xB0),
                 Percent("Plus/Minus", 'p', 0xB1),
-                Percent("Diameter", 'c', 0xD8),
+                Percent("Diameter", 'c', 0x2205),
                 Unicode("Almost Equal", 0x2248),
                 Unicode("Angle", 0x2220),
                 Unicode("Boundary Line", 0xE100),
