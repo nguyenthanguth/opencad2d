@@ -235,7 +235,7 @@ the set (five lines made at y 0, 10, 20, 30 and 40 come as 40, 30, 20, 10, 0), s
 that walks the set of `(ssget)` meet them in that order, and -BLOCK builds its block from them in it. Where the session has a
 view (the window has, a script or a test does not), Window, Crossing and WPolygon take only the objects the view shows (a line
 across the edge counts, one wholly outside does not), while CPolygon and Fence are not held to the current view and take every
-object their geometry crosses, as AutoCAD 2021's console does after regeneration.
+object their geometry crosses (AutoCAD 2021 holds them to its virtual screen, VSMIN to VSMAX, which the presenter does not have).
 
 SELECT asks `Select objects:` with every one of these ways, and Last, Previous, Remove and Add, until Enter, keeps objects on locked layers without a locked-layer warning (editing commands report them when using Previous), and keeps what it took as
 the Previous set (`(ssget "_P")`, or `P` at the next command's prompt); an Enter with nothing picked leaves the Previous set of the
