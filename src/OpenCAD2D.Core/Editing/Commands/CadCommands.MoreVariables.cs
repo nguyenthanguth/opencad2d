@@ -84,6 +84,27 @@ namespace OpenCAD2D
                 Flag("PLINEGEN", s => s.Document.Database.Plinegen, (c, v) => c.Database.Plinegen = v, "$PLINEGEN")
             );
             registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "PELLIPSE",
+                        true,
+                        0,
+                        1,
+                        s =>
+                            ReadDrawingIntVariable(
+                                s.Document.Database,
+                                "PELLIPSE",
+                                0,
+                                (int)Kept(s, PellipseKey, 0.0),
+                                0,
+                                1
+                            ),
+                        (c, v) => WriteDrawingIntVariable(c.Database, "PELLIPSE", v, n => c.Remember(PellipseKey, n)),
+                        "PELLIPSE"
+                    )
+                    .StoredInDictionary()
+            );
+            registry.AddVariable(
                 Flag("FILLMODE", s => s.Document.Database.Fillmode, (c, v) => c.Database.Fillmode = v, "$FILLMODE")
             );
             registry.AddVariable(
@@ -193,6 +214,7 @@ namespace OpenCAD2D
             registry.AddVariable(
                 KeptWhole("ARRAYASSOCIATIVITY", 0, 1, ArrayAssociativityKey, 1).KeptIn(CadVariableStorage.App)
             );
+            registry.AddVariable(KeptWhole("DELOBJ", -3, 3, DelobjKey, 3).KeptIn(CadVariableStorage.App));
 
             // Kept by the session with no behaviour behind them in the presenter, as AutoCAD starts them.
             registry.AddVariable(KeptWhole("CMDECHO", 0, 1, "cmdecho", 1));
@@ -729,6 +751,17 @@ namespace OpenCAD2D
 
         /// <summary>The key of the perimeter, or length, AREA measured last.</summary>
         private const string PerimeterKey = "measured.perimeter";
+
+        private const string PellipseKey = "pellipse";
+        private const string DelobjKey = "delobj";
+
+        /// <summary>Gets whether ELLIPSE creates a 16-vertex heavy 2D polyline instead of a true ellipse (PELLIPSE = 1).</summary>
+        private static bool PlineEllipse(CadCommandSession session) =>
+            ReadDrawingIntVariable(session.Document.Database, "PELLIPSE", 0, (int)Kept(session, PellipseKey, 0.0), 0, 1)
+            != 0;
+
+        /// <summary>Gets whether REGION and SPLINE Object erase their defining source objects (DELOBJ != 0).</summary>
+        private static bool EraseDefiningObjects(CadCommandSession session) => (int)Kept(session, DelobjKey, 3.0) != 0;
 
         /// <summary>Keeps the area and the perimeter, or length, AREA found, for AREA and PERIMETER to give.</summary>
         private static void KeepArea(CadCommandContext c, double area, double perimeter)

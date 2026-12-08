@@ -4,6 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Registered `PELLIPSE` (0 or 1, stored in the drawing dictionary) and updated `ELLIPSE` when `PELLIPSE = 1` to omit `Arc` (`Specify axis endpoint of elliptical arc or [Center]:`) and create AutoCAD 2021's 16-vertex closed heavy 2D polyline of circular biarcs (`docs/presenter/editing.md`).
+- **FIXED.** `SPLINE` `Method=Fit` `Close` now prompts `Specify tangent:` (refusing non-points with `Invalid point.`), applying an explicit seam tangent `(p0 - picked)` normalized (overriding any earlier start tangent) or closing smoothly on Enter, and `SPLINE` `Object` now prompts `Select spline-fit polyline:` in `Fit` method and `Select polyline:` in `CV` method (`docs/presenter/editing.md`).
+- **FIXED.** Registered `DELOBJ` (`-3` to `3`, default `3`, app-stored) and updated `REGION` and `SPLINE` `Object` to retain defining source objects when `DELOBJ = 0` and erase them otherwise, and `REGION` now writes `All open edges cannot be colinear.` before the loop count when all open edges in the selection are collinear lines (`docs/presenter/editing.md`).
+
 - **FIXED.** `-TABLE` by a window (Auto columns, a fixed row count) shares the spare height equally across the rows and makes a table at the minimum row heights for a window at or below them, zero height included, as AutoCAD 2021 does; TABLE's Specify window uses the same rule.
 - **FIXED.** `PSLTSCALE` is now stored per layout in `AcDbLayout` group 70 bit 1 (syncing `$PSLTSCALE` on tab switch) and scales model-space linetypes inside layout viewports to paper units on screen and PDF (`docs/presenter/editing.md`).
 - **FIXED.** `-PAGESETUP` and `-PLOT` now persist paper units (group 72), `None` (`none_device`, accepted by `-PAGESETUP` and refused by `-PLOT`), `Shade plot` (group 76), `Plot paper space first?` (group 70 bit 512) and `Hide paperspace objects?` (group 70 bit 8), matching AutoCAD 2021 (`docs/presenter/plot.md`).

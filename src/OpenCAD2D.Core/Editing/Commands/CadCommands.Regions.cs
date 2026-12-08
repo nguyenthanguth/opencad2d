@@ -33,7 +33,19 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            List<List<DxfCurve>> loops = RegionLoops(c.Document, c.Selected, c.Session.Tolerance, out int splines);
+            List<List<DxfCurve>> loops = RegionLoops(
+                c.Document,
+                c.Selected,
+                c.Session.Tolerance,
+                out int splines,
+                out bool allOpenCollinear
+            );
+
+            if (allOpenCollinear)
+            {
+                c.Write("All open edges cannot be colinear.");
+            }
+
             c.Write(Count(loops.Count, "loop", "loops") + " extracted.");
 
             if (splines > 0)
@@ -48,7 +60,7 @@ namespace OpenCAD2D
             int made = MakeRegions(
                 c,
                 loops.Select(l => new KeyValuePair<List<DxfCurve>, List<List<DxfCurve>>>(l, null)),
-                eraseSources: true
+                eraseSources: EraseDefiningObjects(c.Session)
             );
             c.Write(Count(made, "Region", "Regions") + " created.");
         }
@@ -164,6 +176,14 @@ namespace OpenCAD2D
             IEnumerable<string> handles,
             Tolerance tolerance,
             out int splines
+        ) => RegionLoops(document, handles, tolerance, out splines, out _);
+
+        internal static List<List<DxfCurve>> RegionLoops(
+            CadDocument document,
+            IEnumerable<string> handles,
+            Tolerance tolerance,
+            out int splines,
+            out bool allOpenCollinear
         )
         {
             var loops = new List<List<DxfCurve>>();
@@ -219,8 +239,47 @@ namespace OpenCAD2D
                 }
             }
 
+            allOpenCollinear = AllCollinearLines(open, tolerance);
             loops.AddRange(Joined(open, tolerance.EqualPoint));
             return loops;
+        }
+
+        /// <summary>True when there is at least one open edge and every open edge is a <see cref="DxfLine"/> on one 3D line.</summary>
+        private static bool AllCollinearLines(List<DxfCurve> open, Tolerance tolerance)
+        {
+            if (open.Count == 0 || !(open[0] is DxfLine first))
+            {
+                return false;
+            }
+
+            GeoPoint3 origin = first.StartPoint;
+            GeoVector3 span = first.EndPoint - origin;
+            double length = span.Length;
+
+            if (!(length > tolerance.EqualPoint))
+            {
+                return false;
+            }
+
+            GeoVector3 dir = span / length;
+
+            foreach (DxfCurve curve in open)
+            {
+                if (!(curve is DxfLine line))
+                {
+                    return false;
+                }
+
+                if (
+                    (line.StartPoint - origin).CrossProduct(dir).Length > tolerance.EqualPoint
+                    || (line.EndPoint - origin).CrossProduct(dir).Length > tolerance.EqualPoint
+                )
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         /// <summary>
