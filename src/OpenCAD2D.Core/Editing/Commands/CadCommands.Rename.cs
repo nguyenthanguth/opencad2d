@@ -169,9 +169,10 @@ namespace OpenCAD2D
         /// has it, or it is a protected dictionary name (Standard multileader/table style; Global/ByLayer/ByBlock material;
         /// Imperial24/Metric50 detail/section view style when present), and the new name, asked again where it is empty (table
         /// kinds) or invalid. Empty Enter exits cleanly for dictionary kinds. Layer 0 and Continuous, and a new name another
-        /// object has, end the command (with <c>*Invalid*</c> for table kinds, and without <c>*Invalid*</c> for material and
-        /// detail/section view style collisions, as AutoCAD 2021 does); the Standard text and dimension styles are renamed as
-        /// any other. One undo step.
+        /// object has, end the command (with <c>*Invalid*</c> for symbol-table kinds, as measured in AutoCAD 2021, and
+        /// for <c>Tablestyle</c> and <c>multileadeRstyle</c>, unmeasured; without <c>*Invalid*</c> for material and
+        /// detail/section view style collisions, as AutoCAD 2021 does); the Standard text and dimension styles are
+        /// renamed as any other. One undo step.
         /// </summary>
         private static IEnumerable<CadPrompt> RenameTyped(CadCommandContext c)
         {
@@ -524,11 +525,6 @@ namespace OpenCAD2D
             if (actualOld == null)
             {
                 return "Cannot find " + noun + " \"" + old + "\"";
-            }
-
-            if ((kind == "dEtailviewstyle" || kind == "seCtionviewstyle") && IsProtectedViewStyle(actualOld))
-            {
-                return "Cannot rename " + noun + " \"" + old + "\".";
             }
 
             if (string.Equals(actualOld, wanted, StringComparison.Ordinal))

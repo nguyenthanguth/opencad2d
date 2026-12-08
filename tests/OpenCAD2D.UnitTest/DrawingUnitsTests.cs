@@ -23,6 +23,22 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Theory]
+        [InlineData(0.125, 2, 2, "0.13")]
+        [InlineData(2.675, 2, 2, "2.68")]
+        [InlineData(1.005, 2, 2, "1.01")]
+        [InlineData(0.125, 1, 1, "1.3E-01")]
+        [InlineData(1234.5, 1, 3, "1.235E+03")]
+        public void Length_ThroughRtos_RoundsTiesHalfAwayFromZero_AndFormatsScientific(
+            double value,
+            int lunits,
+            int luprec,
+            string expected
+        )
+        {
+            Assert.Equal(expected, CadUnits.Length(value, lunits, luprec));
+        }
+
+        [Theory]
         [InlineData(0, 4, "45.0000")]
         [InlineData(1, 4, "45d0'0\"")]
         [InlineData(2, 4, "50.0000g")]

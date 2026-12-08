@@ -607,5 +607,67 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("2 elliptical arcs joined into 1 arc", ellSession.History);
             Assert.DoesNotContain("2 elliptical arcs joined into 1 elliptical arc", ellSession.History);
         }
+
+        // Mirrored LWPOLYLINE and 2D POLYLINE with Normal = (0, 0, -1) and Elevation = 5 lie at world Z = -5.
+        // Verified in AutoCAD 2021 (nit33-acad/p1.out: trans (-10,-5,5) -> (10,-5,-5), PROJMODE 0 keeps (20,0,0),
+        // PROJMODE 1 trims to (10,0,0)).
+        [Fact]
+        public void Row7_TrimWithProjMode1_MirroredPolylineWithNegativeZNormal_UsesNegativeElevationWorldZ()
+        {
+            GeoVector3 down = new GeoVector3(0.0, 0.0, -1.0);
+
+            // (a) Mirrored LWPOLYLINE edge (OCS (-10,-5)..(-10,5), Normal (0,0,-1), Elevation 5 -> world (10,-5,-5)..(10,5,-5)).
+            DxfLine lineLw = Line3(0, 0, 0, 20, 0, 0);
+            var mirroredLw = new DxfPolyline { Normal = down, Elevation = 5.0 };
+            mirroredLw.AddVertexAt(0, new GeoPoint2(-10.0, -5.0), 0.0, 0.0, 0.0);
+            mirroredLw.AddVertexAt(1, new GeoPoint2(-10.0, 5.0), 0.0, 0.0, 0.0);
+            CadDocument docLw = Drawing(lineLw, mirroredLw);
+
+            CadCommandSession sLw = Start(
+                docLw,
+                "SETVAR",
+                "TRIMEXTENDMODE",
+                "0",
+                "SETVAR",
+                "PROJMODE",
+                "0",
+                "TRIM",
+                new[] { mirroredLw.Handle },
+                Enter,
+                P(15, 0),
+                Enter
+            );
+            Assert.Contains("Does not intersect with the cutting edge.", sLw.History);
+            Near(new GeoPoint3(20, 0, 0), Entity<DxfLine>(docLw, lineLw.Handle).EndPoint);
+
+            int markLw = sLw.History.Count;
+            Run(sLw, "SETVAR", "PROJMODE", "1", "TRIM", new[] { mirroredLw.Handle }, Enter, P(15, 0), Enter);
+            Assert.DoesNotContain("Does not intersect with the cutting edge.", sLw.History.Skip(markLw));
+            Near(new GeoPoint3(10, 0, 0), Entity<DxfLine>(docLw, lineLw.Handle).EndPoint);
+
+            // (b) Mirrored 2D heavy POLYLINE edge with Normal (0,0,-1) and Elevation 5 -> world Z = -5.
+            DxfLine lineHeavy = Line3(0, 0, 0, 20, 0, 0);
+            var mirroredHeavy = new DxfPolyline2d { Normal = down, Elevation = 5.0 };
+            CadDocument docHeavy = Drawing(lineHeavy, mirroredHeavy);
+            mirroredHeavy.AppendVertex(new DxfVertex2d { Position = new GeoPoint3(-10.0, -5.0, 5.0) });
+            mirroredHeavy.AppendVertex(new DxfVertex2d { Position = new GeoPoint3(-10.0, 5.0, 5.0) });
+
+            CadCommandSession sHeavy = Start(
+                docHeavy,
+                "SETVAR",
+                "TRIMEXTENDMODE",
+                "0",
+                "SETVAR",
+                "PROJMODE",
+                "1",
+                "TRIM",
+                new[] { mirroredHeavy.Handle },
+                Enter,
+                P(15, 0),
+                Enter
+            );
+            Assert.DoesNotContain("Does not intersect with the cutting edge.", sHeavy.History);
+            Near(new GeoPoint3(10, 0, 0), Entity<DxfLine>(docHeavy, lineHeavy.Handle).EndPoint);
+        }
     }
 }

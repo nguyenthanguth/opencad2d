@@ -3890,7 +3890,7 @@ namespace OpenCAD2D
                 case DxfPolyline lw:
                     if (lw.Normal.IsParallelTo(GeoVector3.ZAxis, Tolerance.Default))
                     {
-                        z = lw.Elevation;
+                        z = lw.Normal.Z < 0.0 ? -lw.Elevation : lw.Elevation;
                         return true;
                     }
 
@@ -3899,7 +3899,7 @@ namespace OpenCAD2D
                 case DxfPolyline2d heavy:
                     if (heavy.Normal.IsParallelTo(GeoVector3.ZAxis, Tolerance.Default))
                     {
-                        z = heavy.Elevation;
+                        z = heavy.Normal.Z < 0.0 ? -heavy.Elevation : heavy.Elevation;
                         return true;
                     }
 
