@@ -236,8 +236,14 @@ namespace OpenCAD2D
             ["CIRCLERAD"] = "The radius CIRCLE offers as its default, in drawing units. 0 offers none.",
             ["CHAMFERA"] = "The first distance CHAMFER cuts back each line, in drawing units.",
             ["CHAMFERB"] = "The second distance CHAMFER cuts back, in drawing units.",
+            ["CHAMFERC"] = "The chamfer length on the first line when CHAMFER uses the Angle method, in drawing units.",
+            ["CHAMFERD"] =
+                "The chamfer angle from the first line when CHAMFER uses the Angle method, in the drawing's angle units.",
+            ["CHAMMODE"] =
+                "How CHAMFER sizes a bevel: 0 two distances (CHAMFERA, CHAMFERB), 1 length and angle (CHAMFERC, CHAMFERD).",
             ["FILLETRAD"] =
                 "The radius FILLET rounds a corner with, in drawing units: 10 rounds a corner with a 10 mm arc.",
+            ["TRIMMODE"] = "1 trims the selected edges to the fillet arc or chamfer line, 0 leaves them as they are.",
             ["OFFSETDIST"] =
                 "The distance OFFSET offers as its default, in drawing units. A negative value makes it ask for a through point.",
             ["TRIMEXTENDMODE"] =

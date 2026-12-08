@@ -131,6 +131,8 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "UCSFOLLOW", "1", 1, true };
             yield return new object[] { "CTAB", "Layout1", "Layout1", true };
             yield return new object[] { "LAYOUTREGENCTL", "0", 0, true };
+            yield return new object[] { "TRIMMODE", "0", 0, true };
+            yield return new object[] { "CHAMMODE", "1", 1, true };
         }
 
         [Theory]
