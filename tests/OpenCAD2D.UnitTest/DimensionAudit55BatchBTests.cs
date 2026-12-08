@@ -30,6 +30,7 @@ namespace OpenCAD2D.UnitTest
             // after DIMDLI=3.0 -> 3.0 * 2.0 = 6.0 (Y=11.0). Mode 0: 3.0 * 1.0 = 3.0 (Y=8.0).
             CadDocument document = Blank();
             document.Database.DimStyleTable["Standard"].Dimdli = 0.38;
+            document.Database.Dimdli = 0.38;
             CadCommandSession session = Session(document);
             Run(session, "DIMCONTINUEMODE", "1", "DIMDLI", "5", "DIMSCALE", "2");
             Run(session, "-DIMSTYLE", "S", "S_DLI");
@@ -63,6 +64,7 @@ namespace OpenCAD2D.UnitTest
             // erases the selected dimensions, and creates the new dimensions in one undo step.
             CadDocument document = Blank();
             document.Database.DimStyleTable["Standard"].Dimdli = 0.38;
+            document.Database.Dimdli = 0.38;
             CadCommandSession session = Session(document);
             Run(session, "DLI", P(0, 100), P(10, 100), P(5, 105));
             Run(session, "DLI", P(10, 100), P(25, 100), P(17, 105));
@@ -102,6 +104,7 @@ namespace OpenCAD2D.UnitTest
             // 3 pts (0,10,25) -> 1 dim 0..10; 5 pts (0,10,25,35,50) -> 2 dims 10..25 (step 0) and 0..35 (step 1).
             CadDocument document = Blank();
             document.Database.DimStyleTable["Standard"].Dimdli = 0.38;
+            document.Database.Dimdli = 0.38;
             CadCommandSession session = Session(document);
             Run(
                 session,
@@ -157,6 +160,7 @@ namespace OpenCAD2D.UnitTest
             // Right outward: 25..35 at Y=70.0 (step 0), 25..50 at Y=70+spacing (step 1).
             CadDocument document = Blank();
             document.Database.DimStyleTable["Standard"].Dimdli = 0.38;
+            document.Database.Dimdli = 0.38;
             CadCommandSession session = Session(document);
             Run(
                 session,
@@ -209,6 +213,7 @@ namespace OpenCAD2D.UnitTest
             // 3. Radius/Diameter dimensions write LeaderLength = 0.0 (DXF group 40).
             CadDocument document = Blank();
             document.Database.DimStyleTable["Standard"].Dimdli = 0.38;
+            document.Database.Dimdli = 0.38;
             CadCommandSession session = Session(document);
             Run(
                 session,
@@ -260,11 +265,14 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "QDIM", lines, Enter, "T", "I", "C", P(35, 42));
             DxfRotatedDimension intersectionDim = All<DxfRotatedDimension>(document.ModelSpace).Last();
-            Assert.Contains(intersectionDim.DimAssoc.PointReferences, r =>
-                r != null
-                && r.OsnapType == DxfOsnapType.Intersection
-                && !string.IsNullOrEmpty(r.ObjectHandle)
-                && !string.IsNullOrEmpty(r.IntersectionObjectHandle)
+            IReadOnlyList<DxfOsnapPointRef> refs = intersectionDim.DimAssoc.PointReferences;
+            Assert.Equal(2, refs.Count);
+            DxfOsnapPointRef freeEnd = Assert.Single(refs, r => r != null && r.OsnapType == DxfOsnapType.StartPoint);
+            Assert.Equal(lines[0], freeEnd.ObjectHandle);
+            DxfOsnapPointRef corner = Assert.Single(refs, r => r != null && r.OsnapType == DxfOsnapType.Intersection);
+            Assert.True(
+                (corner.ObjectHandle == lines[0] && corner.IntersectionObjectHandle == lines[1])
+                    || (corner.ObjectHandle == lines[1] && corner.IntersectionObjectHandle == lines[0])
             );
         }
 
@@ -278,6 +286,7 @@ namespace OpenCAD2D.UnitTest
             // 4. Locking Quadrant writes XDATA ACAD_DSTYLE_DIMANGULAR_EXTENSION (1070 387, 1070 1).
             CadDocument document = Blank();
             document.Database.DimStyleTable["Standard"].Dimdli = 0.38;
+            document.Database.Dimdli = 0.38;
             CadCommandSession session = Session(document);
             Run(
                 session,
@@ -410,6 +419,7 @@ namespace OpenCAD2D.UnitTest
             //     QDIM Edit Remove -> "One dimension point removed" (no trailing period)
             CadDocument document = Blank();
             document.Database.DimStyleTable["Standard"].Dimdli = 0.38;
+            document.Database.Dimdli = 0.38;
             CadCommandSession session = Session(document);
             Run(session, "DLI", P(0, 0), P(10, 0), P(5, 5));
 
@@ -436,6 +446,199 @@ namespace OpenCAD2D.UnitTest
             Run(session, "QDIM", new[] { line }, Enter, "E", P(10, 80), "X", Enter);
             Assert.Contains("One dimension point removed", session.History);
             Assert.DoesNotContain("One dimension point removed.", session.History);
+        }
+
+        [Fact]
+        public void Round2_MustFix1_DimLayerMissingName_CreatesDefaultLayerOnPlacement_ViaDimAndDimLinear()
+        {
+            // AutoCAD 2021 (04-detail-check.utf8.txt:479-494, 05-round2.utf8.txt:51-74):
+            // Placing a dimension when DIMLAYER names a layer missing from the drawing creates that layer with default
+            // properties and puts the dimension on it (both via DIM -> Layer and via DIMLAYER + DIMLINEAR).
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            // 1. DIM -> Layer -> missing name NEWLAY_AUTO -> X -> linear dimension
+            Run(session, "DIM", "L", "NEWLAY_AUTO", "X", P(10, 90), P(20, 90));
+            Assert.NotNull(session.Prompt.Preview);
+            List<DisplayItem2> previewItems = session.Prompt.Preview.Items(P(15, 95)).ToList();
+            Assert.Contains(previewItems, e => e.Layer == "NEWLAY_AUTO");
+            Assert.False(document.Database.LayerTable.Has("NEWLAY_AUTO"));
+
+            Run(session, P(15, 95), Enter);
+            Assert.True(document.Database.LayerTable.Has("NEWLAY_AUTO"));
+            DxfLayerTableRecord created = document.Database.LayerTable["NEWLAY_AUTO"];
+            Assert.Equal("Continuous", created.LinetypeName);
+            DxfRotatedDimension viaDim = Assert.Single(All<DxfRotatedDimension>(document.ModelSpace));
+            Assert.Equal("NEWLAY_AUTO", viaDim.Layer);
+
+            // 2. Plain DIMLAYER + DIMLINEAR with missing layer NOSUCH_DLI
+            Run(session, "DIMLAYER", "NOSUCH_DLI");
+            Assert.False(document.Database.LayerTable.Has("NOSUCH_DLI"));
+            Run(session, "DIMLINEAR", P(0, 0), P(10, 0), P(5, 5));
+            Assert.True(document.Database.LayerTable.Has("NOSUCH_DLI"));
+            DxfRotatedDimension viaDli = All<DxfRotatedDimension>(document.ModelSpace).Last();
+            Assert.Equal("NOSUCH_DLI", viaDli.Layer);
+        }
+
+        [Fact]
+        public void Round2_MustFix2_QDim_Baseline_SnapsOffRowDatumToFirstPointAtOrAfterAndClampsPastLast()
+        {
+            // AutoCAD 2021 (05-round2.utf8.txt:213-490):
+            // Baseline snaps datumPoint to the first row point with along >= datumAlong - tol (clamping to the last point
+            // when datumAlong is past all row points), then steps left and right outward independently.
+            CadDocument document = Blank();
+            document.Database.DimStyleTable["Standard"].Dimdli = 0.38;
+            document.Database.Dimdli = 0.38;
+            CadCommandSession session = Session(document);
+            Run(
+                session,
+                "L",
+                P(0, 20),
+                P(0, 30),
+                Enter,
+                "L",
+                P(10, 20),
+                P(10, 30),
+                Enter,
+                "L",
+                P(25, 20),
+                P(25, 30),
+                Enter,
+                "L",
+                P(35, 20),
+                P(35, 30),
+                Enter,
+                "L",
+                P(60, 20),
+                P(70, 20),
+                Enter,
+                "L",
+                P(60, 30),
+                P(70, 30),
+                Enter,
+                "L",
+                P(60, 45),
+                P(70, 45),
+                Enter,
+                "L",
+                P(60, 55),
+                P(70, 55),
+                Enter
+            );
+            List<DxfLine> allLines = All<DxfLine>(document.ModelSpace);
+            string[] vLines = allLines.Take(4).Select(l => l.Handle).ToArray();
+            string[] hLines = allLines.Skip(4).Take(4).Select(l => l.Handle).ToArray();
+            double spacing = 0.38;
+
+            List<DxfRotatedDimension> RunDatum(string[] handles, GeoPoint2 datum, GeoPoint2 loc)
+            {
+                int before = All<DxfRotatedDimension>(document.ModelSpace).Count;
+                Run(session, "QDIM", handles, Enter, "P", datum, "B", loc);
+                return All<DxfRotatedDimension>(document.ModelSpace).Skip(before).ToList();
+            }
+
+            // Horizontal: datum -5 -> snaps to 0 (3 dims: 10, 25, 35)
+            List<DxfRotatedDimension> dNeg5 = RunDatum(vLines, P(-5, 20), P(10, 40));
+            Assert.Equal(3, dNeg5.Count);
+            Assert.All(dNeg5, d => Assert.True(Same(0.0, d.XLine1Point.X), $"Expected X1=0, got {d.XLine1Point.X}"));
+            Assert.Equal(new[] { 10.0, 25.0, 35.0 }, dNeg5.Select(d => Math.Round(d.Measurement, 9)));
+
+            // Horizontal: datum 12 and 15 -> both snap to 25 (3 dims: left 15 step 0, 25 step 1; right 10 step 0)
+            foreach (double dx in new[] { 12.0, 15.0 })
+            {
+                List<DxfRotatedDimension> dMid = RunDatum(vLines, P(dx, 20), P(10, 50));
+                Assert.Equal(3, dMid.Count);
+                Assert.All(dMid, d => Assert.True(Same(25.0, d.XLine1Point.X), $"datum {dx}: X1={d.XLine1Point.X}"));
+                DxfRotatedDimension m15 = Assert.Single(dMid, d => Same(10.0, d.XLine2Point.X));
+                DxfRotatedDimension m25 = Assert.Single(dMid, d => Same(0.0, d.XLine2Point.X));
+                DxfRotatedDimension m10 = Assert.Single(dMid, d => Same(35.0, d.XLine2Point.X));
+                Assert.True(Same(50.0, m15.DimLinePoint.Y));
+                Assert.True(Same(50.0 + spacing, m25.DimLinePoint.Y));
+                Assert.True(Same(50.0, m10.DimLinePoint.Y));
+            }
+
+            // Horizontal: datum 30 and 50 (past last) -> both snap to 35 (3 dims: 10, 25, 35 at steps 0, 1, 2)
+            foreach (double dx in new[] { 30.0, 50.0 })
+            {
+                List<DxfRotatedDimension> dEnd = RunDatum(vLines, P(dx, 20), P(10, 70));
+                Assert.Equal(3, dEnd.Count);
+                Assert.All(dEnd, d => Assert.True(Same(35.0, d.XLine1Point.X), $"datum {dx}: X1={d.XLine1Point.X}"));
+                Assert.Equal(new[] { 10.0, 25.0, 35.0 }, dEnd.Select(d => Math.Round(d.Measurement, 9)));
+                Assert.True(Same(70.0, dEnd[0].DimLinePoint.Y));
+                Assert.True(Same(70.0 + spacing, dEnd[1].DimLinePoint.Y));
+                Assert.True(Same(70.0 + 2.0 * spacing, dEnd[2].DimLinePoint.Y));
+            }
+
+            // Upright: datum Y=32 -> snaps to 45 (3 dims: below 15 step 0, 25 step 1; above 10 step 0)
+            List<DxfRotatedDimension> u32 = RunDatum(hLines, P(60, 32), P(85, 35));
+            Assert.Equal(3, u32.Count);
+            Assert.All(u32, d => Assert.True(Same(45.0, d.XLine1Point.Y), $"upright 32: Y1={d.XLine1Point.Y}"));
+            Assert.True(Same(85.0, Assert.Single(u32, d => Same(30.0, d.XLine2Point.Y)).DimLinePoint.X));
+            Assert.True(Same(85.0 + spacing, Assert.Single(u32, d => Same(20.0, d.XLine2Point.Y)).DimLinePoint.X));
+            Assert.True(Same(85.0, Assert.Single(u32, d => Same(55.0, d.XLine2Point.Y)).DimLinePoint.X));
+
+            // Upright: datum Y=80 (past last) -> clamps to 55 (3 dims: 10, 25, 35 at X=95, 95+spacing, 95+2*spacing)
+            List<DxfRotatedDimension> u80 = RunDatum(hLines, P(60, 80), P(95, 35));
+            Assert.Equal(3, u80.Count);
+            Assert.All(u80, d => Assert.True(Same(55.0, d.XLine1Point.Y), $"upright 80: Y1={d.XLine1Point.Y}"));
+            Assert.Equal(new[] { 10.0, 25.0, 35.0 }, u80.Select(d => Math.Round(d.Measurement, 9)));
+            Assert.True(Same(95.0 + 2.0 * spacing, u80[2].DimLinePoint.X));
+        }
+
+        [Fact]
+        public void Round2_Nits_DimAngularSilentPointPick_QDimRadialMessage_AndToleranceDedupe()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "L", P(120, 0), P(140, 0), Enter, "POINT", P(150, 5), "C", P(160, 5), "3");
+            string line = Assert.Single(All<DxfLine>(document.ModelSpace)).Handle;
+            string pt = Assert.Single(All<DxfDBPoint>(document.ModelSpace)).Handle;
+            string cir = Assert.Single(All<DxfCircle>(document.ModelSpace)).Handle;
+
+            // Nit 1: DIMANGULAR second pick on POINT re-prompts silently; CIRCLE prints "Object selected is not a line."
+            Run(session, "DIMANGULAR", new[] { line });
+            int beforePt = session.History.Count;
+            Run(session, (object)new[] { pt });
+            Assert.True(session.IsRunning);
+            Assert.Equal("Select second line:", session.PromptText);
+            Assert.DoesNotContain("Object selected is not a line.", session.History.Skip(beforePt));
+
+            int beforeCir = session.History.Count;
+            Run(session, (object)new[] { cir });
+            Assert.True(session.IsRunning);
+            Assert.Equal("Select second line:", session.PromptText);
+            Assert.Contains("Object selected is not a line.", session.History.Skip(beforeCir));
+            session.Escape();
+
+            // Nit 2: QDIM on radial/diametric dimension says "Invalid number of dimension points found." and keeps it.
+            Run(session, "DIMRADIUS", new[] { cir }, P(166, 8));
+            DxfRadialDimension rad = Assert.Single(All<DxfRadialDimension>(document.ModelSpace));
+            Run(session, "QDIM", new[] { rad.Handle }, Enter);
+            Assert.Equal("Invalid number of dimension points found.", session.History.Last());
+            Assert.Single(All<DxfRadialDimension>(document.ModelSpace));
+
+            Run(session, "DIMDIAMETER", new[] { cir }, P(166, 2));
+            DxfDiametricDimension dia = Assert.Single(All<DxfDiametricDimension>(document.ModelSpace));
+            Run(session, "QDIM", new[] { dia.Handle }, Enter);
+            Assert.Equal("Invalid number of dimension points found.", session.History.Last());
+            Assert.Single(All<DxfDiametricDimension>(document.ModelSpace));
+
+            // Nit 5: Points within Tolerance.EqualPoint along the axis deduplicate by distance to the dimension line.
+            CadDocument doc2 = Blank();
+            CadCommandSession s2 = Session(doc2);
+            var lLeft = new DxfLine(new GeoPoint3(0.0, 0.0, 0.0), new GeoPoint3(0.0, 10.0, 0.0));
+            var lLow = new DxfLine(new GeoPoint3(10.0, 0.0, 0.0), new GeoPoint3(10.0, 2.0, 0.0));
+            var lHigh = new DxfLine(new GeoPoint3(10.0 + 1e-11, 8.0, 0.0), new GeoPoint3(10.0 + 1e-11, 10.0, 0.0));
+            doc2.ModelSpace.Block.AppendEntity(lLeft);
+            doc2.ModelSpace.Block.AppendEntity(lLow);
+            doc2.ModelSpace.Block.AppendEntity(lHigh);
+
+            Run(s2, "QDIM", new[] { lLeft.Handle, lLow.Handle, lHigh.Handle }, Enter, "C", P(5, 40));
+            DxfRotatedDimension deduped = Assert.Single(All<DxfRotatedDimension>(doc2.ModelSpace));
+            Assert.True(
+                Same(10.0, deduped.XLine2Point.Y),
+                $"Expected Y2=10.0 (nearest to Y=40), got {deduped.XLine2Point.Y}"
+            );
         }
     }
 }

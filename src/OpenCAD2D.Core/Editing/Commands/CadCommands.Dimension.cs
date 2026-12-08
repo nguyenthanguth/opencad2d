@@ -670,10 +670,12 @@ namespace OpenCAD2D
         /// </summary>
         private static CadPreview DimPreview(CadCommandContext c, Func<CadInput, List<DxfEntity>> picture)
         {
+            string dimLayer = c.Session.DimLayer;
             string layer =
-                !string.IsNullOrEmpty(c.Session.DimLayer) && c.Database.LayerTable.Has(c.Session.DimLayer)
-                    ? c.Session.DimLayer
-                    : c.Database.Clayer;
+                !string.IsNullOrEmpty(dimLayer) && c.Database.LayerTable.Has(dimLayer)
+                    ? c.Database.LayerTable[dimLayer].Name
+                : !string.IsNullOrEmpty(dimLayer) && CadLayerEditor.IsLayerName(dimLayer) ? dimLayer
+                : c.Database.Clayer;
             DxfDimStyleTableRecord style = DimStyle(c);
             return CadPreview.Making(c, input =>
             {
@@ -1121,6 +1123,11 @@ namespace OpenCAD2D
             var points = new GeoPoint2[2];
             var snapped = new DxfOsnapPointRef[3];
 
+            bool IsAngularObject(DxfEntity entity) =>
+                (entity is DxfArc a && a.Normal.Z > 0.0 && a.Radius > c.Session.Tolerance.EqualPoint)
+                || (entity is DxfCircle ci && ci.Normal.Z > 0.0 && ci.Radius > c.Session.Tolerance.EqualPoint)
+                || entity is DxfLine;
+
             DxfEntity picked = given;
 
             while (picked == null)
@@ -1131,13 +1138,7 @@ namespace OpenCAD2D
                 {
                     DxfEntity candidate = c.Document.FindEntity(c.Input.Handles[0]);
 
-                    if (
-                        (candidate is DxfArc a && a.Normal.Z > 0.0 && a.Radius > c.Session.Tolerance.EqualPoint)
-                        || (
-                            candidate is DxfCircle ci && ci.Normal.Z > 0.0 && ci.Radius > c.Session.Tolerance.EqualPoint
-                        )
-                        || candidate is DxfLine
-                    )
+                    if (IsAngularObject(candidate))
                     {
                         picked = candidate;
                         break;
@@ -1152,18 +1153,20 @@ namespace OpenCAD2D
 
             if (picked != null)
             {
-                if (picked is DxfArc arc && arc.Normal.Z > 0.0 && arc.Radius > c.Session.Tolerance.EqualPoint)
+                if (!IsAngularObject(picked))
+                {
+                    c.Write("Object selected is not a line, arc or circle.");
+                    yield break;
+                }
+
+                if (picked is DxfArc arc)
                 {
                     vertex = new GeoPoint2(arc.Center.X, arc.Center.Y);
                     points[0] = new GeoPoint2(arc.StartPoint.X, arc.StartPoint.Y);
                     points[1] = new GeoPoint2(arc.EndPoint.X, arc.EndPoint.Y);
                     tiedArc = arc;
                 }
-                else if (
-                    picked is DxfCircle circle
-                    && circle.Normal.Z > 0.0
-                    && circle.Radius > c.Session.Tolerance.EqualPoint
-                )
+                else if (picked is DxfCircle circle)
                 {
                     // The angle of a circle runs from the point it was picked at, about its center, to a second point, each
                     // brought onto the circle, as AutoCAD 2021 makes it.
@@ -1180,8 +1183,9 @@ namespace OpenCAD2D
                     points[1] = OnCircle(vertex, circle.Radius, c.Input.Point);
                     snapped = CadDimAssociation.CircleAngle(c.Document, circle, points[0], points[1], c.Input.Snap);
                 }
-                else if (picked is DxfLine line)
+                else
                 {
+                    var line = (DxfLine)picked;
                     first = line;
                     DxfLine other = secondGiven;
 
@@ -1194,9 +1198,12 @@ namespace OpenCAD2D
                             yield break;
                         }
 
-                        other = c.Document.FindEntity(c.Input.Handles[0]) as DxfLine;
+                        DxfEntity secondPicked = c.Document.FindEntity(c.Input.Handles[0]);
+                        other = secondPicked as DxfLine;
 
-                        if (other == null)
+                        // AutoCAD 2021 (03-m10-m9-qdim:124-129, 05b-nits:92-100): picking a POINT re-prompts silently,
+                        // while other non-line objects (arc, circle, ...) write "Object selected is not a line." and re-prompt.
+                        if (other == null && !(secondPicked is DxfDBPoint))
                         {
                             c.Write("Object selected is not a line.");
                         }
@@ -1221,11 +1228,6 @@ namespace OpenCAD2D
                         c.Write("Lines are parallel.");
                         yield break;
                     }
-                }
-                else
-                {
-                    c.Write("Object selected is not a line, arc or circle.");
-                    yield break;
                 }
             }
             else if (c.Input.IsNone)
@@ -4214,11 +4216,21 @@ namespace OpenCAD2D
                 space.Block.AppendEntity(dimension);
                 dimension.SetDatabaseDefaults(s.Database);
 
-                // DIM's LAyer (AutoCAD's DIMLAYER), or a row's base, puts it on a layer of its own where that layer is still in
-                // the drawing.
-                if (!string.IsNullOrEmpty(layer) && s.Database.LayerTable.Has(layer))
+                // DIM's Layer (AutoCAD's DIMLAYER) creates a missing valid layer with default properties on placement,
+                // as AutoCAD 2021 does (04-detail-check:479-494, 05-round2:51-74); a row's base layer is used when present.
+                if (!string.IsNullOrEmpty(onLayer))
                 {
-                    dimension.Layer = layer;
+                    if (s.Database.LayerTable.Has(onLayer))
+                    {
+                        dimension.Layer = s.Database.LayerTable[onLayer].Name;
+                    }
+                }
+                else if (
+                    !string.IsNullOrEmpty(layer)
+                    && (s.Database.LayerTable.Has(layer) || CadLayerEditor.IsLayerName(layer))
+                )
+                {
+                    dimension.Layer = CadCenterMarks.LayerFor(s.Database, layer);
                 }
 
                 // Each variable the picture is drawn by other than the style's is an override, as AutoCAD 2021 writes them, so

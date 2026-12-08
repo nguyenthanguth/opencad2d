@@ -121,8 +121,8 @@ namespace OpenCAD2D.UnitTest
             DxfCircle circle = Assert.Single(All<DxfCircle>(document.ModelSpace));
             Run(session, "QDIM", new[] { circle.Handle }, Enter, "Radius", P(40, 0));
             DxfRadialDimension rad = Assert.Single(All<DxfRadialDimension>(document.ModelSpace));
+            // QDIM Radius writes LeaderLength = 0.0 as AutoCAD 2021 does; give the dimension a nonzero leader to test DIMTEDIT Home.
             rad.LeaderLength = 5.0;
-            Assert.True(rad.LeaderLength > 0.0);
 
             Run(session, "DIMTEDIT", new[] { rad.Handle }, "Home");
             DxfRadialDimension updated = Entity<DxfRadialDimension>(document, rad.Handle);

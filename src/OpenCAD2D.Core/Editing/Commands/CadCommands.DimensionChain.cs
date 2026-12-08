@@ -750,6 +750,7 @@ namespace OpenCAD2D
             var points = new List<GeoPoint2>();
             var round = new List<DxfCurve>();
             var replaced = new List<string>();
+            bool sawDimension = false;
 
             // What each point is tied to, as AutoCAD 2021's QDIM ties it: the ends of lines, the vertices of polylines, the
             // centres of circles and arcs, and existing ties on edited linear/ordinate dimensions.
@@ -814,12 +815,15 @@ namespace OpenCAD2D
                         replaced.Add(ordinate.Handle);
                         break;
                     }
+                    case DxfDimension _:
+                        sawDimension = true;
+                        break;
                 }
             }
 
             if (points.Count == 0)
             {
-                c.Write("No objects found to dimension.");
+                c.Write(sawDimension ? "Invalid number of dimension points found." : "No objects found to dimension.");
                 yield break;
             }
 
@@ -1103,17 +1107,61 @@ namespace OpenCAD2D
             );
 
             var row = new List<GeoPoint2>();
-            double lastAlong = double.NaN;
+            double tolAlong = c.Session.Tolerance.EqualPoint;
+            int idx = 0;
 
-            foreach (int i in order)
+            while (idx < order.Count)
             {
-                double along = level ? local[i].X : local[i].Y;
+                // Cluster consecutive points whose along-axis coordinates lie within Tolerance.EqualPoint, then pick the
+                // point nearest the dimension line (full tie-break: distance to across, across, along, original index).
+                double clusterStart = level ? local[order[idx]].X : local[order[idx]].Y;
+                int best = order[idx];
+                double bestAlong = clusterStart;
+                double bestAcross = level ? local[best].Y : local[best].X;
+                double bestNear = Math.Abs(bestAcross - across);
+                idx++;
 
-                if (row.Count == 0 || along - lastAlong > c.Session.Tolerance.EqualPoint)
+                while (idx < order.Count)
                 {
-                    row.Add(points[i]);
-                    lastAlong = along;
+                    int cand = order[idx];
+                    double candAlong = level ? local[cand].X : local[cand].Y;
+
+                    if (candAlong - clusterStart > tolAlong)
+                    {
+                        break;
+                    }
+
+                    double candAcross = level ? local[cand].Y : local[cand].X;
+                    double candNear = Math.Abs(candAcross - across);
+                    int cmp = candNear.CompareTo(bestNear);
+
+                    if (cmp == 0)
+                    {
+                        cmp = candAcross.CompareTo(bestAcross);
+                    }
+
+                    if (cmp == 0)
+                    {
+                        cmp = candAlong.CompareTo(bestAlong);
+                    }
+
+                    if (cmp == 0)
+                    {
+                        cmp = cand.CompareTo(best);
+                    }
+
+                    if (cmp < 0)
+                    {
+                        best = cand;
+                        bestAlong = candAlong;
+                        bestAcross = candAcross;
+                        bestNear = candNear;
+                    }
+
+                    idx++;
                 }
+
+                row.Add(points[best]);
             }
 
             if (row.Count == 0)
@@ -1226,16 +1274,21 @@ namespace OpenCAD2D
 
                     if (datum.HasValue)
                     {
-                        origin = datum.Value;
+                        // AutoCAD 2021 (05-round2:213-490): Baseline snaps datumPoint to the first row point whose
+                        // along-axis coordinate is at or after datumAlong (within tolerance), clamping to the last row
+                        // point when datumAlong lies past all points.
+                        double datumAlong = AlongOf(datum.Value);
+                        origin = row[row.Count - 1];
                         originAlong = AlongOf(origin);
 
-                        // When the datum aligns with a row point, anchor on that point so extension origins and ties match AutoCAD.
                         foreach (GeoPoint2 candidate in row)
                         {
-                            if (Math.Abs(AlongOf(candidate) - originAlong) <= tol)
+                            double ca = AlongOf(candidate);
+
+                            if (ca >= datumAlong - tol)
                             {
                                 origin = candidate;
-                                originAlong = AlongOf(candidate);
+                                originAlong = ca;
                                 break;
                             }
                         }
