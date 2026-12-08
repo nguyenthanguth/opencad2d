@@ -7,46 +7,58 @@ using GeometryHelper.Geometry;
 namespace OpenCAD2D
 {
     /// <summary>
-    /// MLEADEREDIT (MLE), as AutoCAD 2021's (its prompts probed in its console): "Select a multileader:", then "Specify leader
-    /// arrowhead location or [Remove leaders]:", each point given adding a leader line whose arrowhead stands there (as
-    /// <see cref="DxfMLeader.AddLeaderLine(GeoPoint3)"/> adds one), and under Remove leaders "Select leader to remove or [Add
-    /// leaders]:", the leader line picked taken away; Enter ends it, each change one edit of the command's one undo step. An
-    /// annotative multileader has each change made in the context of every scale it is shown at, not in its default's alone: a
-    /// line added for an arrowhead on the right of words lands against their right end at each scale, as AutoCAD 2021 lands it.
+    /// MLEADEREDIT (MLE), AIMLEADEREDITADD and AIMLEADEREDITREMOVE, as AutoCAD 2021's (its prompts probed in its console):
+    /// "Select a multileader:" (looping with "Object selected was not a multileader." or "1 was on a locked layer."), then
+    /// "Specify leader arrowhead location or [Remove leaders]:" (for MLEADEREDIT and AIMLEADEREDITADD), each point given
+    /// adding a leader line whose arrowhead stands there on the multileader's plane (as
+    /// <see cref="DxfMLeader.AddLeaderLine(GeoPoint3)"/> adds one), and under Remove leaders (or AIMLEADEREDITREMOVE)
+    /// "Specify leaders to remove or [Add leaders]:", the leader line picked taken away; Enter ends it, each change one
+    /// edit of the command's one undo step. An annotative multileader has each change made in the context of every scale it
+    /// is shown at, not in its default's alone: a line added for an arrowhead on the right of words lands against their
+    /// right end at each scale, as AutoCAD 2021 lands it.
     /// </summary>
     internal static partial class CadCommands
     {
-        private static IEnumerable<CadPrompt> MLeaderEdit(CadCommandContext c)
+        private static IEnumerable<CadPrompt> MLeaderEdit(CadCommandContext c) => MLeaderEdit(c, true);
+
+        private static IEnumerable<CadPrompt> MLeaderEditRemove(CadCommandContext c) => MLeaderEdit(c, false);
+
+        private static IEnumerable<CadPrompt> MLeaderEdit(CadCommandContext c, bool adding)
         {
-            yield return CadPrompt.ForEntity("Select a multileader");
+            string handle;
 
-            if (c.Input.Kind != CadInputKind.Selection)
+            while (true)
             {
-                yield break;
+                yield return CadPrompt.ForEntity("Select a multileader");
+
+                if (c.Input.Kind != CadInputKind.Selection)
+                {
+                    yield break;
+                }
+
+                handle = c.Input.Handles[0];
+                DxfEntity entity = c.Document.FindEntity(handle);
+
+                if (!(entity is DxfMLeader))
+                {
+                    c.Write("Object selected was not a multileader.");
+                    continue;
+                }
+
+                if (CadLayerEditor.IsLocked(c.Database, entity.Layer))
+                {
+                    c.Write("1 was on a locked layer.");
+                    continue;
+                }
+
+                break;
             }
-
-            string handle = c.Input.Handles[0];
-            DxfEntity entity = c.Document.FindEntity(handle);
-
-            if (!(entity is DxfMLeader))
-            {
-                c.Write("Object selected is not a multileader.");
-                yield break;
-            }
-
-            if (CadLayerEditor.IsLocked(c.Database, entity.Layer))
-            {
-                c.Write("The multileader is on a locked layer.");
-                yield break;
-            }
-
-            bool adding = true;
 
             while (true)
             {
                 yield return adding
                     ? CadPrompt.ForPoint("Specify leader arrowhead location", null, new[] { "Remove leaders" })
-                    : CadPrompt.ForPoint("Select leader to remove", null, new[] { "Add leaders" });
+                    : CadPrompt.ForPoint("Specify leaders to remove", null, new[] { "Add leaders" });
 
                 if (c.Input.Is("Remove leaders") || c.Input.Is("Add leaders"))
                 {
@@ -64,7 +76,14 @@ namespace OpenCAD2D
 
                 if (adding)
                 {
-                    ChangeLeaderLines(c, handle, "Leader line added", point, m => m.AddLeaderLine(P3(point)), true);
+                    ChangeLeaderLines(
+                        c,
+                        handle,
+                        "Leader line added",
+                        point,
+                        m => m.AddLeaderLine(P3(point, MLeaderElevation(m))),
+                        true
+                    );
                     continue;
                 }
 
@@ -84,6 +103,33 @@ namespace OpenCAD2D
 
                 ChangeLeaderLines(c, handle, "Leader line removed", point, m => m.RemoveLeaderLine(line));
             }
+        }
+
+        /// <summary>
+        /// The Z coordinate of a multileader's plane, as AutoCAD 2021 projects added leader arrowheads onto it regardless of
+        /// current ELEVATION or explicit point Z.
+        /// </summary>
+        private static double MLeaderElevation(DxfMLeader mleader)
+        {
+            foreach (int leader in mleader.GetLeaderIndexes())
+            {
+                foreach (int line in mleader.GetLeaderLineIndexes(leader))
+                {
+                    return mleader.GetLastVertex(line).Z;
+                }
+            }
+
+            if (mleader.ContentType == DxfContentType.MTextContent && mleader.HasContent())
+            {
+                return mleader.TextLocation.Z;
+            }
+
+            if (mleader.ContentType == DxfContentType.BlockContent && mleader.HasContent())
+            {
+                return mleader.BlockPosition.Z;
+            }
+
+            return mleader.GetPlane().Origin.Z;
         }
 
         /// <summary>

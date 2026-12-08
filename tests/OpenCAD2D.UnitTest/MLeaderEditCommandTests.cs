@@ -32,7 +32,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Specify leader arrowhead location or [Remove leaders]:", session.PromptText);
 
             Run(session, "R");
-            Assert.Equal("Select leader to remove or [Add leaders]:", session.PromptText);
+            Assert.Equal("Specify leaders to remove or [Add leaders]:", session.PromptText);
 
             Run(session, "A");
             Assert.Equal("Specify leader arrowhead location or [Remove leaders]:", session.PromptText);
@@ -111,7 +111,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(1, after.LeaderLineCount);
             int line = after.GetLeaderIndexes().SelectMany(after.GetLeaderLineIndexes).Single();
             Assert.True(after.GetFirstVertex(line).DistanceTo(new GeoPoint3(0, 0, 0)) < 1E-9);
-            Assert.Equal("Select leader to remove or [Add leaders]:", session.PromptText);
+            Assert.Equal("Specify leaders to remove or [Add leaders]:", session.PromptText);
             Run(session, Enter);
             Assert.True(document.Undo());
             Assert.Equal(2, Entity<DxfMLeader>(document, handle).LeaderLineCount);
@@ -137,7 +137,10 @@ namespace OpenCAD2D.UnitTest
 
             CadCommandSession session = Run(Session(document), "MLE", new[] { "A1" });
 
-            Assert.Contains("Object selected is not a multileader.", session.History);
+            Assert.Contains("Object selected was not a multileader.", session.History);
+            Assert.True(session.IsRunning);
+            Assert.Equal("Select a multileader:", session.PromptText);
+            Run(session, Enter);
             Assert.False(session.IsRunning);
             Assert.False(document.CanUndo);
         }
