@@ -49,6 +49,7 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "XREFTYPE", "1", 1, true };
             yield return new object[] { "XLOADCTL", "0", 0, true };
             yield return new object[] { "HPDLGMODE", "0", 0, true };
+            yield return new object[] { "HPBOUND", "0", 0, true };
             yield return new object[] { "HPBOUNDRETAIN", "1", 1, true };
             yield return new object[] { "HPNAME", "SOLID", "SOLID", true };
             yield return new object[] { "HPSCALE", "2", 2.0, true };

@@ -533,7 +533,7 @@ namespace OpenCAD2D
                 {
                     if (
                         loop.Sources.Count > 0
-                        && string.Equals(order[i], loop.Sources[0], StringComparison.OrdinalIgnoreCase)
+                        && loop.Sources.Any(s => string.Equals(order[i], s, StringComparison.OrdinalIgnoreCase))
                     )
                     {
                         return i;
@@ -653,32 +653,80 @@ namespace OpenCAD2D
             // even when Create separate hatches (HPSEPARATE = 1) splits them into separate hatch entities.
             CadHatchSettings resolved = WithOrigin(settings, KeptLoops(picks), run.OriginOnce);
             string fault = null;
+            int retainedRegions = 0;
             CadEditResult result = c.Apply(null, s =>
             {
                 foreach (List<IReadOnlyList<CadBoundaryLoop>> group in groups)
                 {
                     List<CadBoundaryLoop> loops = KeptLoops(group);
 
-                    // The polylines of the shapes drawn are made before the hatch, as AutoCAD makes them, so that it can follow them.
-                    Dictionary<CadBoundaryLoop, DxfPolyline> polylines = AppendDrawnPolylines(
+                    // The polylines of the shapes drawn and the derived boundaries kept under HPBOUNDRETAIN are made before
+                    // the hatch, as AutoCAD makes them, so that an associative hatch follows them. Selected objects are never
+                    // duplicated by HPBOUNDRETAIN.
+                    Dictionary<CadBoundaryLoop, DxfPolyline> drawnPolylines = AppendDrawnPolylines(
                         c,
                         s,
                         run,
                         group.SelectMany(p => p)
                     );
-                    DxfHatch hatch = AppendHatch(c, s, loops, resolved, null, run, polylines, out string made);
-                    fault = fault ?? made;
+                    var retained = new Dictionary<CadBoundaryLoop, IReadOnlyList<DxfEntity>>(drawnPolylines.Count);
 
-                    // The polylines of the loops derived are kept where asked.
-                    foreach (CadBoundaryLoop loop in loops)
+                    foreach (KeyValuePair<CadBoundaryLoop, DxfPolyline> pair in drawnPolylines)
                     {
-                        // A loop of an ellipse or a spline has no corners to make a polyline of.
-                        if (retain && loop.Vertices.Count > 0 && !run.Drawn.Contains(loop))
+                        retained[pair.Key] = new DxfEntity[] { pair.Value };
+                    }
+
+                    if (retain)
+                    {
+                        foreach (CadBoundaryLoop loop in loops)
                         {
-                            DxfPolyline kept = Current(c, LoopPolyline(loop));
-                            s.Append(c.Space, kept);
+                            if (loop.Selected || run.Drawn.Contains(loop))
+                            {
+                                continue;
+                            }
+
+                            if (loop.Vertices.Count > 0)
+                            {
+                                DxfPolyline kept = Current(c, LoopPolyline(loop));
+                                s.Append(c.Space, kept);
+                                retained[loop] = new DxfEntity[] { kept };
+                                continue;
+                            }
+
+                            // AutoCAD 2021 derives a REGION when a polyline cannot represent a picked ellipse/spline
+                            // boundary and associates the hatch with it; fall back to exact analytic curve entities
+                            // where ACIS region creation is unavailable (splines or R12 drawings).
+                            DxfUnknownEntity regionEntity = TryRetainCurveRegion(c, loop);
+
+                            if (regionEntity != null)
+                            {
+                                s.Append(c.Space, regionEntity);
+                                retained[loop] = new DxfEntity[] { regionEntity };
+                                retainedRegions++;
+                                continue;
+                            }
+
+                            List<DxfEntity> curveEntities = CadHatchBoundaries.BoundaryEntitiesOfLoop(
+                                loop,
+                                c.Session.Tolerance
+                            );
+
+                            if (curveEntities != null && curveEntities.Count > 0)
+                            {
+                                var appended = new List<DxfEntity>(curveEntities.Count);
+
+                                foreach (DxfEntity entity in curveEntities)
+                                {
+                                    appended.Add(s.Append(c.Space, Current(c, entity)));
+                                }
+
+                                retained[loop] = appended;
+                            }
                         }
                     }
+
+                    DxfHatch hatch = AppendHatch(c, s, loops, resolved, null, run, retained, out string made);
+                    fault = fault ?? made;
 
                     PlaceHatch(c, s, hatch, loops, order);
                 }
@@ -686,6 +734,11 @@ namespace OpenCAD2D
                 // The shapes drawn that no hatch took are kept as well.
                 AppendDrawnPolylines(c, s, run, run.Drawn);
             });
+
+            if (result.Succeeded && retainedRegions > 0)
+            {
+                c.Write("Polyline boundary could not be derived. Region created.");
+            }
 
             if (fault != null)
             {
@@ -695,6 +748,26 @@ namespace OpenCAD2D
             if (!result.Succeeded && result.Message != null)
             {
                 c.Write(result.Message);
+            }
+        }
+
+        private static DxfUnknownEntity TryRetainCurveRegion(CadCommandContext c, CadBoundaryLoop loop)
+        {
+            List<DxfCurve> curves = BoundaryRegionCurves(c, loop);
+
+            if (curves == null || curves.Count == 0)
+            {
+                return null;
+            }
+
+            try
+            {
+                DxfRegionShape shape = DxfRegionShape.Create(curves, null, c.Session.Tolerance);
+                return Current(c, DxfUnknownEntity.CreateRegion(shape, c.Database));
+            }
+            catch (Exception e) when (e is ArgumentException || e is NotSupportedException)
+            {
+                return null;
             }
         }
     }

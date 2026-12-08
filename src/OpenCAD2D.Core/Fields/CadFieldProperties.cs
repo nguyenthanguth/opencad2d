@@ -164,7 +164,7 @@ namespace OpenCAD2D
         );
 
         private static readonly PropertySet HatchSet = new PropertySet(
-            P("Area", CadFieldKind.Real, e => ((DxfHatch)e).Area),
+            P("Area", CadFieldKind.Real, e => CadHatchBoundaries.MeasureArea((DxfHatch)e)),
             P("PatternAngle", CadFieldKind.Angle, e => ((DxfHatch)e).PatternAngle),
             P("PatternName", CadFieldKind.Text, e => ((DxfHatch)e).PatternName ?? string.Empty),
             P("PatternScale", CadFieldKind.Real, e => ((DxfHatch)e).PatternScale)

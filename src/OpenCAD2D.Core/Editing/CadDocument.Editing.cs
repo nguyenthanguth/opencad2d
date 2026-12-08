@@ -490,6 +490,10 @@ namespace OpenCAD2D
                 // the edit back as well, where it used to reach the caller with the edit kept.
                 try
                 {
+                    Dictionary<string, GeoTransform3> insertBefore = CadHatchAssociation.CaptureBlockTransforms(
+                        this,
+                        planned
+                    );
                     apply(scope);
 
                     // The objects constraints tie to what the edit changed move to keep them (or the edit is taken back); what they
@@ -522,7 +526,7 @@ namespace OpenCAD2D
 
                     // An associative hatch follows edits to its boundary objects, or drops associativity when erased/opened or moved alone.
                     notices = new List<string>();
-                    followed.AddRange(CadHatchAssociation.Follow(this, planned, seen, notices));
+                    followed.AddRange(CadHatchAssociation.Follow(this, planned, seen, notices, insertBefore));
 
                     records = new List<CadEditRecord>(planned.Count + scope.Records.Count + followed.Count);
                     records.AddRange(planned);

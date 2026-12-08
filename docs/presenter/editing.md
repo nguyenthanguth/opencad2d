@@ -832,8 +832,8 @@ next (after a triangle, the third corner twice), until Enter; the whole command 
 (0, 10), (10, 10), (0, 20), (10, 20) is two solids, the second from (0, 10) and (10, 10).
 
 -BOUNDARY asks `Specify internal point or [Advanced options]:` and makes the area round each point and its islands as closed
-polylines, `BOUNDARY created 2 polylines`. Advanced options asks `Enter an option [Island detection/Object type]:` until
-Enter: island detection off makes the outer loop alone, and BOUNDARY takes the same settings for the rest of the session.
+polylines, `BOUNDARY created 2 polylines`. Advanced options asks `Enter an option [Boundary set/Island detection/Object type]:` until
+Enter: Boundary set asks `Specify candidate set for boundary [New/Everything] <Everything>:` (as `-HATCH` does), island detection off makes the outer loop alone, Object type reads and writes `HPBOUND` (`1` Polyline, `0` Region), and BOUNDARY takes the same settings for the rest of the session.
 BOUNDARY (`BO`) shows the window's Boundary Creation dialog first, as AutoCAD 2021's: Pick Points, Island detection, Boundary
 retention (Retain boundaries, always on, and the object type, Polyline or Region) and the boundary set: Current viewport,
 every object shown, or Existing set. New closes the dialog, asks `Select objects:` and shows it again with Existing set
@@ -843,9 +843,9 @@ point:` until Enter; Cancel ends the command with nothing kept. The request is a
 [`CadBoundaryRequest`](xref:OpenCAD2D.CadBoundaryRequest); with no window BOUNDARY asks the points at once.
 An area with an ellipse or a spline in it, as a side of the area or as an island, makes no polyline either: `Spline or
 ellipse detected. Cannot create boundary.`, as AutoCAD refuses it (HATCH takes such an area). An ellipse or spline elsewhere
-in the drawing does not stop it. With the object type Region, -BOUNDARY and BOUNDARY make a region of each loop instead
-(`BOUNDARY created 2 regions`), an island a region of its own and not a hole in the outer one; a whole ellipse is a region, a
-spline still refuses. AutoCAD's Boundary set is not built for -BOUNDARY.
+in the drawing does not stop it. With the object type Region (`HPBOUND` 0), -BOUNDARY and BOUNDARY make a region of each loop instead
+(`BOUNDARY created 2 regions`), an island a region of its own and not a hole in the outer one; whole ellipses and elliptic-arc loops make regions, while a
+spline still refuses (ACIS spline surfaces are not written).
 
 REGION asks `Select objects:` and makes a region of every closed loop the objects make: a circle, a whole ellipse and a closed
 polyline each alone, and lines, arcs, elliptical arcs and open polylines (the old heavy 2D POLYLINE too) whose ends meet two and two (four LINEs round a
@@ -897,10 +897,10 @@ written as AutoCAD writes one of one colour: the colour at 0, its shade or tint 
 (255, 200, 200) at 0.5 in a full red), the way AutoCAD 2021 worked out the ends of 45 pairs of colour and tint it was probed
 with; a value outside 0 to 1 is the nearer end.
 
--HATCH stores what it is given as AutoCAD 2021 does. A closed object selected is a loop of edges: a rectangle `0,0 10,10` is
+-HATCH stores what it is given as AutoCAD 2021 does. Select objects takes closed objects, chains separate open curves (lines, arcs, open polylines, elliptic arcs and splines) whose endpoints meet into closed loops, accepts standalone open polylines as `NotClosed` loops, and detects `TEXT`, `MTEXT` (as padded `Textbox` / `TextIsland` islands) and `INSERT` block geometry in both Pick internal point and Select objects. A closed object selected is a loop of edges: a rectangle `0,0 10,10` is
 four line edges, (0 0)-(10 0), (10 0)-(10 10), (10 10)-(0 10), (0 10)-(0 0), in the polyline's own order from its first
 vertex and the way it runs, a bulged side an arc edge (`72 2`, with its centre, radius and start and end angles, `73` 0 for
-one that runs clockwise), a circle one arc edge from 0 round; a loop found round a point keeps its polyline. The outer loop
+one that runs clockwise), a circle one arc edge from 0 round; a loop found round a point keeps its polyline for straight/arc shapes and exact analytic ellipse and spline edges whenever an ellipse or spline bounds it. The outer loop
 of each area is flagged 1, a loop inside it 16 and one inside that 0, so three squares 30, 20 and 10 wide one in another
 are 92 1, 16 and 0 (a loop made round a point is flagged as a polyline too, 3, 18 and 2, without the derived bit that
 would make AutoCAD 2021 want the pixel size of group 47). Every loop is stored whatever the island style is; the style,
@@ -934,24 +934,22 @@ a pattern that neither the presenter nor such a file has is reported at (0, 0) a
 HATCH asks `Pick internal point or [Select objects/Undo/seTtings]:` and takes, besides those words, `remove Boundaries` (the
 same questions as -HATCH's, taking the loops of the objects selected out of the hatch) and `Origin` (-HATCH's, kept in the
 settings the next hatch is made with), which the Hatch Creation tab starts. Select objects takes the closed objects and
-goes back to the point prompt, as AutoCAD does, Enter making the hatch (it ended the command before). The Options that -HATCH keeps are HATCH's too: island detection off keeps the outer loop of each area alone, Create separate hatches makes one hatch of
-each area picked, Retain Boundary Objects keeps a polyline of each boundary found (the variable HPBOUNDRETAIN, 0 or 1), and the
-draw order is the one -HATCH's DRaw order set. Associative hatches (`HPASSOC` = 1) update their loops automatically in the same undo step when a boundary or island object is moved, scaled, rotated, stretched or reshaped, drop an erased island loop while staying associative, keep associativity when transformed or copied/mirrored together with all their boundary objects, and disassociate with `Hatch boundary associativity removed.` when an outer boundary is erased, a multi-object boundary opens, or the hatch is transformed alone. HPDLGMODE (0 to 2, 2 at the start, as AutoCAD) says how HATCH shows its settings:
+goes back to the point prompt, as AutoCAD does, Enter making the hatch (it ended the command before). The Options that -HATCH keeps
+are HATCH's too: island detection off keeps the outer loop of each area alone, Create separate hatches makes one hatch of
+each area picked, Retain Boundary Objects keeps a polyline (or a `REGION` for picked ellipse/elliptic-arc boundaries, matching AutoCAD 2021, and always a `SPLINE` for spline loops, unlike AutoCAD 2021, since ACIS spline surfaces are not written) of each derived (picked) boundary found and associates the hatch with it without duplicating objects chosen by Select objects (the variable HPBOUNDRETAIN, 0 or 1), and the
+draw order is the one -HATCH's DRaw order set. Associative hatches (`HPASSOC` = 1) update their loops automatically in the same undo step when a boundary or island object (including `TEXT`, `MTEXT`, and `INSERT` boundary objects) is moved, scaled, rotated, stretched or reshaped, drop an erased island loop while staying associative, keep associativity when transformed or copied/mirrored together with all their boundary objects, and disassociate with `Hatch boundary associativity removed.` when an outer boundary is erased, a multi-object boundary opens, or the hatch is transformed alone. HPDLGMODE (0 to 2, 2 at the start, as AutoCAD) says how HATCH shows its settings:
 2 the Hatch Creation tab of the window, 1 the Hatch dialog first (shown where a window shows it, nothing where there is none),
 0 the command line alone.
 
 HATCHGENERATEBOUNDARY asks `Select hatch objects:` (the hatches selected before it are taken instead) and makes, as AutoCAD
 2021's console does (probed: a square hatched round a circle gave a polyline and a CIRCLE, on the current layer, with nothing
 said), a closed polyline on the current layer round each loop of each hatch, and a circle for a loop that is one whole circle
-(a circle cut in two or three arcs where other objects cross it is still a circle). The objects follow nothing, and the hatch is
-left as it is; one undo step. A loop with an ellipse or a spline edge, and a hatch not flat to the plan, are passed over with
+(a circle cut in two or three arcs where other objects cross it is still a circle), an `ELLIPSE` or `SPLINE` for a loop of a single ellipse or spline, and polylines with ellipses or splines for composite loops. The objects follow nothing, and the hatch is
+left as it is; one undo step. A hatch not flat to the plan is passed over with
 `1 loop of ellipses, splines or a tilted hatch cannot be made a boundary and was passed over.`
 
 HATCHSETBOUNDARY asks `Select hatch object:`, `Select objects to be used for the new boundary:` and `Erase selected linework?
-[Yes/No] <N>:` (the three prompts AutoCAD 2021 asks), takes the hatch's loops out and makes them anew from the closed objects
-selected, the outer loops and the islands as HATCH finds them. The hatch follows the new objects where it followed the old
-(probed: it stayed associative), and where the answer is Yes the unlocked objects are erased (reporting any on locked layers
-without erasing them) and it follows nothing. A square 100 by 60
+[Yes/No] <N>:` (the three prompts AutoCAD 2021 asks). When given a single closed boundary (one closed object or open curves chained into one loop), it replaces the hatch's loops and seed points (`(0, 0)`), follows the new objects where the hatch was associative, and erases unlocked objects when answered Yes (reporting any on locked layers without erasing them, and disassociating the hatch). When given multiple nested or disjoint closed boundaries, it answers `Unable to hatch the boundary.` and leaves the hatch unchanged, matching AutoCAD 2021. A square 100 by 60
 hatched round a circle of radius 10 and given a closed polyline 100 by 60 elsewhere fills 6 000 square units after, one loop.
 Objects that are not closed are counted, `1 object is not closed and cannot be a hatch boundary.`, and where none is closed `Valid
 hatch boundary not found.` and nothing is changed.
@@ -963,7 +961,7 @@ the hatch selected. DIsassociate says `Hatch
 boundary associativity removed.` Style asks Ignore, Outer or Normal. Properties asks the pattern, scale and angle as -HATCH's
 Properties does and lays them on each hatch, which keeps its own origin, association, island style and annotative state. DRaw order asks the five
 orders of -HATCH. ADd boundaries asks `Specify internal point or [Select objects]:` until Enter and adds each area found, or the
-loops of the closed objects selected, to the hatch, which follows their objects too where it followed those it had. Remove
+loops of the closed objects selected (prepending their seed points ahead of existing seeds, matching AutoCAD 2021), to the hatch, which follows their objects too where it followed those it had. Remove
 boundaries asks `Select objects:` and takes out the loops made of the objects selected (for a hatch that follows none, the loop
 with the same corners), an outer loop taking its nested islands with it while selecting one island leaves sibling islands alone. recreate Boundary asks `Enter type of boundary object
 [Region/Polyline] <Polyline>:` and `Reassociate hatch with new boundary? [Yes/No] <N>:`, and makes on the current layer a closed
@@ -4508,7 +4506,7 @@ and set where the presenter keeps it, listed in [`CadCommandRegistry.Variables`]
 | the window's lineweight toggle (`LWT` on the status bar, right-click for `Lineweight Settings…`) | LWDISPLAY | one lightweight undo step (no drawing copy, marks the drawing modified); written into the drawing |
 | read only | DIMSTYLE, EXTMIN, EXTMAX, TEXTJUSTIFY (kept in the drawing's `AcDbVariableDictionary`, `"."` until set by `TEXT`/`-TEXT` `Justify`, writable as a string via AutoLISP `setvar`, undone by `U`), UCSNAME, UCSORG, DWGNAME, DWGPREFIX, DATE, CDATE, TDCREATE, TDUCREATE, TDUPDATE, TDUUPDATE, TDINDWG, TDUSRTIMER | |
 | the header or drawing dictionary, too | LUNITS, LUPREC, AUNITS, AUPREC, ANGBASE, ANGDIR, INSUNITS, MEASUREMENT, UNITMODE, PLINEWID, PLINEGEN, FILLMODE, ELEVATION, THICKNESS, LIMCHECK, SPLFRAME, QTEXTMODE, ATTMODE, SPLINETYPE, SPLINESEGS, USERI1 to USERI5, USERR1 to USERR5, SKETCHINC, SKPOLY (2 survives DXF only; DWG keeps one bit), SKTOLERANCE, MIRRHATCH, REVCLOUDAPPROXARCLEN, DIMLAYER, HPLAYER, TEXTLAYER, OLEFRAME, PDFFRAME | one undo step |
-| the document or the session, too | HPNAME, HPSCALE, HPANG, HPSPACE, HPORIGIN, HPASSOC, HPDOUBLE, HPGAPTOL, HPISLANDDETECTION, HPISLANDDETECTIONMODE, HPORIGINMODE, HPDLGMODE, HPBOUNDRETAIN, HPSEPARATE, HPDRAWORDER, HPTRANSPARENCY, HPBACKGROUNDCOLOR, HPANNOTATIVE, HPCOLOR, GFANG, GFCLR1, GFCLR2, GFCLRLUM, GFCLRSTATE, GFNAME, GFSHIFT (the hatch, boundary and gradient settings), CIRCLERAD, POLYSIDES, TRIMEXTENDMODE, EXPLMODE (0 or 1, default 1; 0 blocks exploding non-uniformly or negatively scaled block references in EXPLODE and XPLODE), CMDECHO, EXPERT, HIGHLIGHT, PICKAUTO, PICKDRAG, OSNAPZ, LASTPOINT, ERRNO, ANNOAUTOSCALE, CONSTRAINTSOLVEMODE | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged) except ERRNO, ANNOAUTOSCALE, CONSTRAINTSOLVEMODE (not undone in AutoCAD 2021) |
+| the document or the session, too | HPNAME, HPSCALE, HPANG, HPSPACE, HPORIGIN, HPASSOC, HPDOUBLE, HPGAPTOL, HPISLANDDETECTION, HPISLANDDETECTIONMODE, HPORIGINMODE, HPDLGMODE, HPBOUND, HPBOUNDRETAIN, HPSEPARATE, HPDRAWORDER, HPTRANSPARENCY, HPBACKGROUNDCOLOR, HPANNOTATIVE, HPCOLOR, GFANG, GFCLR1, GFCLR2, GFCLRLUM, GFCLRSTATE, GFNAME, GFSHIFT (the hatch, boundary and gradient settings), CIRCLERAD, POLYSIDES, TRIMEXTENDMODE, EXPLMODE (0 or 1, default 1; 0 blocks exploding non-uniformly or negatively scaled block references in EXPLODE and XPLODE), CMDECHO, EXPERT, HIGHLIGHT, PICKAUTO, PICKDRAG, OSNAPZ, LASTPOINT, ERRNO, ANNOAUTOSCALE, CONSTRAINTSOLVEMODE | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged) except ERRNO, ANNOAUTOSCALE, CONSTRAINTSOLVEMODE (not undone in AutoCAD 2021) |
 | the window's Global settings, too | ARRAYASSOCIATIVITY, SAVETIME, ZOOMFACTOR, ISAVEBAK (1, the start, keeps the file QSAVE, SAVEAS and SAVE replace as `plan.bak`; 0 keeps none) | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged); kept in the settings file |
 | the `*Active` VPORT and each layout or floating viewport's VIEWPORT entity | UCSICON (group 74 in `*Active` / group 90 bits 0x20/0x40 in VIEWPORT; 0 to 3 per space and per layout viewport; 3 at first in model space, 1 in paper space, inherited from model space on new layout viewports), UCSVP (group 65 per `*Active` model tile / group 71 per layout sheet and floating VIEWPORT; 1 by default and on new `MVIEW` viewports), UCSFOLLOW (group 71 bit 8 per `*Active` model tile / group 90 bit 8 per layout sheet and floating VIEWPORT; 0 by default, copied from the active model-space tile on new `MVIEW` viewports); read on open and written on save, creating `*Active` when a minimal DXF had none | one undo step (`UCSICON` shares the UCSICON command's record and marks the drawing modified; `UCSFOLLOW` marks the drawing modified, while `UCSVP` set alone leaves a clean drawing unmodified except on a layout that has no paper-space viewport 1 yet (where creating viewport 1 modifies the drawing) — model-space undo, `UCSFOLLOW` giving `DBMOD = 4` and `UCSVP` alone leaving `DBMOD = 0` are measured in AutoCAD 2021, while undo inside a layout viewport is the presenter's reading as the 2021 console did not take it back); any transparent command that records a variable change, edit or view move (`'SETVAR`, `'VARNAME`, `'ZOOM`, `'PAN`, `'-LAYER`, etc.) lazily opens and joins the running command's single undo step as AutoCAD 2021 does (read-only transparent commands open no group, `UNDO` count/`Back` and `TEXTEDIT`'s `Undo` cancel any transparent change recorded at their own prompt while `UNDO` `Mark`/`BEgin`/`End`/`Control` keep it, and a save typed after a transparent change at one of its prompts writes the file and keeps the change) |
 | read only, too | DISTANCE, AREA, PERIMETER, VIEWCTR, VIEWSIZE | |
