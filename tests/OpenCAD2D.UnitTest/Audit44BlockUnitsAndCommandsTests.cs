@@ -4,6 +4,7 @@ using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using OpenCAD2D.SheetSets;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
 
@@ -378,6 +379,79 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
             Assert.Contains("Block \"BLK1\" redefined", session.History.Skip(before));
             Assert.IsType<DxfCircle>(Assert.Single(document.Database.BlockTable["BLK1"]));
+        }
+
+        [Fact]
+        public void Round2_F1_PublicAttachRequestKeepsBaseUnitlessFactor_AndSheetSetCommandUsesSessionDefaults()
+        {
+            // Resource drawing with INSUNITS = 0 (Unitless) and a model view.
+            string ulPath = Path.Combine(_folder, "unitless_model.dxf");
+            DxfDatabase ulDb = CadTemplate.CreateMetric();
+            ulDb.Insunits = DxfUnits.Undefined;
+            ulDb.ModelSpace.AppendEntity(new DxfLine(GeoPoint3.Origin, new GeoPoint3(100, 0, 0)));
+            ulDb.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(100, 0, 0), new GeoPoint3(100, 50, 0)));
+            ulDb.ViewTable.Add(
+                new DxfViewTableRecord
+                {
+                    Name = "PlanView",
+                    CenterPoint = new GeoPoint2(50, 25),
+                    Width = 100,
+                    Height = 50,
+                }
+            );
+            ulDb.Save(ulPath);
+
+            // 1. Public CadAttachRequest(document, kind) keeps base behaviour: 1.0 when either side is unitless.
+            CadDocument host = CadDocument.From(CadTemplate.CreateMetric(), Path.Combine(_folder, "host_pub.dxf"));
+            var publicReq = new CadAttachRequest(host, CadAttachKind.Xref) { FileName = ulPath };
+            Assert.Equal(DxfUnits.Undefined, publicReq.Units);
+            Assert.Equal(1.0, publicReq.UnitFactor, 9);
+
+            // 2. Sheet-set Place on Sheet command (with session) applies INSUNITSDEFSOURCE/INSUNITSDEFTARGET.
+            CadDocument sheet1 = CadDocument.From(SheetSetTestDrawings.Build("Plan"), Path.Combine(_folder, "s1.dxf"));
+            sheet1.Database.Insunits = DxfUnits.Millimeters;
+            sheet1.CurrentSpace = sheet1.Spaces.First(s => !s.IsModel);
+            CadCommandSession session1 = Start(sheet1);
+            CadPlaceOnSheetPlan plan = CadSheetSetPlacement.Plan(ulPath, "PlanView");
+            CadPlaceOnSheetResult placed1 = null;
+            Assert.True(session1.Start(CadSheetSetPlacement.Command(plan, "1:100", r => placed1 = r)));
+            Assert.True(session1.Feed(new GeoPoint2(200, 150)));
+            Assert.NotNull(placed1);
+            DxfBlockReference xref1 = All<DxfBlockReference>(sheet1.ModelSpace).Single();
+            Assert.Equal(25.4, xref1.ScaleFactors.X, 9);
+
+            // With INSUNITSDEFSOURCE = 4 (mm), the same Place on Sheet command scales unitless resource by 1.0.
+            CadDocument sheet2 = CadDocument.From(SheetSetTestDrawings.Build("Plan"), Path.Combine(_folder, "s2.dxf"));
+            sheet2.Database.Insunits = DxfUnits.Millimeters;
+            sheet2.CurrentSpace = sheet2.Spaces.First(s => !s.IsModel);
+            CadCommandSession session2 = Start(sheet2, "INSUNITSDEFSOURCE", "4");
+            CadPlaceOnSheetResult placed2 = null;
+            Assert.True(session2.Start(CadSheetSetPlacement.Command(plan, "1:100", r => placed2 = r)));
+            Assert.True(session2.Feed(new GeoPoint2(200, 150)));
+            Assert.NotNull(placed2);
+            DxfBlockReference xref2 = All<DxfBlockReference>(sheet2.ModelSpace).Single();
+            Assert.Equal(1.0, xref2.ScaleFactors.X, 9);
+        }
+
+        [Fact]
+        public void Round2_F3_BeditNewBlock_InheritsDrawingInsunits()
+        {
+            // Metric drawing (INSUNITS = 4): new block opened in BEDIT inherits Millimeters and inserts at 1x.
+            CadDocument metric = MetricDoc();
+            Assert.True(metric.OpenBlockEditor("NEW_MM").Succeeded);
+            Assert.Equal(DxfUnits.Millimeters, metric.Database.BlockTable["NEW_MM"].Units);
+            Assert.True(metric.CloseBlockEditor(true).Succeeded);
+
+            CadCommandSession session = Start(metric, "-INSERT", "NEW_MM", P(0, 0), "1", "1", "0");
+            DxfBlockReference inserted = All<DxfBlockReference>(metric.ModelSpace).Single();
+            Assert.Equal(1.0, inserted.ScaleFactors.X, 9);
+
+            // Unitless drawing (INSUNITS = 0): new block opened in BEDIT stays Undefined (Row 4).
+            CadDocument unitless = MetricDoc();
+            unitless.Database.Insunits = DxfUnits.Undefined;
+            Assert.True(unitless.OpenBlockEditor("NEW_UL").Succeeded);
+            Assert.Equal(DxfUnits.Undefined, unitless.Database.BlockTable["NEW_UL"].Units);
+            Assert.True(unitless.CloseBlockEditor(false).Succeeded);
         }
     }
 }

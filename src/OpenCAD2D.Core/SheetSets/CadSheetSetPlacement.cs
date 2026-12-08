@@ -229,7 +229,7 @@ namespace OpenCAD2D.SheetSets
                 throw new ArgumentNullException(nameof(scale));
             }
 
-            Prepared prepared = Prepare(document, layout, plan, scale);
+            Prepared prepared = Prepare(document, layout, plan, scale, null);
             CadPlaceOnSheetResult result = null;
             CadEditResult edit = document.ApplyEdit("PLACEONSHEET", prepared.Planned, s =>
                 result = Write(s, layout, plan, prepared, at)
@@ -350,7 +350,7 @@ namespace OpenCAD2D.SheetSets
 
             CadSpace layout = c.Space;
             string[] scales = ScaleNames(c.Document).ToArray();
-            double factor = UnitFactor(c.Document, plan);
+            double factor = UnitFactor(c.Document, plan, c.Session);
 
             while (true)
             {
@@ -366,7 +366,7 @@ namespace OpenCAD2D.SheetSets
 
                     try
                     {
-                        Prepared prepared = Prepare(c.Document, layout, plan, scale);
+                        Prepared prepared = Prepare(c.Document, layout, plan, scale, c.Session);
                         CadEditResult edit = c.Apply(prepared.Planned, s =>
                             result = Write(s, layout, plan, prepared, at)
                         );
@@ -456,11 +456,17 @@ namespace OpenCAD2D.SheetSets
             internal DxfDatabase Referenced { get; set; }
         }
 
-        /// <summary>The factor from the resource drawing's unit to the sheet drawing's, 1 where the drawings agree or one has no unit.</summary>
-        private static double UnitFactor(CadDocument document, CadPlaceOnSheetPlan plan) =>
-            new CadAttachRequest(document, CadAttachKind.Xref) { FileName = plan.DrawingFile }.UnitFactor;
+        /// <summary>The factor from the resource drawing's unit to the sheet drawing's, substituting INSUNITSDEFSOURCE/INSUNITSDEFTARGET when a command session is present, or 1 when either is unitless without a session.</summary>
+        private static double UnitFactor(CadDocument document, CadPlaceOnSheetPlan plan, CadCommandSession session) =>
+            new CadAttachRequest(document, CadAttachKind.Xref, session) { FileName = plan.DrawingFile }.UnitFactor;
 
-        private static Prepared Prepare(CadDocument document, CadSpace layout, CadPlaceOnSheetPlan plan, string scale)
+        private static Prepared Prepare(
+            CadDocument document,
+            CadSpace layout,
+            CadPlaceOnSheetPlan plan,
+            string scale,
+            CadCommandSession session
+        )
         {
             if (layout.IsModel)
             {
@@ -472,7 +478,7 @@ namespace OpenCAD2D.SheetSets
                 throw new ArgumentException("\"" + scale + "\" is not a scale: write it as 1:100.", nameof(scale));
             }
 
-            var request = new CadAttachRequest(document, CadAttachKind.Xref) { FileName = plan.DrawingFile };
+            var request = new CadAttachRequest(document, CadAttachKind.Xref, session) { FileName = plan.DrawingFile };
 
             if (request.Error != null)
             {

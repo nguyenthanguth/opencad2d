@@ -28,8 +28,8 @@ namespace OpenCAD2D
     public sealed class CadAttachRequest
     {
         private string _fileName;
-        private readonly DxfUnits _defaultSourceUnits = DxfUnits.Inches;
-        private readonly DxfUnits _defaultTargetUnits = DxfUnits.Inches;
+        private readonly DxfUnits _defaultSourceUnits = DxfUnits.Undefined;
+        private readonly DxfUnits _defaultTargetUnits = DxfUnits.Undefined;
 
         /// <summary>Makes the request of a document, as the dialog opens: the point asked, scale 1, no rotation, a relative path.</summary>
         /// <param name="document">The document.</param>
@@ -44,8 +44,11 @@ namespace OpenCAD2D
         internal CadAttachRequest(CadDocument document, CadAttachKind kind, CadCommandSession session)
             : this(document, kind)
         {
-            _defaultSourceUnits = CadCommands.DefaultSourceUnits(session);
-            _defaultTargetUnits = CadCommands.DefaultTargetUnits(session);
+            if (session != null)
+            {
+                _defaultSourceUnits = CadCommands.DefaultSourceUnits(session);
+                _defaultTargetUnits = CadCommands.DefaultTargetUnits(session);
+            }
         }
 
         /// <summary>Gets the document attached to.</summary>

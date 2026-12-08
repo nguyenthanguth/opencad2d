@@ -4,8 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** Registered `INSUNITSDEFSOURCE` and `INSUNITSDEFTARGET` (0–24, default `1` inches, persisted in app settings) and applied them in `INSERT`, `-INSERT`, `MINSERT`, `XATTACH` and `-XREF` whenever the block, external reference or target drawing is unitless (`0`), matching AutoCAD 2021 (`docs/presenter/editing.md`).
-- **FIXED.** `BLOCK`, `-BLOCK`, `WBLOCK` and `-WBLOCK` now preserve `INSUNITS = 0` (Unitless) instead of substituting millimetres (`docs/presenter/editing.md`).
+- **FIXED.** Registered `INSUNITSDEFSOURCE` and `INSUNITSDEFTARGET` (0–24, default `1` inches, persisted in app settings) and applied them in `INSERT`, `-INSERT`, `MINSERT`, `XATTACH`, `-XREF` and sheet-set `Place on Sheet` whenever the block, external reference or target drawing is unitless (`0`), matching AutoCAD 2021 (`docs/presenter/editing.md`).
+- **FIXED.** `BLOCK`, `-BLOCK`, `WBLOCK` and `-WBLOCK` now preserve `INSUNITS = 0` (Unitless) instead of substituting millimetres, and new blocks created via `BEDIT` or MCP `define_block` inherit the drawing's `INSUNITS` (`docs/presenter/editing.md`, `docs/presenter/mcp.md`).
 - **FIXED.** `-BLOCK` with `Annotative` set to `Yes` now sets uniform block scaling (`281 = 1`), `-WBLOCK` `<define new drawing>` now offers `[mOde]` (`Convert to block`/`Retain`/`Delete`), and redefining a block via `-BLOCK` or `-INSERT name=file` now writes `Block "<name>" redefined` while `-INSERT name=file` uses `<N>` with `Yes or No, please.` validation (`docs/presenter/editing.md`).
 - **FIXED.** `-TABLE` by a window (Auto columns, a fixed row count) shares the spare height equally across the rows and makes a table at the minimum row heights for a window at or below them, zero height included, as AutoCAD 2021 does; TABLE's Specify window uses the same rule.
 - **FIXED.** `PSLTSCALE` is now stored per layout in `AcDbLayout` group 70 bit 1 (syncing `$PSLTSCALE` on tab switch) and scales model-space linetypes inside layout viewports to paper units on screen and PDF (`docs/presenter/editing.md`).

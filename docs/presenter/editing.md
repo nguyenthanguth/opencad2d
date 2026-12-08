@@ -4498,7 +4498,7 @@ and set where the presenter keeps it, listed in [`CadCommandRegistry.Variables`]
 
 The units variables are the header's and what UNITS sets, so that LUPREC 2 writes the points of Recent Input to two places;
 LUNITS takes 1 to 5, LUPREC and AUPREC 0 to 8, AUNITS 0 to 4, INSUNITS 0 to 24 (a drawing of R12 has no `$INSUNITS` or
-`$MEASUREMENT` and says so), INSUNITSDEFSOURCE and INSUNITSDEFTARGET 0 to 24 (1 inches by default, persisted in app settings, substituting for unitless source blocks/external references or a unitless target drawing during `INSERT`, `-INSERT`, `MINSERT`, `XATTACH` and `-XREF`), and ANGBASE any angle, kept from 0 up to a turn and taken as typed, `-5` being `355`, whatever
+`$MEASUREMENT` and says so), INSUNITSDEFSOURCE and INSUNITSDEFTARGET 0 to 24 (1 inches by default, persisted in app settings, substituting for unitless source blocks/external references or a unitless target drawing during `INSERT`, `-INSERT`, `MINSERT`, `XATTACH`, `-XREF` and sheet-set `Place on Sheet`; API/MCP `insert_block_with_attributes` and `CadAttachRequest` without a command session do not apply them), and ANGBASE any angle, kept from 0 up to a turn and taken as typed, `-5` being `355`, whatever
 ANGBASE and ANGDIR are. PLINEWID is the width PLINE starts at (`Current line-width is 5.0000`), a negative one refused with
 `Cannot set PLINEWID to that value.` and not asked again; PLINEGEN 1 gives the polylines PLINE, RECTANG and POLYGON make the
 linetype generation of the whole polyline. FILLMODE 0 draws a SOLID and a wide polyline by its outline and draws nothing for

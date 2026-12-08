@@ -135,6 +135,8 @@ namespace OpenCAD2D
                     {
                         var record = new DxfBlockTableRecord { Name = made, Origin = new GeoPoint3(0.0, 0.0, 0.0) };
                         s.Database.BlockTable.Add(record);
+                        DxfUnits units = s.Database.Insunits;
+                        KeepValue(() => record.Units = units, record.Units != units);
                     }
                 );
 
