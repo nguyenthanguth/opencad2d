@@ -31,7 +31,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Measure(document, "DI", P(0, 0), P(100, 100));
 
             Assert.Contains("Distance = 141.4214,  Angle in XY Plane = 45,  Angle from XY Plane = 0", session.History);
-            Assert.Equal("Delta X = 100.0000,  Delta Y = 100.0000,  Delta Z = 0.0000", session.History.Last());
+            Assert.Equal("Delta X = 100.0000,  Delta Y = 100.0000,   Delta Z = 0.0000", session.History.Last());
             Assert.False(document.IsModified);
             Assert.False(document.CanUndo);
         }
@@ -60,7 +60,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal("Specify point:", session.PromptText);
             Run(session, "12.5,-3");
-            Assert.Equal("X = 12.5000     Y = -3.0000     Z = 0.0000", session.History.Last());
+            Assert.Equal(" X = 12.5000     Y = -3.0000     Z = 0.0000", session.History.Last());
         }
 
         [Fact]
@@ -93,7 +93,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Area = 2500.0000, Length = 150.0000", session.History.Last());
 
             Run(session, "AREA", "O", new[] { "A1" });
-            Assert.Equal("Selected object does not have an area.", session.History.Last());
+            Assert.Equal("Selected object does not have an area", session.History.Last());
+            Assert.True(session.IsRunning);
+            Run(session, Enter);
         }
 
         [Fact]
@@ -126,7 +128,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(circle >= 0 && text > circle, circle + " " + text);
             Assert.Contains("            radius   10.0000", session.History);
             Assert.Contains("              area  314.1593", session.History);
-            Assert.Contains("                  Contents = NOTE", session.History);
+            Assert.Contains("              text NOTE", session.History);
         }
 
         [Fact]

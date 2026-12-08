@@ -448,7 +448,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Angle = 45°", session.History.Last());
 
             Run(session, "D", P(0, 0), P(3, 4));
-            Assert.Equal("Delta X = 3.0000,  Delta Y = 4.0000,  Delta Z = 0.0000", session.History.Last());
+            Assert.Equal("Delta X = 3.0000,  Delta Y = 4.0000,   Delta Z = 0.0000", session.History.Last());
 
             Run(session, "X");
             Assert.False(session.IsRunning);

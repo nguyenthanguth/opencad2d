@@ -18,71 +18,18 @@ namespace OpenCAD2D
         /// <param name="lunits">LUNITS, 1 to 5; any other as decimal.</param>
         /// <param name="luprec">LUPREC, 0 to 8.</param>
         /// <returns>The text.</returns>
-        public static string Length(double value, int lunits, int luprec)
+        public static string Length(double value, int lunits, int luprec) =>
+            Length(value, lunits, luprec, unitmode: false);
+
+        /// <summary>
+        /// Writes a length in a drawing's units, applying <paramref name="unitmode"/> (AutoCAD's UNITMODE) and keeping
+        /// zero feet and zero inches (ignoring DIMZIN, as inquiry commands and command defaults write lengths).
+        /// </summary>
+        internal static string Length(double value, int lunits, int luprec, bool unitmode)
         {
+            int mode = lunits >= 1 && lunits <= 5 ? lunits : 2;
             int places = Math.Max(0, Math.Min(8, luprec));
-            double size = Math.Abs(value);
-            string text;
-
-            switch (lunits)
-            {
-                case 1:
-                    text = size.ToString(
-                        (places == 0 ? "0" : "0." + new string('0', places)) + "E+00",
-                        CultureInfo.InvariantCulture
-                    );
-                    break;
-                case 3:
-                    double feet3 = Math.Floor(size / 12.0);
-                    double inches3 = Math.Round(size - feet3 * 12.0, places, MidpointRounding.AwayFromZero);
-
-                    if (inches3 >= 12.0)
-                    {
-                        feet3++;
-                        inches3 -= 12.0;
-                    }
-
-                    text =
-                        Whole(feet3)
-                        + "'-"
-                        + inches3.ToString("F" + Whole(places), CultureInfo.InvariantCulture)
-                        + "\"";
-                    break;
-                case 4:
-                {
-                    long denominator = 1L << places;
-                    double scaled = Math.Round(size * denominator, MidpointRounding.AwayFromZero);
-
-                    if (!(scaled < 9.0E18))
-                    {
-                        goto case 1;
-                    }
-
-                    long sixteenths = (long)scaled;
-                    long feet4 = sixteenths / (12L * denominator);
-                    long rest = sixteenths - feet4 * 12L * denominator;
-                    text = Whole(feet4) + "'-" + Fraction(rest, denominator, true) + "\"";
-                    break;
-                }
-                case 5:
-                {
-                    long parts = 1L << places;
-                    double scaled = Math.Round(size * parts, MidpointRounding.AwayFromZero);
-
-                    if (!(scaled < 9.0E18))
-                    {
-                        goto case 1;
-                    }
-
-                    text = Fraction((long)scaled, parts, false);
-                    break;
-                }
-                default:
-                    text = size.ToString("F" + Whole(places), CultureInfo.InvariantCulture);
-                    break;
-            }
-
-            return value < 0.0 && Regex.IsMatch(text, "[1-9]") ? "-" + text : text;
+            return Lisp.LispUnits.Rtos(value, mode, places, dimzin: 1, unitmode: unitmode);
         }
 
         /// <summary>Writes an angle in a drawing's units, as AutoCAD's ANGTOS: measured from east, counter-clockwise.</summary>
@@ -511,27 +458,6 @@ namespace OpenCAD2D
                 + "'"
                 + seconds.ToString("F" + Whole(decimals), CultureInfo.InvariantCulture)
                 + "\"";
-        }
-
-        /// <summary>A whole number and its fraction over a power of two, reduced: 3 1/2, 1/2, or 3 where none is left.</summary>
-        private static string Fraction(long parts, long denominator, bool zero)
-        {
-            long whole = parts / denominator;
-            long top = parts % denominator;
-            long bottom = denominator;
-
-            while (top != 0 && top % 2 == 0)
-            {
-                top /= 2;
-                bottom /= 2;
-            }
-
-            if (top == 0)
-            {
-                return Whole(whole);
-            }
-
-            return (whole == 0 && !zero ? string.Empty : Whole(whole) + " ") + Whole(top) + "/" + Whole(bottom);
         }
 
         private static string Whole(double value) => value.ToString("0", CultureInfo.InvariantCulture);

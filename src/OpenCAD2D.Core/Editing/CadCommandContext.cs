@@ -354,6 +354,108 @@ namespace OpenCAD2D
         public static string Length(double value) =>
             (Math.Abs(value) < 5E-5 ? 0.0 : value).ToString("0.0000", CultureInfo.InvariantCulture);
 
+        /// <summary>How an area is written under Engineering or Architectural LUNITS (3 or 4).</summary>
+        internal enum AreaStyle
+        {
+            /// <summary>AREA command and LIST of polylines: <c>100.00 square in. (0.6944 square ft.)</c>.</summary>
+            Full,
+
+            /// <summary>LIST of CIRCLE: right-aligned to 9 chars + <c> sq in (0.5454 sq ft)</c>.</summary>
+            Circle,
+
+            /// <summary>LIST of REGION: left-aligned to 9 chars + <c> sq in (0.6944 sq ft)</c>.</summary>
+            Region,
+
+            /// <summary>LIST of ELLIPSE: <c>78.54 sq in (0.55 sq ft)</c> (same places for sq ft as sq in).</summary>
+            Ellipse,
+
+            /// <summary>LIST of HATCH: <c>100.00sq in (0.6944 sq ft)</c>.</summary>
+            Hatch,
+        }
+
+        /// <summary>
+        /// Writes a length in the drawing's LUNITS, LUPREC and UNITMODE, ignoring DIMZIN (zero feet and zero inches kept,
+        /// as AutoCAD 2021's inquiry commands DIST, ID, AREA, LIST, MEASUREGEOM and STATUS write lengths).
+        /// </summary>
+        internal static string FormatLength(DxfDatabase database, double value) =>
+            CadUnits.Length(value, database.Lunits, database.Luprec, database.Unitmode != 0);
+
+        /// <summary>Writes a length in the current drawing's LUNITS, LUPREC and UNITMODE.</summary>
+        internal string FormatLength(double value) => FormatLength(Database, value);
+
+        /// <summary>
+        /// Writes a counted angle (already adjusted for ANGBASE/ANGDIR where applicable) in the drawing's AUNITS, AUPREC
+        /// and UNITMODE, ignoring DIMZIN, as AutoCAD 2021's inquiry commands write angles.
+        /// </summary>
+        internal static string FormatAngle(DxfDatabase database, double countedRadians)
+        {
+            int aunits = ClampAunits(database.Aunits);
+            int auprec = ClampPrecision(database.Auprec, 8);
+            return Lisp.LispUnits.Angtos(
+                countedRadians,
+                aunits,
+                auprec,
+                dimzin: 0,
+                angbase: 0.0,
+                angdir: false,
+                unitmode: database.Unitmode != 0
+            );
+        }
+
+        /// <summary>Writes a counted angle in the current drawing's AUNITS, AUPREC and UNITMODE.</summary>
+        internal string FormatAngle(double countedRadians) => FormatAngle(Database, countedRadians);
+
+        /// <summary>Writes a measured angle as MEASUREGEOM writes it: appending <c>°</c> only when AUNITS is 0.</summary>
+        internal string FormatMeasureAngle(double countedRadians) =>
+            FormatAngle(countedRadians) + (ClampAunits(Database.Aunits) == 0 ? "°" : string.Empty);
+
+        /// <summary>Writes a fixed decimal number to <paramref name="precision"/> places using AutoCAD's half-away-from-zero rounding.</summary>
+        internal static string FormatFixed(double value, int precision) =>
+            Lisp.LispUnits.Rtos(value, 2, ClampPrecision(precision, 15), dimzin: 1, unitmode: false);
+
+        /// <summary>Writes an area in the drawing's LUNITS, LUPREC and UNITMODE.</summary>
+        internal static string FormatArea(DxfDatabase database, double value, AreaStyle style = AreaStyle.Full)
+        {
+            int lunits = ClampLunits(database.Lunits);
+            int luprec = ClampPrecision(database.Luprec, 8);
+
+            if (lunits != 3 && lunits != 4)
+            {
+                string plain = FormatLength(database, value);
+                return style == AreaStyle.Circle ? plain.PadLeft(9) : plain;
+            }
+
+            // Measured in AutoCAD 2021: Architectural uses 0/1/1/1/2/2/2/3/3 decimals for LUPREC 0..8; Engineering uses LUPREC.
+            int sqInPlaces = lunits == 3 ? luprec : (luprec + 2) / 3;
+            int sqFtPlaces = style == AreaStyle.Ellipse ? sqInPlaces : sqInPlaces + 2;
+            string sqIn = FormatFixed(value, sqInPlaces);
+            string sqFt = FormatFixed(value / 144.0, sqFtPlaces);
+
+            switch (style)
+            {
+                case AreaStyle.Circle:
+                    return sqIn.PadLeft(9) + " sq in (" + sqFt + " sq ft)";
+                case AreaStyle.Region:
+                    return sqIn.PadRight(9) + " sq in (" + sqFt + " sq ft)";
+                case AreaStyle.Ellipse:
+                    return sqIn + " sq in (" + sqFt + " sq ft)";
+                case AreaStyle.Hatch:
+                    return sqIn + "sq in (" + sqFt + " sq ft)";
+                default:
+                    return sqIn + " square in. (" + sqFt + " square ft.)";
+            }
+        }
+
+        /// <summary>Writes an area in the current drawing's LUNITS, LUPREC and UNITMODE.</summary>
+        internal string FormatArea(double value, AreaStyle style = AreaStyle.Full) =>
+            FormatArea(Database, value, style);
+
+        private static int ClampLunits(int lunits) => lunits >= 1 && lunits <= 5 ? lunits : 2;
+
+        private static int ClampAunits(int aunits) => aunits >= 0 && aunits <= 4 ? aunits : 0;
+
+        private static int ClampPrecision(int precision, int max) => Math.Max(0, Math.Min(max, precision));
+
         /// <summary>
         /// "Select objects:" (or its words as given) that says the objects on a locked layer each pick or window took right after
         /// its "N found" line, as AutoCAD 2021 says them; <see cref="Unlocked(IReadOnlyList{string})"/> then leaves them out without saying them again.
