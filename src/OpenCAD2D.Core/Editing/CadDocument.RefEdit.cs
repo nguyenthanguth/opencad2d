@@ -871,7 +871,7 @@ namespace OpenCAD2D
 
             if (last.Xref.Database != null && !last.Xref.Database.XrefEditEnabled)
             {
-                return CadRefEdit.XrefNotEditable(last.Xref.FullPath);
+                return CadRefEdit.XrefNotEditable(last.Insert.BlockTableRecord.PathName);
             }
 
             foreach (string extension in new[] { ".dwl", ".dwl2" })

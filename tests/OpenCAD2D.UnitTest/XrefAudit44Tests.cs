@@ -262,6 +262,90 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Row9_MinusRenameBlock_RenamesInjectedDependentStyleDimstyleAndBlockRecords()
+        {
+            string source = WriteXrefSource();
+            CadDocument initial = HostDocument("host_dep.dxf");
+            CadCommandSession initialSession = Session(initial);
+
+            Run(initialSession, "-XREF", "A", source, P(0, 0), Enter, Enter, Enter);
+
+            // Seed temporary STYLE, DIMSTYLE and BLOCK records so their handles/markers are valid, then rewrite them in the
+            // saved DXF as AutoCAD-style dependent xref_src|* records with group 70 = 48.
+            initial.Database.TextStyleTable.Add(
+                new DxfTextStyleTableRecord { Name = "TMP_XSTY", FileName = "arial.ttf" }
+            );
+            initial.Database.DimStyleTable.Add(new DxfDimStyleTableRecord { Name = "TMP_XDIM", Dimtxt = 4.0 });
+            var tmpBlock = new DxfBlockTableRecord { Name = "TMP_XBLK" };
+            initial.Database.BlockTable.Add(tmpBlock);
+            tmpBlock.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(5, 0, 0)));
+
+            string path = Path.Combine(_folder, "plans", "autocad_style_host.dxf");
+            initial.SaveAs(path);
+
+            string rewritten = RewriteToDependentXrefRecords(
+                File.ReadAllText(path),
+                ("STYLE", "TMP_XSTY", "xref_src|XSTY"),
+                ("DIMSTYLE", "TMP_XDIM", "xref_src|XDIM"),
+                ("BLOCK_RECORD", "TMP_XBLK", "xref_src|XBLK"),
+                ("BLOCK", "TMP_XBLK", "xref_src|XBLK")
+            );
+            File.WriteAllText(path, rewritten);
+
+            CadDocument document = CadDocument.Open(path);
+            Assert.True(document.Database.TextStyleTable.Has("xref_src|XSTY"));
+            Assert.True(document.Database.TextStyleTable["xref_src|XSTY"].IsDependent);
+            Assert.True(document.Database.TextStyleTable["xref_src|XSTY"].IsResolved);
+            Assert.True(document.Database.DimStyleTable.Has("xref_src|XDIM"));
+            Assert.True(document.Database.DimStyleTable["xref_src|XDIM"].IsDependent);
+            Assert.True(document.Database.DimStyleTable["xref_src|XDIM"].IsResolved);
+            Assert.True(document.Database.BlockTable.Has("xref_src|XBLK"));
+            Assert.True(document.Database.BlockTable["xref_src|XBLK"].IsDependent);
+            Assert.True(document.Database.BlockTable["xref_src|XBLK"].IsResolved);
+
+            CadCommandSession session = Session(document);
+            Run(session, "-RENAME", "B", "xref_src", "XREN");
+
+            Assert.False(session.IsRunning);
+            Assert.True(document.Database.BlockTable.Has("XREN"));
+            Assert.True(document.Database.TextStyleTable.Has("XREN|XSTY"));
+            Assert.False(document.Database.TextStyleTable.Has("xref_src|XSTY"));
+            Assert.True(document.Database.TextStyleTable["XREN|XSTY"].IsDependent);
+            Assert.True(document.Database.TextStyleTable["XREN|XSTY"].IsResolved);
+
+            Assert.True(document.Database.DimStyleTable.Has("XREN|XDIM"));
+            Assert.False(document.Database.DimStyleTable.Has("xref_src|XDIM"));
+            Assert.True(document.Database.DimStyleTable["XREN|XDIM"].IsDependent);
+            Assert.True(document.Database.DimStyleTable["XREN|XDIM"].IsResolved);
+
+            Assert.True(document.Database.BlockTable.Has("XREN|XBLK"));
+            Assert.False(document.Database.BlockTable.Has("xref_src|XBLK"));
+            Assert.True(document.Database.BlockTable["XREN|XBLK"].IsDependent);
+            Assert.True(document.Database.BlockTable["XREN|XBLK"].IsResolved);
+            Assert.Equal("48", BlockGroup(document.Database, "XREN|XBLK", 70));
+
+            // No old xref_src| prefix remains in the saved DXF, and reopening works cleanly.
+            string afterRename = document.Database.ToText();
+            Assert.DoesNotContain("xref_src|", afterRename, StringComparison.OrdinalIgnoreCase);
+            AssertReopens(document);
+
+            // Undo restores all three dependent records under xref_src| and Redo renames them back to XREN|.
+            Assert.True(document.Undo());
+            Assert.True(document.Database.BlockTable.Has("xref_src"));
+            Assert.True(document.Database.TextStyleTable.Has("xref_src|XSTY"));
+            Assert.False(document.Database.TextStyleTable.Has("XREN|XSTY"));
+            Assert.True(document.Database.DimStyleTable.Has("xref_src|XDIM"));
+            Assert.False(document.Database.DimStyleTable.Has("XREN|XDIM"));
+            Assert.True(document.Database.BlockTable.Has("xref_src|XBLK"));
+            Assert.False(document.Database.BlockTable.Has("XREN|XBLK"));
+
+            Assert.True(document.Redo());
+            Assert.True(document.Database.TextStyleTable.Has("XREN|XSTY"));
+            Assert.True(document.Database.DimStyleTable.Has("XREN|XDIM"));
+            Assert.True(document.Database.BlockTable.Has("XREN|XBLK"));
+        }
+
+        [Fact]
         public void Row11_MinusXbind_EndsImmediatelyAfterBinding_NoMatch_AndEmptyInput()
         {
             string source = WriteXrefSource();
@@ -347,11 +431,10 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Session(document);
 
             Run(session, "-XREF", "A", lockedSource, P(0, 0), Enter, Enter, Enter);
+            string lockedPathName = document.Database.BlockTable["locked_xref"].PathName;
             Run(session, "-REFEDIT", P(5, 0), Enter);
             Assert.Null(document.RefEdit);
-            Assert.Contains(session.History, line =>
-                line.StartsWith("Selected Xref Block is NOT editable:", StringComparison.Ordinal)
-            );
+            Assert.Contains("Selected Xref Block is NOT editable: " + lockedPathName, session.History);
 
             // Editable xref ($XEDIT = 1) opens REFEDIT normally.
             Run(session, "-XREF", "A", editableSource, P(30, 0), Enter, Enter, Enter);
@@ -381,6 +464,74 @@ namespace OpenCAD2D.UnitTest
         {
             Run(session, expression);
             return session.History.Last();
+        }
+
+        private static string RewriteToDependentXrefRecords(
+            string dxf,
+            params (string RecordType, string OldName, string NewName)[] rewrites
+        )
+        {
+            string[] lines = dxf.Replace("\r\n", "\n").Split('\n');
+            string currentType = null;
+            int recordStart = -1;
+
+            void FlushRecord(int end)
+            {
+                if (recordStart < 0 || currentType == null)
+                {
+                    return;
+                }
+
+                for (int r = 0; r < rewrites.Length; r++)
+                {
+                    if (rewrites[r].RecordType != currentType)
+                    {
+                        continue;
+                    }
+
+                    bool matched = false;
+
+                    for (int k = recordStart; k + 1 < end; k += 2)
+                    {
+                        string code = lines[k].Trim();
+                        string val = lines[k + 1].Trim();
+
+                        if (
+                            (code == "2" || (currentType == "BLOCK" && code == "3"))
+                            && string.Equals(val, rewrites[r].OldName, StringComparison.OrdinalIgnoreCase)
+                        )
+                        {
+                            lines[k + 1] = rewrites[r].NewName;
+                            matched = true;
+                        }
+                    }
+
+                    if (matched && currentType != "BLOCK_RECORD")
+                    {
+                        for (int k = recordStart; k + 1 < end; k += 2)
+                        {
+                            if (lines[k].Trim() == "70")
+                            {
+                                lines[k + 1] = "48";
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
+            for (int i = 0; i + 1 < lines.Length; i += 2)
+            {
+                if (lines[i].Trim() == "0")
+                {
+                    FlushRecord(i);
+                    currentType = lines[i + 1].Trim();
+                    recordStart = i;
+                }
+            }
+
+            FlushRecord(lines.Length);
+            return string.Join("\n", lines);
         }
 
         private static string BlockGroup(DxfDatabase database, string blockName, int code)

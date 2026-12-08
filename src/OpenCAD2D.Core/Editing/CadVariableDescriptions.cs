@@ -394,7 +394,7 @@ namespace OpenCAD2D
             ["XEDIT"] =
                 "1 lets this drawing be edited in place with REFEDIT when attached as an external reference, 0 prevents it.",
             ["XLOADCTL"] =
-                "Controls external reference demand-loading: 0 off, 1 enabled (original file locked), 2 enabled using a copy.",
+                "Controls external reference demand-loading: 0 off, 1 enabled (original file locked), 2 enabled using a copy. OpenCAD2D keeps the value but does not act on it.",
             ["XREFTYPE"] = "The default reference type in the Attach External Reference dialog: 0 Attach, 1 Overlay.",
 
             // Dimension variables: the style of the dimensions new dimensions take.

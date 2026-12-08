@@ -2793,7 +2793,7 @@ the box, the other; under SORTENTS 0, the one drawn first. Ctrl+W negates SELECT
 preserving the list-box choice as in AutoCAD 2021.
 
 XATTACH and -XREF Attach or Overlay attach a DXF as an external reference: a block flagged 4 (12 overlaid) naming the
-file, and an INSERT of it, one undo step (`XREFTYPE` 0/1 sets whether XATTACH defaults to Attach or Overlay, while `-XREF` always defaults to `<Attach>`; `XLOADCTL` 0/1/2 is registered with default 2). The presenter reads the file and draws its model space under the INSERT, its
+file, and an INSERT of it, one undo step (`XREFTYPE` 0/1 sets whether XATTACH defaults to Attach or Overlay, while `-XREF` always defaults to `<Attach>`; `XLOADCTL` 0/1/2 is registered with default 2 — OpenCAD2D keeps the value but does not act on it). The presenter reads the file and draws its model space under the INSERT, its
 layers named after the reference (`grid|GRID`) and its layer 0 taking the INSERT's. Of the file, the drawing takes the
 records AutoCAD 2021 writes for it, as its -XREF Attach of x.dwg wrote them: for each linetype but ByBlock, ByLayer and
 Continuous, `x|DASHED` with its description and dashes; for each layer but 0, `x|WALL` with its colour, linetype
