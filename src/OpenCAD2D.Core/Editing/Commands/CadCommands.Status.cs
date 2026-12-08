@@ -126,7 +126,7 @@ namespace OpenCAD2D
                     + OnOff(StatusNumbers(c, "SNAPMODE", 0.0)[0] != 0.0)
                     + "  Tablet off"
             );
-            lines.Add("Object snap modes:".PadRight(22) + SnapModes((int)StatusNumbers(c, "OSMODE", 0.0)[0]));
+            lines.Add(SnapModesLine((int)StatusNumbers(c, "OSMODE", 0.0)[0]));
             string disk = DiskLine(c.Document.FileName);
 
             if (disk != null)
@@ -207,8 +207,12 @@ namespace OpenCAD2D
             : weight == DxfLineWeight.ByLineWeightDefault ? "DEFAULT"
             : (((int)weight) / 100.0).ToString("0.00", CultureInfo.InvariantCulture) + " mm";
 
-        /// <summary>The object snap modes of an OSMODE as STATUS lists them, in alphabetical order, "None" for none.</summary>
-        private static string SnapModes(int mode)
+        /// <summary>
+        /// The "Object snap modes:" line of STATUS for an OSMODE: active snap names in alphabetical order (including
+        /// Gcenter for bit 1024), "None" when zero; when bit 16384 (F3 running osnap off) is set, AutoCAD 2021 writes
+        /// "Object snap modes:" alone with no active bits and appends a trailing comma after the listed bits otherwise.
+        /// </summary>
+        private static string SnapModesLine(int mode)
         {
             var modes = new List<string>();
             var names = new SortedDictionary<string, int>(StringComparer.Ordinal)
@@ -217,6 +221,7 @@ namespace OpenCAD2D
                 ["Center"] = 4,
                 ["Endpoint"] = 1,
                 ["Extension"] = 4096,
+                ["Gcenter"] = 1024,
                 ["Insertion"] = 64,
                 ["Intersection"] = 32,
                 ["Midpoint"] = 2,
@@ -236,7 +241,14 @@ namespace OpenCAD2D
                 }
             }
 
-            return modes.Count == 0 ? "None" : string.Join(", ", modes);
+            if ((mode & 16384) != 0)
+            {
+                return modes.Count == 0
+                    ? "Object snap modes:"
+                    : "Object snap modes:".PadRight(22) + string.Join(", ", modes) + ",";
+            }
+
+            return "Object snap modes:".PadRight(22) + (modes.Count == 0 ? "None" : string.Join(", ", modes));
         }
 
         /// <summary>"Free dwg disk (D:) space: 1263438.1 MBytes" for the disk of the drawing's file; null where it is not known.</summary>

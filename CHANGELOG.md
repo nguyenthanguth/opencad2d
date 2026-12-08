@@ -4,6 +4,11 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Added `DBLIST`, `DIST` `Multiple points` (`Arc`/`Close`/`Length`/`Undo`/`Total`), `AREA` point-picking `Arc`/`Length`/`CLose` segments and `MEASUREGEOM` `Volume` (`Object`/`Add volume`/`Subtract volume`/`eXit`), matching AutoCAD 2021 (`docs/presenter/editing.md`).
+- **FIXED.** Two-point `DIST` and `MEASUREGEOM` `Distance` now keep `LASTPOINT` on the first point while `Multiple points` keeps the last picked point, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+- **FIXED.** `MEASUREGEOM` now remembers the last chosen option as its default, offers `eXit` in `ARea`, loops `Select arc or circle:` with `Object selected is not a circle or arc.` on wrong picks in `Radius`, and prompts `<Specify vertex>` in `Angle`, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+- **FIXED.** `STATUS` now lists `Gcenter` (`OSMODE` bit 1024) and matches AutoCAD 2021's formatting when running object snap is off (`OSMODE` bit 16384) (`docs/presenter/editing.md`).
+- **FIXED.** Dynamic Input (`DYNMODE`) now parses `#` absolute and relative coordinates, feet-inch/fraction lengths and unit-marked or `AUNITS` 1–4 angles through Core's `CadUnits` parsers (`docs/presenter/app.md`).
 - **FIXED.** `-TABLE` by a window (Auto columns, a fixed row count) shares the spare height equally across the rows and makes a table at the minimum row heights for a window at or below them, zero height included, as AutoCAD 2021 does; TABLE's Specify window uses the same rule.
 - **FIXED.** `PSLTSCALE` is now stored per layout in `AcDbLayout` group 70 bit 1 (syncing `$PSLTSCALE` on tab switch) and scales model-space linetypes inside layout viewports to paper units on screen and PDF (`docs/presenter/editing.md`).
 - **FIXED.** `-PAGESETUP` and `-PLOT` now persist paper units (group 72), `None` (`none_device`, accepted by `-PAGESETUP` and refused by `-PLOT`), `Shade plot` (group 76), `Plot paper space first?` (group 70 bit 512) and `Hide paperspace objects?` (group 70 bit 8), matching AutoCAD 2021 (`docs/presenter/plot.md`).

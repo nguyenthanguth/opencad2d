@@ -71,9 +71,9 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal("Specify first corner point or [Object/Add area/Subtract area] <Object>:", session.PromptText);
             Run(session, P(0, 0), P(100, 0));
-            Assert.Equal("Specify next point or [Undo]:", session.PromptText);
+            Assert.Equal("Specify next point or [Arc/Length/Undo]:", session.PromptText);
             Run(session, P(100, 50), P(0, 50));
-            Assert.Equal("Specify next point or [Undo/Total] <Total>:", session.PromptText);
+            Assert.Equal("Specify next point or [Arc/Length/Undo/Total] <Total>:", session.PromptText);
             Run(session, Enter);
 
             Assert.Equal("Area = 5000.0000, Perimeter = 300.0000", session.History.Last());

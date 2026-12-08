@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -24,15 +25,36 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 a = c.Input.Point;
-            yield return CadPrompt.ForPoint("Specify second point", a);
+            yield return CadPrompt.ForPoint("Specify second point", a, new[] { "Multiple points" });
+
+            if (c.Input.Is("Multiple points"))
+            {
+                var points = new List<GeoPoint2>();
+                var bulges = new List<double>();
+                var closed = new Ref<bool>();
+                var total = new Ref<double>();
+
+                foreach (CadPrompt prompt in TraceMeasurePath(c, a, string.Empty, true, points, bulges, closed, total))
+                {
+                    yield return prompt;
+                }
+
+                c.Remember(DistanceKey, total.Value);
+                c.Write("Distance = " + Length(total.Value));
+                yield break;
+            }
 
             if (!c.Input.IsPoint)
             {
                 yield break;
             }
 
+            // AutoCAD 2021 leaves LASTPOINT on the first point after a two-point DIST (and MEASUREGEOM Distance).
+            GeoPoint2 b = c.Input.Point;
+            c.Session.LastPoint = a;
+
             // The angle and the deltas are along the axes of the UCS, as AutoCAD reports them.
-            GeoVector2 d = c.Session.Ucs.ToUcs(c.Input.Point - a);
+            GeoVector2 d = c.Session.Ucs.ToUcs(b - a);
             c.Remember(DistanceKey, d.Length);
             c.Write(
                 "Distance = "
@@ -62,14 +84,19 @@ namespace OpenCAD2D
         /// after Add area or Subtract area, a total each area measured is added to or taken from until Enter: a rectangle 100 by
         /// 50 added and a circle of radius 10 taken out leave "Total area = 4685.8407".
         /// </summary>
-        private static IEnumerable<CadPrompt> Area(CadCommandContext c)
+        private static IEnumerable<CadPrompt> Area(CadCommandContext c) => AreaBody(c, false);
+
+        private static IEnumerable<CadPrompt> AreaBody(CadCommandContext c, bool allowExit)
         {
-            yield return CadPrompt.ForPoint(
-                "Specify first corner point",
-                null,
-                new[] { "Object", "Add area", "Subtract area" },
-                "Object"
-            );
+            string[] firstKeywords = allowExit
+                ? new[] { "Object", "Add area", "Subtract area", "eXit" }
+                : new[] { "Object", "Add area", "Subtract area" };
+            yield return CadPrompt.ForPoint("Specify first corner point", null, firstKeywords, "Object");
+
+            if (c.Input.Is("eXit"))
+            {
+                yield break;
+            }
 
             if (!c.Input.Is("Add area") && !c.Input.Is("Subtract area"))
             {
@@ -86,11 +113,9 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForPoint(
-                    "Specify first corner point",
-                    null,
-                    new[] { "Object", adding ? "Subtract area" : "Add area" }
-                );
+                string other = adding ? "Subtract area" : "Add area";
+                string[] modeKeywords = allowExit ? new[] { "Object", other, "eXit" } : new[] { "Object", other };
+                yield return CadPrompt.ForPoint("Specify first corner point", null, modeKeywords);
 
                 if (c.Input.Is("Add area") || c.Input.Is("Subtract area"))
                 {
@@ -98,7 +123,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (!c.Input.IsPoint && !c.Input.Is("Object"))
+                if (c.Input.Is("eXit") || (!c.Input.IsPoint && !c.Input.Is("Object")))
                 {
                     yield break;
                 }
@@ -208,55 +233,380 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            var points = new List<GeoPoint2> { c.Input.Point };
+            var points = new List<GeoPoint2>();
+            var bulges = new List<double>();
+            var closed = new Ref<bool>();
+            var ignored = new Ref<double>();
+
+            foreach (
+                CadPrompt prompt in TraceMeasurePath(c, c.Input.Point, before, false, points, bulges, closed, ignored)
+            )
+            {
+                yield return prompt;
+            }
+
+            if (points.Count < 2)
+            {
+                yield break;
+            }
+
+            MeasureClosedPath(points, bulges, out double pathArea, out double pathPerimeter);
+            c.Write("Area = " + Length(pathArea) + ", Perimeter = " + Length(pathPerimeter));
+            KeepArea(c, pathArea, pathPerimeter);
+            measured?.Invoke(pathArea);
+        }
+
+        /// <summary>
+        /// Traces a sequence of straight and arc segments for DIST Multiple points, AREA and MEASUREGEOM Volume, reusing
+        /// PLINE's arc sub-options (<see cref="PlineArc"/>), tangent sweep (<see cref="SweepLeaving"/>) and leaving-tangent
+        /// math. Undo stays in the active mode (Line or Arc) as AutoCAD 2021 does.
+        /// </summary>
+        private static IEnumerable<CadPrompt> TraceMeasurePath(
+            CadCommandContext c,
+            GeoPoint2 start,
+            string before,
+            bool forDistance,
+            List<GeoPoint2> points,
+            List<double> bulges,
+            Ref<bool> closed,
+            Ref<double> totalDistance
+        )
+        {
+            points.Add(start);
+            bulges.Add(0.0);
+            var tangents = new List<GeoVector2> { c.Session.LastSegment ?? new GeoVector2(1.0, 0.0) };
+            var lengths = new List<double>();
+            double distance = 0.0;
+            bool arcs = false;
+            var plain = new[] { 0.0, 0.0 };
 
             while (true)
             {
-                bool total = points.Count >= 3;
-                yield return CadPrompt.ForPoint(
-                    before + "Specify next point",
-                    points[points.Count - 1],
-                    total ? new[] { "Undo", "Total" } : new[] { "Undo" },
-                    total ? "Total" : null
-                );
+                GeoPoint2 last = points[points.Count - 1];
+                GeoVector2 along = tangents[tangents.Count - 1];
+                int segments = points.Count - 1;
 
-                if (c.Input.IsPoint)
+                if (arcs)
                 {
-                    points.Add(c.Input.Point);
+                    string[] arcKeywords =
+                        segments >= 1
+                            ? new[] { "Angle", "CEnter", "CLose", "Direction", "Line", "Radius", "Second pt", "Undo" }
+                            : new[] { "Angle", "CEnter", "Direction", "Line", "Radius", "Second pt", "Undo" };
+                    yield return CadPrompt
+                        .ForPoint("Specify endpoint of arc" + HoldCtrl, last, arcKeywords)
+                        .BreakingBeforeKeywords()
+                        .Refusing("2D point or option keyword required.");
                 }
-                else if (c.Input.Is("Undo"))
+                else if (forDistance)
                 {
-                    if (points.Count > 1)
+                    string[] lineKeywords =
+                        segments >= 1
+                            ? new[] { "Arc", "Close", "Length", "Undo", "Total" }
+                            : new[] { "Arc", "Length", "Undo", "Total" };
+                    yield return CadPrompt.ForPoint("Specify next point", last, lineKeywords, "Total");
+                }
+                else
+                {
+                    bool offerTotal = points.Count >= 3;
+                    yield return CadPrompt.ForPoint(
+                        before + "Specify next point",
+                        last,
+                        offerTotal ? new[] { "Arc", "Length", "Undo", "Total" } : new[] { "Arc", "Length", "Undo" },
+                        offerTotal ? "Total" : null
+                    );
+                }
+
+                if (c.Input.Is("Arc"))
+                {
+                    arcs = true;
+
+                    if (forDistance && segments >= 1)
                     {
-                        points.RemoveAt(points.Count - 1);
+                        c.Write("Distance = " + Length(distance));
+                    }
+
+                    continue;
+                }
+
+                if (c.Input.Is("Line"))
+                {
+                    arcs = false;
+                    bulges[bulges.Count - 1] = 0.0;
+
+                    if (forDistance && segments >= 1)
+                    {
+                        c.Write("Distance = " + Length(distance));
+                    }
+
+                    continue;
+                }
+
+                if (c.Input.Is("Undo"))
+                {
+                    if (segments == 0)
+                    {
+                        c.Write("All segments already undone.");
+                        continue;
+                    }
+
+                    points.RemoveAt(points.Count - 1);
+                    bulges.RemoveAt(bulges.Count - 1);
+                    tangents.RemoveAt(tangents.Count - 1);
+                    bulges[bulges.Count - 1] = 0.0;
+                    c.Session.LastPoint = points[points.Count - 1];
+
+                    if (forDistance)
+                    {
+                        distance = Math.Max(0.0, distance - lengths[lengths.Count - 1]);
+                        lengths.RemoveAt(lengths.Count - 1);
+                        totalDistance.Value = distance;
+                        c.Write("Distance = " + Length(distance));
+                    }
+
+                    continue;
+                }
+
+                if (c.Input.Is("Total") || c.Input.IsNone)
+                {
+                    if (forDistance)
+                    {
+                        totalDistance.Value = distance;
+                        yield break;
+                    }
+
+                    if (points.Count < 2)
+                    {
+                        points.Clear();
+                        bulges.Clear();
+                    }
+
+                    yield break;
+                }
+
+                bool close = c.Input.Is("Close") || c.Input.Is("CLose");
+                bool fromLength = false;
+                GeoPoint2 next;
+                double sweep = 0.0;
+
+                if (close || c.Input.IsPoint)
+                {
+                    next = close ? points[0] : c.Input.Point;
+
+                    if (arcs)
+                    {
+                        sweep = SweepLeaving(c.Session.Tolerance, c.Input.Control ? along * -1.0 : along, next - last);
                     }
                 }
-                else if (c.Input.Is("Total") || points.Count >= 2)
+                else if (!arcs && c.Input.Is("Length"))
                 {
-                    break;
+                    yield return CadPrompt.ForDistance("Specify length of line", last);
+
+                    if (c.Input.Kind != CadInputKind.Number)
+                    {
+                        continue;
+                    }
+
+                    next = last + along * c.Input.Number;
+                    fromLength = true;
+                }
+                else if (arcs && !c.Input.IsNone)
+                {
+                    var end = new PlineArcEnd();
+
+                    foreach (CadPrompt prompt in PlineArc(c, c.Input.Text, last, along, end, plain))
+                    {
+                        yield return prompt;
+                    }
+
+                    if (!end.Done)
+                    {
+                        continue;
+                    }
+
+                    next = end.End;
+                    sweep = end.Sweep;
                 }
                 else
                 {
                     yield break;
                 }
+
+                if (!Guard.IsFinite(next.X) || !Guard.IsFinite(next.Y))
+                {
+                    c.Write("*Invalid*");
+                    continue;
+                }
+
+                if (arcs && NoArc(c, sweep))
+                {
+                    continue;
+                }
+
+                GeoVector2 span = next - last;
+
+                if (close)
+                {
+                    if (arcs && Math.Abs(sweep) <= AngleEpsilon)
+                    {
+                        c.Write("*Invalid*");
+                        continue;
+                    }
+
+                    double closeBulge = span.Length > c.Session.Tolerance.EqualPoint ? Math.Tan(sweep / 4.0) : 0.0;
+
+                    if (!Guard.IsFinite(closeBulge))
+                    {
+                        c.Write("*Invalid*");
+                        continue;
+                    }
+
+                    bulges[bulges.Count - 1] = closeBulge;
+                    distance += MeasureSegmentLength(last, next, closeBulge);
+                    totalDistance.Value = distance;
+                    closed.Value = true;
+                    yield break;
+                }
+
+                if (arcs && (span.Length <= c.Session.Tolerance.EqualPoint || Math.Abs(sweep) <= AngleEpsilon))
+                {
+                    c.Write("*Invalid*");
+                    continue;
+                }
+
+                double bulge = arcs ? Math.Tan(sweep / 4.0) : 0.0;
+
+                if (!Guard.IsFinite(bulge))
+                {
+                    c.Write("*Invalid*");
+                    continue;
+                }
+
+                double segLen = MeasureSegmentLength(last, next, bulge);
+                bulges[bulges.Count - 1] = bulge;
+                points.Add(next);
+                bulges.Add(0.0);
+                tangents.Add(span.Length > c.Session.Tolerance.EqualPoint ? LeavingTangent(span, arcs, sweep) : along);
+
+                if (fromLength)
+                {
+                    c.Session.LastPoint = next;
+                }
+
+                if (forDistance)
+                {
+                    lengths.Add(segLen);
+                    distance += segLen;
+                    totalDistance.Value = distance;
+                    c.Write("Distance = " + Length(distance));
+                }
+            }
+        }
+
+        private static double MeasureSegmentLength(GeoPoint2 from, GeoPoint2 to, double bulge)
+        {
+            double chord = (to - from).Length;
+
+            if (Math.Abs(bulge) <= 1E-12 || chord <= 0.0)
+            {
+                return chord;
             }
 
-            // The shoelace sum of the polygon closed back to its first point (shifted to origin to avoid catastrophic cancellation at large coordinates), and the length round it.
+            double sweep = 4.0 * Math.Atan(Math.Abs(bulge));
+            double sinHalf = Math.Sin(sweep / 2.0);
+            return sinHalf > 1E-12 ? (chord / (2.0 * sinHalf)) * sweep : chord;
+        }
+
+        /// <summary>
+        /// Measures the closed area and perimeter of a bulge path shifted to its first vertex to avoid cancellation at
+        /// large coordinates, reusing <see cref="DxfPolyline"/> for exact arc-bulge area and length.
+        /// </summary>
+        private static void MeasureClosedPath(
+            IReadOnlyList<GeoPoint2> points,
+            IReadOnlyList<double> bulges,
+            out double area,
+            out double perimeter
+        )
+        {
+            if (points.Count < 2)
+            {
+                area = 0.0;
+                perimeter = 0.0;
+                return;
+            }
+
             GeoPoint2 origin = points[0];
-            double twice = 0.0;
-            double perimeter = 0.0;
+            var poly = new DxfPolyline { Closed = true };
 
             for (int i = 0; i < points.Count; i++)
             {
                 GeoPoint2 p = points[i];
-                GeoPoint2 q = points[(i + 1) % points.Count];
-                twice += (p.X - origin.X) * (q.Y - origin.Y) - (q.X - origin.X) * (p.Y - origin.Y);
-                perimeter += (q - p).Length;
+                poly.AddVertexAt(i, new GeoPoint2(p.X - origin.X, p.Y - origin.Y), bulges[i], 0.0, 0.0);
             }
 
-            c.Write("Area = " + Length(Math.Abs(twice) / 2.0) + ", Perimeter = " + Length(perimeter));
-            KeepArea(c, Math.Abs(twice) / 2.0, perimeter);
-            measured?.Invoke(Math.Abs(twice) / 2.0);
+            area = poly.Area;
+            perimeter = poly.GetDistanceAtParameter(poly.EndParam);
+        }
+
+        /// <summary>Measures the area of a single entity (region, hatch or closed/open area-bearing curve) for AREA and MEASUREGEOM Volume.</summary>
+        private static bool TryMeasureObjectArea(DxfEntity entity, out double area)
+        {
+            if (entity is DxfUnknownEntity region && region.GetRegionShape() is DxfRegionShape shape)
+            {
+                area = shape.Area;
+                return true;
+            }
+
+            if (entity is DxfHatch hatch && TryMeasureHatch(hatch, out double hatchArea, out _))
+            {
+                area = hatchArea;
+                return true;
+            }
+
+            if (
+                entity is DxfCurve curve
+                && !(curve is DxfLine)
+                && !(curve is DxfArc)
+                && !(curve is DxfXline)
+                && !(curve is DxfRay)
+            )
+            {
+                area = curve.Area;
+                return true;
+            }
+
+            area = 0.0;
+            return false;
+        }
+
+        /// <summary>DBLIST: lists every entity in the drawing, Model space first then each paper-space layout, as AutoCAD 2021 does.</summary>
+        private static IEnumerable<CadPrompt> DbList(CadCommandContext c)
+        {
+            foreach (CadSpace space in c.Document.Spaces)
+            {
+                foreach (DxfEntity entity in space.Block)
+                {
+                    if (!string.IsNullOrEmpty(entity.Handle))
+                    {
+                        WriteListedEntity(c, entity, entity.Handle, space);
+                    }
+                }
+            }
+
+            yield break;
+        }
+
+        private static void WriteListedEntity(CadCommandContext c, DxfEntity entity, string handle, CadSpace space)
+        {
+            // The kind set in eight places and two more before its layer, as AutoCAD 2021 writes it: "LINE      Layer:",
+            // "DIMENSION  Layer:", "MULTILEADER  Layer:".
+            c.Write(new string(' ', 18) + ListedKind(entity).PadRight(8) + "  Layer: \"" + entity.Layer + "\"");
+            c.Write(new string(' ', 28) + "Space: " + (space == null || space.IsModel ? "Model space" : "Paper space"));
+            c.Write(new string(' ', 19) + "Handle = " + handle.ToLowerInvariant());
+
+            foreach (string line in Listed(c, entity, handle, space))
+            {
+                c.Write(line);
+            }
         }
 
         /// <summary>LIST: each object selected as AutoCAD lists it, its kind, layer, space and handle, then its shape.</summary>
@@ -279,18 +629,7 @@ namespace OpenCAD2D
                 }
 
                 CadSpace space = c.Document.FindSpace(handle);
-                // The kind set in eight places and two more before its layer, as AutoCAD 2021 writes it: "LINE      Layer:",
-                // "DIMENSION  Layer:", "MULTILEADER  Layer:".
-                c.Write(new string(' ', 18) + ListedKind(entity).PadRight(8) + "  Layer: \"" + entity.Layer + "\"");
-                c.Write(
-                    new string(' ', 28) + "Space: " + (space == null || space.IsModel ? "Model space" : "Paper space")
-                );
-                c.Write(new string(' ', 19) + "Handle = " + handle.ToLowerInvariant());
-
-                foreach (string line in Listed(c, entity, handle, space))
-                {
-                    c.Write(line);
-                }
+                WriteListedEntity(c, entity, handle, space);
             }
         }
 
