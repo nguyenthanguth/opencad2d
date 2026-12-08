@@ -749,8 +749,14 @@ namespace OpenCAD2D.UnitTest
                 Run(session, "QSAVE");
 
                 Assert.Equal("3", Assert.Single(All<DxfAttributeDefinition>(document.ModelSpace)).TextString);
+                // The saved DXF holds "3" written by QSAVE; reopening it in a fresh session re-evaluates EXPERT
+                // (a NotSaved session variable starting at 0) to "0" on open, matching AutoCAD 2021.
                 Assert.Equal(
                     "3",
+                    Assert.Single(DxfDatabase.Open(path).ModelSpace.OfType<DxfAttributeDefinition>()).TextString
+                );
+                Assert.Equal(
+                    "0",
                     Assert.Single(All<DxfAttributeDefinition>(CadDocument.Open(path).ModelSpace)).TextString
                 );
             }

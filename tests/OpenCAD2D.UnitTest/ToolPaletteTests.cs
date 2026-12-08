@@ -611,12 +611,15 @@ namespace OpenCAD2D.UnitTest
             CadTool tool = CadTool.ForHatch("Fade", "SOLID");
             tool.HatchType = CadHatchType.Gradient;
             tool.Gradient = "GR_SPHER";
+            tool.Angle = 30.0;
 
             Assert.True(session.StartTool(tool, P(40, 40)));
 
             DxfHatch hatch = document.Database.ModelSpace.OfType<DxfHatch>().Single();
             Assert.True(hatch.IsGradient);
             Assert.Equal("SPHERICAL", hatch.GradientName);
+            Assert.Equal(Math.PI / 6.0, hatch.GradientAngle, 9);
+            Assert.Equal(30.0, CadTool.FromObject(document, hatch).Angle, 9);
         }
 
         [Fact]

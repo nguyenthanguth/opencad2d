@@ -147,7 +147,6 @@ namespace OpenCAD2D
 
                 if (FindLayout(c, name) != null)
                 {
-                    c.Write("Layout \"" + name + "\" already exists, not created.");
                     yield break;
                 }
 

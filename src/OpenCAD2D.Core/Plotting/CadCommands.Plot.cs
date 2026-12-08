@@ -291,6 +291,7 @@ namespace OpenCAD2D
             string device =
                 chosen != null ? chosen.Name
                 : settings.IsRaster ? settings.DeviceName
+                : pageSetupOnly && settings.HasNoneDevice ? "None"
                 : CadPlotSettings.PdfDevice;
 
             while (true)
@@ -317,6 +318,23 @@ namespace OpenCAD2D
                 if (c.Input.Kind == CadInputKind.Text)
                 {
                     string typed = c.Input.Text.Trim();
+                    bool isNone =
+                        string.Equals(typed, "None", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(typed, CadPlotSettings.NoneDevice, StringComparison.OrdinalIgnoreCase);
+
+                    if (isNone)
+                    {
+                        if (!pageSetupOnly)
+                        {
+                            c.Write("Can not use None device for plotting.");
+                            yield break;
+                        }
+
+                        chosen = null;
+                        device = "None";
+                        break;
+                    }
+
                     bool builtIn =
                         string.Equals(typed, CadPlotSettings.PdfDevice, StringComparison.OrdinalIgnoreCase)
                         || CadPlotSettings.IsRasterDevice(typed);
@@ -362,6 +380,10 @@ namespace OpenCAD2D
                     sheets,
                     settings.Paper.IsPixels ? CadPaper.Default : settings.Paper
                 );
+            }
+            else if (pageSetupOnly && string.Equals(device, "None", StringComparison.OrdinalIgnoreCase))
+            {
+                settings.UseNoneDevice();
             }
             else
             {
@@ -634,10 +656,19 @@ namespace OpenCAD2D
             }
 
             // An image is measured in pixels alone, as AutoCAD's raster devices are.
+            string defaultPaperUnit = settings.PaperUnitsKind == DxfPlotPaperUnit.Inches ? "Inches" : "Millimeters";
             yield return settings.IsRaster
                 ? CadPrompt.ForKeyword("Enter paper units", new[] { "Pixels" }, "Pixels")
-                : CadPrompt.ForKeyword("Enter paper units", new[] { "Inches", "Millimeters" }, "Millimeters");
-            bool inches = c.Input.Is("Inches");
+                : CadPrompt.ForKeyword("Enter paper units", new[] { "Inches", "Millimeters" }, defaultPaperUnit);
+            bool inches =
+                !settings.IsRaster
+                && (c.Input.IsNone ? settings.PaperUnitsKind == DxfPlotPaperUnit.Inches : c.Input.Is("Inches"));
+
+            if (!settings.IsRaster)
+            {
+                settings.PaperUnitsKind = inches ? DxfPlotPaperUnit.Inches : DxfPlotPaperUnit.Millimeters;
+            }
+
             string units =
                 settings.IsRaster ? "Pixels"
                 : inches ? "Inches"
@@ -785,12 +816,27 @@ namespace OpenCAD2D
 
             if (space.IsModel)
             {
-                // A 2D plot is as displayed whatever is answered, as AutoCAD plots 2D Wireframe.
+                string defaultShade =
+                    settings.ShadePlot == DxfPlotSettingsShadePlotType.Wireframe ? "Legacy wireframe"
+                    : settings.ShadePlot == DxfPlotSettingsShadePlotType.Hidden ? "Legacy hidden"
+                    : settings.ShadePlot == DxfPlotSettingsShadePlotType.VisualStyle ? "Visual styles"
+                    : settings.ShadePlot == DxfPlotSettingsShadePlotType.Rendered ? "Rendered"
+                    : "As displayed";
                 yield return CadPrompt.ForKeyword(
                     "Enter shade plot setting",
                     new[] { "As displayed", "legacy Wireframe", "legacy Hidden", "Visual styles", "Rendered" },
-                    "As displayed"
+                    defaultShade
                 );
+
+                if (!c.Input.IsNone)
+                {
+                    settings.ShadePlot =
+                        c.Input.Is("legacy Wireframe") ? DxfPlotSettingsShadePlotType.Wireframe
+                        : c.Input.Is("legacy Hidden") ? DxfPlotSettingsShadePlotType.Hidden
+                        : c.Input.Is("Visual styles") ? DxfPlotSettingsShadePlotType.VisualStyle
+                        : c.Input.Is("Rendered") ? DxfPlotSettingsShadePlotType.Rendered
+                        : DxfPlotSettingsShadePlotType.AsDisplayed;
+                }
             }
             else
             {
@@ -801,9 +847,19 @@ namespace OpenCAD2D
                 );
                 settings.ScaleLineweights = c.Input.IsNone ? settings.ScaleLineweights : c.Input.Is("Yes");
 
-                // Paper space plots after its viewports and shows its objects, whatever is answered.
-                yield return CadPrompt.ForKeyword("Plot paper space first?", PlotYesNo, "No");
-                yield return CadPrompt.ForKeyword("Hide paperspace objects?", PlotYesNo, "No");
+                yield return CadPrompt.ForKeyword(
+                    "Plot paper space first?",
+                    PlotYesNo,
+                    settings.PlotPaperSpaceFirst ? "Yes" : "No"
+                );
+                settings.PlotPaperSpaceFirst = c.Input.IsNone ? settings.PlotPaperSpaceFirst : c.Input.Is("Yes");
+
+                yield return CadPrompt.ForKeyword(
+                    "Hide paperspace objects?",
+                    PlotYesNo,
+                    settings.HidePaperSpaceObjects ? "Yes" : "No"
+                );
+                settings.HidePaperSpaceObjects = c.Input.IsNone ? settings.HidePaperSpaceObjects : c.Input.Is("Yes");
             }
         }
 

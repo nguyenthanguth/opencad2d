@@ -281,7 +281,8 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Sheets();
             CadCommandSession session = Start(document, "-LAYOUT", "N", "LAYOUT1");
-            Assert.Equal("Layout \"LAYOUT1\" already exists, not created.", session.History.Last());
+            Assert.Equal(new[] { "Model", "Layout1" }, Names(document));
+            Assert.DoesNotContain(session.History, l => l.Contains("already exists"));
 
             Run(session, "-LAYOUT", "N", "a/b");
             Assert.Equal(
@@ -480,7 +481,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "LAYOUT", "C", "Sheet A", Enter);
             Assert.Equal("Layout \"Sheet A\" copied to \"Sheet A (2)\".", session.History.Last());
             Run(session, "LAYOUT", "N", "sheet a");
-            Assert.Equal("Layout \"sheet a\" already exists, not created.", session.History.Last());
+            Assert.DoesNotContain(session.History, l => l.Contains("already exists"));
             Run(session, "LAYOUT", "?");
             Assert.Equal(
                 "Layout: Sheet A       Block name: " + document.Spaces[1].Block.Name + ".",

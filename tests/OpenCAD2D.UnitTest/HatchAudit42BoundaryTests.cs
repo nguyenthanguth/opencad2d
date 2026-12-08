@@ -56,14 +56,14 @@ namespace OpenCAD2D.UnitTest
             Near(P(25, 25), hatch.GetSeedPointAt(0));
 
             // AutoCAD 2021 prepends new seed points ahead of existing ones: (85,25), (25,25).
-            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, Enter, "AD", P(85, 25), Enter);
+            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, "AD", P(85, 25), Enter);
             Assert.Equal(2, hatch.NumberOfLoops);
             Assert.Equal(2, hatch.NumSeedPoints);
             Near(P(85, 25), hatch.GetSeedPointAt(0));
             Near(P(25, 25), hatch.GetSeedPointAt(1));
 
             // Adding a selected object prepends (0,0) ahead of existing seeds: (0,0), (85,25), (25,25).
-            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, Enter, "AD", "S", new[] { third.Handle }, Enter, Enter);
+            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, "AD", "S", new[] { third.Handle }, Enter, Enter);
             Assert.Equal(3, hatch.NumberOfLoops);
             Assert.Equal(3, hatch.NumSeedPoints);
             Near(P(0, 0), hatch.GetSeedPointAt(0));
@@ -112,7 +112,7 @@ namespace OpenCAD2D.UnitTest
             Near(P(210, 10), hatch.GetSeedPointAt(0));
 
             // 2) Nested squares under Normal style: AutoCAD 2021 still answers "Unable to hatch the boundary." and leaves hatch unchanged.
-            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, Enter, "S", "Normal");
+            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, "S", "Normal");
             Assert.Equal(DxfHatchStyle.Normal, hatch.HatchStyle);
             Run(
                 session,
@@ -238,13 +238,13 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(0.5, genEllipse.RadiusRatio, 6);
             Assert.True(genEllipse.Closed);
 
-            Run(sE, "-HATCHEDIT", new[] { hE.Handle }, Enter, "B", "P", "Y");
+            Run(sE, "-HATCHEDIT", new[] { hE.Handle }, "B", "P", "Y");
             Assert.Equal(3, All<DxfEllipse>(docE.ModelSpace).Count);
             DxfEllipse recreatedEllipse = All<DxfEllipse>(docE.ModelSpace).Last();
             Assert.True(hE.Associative);
             Assert.Same(recreatedEllipse, Assert.Single(hE.GetAssociatedObjectsAt(0)));
 
-            Run(sE, "-HATCHEDIT", new[] { hE.Handle }, Enter, "B", "R", "N");
+            Run(sE, "-HATCHEDIT", new[] { hE.Handle }, "B", "R", "N");
             Assert.Single(docE.ModelSpace.Block.OfType<DxfUnknownEntity>(), e => e.DxfName == "REGION");
 
             // 2) Closed SPLINE loop: HATCHGENERATEBOUNDARY and -HATCHEDIT B P Y both create DxfSpline.
@@ -258,7 +258,7 @@ namespace OpenCAD2D.UnitTest
             Run(sS, "HATCHGENERATEBOUNDARY", new[] { hS.Handle }, Enter);
             Assert.Equal(2, All<DxfSpline>(docS.ModelSpace).Count);
 
-            Run(sS, "-HATCHEDIT", new[] { hS.Handle }, Enter, "B", "P", "Y");
+            Run(sS, "-HATCHEDIT", new[] { hS.Handle }, "B", "P", "Y");
             Assert.Equal(3, All<DxfSpline>(docS.ModelSpace).Count);
             DxfSpline recreatedSpline = All<DxfSpline>(docS.ModelSpace).Last();
             Assert.True(hS.Associative);
@@ -382,7 +382,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "-HATCH", P(50, 10), Enter);
             DxfHatch hatch = Assert.Single(All<DxfHatch>(doc.ModelSpace));
-            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, Enter, "B", "R", "N");
+            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, "B", "R", "N");
             Assert.Contains("Created 1 region.", session.History);
             DxfUnknownEntity reg = Assert.Single(doc.ModelSpace.Block.OfType<DxfUnknownEntity>(), e =>
                 e.DxfName == "REGION"

@@ -55,6 +55,22 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "HPGAPTOL", "1", 1.0, true };
             yield return new object[] { "HPISLANDDETECTION", "0", 0, true };
             yield return new object[] { "HPORIGINMODE", "1", 1, true };
+            yield return new object[] { "HPSPACE", "2.5", 2.5, true };
+            yield return new object[] { "HPORIGIN", "10,20", new[] { 10.0, 20.0 }, true };
+            yield return new object[] { "HPSEPARATE", "1", 1, true };
+            yield return new object[] { "HPDRAWORDER", "1", 1, true };
+            yield return new object[] { "HPTRANSPARENCY", "50", "50", true };
+            yield return new object[] { "HPBACKGROUNDCOLOR", "1", "1", true };
+            yield return new object[] { "HPANNOTATIVE", "1", 1, true };
+            yield return new object[] { "HPCOLOR", "1", "1", true };
+            yield return new object[] { "HPISLANDDETECTIONMODE", "0", 0, true };
+            yield return new object[] { "GFANG", "45", 0.7853981633974483, true };
+            yield return new object[] { "GFCLR1", "1", "1", true };
+            yield return new object[] { "GFCLR2", "3", "3", true };
+            yield return new object[] { "GFCLRLUM", "0.5", 0.5, true };
+            yield return new object[] { "GFCLRSTATE", "1", 1, true };
+            yield return new object[] { "GFNAME", "2", 2, true };
+            yield return new object[] { "GFSHIFT", "1", 1, true };
             yield return new object[] { "DIMLAYER", "0", "0", true };
             yield return new object[] { "TEXTLAYER", "0", "0", true };
             yield return new object[] { "ERRNO", "7", 7, false };
@@ -115,6 +131,7 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "UCSVP", "0", 0, true };
             yield return new object[] { "UCSFOLLOW", "1", 1, true };
             yield return new object[] { "CTAB", "Layout1", "Layout1", true };
+            yield return new object[] { "LAYOUTREGENCTL", "0", 0, true };
         }
 
         [Theory]
@@ -240,12 +257,30 @@ namespace OpenCAD2D.UnitTest
             );
 
             // Non-header variables that already use AlsoRecording on drawing-flagged definitions (PDFFRAME, PDFOSNAP, FRAME, UCSICON)
-            // are tested separately; every writable IsInDrawing == false variable must be in CoreVariables.
+            // are tested separately; CVPORT needs two viewports and is tested right below. Every other writable IsInDrawing == false variable must be in CoreVariables.
+            covered.Add("CVPORT");
             string[] missing = session
                 .Registry.Variables.Where(v => !v.IsReadOnly && !v.IsInDrawing && !covered.Contains(v.Name))
                 .Select(v => v.Name)
                 .ToArray();
             Assert.Empty(missing);
+        }
+
+        [Fact]
+        public void Cvport_SetvarThenUndo_MatchesAutoCad2021()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "-VPORTS", "2", "V");
+            int before = document.TiledViewports.Current.Id;
+            int other = document.TiledViewports.Tiles.First(t => t.Id != before).Id;
+
+            Run(session, "SETVAR", "CVPORT", other.ToString());
+            Assert.Equal(other, document.TiledViewports.Current.Id);
+            Assert.True(document.Undo());
+            Assert.Equal(before, document.TiledViewports.Current.Id);
+            Assert.True(document.Redo());
+            Assert.Equal(other, document.TiledViewports.Current.Id);
         }
 
         [Fact]

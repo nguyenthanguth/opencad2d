@@ -50,7 +50,7 @@ namespace OpenCAD2D
     /// the pattern, its angle and scale or spacing, the origin, the island style, whether it follows its objects, and the one
     /// colour or two of a gradient; and the layer, colour, background colour and transparency a new hatch takes in place of the
     /// current ones, and the widest gap a boundary is taken as closed over. AutoCAD's own start: ANSI31 at angle nought and
-    /// scale 1, associative, the Outer island style (HPISLANDDETECTION 1), a gradient GR_LINEAR from blue to a pale yellow, no gap tolerance, the
+    /// scale 1, associative, the Outer island style (HPISLANDDETECTION 1), a gradient GR_LINEAR from ACI 5 (blue) to ACI 2 (yellow), no gap tolerance, the
     /// current layer and colour.
     /// </summary>
     public sealed class CadHatchSettings
@@ -123,6 +123,12 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the name of the pattern, as ANSI31.</summary>
         public string PatternName { get; set; } = "ANSI31";
 
+        /// <summary>Gets or sets the group 2 name written for <see cref="CadHatchType.Solid"/> (<c>"SOLID"</c> or <c>"_SOLID"</c> when chosen via <c>_S</c>).</summary>
+        internal string SolidPatternName { get; set; } = "SOLID";
+
+        /// <summary>Gets or sets the group 2 name written for <see cref="CadHatchType.UserDefined"/> (<c>"_USER"</c> or <c>"_U"</c> when chosen via <c>_U</c>).</summary>
+        internal string UserPatternName { get; set; } = "_USER";
+
         /// <summary>
         /// Gets or sets the file the pattern is of: a full path of a .pat file, or <see cref="CadPatternFile.BuiltInName"/>;
         /// null to take it from the presenter's own set, and from a file of the user's support folders only where that set has
@@ -130,8 +136,11 @@ namespace OpenCAD2D
         /// </summary>
         public string PatternFile { get; set; }
 
-        /// <summary>Gets or sets the angle of the pattern or the gradient, in degrees.</summary>
+        /// <summary>Gets or sets the angle of a pattern or user-defined hatch (<c>HPANG</c>), in degrees; a gradient fill uses <see cref="GradientAngle"/>.</summary>
         public double Angle { get; set; }
+
+        /// <summary>Gets or sets the angle of a gradient fill (<c>GFANG</c>), in degrees, kept apart from <see cref="Angle"/>.</summary>
+        public double GradientAngle { get; set; }
 
         /// <summary>Gets or sets the scale of a pattern of a file: 2 draws its lines twice as far apart.</summary>
         public double Scale { get; set; } = 1.0;
@@ -157,13 +166,13 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the gradient, by the name AutoCAD's dialog gives it: GR_LINEAR.</summary>
         public string GradientName { get; set; } = "GR_LINEAR";
 
-        /// <summary>Gets or sets the first colour of a gradient: blue, as GFCLR1 starts.</summary>
-        public DxfColor GradientColor1 { get; set; } = DxfColor.FromRgb(0, 0, 255);
+        /// <summary>Gets or sets the first colour of a gradient: ACI 5 (blue), as GFCLR1 starts.</summary>
+        public DxfColor GradientColor1 { get; set; } = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 5);
 
-        /// <summary>Gets or sets the second colour of a gradient: a pale yellow (255, 255, 153), as GFCLR2 starts.</summary>
-        public DxfColor GradientColor2 { get; set; } = DxfColor.FromRgb(255, 255, 153);
+        /// <summary>Gets or sets the second colour of a gradient: ACI 2 (yellow), as GFCLR2 starts.</summary>
+        public DxfColor GradientColor2 { get; set; } = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 2);
 
-        /// <summary>Gets or sets whether a gradient is centred (its shift nought) rather than shifted a quarter towards its end.</summary>
+        /// <summary>Gets or sets whether a gradient is centred (its shift 0) rather than shifted (1, as GFSHIFT 1).</summary>
         public bool GradientCentered { get; set; } = true;
 
         /// <summary>
@@ -193,7 +202,7 @@ namespace OpenCAD2D
         /// <summary>The owning document's database accessor when these settings belong to an open document, so <see cref="Layer"/> stays backed by <c>HPLAYER</c> in <c>AcDbVariableDictionary</c>.</summary>
         internal Func<DxfDatabase> LayerDatabase { get; set; }
 
-        /// <summary>Gets or sets the layer a new hatch is on; null for the current layer, as HPLAYER's "." says. A layer the drawing has not (any more) leaves the hatch on the current one.</summary>
+        /// <summary>Gets or sets the layer a new hatch is on; null for the current layer, as HPLAYER's "." says. A layer the drawing does not have yet is created when the hatch is made.</summary>
         public string Layer
         {
             get
@@ -265,7 +274,7 @@ namespace OpenCAD2D
                 settings.Type = CadHatchType.Gradient;
                 int known = Array.IndexOf(GradientNamesOfDxf, (hatch.GradientName ?? string.Empty).ToUpperInvariant());
                 settings.GradientName = known >= 0 ? GradientNamesOfAutoCad[known] : GradientNamesOfAutoCad[0];
-                settings.Angle = hatch.GradientAngle * 180.0 / Math.PI;
+                settings.GradientAngle = hatch.GradientAngle * 180.0 / Math.PI;
                 settings.GradientCentered = hatch.GradientShift == 0.0f;
                 settings.GradientOneColor = hatch.GradientOneColorMode;
                 settings.GradientTint = hatch.ShadeTintValue;
@@ -283,6 +292,13 @@ namespace OpenCAD2D
             if (hatch.IsSolidFill)
             {
                 settings.Type = CadHatchType.Solid;
+                settings.SolidPatternName = string.Equals(
+                    hatch.PatternName,
+                    "_SOLID",
+                    StringComparison.OrdinalIgnoreCase
+                )
+                    ? "_SOLID"
+                    : "SOLID";
                 return settings;
             }
 
@@ -291,6 +307,9 @@ namespace OpenCAD2D
             if (hatch.PatternType == DxfHatchPatternType.UserDefined)
             {
                 settings.Type = CadHatchType.UserDefined;
+                settings.UserPatternName = string.Equals(hatch.PatternName, "_U", StringComparison.OrdinalIgnoreCase)
+                    ? "_U"
+                    : "_USER";
                 settings.Spacing = hatch.PatternSpace;
                 settings.Double = hatch.PatternDouble;
                 return settings;
@@ -389,9 +408,16 @@ namespace OpenCAD2D
             hatch.HatchStyle = IslandStyle;
 
             // The layer, colour and transparency of a new hatch where the settings give them, else the current ones it has.
-            if (Layer != null && database.LayerTable.Has(Layer))
+            if (Layer != null)
             {
-                hatch.Layer = Layer;
+                if (hatch.IsResident)
+                {
+                    hatch.Layer = CadCenterMarks.LayerFor(database, Layer);
+                }
+                else if (database.LayerTable.Has(Layer))
+                {
+                    hatch.Layer = database.LayerTable[Layer].Name;
+                }
             }
 
             if (Color != null)
@@ -404,15 +430,20 @@ namespace OpenCAD2D
                 hatch.Transparency = Transparency.Value;
             }
 
-            if (BackgroundColor != null && (Type == CadHatchType.Pattern || Type == CadHatchType.UserDefined))
+            if (BackgroundColor != null && Type != CadHatchType.Gradient)
             {
                 hatch.BackgroundColor = BackgroundColor;
+            }
+
+            if (hatch.IsResident)
+            {
+                CadHatchOrigin.WriteOriginXData(hatch, new GeoPoint2(OriginX, OriginY));
             }
 
             switch (Type)
             {
                 case CadHatchType.Solid:
-                    hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "SOLID");
+                    SetPatternSafe(hatch, DxfHatchPatternType.PreDefined, SolidPatternName);
                     return null;
                 case CadHatchType.Gradient:
                     hatch.SetGradient(DxfGradientPatternType.PreDefinedGradient, DxfGradientName(GradientName));
@@ -435,14 +466,25 @@ namespace OpenCAD2D
                         hatch.ShadeTintValue = (float)Math.Max(0.0, Math.Min(1.0, GradientTint));
                     }
 
-                    hatch.GradientAngle = Angle * Math.PI / 180.0;
-                    hatch.GradientShift = GradientCentered ? 0.0f : 0.25f;
+                    hatch.GradientAngle = GradientAngle * Math.PI / 180.0;
+                    hatch.GradientShift = GradientCentered ? 0.0f : 1.0f;
+
+                    if (IslandStyle == DxfHatchStyle.Outer)
+                    {
+                        SetPatternNameGroup(hatch, "SOLID,_O");
+                    }
+                    else if (IslandStyle == DxfHatchStyle.Ignore)
+                    {
+                        SetPatternNameGroup(hatch, "SOLID,_I");
+                    }
+
                     return null;
                 case CadHatchType.UserDefined:
-                    hatch.SetHatchPattern(DxfHatchPatternType.UserDefined, "_USER");
+                    hatch.SetHatchPattern(DxfHatchPatternType.UserDefined, UserPatternName);
                     hatch.PatternAngle = Angle * Math.PI / 180.0;
                     hatch.PatternSpace = Spacing;
                     hatch.PatternDouble = Double;
+                    CadHatchOrigin.SetUserDefinedOrigin(hatch, OriginX, OriginY);
                     return null;
             }
 
@@ -453,9 +495,12 @@ namespace OpenCAD2D
                 return "A pattern must have a name on one line.";
             }
 
-            if (string.Equals(name, "SOLID", StringComparison.OrdinalIgnoreCase))
+            if (
+                string.Equals(name, "SOLID", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "_SOLID", StringComparison.OrdinalIgnoreCase)
+            )
             {
-                hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "SOLID");
+                SetPatternSafe(hatch, DxfHatchPatternType.PreDefined, name.ToUpperInvariant());
                 return null;
             }
 
@@ -496,8 +541,8 @@ namespace OpenCAD2D
 
             bool custom = pattern != null;
 
-            // Else the presenter's own set, the default; the user's support folders only for a name it has not.
-            pattern = pattern ?? CadPatternFile.FindBuiltIn(name);
+            // Else the presenter's own set, the default (scaled to inches when MEASUREMENT is 0); the user's support folders only for a name it has not.
+            pattern = pattern ?? CadPatternFile.InUnitsOf(CadPatternFile.FindBuiltIn(name), database);
             string path = own || pattern != null ? string.Empty : document.PatternSearchPath;
 
             if (!string.Equals(database.PatternSearchPath, path, StringComparison.Ordinal))
@@ -525,6 +570,55 @@ namespace OpenCAD2D
 
             hatch.SetPatternDefinitions(pattern.Place(Angle, Scale, OriginX, OriginY));
             return null;
+        }
+
+        /// <summary>
+        /// Sets a hatch's pattern, handling AutoCAD's <c>_SOLID</c> alias (which GeometryHelper's
+        /// <see cref="DxfHatch.SetHatchPattern"/> would otherwise treat as an empty pattern) and <c>_U</c>/<c>_USER</c>
+        /// user-defined aliases.
+        /// </summary>
+        internal static void SetPatternSafe(DxfHatch hatch, DxfHatchPatternType type, string name)
+        {
+            if (
+                string.Equals(name, "SOLID", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "_SOLID", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "SOLID");
+
+                if (string.Equals(name, "_SOLID", StringComparison.OrdinalIgnoreCase))
+                {
+                    SetPatternNameGroup(hatch, "_SOLID");
+                }
+
+                return;
+            }
+
+            if (
+                string.Equals(name, "_USER", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "_U", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                hatch.SetHatchPattern(DxfHatchPatternType.UserDefined, name.ToUpperInvariant());
+                return;
+            }
+
+            hatch.SetHatchPattern(type, name);
+        }
+
+        /// <summary>Updates group 2 (pattern name) inside the <c>AcDbHatch</c> record without clearing solid/gradient flags.</summary>
+        internal static void SetPatternNameGroup(DxfHatch hatch, string name)
+        {
+            int start = CadHatchOrigin.AcDbHatchStart(hatch, out DxfFile file, out IReadOnlyList<DxfTypedValue> groups);
+
+            for (int i = start; i < groups.Count; i++)
+            {
+                if (groups[i].TypeCode == 2)
+                {
+                    file.SetValueAt(hatch.Item, i, name);
+                    return;
+                }
+            }
         }
     }
 

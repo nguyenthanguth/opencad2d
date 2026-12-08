@@ -58,7 +58,7 @@ namespace OpenCAD2D.Mcp
             SystemVariables
                 .Documented.Where(e => e.Kind == SystemVariables.VariableKind.Angle)
                 .Select(e => e.Name)
-                .Concat(new[] { "DIMJOGANG", "HPANG", "SNAPANG" }),
+                .Concat(new[] { "DIMJOGANG", "GFANG", "HPANG", "SNAPANG" }),
             StringComparer.OrdinalIgnoreCase
         );
 

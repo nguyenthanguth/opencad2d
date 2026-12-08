@@ -1995,6 +1995,12 @@ namespace OpenCAD2D
         /// </summary>
         public bool IsFrameNotPlotted { get; internal set; }
 
+        /// <summary>
+        /// Gets whether the owning layout's <c>PSLTSCALE</c> (bit 1 of <c>AcDbLayout</c> group 70) is on, scaling
+        /// model-space linetype patterns inside this viewport to paper space units (<c>1 / Scale</c>).
+        /// </summary>
+        internal bool PaperSpaceLinetypeScale { get; set; }
+
         /// <summary>Gets the X of the centre of the frame, in paper units.</summary>
         public double CenterX { get; }
 

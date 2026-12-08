@@ -131,13 +131,60 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Gets the printable area of a layout in paper-space units (what <c>MVIEW Fit</c> fills, matching AutoCAD 2021),
+        /// falling back to <see cref="PaperBounds"/> when the layout has no configured paper size or positive printable area.
+        /// Empty for model space.
+        /// </summary>
+        internal DisplayBox PrintableBounds
+        {
+            get
+            {
+                if (IsModel)
+                {
+                    return DisplayBox.Empty;
+                }
+
+                try
+                {
+                    DisplayBox printable = PrintableBox(Layout);
+
+                    if (!printable.IsEmpty)
+                    {
+                        return printable;
+                    }
+                }
+                catch (Exception exception)
+                    when (exception is InvalidOperationException
+                        || exception is ArgumentException
+                        || exception is FormatException
+                        || exception is NotSupportedException
+                    )
+                {
+                    // Fall back to PaperBounds when plot settings cannot be read.
+                }
+
+                return PaperBounds;
+            }
+        }
+
+        /// <summary>
         /// Computes a layout's full sheet bounds in paper-space units from its plot settings (<c>PlotPaperSize</c>,
         /// <c>PlotPaperMargins</c>, <c>PlotOrigin</c>, <c>PlotRotation</c> and <c>PlotPaperUnits</c>); empty when the
         /// layout has no positive configured paper size. Inch values (converted from millimetres by dividing by 25.4)
         /// are rounded to 12 decimal places so exact sheets such as Letter with 0.25 in margins land on <c>-0.25</c>,
         /// <c>10.75</c> and <c>8.25</c> without IEEE-754 division noise.
         /// </summary>
-        internal static DisplayBox SheetBox(DxfLayout layout)
+        internal static DisplayBox SheetBox(DxfLayout layout) => PaperBox(layout, printableOnly: false);
+
+        /// <summary>
+        /// Computes a layout's printable area in paper-space units from its plot settings (the sheet inset by its
+        /// non-printable margins on all four sides, so Letter 11×8.5 in landscape with 0.25 in margins yields
+        /// (0, 0)–(10.5, 8.0) and A3 420×297 mm with 7.5 / 20 mm margins yields (0, 0)–(405, 257)); empty when the
+        /// layout has no positive configured paper size or the margins leave no positive printable area.
+        /// </summary>
+        internal static DisplayBox PrintableBox(DxfLayout layout) => PaperBox(layout, printableOnly: true);
+
+        private static DisplayBox PaperBox(DxfLayout layout, bool printableOnly)
         {
             if (layout == null)
             {
@@ -171,12 +218,43 @@ namespace OpenCAD2D
                 layout.PlotRotation == DxfPlotRotation.Degrees090 || layout.PlotRotation == DxfPlotRotation.Degrees270;
             double width = (turned ? size.Y : size.X) / divisor;
             double height = (turned ? size.X : size.Y) / divisor;
-            double left = ((turned ? margins.MinPoint.Y : margins.MinPoint.X) + origin.X) / divisor;
-            double bottom = ((turned ? margins.MinPoint.X : margins.MinPoint.Y) + origin.Y) / divisor;
-            double minX = -left;
-            double minY = -bottom;
-            double maxX = width - left;
-            double maxY = height - bottom;
+            double minX;
+            double minY;
+            double maxX;
+            double maxY;
+
+            if (printableOnly)
+            {
+                if (!Guard.IsFinite(margins.MaxPoint.X) || !Guard.IsFinite(margins.MaxPoint.Y))
+                {
+                    return DisplayBox.Empty;
+                }
+
+                double leftMargin = (turned ? margins.MinPoint.Y : margins.MinPoint.X) / divisor;
+                double bottomMargin = (turned ? margins.MinPoint.X : margins.MinPoint.Y) / divisor;
+                double rightMargin = (turned ? margins.MaxPoint.Y : margins.MaxPoint.X) / divisor;
+                double topMargin = (turned ? margins.MaxPoint.X : margins.MaxPoint.Y) / divisor;
+                double originX = origin.X / divisor;
+                double originY = origin.Y / divisor;
+                minX = -originX;
+                minY = -originY;
+                maxX = width - leftMargin - rightMargin - originX;
+                maxY = height - bottomMargin - topMargin - originY;
+
+                if (!(maxX > minX) || !(maxY > minY))
+                {
+                    return DisplayBox.Empty;
+                }
+            }
+            else
+            {
+                double left = ((turned ? margins.MinPoint.Y : margins.MinPoint.X) + origin.X) / divisor;
+                double bottom = ((turned ? margins.MinPoint.X : margins.MinPoint.Y) + origin.Y) / divisor;
+                minX = -left;
+                minY = -bottom;
+                maxX = width - left;
+                maxY = height - bottom;
+            }
 
             if (inches)
             {
@@ -186,8 +264,8 @@ namespace OpenCAD2D
                 maxY = Math.Round(maxY, 12);
             }
 
-            var sheet = new DisplayBox(minX, minY, maxX, maxY);
-            return sheet.IsFinite ? sheet : DisplayBox.Empty;
+            var box = new DisplayBox(minX, minY, maxX, maxY);
+            return box.IsFinite ? box : DisplayBox.Empty;
         }
 
         private DisplayBox Paper()
@@ -304,6 +382,7 @@ namespace OpenCAD2D
         private readonly object _handleLock = new object();
         private Dictionary<string, DxfItem> _byHandle;
         private Dictionary<string, DxfBlockTableRecord> _blockByHandle;
+        private bool _hasHatch;
 
         /// <summary>
         /// Draws an entity that is in no space as it would be drawn once added, by the builder that draws the spaces, for a
@@ -334,7 +413,7 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="database">The scratch's records, which the caller has filled.</param>
         internal CadDocument MakeScratch(DxfDatabase database) =>
-            new CadDocument(database, FileName) { _hasPath = _hasPath, Fonts = Fonts };
+            new CadDocument(database, FileName, _hasPath) { Fonts = Fonts };
 
         /// <summary>The width the display gives the words of a text, as MIRROR measures one it keeps readable.</summary>
         internal double TextWidth(DxfDBText text) => _builder.WidthOf(text);
@@ -460,7 +539,7 @@ namespace OpenCAD2D
             }
 
             ModelSpace = model;
-            CurrentSpace = model;
+            CurrentSpace = database.TileMode ? model : DefaultPaperSpace() ?? model;
 
             // The clocks of TIME run from the moment the drawing is opened, so that a save writes the time edited in all.
             _times = new CadDocumentTimes(this);
@@ -469,7 +548,7 @@ namespace OpenCAD2D
             _refEdit = ResumeRefEdit();
 
             // The fields of a drawing opened are evaluated again as FIELDEVAL says.
-            UpdateFields(CadFieldContexts.Open);
+            UpdateFields(CadFieldContexts.Open, CadCommands.VariableLookup(this));
         }
 
         /// <summary>The layouts of a drawing other than model space, in the order of their tabs, a tie by name.</summary>
@@ -601,7 +680,7 @@ namespace OpenCAD2D
                 database.File.ReadDrawingAhead(cancellationToken);
             }
 
-            return new CadDocument(WithHandles(database), fileName) { _hasPath = hasPath };
+            return new CadDocument(WithHandles(database), fileName, hasPath);
         }
 
         /// <summary>Opens a DXF from a stream, reading the header values it leaves out as <see cref="Open(string)"/> does.</summary>
@@ -645,10 +724,7 @@ namespace OpenCAD2D
             }
 
             bool hasPath = !string.IsNullOrEmpty(path);
-            return new CadDocument(WithHandles(database), hasPath ? Path.GetFullPath(path) : name)
-            {
-                _hasPath = hasPath,
-            };
+            return new CadDocument(WithHandles(database), hasPath ? Path.GetFullPath(path) : name, hasPath);
         }
 
         /// <summary>
@@ -785,6 +861,26 @@ namespace OpenCAD2D
                 _lastPaperSpace = value;
             }
 
+            if (value != null && !value.IsBlockEditor && Database != null)
+            {
+                if (Database.TileMode != value.IsModel)
+                {
+                    Database.TileMode = value.IsModel;
+                }
+
+                DxfLayout layout = CadPlotSettings.LayoutOf(this, value);
+
+                if (layout != null)
+                {
+                    bool psltscale = CadLayouts.PaperSpaceLinetypeScaleOf(layout);
+
+                    if (Database.Psltscale != psltscale)
+                    {
+                        Database.Psltscale = psltscale;
+                    }
+                }
+            }
+
             if (
                 _replayingSettings
                 || !clearViewHistory
@@ -809,10 +905,11 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets the active paper space layout: the layout currently shown, or the last paper layout shown while model space
-        /// is current (falling back to the last layout in <see cref="Spaces"/> before any layout has been shown, or null when
-        /// the drawing has no layouts). Shared by ActiveX <c>PaperSpace</c> and LISP <c>entnext</c>/<c>entlast</c>.
+        /// is current (falling back to the last layout in <see cref="Spaces"/> when <paramref name="preferPaperSpaceBlock"/>
+        /// is false, or the layout holding <c>*Paper_Space</c> / first layout when true; null when the drawing has no layouts).
+        /// Shared by ActiveX <c>PaperSpace</c>, LISP <c>entnext</c>/<c>entlast</c>, <c>TILEMODE 0</c> and <c>LAYOUT</c>.
         /// </summary>
-        internal CadSpace ActivePaperSpace()
+        internal CadSpace ActivePaperSpace(bool preferPaperSpaceBlock = false)
         {
             if (_currentSpace != null && !_currentSpace.IsModel && !_currentSpace.IsBlockEditor)
             {
@@ -822,6 +919,31 @@ namespace OpenCAD2D
             if (_lastPaperSpace != null && _spaces.Contains(_lastPaperSpace))
             {
                 return _lastPaperSpace;
+            }
+
+            if (preferPaperSpaceBlock)
+            {
+                CadSpace first = null;
+
+                foreach (CadSpace space in _spaces)
+                {
+                    if (space.IsModel || space.IsBlockEditor)
+                    {
+                        continue;
+                    }
+
+                    if (ReferenceEquals(space.Block, Database.PaperSpace))
+                    {
+                        return space;
+                    }
+
+                    if (first == null)
+                    {
+                        first = space;
+                    }
+                }
+
+                return first;
             }
 
             for (int i = _spaces.Count - 1; i >= 0; i--)
@@ -834,6 +956,13 @@ namespace OpenCAD2D
 
             return null;
         }
+
+        /// <summary>
+        /// Gets the layout <c>TILEMODE 0</c> switches to and <c>LAYOUT</c> offers from Model space: the layout currently shown,
+        /// else the last layout shown in this session, else the layout holding <c>*Paper_Space</c> (falling back to the first
+        /// layout tab), matching AutoCAD 2021.
+        /// </summary>
+        internal CadSpace DefaultPaperSpace() => ActivePaperSpace(preferPaperSpaceBlock: true);
 
         /// <summary>Gets the selection.</summary>
         public CadSelection Selection { get; }
@@ -1208,12 +1337,28 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Gets whether any space of the drawing may contain a <c>HATCH</c> entity, without building or replacing the handle
+        /// index (returns true when the handle index is not populated so edits never trigger indexing mid-edit).
+        /// </summary>
+        internal bool HasHatch
+        {
+            get
+            {
+                lock (_handleLock)
+                {
+                    return _byHandle == null || _hasHatch;
+                }
+            }
+        }
+
         internal void InvalidateHandles()
         {
             lock (_handleLock)
             {
                 _byHandle = null;
                 _blockByHandle = null;
+                _hasHatch = false;
             }
         }
 
@@ -1234,10 +1379,12 @@ namespace OpenCAD2D
             IndexHandles(
                 blocks,
                 out Dictionary<string, DxfItem> byHandle,
-                out Dictionary<string, DxfBlockTableRecord> blockByHandle
+                out Dictionary<string, DxfBlockTableRecord> blockByHandle,
+                out bool hasHatch
             );
             _byHandle = byHandle;
             _blockByHandle = blockByHandle;
+            _hasHatch = hasHatch;
         }
 
         /// <summary>
@@ -1251,12 +1398,14 @@ namespace OpenCAD2D
             List<DxfBlockTableRecord> blocks,
             out Dictionary<string, DxfItem> byHandle,
             out Dictionary<string, DxfBlockTableRecord> blockByHandle,
+            out bool hasHatch,
             Func<bool> stop = null,
             int size = 0
         )
         {
             byHandle = new Dictionary<string, DxfItem>(size, StringComparer.OrdinalIgnoreCase);
             blockByHandle = new Dictionary<string, DxfBlockTableRecord>(size, StringComparer.OrdinalIgnoreCase);
+            hasHatch = false;
             int met = 0;
 
             foreach (DxfBlockTableRecord block in blocks)
@@ -1275,6 +1424,11 @@ namespace OpenCAD2D
                     {
                         byHandle[handle] = item;
                         blockByHandle[handle] = block;
+
+                        if (!hasHatch && string.Equals(item.Type, "HATCH", StringComparison.Ordinal))
+                        {
+                            hasHatch = true;
+                        }
                     }
                 }
             }

@@ -280,8 +280,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The colours of a gradient asked as "Single color" and "Two color" ask them: "New gradient color
-        /// [Truecolor/COlorbook] &lt;0,0,255&gt;:" and, for two colours, "New gradient second color:[Truecolor/COlorbook]
-        /// &lt;255,255,153&gt;:", or, for one, "Specify a shade or tint value (0-1) &lt;1.0000&gt;:". Each colour is a name from
+        /// [Truecolor/COlorbook] &lt;5 (blue)&gt;:" and, for two colours, "New gradient second color:[Truecolor/COlorbook]
+        /// &lt;2 (yellow)&gt;:", or, for one, "Specify a shade or tint value (0-1) &lt;1.0000&gt;:". Each colour is a name from
         /// red to white, an index 1 to 255, Truecolor and its "Red,Green,Blue:", or red, green and blue as 255,128,0; a colour
         /// that is none is said so and asked again, and one of a gradient is of its own, not ByLayer or ByBlock. A tint outside 0
         /// to 1 is taken as the nearer end.
@@ -356,11 +356,10 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The name "Current hatch pattern" gives: SOLID, _USER, the gradient's or the pattern's.</summary>
+        /// <summary>The name "Current hatch pattern" gives: SOLID/_SOLID, _USER/_U, or the pattern's (kept unchanged after Gradient, as AutoCAD 2021 prints it).</summary>
         private static string HatchPatternShown(CadHatchSettings settings) =>
-            settings.Type == CadHatchType.Solid ? "SOLID"
-            : settings.Type == CadHatchType.UserDefined ? "_USER"
-            : settings.Type == CadHatchType.Gradient ? settings.GradientName
+            settings.PatternType == CadHatchType.Solid ? settings.SolidPatternName
+            : settings.PatternType == CadHatchType.UserDefined ? settings.UserPatternName
             : settings.PatternName;
 
         /// <summary>Whether the outer loop of a new area is one of the outer loops of the picks already made: the same objects round the same shape.</summary>
@@ -650,6 +649,9 @@ namespace OpenCAD2D
                 groups.Add(picks);
             }
 
+            // AutoCAD 2021 computes HPORIGINMODE 1..5 from the combined extents of all loops in the run,
+            // even when Create separate hatches (HPSEPARATE = 1) splits them into separate hatch entities.
+            CadHatchSettings resolved = WithOrigin(settings, KeptLoops(picks), run.OriginOnce);
             string fault = null;
             int retainedRegions = 0;
             CadEditResult result = c.Apply(null, s =>
@@ -723,7 +725,7 @@ namespace OpenCAD2D
                         }
                     }
 
-                    DxfHatch hatch = AppendHatch(c, s, loops, settings, run.OriginOnce, run, retained, out string made);
+                    DxfHatch hatch = AppendHatch(c, s, loops, resolved, null, run, retained, out string made);
                     fault = fault ?? made;
 
                     PlaceHatch(c, s, hatch, loops, order);

@@ -512,6 +512,50 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Asks one of AutoCAD's bracket-only keyword lists (e.g. "[Use current origin/Set new origin/Default to boundary extents] &lt;...&gt;:"), repeating on unknown input.</summary>
+        private static IEnumerable<CadPrompt> AskHatchChoice(
+            CadCommandContext c,
+            string[] choices,
+            string offered,
+            Action<string> onChosen
+        )
+        {
+            while (true)
+            {
+                yield return CadPrompt.ForString("[" + string.Join("/", choices) + "]", offered);
+
+                if (c.Input.IsNone)
+                {
+                    onChosen(offered);
+                    yield break;
+                }
+
+                if (c.Input.Kind != CadInputKind.Text)
+                {
+                    onChosen(null);
+                    yield break;
+                }
+
+                string text = c.Input.Text.Trim();
+
+                if (text.Length == 0)
+                {
+                    onChosen(offered);
+                    yield break;
+                }
+
+                string matched = Matched(text, choices);
+
+                if (matched != null)
+                {
+                    onChosen(matched);
+                    yield break;
+                }
+
+                c.Write("Invalid option keyword.");
+            }
+        }
+
         /// <summary>
         /// Origin: "[Use current origin/Set new origin/Default to boundary extents] &lt;Use current origin&gt;:". Set new origin
         /// asks "Select point:" and "Store as default origin? [Yes/No] &lt;N&gt;:", the point kept for the next hatches where
@@ -522,39 +566,16 @@ namespace OpenCAD2D
         {
             string[] choices = { "Use current origin", "Set new origin", "Default to boundary extents" };
             string offered = settings.OriginMode == CadHatchOriginMode.Current ? choices[0] : choices[2];
-            string chosen;
+            string chosen = null;
 
-            while (true)
+            foreach (CadPrompt prompt in AskHatchChoice(c, choices, offered, pick => chosen = pick))
             {
-                yield return CadPrompt.ForString("[" + string.Join("/", choices) + "]", offered);
+                yield return prompt;
+            }
 
-                if (c.Input.IsNone)
-                {
-                    chosen = offered;
-                    break;
-                }
-
-                if (c.Input.Kind != CadInputKind.Text)
-                {
-                    yield break;
-                }
-
-                string text = c.Input.Text.Trim();
-
-                if (text.Length == 0)
-                {
-                    chosen = offered;
-                    break;
-                }
-
-                chosen = Matched(text, choices);
-
-                if (chosen != null)
-                {
-                    break;
-                }
-
-                c.Write("Invalid option keyword.");
+            if (chosen == null)
+            {
+                yield break;
             }
 
             if (chosen == choices[0])
@@ -599,38 +620,19 @@ namespace OpenCAD2D
                         ? CadHatchOriginMode.BottomLeft
                         : settings.OriginMode;
                 string offeredCorner = HatchCorners[(int)mode - 1];
+                string corner = null;
 
-                while (true)
+                foreach (CadPrompt prompt in AskHatchChoice(c, HatchCorners, offeredCorner, pick => corner = pick))
                 {
-                    yield return CadPrompt.ForString("[" + string.Join("/", HatchCorners) + "]", offeredCorner);
-
-                    if (c.Input.IsNone)
-                    {
-                        break;
-                    }
-
-                    if (c.Input.Kind != CadInputKind.Text)
-                    {
-                        yield break;
-                    }
-
-                    string text = c.Input.Text.Trim();
-
-                    if (text.Length == 0)
-                    {
-                        break;
-                    }
-
-                    string corner = Matched(text, HatchCorners);
-
-                    if (corner != null)
-                    {
-                        mode = (CadHatchOriginMode)(Array.IndexOf(HatchCorners, corner) + 1);
-                        break;
-                    }
-
-                    c.Write("Invalid option keyword.");
+                    yield return prompt;
                 }
+
+                if (corner == null)
+                {
+                    yield break;
+                }
+
+                mode = (CadHatchOriginMode)(Array.IndexOf(HatchCorners, corner) + 1);
 
                 foreach (CadPrompt prompt in YesNoKept(c, "Store as default origin?", HatchOriginStoreKey, 0.0))
                 {
@@ -855,6 +857,48 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Formats a hatch transparency setting as AutoCAD shows it: ByLayer, ByBlock, 0..90, or <paramref name="noneText"/> when unset.</summary>
+        private static string FormatHatchTransparency(DxfTransparency? value, string noneText) =>
+            !value.HasValue ? noneText
+            : value.Value.IsByLayer ? "ByLayer"
+            : value.Value.IsByBlock ? "ByBlock"
+            : ((int)Math.Round((255 - value.Value.Alpha) * 100.0 / 255.0)).ToString(CultureInfo.InvariantCulture);
+
+        /// <summary>Parses a hatch transparency setting: ".", empty (when <paramref name="allowEmptyAsNone"/> is true), ByLayer, ByBlock, or integer 0..90.</summary>
+        private static bool TryParseHatchTransparency(string text, bool allowEmptyAsNone, out DxfTransparency? value)
+        {
+            value = null;
+
+            if ((allowEmptyAsNone && text.Length == 0) || text == ".")
+            {
+                return true;
+            }
+
+            if (string.Equals(text, "ByLayer", StringComparison.OrdinalIgnoreCase))
+            {
+                value = DxfTransparency.ByLayer;
+                return true;
+            }
+
+            if (string.Equals(text, "ByBlock", StringComparison.OrdinalIgnoreCase))
+            {
+                value = DxfTransparency.ByBlock;
+                return true;
+            }
+
+            if (
+                int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int percent)
+                && percent >= 0
+                && percent <= 90
+            )
+            {
+                value = new DxfTransparency((byte)Math.Floor(255.0 * (100 - percent) / 100.0));
+                return true;
+            }
+
+            return false;
+        }
+
         /// <summary>
         /// Transparency: "Specify transparency value (0-90) or [. (for use current)] &lt;use current&gt;:", a whole number from 0
         /// to 90 per cent, ByLayer or ByBlock, or a dot for the current setting; the alpha is that of the layer's transparency,
@@ -862,12 +906,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> HatchTransparency(CadCommandContext c, CadHatchSettings settings)
         {
-            DxfTransparency? now = settings.Transparency;
-            string offered =
-                !now.HasValue ? "use current"
-                : now.Value.IsByLayer ? "ByLayer"
-                : now.Value.IsByBlock ? "ByBlock"
-                : ((int)Math.Round((255 - now.Value.Alpha) * 100.0 / 255.0)).ToString(CultureInfo.InvariantCulture);
+            string offered = FormatHatchTransparency(settings.Transparency, "use current");
 
             while (true)
             {
@@ -880,32 +919,13 @@ namespace OpenCAD2D
 
                 string text = c.Input.Text.Trim();
 
-                if (text == ".")
-                {
-                    settings.Transparency = null;
-                }
-                else if (string.Equals(text, "ByLayer", StringComparison.OrdinalIgnoreCase))
-                {
-                    settings.Transparency = DxfTransparency.ByLayer;
-                }
-                else if (string.Equals(text, "ByBlock", StringComparison.OrdinalIgnoreCase))
-                {
-                    settings.Transparency = DxfTransparency.ByBlock;
-                }
-                else if (
-                    int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int percent)
-                    && percent >= 0
-                    && percent <= 90
-                )
-                {
-                    settings.Transparency = new DxfTransparency((byte)Math.Floor(255.0 * (100 - percent) / 100.0));
-                }
-                else
+                if (!TryParseHatchTransparency(text, false, out DxfTransparency? parsed))
                 {
                     c.Write("Requires an integer between 0 and 90 or ByLayer/ByBlock.");
                     continue;
                 }
 
+                settings.Transparency = parsed;
                 c.Document.HatchSettings = settings.Clone();
                 yield break;
             }

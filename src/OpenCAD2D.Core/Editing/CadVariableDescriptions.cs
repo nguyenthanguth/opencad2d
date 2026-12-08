@@ -62,7 +62,12 @@ namespace OpenCAD2D
                 "The file name of the drawing, such as plan.dxf. A drawing not yet saved has its working name.",
             ["DWGPREFIX"] = "The folder the drawing's file is in, ending with a backslash.",
             ["CTAB"] = "The name of the tab shown: Model, or the name of a layout.",
+            ["CVPORT"] =
+                "The identification number of the current viewport: 1 on paper space, or 2 and above for an active model-space or floating viewport.",
+            ["LAYOUTREGENCTL"] =
+                "How the display list is cached when switching tabs: 0 regenerates each switch, 1 caches Model and the last layout, 2 caches Model and all layouts.",
             ["LAYOUTTAB"] = "1 shows the Model and layout tabs at the foot of the drawing area, 0 hides them.",
+            ["MAXACTVP"] = "The maximum number of viewports that can be active at one time in a layout, 2 to 64.",
             ["TILEMODE"] = "1 shows model space, 0 shows a layout.",
             ["REFEDITNAME"] = "The name of the reference being edited in place with REFEDIT; empty when none is.",
             ["SSFOUND"] = "The sheet set file the drawing belongs to; empty when it belongs to none.",
@@ -320,6 +325,26 @@ namespace OpenCAD2D
                 "How HATCH asks for its settings: 0 on the command line, 1 in a dialog, 2 on the Hatch Creation tab.",
             ["HPBOUND"] = "The object type BOUNDARY and -BOUNDARY create: 1 polyline, 0 region.",
             ["HPBOUNDRETAIN"] = "1 keeps a polyline of each boundary a hatch found, 0 discards it.",
+            ["HPSPACE"] = "The spacing between lines of a user-defined hatch pattern, in drawing units.",
+            ["HPORIGIN"] = "The default origin point for new hatches, as x,y.",
+            ["HPSEPARATE"] = "1 creates a separate hatch for each area picked, 0 combines them into one hatch.",
+            ["HPDRAWORDER"] =
+                "The draw order of a new hatch: 0 none, 1 send to back, 2 bring to front, 3 behind boundary, 4 in front of boundary.",
+            ["HPTRANSPARENCY"] =
+                "The transparency of new hatches: ByLayer, ByBlock, a percentage (0-90), or a period for the current setting.",
+            ["HPBACKGROUNDCOLOR"] =
+                "The background colour behind a new hatch pattern: an index, colour name, RGB:r,g,b, or a period for none.",
+            ["HPANNOTATIVE"] = "1 makes new hatches annotative, 0 leaves them plain.",
+            ["HPCOLOR"] =
+                "The colour of new hatches: ByLayer, ByBlock, an index, colour name, RGB:r,g,b, or a period for the current colour.",
+            ["HPISLANDDETECTIONMODE"] = "1 detects internal islands when hatching, 0 ignores them.",
+            ["GFANG"] = "The angle of a gradient fill, in the angle units of the drawing.",
+            ["GFCLR1"] = "The first colour of a gradient fill, as an index, colour name or RGB:r,g,b.",
+            ["GFCLR2"] = "The second colour of a gradient fill, as an index, colour name or RGB:r,g,b.",
+            ["GFCLRLUM"] = "The shade or tint of a one-colour gradient fill, from 0 (black) through 0.5 to 1 (white).",
+            ["GFCLRSTATE"] = "0 uses a two-colour gradient fill, 1 uses a single-colour gradient fill.",
+            ["GFNAME"] = "The gradient fill pattern number, from 1 (linear) to 9 (inverse curved).",
+            ["GFSHIFT"] = "0 centres the gradient fill, 1 shifts it off centre.",
             ["CENTERCROSSGAP"] =
                 "The gap between a centre mark's cross and its centre lines, as a length or a factor such as 0.05x of the text height.",
             ["CENTERCROSSSIZE"] =
@@ -387,7 +412,7 @@ namespace OpenCAD2D
             ["DIMAPOST"] = "A prefix or suffix written with the alternate units of a dimension, such as in.",
             ["DIMAUNIT"] =
                 "How the angle of an angular dimension is written: 0 decimal degrees, 1 degrees minutes seconds, 2 grads, 3 radians.",
-            ["DIMADEC"] = "The decimal places of an angular dimension, 0 to 8; -1 takes AUPREC.",
+            ["DIMADEC"] = "The decimal places of an angular dimension, 0 to 8; -1 takes the current DIMDEC.",
             ["DIMAZIN"] = "Which zeros are dropped from an angular dimension: 0 none, 1 leading, 2 trailing, 3 both.",
             ["DIMTXT"] = "The height of a dimension's text, in drawing units: 2.5 for 2.5 mm text at DIMSCALE 1.",
             ["DIMTXSTY"] = "The text style a dimension's text is written in.",

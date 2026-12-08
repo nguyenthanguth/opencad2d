@@ -883,7 +883,7 @@ namespace OpenCAD2D.UnitTest
             Assert.DoesNotContain("HPLAYER", File.ReadAllText(beforePath));
 
             DxfHatch hatch = doc2.Database.ModelSpace.OfType<DxfHatch>().Single();
-            Run(s2, "-HATCHEDIT", "L", Enter, "LA", "HL");
+            Run(s2, "-HATCHEDIT", "L", "LA", "HL");
             Assert.Equal("HL", hatch.Layer);
             Assert.Equal(".", LispGet(s2, "HPLAYER"));
             doc2.SaveAs(afterPath);

@@ -80,7 +80,12 @@ namespace OpenCAD2D
             {
                 foreach (string handle in handles)
                 {
-                    planned.Add(new CadEditRecord(CadEditRecordKind.Transformed, handle, how, null, value));
+                    planned.Add(
+                        new CadEditRecord(CadEditRecordKind.Transformed, handle, how, null, value)
+                        {
+                            Transform = transform,
+                        }
+                    );
                 }
             }
 
@@ -212,6 +217,7 @@ namespace OpenCAD2D
                     {
                         CadDimAssociation.TieCopies(s, copies);
                         CadViewportClips.TieCopies(s, copies, transform, how);
+                        CadHatchAssociation.TieCopies(s, copies);
 
                         foreach (string handle in handles)
                         {

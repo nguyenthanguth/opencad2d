@@ -18,8 +18,8 @@ namespace OpenCAD2D
         /// with its islands (<see cref="CadBoundaryFinder"/>); Select objects takes closed objects instead; seTtings shows the
         /// window's dialog, or asks the pattern typed. Enter makes one HATCH of every area, on the current layer unless the
         /// settings give another, in the document's <see cref="CadDocument.HatchSettings"/>, following its objects where the
-        /// settings are associative (AutoCAD makes the loops anew when such an object moves; the presenter keeps the association
-        /// and does not), one undo step. The hatch is drawn behind its boundary, or where -HATCH's DRaw order says, as AutoCAD's
+        /// settings are associative (updating its loops when a boundary changes and dropping associativity when an outer
+        /// boundary is erased, opened, or the hatch is transformed alone), one undo step. The hatch is drawn behind its boundary, or where -HATCH's DRaw order says, as AutoCAD's
         /// HPDRAWORDER of 3 does: it lies under the lowest object its loops are made of. A gap in the boundary is closed over
         /// where the settings' <see cref="CadHatchSettings.GapTolerance"/> reaches it. Select objects goes back to the point
         /// prompt, as AutoCAD's does; remove Boundaries and Origin, taken but not shown, are -HATCH's own questions, which the
@@ -27,6 +27,97 @@ namespace OpenCAD2D
         /// -HATCH keeps. With HPDLGMODE 1 the window's Hatch dialog is shown first.
         /// </summary>
         private static IEnumerable<CadPrompt> Hatch(CadCommandContext c)
+        {
+            if (c.Session.RunsForLisp)
+            {
+                foreach (CadPrompt prompt in HatchClassic(c))
+                {
+                    yield return prompt;
+                }
+
+                yield break;
+            }
+
+            foreach (CadPrompt prompt in HatchInteractive(c, false))
+            {
+                yield return prompt;
+            }
+        }
+
+        /// <summary>
+        /// Classic command-line HATCH used when invoked from AutoLISP <c>(command "_.HATCH" ...)</c>, matching AutoCAD 2021:
+        /// asks pattern/scale/angle (or Solid / User defined / Gradient) via <see cref="HatchPropertiesTyped"/>, then
+        /// "Select objects to define hatch boundary or &lt;direct hatch&gt;," -> "Select objects:" (empty Enter runs
+        /// <see cref="HatchDrawBoundary"/>), and creates a non-associative hatch.
+        /// </summary>
+        private static IEnumerable<CadPrompt> HatchClassic(CadCommandContext c)
+        {
+            CadHatchSettings settings = c.Document.HatchSettings.Clone();
+            bool[] accepted = { true };
+
+            foreach (CadPrompt prompt in HatchPropertiesTyped(c, settings, accepted))
+            {
+                yield return prompt;
+            }
+
+            if (!accepted[0])
+            {
+                yield break;
+            }
+
+            c.Document.HatchSettings = settings.Clone();
+            var picks = new List<IReadOnlyList<CadBoundaryLoop>>();
+            var run = new HatchRun();
+
+            c.Write("Select objects to define hatch boundary or <direct hatch>,");
+            yield return CadPrompt.ForSelection();
+
+            if (c.Input.Kind == CadInputKind.Selection && c.Input.Handles.Count > 0)
+            {
+                IReadOnlyList<CadBoundaryLoop> loops = LoopsOfSelected(c, out int passed);
+
+                if (passed > 0)
+                {
+                    c.Write(
+                        passed.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                            + (passed == 1 ? " object is" : " objects are")
+                            + " not closed and cannot be a hatch boundary."
+                    );
+                }
+
+                if (loops.Count > 0)
+                {
+                    picks.Add(loops);
+                }
+            }
+            else if (
+                c.Input.Kind == CadInputKind.None
+                || (c.Input.Kind == CadInputKind.Selection && c.Input.Handles.Count == 0)
+            )
+            {
+                foreach (CadPrompt prompt in HatchDrawBoundary(c, settings, run, picks))
+                {
+                    yield return prompt;
+                }
+            }
+
+            if (picks.Count > 0)
+            {
+                CadHatchSettings classicSettings = settings.Clone();
+                classicSettings.Associative = false;
+                MakeHatches(
+                    c,
+                    picks,
+                    classicSettings,
+                    c.Remembered(HatchSeparateKey, 0.0) != 0.0,
+                    false,
+                    (int)c.Remembered(HatchOrderKey, 3.0),
+                    run
+                );
+            }
+        }
+
+        private static IEnumerable<CadPrompt> HatchInteractive(CadCommandContext c, bool gradient)
         {
             var picks = new List<IReadOnlyList<CadBoundaryLoop>>();
             var run = new HatchRun();
@@ -92,10 +183,15 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt
-                    .ForPoint("Pick internal point", null, new[] { "Select objects", "Undo", "seTtings" })
-                    .Hiding("remove Boundaries", "Origin")
-                    .Previewing(CadPreview.Making(c, Previewed));
+                yield return (
+                    gradient
+                        ? CadPrompt
+                            .ForPoint("Pick internal point", null, new[] { "Select objects", "remove Boundaries" })
+                            .Hiding("Undo", "seTtings", "Origin")
+                        : CadPrompt
+                            .ForPoint("Pick internal point", null, new[] { "Select objects", "Undo", "seTtings" })
+                            .Hiding("remove Boundaries", "Origin")
+                ).Previewing(CadPreview.Making(c, Previewed));
 
                 if (c.Input.IsPoint)
                 {
@@ -241,11 +337,16 @@ namespace OpenCAD2D
         /// for a pattern its scale and angle, for lines of the user's their angle, spacing and whether double, for a gradient its
         /// name; ? lists the patterns of the presenter's own set.
         /// </summary>
-        private static IEnumerable<CadPrompt> HatchPropertiesTyped(CadCommandContext c, CadHatchSettings settings)
+        private static IEnumerable<CadPrompt> HatchPropertiesTyped(
+            CadCommandContext c,
+            CadHatchSettings settings,
+            bool[] accepted = null
+        )
         {
             string offered =
                 settings.Type == CadHatchType.Solid ? "Solid"
-                : settings.Type == CadHatchType.UserDefined ? "User defined"
+                : settings.Type == CadHatchType.UserDefined
+                    ? (string.Equals(settings.UserPatternName, "_U", StringComparison.Ordinal) ? "_U" : "User defined")
                 : settings.Type == CadHatchType.Gradient ? "Gradient"
                 : settings.PatternName;
 
@@ -263,11 +364,73 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                if (c.Input.Kind == CadInputKind.Text)
+                {
+                    if (
+                        !TryParseHatchPatternSpec(
+                            c.Input.Text,
+                            c.Document,
+                            out CadHatchType parsedType,
+                            out string parsedName,
+                            out DxfHatchStyle? parsedStyle,
+                            out bool badStyle
+                        )
+                    )
+                    {
+                        if (badStyle)
+                        {
+                            c.Write("Improper hatch style.  Must be:");
+                            c.Write("   N = Normal (invert in odd areas)");
+                            c.Write("   O = Fill outermost areas");
+                            c.Write("   I = Fill through internal structure");
+                            continue;
+                        }
+
+                        c.Write("Pattern file not found.");
+
+                        if (accepted != null)
+                        {
+                            accepted[0] = false;
+                        }
+
+                        yield break;
+                    }
+
+                    if (parsedStyle.HasValue)
+                    {
+                        settings.IslandStyle = parsedStyle.Value;
+                    }
+
+                    if (parsedType == CadHatchType.Solid)
+                    {
+                        settings.Type = CadHatchType.Solid;
+                        yield break;
+                    }
+
+                    if (parsedType == CadHatchType.UserDefined)
+                    {
+                        settings.Type = CadHatchType.UserDefined;
+                        break;
+                    }
+
+                    settings.Type = CadHatchType.Pattern;
+                    settings.PatternName = parsedName;
+                    settings.PatternFile = null;
+                    break;
+                }
+
                 break;
             }
 
             if (c.Input.Is("Solid"))
             {
+                string raw = (c.Input.Typed ?? string.Empty).Trim();
+
+                if (raw.Length > 0)
+                {
+                    settings.SolidPatternName = raw.StartsWith("_", StringComparison.Ordinal) ? "_SOLID" : "SOLID";
+                }
+
                 settings.Type = CadHatchType.Solid;
                 yield break;
             }
@@ -326,12 +489,12 @@ namespace OpenCAD2D
                     "Specify an angle for the gradient",
                     null,
                     null,
-                    Counted(c, settings.Angle * Math.PI / 180.0)
+                    Counted(c, settings.GradientAngle * Math.PI / 180.0)
                 );
 
                 if (c.Input.Kind == CadInputKind.Number)
                 {
-                    settings.Angle = c.Input.Number * 180.0 / Math.PI;
+                    settings.GradientAngle = c.Input.Number * 180.0 / Math.PI;
                 }
 
                 yield return CadPrompt.ForKeyword(
@@ -348,27 +511,17 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            bool user = c.Input.Is("User defined");
-
-            if (!user && c.Input.Kind == CadInputKind.Text)
+            if (c.Input.Is("User defined"))
             {
-                string typed = c.Input.Text.Trim();
+                string raw = (c.Input.Typed ?? string.Empty).Trim();
 
-                if (
-                    CadPatternFile.FindBuiltIn(typed) == null
-                    && CadHatchOrigin.FindOnSupportPath(typed, c.Document) == null
-                )
+                if (raw.Length > 0)
                 {
-                    c.Write("Pattern file not found.");
-                    yield break;
+                    settings.UserPatternName = string.Equals(raw, "_U", StringComparison.OrdinalIgnoreCase)
+                        ? "_U"
+                        : "_USER";
                 }
 
-                settings.Type = CadHatchType.Pattern;
-                settings.PatternName = typed.ToUpperInvariant();
-                settings.PatternFile = null;
-            }
-            else if (user)
-            {
                 settings.Type = CadHatchType.UserDefined;
             }
 
@@ -537,6 +690,10 @@ namespace OpenCAD2D
             return loops;
         }
 
+        /// <summary>Adds boundary loops to a hatch without a draw-boundary run.</summary>
+        internal static void AppendLoops(DxfHatch hatch, List<CadBoundaryLoop> loops) =>
+            AppendLoops(hatch, loops, null);
+
         /// <summary>
         /// Adds the loops to a hatch, flagged as AutoCAD 2021 flags them: External for the outer loop of each pick, Outermost for
         /// one inside it, none for one inside that (a loop flagged Derived, as a loop picked is in AutoCAD, makes it expect the
@@ -546,7 +703,7 @@ namespace OpenCAD2D
         /// polyline. A loop left open by draW boundary (those of <paramref name="run"/>) is a loop of edges flagged NotClosed, not
         /// closed across.
         /// </summary>
-        private static void AppendLoops(DxfHatch hatch, List<CadBoundaryLoop> loops, HatchRun run = null)
+        private static void AppendLoops(DxfHatch hatch, List<CadBoundaryLoop> loops, HatchRun run)
         {
             foreach (CadBoundaryLoop loop in loops)
             {
@@ -804,7 +961,11 @@ namespace OpenCAD2D
         private static bool SamePattern(CadHatchSettings a, CadHatchSettings b, Tolerance tolerance) =>
             a.Type == b.Type
             && string.Equals(a.PatternName, b.PatternName, StringComparison.OrdinalIgnoreCase)
-            && Math.Abs(a.Angle - b.Angle) <= tolerance.EqualAngleRad * 180.0 / Math.PI
+            && Math.Abs(
+                (a.Type == CadHatchType.Gradient ? a.GradientAngle : a.Angle)
+                    - (b.Type == CadHatchType.Gradient ? b.GradientAngle : b.Angle)
+            )
+                <= tolerance.EqualAngleRad * 180.0 / Math.PI
             && Math.Abs(a.Scale - b.Scale) <= tolerance.EqualPoint
             && Math.Abs(a.Spacing - b.Spacing) <= tolerance.EqualPoint
             && a.Double == b.Double

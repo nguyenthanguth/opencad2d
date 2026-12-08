@@ -478,17 +478,26 @@ namespace OpenCAD2D.UnitTest
                 new[]
                 {
                     "HPANG",
+                    "HPANNOTATIVE",
                     "HPASSOC",
+                    "HPBACKGROUNDCOLOR",
                     "HPBOUND",
                     "HPBOUNDRETAIN",
+                    "HPCOLOR",
                     "HPDLGMODE",
                     "HPDOUBLE",
+                    "HPDRAWORDER",
                     "HPGAPTOL",
                     "HPISLANDDETECTION",
+                    "HPISLANDDETECTIONMODE",
                     "HPLAYER",
                     "HPNAME",
+                    "HPORIGIN",
                     "HPORIGINMODE",
                     "HPSCALE",
+                    "HPSEPARATE",
+                    "HPSPACE",
+                    "HPTRANSPARENCY",
                 },
                 names
             );

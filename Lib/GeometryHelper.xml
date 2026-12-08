@@ -48944,11 +48944,17 @@
             record left out must not find an object of ours under its handle.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dwg.DwgFileWriter.ListClassOfMultileaders">
+        <member name="F:GeometryHelper.Dwg.DwgFileWriter.ClassesOfExtensions">
             <summary>
-            Lists the class MULTILEADER where the drawing holds a multileader and its CLASSES section does not list it, as a
-            multileader made in code is: the library lists the class of the style and not that of the multileader, and a record
-            of a type with no class is left out. AutoCAD lists it as an entity of the application ACDB_MLEADER_CLASS.
+            The classes AutoCAD requires in CLASSES when a drawing holds records of their type and DXF omits them (as for
+            drawings built in code): DXF name, C++ name, application name, proxy flags, entity flag ("1" or "0"), and minimum
+            DWG version number (0 for all versions).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgFileWriter.ListClassesOfExtensions">
+            <summary>
+            Lists the classes of <see cref="F:GeometryHelper.Dwg.DwgFileWriter.ClassesOfExtensions"/> that the drawing holds records of and its CLASSES section
+            does not list, as for drawings made in code: a record of a type with no class is left out of DWG.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgFileWriter.ListClassOfCellStyleMaps">
@@ -49701,6 +49707,15 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadBlockConstraintParameter(System.String)">
             <summary>The first of a constraint parameter's classes past its two points: the dependency it is tied to and its value set.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadAssocActionObject">
+            <summary>
+            Reads a standalone ACDBASSOCACTION (associative arrays): base action fields, dependencies with ownership bits,
+            and from version 2 (R2013+) the owned action parameters and value action parameters.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadAssocArrayActionBody">
+            <summary>Reads an ACDBASSOCARRAYACTIONBODY (rectangular, polar, or path associative array).</summary>
+        </member>
         <member name="P:GeometryHelper.Dwg.DwgObjectReader.OffsetOf">
             <summary>
             Where the object of a handle starts, from the object map, for the objects a decoder reads beside its own (the
@@ -50004,7 +50019,16 @@
             <summary>
             A LEADER: the kind of its annotation and path, its points, its plane and offsets, the size of the box of its
             text, its hook line and arrow, and the handles of its annotation and dimension style. DXF leaves the arrow out
-            where it is on, the path where it is straight, the annotation kind and the box where there is none.
+            where it is on, the path where it is straight, the annotation kind and the box where there is none, and the
+            hook line (75) where there is none; group 74 is written only when a hook line is drawn and its direction is
+            opposite to the horizontal axis (74=0), as AutoCAD 2021 DXFOUT writes it.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectReader.LeaderHasHookLine(System.Int32,System.Int32,System.Collections.Generic.List{System.Double[]},System.Double[])">
+            <summary>
+            Whether AutoCAD 2021 draws a hook line on a DWG LEADER (DXF group 75 = 1): straight (<c>path == 0</c>), pointing to
+            MTEXT (<c>annotation == 0</c>), with at least two vertices whose last segment stands more than 15 degrees off the
+            horizontal direction (<c>211</c>) either way.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectReader.ReadOle2Frame">
@@ -50659,6 +50683,35 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteBlockConstraintParameter">
             <summary>A constraint parameter: a parameter of two points, the dependency it is tied to, its labels and its values.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteAssocActionObject">
+            <summary>
+            Writes a standalone ACDBASSOCACTION (used by associative arrays): base action fields, dependencies with ownership
+            flags, and from R2013 the owned action parameters and value action parameters (before R2013 those live on the
+            action body's AcDbAssocParamBasedActionBody).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteAssocActionParams(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Int32@)">
+            <summary>
+            Writes the owned action parameter list and value action parameter list shared between ACDBASSOCACTION (R2013+)
+            and ACDBASSOCARRAYACTIONBODY's AcDbAssocParamBasedActionBody (pre-R2013).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteAssocArrayActionBody">
+            <summary>
+            Writes an ACDBASSOCARRAYACTIONBODY (rectangular, polar, or path associative array): action body version, pre-R2013
+            param-based section (taken from its own record or from its owner ACDBASSOCACTION), array parameters class, item
+            transforms and entity handles, and the 4x4 base transform matrix.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteAssocVertexActionParam">
+            <summary>Writes an ACDBASSOCVERTEXACTIONPARAM: param header, version, and 3D point.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteAssocEdgeActionParam">
+            <summary>Writes an ACDBASSOCEDGEACTIONPARAM: param header, version, subent handle, and optional AcGeCurve3d path.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.EdgeCurvesAreKnown(GeometryHelper.Dwg.DwgRecord)">
+            <summary>Whether every AcGeCurve3d embedded in an ACDBASSOCEDGEACTIONPARAM is of a supported curve kind.</summary>
+        </member>
         <member name="F:GeometryHelper.Dwg.DwgObjectWriter.ViewportHeaderControl">
             <summary>The type of the record that stands for the table of viewport entity headers of a file of R2000.</summary>
         </member>
@@ -50972,6 +51025,13 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.Points(GeometryHelper.Dwg.DwgGroups,System.Int32)">
             <summary>The points of <paramref name="code"/> in the order of the record, each its x, then the y and z that follow it.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.TryEvaluateFitFromKnots(System.Int32,System.Collections.Generic.List{System.String},System.Collections.Generic.List{System.Double[]},System.Double,System.Int32,System.Boolean,System.Boolean,System.Collections.Generic.List{System.Double[]}@,System.Double[]@,System.Double[]@)">
+            <summary>
+            Evaluates a FitByKnots spline (flag 1024 without explicit 11 fit points) at its distinct domain knots by reusing
+            <see cref="T:GeometryHelper.Dxf.DxfNurbs"/>, populating <paramref name="fits"/> and, where closed/periodic or non-chord without
+            explicit tangents, the parametric start and end derivatives.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteText(System.Int32)">
             <summary>A TEXT (<paramref name="kind"/> 0), an ATTRIB (1) or an ATTDEF (2), of one line or, from R2018, of several.</summary>
         </member>
@@ -51180,6 +51240,25 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.ViewportsOf(System.UInt64)">
             <summary>The written viewports a layout's block owns, by their number (group 69), then by handle.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteBreakData">
+            <summary>
+            Writes a BREAKDATA object (AcDbBreakData) with its embedded AcDbBreakPointRef entries: flags, target handle,
+            count, and for each break point reference an embedded AcDbObject header followed by its type, index, gsMarker,
+            two 3D points, entity path handles, subent type, subent index and trailing count.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteTextObjectContextData">
+            <summary>
+            Writes an ACDB_TEXTOBJECTCONTEXTDATA_CLASS object (R2010+): context version (70), isDefault (290), scale
+            soft-pointer handle (340), horizontal mode (70), rotation in radians (50), and insertion/alignment 2RD points.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteDimAssoc">
+            <summary>
+            Writes a DIMASSOC object (AcDbDimAssoc): dimension handle, associativity bitmask (90), trans-space flag (70),
+            rotated dimension type (71), and one AcDbOsnapPointRef per set bit in bits 0..3.
+            </summary>
         </member>
         <member name="F:GeometryHelper.Dwg.DwgObjectWriter.CellOverrides">
             <summary>The overrides of a cell that name a value, by the bit of the flags that sets them, in the order the file holds them: bit, code, kind.</summary>
@@ -56696,7 +56775,7 @@
             the current layer and in the current colour of the drawing, and that of a hatch holds the hatch as R14 did in its extended
             data (ACAD HATCH, R14_HATCH_DATA), that of a multileader its version (ACAD_MLEADERVER). A dynamic
             block is written as the anonymous block <c>*U</c> AutoCAD gives it, and a name R12 does not allow is an underscore for
-            each character it does not and cut to 26 characters. A TOLERANCE, a WIPEOUT, an IMAGE, an underlay, an OLE frame and the
+            each character it does not and cut to 26 characters (31 for an <c>APPID</c>, cutting to 26 when longer). A TOLERANCE, a WIPEOUT, an IMAGE, an underlay, an OLE frame and the
             layouts beyond the first are left out, and said.
             </para>
             </remarks>
@@ -56849,7 +56928,7 @@
             <summary>The value of the first group of a code of a variable of the header; null where there is none.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimadec">
-            <summary>Gets or sets the decimal places of the angles of new angular dimensions (<c>$DIMADEC</c>), as AutoCAD's <c>Dimadec</c>: -1 for those of <see cref="P:GeometryHelper.Dxf.DxfDatabase.Dimdec"/>; 0 where the header gives none.</summary>
+            <summary>Gets or sets the decimal places of the angles of new angular dimensions (<c>$DIMADEC</c>), as AutoCAD's <c>Dimadec</c>: setting -1 copies the current <see cref="P:GeometryHelper.Dxf.DxfDatabase.Dimdec"/>, as AutoCAD 2021 does; 0 where the header gives none.</summary>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not from -1 to 8.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when set in a file older than R2000 (AC1015), which has no such variable.</exception>
         </member>
@@ -56866,11 +56945,11 @@
             <c>Dimaltf</c>: 25.4 for inches shown as millimetres; 1 / 25.4, millimetres shown as inches, where the header gives
             none.
             </summary>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the factor set is not a finite number.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the factor set is not a finite number above nought.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimaltrnd">
             <summary>Gets or sets what alternate units are rounded to (<c>$DIMALTRND</c>), as AutoCAD's <c>Dimaltrnd</c>; nought, no rounding, where the header gives none.</summary>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not finite.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not a finite number of nought or more.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when set in a file older than R2000 (AC1015), which has no such variable.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimalttd">
@@ -57038,7 +57117,7 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimlfac">
             <summary>Gets or sets the factor a length measured is multiplied by (<c>$DIMLFAC</c>), as AutoCAD's <c>Dimlfac</c>: 100 for a detail drawn at 1:100; 1 where the header gives none.</summary>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the factor set is not a finite number.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the factor set is not a finite number other than nought.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimlim">
             <summary>Gets or sets whether a measurement is shown as its limits, <see cref="P:GeometryHelper.Dxf.DxfDatabase.Dimtp"/> and <see cref="P:GeometryHelper.Dxf.DxfDatabase.Dimtm"/> about it (<c>$DIMLIM</c>), as AutoCAD's <c>Dimlim</c>; false where the header gives none.</summary>
@@ -57080,7 +57159,7 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimrnd">
             <summary>Gets or sets what measurements are rounded to (<c>$DIMRND</c>), as AutoCAD's <c>Dimrnd</c>: 0.5 rounds 12.3 to 12.5; nought, no rounding, where the header gives none.</summary>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not finite.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not a finite number of nought or more.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimsah">
             <summary>Gets or sets whether the two arrowheads are drawn apart, by <see cref="P:GeometryHelper.Dxf.DxfDatabase.Dimblk1"/> and <see cref="P:GeometryHelper.Dxf.DxfDatabase.Dimblk2"/> (<c>$DIMSAH</c>), as AutoCAD's <c>Dimsah</c>; false where the header gives none.</summary>
@@ -57120,7 +57199,7 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimtfac">
             <summary>Gets or sets the height of tolerances and fractions for that of the text (<c>$DIMTFAC</c>), as AutoCAD's <c>Dimtfac</c>: 0.8 makes them 2 high under a text 2.5 high; 1 where the header gives none.</summary>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the factor set is not a finite number.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the factor set is not a finite number above nought.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimtfill">
             <summary>Gets or sets the background of the text (<c>$DIMTFILL</c>), as AutoCAD's <c>Dimtfill</c>: 0 none, 1 the drawing's background, 2 <see cref="P:GeometryHelper.Dxf.DxfDatabase.Dimtfillclr"/>; 0 where the header gives none.</summary>
@@ -57186,7 +57265,7 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimtxt">
             <summary>Gets or sets the height of the texts (<c>$DIMTXT</c>), as AutoCAD's <c>Dimtxt</c>; 2.5 where the header gives none.</summary>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the height set is not a finite number of nought or more.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the height set is not a finite number above nought.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimtxtdirection">
             <summary>Gets or sets whether the text of new dimensions reads from right to left (<c>$DIMTXTDIRECTION</c>), as AutoCAD's <c>Dimtxtdirection</c>: true for Arabic or Hebrew; false where the header gives none.</summary>
@@ -57225,8 +57304,10 @@
             SAVEAS to that version leaves it out: DIMDEC in a file of R12, and DIMARCSYM, which a style holds from R2000 and the
             header from R2007, in one of R2000 (a dimension's and a leader's <c>SetDimstyleData</c> refuse such a variable where
             the record holds another value than AutoCAD's own). A whole number is checked against AutoCAD's range, as each
-            property checks it. A record that names no text style leaves <see cref="P:GeometryHelper.Dxf.DxfDatabase.Dimtxsty"/> as it is. Every value is checked
-            before any is written.
+            property checks it, whereas a finite real outside AutoCAD's header range (such as a <c>DIMTXT</c> of nought or a
+            negative <c>DIMSCALE</c> stored in a style) is passed over, leaving the header's value as it is, matching AutoCAD
+            2021's <c>Database.SetDimstyleData</c> and <c>-DIMSTYLE Restore</c>. A record that names no text style leaves
+            <see cref="P:GeometryHelper.Dxf.DxfDatabase.Dimtxsty"/> as it is. Every value is checked before any is written.
             </summary>
             <param name="style">The record: of the <see cref="P:GeometryHelper.Dxf.DxfDatabase.DimStyleTable"/>, or made in code, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.GetDimstyleData"/> gives one.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the record is null.</exception>
@@ -57243,7 +57324,8 @@
         <member name="M:GeometryHelper.Dxf.DxfDatabase.CheckDimRange(GeometryHelper.Dxf.DxfDimVariable,System.Object,System.String)">
             <summary>
             Refuses a value of a dimension variable, set on a dimension or a leader as a style's, that AutoCAD does not take in the
-            header: a whole number out of its range, a size of the arrows, the text or the scale below nought.
+            header: a whole number out of its range, a non-finite real, a zero or negative DIMTXT, DIMTFAC or DIMALTF, a zero
+            DIMLFAC, or a negative DIMASZ, DIMSCALE, DIMRND or DIMALTRND.
             </summary>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the value is out of AutoCAD's range.</exception>
         </member>
@@ -69268,13 +69350,15 @@
         <member name="T:GeometryHelper.Dxf.DxfDimFormat">
             <summary>
             The text of a dimension's measurement, as AutoCAD writes it from the variables of its style: a length by DIMLFAC,
-            DIMRND, DIMLUNIT, DIMDEC, DIMZIN, DIMDSEP, DIMFRAC and DIMPOST, its alternate units after it in brackets where DIMALT is
-            on; an angle by DIMAUNIT, DIMADEC, DIMAZIN, DIMDSEP and DIMPOST.
+            DIMRND, DIMLUNIT, DIMDEC, DIMZIN, DIMDSEP, DIMFRAC and DIMPOST, with tolerances or limits by DIMTOL, DIMLIM, DIMTP,
+            DIMTM, DIMTOLJ, DIMTDEC, DIMTZIN, DIMTFAC, DIMTXT and DIMSCALE, and its alternate units after it in brackets where
+            DIMALT is on (with DIMALTTD and DIMALTTZ for alternate tolerances and limits); an angle by DIMAUNIT, DIMADEC,
+            DIMAZIN, DIMDSEP and DIMPOST.
             </summary>
             <remarks>
-            A number is rounded as a .NET decimal of its 15 significant figures, half away from nought, so that 2.675 to two places
-            is 2.68 and the text is the same under .NET Framework and .NET: the double nearest 2.675 lies just below it, and is read
-            as the 2.675 its 15 figures give.
+            A number is rounded as a .NET decimal of its 15 significant figures, half away from nought for decimal places (so that
+            2.675 to two places is 2.68 under .NET Framework and .NET alike) and half to even for DIMRND and DIMALTRND steps (so
+            that 2.5 to a step of 5 is 0 and 7.5 is 10, as AutoCAD 2021 rounds them).
             </remarks>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimFormat.ScaleLength(System.Double,System.Double,System.Boolean)">
@@ -69288,9 +69372,12 @@
             The text a dimension of the variables given writes for a measurement and a text of its own: the measurement for an
             empty or null text, none for a single space, else the text with its first <c>&lt;&gt;</c> made the measurement. An
             angle, in radians, is written by the angular variables; a length is multiplied by DIMLFAC (a negative one taken as its
-            size in paper space and as 1 elsewhere, as AutoCAD takes it), rounded by DIMRND and written in DIMLUNIT, and where
-            DIMALT is on its alternate measurement follows it in brackets, or, where the text holds <c>[]</c>, stands there in
-            their place, as AutoCAD places the alternate measurement.
+            size in paper space and as 1 elsewhere, as AutoCAD takes it), rounded by DIMRND (half to even) and written in
+            DIMLUNIT. Tolerances (DIMTOL) and limits (DIMLIM) use DIMTP, DIMTM, DIMTDEC, DIMTZIN, DIMTFAC (as absolute MTEXT
+            height from the text style's fixed height when positive, else DIMTXT * DIMSCALE) and DIMTOLJ (prepending
+            <c>\A1;</c> or <c>\A2;</c> only when tolerances or limits are on). Where DIMALT is on, alternate units follow after a
+            space in brackets (scaled brackets when stacked and taller than the text), or replace the first <c>[]</c> when the
+            text also holds <c>&lt;&gt;</c>; a <c>[]</c> without <c>&lt;&gt;</c> is left literal.
             </summary>
             <param name="dimensionText">The text of the dimension's own.</param>
             <param name="measurement">The measurement, finite.</param>
@@ -69298,8 +69385,28 @@
             <param name="paperSpace">Whether the dimension is in a layout of paper space.</param>
             <param name="value">The value of a variable by its name as AutoCAD's .NET gives it, <c>Dimdec</c>.</param>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDimFormat.First(System.String,System.String,System.String)">
-            <summary>A text with the first of a mark in it made another text; the text itself where it holds none.</summary>
+        <member name="M:GeometryHelper.Dxf.DxfDimFormat.Text(System.String,System.Double,System.Boolean,System.Boolean,System.Func{System.String,System.Object},System.String)">
+            <summary>
+            Formats a measurement as <see cref="M:GeometryHelper.Dxf.DxfDimFormat.Text(System.String,System.Double,System.Boolean,System.Boolean,System.Func{System.String,System.Object})"/> does, placing an
+            optional dimension-kind prefix (<c>R</c>, <c>∅</c>) before the formatted measurement (after any leading <c>\A</c>
+            alignment code) unless the post string contains its placeholder (<c>&lt;&gt;</c> / <c>[]</c>).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimFormat.FormatWithTolerance(System.Func{System.Double,System.String},System.Func{System.Double,System.String},System.Double,System.Double,System.Double,System.Boolean,System.Boolean,System.Boolean,System.Double,System.Double,System.String,System.String,System.String)">
+            <summary>
+            Formats a measurement together with its tolerance or limits, optional kind prefix and prefix/suffix as AutoCAD 2021
+            does: a post containing its placeholder wraps the whole result (replacing the kind prefix), while a pure suffix is
+            appended to each number.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimFormat.Scaled(System.String,System.Double,System.Double)">
+            <summary>Wraps a tolerance or limits fragment in an MTEXT absolute-height override when DIMTFAC differs from 1.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimFormat.HeightText(System.Double)">
+            <summary>Formats an MTEXT height value as AutoCAD writes it (six significant digits, invariant culture).</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimFormat.EscapeStack(System.String)">
+            <summary>Escapes literal fraction slashes inside an MTEXT <c>\S...^...;</c> stack.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimFormat.Length(System.Double,System.Int32,System.Int32,System.Int32,System.Char,System.Int32,System.Double)">
             <summary>
@@ -69314,7 +69421,7 @@
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimFormat.Round(System.Double,System.Double)">
-            <summary>A value rounded to the nearest whole multiple of a step, half away from nought; the value itself for a step of nought or less.</summary>
+            <summary>A value rounded to the nearest whole multiple of a step, half to even as AutoCAD rounds DIMRND and DIMALTRND; the value itself for a step of nought or less.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimFormat.Post(System.String,System.String,System.String)">
             <summary>The text of a prefix and suffix about a measurement: the mark replaced by it where the text holds one, else the text after it.</summary>
@@ -71690,10 +71797,10 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.Walk.Word(System.Int32,System.Int32)">
             <summary>The value of a group 0, trimmed as the reader trims it, kept once for each word.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFile.Walk.Next(System.Int32@,System.Int32@,System.Int32@,System.Int32@,System.Int32@,System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfFile.Walk.Next(System.Int32@,System.Int32@,System.Int32@,System.Int32@,System.Int32@)">
             <summary>
-            Reads the next pair, a comment (999) passed over unless asked for, as the reader reads it; false at the end of
-            the file. The line is that of the code.
+            Reads the next pair, passing over comments (999), as the reader reads it; false at the end of the file. The line
+            is that of the code.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.IsWord(System.Int32,System.Int32,System.String)">
@@ -77940,7 +78047,7 @@
             <summary>Where the line at a place ends, a carriage return before its line feed left out, and the place moved to the next line.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.NextValue(System.String,System.Int32@)">
-            <summary>The next line as a value, as <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.NextLine(System.String,System.Int32@)"/> reads it, one read already kept as it was; null at the end of the text.</summary>
+            <summary>The next line as a value, one read already kept as it was; null at the end of the text.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.TryCode(System.String,System.Int32,System.Int32,System.Int32@)">
             <summary>Reads the code of a group from the line between two places, as an integer is read from the line with its white space cut off.</summary>
@@ -78102,10 +78209,18 @@
         <member name="F:GeometryHelper.Dxf.DxfVersionConverter.R12NameLength">
             <summary>The longest name of a symbol R12 holds, as AutoCAD 2021 cuts it.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.R12Name(System.String)">
+        <member name="F:GeometryHelper.Dxf.DxfVersionConverter.R12AppIdLength">
+            <summary>
+            The longest name of an application (<c>APPID</c>) AutoCAD 2021 keeps whole in R12: a name of up to 31
+            characters (such as <c>ACAD_DSTYLE_DIMJAG_POSITION</c>, 27) stays whole, while a longer one is cut to
+            <see cref="F:GeometryHelper.Dxf.DxfVersionConverter.R12NameLength"/>.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.CleanR12Name(System.String,System.Boolean)">
             <summary>
             A symbol's name as AutoCAD 2021 writes it into R12: in capitals, a character that is no letter, digit, <c>$</c>, <c>-</c> or
-            <c>_</c> made an underscore (a <c>*</c> first, as an anonymous block has it, kept), the name cut to 26 characters:
+            <c>_</c> made an underscore (a <c>*</c> first, as an anonymous block has it, kept), the name cut to 26 characters
+            (31 for an <c>APPID</c>, cutting to 26 when longer than 31):
             <c>{18b73a54-fa43-428c-adcb-c1c7bbdf2c84}</c> is <c>_18B73A54-FA43-428C-ADCB-C</c> and <c>With space</c> is
             <c>WITH_SPACE</c>. A name R12 does not allow makes AutoCAD discard the drawing: "Improper table entry name".
             </summary>
@@ -78118,7 +78233,7 @@
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.R12Name(System.String,System.String)">
-            <summary>A symbol's name of a kind as R12 writes it: as <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.R12Name(System.String)"/>, but told apart from another that comes to the same.</summary>
+            <summary>A symbol's name of a kind as R12 writes it: as <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.CleanR12Name(System.String,System.Boolean)"/>, but told apart from another that comes to the same.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.NameKind(System.String,System.Int32)">
             <summary>The kind of symbol a group names in a record: LAYER for 8, LTYPE for 6, STYLE for 7, and for 2 and 3 that of the record; null for none.</summary>
@@ -78379,15 +78494,6 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ArcKind(GeometryHelper.Dxf.DxfVersionConverter.Record)">
             <summary>Gives an arc dimension the kind the version writes in its group 70: 5, and 8 from R2018.</summary>
-        </member>
-        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.HasStyleOverrides(System.String)">
-            <summary>Whether a kind keeps the overrides of its dimension style in its extended data: a dimension, a leader or a tolerance.</summary>
-        </member>
-        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.DimensionOverrides(GeometryHelper.Dxf.DxfVersionConverter.Record)">
-            <summary>
-            Takes the overrides of a dimension style (ACAD, DSTYLE) of the variables a later version brought out of the extended
-            data, each a 1070 naming the variable and the value after it, as AutoCAD's SaveAs leaves them out.
-            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.SpaceSettings(GeometryHelper.Dxf.DxfVersionConverter.Record)">
             <summary>Gives a block record its unit (none), that it may be exploded and its scaling, which AutoCAD writes from R2007.</summary>
@@ -83685,24 +83791,38 @@
             Gets the text the dimension writes for a measurement, as AutoCAD's <c>FormatMeasurement</c>: the measurement in the
             units and to the places of the variables it reads, put into a text as its own text is. A length is multiplied by
             <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimlfac"/> (a negative one taken as its size in paper space and as 1 elsewhere, as AutoCAD takes it),
-            rounded by <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimrnd"/> and written in <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimlunit"/>: 1 scientific, 2 decimal, 3 engineering,
+            rounded by <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimrnd"/> (half to even, as AutoCAD 2021 rounds DIMRND and DIMALTRND) and written in <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimlunit"/>: 1 scientific, 2 decimal, 3 engineering,
             4 architectural, 5 fractional, 6 as the Windows desktop writes it under the culture of the thread; to
             <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimdec"/> places, or in architectural and fractional units to a fraction of 2 to the power of them, stacked
             as <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimfrac"/> says in AutoCAD's codes of an MTEXT; its zeros left out as <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimzin"/> says,
-            <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimdsep"/> its decimal separator, <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimpost"/> about it; and where <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimalt"/> is on,
-            its alternate units after it in brackets, or in the place of a <c>[]</c> of the text. An angle, of a <see cref="T:GeometryHelper.Dxf.DxfLineAngularDimension2"/> or a
-            <see cref="T:GeometryHelper.Dxf.DxfPoint3AngularDimension"/>, is given in radians and written in <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimaunit"/> (0 decimal
-            degrees, 1 degrees, minutes and seconds, 2 grads, 3 radians) to <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimadec"/> places (those of
-            <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimdec"/> at -1), its zeros left out as <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimazin"/> says. In the style ISO-25, two places, a
+            <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimdsep"/> its decimal separator, <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimpost"/> about it; tolerances (<see cref="P:GeometryHelper.Dxf.DxfDimension.Dimtol"/>) or
+            limits (<see cref="P:GeometryHelper.Dxf.DxfDimension.Dimlim"/>) formatted with <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimtp"/>, <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimtm"/>, <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimtdec"/>,
+            <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimtzin"/>, <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimtolj"/> (a leading <c>\A1;</c> or <c>\A2;</c> is written only with tolerances
+            or limits; plain measurements have no <c>\A</c> code) and <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimtfac"/> (as absolute text height, scaled from
+            the text style's fixed <see cref="P:GeometryHelper.Dxf.DxfTextStyleTableRecord.TextSize"/> when positive, else <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimtxt"/> times
+            <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimscale"/>); and where <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimalt"/> is on, its alternate units after a space in brackets (with
+            <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimalttd"/> and <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimalttz"/> for alternate tolerances and limits, and scaled brackets when
+            stacked), or replacing the first <c>[]</c> with the same bracketed text when <paramref name="dimensionText"/> also
+            contains <c>&lt;&gt;</c> (a <c>[]</c> without <c>&lt;&gt;</c> is left literal). An angle, of a
+            <see cref="T:GeometryHelper.Dxf.DxfLineAngularDimension2"/> or a <see cref="T:GeometryHelper.Dxf.DxfPoint3AngularDimension"/>, is given in radians and written
+            in <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimaunit"/> (0 decimal degrees, 1 degrees, minutes and seconds, 2 grads, 3 radians) to
+            <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimadec"/> places (those of <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimdec"/> at -1), its zeros left out as <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimazin"/> says,
+            with angular tolerances and limits in the same unit. In the style ISO-25, two places, a
             comma and trailing zeros left out, 1234.5 is <c>1234,5</c> and 60 is <c>60</c>; in architectural units to a sixteenth,
             not stacked, 15.5 is <c>1'-3 1/2"</c>; to two decimal places 2.675 is <c>2.68</c>, a number being rounded as its 15
-            significant figures (a .NET decimal), half away from nought; pi / 4 of an angular dimension is <c>45°</c>. Tolerances, limits,
-            the arc symbol and the R or diameter sign before a radius are not part of it.
+            significant figures (a .NET decimal), half away from nought; pi / 4 of an angular dimension is <c>45°</c>. The arc
+            symbol and the R or diameter sign before a radius are not part of it.
             </summary>
             <param name="measurement">The measurement: a length in drawing units, or an angle in radians; <see cref="P:GeometryHelper.Dxf.DxfDimension.Measurement"/> for the one the dimension shows.</param>
-            <param name="dimensionText">The text to put it in, as <see cref="P:GeometryHelper.Dxf.DxfDimension.DimensionText"/>: empty or null for the measurement alone, <c>&lt;&gt; TYP</c> for it and TYP after it, <c>&lt;&gt; (=[])</c> with the alternate measurement in the brackets' place, a single space for no text.</param>
+            <param name="dimensionText">The text to put it in, as <see cref="P:GeometryHelper.Dxf.DxfDimension.DimensionText"/>: empty or null for the measurement alone, <c>&lt;&gt; TYP</c> for it and TYP after it, <c>&lt;&gt; ([])</c> with the bracketed alternate measurement in the brackets' place, a single space for no text.</param>
             <returns>The text: <c>60</c>, or <c>60 TYP</c>.</returns>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the measurement is not a finite number.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimension.FormatMeasurement(System.Double,System.String,System.String)">
+            <summary>
+            Formats a measurement with an optional dimension-kind prefix (<c>R</c>, <c>∅</c>) placed after any leading
+            vertical-alignment code (<c>\A1;</c>, <c>\A2;</c>) and suppressed when <see cref="P:GeometryHelper.Dxf.DxfDimension.Dimpost"/> contains <c>&lt;&gt;</c>.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimension.TransformEntity(GeometryHelper.Geometry.GeoTransform3)">
             <summary>
@@ -86984,10 +87104,12 @@
         <member name="M:GeometryHelper.Dxf.DxfHatch.Edge.Chords(System.Double,System.Double)">
             <summary>
             How many chords AutoCAD 2021 cuts an arc of a sweep into where a HATCH filled solid is written as R12 (its console,
-            62 circles of 5 to 200 units, and arcs and bulges): the fewest for which a chord stands off the circle by 0.1 at
-            most, <c>ceil(sweep / (2 acos(1 - 0.1 / r)))</c>, and the share of 33 that the sweep is of a turn at the least: a
-            whole circle 33 for a radius up to 22, 36 for one of 25, 71 for one of 100; a bulge of 0.5 over a chord of 100,
-            an arc of 106.26 degrees and a radius of 62.5, 17.
+            side-database DxfOut of circles of 5 to 120 000 units, arcs, bulges and ellipses): the fewest for which a chord stands
+            off the circle by 0.1 at most, <c>ceil(sweep / (2 acos(1 - 0.1 / r)))</c>, at least the share of 33 that the sweep is
+            of a turn, and at most 1 500 for each arc, bulge or ellipse: a whole circle 33 for a radius up to 22, 36 for one of
+            25, 71 for one of 100, and 1 500 from radius 45 595 up (1 498 SOLIDs and 1 500 LINEs); two semicircular bulges of
+            radius 182 500 give 1 500 chords each (2 998 SOLIDs and 3 000 LINEs); a bulge of 0.5 over a chord of 100, an arc of
+            106.26 degrees and a radius of 62.5, 17.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfHatch.Edge.Sample(System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint2},System.Boolean)">
@@ -106324,7 +106446,7 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfReader.Pairs.Next(System.Int32@,System.String@,System.Int32@)">
             <summary>
-            Reads the next pair; false at the end of the text.
+            Reads the next pair, passing over comments (group 999); false at the end of the text.
             </summary>
             <exception cref="T:System.FormatException">Thrown when a code is not a whole number, or the text ends after a code with no value.</exception>
         </member>

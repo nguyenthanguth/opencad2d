@@ -72,7 +72,25 @@ namespace OpenCAD2D.Wpf
 
             _hatchKept = handles.ToList();
             _hatchKeptFile = _current;
-            StartCommand(command);
+
+            if (answers != null)
+            {
+                // StartCommand advances -HATCHEDIT synchronously to its first prompt, where HatchEditTyped consumes and
+                // clears BatchHatchHandles; the finally block clears it if StartCommand returns early.
+                _current.Session.BatchHatchHandles = handles;
+            }
+
+            try
+            {
+                StartCommand(command);
+            }
+            finally
+            {
+                if (_current != null)
+                {
+                    _current.Session.BatchHatchHandles = null;
+                }
+            }
 
             // If StartCommand did not start a command (and did not finish synchronously), drop the pending handles.
             if (!IsCommandRunning && _hatchKept != null)
@@ -82,8 +100,8 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            // HATCHEDIT asks for its one hatch whatever was selected before it.
-            if (answers == null && IsCommandRunning)
+            // HATCHEDIT (dialog) asks for one hatch when more than one was selected before it.
+            if (IsCommandRunning && _current.Session.Prompt?.Kind == CadPromptKind.Entity)
             {
                 _current.Session.FeedSelection(new[] { handles[0] });
             }

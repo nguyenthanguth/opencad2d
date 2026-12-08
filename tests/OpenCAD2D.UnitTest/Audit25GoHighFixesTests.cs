@@ -419,7 +419,7 @@ namespace OpenCAD2D.UnitTest
                 s.Append(document.ModelSpace, hatch);
             });
 
-            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, Enter, "R", new[] { poly0.Handle }, Enter);
+            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, "R", new[] { poly0.Handle }, Enter);
 
             Assert.Equal(1, hatch.NumberOfLoops);
         }

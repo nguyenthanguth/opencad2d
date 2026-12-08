@@ -327,7 +327,7 @@ namespace OpenCAD2D
 
             CadPropertyEditor.KeepOrigin(to, () =>
             {
-                to.SetHatchPattern(from.PatternType, from.PatternName);
+                CadHatchSettings.SetPatternSafe(to, from.PatternType, from.PatternName);
 
                 if (from.IsSolidFill)
                 {

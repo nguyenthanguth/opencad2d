@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
+using System.Globalization;
 using System.IO.Packaging;
 using System.Linq;
 using System.Threading;
@@ -10,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using GeometryHelper;
 using GeometryHelper.Dxf;
+using GeometryHelper.UnitTest;
 using Xunit;
 
 namespace OpenCAD2D.Wpf.UnitTest
@@ -727,28 +728,31 @@ namespace OpenCAD2D.Wpf.UnitTest
                         PixelFormats.Pbgra32
                     );
                     model.SetFocused("HorizontalMargin", true);
-                    first.Render(table);
-                    second.Render(cell);
-                    var times = new List<double>();
 
-                    for (int i = 0; i < 20; i++)
+                    void RedrawStep(int step)
                     {
-                        var watch = Stopwatch.StartNew();
-                        model.HorizontalMargin = (1.0 + i * 0.05).ToString(
-                            System.Globalization.CultureInfo.InvariantCulture
-                        );
+                        model.HorizontalMargin = (1.0 + step * 0.05).ToString(CultureInfo.InvariantCulture);
                         table.InvalidateVisual();
                         cell.InvalidateVisual();
                         table.UpdateLayout();
                         first.Render(table);
                         second.Render(cell);
-                        watch.Stop();
-                        times.Add(watch.Elapsed.TotalMilliseconds);
                     }
 
-                    times.Sort();
-                    double median = times[times.Count / 2];
-                    Assert.True(median < 30.0, "median " + median.ToString("0.0") + " ms at " + dpi);
+                    // Warm up WPF layout/rendering and verify the bounded work invariants (5-row table, 1-row cell
+                    // preview, magnifier drawn on the table preview only).
+                    for (int i = 0; i < 3; i++)
+                    {
+                        RedrawStep(i);
+                    }
+
+                    Assert.Equal(5, TablePreviewLayout.Of(model.Settings, null).Rows.Count);
+                    Assert.Single(TablePreviewLayout.Of(model.Settings, "Data").Rows);
+                    Assert.False(table.InsetFrame.IsEmpty);
+                    Assert.True(cell.InsetFrame.IsEmpty);
+
+                    int attempt = 3;
+                    SpeedGuard.AssertWithin(0.03, () => attempt++, RedrawStep, attempts: 5);
                 }
             });
         }

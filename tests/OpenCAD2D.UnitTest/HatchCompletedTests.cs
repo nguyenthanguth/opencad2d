@@ -596,7 +596,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Enter a gradient name or [?/Single color/Two color] <GR_LINEAR>:", session.PromptText);
 
             Run(session, "S");
-            Assert.Equal("New gradient color [Truecolor/COlorbook] <0,0,255>:", session.PromptText);
+            Assert.Equal("New gradient color [Truecolor/COlorbook] <5 (blue)>:", session.PromptText);
             Run(session, "1");
             Assert.Equal("Specify a shade or tint value (0-1) <1.0000>:", session.PromptText);
             Run(session, "0.25");
@@ -732,10 +732,10 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Squares(0, 0, 100);
             CadCommandSession session = Start(document, "-HATCH", "P", "G", "T");
-            Assert.Equal("New gradient color [Truecolor/COlorbook] <0,0,255>:", session.PromptText);
+            Assert.Equal("New gradient color [Truecolor/COlorbook] <5 (blue)>:", session.PromptText);
 
             Run(session, "1");
-            Assert.Equal("New gradient second color:[Truecolor/COlorbook] <255,255,153>:", session.PromptText);
+            Assert.Equal("New gradient second color:[Truecolor/COlorbook] <2 (yellow)>:", session.PromptText);
             Run(session, "3", P(50, 50), Enter);
 
             DxfHatch hatch = OnlyHatch(document);

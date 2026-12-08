@@ -17,12 +17,14 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// VPMAX: in a layout, "Select a viewport to maximize:" (asked again, "Invalid selection, please select a single
-        /// viewport.", for anything but a viewport the layout can be worked through; Enter says it too), or none asked where one
-        /// is worked through already, which is the one maximized; "A viewport is currently maximized." where one is. The viewport
-        /// takes the canvas, a margin of ten pixels left, at the scale it had, the other viewports of the layout go off, and
-        /// model space is worked through it. A viewport whose display is locked is maximized too. On the Model tab it is
-        /// -VPORTS Toggle, as AutoCAD 2021's is. One undo step.
+        /// VPMAX: in a layout, says "No viewports available to maximize." where the layout has no viewports at all; maximizes
+        /// the layout's sole viewport directly without asking where there is only one and it can be worked through (or the
+        /// viewport already worked through in MSPACE); otherwise asks "Select a viewport to maximize:" (asked again, "Invalid
+        /// selection, please select a single viewport.", for anything but a viewport the layout can be worked through; Enter
+        /// says it too); "A viewport is currently maximized." where one is. The viewport takes the canvas, a margin of ten
+        /// pixels left, at the scale it had, the other viewports of the layout go off, and model space is worked through it. A
+        /// viewport whose display is locked is maximized too. On the Model tab it is -VPORTS Toggle, as AutoCAD 2021's is. One
+        /// undo step.
         /// </summary>
         private static IEnumerable<CadPrompt> ViewportMaximize(CadCommandContext c)
         {
@@ -41,6 +43,26 @@ namespace OpenCAD2D
             }
 
             DxfViewport viewport = document.ActiveViewport;
+
+            if (viewport == null)
+            {
+                List<DxfViewport> layoutViewports = ViewportsOfLayout(document.CurrentSpace);
+
+                if (layoutViewports.Count == 0)
+                {
+                    c.Write("No viewports available to maximize.");
+                    yield break;
+                }
+
+                // AutoCAD 2021: with a single layout viewport that is on and enterable, VPMAX maximizes it directly without
+                // prompting; if the sole viewport is off, or when there are two or more layout viewports, AutoCAD prompts.
+                IReadOnlyList<DxfViewport> enterable = document.EnterableViewports;
+
+                if (layoutViewports.Count == 1 && enterable.Count == 1)
+                {
+                    viewport = enterable[0];
+                }
+            }
 
             while (viewport == null)
             {

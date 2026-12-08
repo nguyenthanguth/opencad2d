@@ -702,11 +702,12 @@ namespace OpenCAD2D
                                 continue;
                             }
 
-                            // Keep MINSERT, TOLERANCE and owner-restricted objects in the selection so the body writes
+                            // Keep MINSERT, TOLERANCE, HATCH and owner-restricted objects in the selection so the body writes
                             // their dedicated messages after Enter.
                             if (
                                 entity is DxfMInsertBlock
                                 || entity is DxfTolerance
+                                || entity is DxfHatch
                                 || c.Document.Owners.GetEditRule(entity) != CadEditRule.Free
                             )
                             {
@@ -777,6 +778,7 @@ namespace OpenCAD2D
             var styles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             int refused = 0;
             int minserted = 0;
+            int disassociatedHatches = 0;
 
             foreach (string handle in chosen)
             {
@@ -846,8 +848,21 @@ namespace OpenCAD2D
 
                 if (pieces == null || pieces.Count == 0)
                 {
-                    refused++;
+                    if (entity is DxfHatch)
+                    {
+                        c.Write("Cannot explode HATCH");
+                    }
+                    else
+                    {
+                        refused++;
+                    }
+
                     continue;
+                }
+
+                if (entity is DxfHatch associativeHatch && associativeHatch.Associative)
+                {
+                    disassociatedHatches++;
                 }
 
                 parts.Add(new KeyValuePair<string, IReadOnlyList<DxfEntity>>(handle, pieces));
@@ -883,7 +898,7 @@ namespace OpenCAD2D
                 planned.Add(new CadEditRecord(CadEditRecordKind.Erased, pair.Key));
             }
 
-            c.Apply(planned, s =>
+            CadEditResult applied = c.Apply(planned, s =>
             {
                 // The styles of the runs of an MTEXT in SHX fonts of their own, before the TEXTs in them.
                 CadMTextEdit.AddExplodedStyles(s.Database, styles);
@@ -911,6 +926,14 @@ namespace OpenCAD2D
 
                 RedrawExplodedDimensions(s.Database, explodedDimensions);
             });
+
+            if (applied.Succeeded)
+            {
+                for (int i = 0; i < disassociatedHatches; i++)
+                {
+                    c.Write("Hatch boundary associativity removed.");
+                }
+            }
         }
 
         private static IEnumerable<CadPrompt> MatchProperties(CadCommandContext c)

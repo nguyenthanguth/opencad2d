@@ -527,25 +527,23 @@ namespace OpenCAD2D
                     Math.Min(firstCorner.X, secondCorner.X),
                     Math.Max(firstCorner.Y, secondCorner.Y)
                 );
+                DxfTableStyle styleRecord = TableStyleFor(c, style);
+                double cellWidth = width;
 
                 if (autoColumns)
                 {
                     columns = Math.Max(1, Math.Min(MaxTableCount, (int)Math.Floor(winW / width)));
                 }
-                else if (winW > c.Session.Tolerance.EqualPoint)
+                else
                 {
-                    width = winW / columns;
+                    cellWidth = Math.Max(winW / columns, MinTableColumnWidth(styleRecord, columns));
                 }
 
                 if (autoRows)
                 {
-                    DxfTableStyle styleRecord = CadTableStyleEditor.Find(c.Database, style)
-                        ?? CadTableStyleEditor.Find(c.Database, "Standard")
-                        ?? CadTableStyleEditor.StandardApart(c.Database);
-                    double margin = styleRecord.VerticalCellMargin;
-                    double titleH = styleRecord.TextHeight(DxfRowType.TitleRow) * 4.0 / 3.0 + 2.0 * margin;
-                    double headerH = styleRecord.TextHeight(DxfRowType.HeaderRow) * 4.0 / 3.0 + 2.0 * margin;
-                    double dataH = lines * styleRecord.TextHeight(DxfRowType.DataRow) * 4.0 / 3.0 + 2.0 * margin;
+                    double titleH = TableRowHeight(styleRecord, DxfRowType.TitleRow, 1);
+                    double headerH = TableRowHeight(styleRecord, DxfRowType.HeaderRow, 1);
+                    double dataH = TableRowHeight(styleRecord, DxfRowType.DataRow, lines);
                     double remaining = winH - titleH - headerH;
                     rows =
                         dataH > 1E-9 && remaining > 0.0
@@ -555,7 +553,7 @@ namespace OpenCAD2D
                     c.Remember("table.width", width);
                     c.Remember("table.rows", rows);
                     c.Remember("table.lines", lines);
-                    MakeTable(c, style, topLeft, null, columns, width, rows, lines, PointElevation(c));
+                    MakeTable(c, style, topLeft, null, columns, cellWidth, rows, lines, PointElevation(c));
                 }
                 else
                 {
@@ -563,8 +561,8 @@ namespace OpenCAD2D
                     c.Remember("table.width", width);
                     c.Remember("table.rows", rows);
                     c.Remember("table.lines", lines);
-                    var fitted = new GeoPoint2(topLeft.X + columns * width, topLeft.Y - winH);
-                    MakeTable(c, style, topLeft, fitted, columns, width, rows, lines, PointElevation(c));
+                    var fitted = new GeoPoint2(topLeft.X + columns * cellWidth, topLeft.Y - winH);
+                    MakeTable(c, style, topLeft, fitted, columns, cellWidth, rows, 1, PointElevation(c));
                 }
 
                 yield break;
@@ -619,10 +617,28 @@ namespace OpenCAD2D
             }
         }
 
+        private static DxfTableStyle TableStyleFor(CadCommandContext c, string styleName) =>
+            CadTableStyleEditor.Find(c.Database, styleName)
+            ?? CadTableStyleEditor.Find(c.Database, "Standard")
+            ?? CadTableStyleEditor.StandardApart(c.Database);
+
+        private static double TableRowHeight(DxfTableStyle style, DxfRowType kind, int lines) =>
+            lines * style.TextHeight(kind) * 4.0 / 3.0 + 2.0 * style.VerticalCellMargin;
+
+        /// <summary>
+        /// AutoCAD 2021's minimum column width in a window-fitted table: for one column (unmerged title), the title text
+        /// height plus both horizontal margins; for two or more columns, the header text height plus both horizontal margins.
+        /// </summary>
+        private static double MinTableColumnWidth(DxfTableStyle style, int columns) =>
+            style.TextHeight(columns == 1 ? DxfRowType.TitleRow : DxfRowType.HeaderRow)
+            + 2.0 * style.HorizontalCellMargin;
+
         /// <summary>
         /// Lays out a new table as <see cref="MakeTable"/> makes it: its top left corner, the width of its columns and the height
-        /// of each row, a title, a header and the data rows; filling a window, the columns share its width and the rows its
-        /// height in the proportions they would have. False where it has no width or height.
+        /// of each row, a title, a header and the data rows; filling a window, the columns share its width (clamped to
+        /// <see cref="MinTableColumnWidth"/>) and any spare height above the minimum is added equally to every row, while windows
+        /// at or below the minimum height (including zero height) keep each row at its minimum height.
+        /// False where it has no positive width or row height.
         /// </summary>
         private static bool TableLayout(
             DxfTableStyle style,
@@ -645,16 +661,14 @@ namespace OpenCAD2D
                 return false;
             }
 
-            double margin = style.VerticalCellMargin;
-            double Row(DxfRowType kind, int count) => count * style.TextHeight(kind) * 4.0 / 3.0 + 2.0 * margin;
             int rows = dataRows + 2;
             heights = new double[rows];
-            heights[0] = Row(DxfRowType.TitleRow, 1);
-            heights[1] = Row(DxfRowType.HeaderRow, 1);
+            heights[0] = TableRowHeight(style, DxfRowType.TitleRow, 1);
+            heights[1] = TableRowHeight(style, DxfRowType.HeaderRow, 1);
 
             for (int r = 2; r < rows; r++)
             {
-                heights[r] = Row(DxfRowType.DataRow, lines);
+                heights[r] = TableRowHeight(style, DxfRowType.DataRow, lines);
             }
 
             width = columnWidth;
@@ -663,7 +677,7 @@ namespace OpenCAD2D
             if (opposite.HasValue)
             {
                 GeoPoint2 far = opposite.Value;
-                width = Math.Abs(far.X - corner.X) / columns;
+                width = Math.Max(Math.Abs(far.X - corner.X) / columns, MinTableColumnWidth(style, columns));
                 double total = 0.0;
 
                 foreach (double h in heights)
@@ -673,28 +687,15 @@ namespace OpenCAD2D
 
                 double windowHeight = Math.Abs(far.Y - corner.Y);
 
-                if (!(windowHeight > 0.0))
-                {
-                    return false;
-                }
-
                 if (windowHeight > total)
                 {
-                    // AutoCAD 2021 shares spare window height equally across all rows (probe8b_table.txt: 0.4533+7.9578, 0.36+7.9578 x5).
+                    // AutoCAD 2021 shares spare window height equally across all rows; windows at or below
+                    // the minimum height (including zero height) keep each row at its minimum height.
                     double extra = (windowHeight - total) / rows;
 
                     for (int r = 0; r < rows; r++)
                     {
                         heights[r] += extra;
-                    }
-                }
-                else
-                {
-                    double scale = windowHeight / total;
-
-                    for (int r = 0; r < rows; r++)
-                    {
-                        heights[r] *= scale;
                     }
                 }
 
@@ -721,9 +722,7 @@ namespace OpenCAD2D
             int lines
         )
         {
-            DxfTableStyle style = CadTableStyleEditor.Find(c.Database, styleName)
-                ?? CadTableStyleEditor.Find(c.Database, "Standard")
-                ?? CadTableStyleEditor.StandardApart(c.Database);
+            DxfTableStyle style = TableStyleFor(c, styleName);
 
             if (
                 !TableLayout(

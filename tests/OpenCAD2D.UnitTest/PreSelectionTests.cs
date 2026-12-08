@@ -246,7 +246,7 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "SPLINEDIT", new[] { "SPLINE" }, "Enter an option [", null };
             yield return new object[] { "SPLINEDIT", new[] { "SPLINE", "A1", "A3" }, "Enter an option [", null };
             yield return new object[] { "HATCHEDIT", new[] { "HATCH" }, "Enter a pattern name or", null };
-            yield return new object[] { "-HATCHEDIT", new[] { "HATCH" }, "Enter hatch option", "1 found" };
+            yield return new object[] { "-HATCHEDIT", new[] { "HATCH" }, "Enter hatch option", null };
             yield return new object[] { "HATCHGENERATEBOUNDARY", new[] { "HATCH" }, null, "1 found" };
             yield return new object[] { "HATCHSETORIGIN", new[] { "HATCH" }, "Select new hatch origin", "1 found" };
             yield return new object[] { "XCLIP", new[] { "A7" }, "Enter clipping option", "1 found" };

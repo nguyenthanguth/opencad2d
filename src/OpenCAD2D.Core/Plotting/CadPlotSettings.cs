@@ -163,6 +163,15 @@ namespace OpenCAD2D
         /// <summary>The name of the presenter's raster device that writes a JPEG at a quality of 90: "OpenCAD2D JPG".</summary>
         public const string JpgDevice = "OpenCAD2D JPG";
 
+        /// <summary>AutoCAD's canonical name for no output device in <c>AcDbPlotSettings</c> group 2.</summary>
+        internal const string NoneDevice = "none_device";
+
+        /// <summary>Gets whether the plotter is explicitly set to AutoCAD's None device (<c>none_device</c>).</summary>
+        internal bool IsNoneDevice => string.Equals(DeviceName, NoneDevice, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Gets or sets whether the layout read had no plotter (<c>none_device</c> or empty).</summary>
+        internal bool HasNoneDevice { get; set; }
+
         /// <summary>Gets whether the plotter is one of the raster devices, OpenCAD2D PNG or JPG, whose sheet is an image sized in pixels.</summary>
         public bool IsRaster => IsRasterDevice(DeviceName);
 
@@ -215,6 +224,21 @@ namespace OpenCAD2D
                 ? (string.Equals(name, JpgDevice, StringComparison.OrdinalIgnoreCase) ? JpgDevice : PngDevice)
                 : PdfDevice;
             SavedPlotter = string.Empty;
+            HasNoneDevice = false;
+        }
+
+        /// <summary>Sets the output device to AutoCAD's None device (<c>none_device</c>), valid in -PAGESETUP.</summary>
+        internal void UseNoneDevice()
+        {
+            if (_paper.IsPixels)
+            {
+                _paper = CadPaper.Default;
+                StyleTable = CadPlotStyleTable.Monochrome;
+            }
+
+            DeviceName = NoneDevice;
+            SavedPlotter = string.Empty;
+            HasNoneDevice = true;
         }
 
         /// <summary>
@@ -223,6 +247,7 @@ namespace OpenCAD2D
         /// </summary>
         public bool IsPrinter =>
             !IsRaster
+            && !IsNoneDevice
             && !string.IsNullOrEmpty(DeviceName)
             && !string.Equals(DeviceName, PdfDevice, StringComparison.OrdinalIgnoreCase);
 
@@ -254,6 +279,7 @@ namespace OpenCAD2D
 
             DeviceName = name.Trim();
             SavedPlotter = string.Empty;
+            HasNoneDevice = false;
         }
 
         /// <summary>
@@ -432,6 +458,18 @@ namespace OpenCAD2D
 
         /// <summary>Gets or sets whether the lineweights are scaled with the plot: a line of 0.5 plotted at 1:2 is 0.25 wide, at 2:1 it is 1 wide.</summary>
         public bool ScaleLineweights { get; set; }
+
+        /// <summary>Gets or sets the paper units stored in group 72 of <c>AcDbPlotSettings</c> (Inches, Millimeters or Pixels).</summary>
+        internal DxfPlotPaperUnit PaperUnitsKind { get; set; } = DxfPlotPaperUnit.Millimeters;
+
+        /// <summary>Gets or sets whether paper space objects plot before model viewports (inverse of flag 512 <c>DrawViewportsFirst</c>).</summary>
+        internal bool PlotPaperSpaceFirst { get; set; }
+
+        /// <summary>Gets or sets whether paper space objects are hidden when plotting (flag 8 <c>PlotHidden</c>).</summary>
+        internal bool HidePaperSpaceObjects { get; set; }
+
+        /// <summary>Gets or sets the shade plot mode stored in group 76 of <c>AcDbPlotSettings</c>.</summary>
+        internal DxfPlotSettingsShadePlotType ShadePlot { get; set; } = DxfPlotSettingsShadePlotType.AsDisplayed;
 
         /// <summary>
         /// Gets or sets whether the transparency of objects and layers is plotted when <see cref="PlotTransparencyOverride"/>
@@ -1157,9 +1195,9 @@ namespace OpenCAD2D
             try
             {
                 string saved = (layout.PlotConfigurationName ?? string.Empty).Trim();
-                settings.SavedPlotter = string.Equals(saved, "none_device", StringComparison.OrdinalIgnoreCase)
-                    ? string.Empty
-                    : saved;
+                settings.HasNoneDevice =
+                    saved.Length == 0 || string.Equals(saved, NoneDevice, StringComparison.OrdinalIgnoreCase);
+                settings.SavedPlotter = settings.HasNoneDevice ? string.Empty : saved;
                 GeoPoint2 size = layout.PlotPaperSize;
                 DxfExtents2d margins = layout.PlotPaperMargins;
                 // A raster device's plot settings keep the image's size in pixels (group 72 = 2), as AutoCAD's PublishToWeb PNG.
@@ -1198,6 +1236,7 @@ namespace OpenCAD2D
                 if (paper != null)
                 {
                     settings.Paper = paper;
+                    settings.PaperUnitsKind = layout.PlotPaperUnits;
                     int turn = (int)layout.PlotRotation;
                     bool turned = turn == 1 || turn == 3;
                     settings.Landscape = (paper.Width >= paper.Height) != turned;
@@ -1258,6 +1297,9 @@ namespace OpenCAD2D
                 settings.PlotWithPlotStyles = layout.PlotPlotStyles;
                 settings.PlotLineweights = layout.PrintLineweights;
                 settings.ScaleLineweights = layout.ScaleLineweights;
+                settings.PlotPaperSpaceFirst = !layout.DrawViewportsFirst;
+                settings.HidePaperSpaceObjects = layout.PlotHidden;
+                settings.ShadePlot = layout.ShadePlot;
             }
             catch (Exception exception)
             {
@@ -1388,7 +1430,11 @@ namespace OpenCAD2D
             CadPaper paper = Paper;
             bool turned = CadPlotPage.IsTurned(this);
             layout.PlotConfigurationName = DeviceName ?? PdfDevice;
-            layout.PlotPaperUnits = paper.IsPixels ? DxfPlotPaperUnit.Pixels : DxfPlotPaperUnit.Millimeters;
+            DxfPlotPaperUnit paperUnits =
+                paper.IsPixels ? DxfPlotPaperUnit.Pixels
+                : PaperUnitsKind == DxfPlotPaperUnit.Inches ? DxfPlotPaperUnit.Inches
+                : DxfPlotPaperUnit.Millimeters;
+            layout.PlotPaperUnits = paperUnits;
 
             // The margins first, checked against the sheet the layout has, then the sheet: margins of 5 fit any sheet listed.
             var margins = new DxfExtents2d(
@@ -1449,8 +1495,10 @@ namespace OpenCAD2D
                 );
             }
 
-            layout.CustomPrintScale = new DxfCustomScale(PaperUnits, DrawingUnits);
-            DxfStdScaleType standard = FitToPaper ? DxfStdScaleType.ScaleToFit : Standard(PaperUnits, DrawingUnits);
+            double unitMm = paperUnits == DxfPlotPaperUnit.Inches ? 25.4 : 1.0;
+            double scalePaper = PaperUnits / unitMm;
+            layout.CustomPrintScale = new DxfCustomScale(scalePaper, DrawingUnits);
+            DxfStdScaleType standard = FitToPaper ? DxfStdScaleType.ScaleToFit : Standard(scalePaper, DrawingUnits);
             bool isStandard = FitToPaper || standard != DxfStdScaleType.ScaleToFit;
 
             if (isStandard)
@@ -1464,6 +1512,75 @@ namespace OpenCAD2D
             layout.PlotPlotStyles = PlotWithPlotStyles;
             layout.PrintLineweights = PlotLineweights;
             layout.ScaleLineweights = ScaleLineweights;
+            WriteExtraPlotFlags(layout);
+        }
+
+        /// <summary>
+        /// Writes the <c>AcDbPlotSettings</c> groups that <see cref="DxfPlotSettings"/> exposes read-only: flag 512
+        /// (<c>DrawViewportsFirst</c>, inverted for "Plot paper space first?"), flag 8 (<c>PlotHidden</c>) and group 76
+        /// (<c>ShadePlot</c>), matching AutoCAD 2021.
+        /// </summary>
+        private void WriteExtraPlotFlags(DxfPlotSettings layout)
+        {
+            DxfItem item = layout.Item;
+
+            if (item?.File == null)
+            {
+                return;
+            }
+
+            IReadOnlyList<DxfTypedValue> groups = item.File.GroupsOf(item);
+            int flags = 0;
+
+            foreach (int i in CadLayouts.SubclassGroups(groups, "AcDbPlotSettings", out _))
+            {
+                if (
+                    groups[i].TypeCode == 70
+                    && int.TryParse(
+                        groups[i].Value.Trim(),
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out int parsed
+                    )
+                )
+                {
+                    flags = parsed;
+                    break;
+                }
+            }
+
+            if (!layout.ModelType)
+            {
+                // AutoCAD 2021: Plot paper space first = Yes clears bit 512 (DrawViewportsFirst); No sets bit 512.
+                flags = PlotPaperSpaceFirst ? (flags & ~512) : (flags | 512);
+            }
+
+            bool hidden = layout.ModelType ? ShadePlot == DxfPlotSettingsShadePlotType.Hidden : HidePaperSpaceObjects;
+            flags = hidden ? (flags | 8) : (flags & ~8);
+
+            CadLayouts.SetSubclassGroups(
+                layout,
+                "AcDbPlotSettings",
+                new[] { new KeyValuePair<int, string>(70, flags.ToString(CultureInfo.InvariantCulture)) },
+                143
+            );
+
+            if (item.File.Supports(1018))
+            {
+                DxfPlotSettingsShadePlotType shade = layout.ModelType
+                    ? ShadePlot
+                    : (
+                        HidePaperSpaceObjects
+                            ? DxfPlotSettingsShadePlotType.Hidden
+                            : DxfPlotSettingsShadePlotType.Wireframe
+                    );
+                CadLayouts.SetSubclassGroups(
+                    layout,
+                    "AcDbPlotSettings",
+                    new[] { new KeyValuePair<int, string>(76, ((int)shade).ToString(CultureInfo.InvariantCulture)) },
+                    75
+                );
+            }
         }
 
         /// <summary>AutoCAD's standard scale of a ratio, 1:1 to 1:100 and 2:1 to 1000:1; scaled to fit, its mark of none, for any other.</summary>

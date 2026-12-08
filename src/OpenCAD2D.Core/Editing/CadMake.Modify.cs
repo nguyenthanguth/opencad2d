@@ -192,7 +192,7 @@ namespace OpenCAD2D
 
             return InOneStep(document, Step, () =>
             {
-                var session = new CadCommandSession(document);
+                var session = new CadCommandSession(document, null, attachFieldVariable: false);
 
                 if (!PicksHandle(document, p.X, p.Y, session.PickAperture, handle))
                 {
@@ -302,7 +302,7 @@ namespace OpenCAD2D
             return InOneStep(document, Step, () =>
             {
                 double wasRadius = document.Database.Filletrad;
-                var session = new CadCommandSession(document);
+                var session = new CadCommandSession(document, null, attachFieldVariable: false);
                 var beforeHandles = new HashSet<string>(
                     Handles(document, space.Name),
                     StringComparer.OrdinalIgnoreCase
@@ -434,7 +434,7 @@ namespace OpenCAD2D
                         ? Convert.ToInt32(wasModeHeader[0].Value, CultureInfo.InvariantCulture)
                         : (int?)null;
 
-                var session = new CadCommandSession(document);
+                var session = new CadCommandSession(document, null, attachFieldVariable: false);
                 var beforeHandles = new HashSet<string>(
                     Handles(document, space.Name),
                     StringComparer.OrdinalIgnoreCase

@@ -150,6 +150,24 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                // A hatch gives its filled area and the perimeter of the loops active under its island style, as AutoCAD 2021's AREA gives them.
+                if (
+                    c.Document.FindEntity(c.Input.Handles[0]) is DxfHatch hatch
+                    && TryMeasureHatch(hatch, out double hatchArea, out double hatchPerimeter)
+                )
+                {
+                    c.Write("Area = " + Length(hatchArea) + ", Perimeter = " + Length(hatchPerimeter));
+                    KeepArea(c, hatchArea, hatchPerimeter);
+
+                    if (mode == null)
+                    {
+                        yield break;
+                    }
+
+                    measured(hatchArea);
+                    continue;
+                }
+
                 if (
                     !(c.Document.FindEntity(c.Input.Handles[0]) is DxfCurve curve)
                     || curve is DxfLine
@@ -367,6 +385,13 @@ namespace OpenCAD2D
                     yield break;
                 case DxfDimension dimension:
                     foreach (string line in ListedDimension(c, dimension))
+                    {
+                        yield return line;
+                    }
+
+                    yield break;
+                case DxfHatch hatch:
+                    foreach (string line in ListedHatch(c, hatch))
                     {
                         yield return line;
                     }
@@ -787,6 +812,342 @@ namespace OpenCAD2D
             return text == 360.0.ToString(format, CultureInfo.InvariantCulture)
                 ? 0.0.ToString(format, CultureInfo.InvariantCulture)
                 : text;
+        }
+
+        /// <summary>
+        /// The lines LIST writes of a hatch, as AutoCAD 2021 writes them: pattern name (or GRADIENT / SOLID / U), annotative
+        /// state, scale/spacing/angle or gradient angle/centring, associativity, filled area, and OCS origin.
+        /// </summary>
+        private static IEnumerable<string> ListedHatch(CadCommandContext c, DxfHatch hatch)
+        {
+            const string pad = "                 ";
+            string patternName =
+                hatch.IsGradient ? "GRADIENT"
+                : hatch.IsSolidFill ? "SOLID"
+                : hatch.PatternType == DxfHatchPatternType.UserDefined ? "U"
+                : hatch.PatternName;
+            yield return pad + "Hatch pattern " + patternName;
+
+            bool annotative = hatch.Annotative == DxfAnnotativeStates.True;
+
+            if (!hatch.IsSolidFill || hatch.IsGradient || annotative)
+            {
+                yield return pad + "Annotative: " + (annotative ? "Yes" : "No");
+
+                if (annotative)
+                {
+                    foreach (var scale in hatch.GetContexts())
+                    {
+                        yield return pad + "Annotative scale:  " + scale.Name;
+                    }
+                }
+            }
+
+            if (hatch.IsGradient)
+            {
+                yield return pad + "Gradient Angle " + Degrees(c, hatch.GradientAngle).PadLeft(6);
+                yield return pad + (hatch.GradientShift == 0.0f ? "Gradient Centered" : "Gradient Not Centered");
+            }
+            else if (!hatch.IsSolidFill)
+            {
+                if (hatch.PatternType == DxfHatchPatternType.UserDefined)
+                {
+                    yield return pad + "Hatch spacing for user pattern " + Length(hatch.PatternSpace).PadLeft(9);
+                }
+                else
+                {
+                    yield return pad + "Hatch scale " + Length(hatch.PatternScale).PadLeft(9);
+                }
+
+                yield return pad + "Hatch angle " + Degrees(c, hatch.PatternAngle).PadLeft(6);
+            }
+
+            yield return pad + (hatch.Associative ? "Associative" : "Not associative");
+
+            if (hatch.NumberOfLoops > 0)
+            {
+                double? area = null;
+
+                try
+                {
+                    area = hatch.Area;
+                }
+                catch (InvalidOperationException)
+                {
+                    // A hatch with an invalid edge has no area to report.
+                }
+
+                if (area.HasValue)
+                {
+                    yield return pad + "Area      " + Length(area.Value);
+                }
+            }
+
+            GeoPoint2 origin = CadHatchOrigin.Of(hatch, c.Document);
+            yield return pad
+                + "Origin    X="
+                + Length(origin.X).PadLeft(9)
+                + "  Y="
+                + Length(origin.Y).PadLeft(9)
+                + "  Z="
+                + Length(hatch.Elevation).PadLeft(9);
+        }
+
+        /// <summary>
+        /// Measures a hatch's filled area and the perimeter of the loops active under its island style (Normal: all loops,
+        /// Outer: depth 0 and 1, Ignore: depth 0 only), as AutoCAD 2021's AREA reports them.
+        /// </summary>
+        private static bool TryMeasureHatch(DxfHatch hatch, out double area, out double perimeter)
+        {
+            area = 0.0;
+            perimeter = 0.0;
+            int count = hatch.NumberOfLoops;
+
+            if (count == 0)
+            {
+                return false;
+            }
+
+            try
+            {
+                area = hatch.Area;
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
+
+            var loops = new DxfHatchLoop[count];
+            var lengths = new double[count];
+
+            for (int i = 0; i < count; i++)
+            {
+                try
+                {
+                    loops[i] = hatch.GetLoopAt(i);
+                }
+                catch (InvalidOperationException)
+                {
+                    return false;
+                }
+
+                lengths[i] = HatchLoopLength(loops[i]);
+            }
+
+            if (hatch.HatchStyle == DxfHatchStyle.Normal || count == 1)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    perimeter += lengths[i];
+                }
+
+                return true;
+            }
+
+            GeoPlane3 plane = hatch.GetPlane();
+            var outlines = new List<GeoPoint2>[count];
+
+            for (int i = 0; i < count; i++)
+            {
+                outlines[i] = HatchLoopOutline2d(loops[i], plane);
+            }
+
+            int maxDepth = hatch.HatchStyle == DxfHatchStyle.Ignore ? 0 : 1;
+
+            for (int i = 0; i < count; i++)
+            {
+                int depth = 0;
+
+                for (int j = 0; j < count; j++)
+                {
+                    if (j != i && HatchOutlineWithin(outlines[i], outlines[j]))
+                    {
+                        depth++;
+                    }
+                }
+
+                if (depth <= maxDepth)
+                {
+                    perimeter += lengths[i];
+                }
+            }
+
+            return true;
+        }
+
+        private static double HatchLoopLength(DxfHatchLoop loop)
+        {
+            if (loop.IsPolyline)
+            {
+                return loop.Polyline is GeoPolygonArc3 polygon ? polygon.Length
+                    : loop.Polyline is GeoPolylineArc3 polyline ? polyline.Length
+                    : 0.0;
+            }
+
+            double total = 0.0;
+
+            foreach (object curve in loop.Curves)
+            {
+                switch (curve)
+                {
+                    case GeoLine3 line:
+                        total += line.Length;
+                        break;
+                    case GeoArc3 arc:
+                        total += arc.Length;
+                        break;
+                    case GeoCircle3 circle:
+                        total += circle.Length;
+                        break;
+                    case GeoEllipse3 ellipse:
+                        total += ellipse.Length;
+                        break;
+                    case GeoSpline3 spline:
+                        total += spline.Length;
+                        break;
+                    case GeoEdge3 edge:
+                        total += edge.Length;
+                        break;
+                }
+            }
+
+            return total;
+        }
+
+        private static List<GeoPoint2> HatchLoopOutline2d(DxfHatchLoop loop, GeoPlane3 plane)
+        {
+            var points = new List<GeoPoint2>();
+            plane.GetAxes(out GeoVector3 xAxis, out GeoVector3 yAxis);
+
+            void Add(GeoPoint3 world)
+            {
+                GeoVector3 v = world - plane.Origin;
+                points.Add(new GeoPoint2(v.DotProduct(xAxis), v.DotProduct(yAxis)));
+            }
+
+            void AddEdge(GeoEdge3 edge)
+            {
+                if (edge.IsArc)
+                {
+                    GeoArc3 arc = edge.ToArc();
+                    int steps = Math.Max(4, (int)Math.Ceiling(Math.Abs(arc.SweptAngle) / (Math.PI / 18.0)));
+
+                    for (int s = 0; s < steps; s++)
+                    {
+                        Add(arc.GetPointAtParameter((double)s / steps));
+                    }
+                }
+                else
+                {
+                    Add(edge.StartPoint);
+                }
+            }
+
+            if (loop.IsPolyline)
+            {
+                if (loop.Polyline is GeoPolygonArc3 polygon)
+                {
+                    for (int i = 0; i < polygon.EdgeCount; i++)
+                    {
+                        AddEdge(polygon.GetEdgeAt(i));
+                    }
+                }
+                else if (loop.Polyline is GeoPolylineArc3 polyline)
+                {
+                    foreach (GeoPoint3 vertex in polyline.Vertices)
+                    {
+                        Add(vertex);
+                    }
+                }
+
+                return points;
+            }
+
+            foreach (object curve in loop.Curves)
+            {
+                switch (curve)
+                {
+                    case GeoLine3 line:
+                        Add(line.StartPoint);
+                        break;
+                    case GeoEdge3 edge:
+                        AddEdge(edge);
+                        break;
+                    case GeoArc3 arc:
+                    {
+                        int steps = Math.Max(4, (int)Math.Ceiling(Math.Abs(arc.SweptAngle) / (Math.PI / 18.0)));
+
+                        for (int s = 0; s < steps; s++)
+                        {
+                            Add(arc.GetPointAtParameter((double)s / steps));
+                        }
+
+                        break;
+                    }
+
+                    case GeoCircle3 circle:
+                        for (int s = 0; s < 36; s++)
+                        {
+                            Add(circle.GetPointAtParameter(s / 36.0));
+                        }
+
+                        break;
+                    case GeoEllipse3 ellipse:
+                        for (int s = 0; s < 36; s++)
+                        {
+                            Add(ellipse.GetPointAtAngle(2.0 * Math.PI * s / 36.0));
+                        }
+
+                        break;
+                    case GeoSpline3 spline:
+                        for (int s = 0; s < 36; s++)
+                        {
+                            Add(spline.GetPointAtParameter(s / 36.0));
+                        }
+
+                        break;
+                }
+            }
+
+            return points;
+        }
+
+        private static bool HatchOutlineWithin(IReadOnlyList<GeoPoint2> inner, IReadOnlyList<GeoPoint2> outer)
+        {
+            if (inner.Count < 3 || outer.Count < 3)
+            {
+                return false;
+            }
+
+            int inside = 0;
+            int outside = 0;
+
+            for (int i = 0; i < inner.Count; i++)
+            {
+                GeoPoint2 a = inner[i];
+                GeoPoint2 b = inner[(i + 1) % inner.Count];
+                GeoPoint2 mid = new GeoPoint2((a.X + b.X) * 0.5, (a.Y + b.Y) * 0.5);
+
+                if (CadBoundaryFinder.Inside(outer, a))
+                {
+                    inside++;
+                }
+                else
+                {
+                    outside++;
+                }
+
+                if (CadBoundaryFinder.Inside(outer, mid))
+                {
+                    inside++;
+                }
+                else
+                {
+                    outside++;
+                }
+            }
+
+            return inside > outside;
         }
     }
 }

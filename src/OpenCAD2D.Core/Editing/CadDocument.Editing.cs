@@ -90,6 +90,12 @@ namespace OpenCAD2D
         private ICadEditGate _ownerGate;
         private int _dryRunDepth;
 
+        /// <summary>Tolerance of the active command session edit (defaults to <see cref="Tolerance.Default"/>).</summary>
+        internal Tolerance EditTolerance { get; set; } = Tolerance.Default;
+
+        /// <summary>View pixel size in drawing units for the active command session edit (0 when headless).</summary>
+        internal double EditGapPixel { get; set; }
+
         /// <summary>The message used when a save, export, or plot to a file is refused during a dry run.</summary>
         internal const string DryRunRefusal =
             "Saving, exporting, or plotting to a file is not allowed during a dry run.";
@@ -474,6 +480,7 @@ namespace OpenCAD2D
             var scope = new CadEditScope(this, handled);
             CadLayerSnapshot layersBefore = BeginLayerCapture(planned);
             List<CadEditRecord> records = null;
+            List<string> notices = null;
             Exception failed = null;
             bool clearSelection = false;
 
@@ -513,8 +520,9 @@ namespace OpenCAD2D
                     // A dimension or multileader broken at objects follows them: the breaks are made again where they cross it now.
                     followed.AddRange(CadBreakFollow.Follow(this, planned, seen));
 
-                    // An associative hatch follows a moved or edited TEXT, MTEXT or INSERT island in the same undo step.
-                    followed.AddRange(CadHatchBoundaries.FollowTextAndBlocks(this, planned, seen));
+                    // An associative hatch follows edits to its boundary objects, or drops associativity when erased/opened or moved alone.
+                    notices = new List<string>();
+                    followed.AddRange(CadHatchAssociation.Follow(this, planned, seen, notices));
 
                     records = new List<CadEditRecord>(planned.Count + scope.Records.Count + followed.Count);
                     records.AddRange(planned);
@@ -559,7 +567,7 @@ namespace OpenCAD2D
             }
 
             Announce(CadChangeKind.Edit, name, records);
-            return CadEditResult.Done(records);
+            return CadEditResult.Done(records, notices);
         }
 
         /// <summary>
@@ -598,10 +606,12 @@ namespace OpenCAD2D
                             && string.Equals(entity.Handle, record.Handle, StringComparison.OrdinalIgnoreCase)
                         )
                         {
-                            if (!_byHandle.ContainsKey(record.Handle))
+                            _byHandle[record.Handle] = entity.Item;
+                            _blockByHandle[record.Handle] = space.Block;
+
+                            if (entity is DxfHatch)
                             {
-                                _byHandle[record.Handle] = entity.Item;
-                                _blockByHandle[record.Handle] = space.Block;
+                                _hasHatch = true;
                             }
 
                             continue;
@@ -1345,7 +1355,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Saves the drawing to its file as <see cref="Save()"/> does, the file it replaces kept as the .bak beside it where
         /// <paramref name="keepBackup"/> is set: QSAVE with ISAVEBAK 1. <paramref name="fieldVariable"/> is what a system variable
-        /// holds for the session that saves (see <see cref="FieldVariable"/>); null for the document's own.
+        /// holds for the session that saves (see <see cref="FieldVariable"/>); null uses <see cref="FieldVariable"/>, or a fresh
+        /// default-registry lookup when the document has no session.
         /// </summary>
         internal void Save(bool keepBackup, Func<string, string> fieldVariable = null)
         {
@@ -1470,7 +1481,7 @@ namespace OpenCAD2D
         public void SaveAs(string path, string version, IProgress<double> progress) =>
             SaveAs(path, version, progress, false);
 
-        /// <summary>Saves the drawing as <see cref="SaveAs(string, string, IProgress{double})"/> does, the file it replaces kept as the .bak beside it where <paramref name="keepBackup"/> is set, its fields worked out with <paramref name="fieldVariable"/> (null: <see cref="FieldVariable"/>).</summary>
+        /// <summary>Saves the drawing as <see cref="SaveAs(string, string, IProgress{double})"/> does, the file it replaces kept as the .bak beside it where <paramref name="keepBackup"/> is set, its fields worked out with <paramref name="fieldVariable"/> (null: <see cref="FieldVariable"/>, or a fresh default-registry lookup when the document has no session).</summary>
         internal void SaveAs(
             string path,
             string version,
@@ -1503,7 +1514,7 @@ namespace OpenCAD2D
             Times.StampSaved();
             var said = new List<string>();
             List<DxfEntity> hidden = ShowIsolated();
-            UpdateFields(CadFieldContexts.Save, fieldVariable, fieldUndo);
+            UpdateFields(CadFieldContexts.Save, fieldVariable ?? FieldVariable ?? CadCommands.VariableLookup(this), fieldUndo);
 
             try
             {
@@ -2459,6 +2470,8 @@ namespace OpenCAD2D
 
             public Dictionary<string, DxfBlockTableRecord> BlockByHandle { get; private set; }
 
+            public bool HasHatch { get; private set; }
+
             /// <summary>Gets whether the reading has begun on the worker thread.</summary>
             public bool Begun => _begun;
 
@@ -2518,6 +2531,7 @@ namespace OpenCAD2D
                             blocks,
                             out Dictionary<string, DxfItem> byHandle,
                             out Dictionary<string, DxfBlockTableRecord> blockByHandle,
+                            out bool hasHatch,
                             () => _dropped,
                             _size
                         )
@@ -2531,6 +2545,7 @@ namespace OpenCAD2D
                         Database = database;
                         ByHandle = byHandle;
                         BlockByHandle = blockByHandle;
+                        HasHatch = hasHatch;
                     }
                 }
                 catch (OperationCanceledException) when (_dropped) { }
@@ -2714,6 +2729,7 @@ namespace OpenCAD2D
                     read != null && _blockEditor == null && read.ByHandle != null && read.BlockByHandle != null;
                 _byHandle = useRead ? read.ByHandle : null;
                 _blockByHandle = useRead ? read.BlockByHandle : null;
+                _hasHatch = useRead && read.HasHatch;
                 _entityCount = null;
                 ModelSpace.Rebind(database.ModelSpace, null);
                 var spaces = new List<CadSpace> { ModelSpace };
@@ -3191,6 +3207,7 @@ namespace OpenCAD2D
             string.Equals(property, PdfFrameProperty, StringComparison.Ordinal)
             || string.Equals(property, PdfOsnapProperty, StringComparison.Ordinal)
             || string.Equals(property, "$LTSCALE", StringComparison.Ordinal)
+            || string.Equals(property, "$PSLTSCALE", StringComparison.Ordinal)
             || string.Equals(property, "$PDMODE", StringComparison.Ordinal)
             || string.Equals(property, "$PDSIZE", StringComparison.Ordinal)
             || string.Equals(property, "$ATTMODE", StringComparison.Ordinal)
