@@ -845,7 +845,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets how the space is drawn: background, paper and selection colours, the entity under the cursor.</summary>
-        public CanvasOptions Options { get; } = new CanvasOptions();
+        public CanvasOptions Options { get; } = new CanvasOptions { FadeLockedLayers = true };
 
         /// <summary>Gets or sets how much a notch of the wheel zooms: 1.2 by default, as AutoCAD's ZOOMFACTOR (Global settings › Canvas and cursor).</summary>
         public double WheelZoomFactor { get; set; } = 1.2;
@@ -1361,6 +1361,10 @@ namespace OpenCAD2D.Wpf
                     Through == null,
                     OwnGridKey(space),
                     string.Join("|", grids.Select(v => GridKey(v, true))),
+                    document.LayerLockFadeControl > 0 ? document.LayerLockFadeControl : 0,
+                    document.LayerLockFadeControl > 0
+                        ? string.Join(",", document.Database.LayerTable.Where(l => l.IsLocked).Select(l => l.Name))
+                        : string.Empty,
                 }.Select(v => Convert.ToString(v, CultureInfo.InvariantCulture))
             );
             var key = new SceneKey(document.GetDisplay(space), numbers);

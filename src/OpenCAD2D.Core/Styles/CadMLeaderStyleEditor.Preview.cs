@@ -333,23 +333,7 @@ namespace OpenCAD2D
             new CadStyleMeasure(key, from, to, angle, key + " = " + CadStyleMeasure.FormatFieldNumber(value));
 
         /// <summary>The degrees an angle constraint holds a segment to; nought for none and for horizontal.</summary>
-        private static double SegmentDegrees(DxfAngleConstraint constraint)
-        {
-            switch (constraint)
-            {
-                case DxfAngleConstraint.Degrees015:
-                    return 15.0;
-                case DxfAngleConstraint.Degrees030:
-                    return 30.0;
-                case DxfAngleConstraint.Degrees045:
-                    return 45.0;
-                case DxfAngleConstraint.Degrees060:
-                    return 60.0;
-                case DxfAngleConstraint.Degrees090:
-                    return 90.0;
-                default:
-                    return 0.0;
-            }
-        }
+        private static double SegmentDegrees(DxfAngleConstraint constraint) =>
+            constraint == DxfAngleConstraint.DegreesHorz ? 0.0 : ConstraintDegrees(constraint);
     }
 }

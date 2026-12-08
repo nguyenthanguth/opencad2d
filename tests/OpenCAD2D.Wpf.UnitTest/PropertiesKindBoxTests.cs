@@ -178,12 +178,12 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void ThePickAddToggle_SwitchesPickAddBetweenOneAndNought_AndFollowsSetvar()
+        public void ThePickAddToggle_SwitchesPickAddBetweenTwoAndNought_AndFollowsSetvar()
         {
             using (var folder = new TestFolder())
             {
                 MainViewModel model = Open(folder, out _);
-                Assert.Equal(1, model.Document.PickAdd);
+                Assert.Equal(2, model.Document.PickAdd);
                 Assert.True(model.IsPickAddOn);
 
                 model.IsPickAddOn = false;
@@ -193,7 +193,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 model.IsPickAddOn = true;
 
-                Assert.Equal(1, model.Document.PickAdd);
+                Assert.Equal(2, model.Document.PickAdd);
 
                 model.Execute("PICKADD");
                 model.Execute("0");

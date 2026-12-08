@@ -53,126 +53,174 @@ namespace OpenCAD2D
     /// </summary>
     internal static class CadFieldProperties
     {
-        /// <summary>Gives the properties of an object, by name.</summary>
-        /// <param name="entity">The object.</param>
-        /// <returns>The properties, those of every object after the object's own, each set in the order of its names.</returns>
-        internal static IReadOnlyList<CadFieldProperty> Of(DxfEntity entity)
+        private sealed class PropertySet
         {
-            var own = new List<CadFieldProperty>();
+            internal IReadOnlyList<CadFieldProperty> Ordered { get; }
 
+            internal Dictionary<string, CadFieldProperty> ByName { get; }
+
+            internal PropertySet(params CadFieldProperty[] own)
+            {
+                var list = new List<CadFieldProperty>(own.Length + CommonProperties.Length);
+                list.AddRange(own);
+                list.AddRange(CommonProperties);
+                list.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
+                Ordered = list.AsReadOnly();
+                var map = new Dictionary<string, CadFieldProperty>(list.Count, StringComparer.OrdinalIgnoreCase);
+
+                foreach (CadFieldProperty property in list)
+                {
+                    map[property.Name] = property;
+                }
+
+                ByName = map;
+            }
+        }
+
+        private static readonly CadFieldProperty[] CommonProperties =
+        {
+            P("Color", CadFieldKind.Text, e => ColorName(e.Color)),
+            P("Handle", CadFieldKind.Text, e => e.Handle ?? string.Empty),
+            P("Layer", CadFieldKind.Text, e => e.Layer ?? "0"),
+            P("Linetype", CadFieldKind.Text, e => string.IsNullOrEmpty(e.Linetype) ? "ByLayer" : e.Linetype),
+            P("LinetypeScale", CadFieldKind.Real, e => e.LinetypeScale),
+            P("Lineweight", CadFieldKind.Whole, e => (int)e.LineWeight),
+            P("ObjectName", CadFieldKind.Text, e => ObjectName(e)),
+        };
+
+        private static readonly PropertySet CommonSet = new PropertySet();
+
+        private static readonly PropertySet LineSet = new PropertySet(
+            P("Angle", CadFieldKind.Angle, e => LineAngle((DxfLine)e)),
+            P("Delta", CadFieldKind.Point, e => new GeoPoint3(
+                ((DxfLine)e).Delta.X,
+                ((DxfLine)e).Delta.Y,
+                ((DxfLine)e).Delta.Z
+            )),
+            P("EndPoint", CadFieldKind.Point, e => ((DxfLine)e).EndPoint),
+            P("Length", CadFieldKind.Real, e => ((DxfLine)e).Length),
+            P("StartPoint", CadFieldKind.Point, e => ((DxfLine)e).StartPoint)
+        );
+
+        private static readonly PropertySet CircleSet = new PropertySet(
+            P("Area", CadFieldKind.Real, e => ((DxfCircle)e).Area),
+            P("Center", CadFieldKind.Point, e => ((DxfCircle)e).Center),
+            P("Circumference", CadFieldKind.Real, e => ((DxfCircle)e).Circumference),
+            P("Diameter", CadFieldKind.Real, e => ((DxfCircle)e).Diameter),
+            P("Radius", CadFieldKind.Real, e => ((DxfCircle)e).Radius)
+        );
+
+        private static readonly PropertySet ArcSet = new PropertySet(
+            P("ArcLength", CadFieldKind.Real, e => ((DxfArc)e).Length),
+            P("Area", CadFieldKind.Real, e => ((DxfArc)e).Area),
+            P("Center", CadFieldKind.Point, e => ((DxfArc)e).Center),
+            P("EndAngle", CadFieldKind.Angle, e => ((DxfArc)e).EndAngle),
+            P("Radius", CadFieldKind.Real, e => ((DxfArc)e).Radius),
+            P("StartAngle", CadFieldKind.Angle, e => ((DxfArc)e).StartAngle),
+            P("TotalAngle", CadFieldKind.Angle, e => ((DxfArc)e).TotalAngle)
+        );
+
+        private static readonly PropertySet EllipseSet = new PropertySet(
+            P("Area", CadFieldKind.Real, e => ((DxfEllipse)e).Area),
+            P("Center", CadFieldKind.Point, e => ((DxfEllipse)e).Center),
+            P("MajorRadius", CadFieldKind.Real, e => ((DxfEllipse)e).MajorRadius),
+            P("MinorRadius", CadFieldKind.Real, e => ((DxfEllipse)e).MinorRadius),
+            P("RadiusRatio", CadFieldKind.Real, e => ((DxfEllipse)e).RadiusRatio)
+        );
+
+        private static readonly PropertySet PolylineSet = new PropertySet(
+            P("Area", CadFieldKind.Real, e => ((DxfPolyline)e).Area),
+            P("Closed", CadFieldKind.Whole, e => ((DxfPolyline)e).Closed ? 1 : 0),
+            P("ConstantWidth", CadFieldKind.Real, e => ((DxfPolyline)e).ConstantWidth),
+            P("Elevation", CadFieldKind.Real, e => ((DxfPolyline)e).Elevation),
+            P("Length", CadFieldKind.Real, e => ((DxfPolyline)e).Length)
+        );
+
+        private static readonly PropertySet TextSet = new PropertySet(
+            P("Height", CadFieldKind.Real, e => ((DxfDBText)e).Height),
+            P("InsertionPoint", CadFieldKind.Point, e => ((DxfDBText)e).Position),
+            P("Rotation", CadFieldKind.Angle, e => ((DxfDBText)e).Rotation),
+            P("StyleName", CadFieldKind.Text, e => ((DxfDBText)e).TextStyleName ?? string.Empty),
+            P("TextString", CadFieldKind.Text, e => ((DxfDBText)e).TextString ?? string.Empty),
+            P("ScaleFactor", CadFieldKind.Real, e => ((DxfDBText)e).WidthFactor)
+        );
+
+        private static readonly PropertySet MTextSet = new PropertySet(
+            P("Height", CadFieldKind.Real, e => ((DxfMText)e).TextHeight),
+            P("InsertionPoint", CadFieldKind.Point, e => ((DxfMText)e).Location),
+            P("Rotation", CadFieldKind.Angle, e => ((DxfMText)e).Rotation),
+            P("StyleName", CadFieldKind.Text, e => ((DxfMText)e).TextStyleName ?? string.Empty),
+            P("TextString", CadFieldKind.Text, e => ((DxfMText)e).Text ?? string.Empty),
+            P("Width", CadFieldKind.Real, e => ((DxfMText)e).Width)
+        );
+
+        private static readonly PropertySet BlockReferenceSet = new PropertySet(
+            P("InsertionPoint", CadFieldKind.Point, e => ((DxfBlockReference)e).Position),
+            P("Name", CadFieldKind.Text, e => ((DxfBlockReference)e).Name ?? string.Empty),
+            P("Rotation", CadFieldKind.Angle, e => ((DxfBlockReference)e).Rotation),
+            P("XScaleFactor", CadFieldKind.Real, e => ((DxfBlockReference)e).ScaleFactors.X),
+            P("YScaleFactor", CadFieldKind.Real, e => ((DxfBlockReference)e).ScaleFactors.Y),
+            P("ZScaleFactor", CadFieldKind.Real, e => ((DxfBlockReference)e).ScaleFactors.Z)
+        );
+
+        private static readonly PropertySet HatchSet = new PropertySet(
+            P("Area", CadFieldKind.Real, e => CadHatchBoundaries.MeasureArea((DxfHatch)e)),
+            P("PatternAngle", CadFieldKind.Angle, e => ((DxfHatch)e).PatternAngle),
+            P("PatternName", CadFieldKind.Text, e => ((DxfHatch)e).PatternName ?? string.Empty),
+            P("PatternScale", CadFieldKind.Real, e => ((DxfHatch)e).PatternScale)
+        );
+
+        private static readonly PropertySet DimensionSet = new PropertySet(
+            P("Measurement", CadFieldKind.Real, e => ((DxfDimension)e).Measurement),
+            P("StyleName", CadFieldKind.Text, e => ((DxfDimension)e).DimensionStyleName ?? string.Empty),
+            P("TextOverride", CadFieldKind.Text, e => ((DxfDimension)e).DimensionText ?? string.Empty),
+            P("TextRotation", CadFieldKind.Angle, e => ((DxfDimension)e).TextRotation)
+        );
+
+        private static readonly PropertySet RegionSet = new PropertySet(
+            P("Area", CadFieldKind.Real, e => ((DxfUnknownEntity)e).GetRegionShape().Area),
+            P("Perimeter", CadFieldKind.Real, e => ((DxfUnknownEntity)e).GetRegionShape().Perimeter)
+        );
+
+        private static PropertySet SetFor(DxfEntity entity)
+        {
             switch (entity)
             {
                 case DxfLine _:
-                    own.Add(P("Angle", CadFieldKind.Angle, e => LineAngle((DxfLine)e)));
-                    own.Add(
-                        P("Delta", CadFieldKind.Point, e => new GeoPoint3(
-                            ((DxfLine)e).Delta.X,
-                            ((DxfLine)e).Delta.Y,
-                            ((DxfLine)e).Delta.Z
-                        ))
-                    );
-                    own.Add(P("EndPoint", CadFieldKind.Point, e => ((DxfLine)e).EndPoint));
-                    own.Add(P("Length", CadFieldKind.Real, e => ((DxfLine)e).Length));
-                    own.Add(P("StartPoint", CadFieldKind.Point, e => ((DxfLine)e).StartPoint));
-                    break;
+                    return LineSet;
                 case DxfCircle _:
-                    own.Add(P("Area", CadFieldKind.Real, e => ((DxfCircle)e).Area));
-                    own.Add(P("Center", CadFieldKind.Point, e => ((DxfCircle)e).Center));
-                    own.Add(P("Circumference", CadFieldKind.Real, e => ((DxfCircle)e).Circumference));
-                    own.Add(P("Diameter", CadFieldKind.Real, e => ((DxfCircle)e).Diameter));
-                    own.Add(P("Radius", CadFieldKind.Real, e => ((DxfCircle)e).Radius));
-                    break;
+                    return CircleSet;
                 case DxfArc _:
-                    own.Add(P("ArcLength", CadFieldKind.Real, e => ((DxfArc)e).Length));
-                    own.Add(P("Area", CadFieldKind.Real, e => ((DxfArc)e).Area));
-                    own.Add(P("Center", CadFieldKind.Point, e => ((DxfArc)e).Center));
-                    own.Add(P("EndAngle", CadFieldKind.Angle, e => ((DxfArc)e).EndAngle));
-                    own.Add(P("Radius", CadFieldKind.Real, e => ((DxfArc)e).Radius));
-                    own.Add(P("StartAngle", CadFieldKind.Angle, e => ((DxfArc)e).StartAngle));
-                    own.Add(P("TotalAngle", CadFieldKind.Angle, e => ((DxfArc)e).TotalAngle));
-                    break;
+                    return ArcSet;
                 case DxfEllipse _:
-                    own.Add(P("Area", CadFieldKind.Real, e => ((DxfEllipse)e).Area));
-                    own.Add(P("Center", CadFieldKind.Point, e => ((DxfEllipse)e).Center));
-                    own.Add(P("MajorRadius", CadFieldKind.Real, e => ((DxfEllipse)e).MajorRadius));
-                    own.Add(P("MinorRadius", CadFieldKind.Real, e => ((DxfEllipse)e).MinorRadius));
-                    own.Add(P("RadiusRatio", CadFieldKind.Real, e => ((DxfEllipse)e).RadiusRatio));
-                    break;
+                    return EllipseSet;
                 case DxfPolyline _:
-                    own.Add(P("Area", CadFieldKind.Real, e => ((DxfPolyline)e).Area));
-                    own.Add(P("Closed", CadFieldKind.Whole, e => ((DxfPolyline)e).Closed ? 1 : 0));
-                    own.Add(P("ConstantWidth", CadFieldKind.Real, e => ((DxfPolyline)e).ConstantWidth));
-                    own.Add(P("Elevation", CadFieldKind.Real, e => ((DxfPolyline)e).Elevation));
-                    own.Add(P("Length", CadFieldKind.Real, e => ((DxfPolyline)e).Length));
-                    break;
+                    return PolylineSet;
                 case DxfDBText _:
-                    own.Add(P("Height", CadFieldKind.Real, e => ((DxfDBText)e).Height));
-                    own.Add(P("InsertionPoint", CadFieldKind.Point, e => ((DxfDBText)e).Position));
-                    own.Add(P("Rotation", CadFieldKind.Angle, e => ((DxfDBText)e).Rotation));
-                    own.Add(P("StyleName", CadFieldKind.Text, e => ((DxfDBText)e).TextStyleName ?? string.Empty));
-                    own.Add(P("TextString", CadFieldKind.Text, e => ((DxfDBText)e).TextString ?? string.Empty));
-                    own.Add(P("ScaleFactor", CadFieldKind.Real, e => ((DxfDBText)e).WidthFactor));
-                    break;
+                    return TextSet;
                 case DxfMText _:
-                    own.Add(P("Height", CadFieldKind.Real, e => ((DxfMText)e).TextHeight));
-                    own.Add(P("InsertionPoint", CadFieldKind.Point, e => ((DxfMText)e).Location));
-                    own.Add(P("Rotation", CadFieldKind.Angle, e => ((DxfMText)e).Rotation));
-                    own.Add(P("StyleName", CadFieldKind.Text, e => ((DxfMText)e).TextStyleName ?? string.Empty));
-                    own.Add(P("TextString", CadFieldKind.Text, e => ((DxfMText)e).Text ?? string.Empty));
-                    own.Add(P("Width", CadFieldKind.Real, e => ((DxfMText)e).Width));
-                    break;
+                    return MTextSet;
                 case DxfBlockReference _:
-                    own.Add(P("InsertionPoint", CadFieldKind.Point, e => ((DxfBlockReference)e).Position));
-                    own.Add(P("Name", CadFieldKind.Text, e => ((DxfBlockReference)e).Name ?? string.Empty));
-                    own.Add(P("Rotation", CadFieldKind.Angle, e => ((DxfBlockReference)e).Rotation));
-                    own.Add(P("XScaleFactor", CadFieldKind.Real, e => ((DxfBlockReference)e).ScaleFactors.X));
-                    own.Add(P("YScaleFactor", CadFieldKind.Real, e => ((DxfBlockReference)e).ScaleFactors.Y));
-                    own.Add(P("ZScaleFactor", CadFieldKind.Real, e => ((DxfBlockReference)e).ScaleFactors.Z));
-                    break;
+                    return BlockReferenceSet;
                 case DxfHatch _:
-                    own.Add(P("Area", CadFieldKind.Real, e => ((DxfHatch)e).Area));
-                    own.Add(P("PatternAngle", CadFieldKind.Angle, e => ((DxfHatch)e).PatternAngle));
-                    own.Add(P("PatternName", CadFieldKind.Text, e => ((DxfHatch)e).PatternName ?? string.Empty));
-                    own.Add(P("PatternScale", CadFieldKind.Real, e => ((DxfHatch)e).PatternScale));
-                    break;
+                    return HatchSet;
                 case DxfDimension _:
-                    own.Add(P("Measurement", CadFieldKind.Real, e => ((DxfDimension)e).Measurement));
-                    own.Add(
-                        P("StyleName", CadFieldKind.Text, e => ((DxfDimension)e).DimensionStyleName ?? string.Empty)
-                    );
-                    own.Add(P("TextOverride", CadFieldKind.Text, e => ((DxfDimension)e).DimensionText ?? string.Empty));
-                    own.Add(P("TextRotation", CadFieldKind.Angle, e => ((DxfDimension)e).TextRotation));
-                    break;
+                    return DimensionSet;
                 case DxfUnknownEntity region when region.DxfName == "REGION":
-                    own.Add(P("Area", CadFieldKind.Real, e => ((DxfUnknownEntity)e).GetRegionShape().Area));
-                    own.Add(P("Perimeter", CadFieldKind.Real, e => ((DxfUnknownEntity)e).GetRegionShape().Perimeter));
-                    break;
+                    return RegionSet;
+                default:
+                    return CommonSet;
             }
-
-            own.Add(P("Color", CadFieldKind.Text, e => ColorName(e.Color)));
-            own.Add(P("Handle", CadFieldKind.Text, e => e.Handle ?? string.Empty));
-            own.Add(P("Layer", CadFieldKind.Text, e => e.Layer ?? "0"));
-            own.Add(P("Linetype", CadFieldKind.Text, e => string.IsNullOrEmpty(e.Linetype) ? "ByLayer" : e.Linetype));
-            own.Add(P("LinetypeScale", CadFieldKind.Real, e => e.LinetypeScale));
-            own.Add(P("Lineweight", CadFieldKind.Whole, e => (int)e.LineWeight));
-            own.Add(P("ObjectName", CadFieldKind.Text, e => ObjectName(e)));
-            own.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
-            return own;
         }
+
+        /// <summary>Gives the properties of an object, by name.</summary>
+        /// <param name="entity">The object.</param>
+        /// <returns>The properties, those of every object after the object's own, each set in the order of its names.</returns>
+        internal static IReadOnlyList<CadFieldProperty> Of(DxfEntity entity) => SetFor(entity).Ordered;
 
         /// <summary>Finds a property of an object by its name, letters of either case the same; null where it has none.</summary>
-        internal static CadFieldProperty Find(DxfEntity entity, string name)
-        {
-            foreach (CadFieldProperty property in Of(entity))
-            {
-                if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
-                {
-                    return property;
-                }
-            }
-
-            return null;
-        }
+        internal static CadFieldProperty Find(DxfEntity entity, string name) =>
+            name != null && SetFor(entity).ByName.TryGetValue(name, out CadFieldProperty property) ? property : null;
 
         /// <summary>The angle of a line as AutoCAD's AcDbLine gives it, from 0 up to but not including 2 pi: a line from (30, 40) to (0, 0) is 4.068888 (233.13 degrees), not -2.214297.</summary>
         private static double LineAngle(DxfLine line)

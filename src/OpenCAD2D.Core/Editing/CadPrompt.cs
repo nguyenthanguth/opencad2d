@@ -167,6 +167,20 @@ namespace OpenCAD2D
             return this;
         }
 
+        /// <summary>
+        /// Gets whether a distance prompt takes only a numeric value and refuses picked/typed points and entity selections
+        /// with its refusal text (as AutoCAD 2021's <c>MLEADERALIGN</c> <c>Specify spacing</c> prompt refuses <c>0,0</c>
+        /// and entity names with <c>Requires numeric value or option keyword.</c>).
+        /// </summary>
+        internal bool NumericOnly { get; private set; }
+
+        /// <summary>Restricts a distance prompt to numeric values only (<see cref="NumericOnly"/>).</summary>
+        internal CadPrompt WithoutPoints()
+        {
+            NumericOnly = true;
+            return this;
+        }
+
         /// <summary>Makes a number typed a distance from the last point (<see cref="FromLastPoint"/>).</summary>
         internal CadPrompt MeasuringFromLastPoint()
         {
@@ -381,6 +395,19 @@ namespace OpenCAD2D
         internal CadPrompt FilteringFound(Func<List<string>, List<string>> filter)
         {
             FilterFound = filter;
+            return this;
+        }
+
+        /// <summary>
+        /// Whether this selection prompt is removing members from a group (-GROUP Remove / GROUPEDIT Remove), writing
+        /// <c>"N found, M removed"</c> or <c>"N found, unable to remove"</c> per pick as AutoCAD 2021 does.
+        /// </summary>
+        internal bool RemovesFromGroup { get; private set; }
+
+        /// <summary>Formats pick counts as AutoCAD 2021's group-member removal prompt (<see cref="RemovesFromGroup"/>).</summary>
+        internal CadPrompt RemovingFromGroup()
+        {
+            RemovesFromGroup = true;
             return this;
         }
 

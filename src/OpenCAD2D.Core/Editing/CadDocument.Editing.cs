@@ -490,6 +490,10 @@ namespace OpenCAD2D
                 // the edit back as well, where it used to reach the caller with the edit kept.
                 try
                 {
+                    Dictionary<string, GeoTransform3> insertBefore = CadHatchAssociation.CaptureBlockTransforms(
+                        this,
+                        planned
+                    );
                     apply(scope);
 
                     // The objects constraints tie to what the edit changed move to keep them (or the edit is taken back); what they
@@ -522,7 +526,7 @@ namespace OpenCAD2D
 
                     // An associative hatch follows edits to its boundary objects, or drops associativity when erased/opened or moved alone.
                     notices = new List<string>();
-                    followed.AddRange(CadHatchAssociation.Follow(this, planned, seen, notices));
+                    followed.AddRange(CadHatchAssociation.Follow(this, planned, seen, notices, insertBefore));
 
                     records = new List<CadEditRecord>(planned.Count + scope.Records.Count + followed.Count);
                     records.AddRange(planned);
@@ -3216,7 +3220,8 @@ namespace OpenCAD2D
             || string.Equals(property, "$PDSIZE", StringComparison.Ordinal)
             || string.Equals(property, "$ATTMODE", StringComparison.Ordinal)
             || string.Equals(property, "$FILLMODE", StringComparison.Ordinal)
-            || string.Equals(property, "$QTEXTMODE", StringComparison.Ordinal);
+            || string.Equals(property, "$QTEXTMODE", StringComparison.Ordinal)
+            || string.Equals(property, "$VISRETAIN", StringComparison.Ordinal);
 
         /// <summary>Drops or marks stale the display lists of the spaces edits touched and raises <see cref="Changed"/>.</summary>
         private void Announce(CadChangeKind kind, string name, IReadOnlyList<CadEditRecord> records)

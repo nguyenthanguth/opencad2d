@@ -66,7 +66,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
-            Run(session, "SPLINE", P(0, 0), P(10, 0), P(10, 10), "C");
+            Run(session, "SPLINE", P(0, 0), P(10, 0), P(10, 10), "C", Enter);
             DxfSpline spline = Assert.Single(All<DxfSpline>(document.ModelSpace));
             Assert.Equal(4, spline.NumFitPoints);
 

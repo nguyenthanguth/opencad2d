@@ -58,6 +58,12 @@ namespace OpenCAD2D
                 case "LWeight":
                     asked = LayerLineWeight(c);
                     break;
+                case "MATerial":
+                    asked = LayerMaterial(c);
+                    break;
+                case "rEconcile":
+                    asked = LayerReconcile(c);
+                    break;
                 default:
                     c.Write("-LAYER " + option + " is not available here: the Layer manager does it.");
                     yield break;
@@ -970,6 +976,13 @@ namespace OpenCAD2D
             c.Write("Loaded linetypes:");
             c.Write(string.Empty);
             c.Write("      Name          Description");
+
+            if (listed.Count == 0)
+            {
+                c.Write("---------------- ------------------  No matching linetype names found.");
+                yield break;
+            }
+
             c.Write("---------------- ------------------");
 
             foreach (DxfLinetypeTableRecord record in listed)
@@ -1099,6 +1112,219 @@ namespace OpenCAD2D
             if (layers.Count == 0)
             {
                 c.Write("No matching layer names found.");
+            }
+        }
+
+        /// <summary>
+        /// -LAYER MATerial: "Enter material name or [?] &lt;Global&gt;:", listing available materials on ?, reprompting on
+        /// an unknown material ("Cannot find material \"X\"."), and assigning the material to the named layers.
+        /// </summary>
+        private static IEnumerable<CadPrompt> LayerMaterial(CadCommandContext c)
+        {
+            List<MaterialEntry> entries = MaterialEntries(c.Database);
+
+            while (true)
+            {
+                yield return CadPrompt.ForString("Enter material name or [?]", "Global");
+                string typed =
+                    c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"')
+                    : c.Input.IsNone ? "Global"
+                    : null;
+
+                if (typed == null || typed.Length == 0)
+                {
+                    yield break;
+                }
+
+                if (typed == "?")
+                {
+                    yield return CadPrompt.ForString("Enter material name(s) to list", "*");
+
+                    if (!c.Input.IsNone && c.Input.Kind != CadInputKind.Text)
+                    {
+                        yield break;
+                    }
+
+                    string pattern =
+                        c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim() : "*";
+                    List<MaterialEntry> matched = entries
+                        .Where(m => CadWildcard.IsMatch(m.Name, pattern, true))
+                        .ToList();
+                    c.Write("Material names:");
+                    c.Write(string.Empty);
+                    c.Write("      Name          Description");
+
+                    if (matched.Count == 0)
+                    {
+                        c.Write("---------------- ------------------  No matching material names found.");
+                        yield break;
+                    }
+
+                    c.Write("---------------- ------------------");
+
+                    foreach (MaterialEntry entry in matched)
+                    {
+                        c.Write(
+                            string.IsNullOrEmpty(entry.Description)
+                                ? "\"" + entry.Name + "\""
+                                : ("\"" + entry.Name + "\"").PadRight(16) + " " + entry.Description
+                        );
+                    }
+
+                    yield break;
+                }
+
+                MaterialEntry found = entries.FirstOrDefault(m =>
+                    string.Equals(m.Name, typed, StringComparison.OrdinalIgnoreCase)
+                );
+
+                if (found == null)
+                {
+                    c.Write("Cannot find material \"" + typed + "\".");
+                    continue;
+                }
+
+                yield return CadPrompt.ForString(
+                    "Enter name list of layer(s) for material \"" + found.Name + "\"",
+                    c.Database.Clayer
+                );
+                string names =
+                    c.Input.Kind == CadInputKind.Text ? c.Input.Text
+                    : c.Input.IsNone ? EscapedLayerName(c.Database.Clayer)
+                    : null;
+
+                if (names != null)
+                {
+                    c.OpenUndoStep();
+                    LayersEach(c, names, name =>
+                        CadLayerEditor.SetMaterial(c.Document, name, found.Name, found.Handle)
+                    );
+                }
+
+                yield break;
+            }
+        }
+
+        private sealed class MaterialEntry
+        {
+            public MaterialEntry(string name, string description, string handle)
+            {
+                Name = name;
+                Description = description ?? string.Empty;
+                Handle = handle;
+            }
+
+            public string Name { get; }
+
+            public string Description { get; }
+
+            public string Handle { get; }
+        }
+
+        private static List<MaterialEntry> MaterialEntries(DxfDatabase database)
+        {
+            var list = new List<MaterialEntry>();
+            bool hasGlobal = false;
+            DxfDBDictionary dict = database.MaterialDictionary;
+
+            if (dict != null)
+            {
+                foreach (DxfDBDictionaryEntry entry in dict)
+                {
+                    if (
+                        string.Equals(entry.Key, "ByLayer", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(entry.Key, "ByBlock", StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        continue;
+                    }
+
+                    string description =
+                        entry.Value?.Item != null ? entry.Value.Item.File.ValueOf(entry.Value.Item, 2) : string.Empty;
+                    list.Add(new MaterialEntry(entry.Key, description, entry.Value?.Handle));
+
+                    if (string.Equals(entry.Key, "Global", StringComparison.OrdinalIgnoreCase))
+                    {
+                        hasGlobal = true;
+                    }
+                }
+            }
+
+            if (!hasGlobal)
+            {
+                list.Add(new MaterialEntry("Global", string.Empty, null));
+            }
+
+            list.Sort((a, b) => CompareListedNames(a.Name, b.Name));
+            return list;
+        }
+
+        /// <summary>
+        /// -LAYER rEconcile: reconciles unreconciled layers by name list, object selection or ? listing, matching
+        /// AutoCAD 2021 ("No unreconciled layers in drawing." when none remain).
+        /// </summary>
+        private static IEnumerable<CadPrompt> LayerReconcile(CadCommandContext c)
+        {
+            var unreconciled = new List<DxfLayerTableRecord>();
+
+            foreach (DxfLayerTableRecord layer in c.Database.LayerTable)
+            {
+                if (!CadLayerEditor.IsReconciled(layer))
+                {
+                    unreconciled.Add(layer);
+                }
+            }
+
+            if (unreconciled.Count == 0)
+            {
+                c.Write("No unreconciled layers in drawing.");
+                yield break;
+            }
+
+            yield return CadPrompt.ForString(
+                "Enter name list of layer(s) to turn reconcile or <select objects> or [?]"
+            );
+            string names = null;
+
+            if (c.Input.IsNone)
+            {
+                yield return CadPrompt.ForSelection();
+
+                if (c.Input.Kind == CadInputKind.Selection && c.Input.Handles.Count > 0)
+                {
+                    names = string.Join(
+                        ",",
+                        c.Input.Handles.Select(h => c.Document.FindEntity(h)?.Layer)
+                            .Where(l => l != null)
+                            .Distinct(StringComparer.OrdinalIgnoreCase)
+                            .Select(EscapedLayerName)
+                    );
+                }
+            }
+            else if (c.Input.Kind == CadInputKind.Text)
+            {
+                string typed = c.Input.Text.Trim();
+
+                if (typed == "?")
+                {
+                    c.Write("Unreconciled Layers");
+                    c.Write("--------------------------");
+
+                    foreach (DxfLayerTableRecord layer in unreconciled)
+                    {
+                        c.Write("\"" + layer.Name + "\"");
+                    }
+
+                    yield break;
+                }
+
+                names = typed;
+            }
+
+            if (!string.IsNullOrEmpty(names))
+            {
+                c.OpenUndoStep();
+                LayersEach(c, names, name => CadLayerEditor.Reconcile(c.Document, name));
             }
         }
     }

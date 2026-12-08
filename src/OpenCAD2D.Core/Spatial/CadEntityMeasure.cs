@@ -54,7 +54,7 @@ namespace OpenCAD2D
                 switch (entity)
                 {
                     case DxfHatch hatch:
-                        return Finite(Math.Abs(hatch.Area));
+                        return Finite(Math.Abs(CadHatchBoundaries.MeasureArea(hatch)));
                     case DxfCircle circle:
                         return Finite(Math.Abs(circle.Area));
                     case DxfCurve curve when curve.Closed && !(entity is DxfLine) && !(entity is DxfArc):

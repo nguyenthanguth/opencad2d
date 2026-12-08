@@ -903,7 +903,7 @@ namespace OpenCAD2D
 
                 try
                 {
-                    area = hatch.Area;
+                    area = CadHatchBoundaries.MeasureArea(hatch);
                 }
                 catch (InvalidOperationException)
                 {
@@ -943,7 +943,7 @@ namespace OpenCAD2D
 
             try
             {
-                area = hatch.Area;
+                area = CadHatchBoundaries.MeasureArea(hatch);
             }
             catch (InvalidOperationException)
             {
@@ -952,6 +952,7 @@ namespace OpenCAD2D
 
             var loops = new DxfHatchLoop[count];
             var lengths = new double[count];
+            var isTextbox = new bool[count];
 
             for (int i = 0; i < count; i++)
             {
@@ -964,7 +965,8 @@ namespace OpenCAD2D
                     return false;
                 }
 
-                lengths[i] = HatchLoopLength(loops[i]);
+                isTextbox[i] = (loops[i].LoopType & DxfHatchLoopTypes.Textbox) != 0;
+                lengths[i] = isTextbox[i] ? 0.0 : HatchLoopLength(loops[i]);
             }
 
             if (hatch.HatchStyle == DxfHatchStyle.Normal || count == 1)
@@ -982,18 +984,26 @@ namespace OpenCAD2D
 
             for (int i = 0; i < count; i++)
             {
-                outlines[i] = HatchLoopOutline2d(loops[i], plane);
+                if (!isTextbox[i])
+                {
+                    outlines[i] = HatchLoopOutline2d(loops[i], plane);
+                }
             }
 
             int maxDepth = hatch.HatchStyle == DxfHatchStyle.Ignore ? 0 : 1;
 
             for (int i = 0; i < count; i++)
             {
+                if (isTextbox[i])
+                {
+                    continue;
+                }
+
                 int depth = 0;
 
                 for (int j = 0; j < count; j++)
                 {
-                    if (j != i && HatchOutlineWithin(outlines[i], outlines[j]))
+                    if (j != i && !isTextbox[j] && HatchOutlineWithin(outlines[i], outlines[j]))
                     {
                         depth++;
                     }
@@ -1047,7 +1057,7 @@ namespace OpenCAD2D
             return total;
         }
 
-        private static List<GeoPoint2> HatchLoopOutline2d(DxfHatchLoop loop, GeoPlane3 plane)
+        internal static List<GeoPoint2> HatchLoopOutline2d(DxfHatchLoop loop, GeoPlane3 plane)
         {
             var points = new List<GeoPoint2>();
             plane.GetAxes(out GeoVector3 xAxis, out GeoVector3 yAxis);

@@ -481,6 +481,7 @@ namespace OpenCAD2D.UnitTest
                     "HPANNOTATIVE",
                     "HPASSOC",
                     "HPBACKGROUNDCOLOR",
+                    "HPBOUND",
                     "HPBOUNDRETAIN",
                     "HPCOLOR",
                     "HPDLGMODE",

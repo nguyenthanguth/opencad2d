@@ -17,8 +17,8 @@ namespace OpenCAD2D
         /// <param name="names">The names of the layers to merge.</param>
         /// <param name="target">The name of the layer they go into.</param>
         /// <returns>
-        /// What came of it; refused, nothing changed, where a layer is not in the drawing, is the target itself, is layer 0 or
-        /// Defpoints, the current layer or a layer of an external reference, or no layer is given. Failed, the drawing taken back,
+        /// What came of it; refused, nothing changed, where a layer is not in the drawing, is the target itself, is layer 0,
+        /// the current layer or a layer of an external reference, or no layer is given. Failed, the drawing taken back,
         /// where a layer cannot be deleted after its objects are moved. A layer a viewport of a layout freezes is thawed there in
         /// the same step, which one undo takes back.
         /// </returns>
@@ -91,7 +91,7 @@ namespace OpenCAD2D
 
                 foreach (string name in merged)
                 {
-                    s.Database.LayerTable[name].Erase();
+                    EraseLayer(s.Database, name);
                 }
             });
         }
@@ -105,7 +105,7 @@ namespace OpenCAD2D
         /// <param name="document">The document.</param>
         /// <param name="names">The names of the layers to delete.</param>
         /// <returns>
-        /// What came of it; refused, nothing changed, where a layer is not in the drawing, is layer 0 or Defpoints, the current
+        /// What came of it; refused, nothing changed, where a layer is not in the drawing, is layer 0, the current
         /// layer or a layer of an external reference, or no layer is given. Failed, the drawing taken back, where a layer cannot
         /// be deleted after its objects are erased. A layer a viewport of a layout freezes is thawed there in the same step, which
         /// one undo takes back.
@@ -155,7 +155,7 @@ namespace OpenCAD2D
 
                 foreach (string name in deleted)
                 {
-                    s.Database.LayerTable[name].Erase();
+                    EraseLayer(s.Database, name);
                 }
             });
         }
@@ -195,11 +195,9 @@ namespace OpenCAD2D
                     return null;
                 }
 
-                if (layerName == "0" || string.Equals(layerName, "Defpoints", StringComparison.OrdinalIgnoreCase))
+                if (layerName == "0")
                 {
-                    refused = Refuse(
-                        "Layer \"" + layerName + "\" cannot be " + what + ": layer 0 and Defpoints are kept."
-                    );
+                    refused = Refuse("Layer \"0\" cannot be " + what + ": layer 0 is kept.");
                     return null;
                 }
 
@@ -225,7 +223,8 @@ namespace OpenCAD2D
         private static List<DxfEntity> EntitiesOn(
             DxfDatabase database,
             IEnumerable<DxfLayerTableRecord> layers,
-            bool inBlocks = true
+            bool inBlocks = true,
+            ISet<string> referencingBlocks = null
         )
         {
             var wanted = new HashSet<string>(layers.Select(l => l.Name), StringComparer.OrdinalIgnoreCase);
@@ -248,6 +247,11 @@ namespace OpenCAD2D
                     if (wanted.Contains(entity.Layer))
                     {
                         found.Add(entity);
+
+                        if (!block.IsLayout)
+                        {
+                            referencingBlocks?.Add(block.Name);
+                        }
                     }
 
                     if (entity is DxfBlockReference reference)
@@ -257,6 +261,11 @@ namespace OpenCAD2D
                             if (wanted.Contains(attribute.Layer))
                             {
                                 found.Add(attribute);
+
+                                if (!block.IsLayout)
+                                {
+                                    referencingBlocks?.Add(block.Name);
+                                }
                             }
                         }
                     }
@@ -289,6 +298,74 @@ namespace OpenCAD2D
             }
 
             return planned;
+        }
+
+        /// <summary>
+        /// Counts non-layout, non-xref block definitions that contain at least one non-erased entity (or attribute on a block
+        /// reference) on any of <paramref name="layerNames"/>, reusing <see cref="EntitiesOn"/> to match AutoCAD 2021's LAYDEL
+        /// and LAYMRG warning.
+        /// </summary>
+        internal static int CountReferencingBlocks(DxfDatabase database, IEnumerable<string> layerNames)
+        {
+            var records = layerNames.Where(database.LayerTable.Has).Select(n => database.LayerTable[n]);
+            var blocks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            EntitiesOn(database, records, true, blocks);
+            return blocks.Count;
+        }
+
+        /// <summary>
+        /// Erases a layer record for LAYMRG/LAYDEL: delegates to <see cref="DxfLayerTableRecord.Erase"/> for ordinary layers,
+        /// and removes Defpoints once its objects and references (including pre-R2000 viewport freeze-by-name) are cleared
+        /// (AutoCAD 2021's LAYDEL/LAYMRG delete Defpoints, whereas DxfLayerTableRecord.Erase keeps Defpoints for -PURGE).
+        /// </summary>
+        private static void EraseLayer(DxfDatabase database, string name)
+        {
+            DxfLayerTableRecord layer = database.LayerTable[name];
+
+            if (!string.Equals(layer.Name, "Defpoints", StringComparison.OrdinalIgnoreCase))
+            {
+                layer.Erase();
+                return;
+            }
+
+            if (layer.Item.File.LayersDrawnOn().Contains(layer.Name))
+            {
+                throw new InvalidOperationException(
+                    "The layer " + layer.Name + " has entities on it, and is not erased."
+                );
+            }
+
+            if (layer.Item.File.PointedAt(layer.Handle) || IsFrozenByNamePreR2000(database, layer))
+            {
+                throw new InvalidOperationException(
+                    "The layer "
+                        + layer.Name
+                        + " is pointed at by an object of the file, as a viewport that freezes it, and is not erased."
+                );
+            }
+
+            layer.Item.File.RemoveTableRecord(layer.Item, "LAYER");
+        }
+
+        private static bool IsFrozenByNamePreR2000(DxfDatabase database, DxfLayerTableRecord layer)
+        {
+            if (layer.Item.File.Supports(1015))
+            {
+                return false;
+            }
+
+            foreach (DxfBlockTableRecord block in database.BlockTable)
+            {
+                foreach (DxfEntity entity in block)
+                {
+                    if (entity is DxfViewport viewport && viewport.IsLayerFrozenInViewport(layer))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
     }
 }

@@ -637,24 +637,20 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(3, ys.Count);
         }
 
-        // Row 57: -TABLE with non-current Style undoes both the table and CTABLESTYLE in one undo step.
+        // Row 57 (updated per audit45 row 7): -TABLE with non-current Style creates the table in that style, leaves
+        // CTABLESTYLE unchanged as AutoCAD 2021 does, and undoes the table cleanly in one step.
         [Fact]
-        public void Row57_TableTyped_WithNonCurrentStyle_UndoesTableAndCurrentStyleInOneStep()
+        public void Row57_TableTyped_WithNonCurrentStyle_UndoesTableAndLeavesCurrentStyleUnchanged()
         {
             CadDocument document = Metric();
             Assert.True(CadTableStyleEditor.Add(document, "OC_SCHEDULE", null).Succeeded);
 
             Run(Session(document), "-TABLE", "2", "1", "S", "OC_SCHEDULE", P(0, 0));
 
-            Assert.Single(All<DxfTable>(document.ModelSpace));
-            Assert.Equal("OC_SCHEDULE", CadTableStyleEditor.Current(document.Database));
+            DxfTable table = Assert.Single(All<DxfTable>(document.ModelSpace));
+            Assert.Equal("OC_SCHEDULE", table.TableStyleName);
+            Assert.Equal("Standard", CadTableStyleEditor.Current(document.Database));
             Assert.NotNull(document.NextUndo);
-            Assert.Contains(document.NextUndo.Records, r =>
-                r.Kind == CadEditRecordKind.SettingChanged
-                && r.Property == "CTABLESTYLE"
-                && r.OldValue == "Standard"
-                && r.NewValue == "OC_SCHEDULE"
-            );
 
             Assert.True(document.Undo());
             Assert.Empty(All<DxfTable>(document.ModelSpace));
