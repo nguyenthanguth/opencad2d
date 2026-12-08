@@ -111,12 +111,74 @@ namespace OpenCAD2D.UnitTest
             times.Sort();
             _output.WriteLine($"400 lines with EntityOf (INT|APP): median {times[4]:F2} ms, worst {times[8]:F2} ms");
             Assert.NotNull(result);
-            Assert.True(times[4] < 40.0, "median " + times[4] + " ms");
+            Assert.True(times[4] < 15.0, "median " + times[4] + " ms");
         }
 
         [Fact]
         [Trait("Category", "Timing")]
-        public void ThreeHundredWavySplinesUnderAperture_Osmode167AndEndOnly_StaySubMillisecond()
+        public void LargeBlockReferenceWithEntityOf_IntAndIntAppEnd_StaySubMillisecond()
+        {
+            var db = new DxfDatabase("AC1027");
+            var block = new DxfBlockTableRecord { Name = "BIG_GRID" };
+            db.BlockTable.Add(block);
+
+            // 800 LINEs (400x400 grid) + 300 small circles inside one INSERT, matching the Round 2 review probe.
+            for (int i = 0; i < 400; i++)
+            {
+                block.AppendEntity(new DxfLine(new GeoPoint3(0.0, i, 0.0), new GeoPoint3(400.0, i, 0.0)));
+                block.AppendEntity(new DxfLine(new GeoPoint3(i, 0.0, 0.0), new GeoPoint3(i, 400.0, 0.0)));
+            }
+
+            for (int c = 0; c < 300; c++)
+            {
+                block.AppendEntity(
+                    new DxfCircle(
+                        new GeoPoint3((c % 20) * 20.0 + 0.5, (c / 20) * 20.0 + 0.5, 0.0),
+                        new GeoVector3(0.0, 0.0, 1.0),
+                        0.25
+                    )
+                );
+            }
+
+            db.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(0.0, 0.0, 0.0), block));
+            CadDocument document = CadDocument.From(db, "bigblock.dxf");
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
+            var cursor = P(200.1, 200.2);
+
+            double Measure(CadSnapModes modes, string label)
+            {
+                var snap = new ObjectSnap(Tolerance.Default) { Modes = modes, EntityOf = document.FindEntity };
+                CadSnapResult hit = snap.Snap(index, cursor, 1.5);
+                Assert.NotNull(hit);
+                var times = new List<double>(15);
+
+                for (int i = 0; i < 15; i++)
+                {
+                    var clock = Stopwatch.StartNew();
+                    hit = snap.Snap(index, cursor, 1.5);
+                    times.Add(clock.Elapsed.TotalMilliseconds);
+                }
+
+                times.Sort();
+                _output.WriteLine(
+                    $"INSERT 800 lines + 300 circles ({label}): median {times[7]:F4} ms, worst {times[14]:F4} ms"
+                );
+                return times[7];
+            }
+
+            double intOnly = Measure(CadSnapModes.Intersection, "INT");
+            double intAppEnd = Measure(
+                CadSnapModes.Intersection | CadSnapModes.ApparentIntersection | CadSnapModes.Endpoint,
+                "INT|APP|END"
+            );
+
+            Assert.True(intOnly < 1.0, "INT median " + intOnly + " ms");
+            Assert.True(intAppEnd < 1.0, "INT|APP|END median " + intAppEnd + " ms");
+        }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void ThreeHundredWavySplinesUnderAperture_Osmode167PerEndAndNea_StayInMilliseconds()
         {
             var db = new DxfDatabase("AC1027");
 
@@ -157,20 +219,24 @@ namespace OpenCAD2D.UnitTest
                 return times[4];
             }
 
-            double osmode167 = Measure(
+            // Real OSMODE 167 = END(1) | MID(2) | CEN(4) | INT(32) | PER(128).
+            const CadSnapModes realOsmode167 =
                 CadSnapModes.Endpoint
-                    | CadSnapModes.Midpoint
-                    | CadSnapModes.Center
-                    | CadSnapModes.Quadrant
-                    | CadSnapModes.Intersection,
-                "OSMODE 167"
-            );
+                | CadSnapModes.Midpoint
+                | CadSnapModes.Center
+                | CadSnapModes.Intersection
+                | CadSnapModes.Perpendicular;
+            Assert.Equal(167, (int)realOsmode167);
+
+            double osmode167 = Measure(realOsmode167, "OSMODE 167");
+            double perOnly = Measure(CadSnapModes.Perpendicular, "PER only");
             double endOnly = Measure(CadSnapModes.Endpoint, "END only");
             double neaOnly = Measure(CadSnapModes.Nearest, "NEA only");
 
-            Assert.True(osmode167 < 10.0, "OSMODE 167 median " + osmode167 + " ms");
-            Assert.True(endOnly < 5.0, "END only median " + endOnly + " ms");
-            Assert.True(neaOnly < 15.0, "NEA only median " + neaOnly + " ms");
+            Assert.True(osmode167 < 15.0, "OSMODE 167 median " + osmode167 + " ms");
+            Assert.True(perOnly < 15.0, "PER only median " + perOnly + " ms");
+            Assert.True(endOnly < 2.5, "END only median " + endOnly + " ms");
+            Assert.True(neaOnly < 8.0, "NEA only median " + neaOnly + " ms");
         }
     }
 }

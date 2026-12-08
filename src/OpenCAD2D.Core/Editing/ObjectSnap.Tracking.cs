@@ -488,8 +488,8 @@ namespace OpenCAD2D
             if (
                 entityA == null
                 || entityB == null
-                || !CadCommands.TryEntityZAt(entityA, point, out double za)
-                || !CadCommands.TryEntityZAt(entityB, point, out double zb)
+                || !CadCommands.TryEntityZAt(entityA, point, out double za, list)
+                || !CadCommands.TryEntityZAt(entityB, point, out double zb, list)
             )
             {
                 return null;

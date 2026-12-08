@@ -214,8 +214,13 @@ namespace OpenCAD2D
             else if (!string.IsNullOrEmpty(found.Handle))
             {
                 DxfEntity entity = session.Document.FindEntity(found.Handle);
+                DisplayList2 list = (space ?? session.Document.GetPickIndex(session.Document.WorkingSpace)).List;
+                bool preferOrigin = found.Kind == CadSnapKind.Insertion;
 
-                if (entity != null && CadCommands.TryEntityZAt(entity, found.Point, out double entityZ))
+                if (
+                    entity != null
+                    && CadCommands.TryEntityZAt(entity, found.Point, out double entityZ, list, preferOrigin)
+                )
                 {
                     z = entityZ;
                 }

@@ -276,6 +276,48 @@ namespace OpenCAD2D.UnitTest
             Assert.Null(EvalPoint(session, "(osnap '(45.0 15.1 0.0) \"geometric\")"));
         }
 
+        [Fact]
+        public void Row03_BlockReferenceGce_ReturnsNilForFourLines_AndReturnsCentroidForClosedPolylinesInBlock()
+        {
+            var db = new DxfDatabase("AC1027");
+
+            // 1. Block of 4 separate LINEs forming a 10x10 square inserted at (300, 300): AutoCAD 2021 probe9 => NIL.
+            var blkLines = new DxfBlockTableRecord { Name = "BLK_LINES" };
+            db.BlockTable.Add(blkLines);
+            blkLines.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+            blkLines.AppendEntity(new DxfLine(new GeoPoint3(10, 0, 0), new GeoPoint3(10, 10, 0)));
+            blkLines.AppendEntity(new DxfLine(new GeoPoint3(10, 10, 0), new GeoPoint3(0, 10, 0)));
+            blkLines.AppendEntity(new DxfLine(new GeoPoint3(0, 10, 0), new GeoPoint3(0, 0, 0)));
+            db.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(300, 300, 0), blkLines));
+
+            // 2. Block holding one closed straight LWPOLYLINE inserted at (350, 300): AutoCAD 2021 probe9 => (355, 305, 0).
+            var blkPline = new DxfBlockTableRecord { Name = "BLK_PLINE" };
+            db.BlockTable.Add(blkPline);
+            var sq = new DxfPolyline { Closed = true };
+            sq.AddVertexAt(0, new GeoPoint2(0, 0), 0.0, 0.0, 0.0);
+            sq.AddVertexAt(1, new GeoPoint2(10, 0), 0.0, 0.0, 0.0);
+            sq.AddVertexAt(2, new GeoPoint2(10, 10), 0.0, 0.0, 0.0);
+            sq.AddVertexAt(3, new GeoPoint2(0, 10), 0.0, 0.0, 0.0);
+            blkPline.AppendEntity(sq);
+            db.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(350, 300, 0), blkPline));
+
+            // 3. Block holding one closed 2-vertex bulge LWPOLYLINE inserted at (400, 300): AutoCAD 2021 probe9 => (405, 300, 0).
+            var blkBulge = new DxfBlockTableRecord { Name = "BLK_BULGE" };
+            db.BlockTable.Add(blkBulge);
+            var bulgeCircle = new DxfPolyline { Closed = true };
+            bulgeCircle.AddVertexAt(0, new GeoPoint2(0, 0), 1.0, 0.0, 0.0);
+            bulgeCircle.AddVertexAt(1, new GeoPoint2(10, 0), 1.0, 0.0, 0.0);
+            blkBulge.AppendEntity(bulgeCircle);
+            db.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(400, 300, 0), blkBulge));
+
+            CadCommandSession session = OpenSession(db, aperture: 1.5);
+            Run(session, "(setvar \"OSMODE\" 0)");
+
+            Assert.Null(EvalPoint(session, "(osnap '(305.0 300.1 0.0) \"gce\")"));
+            AssertPointNear(EvalPoint(session, "(osnap '(355.0 300.1 0.0) \"gce\")"), 355.0, 305.0, 0.0);
+            AssertPointNear(EvalPoint(session, "(osnap '(405.0 295.1 0.0) \"gce\")"), 405.0, 300.0, 0.0);
+        }
+
         #endregion
 
         #region Row 4: OSNAPCOORD, -OSNAP in Core, and typed overrides in Core
@@ -480,6 +522,22 @@ namespace OpenCAD2D.UnitTest
             Assert.Single(
                 session.Document.GetPickIndex(session.Document.ModelSpace).List.InsertionPointsOf(dimAbove.Handle)
             );
+
+            // Multi-run \X override (<>\Xbelow): renders two separate DisplayText2 items (above and below the line), yet
+            // registers a single INS point at TextPosition (group 11), matching AutoCAD 2021.
+            Run(session, "(setvar \"DIMTAD\" 0)", "DIMLINEAR", "40,40", "50,40", "T", "<>\\Xbelow", "45,45");
+            DxfDimension dimMulti = session.Document.ModelSpace.Block.OfType<DxfDimension>().Last();
+            DisplayList2 modelList = session.Document.GetPickIndex(session.Document.ModelSpace).List;
+            int textRunCount = modelList.Items.OfType<DisplayText2>().Count(t => t.Handle == dimMulti.Handle);
+            Assert.True(textRunCount > 1, "Expected \\X dimension override to emit multiple DisplayText2 items.");
+            Assert.Single(modelList.InsertionPointsOf(dimMulti.Handle));
+            AssertPointWithin(
+                EvalPoint(session, "(osnap '(45.0 45.2 0.0) \"ins\")"),
+                dimMulti.TextPosition.X,
+                dimMulti.TextPosition.Y,
+                dimMulti.TextPosition.Z,
+                1E-4
+            );
         }
 
         #endregion
@@ -550,8 +608,17 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = OpenSession(db, aperture: 1.5);
             Run(session, "(setvar \"OSMODE\" 0)", "(setvar \"OSNAPZ\" 0)");
 
+            // AutoCAD 2021: INS takes INSERT's own Position.Z (5.0), while END and INT take the block line's world Z (0.0).
+            AssertPointNear(EvalPoint(session, "(osnap '(50.1 0.1 0.0) \"ins\")"), 50.0, 0.0, 5.0);
+            AssertPointNear(EvalPoint(session, "(osnap '(55.1 0.1 0.0) \"end\")"), 55.0, 0.0, 0.0);
             AssertPointNear(EvalPoint(session, "(osnap '(50.1 0.1 0.0) \"int\")"), 50.0, 0.0, 0.0);
             Assert.Null(EvalPoint(session, "(osnap '(80.1 0.1 0.0) \"int\")"));
+
+            // Command-line ID _INS on the 3D INSERT also reports Position.Z = 5.0000 via PointElevation.
+            Run(session, "ID");
+            Assert.True(session.FeedTyped("_INS"));
+            Run(session, "50.1,0.1");
+            Assert.Contains("Z = 5.0000", session.History.Last());
         }
 
         #endregion

@@ -452,7 +452,11 @@ namespace OpenCAD2D
             }
 
             DxfEntity entity = c.Document.FindEntity(input.Snap.Handle);
-            return entity != null && TryEntityZAt(entity, input.Point, out double z) ? z : DrawingElevation(c);
+            DisplayList2 list = c.Document.GetPickIndex(c.Document.WorkingSpace).List;
+            bool preferOrigin = input.Snap.Kind == CadSnapKind.Insertion;
+            return entity != null && TryEntityZAt(entity, input.Point, out double z, list, preferOrigin)
+                ? z
+                : DrawingElevation(c);
         }
 
         /// <summary><see cref="PointElevation(CadCommandContext, CadInput)"/> for <c>c.Input</c>.</summary>
@@ -462,7 +466,13 @@ namespace OpenCAD2D
         private static GeoPoint3 InputPoint3(CadCommandContext c) => P3(c.Input.Point, PointElevation(c));
 
         /// <summary>The world Z of <paramref name="entity"/> at the plan point <paramref name="at"/>, for object-snapped points.</summary>
-        internal static bool TryEntityZAt(DxfEntity entity, GeoPoint2 at, out double z)
+        internal static bool TryEntityZAt(
+            DxfEntity entity,
+            GeoPoint2 at,
+            out double z,
+            DisplayList2 list = null,
+            bool preferBlockOrigin = false
+        )
         {
             switch (entity)
             {
@@ -596,7 +606,7 @@ namespace OpenCAD2D
                     z = mtext.Location.Z;
                     return true;
                 case DxfBlockReference block:
-                    if (TryBlockSubEntityZAt(block, at, out z))
+                    if (!preferBlockOrigin && TryBlockSubEntityZAt(list, block, at, out z))
                     {
                         return true;
                     }
@@ -628,19 +638,100 @@ namespace OpenCAD2D
             return false;
         }
 
+        private sealed class BlockZEntry
+        {
+            public readonly double MinX;
+            public readonly double MinY;
+            public readonly double MaxX;
+            public readonly double MaxY;
+            public readonly DxfEntity Copy;
+
+            public BlockZEntry(double minX, double minY, double maxX, double maxY, DxfEntity copy)
+            {
+                MinX = minX;
+                MinY = minY;
+                MaxX = maxX;
+                MaxY = maxY;
+                Copy = copy;
+            }
+        }
+
+        private sealed class BlockZInfo
+        {
+            public readonly bool IsUniform;
+            public readonly double UniformZ;
+            public readonly BlockZEntry[] Entries;
+
+            public BlockZInfo(double uniformZ)
+            {
+                IsUniform = true;
+                UniformZ = uniformZ;
+                Entries = Array.Empty<BlockZEntry>();
+            }
+
+            public BlockZInfo(BlockZEntry[] entries)
+            {
+                IsUniform = false;
+                Entries = entries;
+            }
+        }
+
+        /// <summary>
+        /// Returns whether all entities inside <paramref name="block"/> share one transformed world Z (O(1) cached on
+        /// <paramref name="list"/>), allowing same-INSERT crossings to skip per-crossing block walks.
+        /// </summary>
+        internal static bool IsBlockUniformZ(DisplayList2 list, DxfBlockReference block) =>
+            GetOrBuildBlockZInfo(list, block).IsUniform;
+
         /// <summary>
         /// Collects all world Z elevations of <paramref name="entity"/> passing within <paramref name="tolerance"/> of
-        /// <paramref name="at"/> in 2D XY, walking transformed sub-entities inside a <see cref="DxfBlockReference"/>.
+        /// <paramref name="at"/> in 2D XY, using the cached <see cref="BlockZInfo"/> on <paramref name="list"/> for
+        /// <see cref="DxfBlockReference"/>s.
         /// </summary>
-        internal static bool TryEntityZsAt(DxfEntity entity, GeoPoint2 at, double tolerance, List<double> zs)
+        internal static bool TryEntityZsAt(
+            DisplayList2 list,
+            DxfEntity entity,
+            GeoPoint2 at,
+            double tolerance,
+            List<double> zs
+        )
         {
             if (entity is DxfBlockReference block)
             {
-                CollectBlockSubEntityZsAt(block, block.BlockTransform, at, tolerance, 0, zs);
+                BlockZInfo info = GetOrBuildBlockZInfo(list, block);
+
+                if (info.IsUniform)
+                {
+                    zs.Add(info.UniformZ);
+                    return true;
+                }
+
+                BlockZEntry[] entries = info.Entries;
+
+                for (int i = 0; i < entries.Length; i++)
+                {
+                    BlockZEntry e = entries[i];
+
+                    if (
+                        at.X < e.MinX - tolerance
+                        || at.X > e.MaxX + tolerance
+                        || at.Y < e.MinY - tolerance
+                        || at.Y > e.MaxY + tolerance
+                    )
+                    {
+                        continue;
+                    }
+
+                    if (Distance2DToEntity(e.Copy, at) <= tolerance && TryEntityZAt(e.Copy, at, out double childZ))
+                    {
+                        zs.Add(childZ);
+                    }
+                }
+
                 return zs.Count > 0;
             }
 
-            if (TryEntityZAt(entity, at, out double z))
+            if (TryEntityZAt(entity, at, out double z, list))
             {
                 zs.Add(z);
                 return true;
@@ -649,23 +740,279 @@ namespace OpenCAD2D
             return false;
         }
 
-        private static bool TryBlockSubEntityZAt(DxfBlockReference block, GeoPoint2 at, out double z)
+        private static bool TryBlockSubEntityZAt(DisplayList2 list, DxfBlockReference block, GeoPoint2 at, out double z)
         {
+            BlockZInfo info = GetOrBuildBlockZInfo(list, block);
+
+            if (info.IsUniform)
+            {
+                z = info.UniformZ;
+                return true;
+            }
+
             double bestDist = 1E-3;
             double bestZ = 0.0;
             bool found = false;
-            FindClosestBlockSubEntityZ(block, block.BlockTransform, at, 0, ref bestDist, ref bestZ, ref found);
+            BlockZEntry[] entries = info.Entries;
+
+            for (int i = 0; i < entries.Length; i++)
+            {
+                BlockZEntry e = entries[i];
+
+                if (
+                    at.X < e.MinX - bestDist
+                    || at.X > e.MaxX + bestDist
+                    || at.Y < e.MinY - bestDist
+                    || at.Y > e.MaxY + bestDist
+                )
+                {
+                    continue;
+                }
+
+                double d = Distance2DToEntity(e.Copy, at);
+
+                if (d <= bestDist && TryEntityZAt(e.Copy, at, out double childZ))
+                {
+                    bestDist = d;
+                    bestZ = childZ;
+                    found = true;
+                }
+            }
+
             z = bestZ;
             return found;
         }
 
-        private static void CollectBlockSubEntityZsAt(
+        private static BlockZInfo GetOrBuildBlockZInfo(DisplayList2 list, DxfBlockReference block)
+        {
+            string key = block.Handle;
+
+            if (list != null && !string.IsNullOrEmpty(key))
+            {
+                if (list.BlockZCache != null && list.BlockZCache.TryGetValue(key, out object cached))
+                {
+                    return (BlockZInfo)cached;
+                }
+            }
+
+            BlockZInfo built = BuildBlockZInfo(block);
+
+            if (list != null && !string.IsNullOrEmpty(key))
+            {
+                if (list.BlockZCache == null)
+                {
+                    list.BlockZCache = new Dictionary<string, object>(StringComparer.Ordinal);
+                }
+
+                list.BlockZCache[key] = built;
+            }
+
+            return built;
+        }
+
+        private static BlockZInfo BuildBlockZInfo(DxfBlockReference block)
+        {
+            bool hasZ = false;
+            double uniformZ = 0.0;
+
+            if (TryFindUniformBlockZ(block, block.BlockTransform, 0, ref hasZ, ref uniformZ))
+            {
+                return new BlockZInfo(hasZ ? uniformZ : block.Position.Z);
+            }
+
+            var entries = new List<BlockZEntry>();
+            CollectBlockZEntries(block, block.BlockTransform, 0, entries);
+            return new BlockZInfo(entries.ToArray());
+        }
+
+        /// <summary>
+        /// Zero-allocation check whether every entity inside <paramref name="reference"/> lies at a single uniform
+        /// world Z under <paramref name="placing"/>.
+        /// </summary>
+        private static bool TryFindUniformBlockZ(
             DxfBlockReference reference,
             GeoTransform3 placing,
-            GeoPoint2 at,
-            double tolerance,
             int depth,
-            List<double> zs
+            ref bool hasZ,
+            ref double uniformZ
+        )
+        {
+            if (depth > 16 || reference == null)
+            {
+                return true;
+            }
+
+            DxfBlockTableRecord record = reference.BlockTableRecord;
+
+            if (record == null)
+            {
+                return true;
+            }
+
+            if (Math.Abs(placing[2, 0]) > 1E-9 || Math.Abs(placing[2, 1]) > 1E-9)
+            {
+                return false;
+            }
+
+            double zScale = placing[2, 2];
+            double zOffset = placing[2, 3];
+            bool seenZ = hasZ;
+            double seenUniformZ = uniformZ;
+
+            bool CheckWorldZ(double localZ)
+            {
+                double wz = localZ * zScale + zOffset;
+
+                if (!seenZ)
+                {
+                    seenUniformZ = wz;
+                    seenZ = true;
+                    return true;
+                }
+
+                return Math.Abs(wz - seenUniformZ) <= 1E-6;
+            }
+
+            foreach (DxfEntity inside in record)
+            {
+                if (inside == null || inside.IsErased || !inside.Visible)
+                {
+                    continue;
+                }
+
+                switch (inside)
+                {
+                    case DxfLine line:
+                        if (!CheckWorldZ(line.StartPoint.Z) || !CheckWorldZ(line.EndPoint.Z))
+                        {
+                            return false;
+                        }
+
+                        break;
+                    case DxfCircle circle:
+                        if (
+                            Math.Abs(circle.Normal.X) > 1E-9
+                            || Math.Abs(circle.Normal.Y) > 1E-9
+                            || !CheckWorldZ(circle.Center.Z)
+                        )
+                        {
+                            return false;
+                        }
+
+                        break;
+                    case DxfArc arc:
+                        if (
+                            Math.Abs(arc.Normal.X) > 1E-9
+                            || Math.Abs(arc.Normal.Y) > 1E-9
+                            || !CheckWorldZ(arc.Center.Z)
+                        )
+                        {
+                            return false;
+                        }
+
+                        break;
+                    case DxfEllipse ellipse:
+                        if (
+                            Math.Abs(ellipse.Normal.X) > 1E-9
+                            || Math.Abs(ellipse.Normal.Y) > 1E-9
+                            || !CheckWorldZ(ellipse.Center.Z)
+                        )
+                        {
+                            return false;
+                        }
+
+                        break;
+                    case DxfPolyline pline:
+                    {
+                        double localZ = pline.NumberOfVertices > 0 ? pline.GetPoint3dAt(0).Z : pline.Elevation;
+
+                        if (Math.Abs(pline.Normal.X) > 1E-9 || Math.Abs(pline.Normal.Y) > 1E-9 || !CheckWorldZ(localZ))
+                        {
+                            return false;
+                        }
+
+                        break;
+                    }
+                    case DxfPolyline2d heavy:
+                    {
+                        double localZ = heavy.Normal.Z < 0.0 ? -heavy.Elevation : heavy.Elevation;
+
+                        if (Math.Abs(heavy.Normal.X) > 1E-9 || Math.Abs(heavy.Normal.Y) > 1E-9 || !CheckWorldZ(localZ))
+                        {
+                            return false;
+                        }
+
+                        break;
+                    }
+                    case DxfDBPoint pt:
+                        if (!CheckWorldZ(pt.Position.Z))
+                        {
+                            return false;
+                        }
+
+                        break;
+                    case DxfDBText text:
+                        if (!CheckWorldZ(text.Position.Z))
+                        {
+                            return false;
+                        }
+
+                        break;
+                    case DxfMText mtext:
+                        if (!CheckWorldZ(mtext.Location.Z))
+                        {
+                            return false;
+                        }
+
+                        break;
+                    case DxfHatch hatch:
+                    {
+                        double localZ = hatch.Normal.Z < 0.0 ? -hatch.Elevation : hatch.Elevation;
+
+                        if (Math.Abs(hatch.Normal.X) > 1E-9 || Math.Abs(hatch.Normal.Y) > 1E-9 || !CheckWorldZ(localZ))
+                        {
+                            return false;
+                        }
+
+                        break;
+                    }
+                    case DxfSolid solid:
+                        if (!CheckWorldZ(solid.GetPointAt(0).Z))
+                        {
+                            return false;
+                        }
+
+                        break;
+                    case DxfBlockReference nested:
+                        if (
+                            !TryFindUniformBlockZ(
+                                nested,
+                                placing.Multiply(nested.BlockTransform),
+                                depth + 1,
+                                ref seenZ,
+                                ref seenUniformZ
+                            )
+                        )
+                        {
+                            return false;
+                        }
+
+                        break;
+                    default:
+                        return false;
+                }
+            }
+
+            hasZ = seenZ;
+            uniformZ = seenUniformZ;
+            return true;
+        }
+
+        private static void CollectBlockZEntries(
+            DxfBlockReference reference,
+            GeoTransform3 placing,
+            int depth,
+            List<BlockZEntry> entries
         )
         {
             if (depth > 16 || reference == null)
@@ -687,21 +1034,9 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (!BlockChildNear(inside, placing, at, tolerance))
-                {
-                    continue;
-                }
-
                 if (inside is DxfBlockReference nested)
                 {
-                    CollectBlockSubEntityZsAt(
-                        nested,
-                        placing.Multiply(nested.BlockTransform),
-                        at,
-                        tolerance,
-                        depth + 1,
-                        zs
-                    );
+                    CollectBlockZEntries(nested, placing.Multiply(nested.BlockTransform), depth + 1, entries);
                     continue;
                 }
 
@@ -712,20 +1047,54 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (Distance2DToEntity(copy, at) <= tolerance && TryEntityZAt(copy, at, out double childZ))
+                try
                 {
-                    zs.Add(childZ);
+                    GeoAabb3 box = copy.GeometricExtents;
+
+                    if (!box.IsEmpty)
+                    {
+                        entries.Add(new BlockZEntry(box.Min.X, box.Min.Y, box.Max.X, box.Max.Y, copy));
+                    }
+                }
+                catch (Exception exception)
+                    when (exception is ArgumentException
+                        || exception is InvalidOperationException
+                        || exception is NotSupportedException
+                    )
+                {
+                    // Skip entities without finite extents.
                 }
             }
         }
 
-        private static void FindClosestBlockSubEntityZ(
+        /// <summary>
+        /// Finds the analytical area centroid of a single closed <see cref="DxfPolyline"/> or
+        /// <see cref="DxfPolyline2d"/> inside <paramref name="block"/> whose transformed boundary passes within
+        /// <paramref name="aperture"/> of <paramref name="cursor"/>. Separate lines in a block never pair up.
+        /// </summary>
+        internal static bool TryBlockBulgeCentroid(
+            DxfBlockReference block,
+            GeoPoint2 cursor,
+            double aperture,
+            out GeoPoint2 centroid
+        )
+        {
+            centroid = default;
+            double bestDist = aperture + 1E-6;
+            GeoPoint2 bestGce = default;
+            bool found = false;
+            FindBlockBulgeCentroid(block, block.BlockTransform, cursor, 0, ref bestDist, ref bestGce, ref found);
+            centroid = bestGce;
+            return found;
+        }
+
+        private static void FindBlockBulgeCentroid(
             DxfBlockReference reference,
             GeoTransform3 placing,
-            GeoPoint2 at,
+            GeoPoint2 cursor,
             int depth,
             ref double bestDist,
-            ref double bestZ,
+            ref GeoPoint2 bestGce,
             ref bool found
         )
         {
@@ -748,22 +1117,29 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (!BlockChildNear(inside, placing, at, bestDist))
+                if (inside is DxfBlockReference nested)
                 {
+                    if (BlockChildNear(nested, placing, cursor, bestDist))
+                    {
+                        FindBlockBulgeCentroid(
+                            nested,
+                            placing.Multiply(nested.BlockTransform),
+                            cursor,
+                            depth + 1,
+                            ref bestDist,
+                            ref bestGce,
+                            ref found
+                        );
+                    }
+
                     continue;
                 }
 
-                if (inside is DxfBlockReference nested)
+                bool isClosedPolyline =
+                    (inside is DxfPolyline lw && lw.Closed) || (inside is DxfPolyline2d heavy && heavy.Closed);
+
+                if (!isClosedPolyline || !BlockChildNear(inside, placing, cursor, bestDist))
                 {
-                    FindClosestBlockSubEntityZ(
-                        nested,
-                        placing.Multiply(nested.BlockTransform),
-                        at,
-                        depth + 1,
-                        ref bestDist,
-                        ref bestZ,
-                        ref found
-                    );
                     continue;
                 }
 
@@ -774,12 +1150,12 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                double d = Distance2DToEntity(copy, at);
+                double dist = Distance2DToEntity(copy, cursor);
 
-                if (d <= bestDist && TryEntityZAt(copy, at, out double childZ))
+                if (dist <= bestDist && DisplaySnapMeta.TryEntityBulgeCentroid(copy, out GeoPoint2 gce))
                 {
-                    bestDist = d;
-                    bestZ = childZ;
+                    bestDist = dist;
+                    bestGce = gce;
                     found = true;
                 }
             }
@@ -857,12 +1233,43 @@ namespace OpenCAD2D
                     double best = double.PositiveInfinity;
                     int n = pline.NumberOfVertices;
                     int segs = pline.Closed ? n : n - 1;
+                    bool flipped = pline.Normal.Z < 0.0;
 
                     for (int i = 0; i < segs; i++)
                     {
                         GeoPoint3 p0 = pline.GetPoint3dAt(i);
                         GeoPoint3 p1 = pline.GetPoint3dAt((i + 1) % n);
-                        double d = Distance2DToSegment(at, new GeoPoint2(p0.X, p0.Y), new GeoPoint2(p1.X, p1.Y));
+                        double bulge = pline.GetBulgeAt(i);
+
+                        if (flipped)
+                        {
+                            bulge = -bulge;
+                        }
+
+                        double d;
+
+                        if (
+                            Math.Abs(bulge) >= 1E-12
+                            && DisplayItem2.TryBulgeArc(
+                                p0.X,
+                                p0.Y,
+                                p1.X,
+                                p1.Y,
+                                bulge,
+                                out double cx,
+                                out double cy,
+                                out double radius,
+                                out double start,
+                                out double sweep
+                            )
+                        )
+                        {
+                            d = Distance2DToArc(at, cx, cy, radius, start, sweep, p0, p1);
+                        }
+                        else
+                        {
+                            d = Distance2DToSegment(at, new GeoPoint2(p0.X, p0.Y), new GeoPoint2(p1.X, p1.Y));
+                        }
 
                         if (d < best)
                         {
@@ -875,6 +1282,34 @@ namespace OpenCAD2D
                 default:
                     return 0.0;
             }
+        }
+
+        private static double Distance2DToArc(
+            GeoPoint2 p,
+            double cx,
+            double cy,
+            double radius,
+            double start,
+            double sweep,
+            GeoPoint3 p0,
+            GeoPoint3 p1
+        )
+        {
+            double dx = p.X - cx;
+            double dy = p.Y - cy;
+            double ang = Math.Atan2(dy, dx);
+            double twoPi = 2.0 * Math.PI;
+            double delta = sweep >= 0.0 ? ang - start : start - ang;
+            delta -= Math.Floor(delta / twoPi) * twoPi;
+
+            if (delta <= Math.Abs(sweep) + 1E-9)
+            {
+                return Math.Abs(Math.Sqrt(dx * dx + dy * dy) - radius);
+            }
+
+            double d0 = Math.Sqrt((p.X - p0.X) * (p.X - p0.X) + (p.Y - p0.Y) * (p.Y - p0.Y));
+            double d1 = Math.Sqrt((p.X - p1.X) * (p.X - p1.X) + (p.Y - p1.Y) * (p.Y - p1.Y));
+            return Math.Min(d0, d1);
         }
 
         private static double Distance2DToSegment(GeoPoint2 p, GeoPoint2 a, GeoPoint2 b)

@@ -1860,7 +1860,7 @@ namespace OpenCAD2D
                 else if (
                     !gce.HasValue
                     && !closed
-                    && TryResolveBulgeGeometricCenter(item.Handle, out GeoPoint2 bulgeGce)
+                    && TryResolveBulgeGeometricCenter(item.Handle, cursor, aperture, out GeoPoint2 bulgeGce)
                 )
                 {
                     gce = bulgeGce;
@@ -1889,34 +1889,31 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Computes the analytical area centroid of a closed bulge polyline on demand at GCE snap time, keeping zero
-        /// display-building allocation overhead.
+        /// Computes the analytical area centroid of a single closed bulge polyline (including one nested inside an
+        /// <see cref="DxfBlockReference"/>) on demand at GCE snap time; separate lines in a block never pair up.
         /// </summary>
-        private bool TryResolveBulgeGeometricCenter(string handle, out GeoPoint2 gce)
+        private bool TryResolveBulgeGeometricCenter(string handle, GeoPoint2 cursor, double aperture, out GeoPoint2 gce)
         {
             gce = default;
 
-            if (string.IsNullOrEmpty(handle))
+            if (EntityOf == null || string.IsNullOrEmpty(handle))
             {
                 return false;
             }
 
-            if (EntityOf != null)
+            DxfEntity entity = EntityOf(handle);
+
+            if (entity is DxfPolyline || entity is DxfPolyline2d)
             {
-                DxfEntity entity = EntityOf(handle);
-
-                if (entity is DxfPolyline || entity is DxfPolyline2d)
-                {
-                    return DisplaySnapMeta.TryEntityBulgeCentroid(entity, out gce);
-                }
-
-                if (!(entity is DxfBlockReference))
-                {
-                    return false;
-                }
+                return DisplaySnapMeta.TryEntityBulgeCentroid(entity, out gce);
             }
 
-            return DisplaySnapMeta.TryItemsBulgeCentroid(_gatherList, handle, out gce);
+            if (entity is DxfBlockReference block)
+            {
+                return CadCommands.TryBlockBulgeCentroid(block, cursor, aperture, out gce);
+            }
+
+            return false;
         }
 
         /// <summary>Snaps to pattern lines of a non-solid HATCH when OSOPTIONS bit 1 is clear (AutoCAD 2021).</summary>
@@ -2301,7 +2298,10 @@ namespace OpenCAD2D
             {
                 GeoPoint2? maybeGce = arc.SnapMeta?.GeometricCenter;
 
-                if (!maybeGce.HasValue && TryResolveBulgeGeometricCenter(arc.Handle, out GeoPoint2 resolvedGce))
+                if (
+                    !maybeGce.HasValue
+                    && TryResolveBulgeGeometricCenter(arc.Handle, cursor, aperture, out GeoPoint2 resolvedGce)
+                )
                 {
                     maybeGce = resolvedGce;
                 }
@@ -2864,15 +2864,9 @@ namespace OpenCAD2D
                         for (int k = 0; k < points; k++)
                         {
                             GeoPoint2 point = k == 0 ? point0 : point1;
-
-                            if (!SameZ(a, b, point))
-                            {
-                                continue;
-                            }
-
                             double reach = (point - cursor).Length;
 
-                            if (bestFar == null || reach <= bestFar.Reach)
+                            if ((bestFar == null || reach <= bestFar.Reach) && SameZ(a, b, point))
                             {
                                 var candidate = new Candidate(
                                     CadSnapKind.Intersection,
@@ -3066,8 +3060,8 @@ namespace OpenCAD2D
             if (!(entityA is DxfBlockReference) && !(entityB is DxfBlockReference))
             {
                 if (
-                    CadCommands.TryEntityZAt(entityA, point, out double za)
-                    && CadCommands.TryEntityZAt(entityB, point, out double zb)
+                    CadCommands.TryEntityZAt(entityA, point, out double za, _gatherList)
+                    && CadCommands.TryEntityZAt(entityB, point, out double zb, _gatherList)
                 )
                 {
                     return Math.Abs(za - zb) <= Tolerance.EqualPoint;
@@ -3076,13 +3070,23 @@ namespace OpenCAD2D
                 return true;
             }
 
+            // O(1) fast path when both curves come from the same INSERT whose block content is flat at one uniform Z.
+            if (
+                ReferenceEquals(entityA, entityB)
+                && entityA is DxfBlockReference sameBlock
+                && CadCommands.IsBlockUniformZ(_gatherList, sameBlock)
+            )
+            {
+                return true;
+            }
+
             var zsA = new List<double>(2);
             var zsB = new List<double>(2);
             double tol = Math.Max(Tolerance.EqualPoint, 1E-4);
 
             if (
-                !CadCommands.TryEntityZsAt(entityA, point, tol, zsA)
-                || !CadCommands.TryEntityZsAt(entityB, point, tol, zsB)
+                !CadCommands.TryEntityZsAt(_gatherList, entityA, point, tol, zsA)
+                || !CadCommands.TryEntityZsAt(_gatherList, entityB, point, tol, zsB)
             )
             {
                 return true;
