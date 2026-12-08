@@ -1635,7 +1635,7 @@ namespace OpenCAD2D
 
                 if (c.Input.IsPoint)
                 {
-                    placing.Point = P3(c.Input.Point);
+                    placing.Point = P3(c.Input.Point, PointElevation(c));
                     break;
                 }
 

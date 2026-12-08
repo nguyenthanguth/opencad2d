@@ -4,6 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `ZOOM Extents`/`All` now preserve full 3D Z ranges for block references with non-Z normals and external references attached at non-zero Z (or non-Z normals), and `-XREF` preserves typed 3D insertion Z (`docs/presenter/editing.md`).
+
+- **FIXED.** `MOVE`, `COPY` (including `Array`) and `STRETCH` now honour 3D Z displacements and typed 3D base/second points (remembering Z in `Displacement`), matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
 - **NEW.** Added `DBLIST`, `DIST` `Multiple points` (`Arc`/`Close`/`Length`/`Undo`/`Total`), `AREA` point-picking `Arc`/`Length`/`CLose` segments and `MEASUREGEOM` `Volume` (`Object`/`Add volume`/`Subtract volume`/`eXit`), matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** Two-point `DIST` and `MEASUREGEOM` `Distance` now keep `LASTPOINT` on the first point while `Multiple points` keeps the last picked point, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** `MEASUREGEOM` now remembers the last chosen option as its default, offers `eXit` in `ARea`, loops `Select arc or circle:` with `Object selected is not a circle or arc.` on wrong picks in `Radius`, and prompts `<Specify vertex>` in `Angle`, matching AutoCAD 2021 (`docs/presenter/editing.md`).

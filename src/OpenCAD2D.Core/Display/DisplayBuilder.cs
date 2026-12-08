@@ -1508,7 +1508,63 @@ namespace OpenCAD2D
                 return;
             }
 
-            double worldZ = frame.ZOffset + z * frame.ZScale;
+            NoteWorldZ(frame.ZOffset + z * frame.ZScale);
+        }
+
+        private void NotePointZ(GeoPoint3 point, Frame frame)
+        {
+            GeoTransform3 m = frame.Transform3D;
+
+            if (m == null)
+            {
+                NoteRunZ(point.Z, frame);
+                return;
+            }
+
+            NoteWorldZ(m[2, 0] * point.X + m[2, 1] * point.Y + m[2, 2] * point.Z + m[2, 3]);
+        }
+
+        private void NoteBoxZ(GeoAabb3 box, Frame frame)
+        {
+            if (box.IsEmpty)
+            {
+                return;
+            }
+
+            GeoTransform3 m = frame.Transform3D;
+
+            if (m == null)
+            {
+                NoteRunZ(box.Min.Z, frame);
+                NoteRunZ(box.Max.Z, frame);
+                return;
+            }
+
+            double zx = m[2, 0];
+            double zy = m[2, 1];
+            double zz = m[2, 2];
+            double zt = m[2, 3];
+            double minZ =
+                (zx >= 0.0 ? zx * box.Min.X : zx * box.Max.X)
+                + (zy >= 0.0 ? zy * box.Min.Y : zy * box.Max.Y)
+                + (zz >= 0.0 ? zz * box.Min.Z : zz * box.Max.Z)
+                + zt;
+            double maxZ =
+                (zx >= 0.0 ? zx * box.Max.X : zx * box.Min.X)
+                + (zy >= 0.0 ? zy * box.Max.Y : zy * box.Min.Y)
+                + (zz >= 0.0 ? zz * box.Max.Z : zz * box.Min.Z)
+                + zt;
+            NoteWorldZ(minZ);
+            NoteWorldZ(maxZ);
+        }
+
+        private void NoteWorldZ(double worldZ)
+        {
+            if (double.IsNaN(worldZ) || double.IsInfinity(worldZ))
+            {
+                return;
+            }
+
             DisplayBuilder target = _host;
 
             if (target == null)
@@ -2246,11 +2302,16 @@ namespace OpenCAD2D
             /// <summary>Cumulative Z scale of enclosing blocks into world space.</summary>
             public double ZScale { get; set; } = 1.0;
 
+            /// <summary>Full 3D block-to-world transform when any enclosing block or xref has a non-Z normal; null on flat frames.</summary>
+            public GeoTransform3 Transform3D { get; set; }
+
             /// <summary>
             /// The clipping planes (XCLIP Clipdepth) of the references this block stands in, in the coordinates of its own
             /// entities; null where none has any.
             /// </summary>
             public IReadOnlyList<DxfSpatialFilter.Slab> Slabs { get; set; }
+
+            public GeoTransform3 WorldTransform3D() => Transform3D ?? LiftAffine3D(Matrix, ZScale, ZOffset);
 
             public Frame Child(Affine2 matrix) =>
                 new Frame(matrix, BlockLineWeight)
@@ -2266,7 +2327,43 @@ namespace OpenCAD2D
                     Depth = Depth + 1,
                     ZOffset = ZOffset,
                     ZScale = ZScale,
+                    Transform3D = Transform3D,
                 };
+        }
+
+        private static GeoTransform3 LiftAffine3D(Affine2 m, double zScale, double zOffset) =>
+            new GeoTransform3(
+                new double[4, 4]
+                {
+                    { m.A, m.C, 0.0, m.E },
+                    { m.B, m.D, 0.0, m.F },
+                    { 0.0, 0.0, zScale, zOffset },
+                    { 0.0, 0.0, 0.0, 1.0 },
+                }
+            );
+
+        private static void ApplyChildZ(
+            Frame parent,
+            Frame inner,
+            Affine2 placed,
+            double zOffset,
+            double zScale,
+            GeoTransform3 placed3D
+        )
+        {
+            if (parent.Transform3D == null && placed3D == null)
+            {
+                inner.ZOffset = parent.ZOffset + zOffset * parent.ZScale;
+                inner.ZScale = parent.ZScale * zScale;
+                inner.Transform3D = null;
+                return;
+            }
+
+            GeoTransform3 child3D = placed3D ?? LiftAffine3D(placed, zScale, zOffset);
+            GeoTransform3 world3D = parent.WorldTransform3D().Multiply(child3D);
+            inner.Transform3D = world3D;
+            inner.ZOffset = world3D[2, 3];
+            inner.ZScale = world3D[2, 2];
         }
 
         private Frame ChildFrame(
@@ -3046,7 +3143,20 @@ namespace OpenCAD2D
                     )
                 )
                 {
-                    NoteRunZ(polyline.Elevation, frame);
+                    if (frame.Transform3D == null)
+                    {
+                        NoteRunZ(polyline.Elevation, frame);
+                    }
+                    else
+                    {
+                        int count = polyline.NumberOfVertices;
+
+                        for (int i = 0; i < count; i++)
+                        {
+                            NotePointZ(polyline.GetPoint3dAt(i), frame);
+                        }
+                    }
+
                     return;
                 }
 
@@ -3345,7 +3455,7 @@ namespace OpenCAD2D
                         handle,
                         layerName
                     );
-                    NoteRunZ(point.Position.Z, frame);
+                    NotePointZ(point.Position, frame);
                     return;
                 case DxfRasterImage picture when !(picture is DxfWipeout):
                     DrawImage(picture, frame, list, style, handle, layerName);
@@ -3466,6 +3576,7 @@ namespace OpenCAD2D
             Affine2 own;
             double insertZOffset;
             double insertZScale;
+            GeoTransform3 insertTransform3D = null;
 
             if (read)
             {
@@ -3473,10 +3584,51 @@ namespace OpenCAD2D
                 insertZOffset = placing.Position.Z;
                 insertZScale = 1.0;
 
-                if (insertZOffset != 0.0 || block.Origin.Z != 0.0)
+                if (
+                    reference.Item.File.TryInsertGroups(reference.Item, out DxfFile.InsertGroups g)
+                    && (
+                        (
+                            g.Have
+                            & (
+                                DxfFile.InsertGroups.HasNormalX
+                                | DxfFile.InsertGroups.HasNormalY
+                                | DxfFile.InsertGroups.HasNormalZ
+                                | DxfFile.InsertGroups.HasScaleZ
+                            )
+                        ) != 0
+                    )
+                )
                 {
-                    insertZScale = reference.ScaleFactors.Z;
-                    insertZOffset = placing.Position.Z - block.Origin.Z * insertZScale;
+                    bool hasNormal =
+                        (
+                            g.Have
+                            & (
+                                DxfFile.InsertGroups.HasNormalX
+                                | DxfFile.InsertGroups.HasNormalY
+                                | DxfFile.InsertGroups.HasNormalZ
+                            )
+                        ) != 0;
+
+                    if (hasNormal && !(g.NormalX == 0.0 && g.NormalY == 0.0 && g.NormalZ > 0.0))
+                    {
+                        GeoTransform3 transform = reference.BlockTransform;
+                        insertZOffset = transform[2, 3];
+                        insertZScale = transform[2, 2];
+
+                        if (transform[2, 0] != 0.0 || transform[2, 1] != 0.0)
+                        {
+                            insertTransform3D = transform;
+                        }
+                    }
+                    else
+                    {
+                        insertZScale = (g.Have & DxfFile.InsertGroups.HasScaleZ) != 0 ? g.ScaleZ : 1.0;
+                        insertZOffset = placing.Position.Z - block.Origin.Z * insertZScale;
+                    }
+                }
+                else if (block.Origin.Z != 0.0)
+                {
+                    insertZOffset = placing.Position.Z - block.Origin.Z;
                 }
             }
             else
@@ -3492,11 +3644,28 @@ namespace OpenCAD2D
                 );
                 insertZOffset = transform[2, 3];
                 insertZScale = transform[2, 2];
+
+                if (transform[2, 0] != 0.0 || transform[2, 1] != 0.0)
+                {
+                    insertTransform3D = transform;
+                }
             }
 
             if (block.IsFromExternalReference)
             {
-                DrawXref(reference, block, own, frame, list, handle, layerName, style);
+                DrawXref(
+                    reference,
+                    block,
+                    own,
+                    frame,
+                    list,
+                    handle,
+                    layerName,
+                    style,
+                    insertZOffset,
+                    insertZScale,
+                    insertTransform3D
+                );
                 return;
             }
 
@@ -3524,6 +3693,24 @@ namespace OpenCAD2D
                         origin.X * (1.0 - scaled),
                         origin.Y * (1.0 - scaled)
                     ).Then(own);
+
+                    if (insertTransform3D != null)
+                    {
+                        insertTransform3D = insertTransform3D.Multiply(
+                            new GeoTransform3(
+                                new double[4, 4]
+                                {
+                                    { scaled, 0.0, 0.0, origin.X * (1.0 - scaled) },
+                                    { 0.0, scaled, 0.0, origin.Y * (1.0 - scaled) },
+                                    { 0.0, 0.0, scaled, origin.Z * (1.0 - scaled) },
+                                    { 0.0, 0.0, 0.0, 1.0 },
+                                }
+                            )
+                        );
+                    }
+
+                    insertZOffset += origin.Z * (1.0 - scaled) * insertZScale;
+                    insertZScale *= scaled;
                 }
             }
 
@@ -3620,6 +3807,12 @@ namespace OpenCAD2D
                         }
                         else
                         {
+                            GeoTransform3 cell3D =
+                                insertTransform3D == null ? null
+                                : shiftX == 0.0 && shiftY == 0.0 && shiftZ == 0.0 ? insertTransform3D
+                                : GeoTransform3
+                                    .Translation(new GeoVector3(shiftX, shiftY, shiftZ))
+                                    .Multiply(insertTransform3D);
                             DrawBlock(
                                 block,
                                 placed,
@@ -3632,7 +3825,8 @@ namespace OpenCAD2D
                                 PlacedSlabs(held, carried, slab, shiftX, shiftY, shiftZ),
                                 levels,
                                 insertZOffset + shiftZ,
-                                insertZScale
+                                insertZScale,
+                                cell3D
                             );
                         }
                     }
@@ -3758,7 +3952,10 @@ namespace OpenCAD2D
             DisplayList2 list,
             string handle,
             string layerName,
-            DisplayStyle style
+            DisplayStyle style,
+            double insertZOffset,
+            double insertZScale,
+            GeoTransform3 insertTransform3D
         )
         {
             if (_document == null || (_host != null && block.IsFromOverlayReference))
@@ -3830,6 +4027,16 @@ namespace OpenCAD2D
                     LayerNamed(layerName),
                     style
                 );
+                double xrefZOffset = insertZOffset + (origin.Z - basePoint.Z) * insertZScale;
+                GeoTransform3 xref3D =
+                    insertTransform3D == null ? null
+                    : origin.X == basePoint.X && origin.Y == basePoint.Y && origin.Z == basePoint.Z ? insertTransform3D
+                    : insertTransform3D.Multiply(
+                        GeoTransform3.Translation(
+                            new GeoVector3(origin.X - basePoint.X, origin.Y - basePoint.Y, origin.Z - basePoint.Z)
+                        )
+                    );
+                ApplyChildZ(frame, inner, placed, xrefZOffset, insertZScale, xref3D);
                 IReadOnlyList<GeoPoint2> clip = ClipOf(reference);
                 IReadOnlyList<GeoPoint2> section = clip;
                 DxfSpatialFilter.Slab planes = null;
@@ -4097,10 +4304,10 @@ namespace OpenCAD2D
         )
         {
             image.GetOrientation(out GeoPoint3 origin, out GeoVector3 u, out GeoVector3 v);
-            NoteRunZ(origin.Z, frame);
-            NoteRunZ(origin.Z + u.Z, frame);
-            NoteRunZ(origin.Z + v.Z, frame);
-            NoteRunZ(origin.Z + u.Z + v.Z, frame);
+            NotePointZ(origin, frame);
+            NotePointZ(origin + u, frame);
+            NotePointZ(origin + v, frame);
+            NotePointZ(origin + u + v, frame);
             Affine2 m = frame.Matrix;
             double x = m.X(origin.X, origin.Y);
             double y = m.Y(origin.X, origin.Y);
@@ -4350,7 +4557,8 @@ namespace OpenCAD2D
             IReadOnlyList<DxfSpatialFilter.Slab> slabs = null,
             SectionLevels levels = null,
             double zOffset = 0.0,
-            double zScale = 1.0
+            double zScale = 1.0,
+            GeoTransform3 transform3D = null
         )
         {
             if (block == null)
@@ -4368,8 +4576,7 @@ namespace OpenCAD2D
                 style
             );
             inner.Slabs = slabs;
-            inner.ZOffset = frame.ZOffset + zOffset * frame.ZScale;
-            inner.ZScale = frame.ZScale * zScale;
+            ApplyChildZ(frame, inner, placement, zOffset, zScale, transform3D);
 
             BlockContent content = ContentOf(block);
 
@@ -4434,7 +4641,7 @@ namespace OpenCAD2D
 
             double scale = viewport.Height / viewport.ViewHeight;
             GeoPoint3 center = viewport.CenterPoint;
-            NoteRunZ(center.Z, frame);
+            NotePointZ(center, frame);
             GeoPoint2 view = CadViewports.FromView(viewport, viewport.ViewCenter);
             double twist = viewport.TwistAngle;
             GeoTransform3 projection = viewport.On ? CadViewports.ProjectionOf(viewport) : null;
@@ -4846,7 +5053,7 @@ namespace OpenCAD2D
                 || read.HorizontalMode == DxfTextHorizontalMode.TextFit
                     ? text.Position
                     : read.At;
-            NoteRunZ(at.Z, frame);
+            NotePointZ(at, frame);
             int horizontal;
 
             switch (read.HorizontalMode)
@@ -5802,7 +6009,7 @@ namespace OpenCAD2D
             }
 
             GeoPoint3 at = text.Location;
-            NoteRunZ(at.Z, frame);
+            NotePointZ(at, frame);
             int attach = (int)text.Attachment;
             int horizontal =
                 attach == 2 || attach == 5 || attach == 8 ? 1
@@ -5974,7 +6181,21 @@ namespace OpenCAD2D
 
             if (loops > 0)
             {
-                NoteRunZ(hatch.Elevation, frame);
+                if (frame.Transform3D == null)
+                {
+                    NoteRunZ(hatch.Elevation, frame);
+                }
+                else
+                {
+                    try
+                    {
+                        NoteBoxZ(hatch.GeometricExtents, frame);
+                    }
+                    catch (Exception)
+                    {
+                        NoteRunZ(hatch.Elevation, frame);
+                    }
+                }
             }
 
             for (int i = 0; i < loops; i++)

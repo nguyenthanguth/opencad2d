@@ -17,14 +17,31 @@ namespace OpenCAD2D
             switch (shape)
             {
                 case GeoLine3 line:
-                    NoteRunZ(line.StartPoint.Z, frame);
-                    NoteRunZ(line.EndPoint.Z, frame);
+                    NotePointZ(line.StartPoint, frame);
+                    NotePointZ(line.EndPoint, frame);
                     return;
                 case GeoPoint3 point:
-                    NoteRunZ(point.Z, frame);
+                    NotePointZ(point, frame);
                     return;
                 case GeoCircle3 circle:
-                    if (IsFlat(circle.Normal))
+                    if (frame.Transform3D != null)
+                    {
+                        GeoTransform3 m = frame.Transform3D;
+                        double rx = m[2, 0];
+                        double ry = m[2, 1];
+                        double rz = m[2, 2];
+                        double len = circle.Normal.Length;
+                        double nx = len > 0.0 ? circle.Normal.X / len : 0.0;
+                        double ny = len > 0.0 ? circle.Normal.Y / len : 0.0;
+                        double nz = len > 0.0 ? circle.Normal.Z / len : 1.0;
+                        double rDotN = rx * nx + ry * ny + rz * nz;
+                        double rLenSq = rx * rx + ry * ry + rz * rz;
+                        double dz = circle.Radius * Math.Sqrt(Math.Max(0.0, rLenSq - rDotN * rDotN));
+                        double zc = rx * circle.Center.X + ry * circle.Center.Y + rz * circle.Center.Z + m[2, 3];
+                        NoteWorldZ(zc - dz);
+                        NoteWorldZ(zc + dz);
+                    }
+                    else if (IsFlat(circle.Normal))
                     {
                         NoteRunZ(circle.Center.Z, frame);
                     }
@@ -39,7 +56,7 @@ namespace OpenCAD2D
 
                     return;
                 case GeoArc3 arc:
-                    if (IsFlat(arc.Normal))
+                    if (frame.Transform3D == null && IsFlat(arc.Normal))
                     {
                         NoteRunZ(arc.Center.Z, frame);
                     }
@@ -49,7 +66,7 @@ namespace OpenCAD2D
 
                         for (int i = 0; i <= steps; i++)
                         {
-                            NoteRunZ(arc.GetPointAtParameter((double)i / steps).Z, frame);
+                            NotePointZ(arc.GetPointAtParameter((double)i / steps), frame);
                         }
                     }
 
@@ -60,7 +77,7 @@ namespace OpenCAD2D
 
                     for (int i = 0; i < vertices.Count; i++)
                     {
-                        NoteRunZ(vertices[i].Z, frame);
+                        NotePointZ(vertices[i], frame);
                     }
 
                     return;
@@ -71,7 +88,7 @@ namespace OpenCAD2D
 
                     for (int i = 0; i < vertices.Count; i++)
                     {
-                        NoteRunZ(vertices[i].Z, frame);
+                        NotePointZ(vertices[i], frame);
                     }
 
                     return;
@@ -82,7 +99,7 @@ namespace OpenCAD2D
 
                     for (int i = 0; i < vertices.Count; i++)
                     {
-                        NoteRunZ(vertices[i].Z, frame);
+                        NotePointZ(vertices[i], frame);
                     }
 
                     return;
@@ -93,15 +110,15 @@ namespace OpenCAD2D
 
                     for (int i = 0; i < vertices.Count; i++)
                     {
-                        NoteRunZ(vertices[i].Z, frame);
+                        NotePointZ(vertices[i], frame);
                     }
 
                     return;
                 }
                 case GeoTriangle3 triangle:
-                    NoteRunZ(triangle.A.Z, frame);
-                    NoteRunZ(triangle.B.Z, frame);
-                    NoteRunZ(triangle.C.Z, frame);
+                    NotePointZ(triangle.A, frame);
+                    NotePointZ(triangle.B, frame);
+                    NotePointZ(triangle.C, frame);
                     return;
                 case GeoFace3 face:
                     NoteShapeZ(face.Boundary, frame);
@@ -113,7 +130,7 @@ namespace OpenCAD2D
 
                     return;
                 case GeoEllipse3 ellipse:
-                    if (IsFlat(ellipse.Normal))
+                    if (frame.Transform3D == null && IsFlat(ellipse.Normal))
                     {
                         NoteRunZ(ellipse.Center.Z, frame);
                     }
@@ -123,7 +140,7 @@ namespace OpenCAD2D
 
                         for (int i = 0; i <= steps; i++)
                         {
-                            NoteRunZ(ellipse.GetPointAtParameter((double)i / steps).Z, frame);
+                            NotePointZ(ellipse.GetPointAtParameter((double)i / steps), frame);
                         }
                     }
 
@@ -131,18 +148,21 @@ namespace OpenCAD2D
                 case GeoSpline3 spline:
                 {
                     IReadOnlyList<GeoPoint3> controls = spline.ControlPoints;
-                    bool nonZero = false;
+                    bool sample = frame.Transform3D != null;
 
-                    for (int i = 0; i < controls.Count; i++)
+                    if (!sample)
                     {
-                        if (controls[i].Z != 0.0)
+                        for (int i = 0; i < controls.Count; i++)
                         {
-                            nonZero = true;
-                            break;
+                            if (controls[i].Z != 0.0)
+                            {
+                                sample = true;
+                                break;
+                            }
                         }
                     }
 
-                    if (!nonZero)
+                    if (!sample)
                     {
                         NoteRunZ(0.0, frame);
                     }
@@ -152,7 +172,7 @@ namespace OpenCAD2D
 
                         for (int i = 0; i <= steps; i++)
                         {
-                            NoteRunZ(spline.GetPointAtParameter((double)i / steps).Z, frame);
+                            NotePointZ(spline.GetPointAtParameter((double)i / steps), frame);
                         }
                     }
 
