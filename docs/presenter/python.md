@@ -335,7 +335,7 @@ handles = drawing.commit()          # the handles of the circle and the line, in
 | `named_views`, `save_view`, `restore_view`, `delete_view` | the named views, as -VIEW does |
 | `select_all`, `select_window`, `select_crossing` | objects by an area as `Entity` copies; the selection of `select` stays |
 | `get_variable`, `set_variable` | system variables, as `getvar` and `setvar` |
-| `pick_point`, `pick_object`, `pick_objects` | ask the user (in a tool they are the `get_*` prompts; `RuntimeError` on a file) |
+| `pick_point`, `pick_object`, `pick_objects` | ask the user (Enter gives `None` / `[]` and Esc raises `Cancelled`, both in a tool and over `connect()`; `RuntimeError` on a file) |
 | `save()`, `save_as(path, version)`, `close(discard)` | as from outside; a modified drawing is refused by `close` unless `discard` is true. A save inside a run writes what the run has made so far and the run goes on, still one undo step: a line, a `save()` and a circle are one `U`, and the file holds the line only. A run that fails or is ended with Esc after a save takes back only what followed it, as the file cannot be taken back |
 | `net` | the `CadRemoteDocument` in a tool (a `CadDocument` for a file); its `Extents` gives the header's extents |
 

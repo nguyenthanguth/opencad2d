@@ -194,6 +194,42 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>
+        /// Starts a session with the PLOTTRANSPARENCYOVERRIDE value the settings keep (0 never, 1 obey plot setting, 2 always,
+        /// which AutoCAD 2021 keeps in the user profile registry between drawings and sessions).
+        /// </summary>
+        private void SeedPlotTransparencyOverride(CadCommandSession session) =>
+            session.Remembered[CadCommands.PlotTransparencyOverrideKey] = _settings.PlotTransparencyOverride;
+
+        /// <summary>
+        /// Keeps PLOTTRANSPARENCYOVERRIDE left in a session in the settings where it differs from the value kept and gives it
+        /// to every open drawing.
+        /// </summary>
+        private void KeepPlotTransparencyOverride(CadCommandSession session)
+        {
+            if (!session.Remembered.TryGetValue(CadCommands.PlotTransparencyOverrideKey, out double remembered))
+            {
+                return;
+            }
+
+            int value = Math.Max(0, Math.Min(2, (int)Math.Round(remembered)));
+
+            if (value == _settings.PlotTransparencyOverride)
+            {
+                return;
+            }
+
+            ChangeSettings(s => s.PlotTransparencyOverride = value, "PLOTTRANSPARENCYOVERRIDE");
+
+            foreach (KnownFile file in _files.Values)
+            {
+                if (file.Session != null)
+                {
+                    file.Session.Remembered[CadCommands.PlotTransparencyOverrideKey] = value;
+                }
+            }
+        }
+
         // Registry-stored system variables kept across sessions in GlobalSettings.SavedVariables (AutoCAD 2021 Registry parity).
         private static readonly string[] PersistedAppVariables =
         {
@@ -504,6 +540,7 @@ namespace OpenCAD2D.Wpf
             {
                 ApplyTextDefaults(file.Session);
                 SeedArrayAssociativity(file.Session);
+                SeedPlotTransparencyOverride(file.Session);
                 SeedAppVariables(file.Session);
                 file.Document.Fonts = FontsOf(file.Document);
                 file.Document.SupportFolders = _settings.SupportSearchFolders;
@@ -678,35 +715,53 @@ namespace OpenCAD2D.Wpf
                     continue;
                 }
 
-                string copy = hasFile ? AutosaveCopy(path, dwg) : UntitledAutosaveCopy(file, dwg);
-
                 try
                 {
-                    if (!hasFile)
-                    {
-                        string folder = System.IO.Path.GetDirectoryName(copy);
+                    string copy = hasFile ? AutosaveCopy(path, dwg) : UntitledAutosaveCopy(file, dwg);
+                    bool storedInAutosaveFolder = !hasFile;
 
-                        if (!string.IsNullOrEmpty(folder))
-                        {
-                            Directory.CreateDirectory(folder);
-                        }
+                    if (storedInAutosaveFolder)
+                    {
+                        CadSettingsFile.EnsureDirectory(CadSettingsFile.DirectoryOf(copy));
                     }
 
                     // The copy is written to a .tmp file and put in the place of the last one when whole, so that a drawing the
                     // writer fails on, or a disk that fills, leaves the last copy; a viewport VPMAX has maximized is written as it
                     // was before, as a save writes it.
-                    using (file.Document.MinimizedForOutput())
+                    string version =
+                        dwg && CadDrawingFile.IsDwgVersion(file.Document.SaveVersion)
+                            ? file.Document.SaveVersion
+                            : null;
+
+                    try
                     {
-                        string version =
-                            dwg && CadDrawingFile.IsDwgVersion(file.Document.SaveVersion)
-                                ? file.Document.SaveVersion
-                                : null;
-                        CadDrawingFile.Save(file.Document.Database, copy, version, null, null);
+                        using (file.Document.MinimizedForOutput())
+                        {
+                            CadDrawingFile.Save(file.Document.Database, copy, version, null, null);
+                        }
+                    }
+                    catch (Exception ex) when (hasFile && (ex is IOException || ex is UnauthorizedAccessException))
+                    {
+                        // Drawing folder is read-only or unavailable: fall back to AutosaveFolder so the user keeps a copy.
+                        GeometryHelperLog.Warn(
+                            "MainViewModel: could not write autosave copy beside "
+                                + path
+                                + "; falling back to the autosave folder.",
+                            ex
+                        );
+                        copy = UntitledAutosaveCopy(file, dwg);
+                        storedInAutosaveFolder = true;
+                        CadSettingsFile.EnsureDirectory(CadSettingsFile.DirectoryOf(copy));
+
+                        using (file.Document.MinimizedForOutput())
+                        {
+                            CadDrawingFile.Save(file.Document.Database, copy, version, null, null);
+                        }
                     }
 
                     file.AutosaveDue = false;
 
-                    if (hasFile)
+                    if (!storedInAutosaveFolder)
                     {
                         _autosaveCopies.Add(copy);
                     }
@@ -730,10 +785,12 @@ namespace OpenCAD2D.Wpf
                         || ex is ArgumentException
                     )
                 {
+                    file.AutosaveDue = false;
                     GeometryHelperLog.Warn(
                         "MainViewModel: the autosave copy of " + path + " could not be written.",
                         ex
                     );
+                    Say("Autosave could not write a copy of " + CadSettingsFile.FileNameOf(path) + ": " + ex.Message);
                 }
             }
 
@@ -883,17 +940,23 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>
-        /// Reads and deletes stale <c>session-*.lock</c> markers left by dead sessions in <paramref name="folder"/>,
-        /// skipping any marker still held open by a live app. Returns the copy paths listed in dead markers.
-        /// </summary>
-        private IReadOnlyList<string> TakeDeadSessionAutosavePaths(string folder)
+        private sealed class DeadSessionMarker
         {
-            var paths = new List<string>();
+            public string MarkerPath;
+            public List<string> Paths;
+        }
+
+        /// <summary>
+        /// Reads stale <c>session-*.lock</c> markers left by dead sessions in <paramref name="folder"/>,
+        /// skipping any marker still held open by a live app.
+        /// </summary>
+        private List<DeadSessionMarker> ReadDeadSessionAutosaveMarkers(string folder)
+        {
+            var result = new List<DeadSessionMarker>();
 
             if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder))
             {
-                return paths;
+                return result;
             }
 
             string[] markers;
@@ -905,7 +968,7 @@ namespace OpenCAD2D.Wpf
             catch (Exception ex)
                 when (ex is IOException || ex is UnauthorizedAccessException || ex is System.Security.SecurityException)
             {
-                return paths;
+                return result;
             }
 
             Array.Sort(markers, StringComparer.OrdinalIgnoreCase);
@@ -919,6 +982,8 @@ namespace OpenCAD2D.Wpf
                 {
                     continue;
                 }
+
+                var paths = new List<string>();
 
                 try
                 {
@@ -944,10 +1009,10 @@ namespace OpenCAD2D.Wpf
                     continue;
                 }
 
-                DeleteAutosaveFile(marker);
+                result.Add(new DeadSessionMarker { MarkerPath = marker, Paths = paths });
             }
 
-            return paths;
+            return result;
         }
 
         /// <summary>
@@ -957,13 +1022,15 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private static string AutosaveCopy(string path, bool dwg)
         {
-            string name = path.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase)
-                ? System.IO.Path.GetFileNameWithoutExtension(path)
-                : System.IO.Path.GetFileName(path);
-            return System.IO.Path.Combine(
-                System.IO.Path.GetDirectoryName(path),
-                name + ".autosave" + (dwg ? ".dwg" : ".dxf")
-            );
+            string fileName = CadSettingsFile.FileNameOf(path);
+            string name = fileName.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase)
+                ? fileName.Substring(0, fileName.Length - 4)
+                : fileName;
+            string dir = CadSettingsFile.DirectoryOf(path) ?? string.Empty;
+            string combined = string.IsNullOrEmpty(dir)
+                ? name + ".autosave" + (dwg ? ".dwg" : ".dxf")
+                : dir.TrimEnd('\\', '/') + "\\" + name + ".autosave" + (dwg ? ".dwg" : ".dxf");
+            return combined;
         }
 
         /// <summary>

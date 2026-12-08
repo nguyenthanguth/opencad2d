@@ -28,35 +28,23 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            GeoPoint2 center;
-            double radius;
+            DxfEntity picked = null;
+            GeoPoint2 center = default;
+            double radius = 0.0;
 
-            while (true)
+            foreach (CadPrompt prompt in PickArcOrCircle(c, null, (entity, origin, r, _) =>
+                {
+                    picked = entity;
+                    center = new GeoPoint2(origin.X, origin.Y);
+                    radius = r;
+                }))
             {
-                yield return CadPrompt.ForEntity("Select arc or circle");
+                yield return prompt;
+            }
 
-                if (c.Input.Kind != CadInputKind.Selection)
-                {
-                    yield break;
-                }
-
-                DxfEntity picked = c.Document.FindEntity(c.Input.Handles[0]);
-
-                if (picked is DxfCircle circle && circle.Radius > c.Session.Tolerance.EqualPoint)
-                {
-                    center = new GeoPoint2(circle.Center.X, circle.Center.Y);
-                    radius = circle.Radius;
-                    break;
-                }
-
-                if (picked is DxfArc arc && arc.Radius > c.Session.Tolerance.EqualPoint)
-                {
-                    center = new GeoPoint2(arc.Center.X, arc.Center.Y);
-                    radius = arc.Radius;
-                    break;
-                }
-
-                c.Write("Object selected is not a circle or arc.");
+            if (picked == null)
+            {
+                yield break;
             }
 
             yield return CadPrompt.ForPoint("Specify center location override");
@@ -112,11 +100,16 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Angle"))
                 {
-                    yield return CadPrompt.ForAngle("Specify angle of dimension text");
+                    var askedAngle = new Ref<double?>();
 
-                    if (c.Input.Kind == CadInputKind.Number)
+                    foreach (CadPrompt prompt in AskDimAngle(c, "Specify angle of dimension text", null, askedAngle))
                     {
-                        textAngle = TextAngle(c, c.Input.Number);
+                        yield return prompt;
+                    }
+
+                    if (askedAngle.Value.HasValue)
+                    {
+                        textAngle = TextAngle(c, askedAngle.Value.Value);
                     }
 
                     continue;
@@ -505,8 +498,13 @@ namespace OpenCAD2D
                 out GeoPoint2 back,
                 out double side
             );
+            bool hasTicks = HasTicks(style);
+            double dle = hasTicks ? Math.Max(0.0, style.Dimdle) * scale : 0.0;
             string arrowName = ArrowOf(style, DxfDimArrowFlag.FirstArrow);
-            GeoPoint2 arrowBack = CadArrowheads.TakesNoRoom(arrowName) ? chord : chord - u * (side * arrow);
+            GeoPoint2 arrowBack =
+                hasTicks ? chord + u * (side * dle)
+                : CadArrowheads.TakesNoRoom(arrowName) ? chord
+                : chord - u * (side * arrow);
             var lines = new List<KeyValuePair<GeoPoint2, GeoPoint2>>();
 
             if ((front - back).Length > 1E-9)
@@ -573,7 +571,12 @@ namespace OpenCAD2D
                     bool isJog = Tagging && (line.Key - front).Length <= 1E-9 && (line.Value - back).Length <= 1E-9;
                     picture.Add(
                         Tag(
-                            Lined(new DxfLine(P3(line.Key), P3(line.Value)), style.Dimclrd, style.Dimlwd),
+                            Lined(
+                                new DxfLine(P3(line.Key), P3(line.Value)),
+                                style.Dimclrd,
+                                style.Dimlwd,
+                                style.Dimltype
+                            ),
                             isJog ? CadStylePart.Jog : CadStylePart.DimensionLine1
                         )
                     );

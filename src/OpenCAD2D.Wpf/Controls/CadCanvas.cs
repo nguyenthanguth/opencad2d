@@ -1468,6 +1468,75 @@ namespace OpenCAD2D.Wpf
             );
         }
 
+        private static readonly Pen UcsPenLight = Frozen(new Pen(Brushes.White, 1.5));
+        private static readonly Pen UcsPenDark = Frozen(new Pen(Brushes.Black, 1.5));
+
+        private CadDocument _refEditLockedDocument;
+        private CadRefEdit _refEditLockedSession;
+        private DxfDatabase _refEditLockedDatabase;
+        private DisplayList2 _refEditLockedDisplay;
+        private IReadOnlyList<string> _refEditLockedHandles = Array.Empty<string>();
+
+        private int _backgroundRgb = -1;
+        private SolidColorBrush _backgroundBrush;
+
+        private bool _ucsTextLight;
+        private double _ucsTextDip = double.NaN;
+        private FormattedText _ucsTextX;
+        private FormattedText _ucsTextY;
+        private FormattedText _ucsTextW;
+        private Point _ucsGeomCorner;
+        private Vector _ucsGeomXArm;
+        private StreamGeometry _ucsHeadX;
+        private StreamGeometry _ucsHeadY;
+        private StreamGeometry _ucsBox;
+
+        private int _gripsVersion;
+
+        /// <summary>
+        /// The objects outside the working set of a reference edited in place, cached by session and database edit count so
+        /// hover-only frames during REFEDIT do not scan and sort the entire drawing on every mouse move.
+        /// </summary>
+        private IReadOnlyList<string> RefEditLockedHandlesFor(CadDocument document, CadSpace space)
+        {
+            CadRefEdit edit = document.RefEdit;
+
+            if (edit == null || Space != document.ModelSpace)
+            {
+                return Array.Empty<string>();
+            }
+
+            DxfDatabase db = document.Database;
+            DisplayList2 display = document.GetDisplay(space);
+
+            if (
+                ReferenceEquals(document, _refEditLockedDocument)
+                && ReferenceEquals(edit, _refEditLockedSession)
+                && ReferenceEquals(db, _refEditLockedDatabase)
+                && ReferenceEquals(display, _refEditLockedDisplay)
+            )
+            {
+                return _refEditLockedHandles;
+            }
+
+            IReadOnlyList<string> handles = document.RefEditLockedHandles();
+            _refEditLockedDocument = document;
+            _refEditLockedSession = edit;
+            _refEditLockedDatabase = db;
+            _refEditLockedDisplay = display;
+            _refEditLockedHandles = handles;
+            return handles;
+        }
+
+        private void ClearRefEditLockedCache()
+        {
+            _refEditLockedDocument = null;
+            _refEditLockedSession = null;
+            _refEditLockedDatabase = null;
+            _refEditLockedDisplay = null;
+            _refEditLockedHandles = Array.Empty<string>();
+        }
+
         /// <summary>
         /// The selection, and while "Select objects:" waits the objects it has gathered, drawn over a copy of the kept picture
         /// where either or the picture has changed; nothing kept where nothing is highlighted. The grips follow.
@@ -1478,10 +1547,7 @@ namespace OpenCAD2D.Wpf
             IReadOnlyList<string> faded = Faded();
 
             // The objects outside the working set of a reference edited in place stay faded, as AutoCAD fades them by XFADECTL.
-            IReadOnlyList<string> locked =
-                document.RefEdit != null && Space == document.ModelSpace
-                    ? document.RefEditLockedHandles()
-                    : Array.Empty<string>();
+            IReadOnlyList<string> locked = RefEditLockedHandlesFor(document, space);
             CadTableLive live = Through == null && IsRunning ? session.Prompt?.InPlace?.TableLive : null;
             IReadOnlyList<DisplayItem2> typed = live != null ? live.Items : Array.Empty<DisplayItem2>();
             string marking = string.Join(
@@ -1853,6 +1919,7 @@ namespace OpenCAD2D.Wpf
             _gridPixels = null;
             _gridBefore = null;
             _sceneKey = null;
+            ClearRefEditLockedCache();
         }
 
         /// <inheritdoc/>
@@ -1860,11 +1927,16 @@ namespace OpenCAD2D.Wpf
         {
             var whole = new Rect(0, 0, ActualWidth, ActualHeight);
             int rgb = Space != null && Space.IsBlockEditor ? Options.BlockEditorBackground : Options.Background;
-            drawingContext.DrawRectangle(
-                new SolidColorBrush(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb)),
-                null,
-                whole
-            );
+
+            if (_backgroundBrush == null || _backgroundRgb != rgb)
+            {
+                _backgroundBrush = Frozen(
+                    new SolidColorBrush(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb))
+                );
+                _backgroundRgb = rgb;
+            }
+
+            drawingContext.DrawRectangle(_backgroundBrush, null, whole);
             double scale = PixelScale;
 
             CadView view = View;
@@ -2539,6 +2611,10 @@ namespace OpenCAD2D.Wpf
             document.Selection.Changed += OnSelectionChanged;
             document.ActiveViewportChanged -= OnActiveViewportChanged;
             document.ActiveViewportChanged += OnActiveViewportChanged;
+            document.Changed -= OnDocumentEdited;
+            document.Changed += OnDocumentEdited;
+            document.RefEditChanged -= OnDocumentRefEditChanged;
+            document.RefEditChanged += OnDocumentRefEditChanged;
         }
 
         private void DetachDocument(CadDocument document)
@@ -2550,7 +2626,13 @@ namespace OpenCAD2D.Wpf
 
             document.Selection.Changed -= OnSelectionChanged;
             document.ActiveViewportChanged -= OnActiveViewportChanged;
+            document.Changed -= OnDocumentEdited;
+            document.RefEditChanged -= OnDocumentRefEditChanged;
         }
+
+        private void OnDocumentEdited(object sender, CadDocumentChangedEventArgs e) => ClearRefEditLockedCache();
+
+        private void OnDocumentRefEditChanged(object sender, EventArgs e) => ClearRefEditLockedCache();
 
         private void AttachSession(CadCommandSession session)
         {
@@ -2585,6 +2667,7 @@ namespace OpenCAD2D.Wpf
 
             // A gesture of the drawing left is not recorded in the one shown.
             canvas._gestureBefore = null;
+            canvas.ClearRefEditLockedCache();
             canvas.DetachDocument(e.OldValue as CadDocument);
 
             if (!canvas._unloaded)
@@ -2651,7 +2734,7 @@ namespace OpenCAD2D.Wpf
                         DrawGrid(picture, view, PixelScale, Document.Ucs.WorkingOf(job.Space), job.Space, null);
                     }
 
-                    File.WriteAllBytes(job.FileName, CadRasterWriter.Encode(picture, job.Format));
+                    CadSettingsFile.ReplacingBytes(job.FileName, CadRasterWriter.Encode(picture, job.Format));
                 }
             }
             catch (Exception exception)
@@ -5215,24 +5298,48 @@ namespace OpenCAD2D.Wpf
             return (CadPicking.WantsObjects(session) || session.IsWindowOpen) && (_selectionPreview & 2) != 0;
         }
 
-        private static bool AnyLockedLayer(DxfDatabase database)
+        private static readonly HashSet<string> NoLockedLayers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        private static HashSet<string> LockedLayers(DxfDatabase database)
         {
+            HashSet<string> locked = null;
+
             foreach (DxfLayerTableRecord layer in database.LayerTable)
             {
                 if (layer.IsLocked)
                 {
-                    return true;
+                    if (locked == null)
+                    {
+                        locked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    }
+
+                    locked.Add(layer.Name);
                 }
             }
 
-            return false;
+            return locked;
         }
 
-        private static bool CanPreviewEntity(CadDocument document, Func<DxfEntity, bool> filter, string handle)
+        private static bool CanPreviewEntity(
+            CadDocument document,
+            Func<DxfEntity, bool> filter,
+            string handle,
+            HashSet<string> lockedLayers = null
+        )
         {
             DxfEntity entity = document.FindEntity(handle);
 
-            if (entity == null || CadLayerEditor.IsLocked(document.Database, entity.Layer))
+            if (entity == null)
+            {
+                return false;
+            }
+
+            bool isLocked =
+                lockedLayers != null
+                    ? (lockedLayers.Count > 0 && entity.Layer != null && lockedLayers.Contains(entity.Layer))
+                    : CadLayerEditor.IsLocked(document.Database, entity.Layer);
+
+            if (isLocked)
             {
                 return false;
             }
@@ -5452,25 +5559,18 @@ namespace OpenCAD2D.Wpf
 
             bool running = session != null && session.IsRunning && !session.IsImpliedWindow;
             Func<DxfEntity, bool> filter = running ? session.Prompt?.EntityFilter : null;
+            HashSet<string> lockedLayers = LockedLayers(document.Database);
 
-            if (filter != null || AnyLockedLayer(document.Database))
+            if (filter == null && lockedLayers == null)
             {
-                var allowed = new List<string>(candidates.Count);
-
-                for (int i = 0; i < candidates.Count; i++)
-                {
-                    string handle = candidates[i];
-
-                    if (CanPreviewEntity(document, filter, handle))
-                    {
-                        allowed.Add(handle);
-                    }
-                }
-
-                candidates = allowed;
+                Options.Preview = FirstHandles(candidates, PreviewLimit, StringComparer.Ordinal);
+                return;
             }
 
-            Options.Preview = FirstHandles(candidates, PreviewLimit, StringComparer.Ordinal);
+            HashSet<string> knownLocked = lockedLayers ?? NoLockedLayers;
+            Options.Preview = FirstHandles(candidates, PreviewLimit, StringComparer.Ordinal, handle =>
+                CanPreviewEntity(document, filter, handle, knownLocked)
+            );
         }
 
         private void Click(Point p, bool shift)
@@ -6320,6 +6420,13 @@ namespace OpenCAD2D.Wpf
             IReadOnlyCollection<string> handles,
             int limit = GripLimit,
             IComparer<string> comparer = null
+        ) => FirstHandles(handles, limit, comparer, null);
+
+        private static IReadOnlyList<string> FirstHandles(
+            IReadOnlyCollection<string> handles,
+            int limit,
+            IComparer<string> comparer,
+            Func<string, bool> accept
         )
         {
             if (handles == null || handles.Count == 0 || limit <= 0)
@@ -6329,18 +6436,28 @@ namespace OpenCAD2D.Wpf
 
             comparer = comparer ?? HandleComparer.Instance;
 
-            if (handles.Count <= limit)
+            if (accept == null && handles.Count <= limit)
             {
                 var all = new List<string>(handles);
                 all.Sort(comparer);
                 return all;
             }
 
-            var heap = new string[limit];
+            var heap = new string[Math.Min(limit, handles.Count)];
             int count = 0;
 
             foreach (string handle in handles)
             {
+                if (count == limit && comparer.Compare(handle, heap[0]) >= 0)
+                {
+                    continue;
+                }
+
+                if (accept != null && !accept(handle))
+                {
+                    continue;
+                }
+
                 if (count < limit)
                 {
                     heap[count++] = handle;
@@ -6353,14 +6470,19 @@ namespace OpenCAD2D.Wpf
                         }
                     }
                 }
-                else if (comparer.Compare(handle, heap[0]) < 0)
+                else
                 {
                     heap[0] = handle;
                     SiftDown(heap, limit, 0, comparer);
                 }
             }
 
-            if (count < limit)
+            if (count == 0)
+            {
+                return Array.Empty<string>();
+            }
+
+            if (count < heap.Length)
             {
                 Array.Resize(ref heap, count);
             }
@@ -6412,6 +6534,7 @@ namespace OpenCAD2D.Wpf
         {
             _grips.Clear();
             _tags.Clear();
+            _gripsVersion++;
             CadDocument document = Document;
 
             // A grip edit keeps the grips shown, its hot grips among them, as AutoCAD's.
@@ -6446,13 +6569,51 @@ namespace OpenCAD2D.Wpf
 
             if (!WorkSpace.IsModel)
             {
-                var selected = new HashSet<string>(document.Selection.Handles, StringComparer.OrdinalIgnoreCase);
+                DisplayList2 display = document.GetDisplay(WorkSpace);
+                IReadOnlyList<DisplayItem2> items = display.Items;
 
-                foreach (DisplayItem2 item in document.GetDisplay(WorkSpace).Items)
+                if (PickIndex.LookUpByHandle(document.Selection.Count, items.Count))
                 {
-                    if (item is DisplayViewport2 viewport && item.Handle != null && selected.Contains(item.Handle))
+                    List<string> viewportHandles = null;
+
+                    foreach (string handle in document.Selection.Handles)
                     {
-                        _tags.Add(new ViewportTag(viewport.Bounds, ScaleText(viewport.Scale)));
+                        if (document.FindEntity(handle) is DxfViewport)
+                        {
+                            if (viewportHandles == null)
+                            {
+                                viewportHandles = new List<string>();
+                            }
+
+                            viewportHandles.Add(handle);
+                        }
+                    }
+
+                    if (viewportHandles != null)
+                    {
+                        List<int> places = document.GetPickIndex(WorkSpace).IndicesOfHandles(viewportHandles);
+
+                        for (int i = 0; i < places.Count; i++)
+                        {
+                            if (items[places[i]] is DisplayViewport2 viewport)
+                            {
+                                _tags.Add(new ViewportTag(viewport.Bounds, ScaleText(viewport.Scale)));
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    for (int i = 0; i < items.Count; i++)
+                    {
+                        if (
+                            items[i] is DisplayViewport2 viewport
+                            && viewport.Handle != null
+                            && document.Selection.Contains(viewport.Handle)
+                        )
+                        {
+                            _tags.Add(new ViewportTag(viewport.Bounds, ScaleText(viewport.Scale)));
+                        }
                     }
                 }
             }
@@ -6806,17 +6967,18 @@ namespace OpenCAD2D.Wpf
 
             // The box the arms and their letters take about the corner.
             var yArm = new Vector(xArm.Y, -xArm.X);
-            Vector[] reach =
-            {
-                new Vector(0.0, 0.0),
-                xArm * (UcsIconArm + UcsIconLetter),
-                yArm * (UcsIconArm + UcsIconLetter),
-                (xArm + yArm) * UcsIconArm,
-            };
-            double minX = reach.Min(v => v.X) - UcsIconLetter / 2.0;
-            double maxX = reach.Max(v => v.X) + UcsIconLetter / 2.0;
-            double minY = reach.Min(v => v.Y) - UcsIconLetter / 2.0;
-            double maxY = reach.Max(v => v.Y) + UcsIconLetter / 2.0;
+            double armLetter = UcsIconArm + UcsIconLetter;
+            double vx1 = xArm.X * armLetter;
+            double vy1 = xArm.Y * armLetter;
+            double vx2 = yArm.X * armLetter;
+            double vy2 = yArm.Y * armLetter;
+            double vx3 = (xArm.X + yArm.X) * UcsIconArm;
+            double vy3 = (xArm.Y + yArm.Y) * UcsIconArm;
+            double pad = UcsIconLetter / 2.0;
+            double minX = Math.Min(Math.Min(0.0, vx1), Math.Min(vx2, vx3)) - pad;
+            double maxX = Math.Max(Math.Max(0.0, vx1), Math.Max(vx2, vx3)) + pad;
+            double minY = Math.Min(Math.Min(0.0, vy1), Math.Min(vy2, vy3)) - pad;
+            double maxY = Math.Max(Math.Max(0.0, vy1), Math.Max(vy2, vy3)) + pad;
             CadUcs ucs = document.Ucs.WorkingOf(WorkSpace);
 
             // In the Block Editor the icon stands at the block's base point, as AutoCAD's.
@@ -6862,30 +7024,16 @@ namespace OpenCAD2D.Wpf
             int rgb = Options.BackgroundOf(Space);
             double luminance =
                 (0.2126 * ((rgb >> 16) & 0xFF) + 0.7152 * ((rgb >> 8) & 0xFF) + 0.0722 * (rgb & 0xFF)) / 255.0;
-            Brush ink = luminance < 0.5 ? Brushes.White : Brushes.Black;
-            var pen = new Pen(ink, 1.5);
-            pen.Freeze();
+            bool light = luminance < 0.5;
+            Brush ink = light ? Brushes.White : Brushes.Black;
+            Pen pen = light ? UcsPenLight : UcsPenDark;
             var yArm = new Vector(xArm.Y, -xArm.X);
             double dip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
 
-            foreach (Vector arm in new[] { xArm, yArm })
+            if (_ucsTextX == null || _ucsTextLight != light || _ucsTextDip != dip)
             {
-                var side = new Vector(-arm.Y, arm.X);
-                Point tip = corner + arm * UcsIconArm;
-                dc.DrawLine(pen, corner, tip - arm * 8.0);
-                var head = new StreamGeometry();
-
-                using (StreamGeometryContext context = head.Open())
-                {
-                    context.BeginFigure(tip, true, true);
-                    context.LineTo(tip - arm * 9.0 + side * 3.5, true, false);
-                    context.LineTo(tip - arm * 9.0 - side * 3.5, true, false);
-                }
-
-                head.Freeze();
-                dc.DrawGeometry(ink, null, head);
-                var letter = new FormattedText(
-                    arm == xArm ? "X" : "Y",
+                _ucsTextX = new FormattedText(
+                    "X",
                     CultureInfo.InvariantCulture,
                     FlowDirection.LeftToRight,
                     TagFace,
@@ -6893,23 +7041,63 @@ namespace OpenCAD2D.Wpf
                     ink,
                     dip
                 );
-                Point at = corner + arm * (UcsIconArm + UcsIconLetter / 2.0 + 2.0);
-                dc.DrawText(letter, new Point(at.X - letter.Width / 2.0, at.Y - letter.Height / 2.0));
+                _ucsTextY = new FormattedText(
+                    "Y",
+                    CultureInfo.InvariantCulture,
+                    FlowDirection.LeftToRight,
+                    TagFace,
+                    11.0,
+                    ink,
+                    dip
+                );
+                _ucsTextW = new FormattedText(
+                    "W",
+                    CultureInfo.InvariantCulture,
+                    FlowDirection.LeftToRight,
+                    TagFace,
+                    10.0,
+                    ink,
+                    dip
+                );
+                _ucsTextLight = light;
+                _ucsTextDip = dip;
             }
+
+            if (_ucsBox == null || _ucsGeomCorner != corner || _ucsGeomXArm != xArm)
+            {
+                _ucsHeadX = BuildUcsHead(corner, xArm);
+                _ucsHeadY = BuildUcsHead(corner, yArm);
+                var box = new StreamGeometry();
+
+                using (StreamGeometryContext context = box.Open())
+                {
+                    context.BeginFigure(corner, false, true);
+                    context.LineTo(corner + xArm * 8.0, true, false);
+                    context.LineTo(corner + (xArm + yArm) * 8.0, true, false);
+                    context.LineTo(corner + yArm * 8.0, true, false);
+                }
+
+                box.Freeze();
+                _ucsBox = box;
+                _ucsGeomCorner = corner;
+                _ucsGeomXArm = xArm;
+            }
+
+            double letterDist = UcsIconArm + UcsIconLetter / 2.0 + 2.0;
+            Point tipX = corner + xArm * UcsIconArm;
+            dc.DrawLine(pen, corner, tipX - xArm * 8.0);
+            dc.DrawGeometry(ink, null, _ucsHeadX);
+            Point atX = corner + xArm * letterDist;
+            dc.DrawText(_ucsTextX, new Point(atX.X - _ucsTextX.Width / 2.0, atX.Y - _ucsTextX.Height / 2.0));
+
+            Point tipY = corner + yArm * UcsIconArm;
+            dc.DrawLine(pen, corner, tipY - yArm * 8.0);
+            dc.DrawGeometry(ink, null, _ucsHeadY);
+            Point atY = corner + yArm * letterDist;
+            dc.DrawText(_ucsTextY, new Point(atY.X - _ucsTextY.Width / 2.0, atY.Y - _ucsTextY.Height / 2.0));
 
             // The box at the corner, along the arms.
-            var box = new StreamGeometry();
-
-            using (StreamGeometryContext context = box.Open())
-            {
-                context.BeginFigure(corner, false, true);
-                context.LineTo(corner + xArm * 8.0, true, false);
-                context.LineTo(corner + (xArm + yArm) * 8.0, true, false);
-                context.LineTo(corner + yArm * 8.0, true, false);
-            }
-
-            box.Freeze();
-            dc.DrawGeometry(null, pen, box);
+            dc.DrawGeometry(null, pen, _ucsBox);
 
             if (atOrigin)
             {
@@ -6920,18 +7108,26 @@ namespace OpenCAD2D.Wpf
 
             if (Document.Ucs.WorkingOf(WorkSpace).IsWorld)
             {
-                var w = new FormattedText(
-                    "W",
-                    CultureInfo.InvariantCulture,
-                    FlowDirection.LeftToRight,
-                    TagFace,
-                    10.0,
-                    ink,
-                    dip
-                );
-                Point at = corner + yArm * 20.0 + xArm * 10.0;
-                dc.DrawText(w, new Point(at.X - w.Width / 2.0, at.Y - w.Height / 2.0));
+                Point atW = corner + yArm * 20.0 + xArm * 10.0;
+                dc.DrawText(_ucsTextW, new Point(atW.X - _ucsTextW.Width / 2.0, atW.Y - _ucsTextW.Height / 2.0));
             }
+        }
+
+        private static StreamGeometry BuildUcsHead(Point corner, Vector arm)
+        {
+            var side = new Vector(-arm.Y, arm.X);
+            Point tip = corner + arm * UcsIconArm;
+            var head = new StreamGeometry();
+
+            using (StreamGeometryContext context = head.Open())
+            {
+                context.BeginFigure(tip, true, true);
+                context.LineTo(tip - arm * 9.0 + side * 3.5, true, false);
+                context.LineTo(tip - arm * 9.0 - side * 3.5, true, false);
+            }
+
+            head.Freeze();
+            return head;
         }
 
         /// <summary>Whether a point of the canvas falls in one cell of a table of the space shown, the pick box about it in that cell too, away from its lines.</summary>

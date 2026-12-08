@@ -37,6 +37,7 @@ namespace OpenCAD2D
         {
             list.PlotStamp = c.Session.PlotStamp.On ? c.Session.PlotStamp.Clone() : null;
             list.PdfShx = Kept(c.Session, "pdfshx", 0.0) != 0.0;
+            list.PlotTransparencyOverride = (int)Kept(c.Session, PlotTransparencyOverrideKey, 1.0);
         }
 
         /// <summary>

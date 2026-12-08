@@ -161,6 +161,17 @@ namespace OpenCAD2D
 
                     if (document.IsInGroup)
                     {
+                        if (kind == "dxf" && version == null)
+                        {
+                            using (document.MinimizedForOutput())
+                            {
+                                return (
+                                    CadDrawingFile.WriteDxf(document.Database, full, null, false),
+                                    new FileInfo(full).Length
+                                );
+                            }
+                        }
+
                         source = CadDocument.From(DxfDatabase.Parse(document.Database.ToText()), document.Title);
                     }
 

@@ -115,13 +115,12 @@ namespace OpenCAD2D.Mcp
 
         public IReadOnlyList<DxfDimStyleTableRecord> DimensionStyles() => Document.Database.DimStyleTable.ToList();
 
+        private static bool IsListedBlock(DxfBlockTableRecord block) =>
+            !block.IsLayout && !block.IsAnonymous && !block.Name.StartsWith("*", StringComparison.Ordinal);
+
         public IReadOnlyList<DxfBlockTableRecord> Blocks()
         {
-            List<DxfBlockTableRecord> list = Document
-                .Database.BlockTable.Where(b =>
-                    !b.IsLayout && !b.IsAnonymous && !b.Name.StartsWith("*", StringComparison.Ordinal)
-                )
-                .ToList();
+            List<DxfBlockTableRecord> list = Document.Database.BlockTable.Where(IsListedBlock).ToList();
 
             foreach (DxfBlockTableRecord dependent in CadRemoteServer.DependentBlocks(Document))
             {
@@ -136,9 +135,30 @@ namespace OpenCAD2D.Mcp
 
         public BlockSlice BlockPage(string name, int skip, int take)
         {
-            DxfBlockTableRecord block = Blocks()
-                .FirstOrDefault(b => string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase));
-            return block == null ? null : BlockSlice.Of(block, skip, take);
+            if (Document.Database.BlockTable.Has(name))
+            {
+                DxfBlockTableRecord local = Document.Database.BlockTable[name];
+                return IsListedBlock(local) ? BlockSlice.Of(local, skip, take) : null;
+            }
+
+            DxfBlockTableRecord dependent = CadRemoteServer.DependentBlock(Document, name, take == 0, out int total);
+
+            if (dependent == null)
+            {
+                return null;
+            }
+
+            if (take == 0)
+            {
+                return new BlockSlice(
+                    dependent,
+                    dependent.Where(e => !e.IsErased).OfType<DxfAttributeDefinition>().ToList(),
+                    Array.Empty<DxfEntity>(),
+                    total
+                );
+            }
+
+            return BlockSlice.Of(dependent, skip, take);
         }
 
         public IReadOnlyList<string> Linetypes() => Document.Database.LinetypeTable.Select(l => l.Name).ToList();

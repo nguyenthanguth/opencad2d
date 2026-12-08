@@ -40,7 +40,10 @@ namespace OpenCAD2D
             else
             {
                 last = c.Session.LastPoint;
-                yield return CadPrompt.ForPoint("Specify feature location").SnappingFrom(last.Value);
+                yield return CadPrompt
+                    .ForPoint("Specify feature location")
+                    .SnappingFrom(last.Value)
+                    .Refusing("Invalid point input.");
 
                 if (!c.Input.IsPoint)
                 {
@@ -55,6 +58,11 @@ namespace OpenCAD2D
             DxfOsnapPointRef tied = CadDimAssociation.WithoutLastPoint(
                 CadDimAssociation.FromSnap(c.Document, 1, c.Input.Snap, last)
             );
+
+            if (c.Database.DimAssoc == 2 && tied == null)
+            {
+                c.Write("Non-associative dimension created.");
+            }
 
             bool? xDatum = null;
             string text = null;
@@ -72,6 +80,7 @@ namespace OpenCAD2D
                         feature,
                         new[] { "Xdatum", "Ydatum", "Mtext", "Text", "Angle" }
                     )
+                    .Refusing("Invalid point input.")
                     .Previewing(DimPreview(c, input =>
                         {
                             CadUcs system = c.Session.Ucs;
@@ -110,15 +119,25 @@ namespace OpenCAD2D
                                 > Math.Abs(system.ToUcs(c.Session.Cursor.Value - feature).X)
                         );
                     GeoPoint2 local = system.ToUcs(feature);
-                    yield return DimTextPrompt(c, style, along ? local.X : local.Y);
+                    yield return DimTextPrompt(c, style, Math.Abs(along ? local.X : local.Y));
                     ReadDimText(c, ref text);
                     continue;
                 }
 
                 if (c.Input.Is("Angle"))
                 {
-                    yield return DimTextAnglePrompt();
-                    ReadDimTextAngle(c, ref turn);
+                    var askedAngle = new Ref<double?>();
+
+                    foreach (CadPrompt prompt in AskDimAngle(c, "Specify angle of dimension text", null, askedAngle))
+                    {
+                        yield return prompt;
+                    }
+
+                    if (askedAngle.Value.HasValue)
+                    {
+                        turn = TextAngle(c, askedAngle.Value.Value);
+                    }
+
                     continue;
                 }
 
@@ -297,7 +316,9 @@ namespace OpenCAD2D
             {
                 // Under DIMFXLON the line runs DIMFXL back from its end at the words, as AutoCAD 2021 draws it.
                 double start = ExtensionStart(style, scale, offset, (last - feature).Length);
-                picture.Add(Lined(new DxfLine(P3(feature + way * start), P3(last)), style.Dimclre, style.Dimlwe));
+                picture.Add(
+                    Lined(new DxfLine(P3(feature + way * start), P3(last)), style.Dimclre, style.Dimlwe, style.Dimltex2)
+                );
             }
             else
             {
@@ -305,10 +326,22 @@ namespace OpenCAD2D
                 // draws it: the jog at 939.28 and DIMFXL 10 start it at 929.28, DIMFXL 50 at DIMEXO off the point.
                 double from = ExtensionStart(style, scale, offset, first);
                 picture.Add(
-                    Lined(new DxfLine(P3(feature + way * from), P3(feature + way * first)), style.Dimclre, style.Dimlwe)
+                    Lined(
+                        new DxfLine(P3(feature + way * from), P3(feature + way * first)),
+                        style.Dimclre,
+                        style.Dimlwe,
+                        style.Dimltex2
+                    )
                 );
-                picture.Add(Lined(new DxfLine(P3(feature + way * first), P3(jogged)), style.Dimclre, style.Dimlwe));
-                picture.Add(Lined(new DxfLine(P3(jogged), P3(last)), style.Dimclre, style.Dimlwe));
+                picture.Add(
+                    Lined(
+                        new DxfLine(P3(feature + way * first), P3(jogged)),
+                        style.Dimclre,
+                        style.Dimlwe,
+                        style.Dimltex2
+                    )
+                );
+                picture.Add(Lined(new DxfLine(P3(jogged), P3(last)), style.Dimclre, style.Dimlwe, style.Dimltex2));
             }
 
             var above = new GeoVector2(-Math.Sin(angle), Math.Cos(angle));

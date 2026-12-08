@@ -248,7 +248,7 @@ namespace OpenCAD2D
 
             try
             {
-                File.WriteAllText(extractPath, lines.ToString(), new UTF8Encoding(false));
+                CadSettingsFile.ReplacingText(extractPath, lines.ToString(), new UTF8Encoding(false));
             }
             catch (Exception exception)
                 when (exception is IOException

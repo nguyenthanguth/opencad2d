@@ -110,9 +110,10 @@ namespace OpenCAD2D
             double elevation = first.Entity is DxfMText atMText
                 ? atMText.Location.Z
                 : ((DxfDBText)first.Entity).Position.Z;
+            bool hasFields = ordered.Any(p => CadFields.Has(p.Entity));
             string words = string.Join(
                 paragraphs ? "\\P" : " ",
-                ordered.Select(p => ContentsOf(p.Entity, paragraphs)).Where(w => w.Length > 0)
+                ordered.Select(p => ContentsOf(p.Entity, paragraphs, hasFields)).Where(w => w.Length > 0)
             );
             var planned = new List<CadEditRecord>();
 
@@ -159,6 +160,11 @@ namespace OpenCAD2D
 
                 s.Append(space, Current(c, combined));
                 combined.Layer = layer;
+
+                if (hasFields)
+                {
+                    CadFields.Set(combined, words, FieldContext(c.Session, CadFieldContexts.Demand));
+                }
             });
 
             c.Write(
@@ -227,21 +233,36 @@ namespace OpenCAD2D
         /// toggles as <c>\L \l</c> and <c>\O \o</c> (one left open closed at the end) and its <c>%%nnn</c> as the character, an
         /// MTEXT's own codes kept; its lines run together by spaces where the paragraphs are not kept.
         /// </summary>
-        private static string ContentsOf(DxfEntity entity, bool paragraphs)
+        private static string ContentsOf(DxfEntity entity, bool paragraphs, bool keepFields = false)
         {
             if (entity is DxfMText mtext)
             {
-                string contents = mtext.Contents ?? string.Empty;
+                string contents =
+                    keepFields && CadFields.Has(mtext) ? CadFields.CodesOf(mtext) : mtext.Contents ?? string.Empty;
                 return paragraphs ? contents : FlattenParagraphBreaks(contents);
             }
 
             var plain = new StringBuilder();
-            string text = ((DxfDBText)entity).TextString ?? string.Empty;
+            var dbText = (DxfDBText)entity;
+            string text =
+                keepFields && CadFields.Has(dbText) ? CadFields.CodesOf(dbText) : dbText.TextString ?? string.Empty;
             bool underlined = false;
             bool overlined = false;
 
             for (int i = 0; i < text.Length; i++)
             {
+                if (keepFields && i + 1 < text.Length && text[i] == '%' && text[i + 1] == '<')
+                {
+                    int close = CadFields.Closing(text, i);
+
+                    if (close > i)
+                    {
+                        plain.Append(text, i, close + 2 - i);
+                        i = close + 1;
+                        continue;
+                    }
+                }
+
                 char letter = text[i];
 
                 if (letter == '%' && i + 2 < text.Length && text[i + 1] == '%')
@@ -292,14 +313,17 @@ namespace OpenCAD2D
         /// <summary>TXT2MTXT's Settings: the width, whether each text is a paragraph, whether the originals are erased, and the order; each kept for the next run.</summary>
         private static IEnumerable<CadPrompt> TextToMTextSettings(CadCommandContext c)
         {
-            yield return CadPrompt.ForDistance(
-                "Specify the width of the MTEXT, 0 for no limit",
-                null,
-                null,
-                Length(c.Remembered("txt2mtxt.width", 0.0))
-            );
+            yield return CadPrompt
+                .ForDistance(
+                    "Specify the width of the MTEXT, 0 for no limit",
+                    null,
+                    null,
+                    Length(c.Remembered("txt2mtxt.width", 0.0))
+                )
+                .RefusingNumbers(4)
+                .Refusing("Requires numeric distance or two points.");
 
-            if (c.Input.Kind == CadInputKind.Number && c.Input.Number >= 0.0)
+            if (c.Input.Kind == CadInputKind.Number)
             {
                 c.Remember("txt2mtxt.width", c.Input.Number);
             }

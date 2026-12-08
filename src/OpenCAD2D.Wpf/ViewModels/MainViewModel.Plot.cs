@@ -201,6 +201,8 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            e.Handled = true;
+
             try
             {
                 if (book != null)
@@ -211,16 +213,24 @@ namespace OpenCAD2D.Wpf
                 {
                     PlotDialogViewModel.Write(file, document, job.Space, job.Settings, job.Display);
                 }
-
-                e.Handled = true;
             }
             catch (Exception exception)
                 when (exception is InvalidOperationException
                     || exception is System.IO.IOException
                     || exception is UnauthorizedAccessException
                     || exception is ArgumentException
+                    || exception is NotSupportedException
                 )
             {
+                if (book != null)
+                {
+                    book.Failed = true;
+                }
+                else
+                {
+                    job.Failed = true;
+                }
+
                 GeometryHelperLog.Warn("MainViewModel: the plot to " + file + " was not written.", exception);
                 ((CadCommandSession)sender).Write("The plot was not written: " + exception.Message);
             }
@@ -278,6 +288,7 @@ namespace OpenCAD2D.Wpf
                     || exception is System.IO.IOException
                     || exception is UnauthorizedAccessException
                     || exception is ArgumentException
+                    || exception is NotSupportedException
                 )
             {
                 GeometryHelperLog.Warn("MainViewModel: the plot to " + path + " was not written.", exception);

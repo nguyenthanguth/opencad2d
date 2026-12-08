@@ -41,7 +41,10 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt asked in c.SelectOneFirst(
                             CadPrompt
-                                .ForEntity("Select an annotation object", new[] { "Undo", "Mode" })
+                                .ForEntity(
+                                    "Select an annotation object",
+                                    single ? new[] { "Mode" } : new[] { "Undo", "Mode" }
+                                )
                                 .Expecting("Last/Undo")
                         )
                     )
@@ -60,7 +63,7 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        c.Write("Everything has been undone.");
+                        c.Write("Command has been completely undone.");
                     }
 
                     continue;
@@ -78,6 +81,7 @@ namespace OpenCAD2D
                     {
                         single = c.Input.Is("Single");
                         c.Remember("textedit.single", single ? 1.0 : 0.0);
+                        c.Write("Current settings: Edit mode = " + (single ? "Single" : "Multiple"));
                     }
 
                     continue;
@@ -120,18 +124,15 @@ namespace OpenCAD2D
                         {
                             c.Write("Properties edits the attributes: select the object and open it.");
                         }
-                    }
-                    else
-                    {
-                        c.Write(
-                            mtextOnly
-                                ? "The object selected is not an MTEXT."
-                                : "The object selected is not a text, an MTEXT or a dimension."
-                        );
-                    }
 
-                    if (single)
+                        if (single)
+                        {
+                            yield break;
+                        }
+                    }
+                    else if (mtextOnly)
                     {
+                        c.Write("The object selected is not an MTEXT.");
                         yield break;
                     }
 
@@ -190,7 +191,8 @@ namespace OpenCAD2D
                         1
                     );
                 case DxfDimension dimension when !mtextOnly:
-                    string value = string.IsNullOrEmpty(dimension.DimensionText) ? "<>" : dimension.DimensionText;
+                    string raw = CadFields.Has(dimension) ? CadFields.CodesOf(dimension) : dimension.DimensionText;
+                    string value = string.IsNullOrEmpty(raw) ? "<>" : raw;
                     GeoPoint3 at = dimension.TextPosition;
                     return new CadInPlaceEdit(
                         CadInPlaceKind.Text,

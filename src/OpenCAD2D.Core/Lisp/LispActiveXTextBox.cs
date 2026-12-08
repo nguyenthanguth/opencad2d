@@ -54,7 +54,8 @@ namespace OpenCAD2D.Lisp
             }
 
             GeoPoint3 at;
-            DxfEntity copy;
+            DxfDBText copy;
+            int generationFlags = 0;
 
             if (groups.Where(g => g.Key == -1).Select(g => g.Value).FirstOrDefault() is LispEntityName name)
             {
@@ -69,21 +70,16 @@ namespace OpenCAD2D.Lisp
                 DxfEntity entity = DxfEntity.Of(found);
 
                 // The words are measured on a copy turned back to nought with any alist overrides applied, as the entity is not touched.
+                // AutoCAD 2021 returns nil for MTEXT (03a-mtext-format.txt:73).
                 try
                 {
-                    copy = entity?.Clone();
-
-                    if (copy is DxfDBText text)
+                    if (entity?.Clone() is DxfDBText text)
                     {
-                        ApplyTextOverrides(text, groups);
-                        text.Rotation = 0.0;
-                        at = text.Position;
-                    }
-                    else if (copy is DxfMText mtext)
-                    {
-                        ApplyMTextOverrides(mtext, groups);
-                        mtext.Rotation = 0.0;
-                        at = mtext.Location;
+                        generationFlags = (text.IsMirroredInX ? 2 : 0) | (text.IsMirroredInY ? 4 : 0);
+                        ApplyTextOverrides(text, groups, ref generationFlags);
+                        NormalizeForTextBox(text);
+                        copy = text;
+                        at = GeoPoint3.Origin;
                     }
                     else
                     {
@@ -96,7 +92,7 @@ namespace OpenCAD2D.Lisp
                     return null;
                 }
             }
-            else if (!TryBuildSyntheticText(groups, out copy, out at))
+            else if (!TryBuildSyntheticText(groups, out copy, out at, out generationFlags))
             {
                 return null;
             }
@@ -106,15 +102,35 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            GeoPoint3 low = box.Min;
-            GeoPoint3 high = box.Max;
+            double minX = box.Min.X - at.X;
+            double minY = box.Min.Y - at.Y;
+            double minZ = box.Min.Z - at.Z;
+            double maxX = box.Max.X - at.X;
+            double maxY = box.Max.Y - at.Y;
+            double maxZ = box.Max.Z - at.Z;
+
+            // Group 71 flags: 2 = backwards (reflected across X=0), 4 = upside-down (reflected across Y=0) (AutoCAD 2021, 05a-textbox-mtext-edges.txt:50-66).
+            if ((generationFlags & 2) != 0)
+            {
+                double x0 = -maxX;
+                double x1 = -minX;
+                minX = x0;
+                maxX = x1;
+            }
+
+            if ((generationFlags & 4) != 0)
+            {
+                double y0 = -maxY;
+                double y1 = -minY;
+                minY = y0;
+                maxY = y1;
+            }
+
             return LispInterpreter.ListOf(
                 new object[]
                 {
-                    LispInterpreter.ListOf(new object[] { low.X - at.X + 0.0, low.Y - at.Y + 0.0, low.Z - at.Z + 0.0 }),
-                    LispInterpreter.ListOf(
-                        new object[] { high.X - at.X + 0.0, high.Y - at.Y + 0.0, high.Z - at.Z + 0.0 }
-                    ),
+                    LispInterpreter.ListOf(new object[] { minX + 0.0, minY + 0.0, minZ + 0.0 }),
+                    LispInterpreter.ListOf(new object[] { maxX + 0.0, maxY + 0.0, maxZ + 0.0 }),
                 }
             );
         }
@@ -337,10 +353,26 @@ namespace OpenCAD2D.Lisp
             return false;
         }
 
-        private bool TryBuildSyntheticText(List<KeyValuePair<int, object>> groups, out DxfEntity copy, out GeoPoint3 at)
+        private static void NormalizeForTextBox(DxfDBText text)
+        {
+            text.Rotation = 0.0;
+            text.IsMirroredInX = false;
+            text.IsMirroredInY = false;
+            text.HorizontalMode = DxfTextHorizontalMode.TextLeft;
+            text.VerticalMode = DxfTextVerticalMode.TextBase;
+            text.Position = GeoPoint3.Origin;
+        }
+
+        private bool TryBuildSyntheticText(
+            List<KeyValuePair<int, object>> groups,
+            out DxfDBText copy,
+            out GeoPoint3 at,
+            out int generationFlags
+        )
         {
             copy = null;
             at = GeoPoint3.Origin;
+            generationFlags = 0;
             string kind = null;
             string explicitStyle = null;
 
@@ -361,7 +393,7 @@ namespace OpenCAD2D.Lisp
                 return false;
             }
 
-            if (kind != null && kind != "TEXT" && kind != "ATTRIB" && kind != "ATTDEF" && kind != "MTEXT")
+            if (kind != null && kind != "TEXT" && kind != "ATTRIB" && kind != "ATTDEF")
             {
                 return false;
             }
@@ -376,38 +408,20 @@ namespace OpenCAD2D.Lisp
 
             try
             {
-                if (kind == "MTEXT")
-                {
-                    var mtext = (DxfMText)DxfEntity.Of(Document.Database.File.CopyOf(new DxfMText().Item));
-                    mtext.TextHeight = defaultHeight;
-                    mtext.TextStyleName = defaultStyle;
-                    ApplyMTextOverrides(mtext, groups);
-
-                    if (string.IsNullOrEmpty(mtext.Contents))
-                    {
-                        return false;
-                    }
-
-                    mtext.Rotation = 0.0;
-                    copy = mtext;
-                    at = mtext.Location;
-                    return true;
-                }
-
                 DxfDBText template = kind == "ATTDEF" ? (DxfDBText)new DxfAttributeDefinition() : new DxfDBText();
                 var text = (DxfDBText)DxfEntity.Of(Document.Database.File.CopyOf(template.Item));
                 text.Height = defaultHeight;
                 text.TextStyleName = defaultStyle;
-                ApplyTextOverrides(text, groups);
+                ApplyTextOverrides(text, groups, ref generationFlags);
 
                 if (string.IsNullOrEmpty(text.TextString))
                 {
                     return false;
                 }
 
-                text.Rotation = 0.0;
+                NormalizeForTextBox(text);
                 copy = text;
-                at = text.Position;
+                at = GeoPoint3.Origin;
                 return true;
             }
             catch (Exception exception) when (exception is InvalidOperationException || exception is ArgumentException)
@@ -416,7 +430,7 @@ namespace OpenCAD2D.Lisp
             }
         }
 
-        private void ApplyTextOverrides(DxfDBText text, List<KeyValuePair<int, object>> groups)
+        private void ApplyTextOverrides(DxfDBText text, List<KeyValuePair<int, object>> groups, ref int generationFlags)
         {
             // AutoCAD 2021 (probe8-r19-r112): textbox on an ATTDEF measures its tag (group 2), not its default value (group 1).
             bool isAttDef = text is DxfAttributeDefinition;
@@ -444,45 +458,15 @@ namespace OpenCAD2D.Lisp
                     case 7 when group.Value is string style && Document.Database.TextStyleTable.Has(style):
                         text.TextStyleName = Document.Database.TextStyleTable[style].Name;
                         break;
+                    case 71 when TryFiniteDouble(group.Value, out double flags):
+                        generationFlags = (int)flags;
+                        break;
                 }
             }
 
             if (isAttDef)
             {
                 text.TextString = tag ?? string.Empty;
-            }
-        }
-
-        private void ApplyMTextOverrides(DxfMText mtext, List<KeyValuePair<int, object>> groups)
-        {
-            StringBuilder chunks = null;
-            string tail = null;
-
-            foreach (KeyValuePair<int, object> group in groups)
-            {
-                switch (group.Key)
-                {
-                    case 3 when group.Value is string chunk:
-                        (chunks ?? (chunks = new StringBuilder())).Append(chunk);
-                        break;
-                    case 1 when group.Value is string words:
-                        tail = words;
-                        break;
-                    case 40 when TryFiniteDouble(group.Value, out double height) && height > 0.0:
-                        mtext.TextHeight = height;
-                        break;
-                    case 41 when TryFiniteDouble(group.Value, out double width) && width >= 0.0:
-                        mtext.Width = width;
-                        break;
-                    case 7 when group.Value is string style && Document.Database.TextStyleTable.Has(style):
-                        mtext.TextStyleName = Document.Database.TextStyleTable[style].Name;
-                        break;
-                }
-            }
-
-            if (chunks != null || tail != null)
-            {
-                mtext.Contents = (chunks != null ? chunks.ToString() : string.Empty) + (tail ?? string.Empty);
             }
         }
 

@@ -68,21 +68,28 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForDistance(
-                    "Specify new model height",
-                    null,
-                    new[] { "Paper height", "Match object", "Scale factor" },
-                    Length(c.Remembered("scaletext.height", TextSize(c)))
-                );
+                yield return CadPrompt
+                    .ForDistance(
+                        "Specify new model height",
+                        null,
+                        new[] { "Paper height", "Match object", "Scale factor" },
+                        Length(c.Remembered("scaletext.height", TextSize(c)))
+                    )
+                    .Refusing("Requires numeric distance, two points, or option keyword.");
 
                 if (c.Input.Is("Paper height"))
                 {
-                    yield return CadPrompt.ForDistance(
-                        "Specify new paper height",
-                        null,
-                        null,
-                        Length(c.Remembered("scaletext.paper", TextSize(c)))
-                    );
+                    do
+                    {
+                        yield return CadPrompt
+                            .ForDistance(
+                                "Specify new paper height",
+                                null,
+                                null,
+                                Length(c.Remembered("scaletext.paper", TextSize(c)))
+                            )
+                            .Refusing("Requires numeric distance or two points.");
+                    } while (NotPositive(c));
 
                     how = 2;
                     value =
@@ -93,6 +100,7 @@ namespace OpenCAD2D
                     if (value > 0.0)
                     {
                         c.Remember("scaletext.paper", value);
+                        break;
                     }
                 }
                 else if (c.Input.Is("Match object"))
@@ -118,6 +126,7 @@ namespace OpenCAD2D
                     if (value > 0.0)
                     {
                         c.Remember("scaletext.height", value);
+                        break;
                     }
                 }
                 else if (c.Input.Is("Scale factor"))
@@ -135,10 +144,16 @@ namespace OpenCAD2D
                     if (value > 0.0)
                     {
                         c.Remember("scaletext.factor", value);
+                        break;
                     }
                 }
                 else
                 {
+                    if (NotPositive(c))
+                    {
+                        continue;
+                    }
+
                     how = 1;
                     value =
                         c.Input.Kind == CadInputKind.Number
@@ -148,15 +163,11 @@ namespace OpenCAD2D
                     if (value > 0.0)
                     {
                         c.Remember("scaletext.height", value);
+                        break;
                     }
                 }
 
-                if (value > 0.0)
-                {
-                    break;
-                }
-
-                c.Write("Requires numeric distance, two points, or option keyword.");
+                c.Write("Value must be positive and nonzero.");
             }
 
             DxfAnnotationScale scale = null;
@@ -255,24 +266,49 @@ namespace OpenCAD2D
             System.Runtime.CompilerServices.StrongBox<double> factor
         )
         {
-            yield return CadPrompt.ForDistance(
-                "Specify scale factor",
-                null,
-                new[] { "Reference" },
-                Length(c.Remembered("scaletext.factor", 1.0))
-            );
-
-            if (c.Input.Is("Reference"))
+            while (true)
             {
-                yield return CadPrompt.ForDistance("Specify the reference length", null, null, Length(1.0));
-                double reference = c.Input.Kind == CadInputKind.Number ? c.Input.Number : 1.0;
-                yield return CadPrompt.ForDistance("Specify new length", null, null, Length(1.0));
-                double length = c.Input.Kind == CadInputKind.Number ? c.Input.Number : 1.0;
-                factor.Value = reference > c.Session.Tolerance.EqualPoint ? length / reference : 0.0;
+                yield return CadPrompt
+                    .ForDistance(
+                        "Specify scale factor",
+                        null,
+                        new[] { "Reference" },
+                        Length(c.Remembered("scaletext.factor", 1.0))
+                    )
+                    .Refusing("Requires numeric distance, two points, or option keyword.");
+
+                if (c.Input.Is("Reference"))
+                {
+                    do
+                    {
+                        yield return CadPrompt
+                            .ForDistance("Specify the reference length", null, null, Length(1.0))
+                            .Refusing("Requires numeric distance or two points.");
+                    } while (NotPositive(c));
+
+                    double reference = c.Input.Kind == CadInputKind.Number ? c.Input.Number : 1.0;
+
+                    do
+                    {
+                        yield return CadPrompt
+                            .ForDistance("Specify new length", null, null, Length(1.0))
+                            .Refusing("Requires numeric distance or two points.");
+                    } while (NotPositive(c));
+
+                    double length = c.Input.Kind == CadInputKind.Number ? c.Input.Number : 1.0;
+                    factor.Value = reference > c.Session.Tolerance.EqualPoint ? length / reference : 0.0;
+                    yield break;
+                }
+
+                if (NotPositive(c))
+                {
+                    continue;
+                }
+
+                factor.Value =
+                    c.Input.Kind == CadInputKind.Number ? c.Input.Number : c.Remembered("scaletext.factor", 1.0);
                 yield break;
             }
-
-            factor.Value = c.Input.Kind == CadInputKind.Number ? c.Input.Number : c.Remembered("scaletext.factor", 1.0);
         }
 
         /// <summary>

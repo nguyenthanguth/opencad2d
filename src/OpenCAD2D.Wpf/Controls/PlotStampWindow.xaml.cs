@@ -18,12 +18,7 @@ namespace OpenCAD2D.Wpf
             model.ShowAdvanced = advanced => PlotStampAdvancedWindow.Show(this, advanced);
             model.BrowseLogFile = name =>
             {
-                var dialog = new SaveFileDialog
-                {
-                    Filter = "Log files (*.log)|*.log|All files (*.*)|*.*",
-                    FileName = name,
-                    OverwritePrompt = false,
-                };
+                SaveFileDialog dialog = BuildLogFileDialog(name);
                 return dialog.ShowDialog(this) == true ? dialog.FileName : null;
             };
         }
@@ -64,9 +59,34 @@ namespace OpenCAD2D.Wpf
 
         private const string ParameterFilter = "Plot stamp parameter files (*.pss)|*.pss|All files (*.*)|*.*";
 
+        internal static SaveFileDialog BuildLogFileDialog(string name)
+        {
+            var dialog = new SaveFileDialog
+            {
+                Filter = "Log files (*.log)|*.log|All files (*.*)|*.*",
+                OverwritePrompt = false,
+            };
+            CadGetFileDialog.ApplyInitialPath(dialog, name, setDirectory: true);
+            return dialog;
+        }
+
+        internal static OpenFileDialog BuildLoadParametersDialog(string parameterFile)
+        {
+            var dialog = new OpenFileDialog { Filter = ParameterFilter };
+            CadGetFileDialog.ApplyInitialPath(dialog, parameterFile, setDirectory: true);
+            return dialog;
+        }
+
+        internal static SaveFileDialog BuildSaveParametersDialog(string parameterFile)
+        {
+            var dialog = new SaveFileDialog { Filter = ParameterFilter, DefaultExt = ".pss" };
+            CadGetFileDialog.ApplyInitialPath(dialog, parameterFile, setDirectory: true);
+            return dialog;
+        }
+
         private void OnLoadParameters(object sender, RoutedEventArgs e)
         {
-            var dialog = new OpenFileDialog { Filter = ParameterFilter, FileName = Model.ParameterFile };
+            OpenFileDialog dialog = BuildLoadParametersDialog(Model.ParameterFile);
 
             if (dialog.ShowDialog(this) == true)
             {
@@ -76,12 +96,7 @@ namespace OpenCAD2D.Wpf
 
         private void OnSaveParameters(object sender, RoutedEventArgs e)
         {
-            var dialog = new SaveFileDialog
-            {
-                Filter = ParameterFilter,
-                FileName = Model.ParameterFile,
-                DefaultExt = ".pss",
-            };
+            SaveFileDialog dialog = BuildSaveParametersDialog(Model.ParameterFile);
 
             if (dialog.ShowDialog(this) == true)
             {

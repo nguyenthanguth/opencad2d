@@ -52,24 +52,55 @@ namespace OpenCAD2D.Wpf
                     continue;
                 }
 
+                string full;
+
+                try
+                {
+                    full = CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(file));
+                }
+                catch (Exception ex)
+                    when (ex is ArgumentException || ex is NotSupportedException || ex is System.IO.PathTooLongException
+                    )
+                {
+                    ShowDropMessage?.Invoke("Drag and Drop", "No association.." + file);
+                    continue;
+                }
+
                 bool waiting = _current != null && (_current.Session.IsRunning || _current.Session.IsLispWaiting);
 
-                if (CadDrawingFile.IsDrawingName(file))
+                if (System.IO.Directory.Exists(CadSettingsFile.LongDirectoryIfNeeded(full)))
+                {
+                    if (_current != null && !waiting)
+                    {
+                        if (PythonToolFolder.Resolve(full) != null)
+                        {
+                            LoadApplication(full);
+                        }
+                        else
+                        {
+                            ShowDropMessage?.Invoke("Drag and Drop", "No association.." + full);
+                        }
+                    }
+
+                    continue;
+                }
+
+                if (CadDrawingFile.IsDrawingName(full))
                 {
                     if (!insert)
                     {
-                        Open(file);
+                        Open(full);
                     }
                     else if (!waiting)
                     {
                         // The typed line of AutoCAD's echo (rows 13 and 14 of the measurements): -INSERT, then its name in quotes.
                         Execute("_-INSERT");
-                        Execute("\"" + System.IO.Path.GetFullPath(file) + "\"");
+                        Execute("\"" + full + "\"");
                     }
                 }
                 else if (_current != null && !waiting)
                 {
-                    DropFile(System.IO.Path.GetFullPath(file));
+                    DropFile(full);
                 }
             }
         }

@@ -156,9 +156,10 @@ namespace OpenCAD2D.UnitTest
 
             List<double> runs = Thicknesses(document);
 
-            // From the top of the sheet: the true colour, the block's, ByLayer, 7, 255, 1 and 10.
+            // From the top of the sheet: the true colour (bypasses CTB and keeps its 0.25 mm default lineweight, as AutoCAD 2021),
+            // the block's, ByLayer, 7, 255, 1 and 10.
             Assert.Equal(7, runs.Count);
-            Near(0.13, runs[0]);
+            Near(0.25, runs[0]);
             Near(0.60, runs[1]);
             Near(0.35, runs[2]);
             Near(0.18, runs[3]);
@@ -181,7 +182,8 @@ namespace OpenCAD2D.UnitTest
             }
 
             weights.Sort();
-            Assert.Equal(new[] { 0.13, 0.13, 0.18, 0.35, 0.50, 0.60, 0.70 }, weights.ToArray());
+            // TrueColor line bypasses the CTB (LineWeight 0.0 / HasLineWeight false, keeping the object's own).
+            Assert.Equal(new[] { 0.0, 0.13, 0.18, 0.35, 0.50, 0.60, 0.70 }, weights.ToArray());
         }
     }
 }

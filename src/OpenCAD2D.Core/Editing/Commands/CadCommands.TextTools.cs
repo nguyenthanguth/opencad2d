@@ -244,6 +244,7 @@ namespace OpenCAD2D
                 if (target == DxfAttachmentPoint.BaseLeft)
                 {
                     dbText.Position = anchor;
+                    dbText.AlignmentPoint = GeoPoint3.Origin;
                 }
                 else
                 {
@@ -257,21 +258,9 @@ namespace OpenCAD2D
             GeoPoint2 start = frame.At(0, 0);
             double z = dbText.Position.Z;
             dbText.Justify = target;
-
-            // Left, Align and Fit hold the first point, which is where the words start.
-            if (
-                target == DxfAttachmentPoint.BaseLeft
-                || target == DxfAttachmentPoint.BaseAlign
-                || target == DxfAttachmentPoint.BaseFit
-            )
-            {
-                dbText.Position = new GeoPoint3(start.X, start.Y, z);
-            }
-
-            if (target != DxfAttachmentPoint.BaseLeft)
-            {
-                dbText.AlignmentPoint = new GeoPoint3(held.X, held.Y, z);
-            }
+            dbText.Position = new GeoPoint3(start.X, start.Y, z);
+            dbText.AlignmentPoint =
+                target == DxfAttachmentPoint.BaseLeft ? GeoPoint3.Origin : new GeoPoint3(held.X, held.Y, z);
         }
 
         /// <summary>

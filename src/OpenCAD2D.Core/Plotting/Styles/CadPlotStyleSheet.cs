@@ -164,7 +164,7 @@ namespace OpenCAD2D
             return _styles[colorIndex - 1];
         }
 
-        /// <summary>Gets the style of a name in a named table, letters of either case the same.</summary>
+        /// <summary>Gets the style of a name in a named table, matching <see cref="CadPlotStyle.Name"/> first and then <see cref="CadPlotStyle.LocalizedName"/>, letters of either case the same.</summary>
         /// <param name="name">The name.</param>
         /// <returns>The style; null where the table has none of the name, or is a colour-dependent one.</returns>
         public CadPlotStyle StyleNamed(string name)
@@ -175,7 +175,10 @@ namespace OpenCAD2D
             }
 
             string wanted = name.Trim();
-            return _styles.FirstOrDefault(s => string.Equals(s.Name, wanted, StringComparison.OrdinalIgnoreCase));
+            return _styles.FirstOrDefault(s => string.Equals(s.Name, wanted, StringComparison.OrdinalIgnoreCase))
+                ?? _styles.FirstOrDefault(s =>
+                    string.Equals(s.LocalizedName, wanted, StringComparison.OrdinalIgnoreCase)
+                );
         }
 
         /// <summary>
@@ -661,13 +664,13 @@ namespace OpenCAD2D
             {
                 foreach (CadPlotStyle style in found.Values)
                 {
-                    if (sheet.StyleNamed(style.Name) == null)
+                    if (!sheet._styles.Any(s => string.Equals(s.Name, style.Name, StringComparison.OrdinalIgnoreCase)))
                     {
                         sheet._styles.Add(style);
                     }
                 }
 
-                if (sheet.StyleNamed(NormalName) == null)
+                if (!sheet._styles.Any(s => string.Equals(s.Name, NormalName, StringComparison.OrdinalIgnoreCase)))
                 {
                     sheet._styles.Insert(0, new CadPlotStyle(NormalName) { ColorKind = 0xC3 });
                 }

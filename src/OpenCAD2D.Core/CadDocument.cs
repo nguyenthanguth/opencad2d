@@ -399,6 +399,21 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>How many MTEXT layout entries are currently held in the kept-layout cache.</summary>
+        internal int KeptLayoutCount
+        {
+            get
+            {
+                lock (_keptGate)
+                {
+                    return _keptLayouts.Count;
+                }
+            }
+        }
+
+        /// <summary>Counts held in the builder's stale scaled-model viewport cache (for diagnostics and tests).</summary>
+        internal (int Entries, int MaxHandles) StaleScaledModelStats() => _builder.StaleScaledModelStats();
+
         /// <summary>Lets go of the layouts of the MTEXTs not laid out since the REGEN before, as a REGEN does.</summary>
         private void AgeKeptLayouts()
         {
@@ -426,10 +441,11 @@ namespace OpenCAD2D
             }
         }
 
-        private CadDocument(DxfDatabase database, string fileName)
+        private CadDocument(DxfDatabase database, string fileName, bool hasPath = false)
         {
             Database = database;
             FileName = fileName;
+            _hasPath = hasPath;
             Selection = new CadSelection();
             _builder = new DisplayBuilder(database, this);
             ShowDatabase(database);
@@ -487,7 +503,7 @@ namespace OpenCAD2D
         /// <see cref="CadDrawingFile.Open(string)"/> reads it, so that <see cref="Save()"/> writes it back as a DWG of AutoCAD 2018.
         /// A DXF whose header leaves out MEASUREMENT, the dimension variables, DIMSTYLE or CELTYPE reads them as AutoCAD does
         /// (MEASUREMENT 0, the dimension style Standard with DIMASZ 0.18, CELTYPE <c>Continuous</c>), and writes them into its
-        /// header; a drawing made by <see cref="From"/> keeps the library's own.
+        /// header; a drawing made by <see cref="From(DxfDatabase, string)"/> keeps the library's own.
         /// </summary>
         /// <param name="path">The path of the file.</param>
         /// <returns>The document.</returns>
@@ -536,7 +552,13 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(path));
             }
 
-            return OpenCore(path, progress, cancellationToken, Path.GetFullPath(path), hasPath: true);
+            return OpenCore(
+                path,
+                progress,
+                cancellationToken,
+                CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(path)),
+                hasPath: true
+            );
         }
 
         /// <summary>
@@ -546,7 +568,9 @@ namespace OpenCAD2D
         internal static CadDocument OpenSnapshot(string filePath, string originalPath, string name)
         {
             bool hasPath = !string.IsNullOrEmpty(originalPath);
-            string displayPath = hasPath ? Path.GetFullPath(originalPath) : name;
+            string displayPath = hasPath
+                ? CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(originalPath))
+                : name;
             return OpenCore(filePath, null, System.Threading.CancellationToken.None, displayPath, hasPath);
         }
 
@@ -625,6 +649,27 @@ namespace OpenCAD2D
             {
                 _hasPath = hasPath,
             };
+        }
+
+        /// <summary>
+        /// Shows a database already in memory, as <see cref="From(DxfDatabase, string)"/> does, and when <paramref name="hasFile"/>
+        /// is true records <paramref name="path"/> as the drawing's file path so relative external references, raster images, fonts
+        /// and plot style tables beside the file resolve from its folder.
+        /// </summary>
+        /// <param name="database">The database.</param>
+        /// <param name="path">The path of the file, or a display name when <paramref name="hasFile"/> is false.</param>
+        /// <param name="hasFile">Whether <paramref name="path"/> is a file path on disk.</param>
+        /// <returns>The document.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the database is null.</exception>
+        public static CadDocument From(DxfDatabase database, string path, bool hasFile)
+        {
+            if (database == null)
+            {
+                throw new ArgumentNullException(nameof(database));
+            }
+
+            bool withPath = hasFile && !string.IsNullOrEmpty(path);
+            return new CadDocument(WithHandles(database), withPath ? Path.GetFullPath(path) : path, withPath);
         }
 
         /// <summary>Gets the drawing.</summary>
@@ -894,7 +939,8 @@ namespace OpenCAD2D
                         ReferenceEquals(space, ModelSpace),
                         stale.List,
                         stale.Handles,
-                        stale.List.LayerMask(stale.Layers)
+                        stale.List.LayerMask(stale.Layers),
+                        stale.Layers
                     );
 
                     if (_indexByList.TryGetValue(stale.List, out PickIndex kept))
@@ -918,6 +964,27 @@ namespace OpenCAD2D
             }
 
             return list;
+        }
+
+        /// <summary>
+        /// Builds a display list of a space with per-entity, ByBlock, layer, xref and viewport transparency resolved for plotting
+        /// with plot transparency enabled, leaving the screen display cache untouched and free of per-entity transparency lookups.
+        /// </summary>
+        internal DisplayList2 GetPlotDisplay(CadSpace space)
+        {
+            if (space == null)
+            {
+                throw new ArgumentNullException(nameof(space));
+            }
+
+            var builder = new DisplayBuilder(Database, this, resolveAlpha: true);
+
+            if (!space.IsModel)
+            {
+                builder.UseModel(builder.Build(ModelSpace.Block, true));
+            }
+
+            return builder.Build(space.Block, ReferenceEquals(space, ModelSpace));
         }
 
         /// <summary>

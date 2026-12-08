@@ -96,27 +96,29 @@ namespace OpenCAD2D
                     .ForDistance("Specify height of text", null, new[] { "Annotative" }, Length(settings.Height))
                     .RefusingNumbers(4);
 
-                if (!c.Input.Is("Annotative"))
-                {
-                    break;
-                }
-
-                yield return CadPrompt
-                    .ForKeyword("Create annotative text style", yesNo, "Yes")
-                    .Refusing("Yes or No, please.");
-                settings.Annotative = !c.Input.Is("No");
-
-                if (settings.Annotative)
+                if (c.Input.Is("Annotative"))
                 {
                     yield return CadPrompt
-                        .ForKeyword("Match text orientation to layout?", yesNo, "No")
+                        .ForKeyword("Create annotative text style", yesNo, "Yes")
                         .Refusing("Yes or No, please.");
-                }
-            }
+                    settings.Annotative = !c.Input.Is("No");
 
-            if (c.Input.Kind == CadInputKind.Number)
-            {
-                settings.Height = c.Input.Number;
+                    if (settings.Annotative)
+                    {
+                        yield return CadPrompt
+                            .ForKeyword("Match text orientation to layout?", yesNo, "No")
+                            .Refusing("Yes or No, please.");
+                    }
+
+                    continue;
+                }
+
+                if (c.Input.Kind == CadInputKind.Number)
+                {
+                    settings.Height = c.Input.Number;
+                }
+
+                break;
             }
 
             yield return CadPrompt
@@ -134,13 +136,26 @@ namespace OpenCAD2D
                 settings.WidthFactor = c.Input.Number;
             }
 
-            yield return CadPrompt
-                .ForAngle("Specify obliquing angle", null, null, Number(settings.ObliqueAngle * 180.0 / Math.PI))
-                .Plain();
-
-            if (c.Input.Kind == CadInputKind.Number)
+            while (true)
             {
-                settings.ObliqueAngle = c.Input.Number;
+                yield return CadPrompt
+                    .ForAngle("Specify obliquing angle", null, null, Number(settings.ObliqueAngle * 180.0 / Math.PI))
+                    .Plain();
+
+                if (c.Input.Kind == CadInputKind.Number)
+                {
+                    double degrees = c.Input.Number * 180.0 / Math.PI;
+
+                    if (Math.Abs(degrees) > 85.0 + 1E-9)
+                    {
+                        c.Write("Obliquing angle too large.");
+                        continue;
+                    }
+
+                    settings.ObliqueAngle = c.Input.Number;
+                }
+
+                break;
             }
 
             yield return CadPrompt

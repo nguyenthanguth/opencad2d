@@ -1292,6 +1292,48 @@ namespace OpenCAD2D
             }
         }
 
+        private static readonly string[] SaveHeaderVariables =
+        {
+            "$LASTSAVEDBY",
+            "$TDUPDATE",
+            "$TDUUPDATE",
+            "$TDINDWG",
+            "$TDUSRTIMER",
+            "$USRTIMER",
+        };
+
+        private static List<(string Name, DxfTypedValue[] Values)> CaptureSaveHeaders(DxfDatabase database)
+        {
+            var captured = new List<(string Name, DxfTypedValue[] Values)>(SaveHeaderVariables.Length);
+
+            foreach (string name in SaveHeaderVariables)
+            {
+                IReadOnlyList<DxfTypedValue> existing = database.GetHeader(name);
+
+                if (existing != null && existing.Count > 0)
+                {
+                    captured.Add((name, existing.ToArray()));
+                }
+            }
+
+            return captured;
+        }
+
+        private static void RestoreSaveHeaders(
+            DxfDatabase database,
+            List<(string Name, DxfTypedValue[] Values)> captured
+        )
+        {
+            foreach ((string name, DxfTypedValue[] values) in captured)
+            {
+                try
+                {
+                    database.SetHeader(name, values);
+                }
+                catch (InvalidOperationException) { }
+            }
+        }
+
         /// <summary>Saves the drawing to the file it was opened from or last saved as.</summary>
         /// <exception cref="InvalidOperationException">Thrown when the drawing has no file yet (it was opened from a stream or
         /// given in memory) or a group of edits is open; use <see cref="SaveAs(string)"/>.</exception>
@@ -1446,16 +1488,19 @@ namespace OpenCAD2D
                 throw new InvalidOperationException("A command is running: end it before saving.");
             }
 
-            string full = Path.GetFullPath(path);
+            string full = CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(path));
             Saving?.Invoke(this, full);
             _shownState = null;
             _ucs?.WriteTo(Database);
             _tiles?.WriteTo(Database);
+            CadDocumentTimes.SaveSnapshot timeSnapshot = Times.CaptureSnapshot();
+            var headerSnapshot = CaptureSaveHeaders(Database);
+            var fieldUndo = new List<Action>();
             StampSaved(Database);
             Times.StampSaved();
             var said = new List<string>();
             List<DxfEntity> hidden = ShowIsolated();
-            UpdateFields(CadFieldContexts.Save, fieldVariable);
+            UpdateFields(CadFieldContexts.Save, fieldVariable, fieldUndo);
 
             try
             {
@@ -1472,6 +1517,18 @@ namespace OpenCAD2D
                         keepBackup
                     );
                 }
+            }
+            catch
+            {
+                RestoreSaveHeaders(Database, headerSnapshot);
+                Times.RestoreSnapshot(timeSnapshot);
+
+                for (int i = fieldUndo.Count - 1; i >= 0; i--)
+                {
+                    fieldUndo[i]();
+                }
+
+                throw;
             }
             finally
             {
@@ -2991,7 +3048,8 @@ namespace OpenCAD2D
         /// Drops or marks stale the display lists of the spaces edits touched. Where every record names an entity of a space or
         /// a layer's look alone (<see cref="CadEditRecord.IsLayerLook"/>), a space's list is kept with those handles and the
         /// layers drawn differently since <paramref name="older"/>, and the next <see cref="GetDisplay"/> draws only their
-        /// entities again; a layout goes whole where model space changed, as its viewports draw model space's list; any other
+        /// entities again; when model space changes by entity edits alone, layouts keep their display lists and mark their
+        /// floating viewports stale so only the viewports are patched (layer-look edits still drop layouts whole); any other
         /// edit drops the lists of the spaces it touched, as before.
         /// </summary>
         private void Invalidate(IReadOnlyList<CadEditRecord> records, DisplayBuilder older)
@@ -3045,7 +3103,7 @@ namespace OpenCAD2D
             {
                 _indexes.Remove(space);
 
-                if (whole || (!space.IsModel && (layers || modelChanged)))
+                if (whole || (!space.IsModel && layers))
                 {
                     _displays.Remove(space);
                     _stale.Remove(space);
@@ -3060,9 +3118,27 @@ namespace OpenCAD2D
 
                 if (_stale.TryGetValue(space, out StaleDisplay stale))
                 {
-                    stale.Handles.UnionWith(
-                        handles.TryGetValue(space, out List<string> named) ? named : new List<string>()
-                    );
+                    if (handles.TryGetValue(space, out List<string> named))
+                    {
+                        stale.Handles.UnionWith(named);
+                    }
+
+                    if (!space.IsModel && modelChanged)
+                    {
+                        foreach (DxfEntity entity in space.Block)
+                        {
+                            if (
+                                !entity.IsErased
+                                && entity is DxfViewport vp
+                                && vp.Number != 1
+                                && !string.IsNullOrEmpty(vp.Handle)
+                            )
+                            {
+                                stale.Handles.Add(vp.Handle);
+                            }
+                        }
+                    }
+
                     stale.Layers.UnionWith(changedLayers);
                 }
             }

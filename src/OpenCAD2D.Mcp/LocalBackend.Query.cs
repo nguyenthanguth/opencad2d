@@ -53,7 +53,10 @@ namespace OpenCAD2D.Mcp
 
         public IReadOnlyList<string> SelectedHandles() =>
             Document
-                .Selection.Handles.OrderBy(h => h, System.StringComparer.OrdinalIgnoreCase)
+                .Selection.Handles.Select(Document.FindEntity)
+                .Where(e => e != null && !e.IsErased)
+                .Select(e => e.Handle)
+                .OrderBy(h => h, System.StringComparer.OrdinalIgnoreCase)
                 .ThenBy(h => h, System.StringComparer.Ordinal)
                 .ToList();
 

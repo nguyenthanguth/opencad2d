@@ -496,6 +496,7 @@ namespace OpenCAD2D
         private bool _raw;
         private bool _takesSpaces;
         private bool _keepsSpacesWhenTyped;
+        private bool _keepsWhitespaceOnly;
 
         /// <summary>
         /// Gets whether a space typed is part of the answer: true only for a prompt for text (<see cref="CadPromptKind.String"/>, or
@@ -531,6 +532,19 @@ namespace OpenCAD2D
         internal CadPrompt KeepingSpacesWhenTyped()
         {
             _keepsSpacesWhenTyped = true;
+            return this;
+        }
+
+        /// <summary>
+        /// Gets whether a whitespace-only line (such as a single space <c>" "</c> at AutoCAD 2021's dimension text override
+        /// prompt to suppress dimension text) is passed as literal text instead of acting as Enter.
+        /// </summary>
+        internal bool KeepsWhitespaceOnly => _keepsWhitespaceOnly;
+
+        /// <summary>Preserves whitespace-only input instead of converting it to Enter (<see cref="KeepsWhitespaceOnly"/>).</summary>
+        internal CadPrompt KeepingWhitespaceOnly()
+        {
+            _keepsWhitespaceOnly = true;
             return this;
         }
 

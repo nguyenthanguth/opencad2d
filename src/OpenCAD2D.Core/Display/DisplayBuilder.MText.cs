@@ -16,13 +16,20 @@ namespace OpenCAD2D
         /// The layout of an MTEXT's words in its own frame, in the fonts of the drawing: wrapped at its width, set down its
         /// lines and columns and put at its attachment point. What draws, grips and explodes an MTEXT reads it.
         /// </summary>
-        internal CadMTextLayout LayoutOf(DxfMText text)
+        internal CadMTextLayout LayoutOf(DxfMText text) => LayoutOf(text, text, true);
+
+        /// <summary>
+        /// The layout of an MTEXT's words, optionally keyed in the document's layout cache under <paramref name="cacheKey"/>
+        /// (so a scaled annotative clone shares the original entity's cache slot) or computed without caching (for throwaway
+        /// tolerance-cell MTEXTs).
+        /// </summary>
+        internal CadMTextLayout LayoutOf(DxfMText text, DxfMText cacheKey, bool cache)
         {
             string styleName = text.TextStyleName;
             double styleWidth = WidthFactorOf(styleName);
             CadFontFace styleFace = FaceOf(styleName);
             var inputs = new CadMTextLayout.Inputs(text, text.Contents, styleWidth, ObliqueOf(styleName));
-            KeptLayout kept = _document?.KeptLayoutOf(text);
+            KeptLayout kept = cache && cacheKey != null ? _document?.KeptLayoutOf(cacheKey) : null;
             KeptLayout.Entry entry = kept?.Last;
 
             if (
@@ -55,7 +62,7 @@ namespace OpenCAD2D
             font == null ? styleFace : FaceOfFont(font, shx);
 
         /// <summary>
-        /// The layout of the words of an MTEXT being edited, as <see cref="LayoutOf"/> lays out the MTEXT's own, with where
+        /// The layout of the words of an MTEXT being edited, as <see cref="LayoutOf(DxfMText)"/> lays out the MTEXT's own, with where
         /// each place of the editor stands (<see cref="CadMTextLayout.OfEditor"/>).
         /// </summary>
         internal CadMTextLayout EditorLayoutOf(DxfMText text, CadMTextContent content)
@@ -120,7 +127,7 @@ namespace OpenCAD2D
             double ox = m.X(at.X, at.Y);
             double oy = m.Y(at.X, at.Y);
             double flip = backward ? -scale : scale;
-            DisplayStyle plain = PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex);
+            DisplayStyle plain = PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex, style.Alpha);
 
             if (text.BackgroundFill || text.ShowBorders)
             {
@@ -159,7 +166,8 @@ namespace OpenCAD2D
                         : PlainStyleOf(
                             SafeRgb(text.BackgroundFillColor),
                             style.LineWeight,
-                            IndexOfColor(text.BackgroundFillColor)
+                            IndexOfColor(text.BackgroundFillColor),
+                            style.Alpha
                         );
 
                     // A fill of its own for each column: the rings of one fill would cancel where two columns' masks overlap.
@@ -294,7 +302,9 @@ namespace OpenCAD2D
                     ? layerRgb.Value
                     : RgbOf(look, style, layerName);
             int index = IndexOfRun(look, style, layerName, layerRgb);
-            return rgb == style.Rgb && index == style.ColorIndex ? plain : PlainStyleOf(rgb, style.LineWeight, index);
+            return rgb == style.Rgb && index == style.ColorIndex
+                ? plain
+                : PlainStyleOf(rgb, style.LineWeight, index, style.Alpha);
         }
 
         /// <summary>The colour index an MTEXT run is set by, as <see cref="RgbOf"/> finds its colour: nought for a true colour, and where an editor gives the layer's colour in place of the layer's own.</summary>

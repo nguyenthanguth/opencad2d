@@ -31,5 +31,8 @@ namespace OpenCAD2D
 
         /// <summary>Gets the PDF file to write.</summary>
         public string FileName { get; }
+
+        /// <summary>Whether the host writer ran and reported a write failure (so the command does not report success or a missing writer).</summary>
+        internal bool Failed { get; set; }
     }
 }

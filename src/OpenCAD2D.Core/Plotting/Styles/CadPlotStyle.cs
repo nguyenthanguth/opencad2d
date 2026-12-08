@@ -19,7 +19,7 @@ namespace OpenCAD2D
         /// <summary>Pointed as a diamond; the presenter draws it round.</summary>
         Diamond = 3,
 
-        /// <summary>The object's own, which the presenter draws butt.</summary>
+        /// <summary>The object's own, which the presenter plots round.</summary>
         Object = 4,
     }
 
@@ -38,7 +38,7 @@ namespace OpenCAD2D
         /// <summary>Pointed as a diamond; the presenter draws it mitred.</summary>
         Diamond = 3,
 
-        /// <summary>The object's own, which the presenter draws mitred.</summary>
+        /// <summary>The object's own, which the presenter plots round.</summary>
         Object = 5,
     }
 

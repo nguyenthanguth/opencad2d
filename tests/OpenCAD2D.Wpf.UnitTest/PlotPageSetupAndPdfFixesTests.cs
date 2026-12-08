@@ -303,25 +303,24 @@ namespace OpenCAD2D.Wpf.UnitTest
         [Fact]
         public void PlotDialog_WithNonStandardMarginsIsoA3_ListsSingleIsoA3AndKeepsMargins()
         {
-            // AutoCAD 2021 DWG To PDF.pc3 writes ISO A3 (420.00 x 297.00 MM) with margins (5, 17, 5, 17);
-            // metric template Layout1 writes margins (7.5, 20, 7.5, 20). Neither should produce a duplicate
-            // "ISO A3 (420.00 x 297.00 MM)" row beside CadPaper.Standard's 5 mm sheet.
+            // A layout or page setup carrying non-standard margins on ISO A3 (such as 7.5 and 20 mm) should replace
+            // the matching label in place rather than adding a duplicate "ISO A3 (420.00 x 297.00 MM)" row.
             CadDocument document = PlotPdfTests.Plan();
-            var acadIsoA3 = new CadPaper("ISO A3", 420.0, 297.0, 5.0, 17.0, 5.0, 17.0);
+            var customIsoA3 = new CadPaper("ISO A3", 420.0, 297.0, 7.5, 20.0, 7.5, 20.0);
             CadPlotSettings settings = CadPlotSettings.Read(document, document.ModelSpace);
-            settings.Paper = acadIsoA3;
-            Assert.True(settings.SaveAsPageSetup(document, "AcadA3", true).Succeeded);
+            settings.Paper = customIsoA3;
+            Assert.True(settings.SaveAsPageSetup(document, "CustomA3", true).Succeeded);
 
             var job = new CadPlotJob(document.ModelSpace, settings, DisplayBox.Empty, null);
             var dialog = new PlotDialogViewModel(document, job);
 
             Assert.Equal(CadPaper.Standard.Count, dialog.Papers.Count);
-            Assert.Equal(1, dialog.Papers.Count(p => p.Label == acadIsoA3.Label));
-            Assert.Same(acadIsoA3, dialog.Paper);
-            Assert.Equal(5.0, dialog.Paper.MarginLeft);
-            Assert.Equal(17.0, dialog.Paper.MarginBottom);
-            Assert.Equal(5.0, dialog.Paper.MarginRight);
-            Assert.Equal(17.0, dialog.Paper.MarginTop);
+            Assert.Equal(1, dialog.Papers.Count(p => p.Label == customIsoA3.Label));
+            Assert.Same(customIsoA3, dialog.Paper);
+            Assert.Equal(7.5, dialog.Paper.MarginLeft);
+            Assert.Equal(20.0, dialog.Paper.MarginBottom);
+            Assert.Equal(7.5, dialog.Paper.MarginRight);
+            Assert.Equal(20.0, dialog.Paper.MarginTop);
 
             // Choosing a named page setup carrying custom-margin ISO A3 also keeps a single row.
             var freshJob = new CadPlotJob(
@@ -331,10 +330,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                 null
             );
             var fromSetup = new PlotDialogViewModel(document, freshJob);
-            fromSetup.PageSetup = "AcadA3";
+            fromSetup.PageSetup = "CustomA3";
             Assert.Equal(CadPaper.Standard.Count, fromSetup.Papers.Count);
-            Assert.Equal(1, fromSetup.Papers.Count(p => p.Label == acadIsoA3.Label));
-            Assert.Equal(17.0, fromSetup.Paper.MarginBottom);
+            Assert.Equal(1, fromSetup.Papers.Count(p => p.Label == customIsoA3.Label));
+            Assert.Equal(20.0, fromSetup.Paper.MarginBottom);
 
             // Metric template Layout1 (non-standard margins on ISO A3) also has no duplicate ISO A3 row.
             CadDocument metric = CadDocument.From(CadTemplate.CreateMetric(), "metric.dxf");

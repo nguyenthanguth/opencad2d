@@ -943,8 +943,11 @@ namespace OpenCAD2D.Wpf
             }
 
             return _files
-                .Values.Where(f => f.Document != null && SamePath(f.Document.FileName, full))
+                .Values.Where(f =>
+                    f.Document != null && (SamePath(f.Path, full) || SamePath(f.Document.FileName, full))
+                )
                 .OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(f => f.Path, StringComparer.Ordinal)
                 .FirstOrDefault();
         }
 
@@ -981,11 +984,11 @@ namespace OpenCAD2D.Wpf
             return true;
         }
 
-        /// <summary>Whether a document's file name is the full path of a file; a document with no file of its own has none.</summary>
+        /// <summary>Whether a document's file name refers to the same file as <paramref name="full"/> (including hardlinks, junctions, 8.3 and UNC aliases); a document with no file of its own has none.</summary>
         private static bool SamePath(string fileName, string full) =>
             !string.IsNullOrEmpty(fileName)
-            && System.IO.Path.IsPathRooted(fileName)
-            && string.Equals(fileName, full, StringComparison.OrdinalIgnoreCase);
+            && CadSettingsFile.IsFullyQualifiedPath(fileName)
+            && CadPaths.CompareFiles(fileName, full) == CadFileComparison.Same;
 
         /// <summary>Shows a document already in memory, as a host that made the drawing itself shows it.</summary>
         /// <param name="document">The document.</param>
@@ -2048,27 +2051,23 @@ namespace OpenCAD2D.Wpf
             {
                 // A file another open document has, under its file or under a key of its own, is not written over: that document
                 // would leave the list unasked, and the two be saved to one file.
-                string target = System.IO.Path.GetFullPath(path);
+                string target = CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(path));
                 bool taken = _files.Values.Any(f =>
                     f != file
                     && f.Document != null
                     && f.Document != document
                     && (
-                        string.Equals(f.Path, target, StringComparison.OrdinalIgnoreCase)
+                        CadPaths.CompareFiles(f.Path, target) == CadFileComparison.Same
                         || (
                             f.Document.HasFile
-                            && string.Equals(
-                                System.IO.Path.GetFullPath(f.Document.FileName),
-                                target,
-                                StringComparison.OrdinalIgnoreCase
-                            )
+                            && CadPaths.CompareFiles(f.Document.FileName, target) == CadFileComparison.Same
                         )
                     )
                 );
 
                 if (taken)
                 {
-                    Say(System.IO.Path.GetFileName(target) + " is open as another drawing; close it first.");
+                    Say(CadSettingsFile.FileNameOf(target) + " is open as another drawing; close it first.");
                     return false;
                 }
 
@@ -2613,6 +2612,7 @@ namespace OpenCAD2D.Wpf
             file.Session.Lisp.HelpOpener = PlotHelp.Open;
             SeedRevcloudLengths(file.Session);
             SeedArrayAssociativity(file.Session);
+            SeedPlotTransparencyOverride(file.Session);
             SeedAppVariables(file.Session);
             file.Session.SelectionFilter.FilePath = FilterListsPath;
             file.Session.Clipboard = _clipboard;
@@ -2777,9 +2777,10 @@ namespace OpenCAD2D.Wpf
                 RaiseModified();
             }
 
-            // REVCLOUD's shortest and longest arc, ARRAYASSOCIATIVITY and registry-stored system variables are kept between sessions, as AutoCAD keeps them.
+            // REVCLOUD's shortest and longest arc, ARRAYASSOCIATIVITY, PLOTTRANSPARENCYOVERRIDE and registry-stored system variables are kept between sessions, as AutoCAD keeps them.
             KeepRevcloudLengths(_current.Session);
             KeepArrayAssociativity(_current.Session);
+            KeepPlotTransparencyOverride(_current.Session);
             KeepAppVariables(_current.Session);
 
             // LAYOUT Set shows another space from the command line: the tabs follow, as a tab clicked.
@@ -3445,7 +3446,7 @@ namespace OpenCAD2D.Wpf
             {
                 string full = System.IO.Path.GetFullPath(path);
 
-                // The copies autosave keeps beside a file are not listed.
+                // Autosave copies kept beside a file are for recovery, not drawings of the folder.
                 if (IsAutosaveCopy(full))
                 {
                     continue;

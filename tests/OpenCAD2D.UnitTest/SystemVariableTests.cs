@@ -434,6 +434,7 @@ namespace OpenCAD2D.UnitTest
                     "PLINEGEN",
                     "PLINETYPE",
                     "PLINEWID",
+                    "PLOTTRANSPARENCYOVERRIDE",
                     "POLYSIDES",
                     "PRODUCT",
                     "PROGRAM",

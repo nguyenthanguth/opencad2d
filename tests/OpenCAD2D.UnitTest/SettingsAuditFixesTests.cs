@@ -182,9 +182,9 @@ namespace OpenCAD2D.UnitTest
             Assert.True(model.PlotPlotStyles);
 
             Assert.Equal(5.0, a3.PlotPaperMargins.MinPoint.X, 6);
-            Assert.Equal(5.0, a3.PlotPaperMargins.MinPoint.Y, 6);
+            Assert.Equal(17.0, a3.PlotPaperMargins.MinPoint.Y, 6);
             Assert.Equal(5.0, a3.PlotPaperMargins.MaxPoint.X, 6);
-            Assert.Equal(5.0, a3.PlotPaperMargins.MaxPoint.Y, 6);
+            Assert.Equal(17.0, a3.PlotPaperMargins.MaxPoint.Y, 6);
         }
 
         [Fact]

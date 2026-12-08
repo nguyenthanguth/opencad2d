@@ -7,7 +7,7 @@ namespace OpenCAD2D.Remote
     /// <summary>
     /// Pictures, plots and copies the app makes of the drawing as it stands and writes to a file or sends back as a picture, so that
     /// the drawing itself never crosses the pipe. Each needs the feature of its name in <see cref="CadApplication.Features"/>
-    /// (<c>renderPng</c>, <c>plotPdf</c>, <c>publishPdf</c>, <c>exportSvg</c>, <c>saveCopy</c>, <c>audit</c>, <c>timings</c>, and <c>exportPath</c> for <see cref="ExportToFile"/>); an
+    /// (<c>renderPng</c>, <c>plotPdf</c>, <c>publishPdf</c>, <c>exportSvg</c>, <c>saveCopy</c>, <c>audit</c>, <c>timings</c>, and <c>exportPath</c> for <see cref="ExportToFile(string, string, double, string, bool)"/>); an
     /// older app refuses the request, and so does a host that has no drawing of its own.
     /// </summary>
     public sealed partial class CadRemoteDocument
@@ -203,6 +203,28 @@ namespace OpenCAD2D.Remote
             double tolerance,
             string path,
             bool overwrite
+        ) => ExportToFile(what, layout, tolerance, null, path, overwrite);
+
+        /// <summary>
+        /// Writes the drawing as JSON or as a graph (cut at <paramref name="maxEdges"/> edges) to a .json file the app writes,
+        /// as UTF-8 with no byte order mark, so that the text of any size never crosses the pipe. Needs the feature <c>exportPath</c>.
+        /// </summary>
+        /// <param name="what"><c>json</c> or <c>graph</c>.</param>
+        /// <param name="layout">The layout to take (<c>Model</c> for model space), or null for model space and every layout.</param>
+        /// <param name="tolerance">For a graph, how near two ends must be to touch, in millimetres; above nought.</param>
+        /// <param name="maxEdges">For a graph, the most edges to write; null for no cap.</param>
+        /// <param name="path">The full path of the file, with the extension <c>.json</c>.</param>
+        /// <param name="overwrite">Whether a file that is there may be replaced.</param>
+        /// <returns>The file written.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when what or the path is null.</exception>
+        /// <exception cref="CadRemoteException">Thrown when the drawing is closed, has no layout of that name, the tolerance is not above nought, the file is there and not to be replaced, or is the drawing's own file, or the app is of a version that does not write the file.</exception>
+        public CadRemoteFileResult ExportToFile(
+            string what,
+            string layout,
+            double tolerance,
+            int? maxEdges,
+            string path,
+            bool overwrite
         )
         {
             if (what == null)
@@ -226,13 +248,19 @@ namespace OpenCAD2D.Remote
             }
 
             JsonObject answer = Ask(RemoteOps.Export, request =>
+            {
                 request
                     .Set("what", what)
                     .Set("layout", layout)
                     .Set("tolerance", tolerance)
                     .Set("path", path)
-                    .Set("overwrite", overwrite)
-            );
+                    .Set("overwrite", overwrite);
+
+                if (maxEdges.HasValue)
+                {
+                    request.Set("maxEdges", (long)maxEdges.Value);
+                }
+            });
             string written = answer.GetString("path");
 
             return written == null
