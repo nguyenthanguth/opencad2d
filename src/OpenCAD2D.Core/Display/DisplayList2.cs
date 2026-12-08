@@ -55,6 +55,22 @@ namespace OpenCAD2D
         // How many runs belong to an entity with no handle, which a patch draws anew each time.
         private int _unnamedRuns;
 
+        // Cached 2D bounds of visible finite entities on Off (non-frozen) layers for this display list, keyed by the
+        // layer table's Off/Frozen signature so ZOOM Extents/All never re-walks the space while the list is unchanged.
+        private OffLayerBoundsCache _offLayerBounds;
+
+        private sealed class OffLayerBoundsCache
+        {
+            public readonly int Signature;
+            public readonly DisplayBox Bounds;
+
+            public OffLayerBoundsCache(int signature, DisplayBox bounds)
+            {
+                Signature = signature;
+                Bounds = bounds;
+            }
+        }
+
         // The box of the items added, the older list's, and whether what a patch took from it and what it dropped leave the
         // older list's box as it was: see EndPatch.
         private DisplayBox _olderBounds;
@@ -119,6 +135,28 @@ namespace OpenCAD2D
 
         /// <summary>Gets the number of items.</summary>
         public int Count => _count;
+
+        /// <summary>Whether any run in this list belongs to an entity with no handle.</summary>
+        internal bool HasUnnamedRuns => _unnamedRuns > 0;
+
+        /// <summary>Gets the cached Off-layer 2D bounds if computed for <paramref name="signature"/>.</summary>
+        internal bool TryGetOffLayerBounds(int signature, out DisplayBox bounds)
+        {
+            OffLayerBoundsCache cached = Volatile.Read(ref _offLayerBounds);
+
+            if (cached != null && cached.Signature == signature)
+            {
+                bounds = cached.Bounds;
+                return true;
+            }
+
+            bounds = DisplayBox.Empty;
+            return false;
+        }
+
+        /// <summary>Caches the Off-layer 2D bounds for <paramref name="signature"/> on this display list.</summary>
+        internal void SetOffLayerBounds(int signature, DisplayBox bounds) =>
+            Volatile.Write(ref _offLayerBounds, new OffLayerBoundsCache(signature, bounds));
 
         /// <summary>Gets the number of entities and nested blocks skipped before drawing by XCLIP pre-draw culling, counted by
         /// one build of this list (a list patched from an older one counts only what the patch drew again).</summary>

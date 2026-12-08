@@ -588,11 +588,12 @@ namespace OpenCAD2D
             double wasHeight = intoViewport ? viewport.ViewHeight : 0.0;
             GeoPoint2 center = wasCenter;
             double height = wasHeight;
+            CadSpace extentsSpace = null;
 
             if (c.Input.Is("All") || c.Input.Is("Extents"))
             {
                 bool all = c.Input.Is("All");
-                CadZoom.UpdateSpaceExtents(c.Document, intoViewport ? c.Document.ModelSpace : shown);
+                extentsSpace = intoViewport ? c.Document.ModelSpace : shown;
                 DisplayBox targetBox = intoViewport
                     ? (all ? CadZoom.ModelAllBox(c.Document) : CadZoom.ModelExtents(c.Document))
                     : (all ? CadZoom.AllBox(c.Document, shown) : CadZoom.Extents(c.Document, shown));
@@ -622,7 +623,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                CadZoom.UpdateSpaceExtents(c.Document, through != null ? c.Document.ModelSpace : shown);
+                extentsSpace = through != null ? c.Document.ModelSpace : shown;
 
                 // The box of what is selected, as the objects draw it; nothing selected leaves the view as it was.
                 DisplayBox box = CadZoom.ObjectsBox(
@@ -633,6 +634,7 @@ namespace OpenCAD2D
 
                 if (box.IsEmpty)
                 {
+                    CadZoom.UpdateSpaceExtents(c.Document, extentsSpace, joinsPrevious: false);
                     yield break;
                 }
 
@@ -932,13 +934,30 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            bool viewRecorded;
+
             if (intoViewport)
             {
-                CadZoom.SetViewport(c.Session, c.Command.Name, viewportHandle, center, height, wasCenter, wasHeight);
+                CadEditResult moved = CadZoom.SetViewport(
+                    c.Session,
+                    c.Command.Name,
+                    viewportHandle,
+                    center,
+                    height,
+                    wasCenter,
+                    wasHeight
+                );
+                viewRecorded = moved.Succeeded && moved.Records.Count > 0;
             }
             else
             {
-                c.Session.RecordSpaceView(shown, view, before, "ZOOM", false);
+                CadEditResult moved = c.Session.RecordSpaceView(shown, view, before, "ZOOM", false);
+                viewRecorded = moved.Succeeded && moved.Records.Count > 0;
+            }
+
+            if (extentsSpace != null)
+            {
+                CadZoom.UpdateSpaceExtents(c.Document, extentsSpace, joinsPrevious: viewRecorded);
             }
         }
 

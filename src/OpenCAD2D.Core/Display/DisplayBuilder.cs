@@ -197,11 +197,19 @@ namespace OpenCAD2D
         /// <summary>Whether entity, ByBlock, layer, xref and viewport transparency is resolved onto styles (true only for plots with plot transparency enabled; false on screen builds so entity.Transparency is never read).</summary>
         private readonly bool _resolveAlpha;
 
-        /// <summary>Whether this build follows <see cref="DxfDrawOrderTable"/> according to AutoCAD's <c>SORTENTS</c> bits (16 for REGENs, 32 for plotting).</summary>
-        private bool UsesDrawOrder => _database == null || (_database.SortEnts & (_resolveAlpha ? 32 : 16)) != 0;
+        /// <summary>Whether this builder is producing a plot display list rather than a screen display list.</summary>
+        private readonly bool _isPlot;
 
-        public DisplayBuilder(DxfDatabase database, CadDocument document = null, bool resolveAlpha = false)
-            : this(database, document, null, null, null, resolveAlpha) { }
+        /// <summary>Whether this build follows <see cref="DxfDrawOrderTable"/> according to AutoCAD's <c>SORTENTS</c> bits (16 for REGENs, 32 for plotting).</summary>
+        private bool UsesDrawOrder => _database == null || (_database.SortEnts & (_isPlot ? 32 : 16)) != 0;
+
+        public DisplayBuilder(
+            DxfDatabase database,
+            CadDocument document = null,
+            bool resolveAlpha = false,
+            bool isPlot = false
+        )
+            : this(database, document, null, null, null, resolveAlpha, isPlot) { }
 
         /// <summary>Makes the builder of a drawing an external reference shows, its layers named after the reference.</summary>
         private DisplayBuilder(
@@ -210,7 +218,8 @@ namespace OpenCAD2D
             DisplayBuilder host,
             string prefix,
             string folder,
-            bool resolveAlpha
+            bool resolveAlpha,
+            bool isPlot
         )
         {
             _database = database;
@@ -219,6 +228,7 @@ namespace OpenCAD2D
             _prefix = prefix;
             _folder = folder;
             _resolveAlpha = resolveAlpha;
+            _isPlot = isPlot;
             _defaultWeight = document?.DefaultLineWeight ?? 0.25;
             double scale = 1.0;
 
@@ -3587,7 +3597,8 @@ namespace OpenCAD2D
                         this,
                         block.Name + "|",
                         System.IO.Path.GetDirectoryName(content.FullPath),
-                        _resolveAlpha
+                        _resolveAlpha,
+                        _isPlot
                     );
                     _referenced[key] = builder;
                 }
@@ -4332,7 +4343,7 @@ namespace OpenCAD2D
                 return cached;
             }
 
-            DisplayBuilder inner = new DisplayBuilder(_database, _document, _resolveAlpha)
+            DisplayBuilder inner = new DisplayBuilder(_database, _document, _resolveAlpha, _isPlot)
             {
                 _scaleOverride = scaleName,
                 Cancellation = Cancellation,
@@ -4404,7 +4415,7 @@ namespace OpenCAD2D
                 return scaled;
             }
 
-            var inner = new DisplayBuilder(_database, _document, _resolveAlpha)
+            var inner = new DisplayBuilder(_database, _document, _resolveAlpha, _isPlot)
             {
                 _scaleOverride = scaleName,
                 Cancellation = Cancellation,
@@ -4512,7 +4523,7 @@ namespace OpenCAD2D
             GeoPoint3 origin = projection.Transform(new GeoPoint3(0.0, 0.0, 0.0));
             GeoPoint3 along = projection.Transform(new GeoPoint3(1.0, 0.0, 0.0));
             GeoPoint3 up = projection.Transform(new GeoPoint3(0.0, 1.0, 0.0));
-            var inner = new DisplayBuilder(_database, _document, _resolveAlpha)
+            var inner = new DisplayBuilder(_database, _document, _resolveAlpha, _isPlot)
             {
                 _scaleOverride = scaleName,
                 _projection = projection,

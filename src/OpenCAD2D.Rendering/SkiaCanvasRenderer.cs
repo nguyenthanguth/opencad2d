@@ -368,9 +368,12 @@ namespace OpenCAD2D.Wpf
                 shxText,
                 settings.EffectivePlotTransparency
             );
-            DisplayList2 display = settings.EffectivePlotTransparency
-                ? document.GetPlotDisplay(space)
-                : document.GetDisplay(space);
+            bool plotOrderDiffers =
+                ((document.Database.SortEnts & 32) != 0) != ((document.Database.SortEnts & 16) != 0);
+            DisplayList2 display =
+                settings.EffectivePlotTransparency || plotOrderDiffers
+                    ? document.GetPlotDisplay(space, settings.EffectivePlotTransparency)
+                    : document.GetDisplay(space);
             canvas.Save();
 
             try

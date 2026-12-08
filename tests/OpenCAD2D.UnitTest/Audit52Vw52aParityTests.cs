@@ -491,5 +491,149 @@ namespace OpenCAD2D.UnitTest
             double size = ViewSize(session);
             Assert.True(size >= 56.8 && size <= 57.5, $"Expected VIEWSIZE ~57.0..57.4, got {size}");
         }
+
+        [Fact]
+        public void Round2_ZoomExtents_BlockNestedFrozenAndOffLayers_MatchesAutoCad2021()
+        {
+            // Mirrors AutoCAD 2021 probe3-blk.utf8.txt (Cases A-H).
+            var db = new DxfDatabase("AC1027");
+            db.LayerTable.Add(new DxfLayerTableRecord { Name = "LFROZ", IsFrozen = true });
+            db.LayerTable.Add(new DxfLayerTableRecord { Name = "LOFF", IsOff = false });
+            db.LayerTable.Add(new DxfLayerTableRecord { Name = "LON" });
+
+            void AddBlock(string name, params DxfEntity[] items)
+            {
+                var blk = new DxfBlockTableRecord { Name = name, Units = db.Insunits };
+                db.BlockTable.Add(blk);
+
+                foreach (DxfEntity item in items)
+                {
+                    blk.AppendEntity(item);
+                }
+            }
+
+            AddBlock(
+                "B_FRZ",
+                new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 10, 0)) { Layer = "0" },
+                new DxfLine(new GeoPoint3(1000, 1000, 0), new GeoPoint3(1010, 1010, 0)) { Layer = "LFROZ" }
+            );
+            AddBlock(
+                "B_OFF",
+                new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 10, 0)) { Layer = "0" },
+                new DxfLine(new GeoPoint3(500, 500, 0), new GeoPoint3(510, 510, 0)) { Layer = "LOFF" }
+            );
+            AddBlock("B_ZERO", new DxfLine(new GeoPoint3(300, 300, 0), new GeoPoint3(310, 310, 0)) { Layer = "0" });
+            AddBlock("B_ON", new DxfLine(new GeoPoint3(400, 400, 0), new GeoPoint3(410, 410, 0)) { Layer = "LON" });
+            AddBlock(
+                "B_MIX",
+                new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 10, 0)) { Layer = "0" },
+                new DxfLine(new GeoPoint3(500, 500, 0), new GeoPoint3(510, 510, 0)) { Layer = "LOFF" },
+                new DxfLine(new GeoPoint3(1000, 1000, 0), new GeoPoint3(1010, 1010, 0)) { Layer = "LFROZ" }
+            );
+
+            CadDocument document = CadDocument.From(db, "probe3-blk.dxf");
+            CadCommandSession session = Session(document);
+
+            // Case A: B_FRZ on layer 0, LFROZ frozen, no Off layers -> EXTMAX=(10,10,0).
+            Run(session, "-INSERT", "B_FRZ", "0,0", "1", "1", "0");
+            Run(session, "ZOOM", "E");
+            AssertPoint3(new GeoPoint3(0, 0, 0), PointVar(session, "EXTMIN"), Tol);
+            AssertPoint3(new GeoPoint3(10, 10, 0), PointVar(session, "EXTMAX"), Tol);
+
+            // Case B: Turn LOFF off while only B_FRZ is in space -> frozen nested line MUST stay excluded (EXTMAX=(10,10,0)).
+            Run(session, "-LAYER", "OFF", "LOFF", Enter);
+            Run(session, "ZOOM", "E");
+            AssertPoint3(new GeoPoint3(0, 0, 0), PointVar(session, "EXTMIN"), Tol);
+            AssertPoint3(new GeoPoint3(10, 10, 0), PointVar(session, "EXTMAX"), Tol);
+
+            // Case C: B_OFF on layer 0 -> nested Off line (500..510) included (EXTMAX=(510,510,0)).
+            Run(session, "ERASE", "ALL", Enter);
+            Run(session, "-INSERT", "B_OFF", "0,0", "1", "1", "0");
+            Run(session, "ZOOM", "E");
+            AssertPoint3(new GeoPoint3(0, 0, 0), PointVar(session, "EXTMIN"), Tol);
+            AssertPoint3(new GeoPoint3(510, 510, 0), PointVar(session, "EXTMAX"), Tol);
+
+            // Case D: small line on 0 + B_ZERO (layer 0 child) inserted on Off layer LOFF -> included (EXTMAX=(310,310,0)).
+            Run(session, "ERASE", "ALL", Enter);
+            Run(session, "LINE", "0,0", "10,10", Enter);
+            Run(session, "-INSERT", "B_ZERO", "0,0", "1", "1", "0");
+            Run(session, "CHPROP", "L", Enter, "LA", "LOFF", Enter);
+            Run(session, "ZOOM", "E");
+            AssertPoint3(new GeoPoint3(0, 0, 0), PointVar(session, "EXTMIN"), Tol);
+            AssertPoint3(new GeoPoint3(310, 310, 0), PointVar(session, "EXTMAX"), Tol);
+
+            // Case E: small line on 0 + B_ZERO inserted on Frozen layer LFROZ -> excluded (EXTMAX=(10,10,0)).
+            Run(session, "ERASE", "ALL", Enter);
+            Run(session, "LINE", "0,0", "10,10", Enter);
+            Run(session, "-INSERT", "B_ZERO", "0,0", "1", "1", "0");
+            Run(session, "CHPROP", "L", Enter, "LA", "LFROZ", Enter);
+            Run(session, "ZOOM", "E");
+            AssertPoint3(new GeoPoint3(0, 0, 0), PointVar(session, "EXTMIN"), Tol);
+            AssertPoint3(new GeoPoint3(10, 10, 0), PointVar(session, "EXTMAX"), Tol);
+
+            // Case F: small line on 0 + B_ON (layer LON child) inserted on Frozen layer LFROZ -> excluded (EXTMAX=(10,10,0)).
+            Run(session, "ERASE", "ALL", Enter);
+            Run(session, "LINE", "0,0", "10,10", Enter);
+            Run(session, "-INSERT", "B_ON", "0,0", "1", "1", "0");
+            Run(session, "CHPROP", "L", Enter, "LA", "LFROZ", Enter);
+            Run(session, "ZOOM", "E");
+            AssertPoint3(new GeoPoint3(0, 0, 0), PointVar(session, "EXTMIN"), Tol);
+            AssertPoint3(new GeoPoint3(10, 10, 0), PointVar(session, "EXTMAX"), Tol);
+
+            // Case G: small line on 0 + B_ON (layer LON child) inserted on Off layer LOFF -> included (EXTMAX=(410,410,0)).
+            Run(session, "ERASE", "ALL", Enter);
+            Run(session, "LINE", "0,0", "10,10", Enter);
+            Run(session, "-INSERT", "B_ON", "0,0", "1", "1", "0");
+            Run(session, "CHPROP", "L", Enter, "LA", "LOFF", Enter);
+            Run(session, "ZOOM", "E");
+            AssertPoint3(new GeoPoint3(0, 0, 0), PointVar(session, "EXTMIN"), Tol);
+            AssertPoint3(new GeoPoint3(410, 410, 0), PointVar(session, "EXTMAX"), Tol);
+
+            // Case H: B_MIX (0: 0..10, LOFF: 500..510, LFROZ: 1000..1010) on layer 0 -> LOFF in, LFROZ out (EXTMAX=(510,510,0)).
+            Run(session, "ERASE", "ALL", Enter);
+            Run(session, "-INSERT", "B_MIX", "0,0", "1", "1", "0");
+            Run(session, "ZOOM", "E");
+            AssertPoint3(new GeoPoint3(0, 0, 0), PointVar(session, "EXTMIN"), Tol);
+            AssertPoint3(new GeoPoint3(510, 510, 0), PointVar(session, "EXTMAX"), Tol);
+        }
+
+        [Fact]
+        public void Round2_DisplayBuilder_UsesDrawOrder_DecidedByExplicitIsPlotFlag()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "LINE", "0,0", "10,0", Enter);
+            string a = All<DxfLine>(document.ModelSpace).Last().Handle;
+            Run(session, "LINE", "0,5", "10,5", Enter);
+            string b = All<DxfLine>(document.ModelSpace).Last().Handle;
+            Run(session, "DRAWORDER", new[] { a }, Enter, "F");
+
+            static List<string> HandlesOf(DisplayList2 list)
+            {
+                var order = new List<string>();
+
+                foreach (DisplayItem2 item in list.Items)
+                {
+                    if (item.Handle != null && (order.Count == 0 || order[order.Count - 1] != item.Handle))
+                    {
+                        order.Add(item.Handle);
+                    }
+                }
+
+                return order;
+            }
+
+            // SORTENTS = 32 (plot bit ON, regen bit OFF): screen ignores draw order, plot (even with resolveAlpha=false) follows it.
+            document.Database.SortEnts = 32;
+            document.Regen();
+            Assert.Equal(new[] { a, b }, HandlesOf(document.GetDisplay(document.ModelSpace)));
+            Assert.Equal(new[] { b, a }, HandlesOf(document.GetPlotDisplay(document.ModelSpace, resolveAlpha: false)));
+
+            // SORTENTS = 16 (regen bit ON, plot bit OFF): screen follows draw order, plot ignores it.
+            document.Database.SortEnts = 16;
+            document.Regen();
+            Assert.Equal(new[] { b, a }, HandlesOf(document.GetDisplay(document.ModelSpace)));
+            Assert.Equal(new[] { a, b }, HandlesOf(document.GetPlotDisplay(document.ModelSpace, resolveAlpha: false)));
+        }
     }
 }

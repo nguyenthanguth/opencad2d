@@ -66,20 +66,26 @@ namespace OpenCAD2D
 
             if (through != null && !through.Locked)
             {
-                CadZoom.UpdateSpaceExtents(Document, Document.ModelSpace);
                 GeoPoint2 center = through.ViewCenter;
                 double height = through.ViewHeight;
                 CadZoom.FitViewport(through, CadZoom.ModelExtents(Document), ref center, ref height);
                 MoveViewport(through, "ZOOM", center, height);
+                CadZoom.UpdateSpaceExtents(Document, Document.ModelSpace, joinsPrevious: true);
                 return;
             }
 
+            CadSpace zoomedSpace = null;
             MoveSpace("ZOOM", (view, shown) =>
             {
-                CadZoom.UpdateSpaceExtents(Document, shown);
+                zoomedSpace = shown;
                 view.ZoomTo(CadZoom.Extents(Document, shown), CadZoom.ExtentsMarginFraction);
                 return true;
             });
+
+            if (zoomedSpace != null)
+            {
+                CadZoom.UpdateSpaceExtents(Document, zoomedSpace, joinsPrevious: true);
+            }
         }
 
         /// <summary>

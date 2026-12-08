@@ -39,7 +39,7 @@ namespace OpenCAD2D
         private const int ModelSide = 1600;
 
         /// <summary>The share of the picture left empty on each side where ZOOM Extents fits what is drawn.</summary>
-        private const double ExtentsMargin = CadZoom.ExtentsMarginFraction;
+        private const double ExtentsMargin = 0.05;
 
         private static readonly object Preparing = new object();
 
@@ -485,7 +485,7 @@ namespace OpenCAD2D
             CadSpace space = Find(document, options.Layout);
             Prepare(document);
             bool given = !requested.IsEmpty;
-            DisplayBox box = given ? requested : CadZoom.Extents(document, space);
+            DisplayBox box = given ? requested : document.GetDisplay(space).Bounds.Union(space.PaperBounds);
             GetSize(options, space, box, out int width, out int height);
             view = new CadView(width, height);
             view.ZoomTo(box, given ? 0.0 : ExtentsMargin);

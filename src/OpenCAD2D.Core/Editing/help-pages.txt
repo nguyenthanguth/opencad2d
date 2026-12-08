@@ -355,6 +355,7 @@ UNISOLATEOBJECTS editing.html#the-commands
 UNITS editing.html#the-commands
 UPDATEFIELD editing.html#the-commands
 VIEW editing.html#the-commands
+VIEWRES editing.html#the-commands
 VPCLIP editing.html#the-commands
 VPLAYER editing.html#the-commands
 VPMAX editing.html#the-commands
