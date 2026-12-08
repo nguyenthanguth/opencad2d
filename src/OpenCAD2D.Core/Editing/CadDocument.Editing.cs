@@ -595,11 +595,8 @@ namespace OpenCAD2D
                             && string.Equals(entity.Handle, record.Handle, StringComparison.OrdinalIgnoreCase)
                         )
                         {
-                            if (!_byHandle.ContainsKey(record.Handle))
-                            {
-                                _byHandle[record.Handle] = entity.Item;
-                                _blockByHandle[record.Handle] = space.Block;
-                            }
+                            _byHandle[record.Handle] = entity.Item;
+                            _blockByHandle[record.Handle] = space.Block;
 
                             continue;
                         }
@@ -3189,6 +3186,7 @@ namespace OpenCAD2D
             string.Equals(property, PdfFrameProperty, StringComparison.Ordinal)
             || string.Equals(property, PdfOsnapProperty, StringComparison.Ordinal)
             || string.Equals(property, "$LTSCALE", StringComparison.Ordinal)
+            || string.Equals(property, "$PSLTSCALE", StringComparison.Ordinal)
             || string.Equals(property, "$PDMODE", StringComparison.Ordinal)
             || string.Equals(property, "$PDSIZE", StringComparison.Ordinal)
             || string.Equals(property, "$ATTMODE", StringComparison.Ordinal)

@@ -59,8 +59,6 @@ namespace OpenCAD2D.UnitTest
             Run(session, "CHSPACE");
             Assert.Equal("Select objects:", session.PromptText);
             Run(session, "ALL", Enter);
-            Assert.Equal("Set the SOURCE viewport active and press ENTER to continue.:", session.PromptText);
-            Run(session, Enter);
 
             Assert.False(session.IsRunning);
             Assert.Empty(All<DxfLine>(document.ModelSpace));
@@ -86,8 +84,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "CHSPACE", "ALL", Enter);
             Assert.Contains("Ignoring 1 selected viewport(s)", session.History);
-            Assert.Equal("Set the TARGET viewport active and press ENTER to continue.:", session.PromptText);
-            Run(session, Enter);
+            Assert.False(session.IsRunning);
 
             // The paper point at the middle of the viewport is the view's centre; 10 paper units are 100 of model space.
             DxfCircle circle = Assert.Single(All<DxfCircle>(document.ModelSpace));
@@ -115,7 +112,7 @@ namespace OpenCAD2D.UnitTest
                 )
             );
 
-            Run(session, "CHSPACE", "L", Enter, Enter);
+            Run(session, "CHSPACE", "L", Enter);
 
             DxfLine line = Assert.Single(All<DxfLine>(document.ModelSpace));
             GeoPoint2 start = CadViewports.ToModel(frame, P(110, 60));
@@ -132,11 +129,14 @@ namespace OpenCAD2D.UnitTest
         public void APointPickedInTheViewportAtTheTargetPrompt_NamesTheViewport_AndEnterWithNoneUsesTheFirst()
         {
             CadDocument document = WithViewport(out CadCommandSession session, out string viewport);
+            Run(session, "MV", P(10, 130), P(210, 230));
             document.ApplyEdit("draw", null, s =>
                 s.Append(document.CurrentSpace, new DxfCircle(new GeoPoint3(110, 60, 0), new GeoVector3(0, 0, 1), 10.0))
             );
 
-            Run(session, "CHSPACE", "L", Enter, P(100, 50));
+            Run(session, "CHSPACE", "L", Enter);
+            Assert.Equal("Set the TARGET viewport active and press ENTER to continue.:", session.PromptText);
+            Run(session, P(100, 50));
 
             Assert.Single(All<DxfCircle>(document.ModelSpace));
             Assert.Equal(viewport, document.ActiveViewport.Handle);

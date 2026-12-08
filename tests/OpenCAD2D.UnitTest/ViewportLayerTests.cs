@@ -175,7 +175,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = TwoViewports(out CadCommandSession session, out string first, out string second);
             Assert.True(document.EnterViewport(first));
 
-            Run(session, "VPLAYER", "F", "D*", "A", "T", "DIM", "C", "?", Enter);
+            Run(session, "VPLAYER", "F", "D*", "A", "T", "DIM", "C", "?", P(10, 10), Enter);
 
             Assert.False(FrozenIn(document, first));
             Assert.True(FrozenIn(document, second));
@@ -292,7 +292,7 @@ namespace OpenCAD2D.UnitTest
         public void Vplayer_Color_OverridesAciTrueColorAndStandardName_AndRefusesBadInputs()
         {
             CadDocument document = TwoViewports(out CadCommandSession session, out string first, out string second);
-            // Add a second layout with its own viewport to verify All affects only the current layout.
+            // Add a second layout with its own viewport to verify All affects viewports across all layouts.
             Run(session, "LAYOUT", "N", "Layout2");
             document.CurrentSpace = document.Spaces.Single(s => s.Name == "Layout2");
             Run(session, "MV", P(10, 10), P(100, 100));
@@ -340,12 +340,13 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(30, inFirst.Color.Blue);
             Assert.False(Dim(document).GetViewportOverrides(Entity<DxfViewport>(document, second)).IsColorOverridden);
 
-            // Standard color name on All viewports of current layout (does not touch Layout2).
+            // Standard color name on All viewports across all layouts (including Layout2).
             Run(session, "C", "red", "DIM", "A");
             Assert.Equal(1, Dim(document).GetViewportOverrides(Entity<DxfViewport>(document, first)).Color.ColorIndex);
             Assert.Equal(1, Dim(document).GetViewportOverrides(Entity<DxfViewport>(document, second)).Color.ColorIndex);
-            Assert.False(
-                Dim(document).GetViewportOverrides(Entity<DxfViewport>(document, otherLayoutVp)).IsColorOverridden
+            Assert.Equal(
+                1,
+                Dim(document).GetViewportOverrides(Entity<DxfViewport>(document, otherLayoutVp)).Color.ColorIndex
             );
 
             // Object selection on Enter at layer prompt, plus Colorbook refusal and Enter on New color.

@@ -79,9 +79,7 @@ namespace OpenCAD2D
                     )
                     .Asking(LinetypeScale)
             );
-            registry.AddVariable(
-                Flag("PSLTSCALE", s => s.Document.Database.Psltscale, (c, v) => c.Database.Psltscale = v, "$PSLTSCALE")
-            );
+            registry.AddVariable(Flag("PSLTSCALE", ReadPsltscale, WritePsltscale, "$PSLTSCALE"));
             registry.AddVariable(
                 Flag("MSLTSCALE", s => s.Document.Database.MsLtScale, (c, v) => c.Database.MsLtScale = v, "MSLTSCALE")
             );
@@ -629,6 +627,13 @@ namespace OpenCAD2D
                     .KeptIn(CadVariableStorage.Drawing)
                     .WithoutUndo(selfRecorded: true)
             );
+            registry.AddVariable(HeaderWhole("MAXACTVP", 2, 64, d => d.Maxactvp, (d, v) => d.Maxactvp = v));
+            registry.AddVariable(KeptWhole("LAYOUTREGENCTL", 0, 2, "layoutregenctl", 2));
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole("CVPORT", false, short.MinValue, short.MaxValue, ReadCvport, SetCvport, check: CheckCvport)
+                    .KeptIn(CadVariableStorage.Drawing)
+            );
             registry.AddVariable(
                 CadSystemVariable
                     .Text("CANNOSCALE", true, s => s.Document.Database.Cannoscale, CurrentAnnotationScale)
@@ -1078,10 +1083,30 @@ namespace OpenCAD2D
             return result.Succeeded ? null : string.Empty;
         }
 
-        /// <summary>TILEMODE: 1 shows model space, 0 the first layout, as a tab clicked; the selection, which belongs to a space, cleared.</summary>
+        /// <summary>PSLTSCALE: read per layout from bit 1 of AcDbLayout group 70 (falling back to $PSLTSCALE on R12).</summary>
+        private static bool ReadPsltscale(CadCommandSession session)
+        {
+            DxfLayout layout = CadPlotSettings.LayoutOf(session.Document, session.Document.CurrentSpace);
+            return layout != null ? CadLayouts.PaperSpaceLinetypeScaleOf(layout) : session.Document.Database.Psltscale;
+        }
+
+        /// <summary>PSLTSCALE: writes bit 1 of AcDbLayout group 70 on the current layout and syncs $PSLTSCALE.</summary>
+        private static void WritePsltscale(CadCommandContext c, bool value)
+        {
+            DxfLayout layout = CadPlotSettings.LayoutOf(c.Document, c.Document.CurrentSpace);
+
+            if (layout != null)
+            {
+                CadLayouts.SetPaperSpaceLinetypeScale(layout, value);
+            }
+
+            c.Database.Psltscale = value;
+        }
+
+        /// <summary>TILEMODE: 1 shows model space, 0 the last active layout (or default paper space), as AutoCAD 2021 does; the selection, which belongs to a space, cleared.</summary>
         private static void SetTileMode(CadCommandContext c, int value)
         {
-            CadSpace space = c.Document.Spaces.FirstOrDefault(s => s.IsModel == (value == 1));
+            CadSpace space = value == 1 ? c.Document.ModelSpace : c.Document.DefaultPaperSpace();
 
             if (space != null)
             {
@@ -1096,8 +1121,9 @@ namespace OpenCAD2D
         /// </summary>
         private static string CurrentLayoutTab(CadCommandContext c, string typed)
         {
+            string name = typed == null ? string.Empty : typed.Trim().Trim('"');
             CadSpace space = c.Document.Spaces.FirstOrDefault(s =>
-                !s.IsBlockEditor && string.Equals(s.Name, typed, StringComparison.OrdinalIgnoreCase)
+                !s.IsBlockEditor && string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)
             );
 
             if (space == null)
@@ -1107,6 +1133,63 @@ namespace OpenCAD2D
 
             CadEditResult result = c.Document.ShowSpace(space, "CTAB");
             return result.Succeeded ? null : result.Message;
+        }
+
+        /// <summary>CVPORT: 1 on a layout's paper, the active viewport's number (2+) in MSPACE, or the current tiled viewport's id in Model space.</summary>
+        private static int ReadCvport(CadCommandSession session)
+        {
+            CadDocument document = session.Document;
+
+            if (document.CurrentSpace.IsModel)
+            {
+                return document.TiledViewports.Current.Id;
+            }
+
+            return document.ActiveViewport != null ? document.ActiveViewport.Number : 1;
+        }
+
+        /// <summary>Checks whether CVPORT can be set to <paramref name="value"/> in the current space, matching AutoCAD 2021.</summary>
+        private static string CheckCvport(CadCommandContext c, int value)
+        {
+            CadDocument document = c.Document;
+
+            if (document.CurrentSpace.IsModel)
+            {
+                return document.TiledViewports.Tiles.Any(t => t.Id == value)
+                    ? null
+                    : "Cannot set CVPORT to that value.";
+            }
+
+            if (document.ActiveViewport != null)
+            {
+                return value >= 2 && document.EnterableViewports.Any(v => v.Number == value)
+                    ? null
+                    : "Cannot set CVPORT to that value.";
+            }
+
+            return value == 1 ? null : "Cannot set CVPORT to that value.";
+        }
+
+        /// <summary>Switches the active tiled viewport in Model space or the active floating viewport in MSPACE.</summary>
+        private static void SetCvport(CadCommandContext c, int value)
+        {
+            CadDocument document = c.Document;
+
+            if (document.CurrentSpace.IsModel)
+            {
+                document.TiledViewports.MakeCurrent(value);
+                return;
+            }
+
+            if (document.ActiveViewport != null)
+            {
+                DxfViewport target = document.EnterableViewports.FirstOrDefault(v => v.Number == value);
+
+                if (target != null)
+                {
+                    document.EnterViewport(target.Handle);
+                }
+            }
         }
 
         private static DxfRasterVariables ImageVariables(DxfDatabase database) =>

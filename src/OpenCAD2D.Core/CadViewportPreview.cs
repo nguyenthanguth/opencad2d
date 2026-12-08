@@ -198,6 +198,7 @@ namespace OpenCAD2D
             )
             {
                 Clip = clip,
+                PaperSpaceLinetypeScale = v.PaperSpaceLinetypeScale,
             };
 
         /// <summary>The box of a viewport's frame turned by a transformation, and the frame's four corners so turned as an outline.</summary>
