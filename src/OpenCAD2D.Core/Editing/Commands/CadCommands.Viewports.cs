@@ -9,7 +9,7 @@ namespace OpenCAD2D
     internal static partial class CadCommands
     {
         /// <summary>
-        /// MSPACE (MS): works in model space through the viewport last worked through, else the layout's first, as AutoCAD's;
+        /// MSPACE (MS): works in model space through the viewport last worked through, else the layout's newest, as AutoCAD's;
         /// refused on the Model tab; in a layout with no viewport to work through it says "There are no active Model space
         /// viewports.", and worked through one already "Already in model space." Each is one undo step, an empty one for the
         /// two that say so, as AutoCAD 2021's console records them.
@@ -46,9 +46,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// VPSCALE: the scale of the viewport worked through or selected alone, else of one picked, written as AutoCAD writes it
-        /// ("PS:MS == 1:20", "Viewport Scale Factor = 0.0500"); then a new scale asked, as 1:50 or 2:1, Enter keeping it, one
-        /// undo step.
+        /// VPSCALE: reports the scale of the viewport worked through or selected alone, else of one picked, written as AutoCAD's
+        /// Express Tools VPSCALE writes it ("PS:MS == 1:20", "Viewport Scale Factor = 0.0500") and ends without prompting for a
+        /// new scale.
         /// </summary>
         private static IEnumerable<CadPrompt> ViewportScale(CadCommandContext c)
         {
@@ -78,32 +78,6 @@ namespace OpenCAD2D
             string name = CadViewports.ScaleName(viewport.CustomScale);
             c.Write("PS:MS == " + name);
             c.Write("Viewport Scale Factor = " + CadCommandContext.Length(viewport.CustomScale));
-            yield return CadPrompt.ForString("Enter a new viewport scale (1:50, 2:1)", name);
-            string typed = (c.Input.Text ?? string.Empty).Trim();
-
-            if (c.Input.IsNone || typed.Length == 0 || string.Equals(typed, name, StringComparison.Ordinal))
-            {
-                yield break;
-            }
-
-            if (!CadViewports.TryReadScale(typed, out double scale))
-            {
-                c.Write("A scale is written as 1:50 or 2:1.");
-                yield break;
-            }
-
-            c.OpenUndoStep();
-            CadEditResult result = CadPropertyEditor.Set(
-                c.Document,
-                new[] { viewport.Handle },
-                "Custom scale",
-                scale.ToString("R", System.Globalization.CultureInfo.InvariantCulture)
-            );
-
-            if (!result.Succeeded)
-            {
-                c.Write(result.Message);
-            }
         }
 
         /// <summary>
@@ -189,12 +163,17 @@ namespace OpenCAD2D
             }
 
             string name = viewport.Handle;
+            bool clipped = viewport.NonRectClipEntity != null;
             bool first = true;
 
             while (true)
             {
                 yield return first
-                    ? CadPrompt.ForEntity("Select clipping object", new[] { "Polygonal" }, "Polygonal").Hiding("Delete")
+                    ? clipped
+                        ? CadPrompt.ForEntity("Select clipping object", new[] { "Polygonal", "Delete" }, "Polygonal")
+                        : CadPrompt
+                            .ForEntity("Select clipping object", new[] { "Polygonal" }, "Polygonal")
+                            .Hiding("Delete")
                     : CadPrompt.ForEntity("Select object to clip viewport");
 
                 if (first && c.Input.Is("Delete"))

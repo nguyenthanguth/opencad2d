@@ -131,13 +131,60 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Gets the printable area of a layout in paper-space units (what <c>MVIEW Fit</c> fills, matching AutoCAD 2021),
+        /// falling back to <see cref="PaperBounds"/> when the layout has no configured paper size or positive printable area.
+        /// Empty for model space.
+        /// </summary>
+        internal DisplayBox PrintableBounds
+        {
+            get
+            {
+                if (IsModel)
+                {
+                    return DisplayBox.Empty;
+                }
+
+                try
+                {
+                    DisplayBox printable = PrintableBox(Layout);
+
+                    if (!printable.IsEmpty)
+                    {
+                        return printable;
+                    }
+                }
+                catch (Exception exception)
+                    when (exception is InvalidOperationException
+                        || exception is ArgumentException
+                        || exception is FormatException
+                        || exception is NotSupportedException
+                    )
+                {
+                    // Fall back to PaperBounds when plot settings cannot be read.
+                }
+
+                return PaperBounds;
+            }
+        }
+
+        /// <summary>
         /// Computes a layout's full sheet bounds in paper-space units from its plot settings (<c>PlotPaperSize</c>,
         /// <c>PlotPaperMargins</c>, <c>PlotOrigin</c>, <c>PlotRotation</c> and <c>PlotPaperUnits</c>); empty when the
         /// layout has no positive configured paper size. Inch values (converted from millimetres by dividing by 25.4)
         /// are rounded to 12 decimal places so exact sheets such as Letter with 0.25 in margins land on <c>-0.25</c>,
         /// <c>10.75</c> and <c>8.25</c> without IEEE-754 division noise.
         /// </summary>
-        internal static DisplayBox SheetBox(DxfLayout layout)
+        internal static DisplayBox SheetBox(DxfLayout layout) => PaperBox(layout, printableOnly: false);
+
+        /// <summary>
+        /// Computes a layout's printable area in paper-space units from its plot settings (the sheet inset by its
+        /// non-printable margins on all four sides, so Letter 11×8.5 in landscape with 0.25 in margins yields
+        /// (0, 0)–(10.5, 8.0) and A3 420×297 mm with 7.5 / 20 mm margins yields (0, 0)–(405, 257)); empty when the
+        /// layout has no positive configured paper size or the margins leave no positive printable area.
+        /// </summary>
+        internal static DisplayBox PrintableBox(DxfLayout layout) => PaperBox(layout, printableOnly: true);
+
+        private static DisplayBox PaperBox(DxfLayout layout, bool printableOnly)
         {
             if (layout == null)
             {
@@ -171,12 +218,43 @@ namespace OpenCAD2D
                 layout.PlotRotation == DxfPlotRotation.Degrees090 || layout.PlotRotation == DxfPlotRotation.Degrees270;
             double width = (turned ? size.Y : size.X) / divisor;
             double height = (turned ? size.X : size.Y) / divisor;
-            double left = ((turned ? margins.MinPoint.Y : margins.MinPoint.X) + origin.X) / divisor;
-            double bottom = ((turned ? margins.MinPoint.X : margins.MinPoint.Y) + origin.Y) / divisor;
-            double minX = -left;
-            double minY = -bottom;
-            double maxX = width - left;
-            double maxY = height - bottom;
+            double minX;
+            double minY;
+            double maxX;
+            double maxY;
+
+            if (printableOnly)
+            {
+                if (!Guard.IsFinite(margins.MaxPoint.X) || !Guard.IsFinite(margins.MaxPoint.Y))
+                {
+                    return DisplayBox.Empty;
+                }
+
+                double leftMargin = (turned ? margins.MinPoint.Y : margins.MinPoint.X) / divisor;
+                double bottomMargin = (turned ? margins.MinPoint.X : margins.MinPoint.Y) / divisor;
+                double rightMargin = (turned ? margins.MaxPoint.Y : margins.MaxPoint.X) / divisor;
+                double topMargin = (turned ? margins.MaxPoint.X : margins.MaxPoint.Y) / divisor;
+                double originX = origin.X / divisor;
+                double originY = origin.Y / divisor;
+                minX = -originX;
+                minY = -originY;
+                maxX = width - leftMargin - rightMargin - originX;
+                maxY = height - bottomMargin - topMargin - originY;
+
+                if (!(maxX > minX) || !(maxY > minY))
+                {
+                    return DisplayBox.Empty;
+                }
+            }
+            else
+            {
+                double left = ((turned ? margins.MinPoint.Y : margins.MinPoint.X) + origin.X) / divisor;
+                double bottom = ((turned ? margins.MinPoint.X : margins.MinPoint.Y) + origin.Y) / divisor;
+                minX = -left;
+                minY = -bottom;
+                maxX = width - left;
+                maxY = height - bottom;
+            }
 
             if (inches)
             {
@@ -186,8 +264,8 @@ namespace OpenCAD2D
                 maxY = Math.Round(maxY, 12);
             }
 
-            var sheet = new DisplayBox(minX, minY, maxX, maxY);
-            return sheet.IsFinite ? sheet : DisplayBox.Empty;
+            var box = new DisplayBox(minX, minY, maxX, maxY);
+            return box.IsFinite ? box : DisplayBox.Empty;
         }
 
         private DisplayBox Paper()

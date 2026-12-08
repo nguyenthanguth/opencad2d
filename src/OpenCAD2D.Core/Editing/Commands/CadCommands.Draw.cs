@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Runtime.CompilerServices;
+using System.Text;
 using GeometryHelper;
+using GeometryHelper.Dwg;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -1884,9 +1887,86 @@ namespace OpenCAD2D
             yield break;
         }
 
+        private static readonly string[] MViewOptions =
+        {
+            "ON",
+            "OFF",
+            "Fit",
+            "Shadeplot",
+            "Lock",
+            "NEw",
+            "NAmed",
+            "Object",
+            "Polygonal",
+            "Restore",
+            "LAyer",
+            "2",
+            "3",
+            "4",
+        };
+
+        private static readonly string[] MViewShadePlotOptions =
+        {
+            "As Displayed",
+            "Wireframe",
+            "Hidden",
+            "Visual styles",
+            "Rendered",
+        };
+
+        private static readonly string[] MViewVisualStyleOptions =
+        {
+            "Wireframe",
+            "Hidden",
+            "Realistic",
+            "Conceptual",
+            "Shaded",
+            "shaded with Edges",
+            "shades of Grey",
+            "SKetchy",
+            "X-ray",
+            "Other",
+        };
+
+        /// <summary>AutoCAD 2021's 9 built-in 3D visual styles: canonical name, group 70 type code and the 28 head properties.</summary>
+        private static readonly (string Name, int TypeCode, string Head)[] MViewBuiltInVisualStyles =
+        {
+            ("Conceptual", 9, "3 2 0 0 0.6 30.0 7,16777215 2 2 7 257 1 1 179.0 8 7 1.0 1 6 2 7 3 0 0 0 1 0.0 0"),
+            ("Hidden", 6, "1 2 2 0 0.6 30.0 7,16777215 2 2 7 257 2 1 40.0 0 257 1.0 1 6 2 7 3 0 0 0 1 0.0 0"),
+            ("Realistic", 8, "2 3 0 2 0.6 30.0 7,16777215 0 0 7 257 1 1 1.0 8 257 1.0 1 6 2 7 3 0 0 0 13 0.0 0"),
+            ("Shaded", 27, "2 2 1 2 0.6 30.0 7,16777215 0 4 7 257 1 1 1.0 8 257 1.0 1 6 2 8,7895160 3 0 0 0 5 0.0 0"),
+            (
+                "Shaded with edges",
+                26,
+                "2 2 1 2 0.6 30.0 7,16777215 1 2 7 257 2 1 1.0 8 257 1.0 1 6 2 7 3 0 0 0 5 0.0 0"
+            ),
+            ("Shades of Gray", 23, "2 2 3 0 0.6 30.0 7,16777215 2 2 7 7 1 1 40.0 8 7 1.0 1 6 2 7 3 0 0 0 1 0.0 0"),
+            ("Sketchy", 24, "1 2 2 0 0.6 30.0 7,16777215 2 2 7 7 1 1 40.0 11 7 1.0 1 6 2 7 6 0 0 0 1 0.0 0"),
+            ("Wireframe", 5, "0 2 0 0 0.6 30.0 7,16777215 1 4 7 257 1 1 1.0 0 257 1.0 1 6 2 7 3 0 0 0 1 0.0 0"),
+            ("X-Ray", 25, "2 2 1 1 0.5 30.0 7,16777215 1 0 7 257 1 1 1.0 8 7 1.0 1 6 2 7 3 0 0 0 13 0.0 0"),
+        };
+
+        /// <summary>A viewport to create on the current layout: its paper frame and optional explicit model view.</summary>
+        private readonly struct MViewSpec
+        {
+            public MViewSpec(DisplayBox frame, GeoPoint2? viewCenter = null, double? viewHeight = null)
+            {
+                Frame = frame;
+                ViewCenter = viewCenter;
+                ViewHeight = viewHeight;
+            }
+
+            public DisplayBox Frame { get; }
+
+            public GeoPoint2? ViewCenter { get; }
+
+            public double? ViewHeight { get; }
+        }
+
         /// <summary>
-        /// MVIEW: the viewport of a corner and its opposite, Fit, an Object or a Polygonal, made in the layout shown; worked
-        /// through a viewport (MSPACE) it asks on the paper, as <see cref="OnThePaper"/> says. Refused on the Model tab.
+        /// MVIEW: creates and configures layout viewports in the layout shown (two corners, Fit, Object, Polygonal, 2/3/4,
+        /// Restore, NEw, NAmed, ON/OFF, Lock, Shadeplot and LAyer); worked through a viewport (MSPACE) it asks on the paper,
+        /// as <see cref="OnThePaper"/> says. Refused on the Model tab.
         /// </summary>
         private static IEnumerable<CadPrompt> MView(CadCommandContext c) => OnThePaper(c, MViewOnPaper(c));
 
@@ -1898,19 +1978,906 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint(
-                "Specify corner of viewport",
-                null,
-                new[] { "Fit", "Object", "Polygonal" },
-                "Fit"
-            );
-            DisplayBox frame;
-            string clipHandle = null;
-            DxfPolyline polygonal = null;
-
-            if (c.Input.IsPoint)
+            while (true)
             {
-                GeoPoint2 a = c.Input.Point;
+                yield return CadPrompt.ForPoint("Specify corner of viewport", null, MViewOptions, "Fit");
+
+                if (c.Input.IsPoint)
+                {
+                    GeoPoint2 a = c.Input.Point;
+                    yield return CadPrompt.ForPoint("Specify opposite corner", a);
+
+                    if (!c.Input.IsPoint)
+                    {
+                        yield break;
+                    }
+
+                    GeoPoint2 b = c.Input.Point;
+                    var frame = new DisplayBox(
+                        Math.Min(a.X, b.X),
+                        Math.Min(a.Y, b.Y),
+                        Math.Max(a.X, b.X),
+                        Math.Max(a.Y, b.Y)
+                    );
+                    CreateMViewViewports(c, new[] { new MViewSpec(frame) });
+                    yield break;
+                }
+
+                if (c.Input.Is("Fit"))
+                {
+                    CreateMViewViewports(c, new[] { new MViewSpec(c.Space.PrintableBounds) });
+                    yield break;
+                }
+
+                if (c.Input.Is("Object"))
+                {
+                    // A closed polyline, circle, ellipse, spline or region becomes the viewport: its frame the box of the object, the
+                    // object its border, as AutoCAD 2021's MVIEW Object makes one.
+                    DxfEntity picked = null;
+                    GeoAabb3 box = default;
+
+                    while (picked == null)
+                    {
+                        yield return CadPrompt.ForEntity("Select object to clip viewport");
+
+                        if (c.Input.Kind != CadInputKind.Selection)
+                        {
+                            yield break;
+                        }
+
+                        DxfEntity candidate = c.Document.FindEntity(c.Input.Handles[0]);
+                        string why =
+                            candidate == null
+                                ? "Invalid viewport clip object."
+                                : CadViewportClips.WhyNotMakeViewport(candidate, c.Space, out box);
+
+                        if (why != null)
+                        {
+                            c.Write(why);
+                            continue;
+                        }
+
+                        picked = candidate;
+                    }
+
+                    var frame = new DisplayBox(box.Min.X, box.Min.Y, box.Max.X, box.Max.Y);
+                    CreateMViewViewports(c, new[] { new MViewSpec(frame) }, clipHandle: picked.Handle);
+                    yield break;
+                }
+
+                if (c.Input.Is("Polygonal"))
+                {
+                    // The points of a polygon as PLINE asks them, as VPCLIP's Polygonal does: a closed polyline of them becomes the
+                    // viewport's border and its frame the box of it. AutoCAD 2021 made the polyline before the viewport.
+                    var points = new List<GeoPoint2>();
+                    var bulges = new List<double>();
+
+                    foreach (CadPrompt prompt in ClipPolygon(c, points, bulges))
+                    {
+                        yield return prompt;
+                    }
+
+                    if (points.Count < 3)
+                    {
+                        yield break;
+                    }
+
+                    var polygonal = new DxfPolyline();
+
+                    for (int i = 0; i < points.Count; i++)
+                    {
+                        polygonal.AddVertexAt(i, points[i], bulges[i], 0.0, 0.0);
+                    }
+
+                    polygonal.Closed = true;
+
+                    if (!DxfViewport.CanClip(polygonal, out GeoAabb3 box))
+                    {
+                        c.Write("Clip object must be closed.");
+                        yield break;
+                    }
+
+                    var frame = new DisplayBox(box.Min.X, box.Min.Y, box.Max.X, box.Max.Y);
+                    CreateMViewViewports(c, new[] { new MViewSpec(frame) }, polygonal: polygonal);
+                    yield break;
+                }
+
+                if (c.Input.Is("ON") || c.Input.Is("OFF"))
+                {
+                    bool turnOn = c.Input.Is("ON");
+                    var handles = new List<string>();
+
+                    foreach (CadPrompt prompt in SelectMViewTargets(c, handles))
+                    {
+                        yield return prompt;
+                    }
+
+                    if (handles.Count > 0)
+                    {
+                        c.OpenUndoStep();
+                        Said(c, CadPropertyEditor.Set(c.Document, handles, "On", turnOn ? "Yes" : "No"));
+                    }
+
+                    yield break;
+                }
+
+                if (c.Input.Is("Lock"))
+                {
+                    bool lockOn;
+
+                    while (true)
+                    {
+                        yield return CadPrompt.ForKeyword("Viewport View Locking", new[] { "ON", "OFF" });
+
+                        if (c.Input.Is("ON") || c.Input.Is("OFF"))
+                        {
+                            lockOn = c.Input.Is("ON");
+                            break;
+                        }
+
+                        c.Write("Invalid option keyword.");
+                    }
+
+                    var handles = new List<string>();
+
+                    foreach (CadPrompt prompt in SelectMViewTargets(c, handles))
+                    {
+                        yield return prompt;
+                    }
+
+                    if (handles.Count > 0)
+                    {
+                        c.OpenUndoStep();
+                        Said(c, CadPropertyEditor.Set(c.Document, handles, "Display locked", lockOn ? "Yes" : "No"));
+                    }
+
+                    yield break;
+                }
+
+                if (c.Input.Is("Shadeplot"))
+                {
+                    foreach (CadPrompt prompt in MViewShadePlot(c))
+                    {
+                        yield return prompt;
+                    }
+
+                    yield break;
+                }
+
+                if (c.Input.Is("LAyer"))
+                {
+                    bool reset;
+
+                    while (true)
+                    {
+                        yield return CadPrompt
+                            .ForKeyword(
+                                "Reset viewport layer property overrides back to global properties?",
+                                new[] { "Yes", "No" }
+                            )
+                            .Refusing("Yes or No, please.");
+
+                        if (c.Input.Is("Yes") || c.Input.Is("No"))
+                        {
+                            reset = c.Input.Is("Yes");
+                            break;
+                        }
+
+                        c.Write("Yes or No, please.");
+                    }
+
+                    if (!reset)
+                    {
+                        // AutoCAD 2021 returns to the main MVIEW prompt when LAyer is answered No.
+                        continue;
+                    }
+
+                    var handles = new List<string>();
+
+                    foreach (CadPrompt prompt in SelectMViewTargets(c, handles))
+                    {
+                        yield return prompt;
+                    }
+
+                    if (handles.Count > 0)
+                    {
+                        c.OpenUndoStep();
+                        var allLayers = new List<string>();
+
+                        foreach (DxfLayerTableRecord layer in c.Database.LayerTable)
+                        {
+                            if (!layer.IsErased)
+                            {
+                                allLayers.Add(layer.Name);
+                            }
+                        }
+
+                        foreach (string handle in handles)
+                        {
+                            CadViewportLayerEditor.RemoveOverrides(c.Document, allLayers, handle, c.Command.Name);
+                        }
+                    }
+
+                    yield break;
+                }
+
+                if (c.Input.Is("2") || c.Input.Is("3") || c.Input.Is("4"))
+                {
+                    int count = int.Parse(c.Input.Text, CultureInfo.InvariantCulture);
+
+                    foreach (CadPrompt prompt in MViewMultiple(c, count))
+                    {
+                        yield return prompt;
+                    }
+
+                    yield break;
+                }
+
+                if (c.Input.Is("Restore"))
+                {
+                    foreach (CadPrompt prompt in MViewRestore(c))
+                    {
+                        yield return prompt;
+                    }
+
+                    yield break;
+                }
+
+                if (c.Input.Is("NEw"))
+                {
+                    foreach (CadPrompt prompt in MViewNew(c))
+                    {
+                        yield return prompt;
+                    }
+
+                    yield break;
+                }
+
+                if (c.Input.Is("NAmed"))
+                {
+                    foreach (CadPrompt prompt in MViewNamed(c))
+                    {
+                        yield return prompt;
+                    }
+
+                    yield break;
+                }
+
+                yield break;
+            }
+        }
+
+        private static IEnumerable<CadPrompt> SelectMViewTargets(CadCommandContext c, List<string> handles)
+        {
+            yield return CadPrompt.ForSelection();
+
+            if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles == null)
+            {
+                yield break;
+            }
+
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (string handle in c.Input.Handles)
+            {
+                if (
+                    c.Document.FindEntity(handle) is DxfViewport viewport
+                    && !viewport.IsErased
+                    && viewport.Number != 1
+                    && ReferenceEquals(c.Document.FindSpace(viewport.Handle), c.Space)
+                    && seen.Add(viewport.Handle)
+                )
+                {
+                    handles.Add(viewport.Handle);
+                }
+            }
+        }
+
+        private static IEnumerable<CadPrompt> MViewShadePlot(CadCommandContext c)
+        {
+            yield return CadPrompt
+                .ForKeyword("Shade plot?", MViewShadePlotOptions, "As Displayed")
+                .Abbreviating(new[] { "As Displayed" }, new[] { "A" });
+
+            if (c.Input.Kind != CadInputKind.Keyword && !c.Input.IsNone)
+            {
+                yield break;
+            }
+
+            DxfShadePlotType shadePlot;
+            string visualStyleName = null;
+
+            if (c.Input.Is("Wireframe"))
+            {
+                shadePlot = DxfShadePlotType.Wireframe;
+            }
+            else if (c.Input.Is("Hidden"))
+            {
+                shadePlot = DxfShadePlotType.Hidden;
+            }
+            else if (c.Input.Is("Rendered"))
+            {
+                shadePlot = DxfShadePlotType.Rendered;
+            }
+            else if (c.Input.Is("Visual styles"))
+            {
+                yield return CadPrompt.ForKeyword("Enter an option", MViewVisualStyleOptions, "Realistic");
+
+                if (c.Input.Kind != CadInputKind.Keyword && !c.Input.IsNone)
+                {
+                    yield break;
+                }
+
+                string wanted = c.Input.IsNone ? "Realistic" : c.Input.Text;
+
+                if (c.Input.Is("Other"))
+                {
+                    while (true)
+                    {
+                        yield return CadPrompt.ForKeywordOrText("Enter a visual style name or", new[] { "?" }, null);
+
+                        if (c.Input.Is("?"))
+                        {
+                            foreach (string name in ListVisualStyleNames(c.Database))
+                            {
+                                c.Write("  \"" + name + "\"");
+                            }
+
+                            continue;
+                        }
+
+                        if (c.Input.IsNone)
+                        {
+                            continue;
+                        }
+
+                        string typed = Typed(c);
+
+                        if (typed == null)
+                        {
+                            yield break;
+                        }
+
+                        if (CanResolveVisualStyle(c.Database, typed))
+                        {
+                            wanted = typed;
+                            break;
+                        }
+
+                        c.Write("The \"" + typed + "\" visual style does not exist");
+                    }
+                }
+
+                shadePlot = DxfShadePlotType.VisualStyle;
+                visualStyleName = wanted;
+            }
+            else
+            {
+                shadePlot = DxfShadePlotType.AsDisplayed;
+            }
+
+            var handles = new List<string>();
+
+            foreach (CadPrompt prompt in SelectMViewTargets(c, handles))
+            {
+                yield return prompt;
+            }
+
+            if (handles.Count == 0)
+            {
+                yield break;
+            }
+
+            if (visualStyleName == null)
+            {
+                c.OpenUndoStep();
+                Said(
+                    c,
+                    CadPropertyEditor.Set(c.Document, handles, "Shade plot", CadProperties.ShadePlotText(shadePlot))
+                );
+                yield break;
+            }
+
+            if (!c.Database.File.Supports(1021))
+            {
+                c.Write("A drawing before R2007 holds no visual styles: save it as R2007 or later.");
+                yield break;
+            }
+
+            foreach (string handle in handles)
+            {
+                DxfEntity entity = c.Document.FindEntity(handle);
+
+                if (entity != null && CadLayerEditor.IsLocked(c.Database, entity.Layer))
+                {
+                    c.Write("The " + CadDocument.KindName(entity) + " " + entity.Handle + " is on a locked layer.");
+                    yield break;
+                }
+            }
+
+            string targetLabel = CadProperties.ShadePlotText(DxfShadePlotType.VisualStyle);
+            var records = new List<CadEditRecord>(handles.Count);
+
+            foreach (string handle in handles)
+            {
+                var viewport = (DxfViewport)c.Document.FindEntity(handle);
+                records.Add(
+                    new CadEditRecord(
+                        CadEditRecordKind.PropertyChanged,
+                        handle,
+                        "Shade plot",
+                        CadProperties.ShadePlotText(viewport.ShadePlot),
+                        targetLabel
+                    )
+                );
+            }
+
+            c.Apply(records, s =>
+            {
+                DxfDBObject style = EnsureVisualStyle(s.Database, visualStyleName);
+
+                foreach (string handle in handles)
+                {
+                    var viewport = (DxfViewport)s.Document.FindEntity(handle);
+                    viewport.SetShadePlot(DxfShadePlotType.VisualStyle, style);
+                    viewport.HiddenLinesRemoved = false;
+                }
+            });
+        }
+
+        private static bool CanResolveVisualStyle(DxfDatabase database, string name) =>
+            FindVisualStyle(database, name) != null || TryFindBuiltInVisualStyle(name, out _, out _, out _);
+
+        private static bool TryFindBuiltInVisualStyle(
+            string name,
+            out string canonicalName,
+            out int typeCode,
+            out string head
+        )
+        {
+            canonicalName = null;
+            typeCode = 0;
+            head = null;
+
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return false;
+            }
+
+            string candidate = name.Trim();
+
+            if (string.Equals(candidate, "shades of Grey", StringComparison.OrdinalIgnoreCase))
+            {
+                candidate = "Shades of Gray";
+            }
+
+            foreach ((string styleName, int code, string props) in MViewBuiltInVisualStyles)
+            {
+                if (string.Equals(styleName, candidate, StringComparison.OrdinalIgnoreCase))
+                {
+                    canonicalName = styleName;
+                    typeCode = code;
+                    head = props;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static IReadOnlyList<string> ListVisualStyleNames(DxfDatabase database)
+        {
+            var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach ((string styleName, _, _) in MViewBuiltInVisualStyles)
+            {
+                names.Add(styleName);
+            }
+
+            DxfDBDictionary dict = database?.VisualStyleDictionary;
+
+            if (dict != null)
+            {
+                foreach (DxfDBDictionaryEntry entry in dict)
+                {
+                    if (
+                        !string.IsNullOrWhiteSpace(entry.Key)
+                        && !string.Equals(entry.Key, "2dWireframe", StringComparison.OrdinalIgnoreCase)
+                        && !IsInternalVisualStyle(entry.Value)
+                    )
+                    {
+                        names.Add(entry.Key);
+                    }
+                }
+            }
+
+            return new List<string>(names);
+        }
+
+        private static bool IsInternalVisualStyle(DxfDBObject style)
+        {
+            if (style?.Item == null)
+            {
+                return false;
+            }
+
+            foreach (DxfTypedValue group in style.Item.Groups)
+            {
+                if (group.TypeCode == 291)
+                {
+                    return group.Value.Trim() == "1";
+                }
+            }
+
+            return false;
+        }
+
+        private static DxfDBObject FindVisualStyle(DxfDatabase database, string name)
+        {
+            DxfDBDictionary dict = database?.VisualStyleDictionary;
+
+            if (dict == null || string.IsNullOrWhiteSpace(name))
+            {
+                return null;
+            }
+
+            string candidate = name.Trim();
+
+            if (string.Equals(candidate, "shades of Grey", StringComparison.OrdinalIgnoreCase))
+            {
+                candidate = "Shades of Gray";
+            }
+
+            foreach (DxfDBDictionaryEntry entry in dict)
+            {
+                if (string.Equals(entry.Key, candidate, StringComparison.OrdinalIgnoreCase))
+                {
+                    return entry.Value;
+                }
+            }
+
+            if (string.Equals(candidate, "Wireframe", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (DxfDBDictionaryEntry entry in dict)
+                {
+                    if (
+                        string.Equals(entry.Key, "3dWireframe", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(entry.Key, "2dWireframe", StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        return entry.Value;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        private static DxfDBObject EnsureVisualStyle(DxfDatabase database, string name)
+        {
+            DxfDBObject existing = FindVisualStyle(database, name);
+
+            if (existing != null)
+            {
+                return existing;
+            }
+
+            if (!TryFindBuiltInVisualStyle(name, out string canonicalName, out int typeCode, out string head))
+            {
+                throw new InvalidOperationException("The \"" + name + "\" visual style does not exist.");
+            }
+
+            if (database.VisualStyleDictionary == null)
+            {
+                database.NamedObjectsDictionary.SetAt("ACAD_VISUALSTYLE", new DxfDBDictionary());
+            }
+
+            DxfDBDictionary dict = database.VisualStyleDictionary;
+            DxfFile file = dict.Item.File;
+            DxfDatabase convertedDb = BuildVisualStyleViaLibrary(
+                canonicalName,
+                typeCode,
+                head,
+                DxfVersions.Number(file.CurrentVersion())
+            );
+            DxfDBObject source = convertedDb.VisualStyleDictionary.GetAt(canonicalName);
+            file.AddClass("VISUALSTYLE", "AcDbVisualStyle", 4095);
+            dict.Add(canonicalName, "VISUALSTYLE", b => CopySubclassGroups(source.Item, "AcDbVisualStyle", b.Group));
+            file.CountClass("VISUALSTYLE");
+            DxfDBObject created = dict.GetAt(canonicalName);
+
+            if (source.ExtensionDictionary?.GetAt("ACAD_XREC_ROUNDTRIP") is DxfDBObject roundTrip)
+            {
+                created.CreateExtensionDictionary();
+                created.ExtensionDictionary.Add("ACAD_XREC_ROUNDTRIP", "XRECORD", b =>
+                    CopySubclassGroups(roundTrip.Item, "AcDbXrecord", b.Group)
+                );
+            }
+
+            return created;
+        }
+
+        /// <summary>
+        /// Builds a built-in visual style through GeometryHelper's own version converter: seeds the 28-property R2010
+        /// head using <see cref="DwgObjectReader.VisualStyleCodes2010"/>, converts to R2013+ so GeometryHelper supplies
+        /// its 30-property tail, and converts down to <paramref name="targetVersion"/> when older so GeometryHelper
+        /// generates the version's exact form and <c>ACAD_XREC_ROUNDTRIP</c> record.
+        /// </summary>
+        private static DxfDatabase BuildVisualStyleViaLibrary(
+            string canonicalName,
+            int typeCode,
+            string head,
+            int targetVersion
+        )
+        {
+            var seed = new DxfDatabase("AC1024");
+            seed.NamedObjectsDictionary.SetAt("ACAD_VISUALSTYLE", new DxfDBDictionary());
+            DxfDBDictionary seedDict = seed.VisualStyleDictionary;
+            seedDict.Item.File.AddClass("VISUALSTYLE", "AcDbVisualStyle", 4095);
+            int[] codes = DwgObjectReader.VisualStyleCodes2010;
+            string kinds = DwgObjectReader.VisualStyleKinds;
+            string[] tokens = head.Split(' ');
+            seedDict.Add(canonicalName, "VISUALSTYLE", b =>
+            {
+                b.Group(100, "AcDbVisualStyle");
+                b.Group(2, canonicalName);
+                b.Group(70, typeCode.ToString(CultureInfo.InvariantCulture));
+                b.Group(177, "2");
+                b.Group(291, "0");
+
+                for (int i = 0; i < codes.Length; i++)
+                {
+                    string value = tokens[i];
+                    int code = codes[i];
+
+                    if (kinds[i] == '6')
+                    {
+                        int comma = value.IndexOf(',');
+                        b.Group(code, comma >= 0 ? value.Substring(0, comma) : value);
+
+                        if (comma >= 0)
+                        {
+                            b.Group(code + 358, value.Substring(comma + 1));
+                        }
+                    }
+                    else
+                    {
+                        b.Group(code, value);
+                    }
+
+                    b.Group(176, "1");
+                }
+            });
+            seedDict.Item.File.CountClass("VISUALSTYLE");
+
+            string dxf2010;
+            using (var memory = new MemoryStream())
+            {
+                seed.Save(memory);
+                dxf2010 = Encoding.UTF8.GetString(memory.GetBuffer(), 0, (int)memory.Length);
+            }
+
+            string dxf2013 = DxfVersionConverter.Convert(dxf2010, 1027, null);
+            string dxfTarget =
+                targetVersion >= 1027 ? dxf2013 : DxfVersionConverter.Convert(dxf2013, targetVersion, null);
+
+            using (var stream = new MemoryStream(Encoding.UTF8.GetBytes(dxfTarget), false))
+            {
+                return DxfDatabase.Open(stream);
+            }
+        }
+
+        private static void CopySubclassGroups(DxfItem source, string marker, Action<int, string> add)
+        {
+            bool copying = false;
+
+            foreach (DxfTypedValue group in source.Groups)
+            {
+                if (!copying)
+                {
+                    if (group.TypeCode == 100 && group.Value.Trim() == marker)
+                    {
+                        copying = true;
+                        add(100, marker);
+                    }
+
+                    continue;
+                }
+
+                add(group.TypeCode, group.Value);
+            }
+        }
+
+        private static IEnumerable<CadPrompt> AskMViewArea(CadCommandContext c, Ref<DisplayBox> area)
+        {
+            yield return CadPrompt.ForPoint("Specify first corner", null, new[] { "Fit" }, "Fit");
+
+            if (c.Input.Is("Fit") || c.Input.IsNone)
+            {
+                area.Value = c.Space.PrintableBounds;
+                yield break;
+            }
+
+            if (!c.Input.IsPoint)
+            {
+                yield break;
+            }
+
+            GeoPoint2 a = c.Input.Point;
+            yield return CadPrompt.ForPoint("Specify opposite corner", a);
+
+            if (!c.Input.IsPoint)
+            {
+                yield break;
+            }
+
+            GeoPoint2 b = c.Input.Point;
+            area.Value = new DisplayBox(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Max(a.X, b.X), Math.Max(a.Y, b.Y));
+        }
+
+        private static IEnumerable<CadPrompt> MViewMultiple(CadCommandContext c, int count)
+        {
+            string arrangement = string.Empty;
+
+            if (count == 2)
+            {
+                yield return CadPrompt.ForKeyword(
+                    "Enter viewport arrangement",
+                    new[] { "Horizontal", "Vertical" },
+                    "Vertical"
+                );
+
+                if (c.Input.Kind != CadInputKind.Keyword && !c.Input.IsNone)
+                {
+                    yield break;
+                }
+
+                arrangement = c.Input.IsNone ? "Vertical" : c.Input.Text;
+            }
+            else if (count == 3)
+            {
+                yield return CadPrompt
+                    .ForKeyword(
+                        "Enter viewport arrangement",
+                        new[] { "Horizontal", "Vertical", "Above", "Below", "Left", "Right" },
+                        "Right"
+                    )
+                    .BreakingBeforeKeywords();
+
+                if (c.Input.Kind != CadInputKind.Keyword && !c.Input.IsNone)
+                {
+                    yield break;
+                }
+
+                arrangement = c.Input.IsNone ? "Right" : c.Input.Text;
+            }
+
+            IReadOnlyList<DisplayBox> pieces = CadTiledViewports.SplitPieces(count, arrangement);
+
+            if (pieces == null || pieces.Count == 0)
+            {
+                yield break;
+            }
+
+            var area = new Ref<DisplayBox> { Value = DisplayBox.Empty };
+
+            foreach (CadPrompt prompt in AskMViewArea(c, area))
+            {
+                yield return prompt;
+            }
+
+            if (area.Value.IsEmpty)
+            {
+                yield break;
+            }
+
+            // Create the secondary pieces first and the dominant piece (index 0) last so the newest viewport matches AutoCAD 2021.
+            var specs = new List<MViewSpec>(pieces.Count);
+
+            for (int i = 1; i < pieces.Count; i++)
+            {
+                specs.Add(new MViewSpec(MapNormalized(area.Value, pieces[i])));
+            }
+
+            specs.Add(new MViewSpec(MapNormalized(area.Value, pieces[0])));
+            CreateMViewViewports(c, specs);
+        }
+
+        private static IEnumerable<CadPrompt> MViewRestore(CadCommandContext c)
+        {
+            CadTiledViewports tiled = c.Document.TiledViewports;
+            IReadOnlyList<CadTiledViewport> tiles;
+
+            while (true)
+            {
+                yield return CadPrompt.ForKeywordOrText(
+                    "Enter viewport configuration name or",
+                    new[] { "?" },
+                    "*Active"
+                );
+
+                if (c.Input.Is("?"))
+                {
+                    foreach (CadPrompt prompt in VportsList(c, tiled))
+                    {
+                        yield return prompt;
+                    }
+
+                    continue;
+                }
+
+                string name = Typed(c) ?? "*Active";
+                tiles = string.Equals(name, "*Active", StringComparison.OrdinalIgnoreCase)
+                    ? tiled.Tiles
+                    : tiled.Saved(name);
+
+                if (tiles != null && tiles.Count > 0)
+                {
+                    break;
+                }
+
+                c.Write("Cannot find viewport configuration \"" + name + "\".");
+            }
+
+            var area = new Ref<DisplayBox> { Value = DisplayBox.Empty };
+
+            foreach (CadPrompt prompt in AskMViewArea(c, area))
+            {
+                yield return prompt;
+            }
+
+            if (area.Value.IsEmpty)
+            {
+                yield break;
+            }
+
+            var specs = new List<MViewSpec>(tiles.Count);
+
+            foreach (CadTiledViewport tile in tiles)
+            {
+                var norm = new DisplayBox(tile.Left, tile.Bottom, tile.Right, tile.Top);
+                specs.Add(new MViewSpec(MapNormalized(area.Value, norm)));
+            }
+
+            CreateMViewViewports(c, specs);
+        }
+
+        private static IEnumerable<CadPrompt> MViewNew(CadCommandContext c)
+        {
+            yield return CadPrompt.ForPoint("Specify first corner");
+
+            if (!c.Input.IsPoint)
+            {
+                yield break;
+            }
+
+            GeoPoint2 a = c.Input.Point;
+            yield return CadPrompt.ForPoint("Specify opposite corner", a);
+
+            if (!c.Input.IsPoint)
+            {
+                yield break;
+            }
+
+            GeoPoint2 b = c.Input.Point;
+
+            while (true)
+            {
+                yield return CadPrompt
+                    .ForPoint("Specify first corner (or press ENTER to accept)")
+                    .Refusing("Invalid window specification.");
+
+                if (c.Input.IsNone)
+                {
+                    break;
+                }
+
+                if (!c.Input.IsPoint)
+                {
+                    yield break;
+                }
+
+                a = c.Input.Point;
                 yield return CadPrompt.ForPoint("Specify opposite corner", a);
 
                 if (!c.Input.IsPoint)
@@ -1918,113 +2885,206 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                GeoPoint2 b = c.Input.Point;
-                frame = new DisplayBox(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Max(a.X, b.X), Math.Max(a.Y, b.Y));
-            }
-            else if (c.Input.Is("Fit"))
-            {
-                frame = c.Space.PaperBounds;
-            }
-            else if (c.Input.Is("Object"))
-            {
-                // A closed polyline, circle, ellipse, spline or region becomes the viewport: its frame the box of the object, the
-                // object its border, as AutoCAD 2021's MVIEW Object makes one.
-                DxfEntity picked = null;
-                GeoAabb3 box = default;
-
-                while (picked == null)
-                {
-                    yield return CadPrompt.ForEntity("Select object to clip viewport");
-
-                    if (c.Input.Kind != CadInputKind.Selection)
-                    {
-                        yield break;
-                    }
-
-                    DxfEntity candidate = c.Document.FindEntity(c.Input.Handles[0]);
-                    string why =
-                        candidate == null
-                            ? "Invalid viewport clip object."
-                            : CadViewportClips.WhyNotMakeViewport(candidate, c.Space, out box);
-
-                    if (why != null)
-                    {
-                        c.Write(why);
-                        continue;
-                    }
-
-                    picked = candidate;
-                }
-
-                clipHandle = picked.Handle;
-                frame = new DisplayBox(box.Min.X, box.Min.Y, box.Max.X, box.Max.Y);
-            }
-            else if (c.Input.Is("Polygonal"))
-            {
-                // The points of a polygon as PLINE asks them, as VPCLIP's Polygonal does: a closed polyline of them becomes the
-                // viewport's border and its frame the box of it. AutoCAD 2021 made the polyline before the viewport.
-                var points = new List<GeoPoint2>();
-                var bulges = new List<double>();
-
-                foreach (CadPrompt prompt in ClipPolygon(c, points, bulges))
-                {
-                    yield return prompt;
-                }
-
-                if (points.Count < 3)
-                {
-                    yield break;
-                }
-
-                polygonal = new DxfPolyline();
-
-                for (int i = 0; i < points.Count; i++)
-                {
-                    polygonal.AddVertexAt(i, points[i], bulges[i], 0.0, 0.0);
-                }
-
-                polygonal.Closed = true;
-
-                if (!DxfViewport.CanClip(polygonal, out GeoAabb3 box))
-                {
-                    c.Write("Clip object must be closed.");
-                    yield break;
-                }
-
-                frame = new DisplayBox(box.Min.X, box.Min.Y, box.Max.X, box.Max.Y);
-            }
-            else
-            {
-                yield break;
+                b = c.Input.Point;
             }
 
-            if (frame.Width <= 0.0 || frame.Height <= 0.0)
+            double modelWidth = Math.Abs(b.X - a.X);
+            double modelHeight = Math.Abs(b.Y - a.Y);
+
+            if (!(modelWidth > 0.0) || !(modelHeight > 0.0))
             {
                 c.Write("*Invalid* The corners lie in a line.");
                 yield break;
             }
 
+            yield return CadPrompt.ForPoint("Specify location of view or <Right-click to change scale>");
+
+            if (!c.Input.IsPoint)
+            {
+                yield break;
+            }
+
+            DisplayBox sheet = c.Space.PaperBounds.IsEmpty ? c.Space.PrintableBounds : c.Space.PaperBounds;
+            DisplayBox frame = SizedFrameAt(c.Database, sheet, c.Input.Point, modelWidth, modelHeight);
+            var viewCenter = new GeoPoint2((a.X + b.X) / 2.0, (a.Y + b.Y) / 2.0);
+            CreateMViewViewports(c, new[] { new MViewSpec(frame, viewCenter, modelHeight) });
+        }
+
+        private static IEnumerable<CadPrompt> MViewNamed(CadCommandContext c)
+        {
+            DxfViewTableRecord view;
+
+            while (true)
+            {
+                yield return CadPrompt.ForKeywordOrText("Enter view name to insert or", new[] { "?" }, null);
+
+                if (c.Input.Is("?"))
+                {
+                    yield return CadPrompt.ForString("Enter view name(s) to list", "*");
+                    ListViews(c, Typed(c) ?? "*");
+                    continue;
+                }
+
+                string name = Typed(c);
+
+                if (name == null)
+                {
+                    yield break;
+                }
+
+                DxfViewTableRecord found = CadNamedViews.Find(c, name);
+
+                if (found != null && !found.IsPaperspaceView)
+                {
+                    view = found;
+                    break;
+                }
+
+                c.Write("Cannot find view \"" + name + "\".");
+            }
+
+            yield return CadPrompt.ForPoint("Specify location of view or <Right-click to change scale>");
+
+            if (!c.Input.IsPoint)
+            {
+                yield break;
+            }
+
+            double viewHeight = view.Height > 0.0 ? view.Height : 1.0;
+            double viewWidth = view.Width > 0.0 ? view.Width : viewHeight;
+            DisplayBox sheet = c.Space.PaperBounds.IsEmpty ? c.Space.PrintableBounds : c.Space.PaperBounds;
+            DisplayBox frame = SizedFrameAt(c.Database, sheet, c.Input.Point, viewWidth, viewHeight);
+            CreateMViewViewports(c, new[] { new MViewSpec(frame, view.CenterPoint, viewHeight) });
+        }
+
+        private static DisplayBox MapNormalized(DisplayBox area, DisplayBox normalized) =>
+            new DisplayBox(
+                area.MinX + normalized.MinX * area.Width,
+                area.MinY + normalized.MinY * area.Height,
+                area.MinX + normalized.MaxX * area.Width,
+                area.MinY + normalized.MaxY * area.Height
+            );
+
+        /// <summary>
+        /// AutoCAD 2021's MVIEW NEw / NAmed default frame: largest scale &lt;= 1:1 from the drawing's scale list
+        /// whose scaled view fits within 0.45 * sheet width and 0.95 * sheet height (within tolerance), centred at the picked point.
+        /// </summary>
+        private static DisplayBox SizedFrameAt(
+            DxfDatabase database,
+            DisplayBox sheet,
+            GeoPoint2 center,
+            double modelWidth,
+            double modelHeight
+        )
+        {
+            double scale = PickAutoViewScale(database, sheet, modelWidth, modelHeight);
+            double w = modelWidth * scale;
+            double h = modelHeight * scale;
+            return new DisplayBox(center.X - w / 2.0, center.Y - h / 2.0, center.X + w / 2.0, center.Y + h / 2.0);
+        }
+
+        private static double PickAutoViewScale(
+            DxfDatabase database,
+            DisplayBox sheet,
+            double modelWidth,
+            double modelHeight
+        )
+        {
+            // Tolerance in paper units (inches or millimetres): AutoCAD 2021 measurements bound it between 1.1e-7
+            // (Letter 10.99999976 in accepts 4.95 at 1:1) and ~0.005 (Microsoft Print to PDF A3 419.988983 mm rejects 189).
+            const double FitTolerance = 1e-6;
+            double maxW = sheet.Width * 0.45;
+            double maxH = sheet.Height * 0.95;
+
+            if (!(maxW > 0.0) || !(maxH > 0.0))
+            {
+                return 1.0;
+            }
+
+            var candidates = new List<double>();
+            List<DxfAnnotationScale> defined = Scales(database);
+
+            if (defined.Count > 0)
+            {
+                foreach (DxfAnnotationScale entry in defined)
+                {
+                    if (entry.PaperUnits > 0.0 && entry.DrawingUnits > 0.0)
+                    {
+                        candidates.Add(entry.PaperUnits / entry.DrawingUnits);
+                    }
+                }
+            }
+            else
+            {
+                foreach (CadScaleListRow entry in DefaultScales(database))
+                {
+                    if (entry.PaperUnits > 0.0 && entry.DrawingUnits > 0.0)
+                    {
+                        candidates.Add(entry.PaperUnits / entry.DrawingUnits);
+                    }
+                }
+            }
+
+            double best = 0.0;
+            double smallest = double.PositiveInfinity;
+
+            foreach (double scale in candidates)
+            {
+                if (scale > 0.0 && scale <= 1.0 + 1e-12)
+                {
+                    if (scale < smallest)
+                    {
+                        smallest = scale;
+                    }
+
+                    if (
+                        modelWidth * scale <= maxW + FitTolerance
+                        && modelHeight * scale <= maxH + FitTolerance
+                        && scale > best
+                    )
+                    {
+                        best = scale;
+                    }
+                }
+            }
+
+            if (best > 0.0)
+            {
+                return best;
+            }
+
+            if (!double.IsInfinity(smallest) && smallest > 0.0)
+            {
+                return smallest;
+            }
+
+            double fallback = Math.Min(1.0, Math.Min(maxW / modelWidth, maxH / modelHeight));
+            return fallback > 0.0 ? fallback : 1.0;
+        }
+
+        private static void CreateMViewViewports(
+            CadCommandContext c,
+            IReadOnlyList<MViewSpec> specs,
+            DxfPolyline polygonal = null,
+            string clipHandle = null
+        )
+        {
+            foreach (MViewSpec spec in specs)
+            {
+                if (spec.Frame.Width <= 0.0 || spec.Frame.Height <= 0.0)
+                {
+                    c.Write("*Invalid* The corners lie in a line.");
+                    return;
+                }
+            }
+
             // The viewport shows all of model space, as AutoCAD's MVIEW zooms a new viewport to the extents (or to
-            // LIMMIN..LIMMAX when model space is empty).
+            // LIMMIN..LIMMAX when model space is empty), unless an explicit view (NEw/NAmed) was supplied.
             DisplayBox model = c.Document.GetDisplay(c.Document.ModelSpace).Bounds;
 
             if (model.IsEmpty)
             {
                 model = CadLimits.ModelBox(c.Document);
-            }
-
-            double viewHeight = 1.0;
-            var viewCenter = new GeoPoint2(0.0, 0.0);
-
-            if (!model.IsEmpty)
-            {
-                viewCenter = new GeoPoint2((model.MinX + model.MaxX) / 2.0, (model.MinY + model.MaxY) / 2.0);
-                viewHeight = Math.Max(model.Height, model.Width * frame.Height / frame.Width);
-
-                if (viewHeight <= 0.0)
-                {
-                    viewHeight = 1.0;
-                }
             }
 
             CadSpace space = c.Space;
@@ -2040,31 +3100,64 @@ namespace OpenCAD2D
                 }
 
                 DxfEntity border = polygonal == null ? null : s.Append(space, Current(c, polygonal));
-                var viewport = new DxfViewport();
-                s.Append(space, Current(c, viewport));
-                viewport.CenterPoint = new GeoPoint3(
-                    (frame.MinX + frame.MaxX) / 2.0,
-                    (frame.MinY + frame.MaxY) / 2.0,
-                    0.0
-                );
-                viewport.Width = frame.Width;
-                viewport.Height = frame.Height;
-                viewport.ViewCenter = viewCenter;
-                viewport.ViewHeight = viewHeight;
-                viewport.On = true;
-                s.Document.Ucs.CopyModelIconTo(viewport);
 
-                if (border != null)
+                foreach (MViewSpec spec in specs)
                 {
-                    viewport.ClipTo(border);
-                }
-                else if (clipHandle != null)
-                {
-                    viewport.ClipTo(s.Document.FindEntity(clipHandle));
-                }
+                    DisplayBox frame = spec.Frame;
+                    double viewHeight;
+                    GeoPoint2 viewCenter;
 
-                // The layers frozen in new viewports (New VP Freeze, VPLAYER Vpvisdflt) were frozen in this one as it was
-                // appended, as AutoCAD freezes them.
+                    if (spec.ViewCenter.HasValue && spec.ViewHeight.HasValue && spec.ViewHeight.Value > 0.0)
+                    {
+                        viewCenter = spec.ViewCenter.Value;
+                        viewHeight = spec.ViewHeight.Value;
+                    }
+                    else
+                    {
+                        viewHeight = 1.0;
+                        viewCenter = new GeoPoint2(0.0, 0.0);
+
+                        if (!model.IsEmpty)
+                        {
+                            viewCenter = new GeoPoint2(
+                                (model.MinX + model.MaxX) / 2.0,
+                                (model.MinY + model.MaxY) / 2.0
+                            );
+                            viewHeight = Math.Max(model.Height, model.Width * frame.Height / frame.Width);
+
+                            if (viewHeight <= 0.0)
+                            {
+                                viewHeight = 1.0;
+                            }
+                        }
+                    }
+
+                    var viewport = new DxfViewport();
+                    s.Append(space, Current(c, viewport));
+                    viewport.CenterPoint = new GeoPoint3(
+                        (frame.MinX + frame.MaxX) / 2.0,
+                        (frame.MinY + frame.MaxY) / 2.0,
+                        0.0
+                    );
+                    viewport.Width = frame.Width;
+                    viewport.Height = frame.Height;
+                    viewport.ViewCenter = viewCenter;
+                    viewport.ViewHeight = viewHeight;
+                    viewport.On = true;
+                    s.Document.Ucs.CopyModelIconTo(viewport);
+
+                    if (border != null)
+                    {
+                        viewport.ClipTo(border);
+                    }
+                    else if (clipHandle != null)
+                    {
+                        viewport.ClipTo(s.Document.FindEntity(clipHandle));
+                    }
+
+                    // The layers frozen in new viewports (New VP Freeze, VPLAYER Vpvisdflt) were frozen in this one as it was
+                    // appended, as AutoCAD freezes them.
+                }
             });
         }
 

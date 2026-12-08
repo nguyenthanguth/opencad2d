@@ -266,6 +266,16 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Gets the normalized rectangles of a 2, 3 or 4 viewport split (for <c>MVIEW</c> 2/3/4 and <c>-VPORTS</c>), the
+        /// dominant piece first, in (0, 0)–(1, 1); null when the arrangement is unknown.
+        /// </summary>
+        internal static IReadOnlyList<DisplayBox> SplitPieces(int count, string arrangement)
+        {
+            List<double[]> pieces = Pieces(count, arrangement ?? string.Empty);
+            return pieces?.Select(p => new DisplayBox(p[0], p[1], p[2], p[3])).ToList();
+        }
+
+        /// <summary>
         /// Applies a standard configuration of the Viewports dialog to the whole drawing area (Apply to: Display) or to the
         /// current tile (Apply to: Current Viewport); Single with Display keeps the current tile alone, with Current Viewport
         /// changes nothing. One undo step.

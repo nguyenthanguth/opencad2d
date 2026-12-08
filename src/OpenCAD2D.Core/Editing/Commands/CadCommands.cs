@@ -361,9 +361,6 @@ namespace OpenCAD2D
             "Object",
         };
 
-        private const string ZoomPaperScaleNote =
-            "nXP scales the view of a viewport to paper space, which needs a viewport's model space (MSPACE): the view is as it was.";
-
         /// <summary>AutoCAD 2021's refusal for non-numeric text (or a nested 'ZOOM) at ZOOM's main prompt.</summary>
         internal const string ZoomRefusal = "Requires a distance, numberX, or option keyword.";
 
@@ -373,26 +370,21 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Reads a ZOOM scale answer: a positive finite factor (or fraction such as <c>1/50</c>), optionally followed by
-        /// <c>X</c> (relative to the current view) or, when <paramref name="parsePaper"/> is true, <c>XP</c> (paper-space
-        /// scale through an unlocked viewport). Sets <paramref name="nonPositive"/> for a valid number that is nought or
-        /// negative, and <paramref name="paperOutside"/> when a positive <c>nXP</c> is typed with <paramref name="allowPaper"/>
-        /// false.
+        /// <c>X</c> (relative to the current view) or <c>XP</c> (paper-space scale through an unlocked viewport, or
+        /// relative to the current view outside one, as AutoCAD 2021 treats it). Sets <paramref name="nonPositive"/>
+        /// for a valid number that is nought or negative.
         /// </summary>
         private static bool TryZoomScale(
             string text,
-            bool parsePaper,
-            bool allowPaper,
             out double factor,
             out bool paper,
             out bool relative,
-            out bool nonPositive,
-            out bool paperOutside
+            out bool nonPositive
         )
         {
             string typed = text.Trim();
-            paper = parsePaper && typed.EndsWith("XP", StringComparison.OrdinalIgnoreCase);
+            paper = typed.EndsWith("XP", StringComparison.OrdinalIgnoreCase);
             relative = !paper && typed.EndsWith("X", StringComparison.OrdinalIgnoreCase);
-            paperOutside = false;
             string number = typed.Substring(
                 0,
                 typed.Length
@@ -410,19 +402,40 @@ namespace OpenCAD2D
                 return false;
             }
 
-            if (paper && !allowPaper)
-            {
-                paperOutside = true;
-                return false;
-            }
-
             return true;
         }
 
         private static IEnumerable<CadPrompt> Zoom(CadCommandContext c)
         {
-            // Through an unlocked viewport the viewport's view is zoomed; through one whose display is locked, the paper, as AutoCAD's.
+            // Through an unlocked viewport the viewport's view is zoomed; through one whose display is locked, the paper is
+            // zoomed (with AutoCAD's space-switch notices) while keeping ActiveViewport so Object/Center still map model picks
+            // onto the paper through the locked viewport.
             DxfViewport through = c.Document.ActiveViewport;
+            bool lockedViewport = through != null && through.Locked;
+
+            if (lockedViewport)
+            {
+                c.Write("Viewport is view-locked. Switching to Paper space.");
+            }
+
+            try
+            {
+                foreach (CadPrompt prompt in ZoomCore(c, through))
+                {
+                    yield return prompt;
+                }
+            }
+            finally
+            {
+                if (lockedViewport)
+                {
+                    c.Write("Switching back to Model space.");
+                }
+            }
+        }
+
+        private static IEnumerable<CadPrompt> ZoomCore(CadCommandContext c, DxfViewport through)
+        {
             bool intoViewport = through != null && !through.Locked;
             string viewportHandle = intoViewport ? through.Handle : null;
 
@@ -454,22 +467,13 @@ namespace OpenCAD2D
                     if (
                         !TryZoomScale(
                             c.Input.Text,
-                            parsePaper: true,
-                            allowPaper: intoViewport,
                             out typedFactor,
                             out typedPaper,
                             out typedRelative,
-                            out bool nonPositive,
-                            out bool paperOutside
+                            out bool nonPositive
                         )
                     )
                     {
-                        if (paperOutside)
-                        {
-                            c.Write(ZoomPaperScaleNote);
-                            yield break;
-                        }
-
                         c.Write(nonPositive ? PositiveNonZero : ZoomRefusal);
                         continue;
                     }
@@ -652,23 +656,20 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    // A number is the height of the view; nX is the height now, over n (3X from 30 is 10); nXP in a viewport sets its paper scale.
+                    // A number is the height of the view; nX (and nXP outside an unlocked viewport) is the height now, over n (3X from 30 is 10); nXP in an unlocked viewport sets its paper scale.
                     if (
                         TryZoomScale(
                             c.Input.Text,
-                            parsePaper: intoViewport,
-                            allowPaper: intoViewport,
                             out double factor,
                             out bool paper,
                             out bool relative,
-                            out bool nonPositive,
-                            out _
+                            out bool nonPositive
                         )
                     )
                     {
                         double next =
-                            paper ? viewport.Height / factor
-                            : relative ? height / factor
+                            paper && intoViewport ? viewport.Height / factor
+                            : relative || paper ? height / factor
                             : factor;
 
                         if (!(next > c.Session.Tolerance.EqualPoint) || double.IsNaN(next) || double.IsInfinity(next))
@@ -708,26 +709,9 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    if (
-                        TryZoomScale(
-                            c.Input.Text,
-                            parsePaper: true,
-                            allowPaper: intoViewport,
-                            out factor,
-                            out paper,
-                            out relative,
-                            out bool nonPositive,
-                            out bool paperOutside
-                        )
-                    )
+                    if (TryZoomScale(c.Input.Text, out factor, out paper, out relative, out bool nonPositive))
                     {
                         break;
-                    }
-
-                    if (paperOutside)
-                    {
-                        c.Write(ZoomPaperScaleNote);
-                        yield break;
                     }
 
                     c.Write(nonPositive ? PositiveNonZero : ZoomSubRefusal);
@@ -745,7 +729,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    CadZoom.Scaled(view, extents, factor, relative);
+                    CadZoom.Scaled(view, extents, factor, relative || paper);
                 }
             }
             else if (c.Input.Kind == CadInputKind.Text)
@@ -770,7 +754,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    CadZoom.Scaled(view, extents, typedFactor, typedRelative);
+                    CadZoom.Scaled(view, extents, typedFactor, typedRelative || typedPaper);
                 }
             }
             else if (c.Input.Is("Previous"))
