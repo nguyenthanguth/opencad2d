@@ -840,7 +840,10 @@ namespace OpenCAD2D
 
                 foreach (DxfEntity entity in entities)
                 {
-                    entity.Erase();
+                    if (!s.IsHandled(entity.Handle))
+                    {
+                        entity.Erase();
+                    }
                 }
 
                 if (request.ObjectAction == CadBlockObjectAction.ConvertToBlock)
@@ -857,10 +860,9 @@ namespace OpenCAD2D
                 }
             });
 
-            if (result.Succeeded && snapshot != null)
+            if (result.Succeeded)
             {
-                LastErased.Remove(c.Document);
-                LastErased.Add(c.Document, snapshot);
+                CommitErased(c, snapshot);
             }
 
             if (result.Succeeded)
@@ -2915,10 +2917,9 @@ namespace OpenCAD2D
             List<string> written = entities.Select(e => e.Handle).ToList();
             ErasedSet snapshot = CaptureErased(c, written);
 
-            if (EraseAll(c, written) && snapshot != null)
+            if (EraseAll(c, written))
             {
-                LastErased.Remove(c.Document);
-                LastErased.Add(c.Document, snapshot);
+                CommitErased(c, snapshot);
             }
         }
 

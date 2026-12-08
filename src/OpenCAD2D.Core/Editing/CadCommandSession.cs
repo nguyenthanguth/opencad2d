@@ -2547,6 +2547,20 @@ namespace OpenCAD2D
 
             JoinTypedFormsToCommand();
 
+            // Any completed command other than U/UNDO/REDO/MREDO clears pending redo, as AutoCAD 2021 does (ID, DIST, REGEN, ZOOM P).
+            if (
+                outcome == CadCommandOutcome.Completed
+                && Current != null
+                && !ReferenceEquals(Current, _lispCommand)
+                && !string.Equals(Current.Name, "U", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(Current.Name, "UNDO", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(Current.Name, "REDO", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(Current.Name, "MREDO", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                Document.ForgetRedo();
+            }
+
             try
             {
                 _body?.Dispose();

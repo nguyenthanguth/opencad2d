@@ -410,6 +410,53 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void TwoCtrlZThenTwoCtrlY_AndRedoButton_RestoreBothLinesViaMredoOne_WhileTypedRedoKeepsRule()
+        {
+            MainViewModel model = Opened();
+            int initial = model.Document.EntityCount;
+
+            AddLine(model);
+            AddLine(model);
+            Assert.Equal(initial + 2, model.Document.EntityCount);
+
+            // Two Ctrl+Z then two Ctrl+Y restore both lines and clear HasStepsToRedo.
+            Assert.True(model.RunKey("Ctrl+Z"));
+            Assert.True(model.RunKey("Ctrl+Z"));
+            Assert.Equal(initial, model.Document.EntityCount);
+            Assert.True(model.Document.HasStepsToRedo);
+            Assert.True(model.RedoCommand.CanExecute(null));
+
+            Assert.True(model.RunKey("Ctrl+Y"));
+            Assert.Equal(initial + 1, model.Document.EntityCount);
+            Assert.True(model.Document.HasStepsToRedo);
+            Assert.True(model.RedoCommand.CanExecute(null));
+
+            Assert.True(model.RunKey("Ctrl+Y"));
+            Assert.Equal(initial + 2, model.Document.EntityCount);
+            Assert.False(model.Document.HasStepsToRedo);
+            Assert.False(model.RedoCommand.CanExecute(null));
+
+            // The Redo QAT/ribbon button uses the same MREDO 1 path.
+            model.UndoCommand.Execute(null);
+            model.UndoCommand.Execute(null);
+            Assert.Equal(initial, model.Document.EntityCount);
+            model.RedoCommand.Execute(null);
+            Assert.Equal(initial + 1, model.Document.EntityCount);
+            model.RedoCommand.Execute(null);
+            Assert.Equal(initial + 2, model.Document.EntityCount);
+            Assert.False(model.Document.HasStepsToRedo);
+
+            // Typed REDO still follows AutoCAD's one-batch rule.
+            model.Execute("U");
+            model.Execute("U");
+            model.Execute("REDO");
+            Assert.Equal(initial + 1, model.Document.EntityCount);
+            model.Execute("REDO");
+            Assert.Equal("REDO must immediately follow the U or UNDO command.", model.History.Last());
+            Assert.Equal(initial + 1, model.Document.EntityCount);
+        }
+
+        [Fact]
         public void NewFromTemplateCommand_EndsTheCommandRunningBeforeSelectTemplate()
         {
             MainViewModel model = Opened();

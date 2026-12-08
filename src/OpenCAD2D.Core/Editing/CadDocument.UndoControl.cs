@@ -93,19 +93,130 @@ namespace OpenCAD2D
             ForgetUndoMarks();
         }
 
-        // The marks UNDO Mark set and UNDO Back has not taken: the position of the undo list each was set at, the latest last.
+        // The marks UNDO Mark set and UNDO Back / U / UNDO <N> have not taken: the position of the undo list each was set at, the latest last.
         private readonly List<int> _undoMarks = new List<int>();
+
+        // Marks taken by U / UNDO <N> / UNDO Back, waiting to be restored by REDO / MREDO (latest-undone last).
+        private readonly List<int> _redoneMarks = new List<int>();
+
+        // Number of operations (steps + marks) undone by the last U / UNDO command; 0 once redone or cleared.
+        private int _lastUndoBatch;
+
+        /// <summary>Gets the number of active marks placed by UNDO Mark (the UNDOMARKS system variable).</summary>
+        internal int UndoMarkCount => _undoMarks.Count;
+
+        /// <summary>Gets or sets the number of operations undone by the last U or UNDO command, for REDO and MREDO Last.</summary>
+        internal int LastUndoBatch
+        {
+            get => _lastUndoBatch;
+            set => _lastUndoBatch = value;
+        }
+
+        /// <summary>Gets whether the top active undo mark stands at the current undo position.</summary>
+        internal bool HasUndoMarkAtPosition => _undoMarks.Count > 0 && _undoMarks[_undoMarks.Count - 1] == _position;
+
+        /// <summary>Gets whether the top undone mark waiting for redo stands at the current undo position.</summary>
+        internal bool HasRedoMarkAtPosition =>
+            _redoneMarks.Count > 0 && _redoneMarks[_redoneMarks.Count - 1] == _position;
+
+        /// <summary>Gets whether a step or an undone mark is available for REDO or MREDO.</summary>
+        internal bool HasAnythingToRedo =>
+            CanRedo || (_groupDepth == 0 && _undoControl != CadUndoControl.None && HasRedoMarkAtPosition);
+
+        /// <summary>Whether any active undo mark stands at <paramref name="position"/>.</summary>
+        private bool HasUndoMarkAt(int position)
+        {
+            for (int i = _undoMarks.Count - 1; i >= 0; i--)
+            {
+                if (_undoMarks[i] == position)
+                {
+                    return true;
+                }
+
+                if (_undoMarks[i] < position)
+                {
+                    break;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Whether any undone mark waiting for redo stands at <paramref name="position"/>.</summary>
+        private bool HasRedoMarkAt(int position)
+        {
+            for (int i = _redoneMarks.Count - 1; i >= 0; i--)
+            {
+                if (_redoneMarks[i] == position)
+                {
+                    return true;
+                }
+
+                if (_redoneMarks[i] > position)
+                {
+                    break;
+                }
+            }
+
+            return false;
+        }
 
         /// <summary>
         /// UNDO Mark: marks the place the undo list stands at now, as AutoCAD 2021 puts a mark in its undo list; marks stack, the
         /// latest taken first by <see cref="TakeUndoMark"/>. A real-time zoom or pan after the mark is a step of its own, as the
-        /// mark ends the one before it.
+        /// mark ends the one before it, and any pending redo is cleared.
         /// </summary>
         internal void MarkUndo()
         {
+            ForgetRedo();
             _realTimeStep = null;
             _realTimeViewStep = null;
             _undoMarks.Add(_position);
+        }
+
+        /// <summary>Peeks the latest active mark position without removing it; false where there is none.</summary>
+        internal bool PeekUndoMark(out int position)
+        {
+            if (_undoMarks.Count == 0)
+            {
+                position = 0;
+                return false;
+            }
+
+            position = _undoMarks[_undoMarks.Count - 1];
+            return true;
+        }
+
+        /// <summary>
+        /// Consumes the top active mark if it stands at the current position and pushes it onto the redo mark stack so
+        /// REDO and MREDO can restore it.
+        /// </summary>
+        internal bool UndoMarkAtPosition()
+        {
+            if (!HasUndoMarkAtPosition)
+            {
+                return false;
+            }
+
+            int mark = _undoMarks[_undoMarks.Count - 1];
+            _undoMarks.RemoveAt(_undoMarks.Count - 1);
+            _redoneMarks.Add(mark);
+            return true;
+        }
+
+        /// <summary>Restores the top undone mark if it stands at the current position.</summary>
+        internal bool RedoMarkAtPosition()
+        {
+            if (!HasRedoMarkAtPosition)
+            {
+                return false;
+            }
+
+            int mark = _redoneMarks[_redoneMarks.Count - 1];
+            _redoneMarks.RemoveAt(_redoneMarks.Count - 1);
+            _undoMarks.Add(mark);
+            UndoListEnded = false;
+            return true;
         }
 
         /// <summary>
@@ -271,10 +382,38 @@ namespace OpenCAD2D
         /// <summary>UNDO End: closes the group; nothing is said where none is open.</summary>
         internal void EndUndoGroup() => _undoGroup = 0;
 
+        private static bool IsCombinedViewStep(CadUndoStep step) =>
+            step.Routine == null
+            && (
+                string.Equals(step.Name, "ZOOM", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(step.Name, "PAN", StringComparison.OrdinalIgnoreCase)
+            );
+
+        private static bool IsCombinedLayerStep(CadUndoStep step) =>
+            step.Routine == null
+            && (
+                string.Equals(step.Name, "LAYER", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(step.Name, "-LAYER", StringComparison.OrdinalIgnoreCase)
+            );
+
+        /// <summary>
+        /// Whether two adjacent steps outside a BEgin..End group and not separated by an undo mark combine into one
+        /// operation under UNDO Control Combine (ZOOM/PAN) or Layer (LAYER/-LAYER).
+        /// </summary>
+        private bool CombinesAdjacent(CadUndoStep first, CadUndoStep second, int boundary, bool redo) =>
+            first.GroupId == 0
+            && second.GroupId == 0
+            && !(redo ? HasRedoMarkAt(boundary) : HasUndoMarkAt(boundary))
+            && (
+                (UndoCombine && IsCombinedViewStep(first) && IsCombinedViewStep(second))
+                || (UndoLayer && IsCombinedLayerStep(first) && IsCombinedLayerStep(second))
+            );
+
         /// <summary>
         /// The steps an undo takes, the last first, and the position it leaves: the last step; the steps joined to it (F7 pressed
-        /// after a LINE is taken back with it, as AutoCAD's U takes both); and, where the last step is one of a closed group, the
-        /// whole of the group. While a group is open U takes one step of it at a time.
+        /// after a LINE is taken back with it, as AutoCAD's U takes both); consecutive ZOOM/PAN or LAYER/-LAYER steps when
+        /// UNDO Control Combine or Layer is Yes; and, where the last step is one of a closed group, the whole of the group.
+        /// While a group is open U takes one step of it at a time.
         /// </summary>
         private List<CadUndoStep> StepsToUndo(out int position)
         {
@@ -290,6 +429,7 @@ namespace OpenCAD2D
                 if (
                     !last.JoinsPrevious
                     && !(last.GroupId != 0 && last.GroupId != _undoGroup && before.GroupId == last.GroupId)
+                    && !CombinesAdjacent(last, before, position, false)
                 )
                 {
                     break;
@@ -302,7 +442,7 @@ namespace OpenCAD2D
             return undone;
         }
 
-        /// <summary>The steps a redo puts again, the first first, and the position it leaves: the next step, those joined to it, and the rest of its closed group.</summary>
+        /// <summary>The steps a redo puts again, the first first, and the position it leaves: the next step, those joined or combined with it, and the rest of its closed group.</summary>
         private List<CadUndoStep> StepsToRedo(out int position)
         {
             position = _position;
@@ -317,6 +457,7 @@ namespace OpenCAD2D
                 if (
                     !next.JoinsPrevious
                     && !(last.GroupId != 0 && last.GroupId != _undoGroup && next.GroupId == last.GroupId)
+                    && !CombinesAdjacent(last, next, position, true)
                 )
                 {
                     break;
@@ -330,8 +471,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// What UNDO writes for the next undo, as AutoCAD 2021 words it: the name of the step ("LINE"), or "GROUP" and the names
-        /// of the steps of a group in the order they were made ("GROUP LINE CIRCLE LINE"); null where there is nothing to undo.
+        /// What UNDO writes for the next undo, as AutoCAD 2021 words it: the name of the step ("LINE"), combined names
+        /// ("ZOOM ZOOM", "-LAYER -LAYER"), or "GROUP" and the names of the steps of a group newest first ("GROUP ARC CIRCLE LINE");
+        /// null where there is nothing to undo.
         /// </summary>
         internal string NextUndoLabel
         {
@@ -348,7 +490,7 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>What UNDO and REDO write for the next redo, worded as <see cref="NextUndoLabel"/> words an undo; null where there is nothing to redo.</summary>
+        /// <summary>What UNDO and REDO write for the next redo, oldest first for a group ("GROUP LINE CIRCLE ARC"); null where there is nothing to redo.</summary>
         internal string NextRedoLabel => CanRedo ? LabelOf(StepsToRedo(out _), true) : null;
 
         /// <summary>The words for one step: its name, or for a step of a routine's command the routine's word and GROUP, in the order U writes them and the reverse for REDO.</summary>
@@ -357,23 +499,57 @@ namespace OpenCAD2D
             : redo ? "GROUP " + step.Routine
             : step.Routine + " GROUP";
 
-        /// <summary>The label of steps in the order they were made.</summary>
+        /// <summary>The label of steps passed in execution order (oldest first): newest first on undo, oldest first on redo.</summary>
         private string LabelOf(List<CadUndoStep> steps, bool redo)
         {
-            // A step that is not of a group keeps the name it always had: a joined step carries the name of the one it joins.
-            if (steps[0].GroupId == 0 || steps[0].GroupId == _undoGroup)
+            // A closed UNDO BEgin..End group writes "GROUP" followed by its steps newest-first on undo and oldest-first on redo.
+            if (steps[0].GroupId != 0 && steps[0].GroupId != _undoGroup)
             {
-                return RoutineLabel(steps[0], redo);
+                var names = new List<string> { "GROUP" };
+
+                if (redo)
+                {
+                    for (int i = 0; i < steps.Count; i++)
+                    {
+                        names.Add(steps[i].Routine ?? steps[i].Name);
+                    }
+                }
+                else
+                {
+                    for (int i = steps.Count - 1; i >= 0; i--)
+                    {
+                        names.Add(steps[i].Routine ?? steps[i].Name);
+                    }
+                }
+
+                return string.Join(" ", names);
             }
 
-            var names = new List<string> { "GROUP" };
+            // Consecutive ZOOM/PAN or LAYER/-LAYER steps combined by UNDO Control list each non-joined step's name.
+            var combined = new List<string>();
 
-            foreach (CadUndoStep step in steps)
+            if (redo)
             {
-                names.Add(step.Routine ?? step.Name);
+                for (int i = 0; i < steps.Count; i++)
+                {
+                    if (!steps[i].JoinsPrevious || i == 0)
+                    {
+                        combined.Add(RoutineLabel(steps[i], true));
+                    }
+                }
+            }
+            else
+            {
+                for (int i = steps.Count - 1; i >= 0; i--)
+                {
+                    if (!steps[i].JoinsPrevious || i == 0)
+                    {
+                        combined.Add(RoutineLabel(steps[i], false));
+                    }
+                }
             }
 
-            return string.Join(" ", names);
+            return combined.Count == 1 ? combined[0] : string.Join(" ", combined);
         }
     }
 }

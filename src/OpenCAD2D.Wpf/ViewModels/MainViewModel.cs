@@ -1537,10 +1537,10 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            string trimmed = name.Trim();
+
             if (_current == null)
             {
-                string trimmed = name.Trim();
-
                 if (CanRunWithoutDocument(trimmed))
                 {
                     Execute(trimmed);
@@ -1555,15 +1555,38 @@ namespace OpenCAD2D.Wpf
             }
 
             AttachTiles(_current);
-            string known = _current.Session.Registry.Find(name)?.Name
-                ?? _current.Session.Registry.FindVariable(name)?.Name;
+            int space = trimmed.IndexOf(' ');
+            string commandName = space >= 0 ? trimmed.Substring(0, space) : trimmed;
+            string known = _current.Session.Registry.Find(commandName)?.Name
+                ?? _current.Session.Registry.FindVariable(commandName)?.Name;
 
             if (known != null)
             {
                 NoteCommandUsed(known);
             }
 
-            _current.Session.Start(name);
+            if (space >= 0)
+            {
+                if (_current.Session.Start(commandName))
+                {
+                    foreach (
+                        string token in trimmed
+                            .Substring(space + 1)
+                            .Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)
+                    )
+                    {
+                        if (_current.Session.IsRunning)
+                        {
+                            _current.Session.FeedTyped(token);
+                        }
+                    }
+                }
+            }
+            else
+            {
+                _current.Session.Start(trimmed);
+            }
+
             SyncHistory();
             RunAfterCommand();
         }
@@ -1909,9 +1932,10 @@ namespace OpenCAD2D.Wpf
 
             CommitPendingView?.Invoke();
 
-            // The same path as REDO typed on the command line.
+            // AutoCAD 2021's ID_Redo macro (^C^C_mredo 1): cancels any command running, then runs MREDO 1 so
+            // repeated Ctrl+Y / Redo clicks step through the redo list instead of stopping after one batch.
             CadUndoStep step = _current.Document.NextRedo;
-            StartCommand("REDO");
+            StartCommand("MREDO 1");
             return step != null && !ReferenceEquals(step, _current.Document.NextRedo);
         }
 

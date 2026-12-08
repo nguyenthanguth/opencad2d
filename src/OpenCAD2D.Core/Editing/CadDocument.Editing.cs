@@ -1047,6 +1047,7 @@ namespace OpenCAD2D
             }
 
             ForgetUndoMarks();
+            _lastUndoBatch = 1;
             _realTimeStep = null;
             _realTimeViewStep = null;
             IReadOnlyList<CadEditRecord> records = RecordsOf(undone);
@@ -1073,6 +1074,7 @@ namespace OpenCAD2D
             }
 
             UndoListEnded = false;
+            _lastUndoBatch = 0;
             LimitUndo();
             _realTimeStep = null;
             _realTimeViewStep = null;
@@ -1963,9 +1965,12 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Forgets the steps undone, which a new step cannot be redone after.</summary>
-        private void ForgetRedo()
+        /// <summary>Forgets the steps undone, which a new step or command cannot be redone after.</summary>
+        internal void ForgetRedo()
         {
+            _redoneMarks.Clear();
+            _lastUndoBatch = 0;
+
             if (_steps.Count > _position)
             {
                 if (_savedPosition > _position)

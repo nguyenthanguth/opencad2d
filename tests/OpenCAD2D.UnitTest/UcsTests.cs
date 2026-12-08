@@ -381,11 +381,11 @@ namespace OpenCAD2D.UnitTest
             Assert.Empty(All<DxfLine>(document.ModelSpace));
             Assert.True(document.Ucs.Current.IsWorld);
 
-            Run(session, "REDO", "REDO");
+            Run(session, "MREDO", "2");
             Assert.Equal(Math.PI / 6.0, document.Ucs.Current.Angle, 12);
             Assert.Single(All<DxfLine>(document.ModelSpace));
 
-            Run(session, "REDO");
+            Run(session, "MREDO", "1");
             Assert.Equal(2, All<DxfLine>(document.ModelSpace).Count);
             Assert.Equal(Math.PI / 6.0, document.Ucs.Current.Angle, 12);
         }

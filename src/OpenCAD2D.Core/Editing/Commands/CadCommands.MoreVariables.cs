@@ -707,6 +707,14 @@ namespace OpenCAD2D
                     s => new double[] { UndoBits(s.Document) }
                 )
             );
+            registry.AddVariable(
+                CadSystemVariable.ReadOnly(
+                    "UNDOMARKS",
+                    CadVariableKind.Integer,
+                    s => s.Document.UndoMarkCount.ToString(CultureInfo.InvariantCulture),
+                    s => new double[] { s.Document.UndoMarkCount }
+                )
+            );
             registry.AddVariable(KeptWhole("LISPINIT", 0, 1, "lispinit", 1).KeptIn(CadVariableStorage.App));
             registry.AddVariable(
                 CadSystemVariable.ReadOnly(
@@ -792,16 +800,18 @@ namespace OpenCAD2D
             return view.Height / view.PixelsPerUnit;
         }
 
-        /// <summary>UNDOCTL: the bits of UNDO's state, 0 where Control is None.</summary>
+        /// <summary>UNDOCTL: the bits of UNDO's state, preserving Combine (16) and Layer (32) when Control is None.</summary>
         private static int UndoBits(CadDocument document) =>
-            document.UndoControl == CadUndoControl.None
-                ? 0
-                : 1
-                    | (document.UndoControl == CadUndoControl.One ? 2 : 0)
-                    | (document.UndoAuto ? 4 : 0)
-                    | (document.IsUndoGroupOpen ? 8 : 0)
-                    | (document.UndoCombine ? 16 : 0)
-                    | (document.UndoLayer ? 32 : 0);
+            (
+                document.UndoControl == CadUndoControl.None
+                    ? 0
+                    : 1
+                        | (document.UndoControl == CadUndoControl.One ? 2 : 0)
+                        | (document.UndoAuto ? 4 : 0)
+                        | (document.IsUndoGroupOpen ? 8 : 0)
+            )
+            | (document.UndoCombine ? 16 : 0)
+            | (document.UndoLayer ? 32 : 0);
 
         private static GeoPoint3 P3(GeoVector3 vector) => new GeoPoint3(vector.X, vector.Y, vector.Z);
 
