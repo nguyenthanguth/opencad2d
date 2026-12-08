@@ -181,6 +181,18 @@ namespace OpenCAD2D
             string pattern,
             double scale,
             double angle
+        ) => Hatch(loops, pattern, scale, angle, DxfMeasurementValue.Metric);
+
+        /// <summary>
+        /// As <see cref="Hatch(IReadOnlyList{ValueTuple{GeoPoint2[], double[], object[]}}, string, double, double)"/>, scaling
+        /// non-ISO built-in patterns to inches when <paramref name="measurement"/> is <see cref="DxfMeasurementValue.English"/>.
+        /// </summary>
+        internal static DxfHatch Hatch(
+            IReadOnlyList<(GeoPoint2[] Points, double[] Bulges, object[] Edges)> loops,
+            string pattern,
+            double scale,
+            double angle,
+            DxfMeasurementValue measurement
         )
         {
             if (loops.Count == 0)
@@ -205,7 +217,8 @@ namespace OpenCAD2D
             }
 
             string name = string.IsNullOrWhiteSpace(pattern) ? "ANSI31" : pattern.Trim().ToUpperInvariant();
-            CadHatchPattern found = name == "SOLID" ? null : CadPatternFile.FindBuiltIn(name);
+            CadHatchPattern found =
+                name == "SOLID" ? null : CadPatternFile.InUnitsOf(CadPatternFile.FindBuiltIn(name), measurement);
 
             if (name != "SOLID" && found == null)
             {

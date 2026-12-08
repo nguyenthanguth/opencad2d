@@ -1836,12 +1836,34 @@ namespace OpenCAD2D
         {
             EnsureGroup(name);
 
-            CadEditResult result = Document.ApplyEdit(name, planned, apply);
+            Tolerance previousTolerance = Document.EditTolerance;
+            double previousGapPixel = Document.EditGapPixel;
+            Document.EditTolerance = Tolerance;
+            Document.EditGapPixel =
+                WorkView is CadView view && view.PixelsPerUnit > 0.0 ? 1.0 / view.PixelsPerUnit : 0.0;
+            CadEditResult result;
+
+            try
+            {
+                result = Document.ApplyEdit(name, planned, apply);
+            }
+            finally
+            {
+                Document.EditTolerance = previousTolerance;
+                Document.EditGapPixel = previousGapPixel;
+            }
 
             if (!result.Succeeded)
             {
                 LastRefusal = result.Message;
                 Write(result.Message);
+            }
+            else if (result.Notices != null)
+            {
+                foreach (string notice in result.Notices)
+                {
+                    Write(notice);
+                }
             }
 
             return result;

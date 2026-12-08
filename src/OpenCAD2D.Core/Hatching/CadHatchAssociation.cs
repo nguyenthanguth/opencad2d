@@ -1,0 +1,1199 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using GeometryHelper;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
+
+namespace OpenCAD2D
+{
+    /// <summary>
+    /// Keeps associative hatches (<c>HPASSOC = 1</c>) in sync with edits to their boundary objects and drops associativity
+    /// with AutoCAD 2021's <c>Hatch boundary associativity removed.</c> notice when an outer boundary is erased, a multi-object
+    /// boundary opens up, or the hatch itself is transformed without all of its boundaries.
+    /// </summary>
+    internal static class CadHatchAssociation
+    {
+        /// <summary>The command-line message AutoCAD 2021 writes whenever an edit removes a hatch's boundary associativity.</summary>
+        internal const string DisassociatedNotice = "Hatch boundary associativity removed.";
+
+        /// <summary>
+        /// Ties copies of associative hatches made by COPY or MIRROR to the copies of their boundary objects when every
+        /// boundary object of the hatch was copied in the same command, matching AutoCAD 2021.
+        /// </summary>
+        internal static void TieCopies(CadEditScope s, IReadOnlyDictionary<string, DxfEntity> copies)
+        {
+            var originals = new List<string>(copies.Keys);
+            originals.Sort(StringComparer.Ordinal);
+
+            foreach (string original in originals)
+            {
+                if (
+                    !(s.Document.FindEntity(original) is DxfHatch source)
+                    || !source.Associative
+                    || !(copies[original] is DxfHatch copy)
+                    || copy.IsErased
+                    || copy.NumberOfLoops != source.NumberOfLoops
+                )
+                {
+                    continue;
+                }
+
+                var mapped = new List<IReadOnlyList<DxfEntity>>(source.NumberOfLoops);
+                bool allMapped = true;
+                int totalObjects = 0;
+
+                for (int i = 0; i < source.NumberOfLoops; i++)
+                {
+                    IReadOnlyList<DxfEntity> loopObjects = source.GetAssociatedObjectsAt(i);
+                    var copiedLoop = new List<DxfEntity>(loopObjects.Count);
+
+                    foreach (DxfEntity entity in loopObjects)
+                    {
+                        if (copies.TryGetValue(entity.Handle, out DxfEntity copiedEntity) && !copiedEntity.IsErased)
+                        {
+                            copiedLoop.Add(copiedEntity);
+                            totalObjects++;
+                        }
+                        else
+                        {
+                            allMapped = false;
+                            break;
+                        }
+                    }
+
+                    if (!allMapped)
+                    {
+                        break;
+                    }
+
+                    mapped.Add(copiedLoop);
+                }
+
+                if (allMapped && totalObjects > 0)
+                {
+                    copy.SetAssociatedObjects(mapped);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Visual and metadata entity property names whose change never alters a boundary's 2D geometry. Any other
+        /// <see cref="CadEditRecordKind.PropertyChanged"/> record (including Properties palette geometry edits and ActiveX
+        /// edits such as <c>"Start point"</c>, <c>"End point"</c>, <c>"Position"</c>, <c>"Location"</c>) is treated as a
+        /// boundary edit so associative hatches stay in sync.
+        /// </summary>
+        private static readonly HashSet<string> NonGeometricProperties = new HashSet<string>(
+            StringComparer.OrdinalIgnoreCase
+        )
+        {
+            "Color",
+            "Layer",
+            "Linetype",
+            "Linetype scale",
+            "Lineweight",
+            "Transparency",
+            "Plot style",
+            "Visible",
+            "Hyperlink",
+            "Material",
+            "Annotation scale",
+            "Thickness",
+            "Linetype generation",
+            "SetByLayer",
+            "Match properties",
+            "Associative",
+            "Hatch",
+            "Hatch origin",
+            "VP Freeze",
+            "Start segment width",
+            "End segment width",
+            "Global width",
+        };
+
+        private static bool IsNonGeometricProperty(string property) =>
+            !string.IsNullOrEmpty(property) && NonGeometricProperties.Contains(property);
+
+        /// <summary>
+        /// Follows an edit: updates every associative hatch whose boundary objects changed, drops deleted island loops, and
+        /// disassociates hatches whose outer boundary was erased/opened or that were transformed alone.
+        /// </summary>
+        internal static List<CadEditRecord> Follow(
+            CadDocument document,
+            IReadOnlyList<CadEditRecord> planned,
+            IReadOnlyList<CadEditRecord> made,
+            List<string> notices
+        )
+        {
+            var followed = new List<CadEditRecord>();
+
+            if (!document.HasHatch)
+            {
+                return followed;
+            }
+
+            SortedSet<string> candidates = null;
+
+            foreach (IReadOnlyList<CadEditRecord> records in new[] { planned, made })
+            {
+                for (int r = 0; r < records.Count; r++)
+                {
+                    CadEditRecord record = records[r];
+
+                    if (record.Handle == null)
+                    {
+                        continue;
+                    }
+
+                    bool isTransformed = record.Kind == CadEditRecordKind.Transformed;
+                    bool isBoundaryEdit =
+                        isTransformed
+                        || record.Kind == CadEditRecordKind.Reshaped
+                        || record.Kind == CadEditRecordKind.Erased
+                        || (
+                            record.Kind == CadEditRecordKind.PropertyChanged && !IsNonGeometricProperty(record.Property)
+                        );
+
+                    if (!isBoundaryEdit)
+                    {
+                        continue;
+                    }
+
+                    DxfEntity entity = document.FindKept(record.Handle);
+
+                    if (entity == null)
+                    {
+                        continue;
+                    }
+
+                    if (
+                        isTransformed
+                        && entity is DxfHatch transformedHatch
+                        && !transformedHatch.IsErased
+                        && transformedHatch.Associative
+                    )
+                    {
+                        (candidates ?? (candidates = new SortedSet<string>(StringComparer.Ordinal))).Add(
+                            transformedHatch.Handle.ToUpperInvariant()
+                        );
+                    }
+
+                    foreach (string reactor in entity.GetPersistentReactorIds())
+                    {
+                        if (
+                            document.Database.TryGetObject(reactor, out DxfDBObject found)
+                            && found is DxfHatch reactorHatch
+                            && !reactorHatch.IsErased
+                            && reactorHatch.Associative
+                        )
+                        {
+                            (candidates ?? (candidates = new SortedSet<string>(StringComparer.Ordinal))).Add(
+                                reactorHatch.Handle.ToUpperInvariant()
+                            );
+                        }
+                    }
+                }
+            }
+
+            if (candidates == null || candidates.Count == 0)
+            {
+                return followed;
+            }
+
+            var transformed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var transforms = new Dictionary<string, GeoTransform3>(StringComparer.OrdinalIgnoreCase);
+            var reshaped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var erased = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var geoPropChanged = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (IReadOnlyList<CadEditRecord> records in new[] { planned, made })
+            {
+                for (int r = 0; r < records.Count; r++)
+                {
+                    CadEditRecord record = records[r];
+
+                    if (record.Handle == null)
+                    {
+                        continue;
+                    }
+
+                    switch (record.Kind)
+                    {
+                        case CadEditRecordKind.Transformed:
+                            transformed.Add(record.Handle);
+
+                            if (record.Transform != null)
+                            {
+                                transforms[record.Handle] = record.Transform;
+                            }
+
+                            break;
+                        case CadEditRecordKind.Reshaped:
+                            reshaped.Add(record.Handle);
+                            break;
+                        case CadEditRecordKind.Erased:
+                            erased.Add(record.Handle);
+                            break;
+                        case CadEditRecordKind.PropertyChanged when !IsNonGeometricProperty(record.Property):
+                            geoPropChanged.Add(record.Handle);
+                            break;
+                    }
+                }
+            }
+
+            bool anyDisassociated = false;
+
+            foreach (string handle in candidates)
+            {
+                if (!(document.FindEntity(handle) is DxfHatch hatch) || hatch.IsErased || !hatch.Associative)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    FollowResult outcome = FollowOne(
+                        document,
+                        hatch,
+                        transformed,
+                        transforms,
+                        reshaped,
+                        erased,
+                        geoPropChanged
+                    );
+
+                    if (outcome == FollowResult.Disassociated)
+                    {
+                        anyDisassociated = true;
+                        followed.Add(
+                            new CadEditRecord(CadEditRecordKind.PropertyChanged, hatch.Handle, "Associative")
+                            {
+                                Space = document.FindSpace(hatch.Handle)?.Name,
+                            }
+                        );
+                    }
+                    else if (outcome == FollowResult.Updated)
+                    {
+                        followed.Add(
+                            new CadEditRecord(CadEditRecordKind.Reshaped, hatch.Handle)
+                            {
+                                Space = document.FindSpace(hatch.Handle)?.Name,
+                            }
+                        );
+                    }
+                }
+                catch (Exception exception) when (!(exception is OutOfMemoryException))
+                {
+                    GeometryHelperLog.Warn(
+                        "CadHatchAssociation: the associative hatch " + hatch.Handle + " could not be updated.",
+                        exception
+                    );
+                }
+            }
+
+            if (anyDisassociated)
+            {
+                notices?.Add(DisassociatedNotice);
+            }
+
+            return followed;
+        }
+
+        private enum FollowResult
+        {
+            Unchanged,
+            Updated,
+            Disassociated,
+        }
+
+        private static bool IsBoundaryChanged(
+            string handle,
+            HashSet<string> transformed,
+            HashSet<string> reshaped,
+            HashSet<string> erased,
+            HashSet<string> geoPropChanged
+        ) =>
+            transformed.Contains(handle)
+            || reshaped.Contains(handle)
+            || erased.Contains(handle)
+            || geoPropChanged.Contains(handle);
+
+        private static FollowResult FollowOne(
+            CadDocument document,
+            DxfHatch hatch,
+            HashSet<string> transformed,
+            Dictionary<string, GeoTransform3> transforms,
+            HashSet<string> reshaped,
+            HashSet<string> erased,
+            HashSet<string> geoPropChanged
+        )
+        {
+            List<List<string>> rawLoopSources = ReadLoopSourceHandles(hatch);
+
+            if (rawLoopSources.Count != hatch.NumberOfLoops || !rawLoopSources.Any(l => l.Count > 0))
+            {
+                return FollowResult.Unchanged;
+            }
+
+            // Case 1: the hatch itself was transformed in this edit.
+            if (transformed.Contains(hatch.Handle))
+            {
+                bool allBoundariesTransformedTogether = true;
+
+                foreach (List<string> loopSources in rawLoopSources)
+                {
+                    foreach (string sourceHandle in loopSources)
+                    {
+                        if (
+                            !transformed.Contains(sourceHandle)
+                            || erased.Contains(sourceHandle)
+                            || reshaped.Contains(sourceHandle)
+                        )
+                        {
+                            allBoundariesTransformedTogether = false;
+                            break;
+                        }
+                    }
+
+                    if (!allBoundariesTransformedTogether)
+                    {
+                        break;
+                    }
+                }
+
+                if (allBoundariesTransformedTogether)
+                {
+                    return FollowResult.Unchanged;
+                }
+
+                hatch.Associative = false;
+                return FollowResult.Disassociated;
+            }
+
+            // Case 2: boundary object(s) were edited or erased while the hatch itself was not transformed.
+            bool anySourceTouched = false;
+            bool anyDirectGeometricChange = false;
+
+            foreach (List<string> loopSources in rawLoopSources)
+            {
+                foreach (string sourceHandle in loopSources)
+                {
+                    if (IsBoundaryChanged(sourceHandle, transformed, reshaped, erased, geoPropChanged))
+                    {
+                        anySourceTouched = true;
+
+                        if (
+                            transformed.Contains(sourceHandle)
+                            || reshaped.Contains(sourceHandle)
+                            || erased.Contains(sourceHandle)
+                        )
+                        {
+                            anyDirectGeometricChange = true;
+                        }
+                    }
+                }
+            }
+
+            if (!anySourceTouched)
+            {
+                return FollowResult.Unchanged;
+            }
+
+            CadSpace space = document.FindSpace(hatch.Handle);
+            Tolerance tolerance = document.EditTolerance;
+            int loopCount = hatch.NumberOfLoops;
+            var rebuiltEntries = new List<RebuiltLoop>(loopCount);
+            bool anyLoopChanged = false;
+
+            for (int i = 0; i < loopCount; i++)
+            {
+                DxfHatchLoopTypes originalType = hatch.LoopTypeAt(i);
+                bool isExternal = (originalType & DxfHatchLoopTypes.External) != 0 || loopCount == 1;
+                List<string> sourceHandles = rawLoopSources[i];
+                var liveEntities = new List<DxfEntity>(sourceHandles.Count);
+                bool anyMissingOrErased = false;
+                bool loopSourceTouched = false;
+
+                foreach (string sourceHandle in sourceHandles)
+                {
+                    if (IsBoundaryChanged(sourceHandle, transformed, reshaped, erased, geoPropChanged))
+                    {
+                        loopSourceTouched = true;
+                    }
+
+                    DxfEntity entity = document.FindEntity(sourceHandle);
+
+                    if (entity == null || entity.IsErased || erased.Contains(sourceHandle))
+                    {
+                        anyMissingOrErased = true;
+                    }
+                    else
+                    {
+                        liveEntities.Add(entity);
+                    }
+                }
+
+                if (anyMissingOrErased)
+                {
+                    if (isExternal)
+                    {
+                        hatch.Associative = false;
+                        return FollowResult.Disassociated;
+                    }
+
+                    // Island boundary erased while outer boundary remains intact: drop the island loop and stay associative.
+                    anyLoopChanged = true;
+                    continue;
+                }
+
+                DxfHatchLoop existingLoop = hatch.GetLoopAt(i);
+                CadGrips.HatchBoundary oldShape = CadGrips.BoundaryOf(existingLoop, 0);
+
+                if (!loopSourceTouched || liveEntities.Count == 0)
+                {
+                    rebuiltEntries.Add(new RebuiltLoop(existingLoop, null, liveEntities, isExternal, null, oldShape));
+                    continue;
+                }
+
+                bool wasPolyline = (originalType & DxfHatchLoopTypes.Polyline) != 0;
+                DxfHatchLoopTypes flags = originalType & ~DxfHatchLoopTypes.Polyline;
+                GeoTransform3 commonTransform = CommonTransformOf(liveEntities, transforms, reshaped, geoPropChanged);
+                CadBoundaryLoop rebuilt = RebuildLoop(
+                    document,
+                    space,
+                    liveEntities,
+                    hatch,
+                    oldShape,
+                    wasPolyline,
+                    flags,
+                    tolerance,
+                    commonTransform
+                );
+
+                if (rebuilt == null)
+                {
+                    hatch.Associative = false;
+                    return FollowResult.Disassociated;
+                }
+
+                if (!anyDirectGeometricChange && LoopMatchesExisting(existingLoop, rebuilt, tolerance))
+                {
+                    rebuiltEntries.Add(new RebuiltLoop(existingLoop, null, liveEntities, isExternal, null, oldShape));
+                    continue;
+                }
+
+                anyLoopChanged = true;
+                rebuiltEntries.Add(new RebuiltLoop(null, rebuilt, liveEntities, isExternal, commonTransform, oldShape));
+            }
+
+            if (rebuiltEntries.Count == 0)
+            {
+                hatch.Associative = false;
+                return FollowResult.Disassociated;
+            }
+
+            if (!anyLoopChanged)
+            {
+                return FollowResult.Unchanged;
+            }
+
+            for (int k = hatch.NumberOfLoops - 1; k >= 0; k--)
+            {
+                hatch.RemoveLoopAt(k);
+            }
+
+            var associated = new List<IReadOnlyList<DxfEntity>>(rebuiltEntries.Count);
+
+            foreach (RebuiltLoop entry in rebuiltEntries)
+            {
+                if (entry.Rebuilt != null)
+                {
+                    CadCommands.AppendLoops(hatch, new List<CadBoundaryLoop> { entry.Rebuilt });
+                }
+                else
+                {
+                    hatch.AppendLoop(entry.Kept);
+                }
+
+                associated.Add(entry.Sources);
+            }
+
+            hatch.SetAssociatedObjects(associated);
+            UpdateSeedPoints(hatch, rebuiltEntries);
+            return FollowResult.Updated;
+        }
+
+        private sealed class RebuiltLoop
+        {
+            internal RebuiltLoop(
+                DxfHatchLoop kept,
+                CadBoundaryLoop rebuilt,
+                IReadOnlyList<DxfEntity> sources,
+                bool isExternal,
+                GeoTransform3 commonTransform,
+                CadGrips.HatchBoundary oldShape
+            )
+            {
+                Kept = kept;
+                Rebuilt = rebuilt;
+                Sources = sources;
+                IsExternal = isExternal;
+                CommonTransform = commonTransform;
+                OldShape = oldShape;
+            }
+
+            internal DxfHatchLoop Kept { get; }
+
+            internal CadBoundaryLoop Rebuilt { get; }
+
+            internal IReadOnlyList<DxfEntity> Sources { get; }
+
+            internal bool IsExternal { get; }
+
+            internal GeoTransform3 CommonTransform { get; }
+
+            internal CadGrips.HatchBoundary OldShape { get; }
+        }
+
+        private static void UpdateSeedPoints(DxfHatch hatch, List<RebuiltLoop> entries)
+        {
+            int count = hatch.NumSeedPoints;
+
+            if (count == 0)
+            {
+                return;
+            }
+
+            var externals = new List<RebuiltLoop>();
+
+            foreach (RebuiltLoop entry in entries)
+            {
+                if (entry.IsExternal)
+                {
+                    externals.Add(entry);
+                }
+            }
+
+            if (externals.Count == 0)
+            {
+                return;
+            }
+
+            var updated = new List<GeoPoint2>(count);
+            bool anyChanged = false;
+
+            for (int i = 0; i < count; i++)
+            {
+                GeoPoint2 seed = hatch.GetSeedPointAt(i);
+                RebuiltLoop owner = FindSeedOwner(externals, seed);
+                GeoPoint2 next = seed;
+
+                if (owner != null && owner.Rebuilt != null)
+                {
+                    if (owner.CommonTransform != null)
+                    {
+                        GeoPoint2 moved = ApplyTransform2(owner.CommonTransform, seed);
+
+                        if (owner.Rebuilt.Contains(moved) && IsOutsideIslands(entries, owner, moved))
+                        {
+                            next = moved;
+                        }
+                        else if (owner.Rebuilt.Seed.HasValue)
+                        {
+                            next = owner.Rebuilt.Seed.Value;
+                        }
+                    }
+                    else if (!owner.Rebuilt.Contains(seed) && owner.Rebuilt.Seed.HasValue)
+                    {
+                        next = owner.Rebuilt.Seed.Value;
+                    }
+                }
+
+                if (Math.Abs(next.X - seed.X) > 1E-12 || Math.Abs(next.Y - seed.Y) > 1E-12)
+                {
+                    anyChanged = true;
+                }
+
+                updated.Add(next);
+            }
+
+            if (!anyChanged)
+            {
+                return;
+            }
+
+            for (int k = hatch.NumSeedPoints - 1; k >= 0; k--)
+            {
+                hatch.RemoveSeedPointAt(k);
+            }
+
+            foreach (GeoPoint2 seed in updated)
+            {
+                hatch.AppendSeedPoint(seed);
+            }
+        }
+
+        private static RebuiltLoop FindSeedOwner(List<RebuiltLoop> externals, GeoPoint2 seed)
+        {
+            if (externals.Count == 1)
+            {
+                return externals[0];
+            }
+
+            foreach (RebuiltLoop entry in externals)
+            {
+                if (
+                    TryShapeCenter(entry.OldShape, out _, out DisplayBox box)
+                    && seed.X >= box.MinX
+                    && seed.X <= box.MaxX
+                    && seed.Y >= box.MinY
+                    && seed.Y <= box.MaxY
+                )
+                {
+                    return entry;
+                }
+            }
+
+            return externals[0];
+        }
+
+        private static bool IsOutsideIslands(List<RebuiltLoop> entries, RebuiltLoop outer, GeoPoint2 point)
+        {
+            foreach (RebuiltLoop entry in entries)
+            {
+                if (ReferenceEquals(entry, outer) || entry.IsExternal)
+                {
+                    continue;
+                }
+
+                if (entry.Rebuilt != null && entry.Rebuilt.Contains(point))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static GeoTransform3 CommonTransformOf(
+            List<DxfEntity> entities,
+            Dictionary<string, GeoTransform3> transforms,
+            HashSet<string> reshaped,
+            HashSet<string> geoPropChanged
+        )
+        {
+            if (entities.Count == 0 || transforms.Count == 0)
+            {
+                return null;
+            }
+
+            GeoTransform3 common = null;
+
+            foreach (DxfEntity entity in entities)
+            {
+                if (
+                    reshaped.Contains(entity.Handle)
+                    || geoPropChanged.Contains(entity.Handle)
+                    || !transforms.TryGetValue(entity.Handle, out GeoTransform3 t)
+                )
+                {
+                    return null;
+                }
+
+                if (common == null)
+                {
+                    common = t;
+                }
+                else if (!SameTransform(common, t))
+                {
+                    return null;
+                }
+            }
+
+            return common;
+        }
+
+        private static bool SameTransform(GeoTransform3 a, GeoTransform3 b)
+        {
+            for (int r = 0; r < 4; r++)
+            {
+                for (int c = 0; c < 4; c++)
+                {
+                    if (Math.Abs(a[r, c] - b[r, c]) > 1E-9)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        private static CadBoundaryLoop RebuildLoop(
+            CadDocument document,
+            CadSpace space,
+            List<DxfEntity> liveEntities,
+            DxfHatch hatch,
+            CadGrips.HatchBoundary oldShape,
+            bool wasPolyline,
+            DxfHatchLoopTypes flags,
+            Tolerance tolerance,
+            GeoTransform3 commonTransform
+        )
+        {
+            if (liveEntities.Count == 1)
+            {
+                IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.FromObjects(
+                    document,
+                    new[] { liveEntities[0].Handle },
+                    tolerance,
+                    out _
+                );
+
+                if (found.Count != 1)
+                {
+                    return null;
+                }
+
+                CadBoundaryLoop loop = found[0];
+                loop.Flags = flags;
+                loop.Selected = !wasPolyline;
+                return loop;
+            }
+
+            if (space == null)
+            {
+                return null;
+            }
+
+            var candidateHandles = new HashSet<string>(
+                liveEntities.Select(e => e.Handle),
+                StringComparer.OrdinalIgnoreCase
+            );
+            // DXF HATCH entities do not store a separate per-hatch HPGAPTOL value, so rebuild uses the document's current
+            // HatchSettings.GapTolerance and the session's EditGapPixel.
+            double gap = Math.Max(document.HatchSettings.GapTolerance, 0.0);
+            double gapPixel = Math.Max(document.EditGapPixel, 0.0);
+
+            // Priority 1 & 2: probe from points that stay in the hatched region (the hatch's seed points and the old
+            // loop's interior centre, transformed with the sources when all sources moved by one uniform transform).
+            CadBoundaryLoop fallbackMatch = null;
+
+            foreach (GeoPoint2 probe in SeedAndInteriorProbes(hatch, oldShape, commonTransform))
+            {
+                IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.Find(
+                    document,
+                    space,
+                    probe,
+                    tolerance,
+                    null,
+                    candidateHandles,
+                    gap,
+                    gapPixel
+                );
+
+                if (found != null && found.Count > 0)
+                {
+                    CadBoundaryLoop outer = found[0];
+                    outer.Seed = probe;
+
+                    if (SourcesCoverLoop(outer, candidateHandles))
+                    {
+                        outer.Flags = flags;
+                        outer.Selected = !wasPolyline;
+                        return outer;
+                    }
+
+                    fallbackMatch = fallbackMatch ?? outer;
+                }
+            }
+
+            if (fallbackMatch != null)
+            {
+                fallbackMatch.Flags = flags;
+                fallbackMatch.Selected = !wasPolyline;
+                return fallbackMatch;
+            }
+
+            // Priority 3: edge midpoint perpendicular fallback when all seeds and old interior points moved out of the loop.
+            foreach (GeoPoint2 probe in EdgeMidpointProbes(liveEntities, tolerance))
+            {
+                IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.Find(
+                    document,
+                    space,
+                    probe,
+                    tolerance,
+                    null,
+                    candidateHandles,
+                    gap,
+                    gapPixel
+                );
+
+                if (found != null && found.Count > 0)
+                {
+                    CadBoundaryLoop outer = found[0];
+                    outer.Seed = probe;
+
+                    if (SourcesCoverLoop(outer, candidateHandles))
+                    {
+                        outer.Flags = flags;
+                        outer.Selected = !wasPolyline;
+                        return outer;
+                    }
+
+                    fallbackMatch = fallbackMatch ?? outer;
+                }
+            }
+
+            if (fallbackMatch != null)
+            {
+                fallbackMatch.Flags = flags;
+                fallbackMatch.Selected = !wasPolyline;
+                return fallbackMatch;
+            }
+
+            return null;
+        }
+
+        private static bool SourcesCoverLoop(CadBoundaryLoop loop, HashSet<string> expected)
+        {
+            if (loop.Sources == null || loop.Sources.Count == 0)
+            {
+                return true;
+            }
+
+            int matched = 0;
+
+            foreach (string handle in loop.Sources)
+            {
+                if (expected.Contains(handle))
+                {
+                    matched++;
+                }
+            }
+
+            return matched == expected.Count;
+        }
+
+        private static GeoPoint2 ApplyTransform2(GeoTransform3 transform, GeoPoint2 point)
+        {
+            GeoPoint3 moved = transform.Transform(new GeoPoint3(point.X, point.Y, 0.0));
+            return new GeoPoint2(moved.X, moved.Y);
+        }
+
+        /// <summary>
+        /// Produces prioritized interior probe points for rebuilding a multi-object loop:
+        /// 1) the hatch's seed points (starting with those inside the old loop's box), moved by
+        ///    <paramref name="commonTransform"/> when every source of the loop moved together by one transform;
+        /// 2) the old loop's bounding-box centre (similarly transformed when applicable);
+        /// 3) the untransformed seeds and centre if a transform was applied and missed.
+        /// </summary>
+        private static IEnumerable<GeoPoint2> SeedAndInteriorProbes(
+            DxfHatch hatch,
+            CadGrips.HatchBoundary oldShape,
+            GeoTransform3 commonTransform
+        )
+        {
+            bool hasOldBox = TryShapeCenter(oldShape, out GeoPoint2 oldCenter, out DisplayBox oldBox);
+            var seeds = new List<GeoPoint2>(hatch.NumSeedPoints);
+
+            for (int i = 0; i < hatch.NumSeedPoints; i++)
+            {
+                seeds.Add(hatch.GetSeedPointAt(i));
+            }
+
+            // Order seeds inside the old loop's box first, then the old loop's centre, then any remaining seeds.
+            var ordered = new List<GeoPoint2>(seeds.Count + 1);
+
+            if (hasOldBox)
+            {
+                foreach (GeoPoint2 seed in seeds)
+                {
+                    if (
+                        seed.X >= oldBox.MinX
+                        && seed.X <= oldBox.MaxX
+                        && seed.Y >= oldBox.MinY
+                        && seed.Y <= oldBox.MaxY
+                    )
+                    {
+                        ordered.Add(seed);
+                    }
+                }
+
+                ordered.Add(oldCenter);
+
+                foreach (GeoPoint2 seed in seeds)
+                {
+                    if (seed.X < oldBox.MinX || seed.X > oldBox.MaxX || seed.Y < oldBox.MinY || seed.Y > oldBox.MaxY)
+                    {
+                        ordered.Add(seed);
+                    }
+                }
+            }
+            else
+            {
+                ordered.AddRange(seeds);
+            }
+
+            if (commonTransform != null)
+            {
+                foreach (GeoPoint2 point in ordered)
+                {
+                    yield return ApplyTransform2(commonTransform, point);
+                }
+            }
+
+            foreach (GeoPoint2 point in ordered)
+            {
+                yield return point;
+            }
+        }
+
+        private static bool TryShapeCenter(CadGrips.HatchBoundary shape, out GeoPoint2 center, out DisplayBox box)
+        {
+            center = default;
+            box = DisplayBox.Empty;
+
+            if (shape == null)
+            {
+                return false;
+            }
+
+            if (shape.IsCircle)
+            {
+                center = shape.Center;
+                box = new DisplayBox(
+                    shape.Center.X - shape.Radius,
+                    shape.Center.Y - shape.Radius,
+                    shape.Center.X + shape.Radius,
+                    shape.Center.Y + shape.Radius
+                );
+                return true;
+            }
+
+            if (shape.Points == null || shape.Points.Count == 0)
+            {
+                return false;
+            }
+
+            double minX = double.PositiveInfinity;
+            double minY = double.PositiveInfinity;
+            double maxX = double.NegativeInfinity;
+            double maxY = double.NegativeInfinity;
+            bool any = false;
+
+            for (int i = 0; i < shape.Points.Count; i++)
+            {
+                GeoPoint2 p = shape.Points[i];
+                IncludePoint(p.X, p.Y, ref minX, ref minY, ref maxX, ref maxY, ref any);
+
+                if (shape.Bulges != null && i < shape.Bulges.Count && Math.Abs(shape.Bulges[i]) > 1E-9)
+                {
+                    GeoPoint2 next = shape.Points[(i + 1) % shape.Points.Count];
+                    double cx = next.X - p.X;
+                    double cy = next.Y - p.Y;
+                    double b = shape.Bulges[i] * 0.5;
+                    double arcMidX = (p.X + next.X) * 0.5 + cy * b;
+                    double arcMidY = (p.Y + next.Y) * 0.5 - cx * b;
+                    IncludePoint(arcMidX, arcMidY, ref minX, ref minY, ref maxX, ref maxY, ref any);
+                }
+            }
+
+            box = new DisplayBox(minX, minY, maxX, maxY);
+            center = new GeoPoint2((minX + maxX) * 0.5, (minY + maxY) * 0.5);
+            return true;
+        }
+
+        private static void IncludePoint(
+            double x,
+            double y,
+            ref double minX,
+            ref double minY,
+            ref double maxX,
+            ref double maxY,
+            ref bool any
+        )
+        {
+            if (x < minX)
+                minX = x;
+            if (y < minY)
+                minY = y;
+            if (x > maxX)
+                maxX = x;
+            if (y > maxY)
+                maxY = y;
+            any = true;
+        }
+
+        /// <summary>Fallback probes: perpendicular offsets on both sides of the first curve's midpoint.</summary>
+        private static IEnumerable<GeoPoint2> EdgeMidpointProbes(List<DxfEntity> entities, Tolerance tolerance)
+        {
+            double minLen = Math.Max(tolerance.EqualPoint, 1E-9);
+
+            foreach (DxfEntity entity in entities)
+            {
+                if (TryEdgeSample(entity, minLen, out GeoPoint2 mid, out GeoVector2 normal, out double length))
+                {
+                    double[] fractions = { 1E-3, 1E-2, 1E-4 };
+
+                    foreach (double fraction in fractions)
+                    {
+                        double eps = Math.Max(length * fraction, 1E-5);
+                        yield return new GeoPoint2(mid.X + normal.X * eps, mid.Y + normal.Y * eps);
+                        yield return new GeoPoint2(mid.X - normal.X * eps, mid.Y - normal.Y * eps);
+                    }
+
+                    break;
+                }
+            }
+        }
+
+        private static bool TryEdgeSample(
+            DxfEntity entity,
+            double minLen,
+            out GeoPoint2 mid,
+            out GeoVector2 normal,
+            out double length
+        )
+        {
+            mid = default;
+            normal = default;
+            length = 0.0;
+
+            if (entity is DxfLine line)
+            {
+                double dx = line.EndPoint.X - line.StartPoint.X;
+                double dy = line.EndPoint.Y - line.StartPoint.Y;
+                length = Math.Sqrt(dx * dx + dy * dy);
+
+                if (length <= minLen)
+                {
+                    return false;
+                }
+
+                mid = new GeoPoint2(
+                    (line.StartPoint.X + line.EndPoint.X) * 0.5,
+                    (line.StartPoint.Y + line.EndPoint.Y) * 0.5
+                );
+                normal = new GeoVector2(-dy / length, dx / length);
+                return true;
+            }
+
+            if (entity is DxfCurve curve)
+            {
+                try
+                {
+                    double start = curve.StartParam;
+                    double end = curve.EndParam;
+                    double half = (start + end) * 0.5;
+                    GeoPoint3 p = curve.GetPointAtParameter(half);
+                    GeoVector3 tangent = curve.GetFirstDerivative(half);
+                    double tLen = Math.Sqrt(tangent.X * tangent.X + tangent.Y * tangent.Y);
+
+                    if (tLen <= minLen)
+                    {
+                        return false;
+                    }
+
+                    length = Math.Max(curve.GetDistanceAtParameter(end), 1.0);
+                    mid = new GeoPoint2(p.X, p.Y);
+                    normal = new GeoVector2(-tangent.Y / tLen, tangent.X / tLen);
+                    return true;
+                }
+                catch (Exception e)
+                    when (e is InvalidOperationException || e is ArgumentException || e is NotSupportedException)
+                {
+                    return false;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Checks whether a rebuilt loop has the same 2D outline as an existing loop (to avoid rewriting on no-op geometric property edits).</summary>
+        private static bool LoopMatchesExisting(DxfHatchLoop existing, CadBoundaryLoop rebuilt, Tolerance tolerance)
+        {
+            CadGrips.HatchBoundary shape = CadGrips.BoundaryOf(existing, 0);
+
+            if (shape == null || shape.IsCircle || rebuilt.Curve != null)
+            {
+                return false;
+            }
+
+            if (shape.Points.Count != rebuilt.Vertices.Count)
+            {
+                return false;
+            }
+
+            double tol = Math.Max(tolerance.EqualPoint, 1E-9);
+
+            for (int i = 0; i < shape.Points.Count; i++)
+            {
+                GeoPoint2 p = shape.Points[i];
+                GeoPoint2 v = rebuilt.Vertices[i];
+
+                if (
+                    Math.Abs(p.X - v.X) > tol
+                    || Math.Abs(p.Y - v.Y) > tol
+                    || Math.Abs(shape.Bulges[i] - rebuilt.Bulges[i]) > tol
+                )
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Reads the raw group 330 source handles of every boundary loop in the <c>AcDbHatch</c> record, including handles of
+        /// entities that were just erased in the current edit.
+        /// </summary>
+        private static List<List<string>> ReadLoopSourceHandles(DxfHatch hatch)
+        {
+            var loops = new List<List<string>>();
+            int start = CadHatchOrigin.AcDbHatchStart(hatch, out _, out IReadOnlyList<DxfTypedValue> groups);
+            bool inPaths = false;
+            List<string> current = null;
+
+            for (int i = start; i < groups.Count; i++)
+            {
+                int code = groups[i].TypeCode;
+
+                if (!inPaths)
+                {
+                    if (code == 91)
+                    {
+                        inPaths = true;
+                    }
+
+                    continue;
+                }
+
+                if (code == 92)
+                {
+                    current = new List<string>();
+                    loops.Add(current);
+                    continue;
+                }
+
+                if (code == 75 || code == 76 || code == 78 || code == 98 || code == 450)
+                {
+                    break;
+                }
+
+                if (current != null && code == 330)
+                {
+                    string handle = groups[i].Value?.Trim();
+
+                    if (!string.IsNullOrEmpty(handle))
+                    {
+                        current.Add(handle);
+                    }
+                }
+            }
+
+            return loops;
+        }
+    }
+}

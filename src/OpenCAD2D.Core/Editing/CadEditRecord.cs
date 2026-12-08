@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
 {
@@ -119,6 +120,9 @@ namespace OpenCAD2D
         /// </summary>
         internal CadViewListChange ViewList { get; set; }
 
+        /// <summary>Gets or sets the 3D transform applied by a <see cref="CadEditRecordKind.Transformed"/> record, when uniform across the record.</summary>
+        internal GeoTransform3 Transform { get; set; }
+
         /// <inheritdoc/>
         public override string ToString() =>
             Kind
@@ -196,12 +200,19 @@ namespace OpenCAD2D
     /// <summary>What came of an edit: whether it was made and, where it was not, why.</summary>
     public sealed class CadEditResult
     {
-        private CadEditResult(bool succeeded, bool refused, string message, IReadOnlyList<CadEditRecord> records)
+        private CadEditResult(
+            bool succeeded,
+            bool refused,
+            string message,
+            IReadOnlyList<CadEditRecord> records,
+            IReadOnlyList<string> notices = null
+        )
         {
             Succeeded = succeeded;
             Refused = refused;
             Message = message;
             Records = records;
+            Notices = notices ?? Array.Empty<string>();
         }
 
         /// <summary>Gets whether the edit was made.</summary>
@@ -216,8 +227,13 @@ namespace OpenCAD2D
         /// <summary>Gets the records of the edit made; empty when it was not.</summary>
         public IReadOnlyList<CadEditRecord> Records { get; }
 
-        internal static CadEditResult Done(IReadOnlyList<CadEditRecord> records) =>
-            new CadEditResult(true, false, null, records);
+        /// <summary>Gets command-line notices raised while following the edit (such as hatch disassociation); empty when none.</summary>
+        internal IReadOnlyList<string> Notices { get; }
+
+        internal static CadEditResult Done(
+            IReadOnlyList<CadEditRecord> records,
+            IReadOnlyList<string> notices = null
+        ) => new CadEditResult(true, false, null, records, notices);
 
         /// <summary>Makes the result of an edit refused before anything was written, as a check of the window refuses one, so that it is reported as the document's own refusals are.</summary>
         /// <param name="message">Why, as the command line shows it.</param>

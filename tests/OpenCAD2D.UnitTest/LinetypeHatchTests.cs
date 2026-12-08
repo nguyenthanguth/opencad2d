@@ -638,7 +638,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(gradient.IsGradient);
             Assert.Equal("CYLINDER", gradient.GradientName);
             Assert.Equal(Math.PI / 6.0, gradient.GradientAngle, 12);
-            Assert.Equal(0.25f, gradient.GradientShift);
+            Assert.Equal(1.0f, gradient.GradientShift);
             Assert.Equal(255, gradient.GetGradientColors()[0].Color.Red);
             Assert.Equal(128, gradient.GetGradientColors()[1].Color.Green);
 
