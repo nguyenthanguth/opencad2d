@@ -284,12 +284,14 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = WithSchedule();
             CadCommandSession session = Run(Session(document), "CTABLESTYLE", "Nope");
 
-            Assert.Equal("Cannot set CTABLESTYLE to that value.", session.History.Last());
+            Assert.Equal("Cannot set CTABLESTYLE to that value.", session.History[session.History.Count - 2]);
+            Assert.Equal("*Invalid*", session.History.Last());
             Assert.False(session.IsRunning);
             Assert.Equal("Standard", CadTableStyleEditor.Current(document.Database));
 
             Run(session, "SETVAR", "CTABLESTYLE", "Nope");
-            Assert.Equal("Cannot set CTABLESTYLE to that value.", session.History.Last());
+            Assert.Equal("Cannot set CTABLESTYLE to that value.", session.History[session.History.Count - 2]);
+            Assert.Equal("*Invalid*", session.History.Last());
             Assert.False(session.IsRunning);
         }
 

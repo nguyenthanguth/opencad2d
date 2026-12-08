@@ -1323,6 +1323,34 @@ namespace OpenCAD2D
             + CadCommandContext.Length(point.Y)
             + (withZ ? "," + CadCommandContext.Length(point.Z) : string.Empty);
 
+        /// <summary>Writes a refusal line, splitting on newlines when AutoCAD prints multiple lines (such as <c>*Invalid*</c>).</summary>
+        private static void WriteRefusal(CadCommandContext c, string refused)
+        {
+            int nl = refused.IndexOf('\n');
+
+            if (nl < 0)
+            {
+                c.Write(refused);
+                return;
+            }
+
+            int start = 0;
+
+            while (start <= refused.Length)
+            {
+                int next = refused.IndexOf('\n', start);
+
+                if (next < 0)
+                {
+                    c.Write(refused.Substring(start));
+                    return;
+                }
+
+                c.Write(refused.Substring(start, next - start));
+                start = next + 1;
+            }
+        }
+
         private string Message => "Enter new value for " + Name;
 
         private static IEnumerable<CadPrompt> AskWhole(
@@ -1422,7 +1450,7 @@ namespace OpenCAD2D
 
                 if (refused != null)
                 {
-                    c.Write(refused);
+                    WriteRefusal(c, refused);
 
                     if (reprompt)
                     {
