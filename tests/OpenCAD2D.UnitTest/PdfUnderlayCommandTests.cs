@@ -135,8 +135,8 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "-PDFATTACH", pdf, "1", "10,20", "25.4", "90");
 
-            // The size the page has at scale 1, in the drawing's unit, as -IMAGE says it.
-            Assert.Contains("Base image size: Width: 2.777778, Height: 1.388889, Millimeters", session.History);
+            // The size the page has at scale 1, in inches, as AutoCAD 2021 reports it.
+            Assert.Contains("Base image size: Width: 2.777778, Height: 1.388889, Inches", session.History);
             DxfPdfUnderlay underlay = Underlay(document);
             Near(10, underlay.Position.X);
             Near(20, underlay.Position.Y);
@@ -359,8 +359,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(70, look.Contrast);
             Assert.True(look.Monochrome);
 
-            Run(session, "-PDFADJUST", new[] { underlay.Handle }, Enter, "Fade", "101");
-            Assert.Contains("Requires an integer value between 0 and 100.", session.History);
+            Run(session, "-PDFADJUST", new[] { underlay.Handle }, Enter, "Fade", "101", Esc);
+            Assert.Contains("Requires an integer between 0 and 100.", session.History);
             Assert.Equal(40, Underlay(document).Fade);
         }
 

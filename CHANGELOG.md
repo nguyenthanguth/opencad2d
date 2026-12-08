@@ -4,6 +4,13 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `FRAME` now reads and writes `WIPEOUTFRAME` alongside `IMAGEFRAME`, `PDFFRAME` and `XCLIPFRAME` (returning `3` when any of the four differ and restoring all four on `UNDO`/`REDO`, `docs/presenter/editing.md`).
+- **FIXED.** `PDFCLIP` now stores two page-aligned corners for `Rectangular` on rotated underlays, accepts open, arc-segmented and heavy 2D polylines in `Select polyline`, re-prompts on non-PDF picks at `Select PDF to clip:`, defaults to `<New boundary>`, and clears `IsClipped` (`280 = 10`) on `Delete` (`docs/presenter/editing.md`).
+- **FIXED.** `-PDFADJUST` and `PDFADJUST` now default to `<Fade>` / `<25>` / `<75>` / `<No>`, remember the last chosen option and values across runs, and re-prompt invalid or out-of-range Fade/Contrast values with `Requires an integer between 0 and 100.` (`docs/presenter/editing.md`).
+- **FIXED.** `WIPEOUT` now ends silently on collinear points, and changing `FRAME`, `IMAGEFRAME`, `PDFFRAME`, `XCLIPFRAME`, `WIPEOUTFRAME` or `WIPEOUT Frames` writes `Regenerating model.` (`docs/presenter/editing.md`).
+- **FIXED.** `DisplayBuilder.DrawImage` now marks the fallback frame and missing-file path label of unloaded or missing raster images `IsNotPlotted`, and registered `REFPATHTYPE` (`0..2`, default `1`, setting the default attach path type), `IMAGEHLT` (`0..1`, default `0`) and `UOSNAP` (`0..1`, default `1`, gating underlay object snaps; `docs/presenter/display.md`, `docs/presenter/editing.md`).
+- **FIXED.** `-PDFATTACH` now prints `Inches` instead of the drawing's `INSUNITS` name on its `Base image size` line (`docs/presenter/editing.md`).
+
 - **FIXED.** Opening and saving drawings with many fields now updates existing `FIELD` records in place instead of rebuilding them per text, cutting open time for a DXF with 4 000 mixed `TEXT`, `MTEXT` and attribute fields (`AcVar`, date/time, `AcObjProp` and `AcDiesel`) from 33.4 s to 0.30 s on .NET 8 and from 35.9 s to 0.17 s on .NET Framework 4.8 (median of 3; 0.27 s and 0.23 s when values change on open) while keeping every field result and `FIELD` handle unchanged (`docs/presenter/editing.md`).
 
 - **FIXED.** Registered `VISRETAIN` (`0..1`, default `1`, `$VISRETAIN`), `XREFTYPE` (`0..1`, default `0`, setting `XATTACH`'s default Attach/Overlay mode), `XLOADCTL` (`0..2`, default `2`; OpenCAD2D keeps the value but does not act on it) and `XEDIT` (`0..1`, default `1`, `$XEDIT`) on the command line, in `SETVAR`/`SYSVDLG` and in AutoLISP `getvar`/`setvar`, and made `REFEDIT` refuse external references saved with `$XEDIT = 0` (`Selected Xref Block is NOT editable: <path>`, `docs/presenter/editing.md`).

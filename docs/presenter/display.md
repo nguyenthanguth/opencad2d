@@ -478,7 +478,7 @@ How each entity is drawn:
 | DIMENSION, TABLE | the block AutoCAD drew it with |
 | LEADER, MLEADER | exploded, as AutoCAD breaks them: the arrowhead, then the line or spline |
 | VIEWPORT | a `DisplayViewport2` |
-| IMAGE | a `DisplayImage2` (drawing the raster pixels with clipping, transparency, bitonal tint, brightness, contrast and fade), plus its frame when `IMAGEFRAME` is non-zero; falls back to the frame outline alone when unloaded, missing (with its file name in the corner) or `ShowImage` is off, and hides the frame when `IMAGEFRAME` is 0 |
+| IMAGE | a `DisplayImage2` (drawing the raster pixels with clipping, transparency, bitonal tint, brightness, contrast and fade), plus its frame when `IMAGEFRAME` is non-zero; falls back to the frame outline alone when unloaded, missing (with its file name in the corner) or `ShowImage` is off — leaving that fallback frame and missing-file label marked `IsNotPlotted` regardless of `IMAGEFRAME` — and hides the frame of a loaded image when `IMAGEFRAME` is 0 |
 | RAY, XLINE | a `DisplayRay2`, across every view it crosses; its box reaches without end the ways it runs, so a pick anywhere along it finds it, while the box of the list holds its base point alone, as AutoCAD's ZOOM Extents does: a line 100 by 50 from the origin and an XLINE through (200, 300) zoom to the box from (0, 0) to (200, 300). A crossing box or lasso it runs through takes it; a window never does |
 
 An entity that is not visible, or lies on a layer that is off or frozen, is left out. ByLayer and ByBlock colour, line weight

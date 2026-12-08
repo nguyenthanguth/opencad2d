@@ -628,6 +628,7 @@ namespace OpenCAD2D
                         ImageFrameRefused
                     )
                     .Recorded(CadEditRecordKind.TableChanged)
+                    .Regenerating()
             );
             registry.AddVariable(
                 CadSystemVariable
@@ -645,6 +646,7 @@ namespace OpenCAD2D
                                 : null
                     )
                     .Recorded(CadEditRecordKind.TableChanged)
+                    .Regenerating()
             );
             registry.AddVariable(
                 CadSystemVariable.Whole(

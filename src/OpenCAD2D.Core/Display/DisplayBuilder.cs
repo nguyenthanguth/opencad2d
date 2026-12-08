@@ -3944,19 +3944,19 @@ namespace OpenCAD2D
                 AddShape(shape, m, list, style, handle, layerName, false, false);
             }
 
-            // IMAGEFRAME 2 shows the frame and leaves it out of a plot.
-            if (_imageFramesNotPlotted)
+            if (found == null && loaded && saved.Length > 0)
+            {
+                // The file's name in the corner of the frame, a tenth of its shorter side high.
+                AddCornerLabel(saved, x, y, ux, uy, vx, vy, list, style, handle, layerName);
+            }
+
+            // IMAGEFRAME 2 shows the frame and leaves it out of a plot; a frame (and missing-file label) for an image not drawn is left off a plot too.
+            if (_imageFramesNotPlotted || !_imageFrames || found == null)
             {
                 for (int k = framesFrom; k < list.Items.Count; k++)
                 {
                     list.Items[k].IsNotPlotted = true;
                 }
-            }
-
-            if (found == null && loaded && saved.Length > 0)
-            {
-                // The file's name in the corner of the frame, a tenth of its shorter side high.
-                AddCornerLabel(saved, x, y, ux, uy, vx, vy, list, style, handle, layerName);
             }
         }
 

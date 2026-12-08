@@ -1034,6 +1034,35 @@ namespace OpenCAD2D
             ((b.X - a.X) * (p.Y - a.Y) - (b.Y - a.Y) * (p.X - a.X)) / Math.Max((b - a).Length, 1E-12);
 
         /// <summary>
+        /// Reads the world vertices of a lightweight or heavy 2D polyline for clipping boundaries (XCLIP and PDFCLIP),
+        /// ignoring arc bulges as AutoCAD 2021 does. Returns false when <paramref name="entity"/> is neither.
+        /// </summary>
+        internal static bool TryGetClipPolylineVertices(DxfEntity entity, List<GeoPoint3> vertices)
+        {
+            if (entity is DxfPolyline lightweight)
+            {
+                for (int i = 0; i < lightweight.NumberOfVertices; i++)
+                {
+                    vertices.Add(lightweight.GetPointAtParameter(i));
+                }
+
+                return true;
+            }
+
+            if (entity is DxfPolyline2d heavy)
+            {
+                foreach (DxfVertex2d corner in heavy)
+                {
+                    vertices.Add(heavy.VertexPosition(corner));
+                }
+
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
         /// Select polyline: "Select polyline:", a polyline or a 2D polyline of vertices, which is the boundary by its vertices in
         /// the user coordinate system (its arcs left out, as AutoCAD takes it); anything else "Selected object is not a polyline."
         /// and asks again. A polyline of fewer than three distinct corners or thinner than the zero-area tolerance reports
@@ -1051,27 +1080,9 @@ namespace OpenCAD2D
                 }
 
                 DxfEntity entity = c.Document.FindEntity(c.Input.Handles[0]);
-                int count;
-                Func<int, GeoPoint3> vertex;
+                var raw = new List<GeoPoint3>();
 
-                if (entity is DxfPolyline lightweight)
-                {
-                    count = lightweight.NumberOfVertices;
-                    vertex = i => lightweight.GetPointAtParameter(i);
-                }
-                else if (entity is DxfPolyline2d heavy)
-                {
-                    var all = new List<GeoPoint3>();
-
-                    foreach (DxfVertex2d corner in heavy)
-                    {
-                        all.Add(heavy.VertexPosition(corner));
-                    }
-
-                    count = all.Count;
-                    vertex = i => all[i];
-                }
-                else
+                if (!TryGetClipPolylineVertices(entity, raw))
                 {
                     c.Write("Selected object is not a polyline.");
                     continue;
@@ -1079,9 +1090,8 @@ namespace OpenCAD2D
 
                 var points = new List<GeoPoint2>();
 
-                for (int i = 0; i < count; i++)
+                foreach (GeoPoint3 world in raw)
                 {
-                    GeoPoint3 world = vertex(i);
                     GeoPoint2 point = ucs.ToUcs(new GeoPoint2(world.X, world.Y));
 
                     if (

@@ -52,6 +52,7 @@ namespace OpenCAD2D
         private bool _selfRecorded;
         private bool _dictionaryBacked;
         private bool _customUndo;
+        private bool _regenerates;
 
         private CadSystemVariable(
             string name,
@@ -852,7 +853,7 @@ namespace OpenCAD2D
 
             if (value != old)
             {
-                return variable.Store(
+                bool stored = variable.Store(
                     c,
                     record,
                     old.ToString(CultureInfo.InvariantCulture),
@@ -860,6 +861,13 @@ namespace OpenCAD2D
                     s => set(c, s, value),
                     () => set(c, null, old)
                 );
+
+                if (stored && variable._regenerates && !c.Session.IsCapturingVariable)
+                {
+                    c.Write("Regenerating model.");
+                }
+
+                return stored;
             }
 
             return true;
@@ -1018,6 +1026,13 @@ namespace OpenCAD2D
         internal CadSystemVariable Recorded(CadEditRecordKind kind)
         {
             _recordKind = kind;
+            return this;
+        }
+
+        /// <summary>Marks a variable whose change regenerates the model and writes AutoCAD 2021's <c>Regenerating model.</c> line.</summary>
+        internal CadSystemVariable Regenerating()
+        {
+            _regenerates = true;
             return this;
         }
 
@@ -1404,14 +1419,21 @@ namespace OpenCAD2D
 
                 if (value != old)
                 {
-                    variable.Store(
-                        c,
-                        record,
-                        old.ToString(CultureInfo.InvariantCulture),
-                        value.ToString(CultureInfo.InvariantCulture),
-                        s => set(c, s, value),
-                        () => set(c, null, old)
-                    );
+                    if (
+                        variable.Store(
+                            c,
+                            record,
+                            old.ToString(CultureInfo.InvariantCulture),
+                            value.ToString(CultureInfo.InvariantCulture),
+                            s => set(c, s, value),
+                            () => set(c, null, old)
+                        )
+                        && variable._regenerates
+                        && !c.Session.IsCapturingVariable
+                    )
+                    {
+                        c.Write("Regenerating model.");
+                    }
                 }
 
                 yield break;

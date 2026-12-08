@@ -48,6 +48,7 @@ namespace OpenCAD2D
             {
                 _defaultSourceUnits = CadCommands.DefaultSourceUnits(session);
                 _defaultTargetUnits = CadCommands.DefaultTargetUnits(session);
+                PathType = CadCommands.DefaultRefPathType(session);
             }
         }
 

@@ -2085,7 +2085,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            var request = new CadAttachRequest(c.Document, CadAttachKind.Image)
+            var request = new CadAttachRequest(c.Document, CadAttachKind.Image, c.Session)
             {
                 SpecifyScaleOnScreen = true,
                 SpecifyRotationOnScreen = true,
