@@ -363,6 +363,10 @@ namespace OpenCAD2D.UnitTest
             Run(session, "CTAB", "Layout1");
             Run(session, "CIRCLE", "2,2", "1");
             Run(session, "CTAB", "Model");
+            var circle = new DxfCircle(new GeoPoint3(0, 0, 0), new GeoVector3(0, 0, 1), 14.5);
+            document.Database.ModelSpace.AppendEntity(circle);
+            document.Regen();
+            string circleHandle = circle.Handle;
 
             int mark = session.History.Count;
             Run(session, "DBLIST");
@@ -378,6 +382,74 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "AREA", P(0, 0), P(10, 0), P(10, 10), P(0, 10), Enter);
             Assert.Equal("Area = 100.00 square in. (0.6944 square ft.), Perimeter = 3'-4\"", session.History.Last());
+
+            mark = session.History.Count;
+            Run(session, "MEASUREGEOM", "R", new[] { circleHandle }, "X");
+            string[] radiusLines = session.History.Skip(mark).ToArray();
+            Assert.Contains("Radius = 1'-2 1/2\"", radiusLines);
+            Assert.Contains("Diameter = 2'-5\"", radiusLines);
+
+            // MEASUREGEOM Volume: AutoCAD 2021 writes plain fixed decimals to LUPREC places for LUNITS 1-5 (ignoring
+            // DIMZIN), appending " cu in" for Engineering (3) and Architectural (4).
+            document.Database.Lunits = 2;
+            document.Database.Luprec = 4;
+            document.Database.Dimzin = 8;
+            Run(session, "MEASUREGEOM", "V", P(0, 0), P(10, 0), P(10, 10), P(0, 10), Enter, "12");
+            Assert.Equal("Volume = 1200.0000", session.History.Last());
+            Run(session, "X");
+
+            document.Database.Lunits = 4;
+            document.Database.Luprec = 4;
+            document.Database.Dimzin = 8;
+            Run(session, "MEASUREGEOM", "V", P(0, 0), P(10, 0), P(10, 10), P(0, 10), Enter, "12");
+            Assert.Equal("Volume = 1200.0000 cu in", session.History.Last());
+            Run(session, "X");
+
+            document.Database.Luprec = 1;
+            Run(session, "MEASUREGEOM", "V", P(0, 0), P(10, 0), P(10, 10), P(0, 10), Enter, "12");
+            Assert.Equal("Volume = 1200.0 cu in", session.History.Last());
+            Run(session, "X");
+
+            document.Database.Lunits = 3;
+            document.Database.Luprec = 2;
+            mark = session.History.Count;
+            Run(session, "MEASUREGEOM", "V", "A", P(0, 0), P(10, 0), P(10, 10), P(0, 10), Enter, "12", Enter, "X");
+            string[] addVolumeLines = session.History.Skip(mark).ToArray();
+            Assert.Contains("Volume = 1200.00 cu in", addVolumeLines);
+            Assert.Equal(2, addVolumeLines.Count(l => l == "Total Volume = 1200.00 cu in"));
+
+            // Object volume path in Engineering units: circle radius 14.5 (area 660.519855...) * height 1.
+            Run(session, "MEASUREGEOM", "V", "O", new[] { circleHandle }, "1");
+            Assert.Equal("Volume = 660.52 cu in", session.History.Last());
+            Run(session, "X");
+
+            // Scientific (LUNITS 1) and Fractional (LUNITS 5) also write plain fixed decimals to LUPREC places.
+            document.Database.Lunits = 1;
+            document.Database.Luprec = 4;
+            Run(session, "MEASUREGEOM", "V", P(0, 0), P(10, 0), P(10, 10), P(0, 10), Enter, "12");
+            Assert.Equal("Volume = 1200.0000", session.History.Last());
+            Run(session, "X");
+
+            document.Database.Luprec = 2;
+            Run(session, "MEASUREGEOM", "V", P(0, 0), P(10, 0), P(10, 10), P(0, 10), Enter, "12.005");
+            Assert.Equal("Volume = 1200.50", session.History.Last());
+            Run(session, "X");
+
+            document.Database.Lunits = 5;
+            document.Database.Luprec = 4;
+            Run(session, "MEASUREGEOM", "V", P(0, 0), P(10, 0), P(10, 10), P(0, 10), Enter, "12.005");
+            Assert.Equal("Volume = 1200.5000", session.History.Last());
+            Run(session, "X");
+
+            document.Database.Luprec = 2;
+            Run(session, "MEASUREGEOM", "V", P(0, 0), P(10, 0), P(10, 10), P(0, 10), Enter, "12.00375");
+            Assert.Equal("Volume = 1200.38", session.History.Last());
+            Run(session, "X");
+
+            document.Database.Luprec = 0;
+            Run(session, "MEASUREGEOM", "V", P(0, 0), P(10, 0), P(10, 10), P(0, 10), Enter, "12.005");
+            Assert.Equal("Volume = 1201", session.History.Last());
+            Run(session, "X");
         }
     }
 }

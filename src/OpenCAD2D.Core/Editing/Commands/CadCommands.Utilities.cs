@@ -279,14 +279,14 @@ namespace OpenCAD2D
 
                 if (!c.Input.IsPoint && !c.Input.Is("Object"))
                 {
-                    c.Write("Total Volume = " + c.FormatLength(sum));
+                    c.Write("Total Volume = " + c.FormatVolume(sum));
                     yield break;
                 }
 
                 foreach (CadPrompt prompt in VolumeOf(c, adding ? "ADD" : "SUBTRACT", volume =>
                     {
                         sum += adding ? volume : -volume;
-                        c.Write("Total Volume = " + c.FormatLength(sum));
+                        c.Write("Total Volume = " + c.FormatVolume(sum));
                     }))
                 {
                     yield return prompt;
@@ -325,7 +325,7 @@ namespace OpenCAD2D
                     }
 
                     double objectVolume = objectArea * c.Input.Number;
-                    c.Write("Volume = " + c.FormatLength(objectVolume));
+                    c.Write("Volume = " + c.FormatVolume(objectVolume));
                     measured?.Invoke(objectVolume);
 
                     if (mode == null)
@@ -366,7 +366,7 @@ namespace OpenCAD2D
             }
 
             double volume = area * c.Input.Number;
-            c.Write("Volume = " + c.FormatLength(volume));
+            c.Write("Volume = " + c.FormatVolume(volume));
             measured?.Invoke(volume);
         }
 
