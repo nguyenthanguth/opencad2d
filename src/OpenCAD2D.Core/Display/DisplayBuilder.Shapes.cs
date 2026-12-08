@@ -10,6 +10,156 @@ namespace OpenCAD2D
     {
         private const double ArcStep = Math.PI / 90.0;
 
+        /// <summary>Records the finite Z range of a 3D shape into the current run (ignoring infinite rays and xlines).</summary>
+        private void NoteShapeZ(object shape, Frame frame)
+        {
+            switch (shape)
+            {
+                case GeoLine3 line:
+                    NoteRunZ(line.StartPoint.Z, frame);
+                    NoteRunZ(line.EndPoint.Z, frame);
+                    return;
+                case GeoPoint3 point:
+                    NoteRunZ(point.Z, frame);
+                    return;
+                case GeoCircle3 circle:
+                    if (IsFlat(circle.Normal))
+                    {
+                        NoteRunZ(circle.Center.Z, frame);
+                    }
+                    else
+                    {
+                        double len = circle.Normal.Length;
+                        double nz = len > 0.0 ? Math.Abs(circle.Normal.Z) / len : 1.0;
+                        double dz = circle.Radius * Math.Sqrt(Math.Max(0.0, 1.0 - nz * nz));
+                        NoteRunZ(circle.Center.Z - dz, frame);
+                        NoteRunZ(circle.Center.Z + dz, frame);
+                    }
+
+                    return;
+                case GeoArc3 arc:
+                    if (IsFlat(arc.Normal))
+                    {
+                        NoteRunZ(arc.Center.Z, frame);
+                    }
+                    else
+                    {
+                        int steps = Math.Max(4, (int)Math.Ceiling(Math.Abs(arc.SweptAngle) / ArcStep));
+
+                        for (int i = 0; i <= steps; i++)
+                        {
+                            NoteRunZ(arc.GetPointAtParameter((double)i / steps).Z, frame);
+                        }
+                    }
+
+                    return;
+                case GeoPolylineArc3 chain:
+                {
+                    IReadOnlyList<GeoPoint3> vertices = chain.Vertices;
+
+                    for (int i = 0; i < vertices.Count; i++)
+                    {
+                        NoteRunZ(vertices[i].Z, frame);
+                    }
+
+                    return;
+                }
+                case GeoPolygonArc3 polygon:
+                {
+                    IReadOnlyList<GeoPoint3> vertices = polygon.Vertices;
+
+                    for (int i = 0; i < vertices.Count; i++)
+                    {
+                        NoteRunZ(vertices[i].Z, frame);
+                    }
+
+                    return;
+                }
+                case GeoPolyline3 polyline:
+                {
+                    IReadOnlyList<GeoPoint3> vertices = polyline.Vertices;
+
+                    for (int i = 0; i < vertices.Count; i++)
+                    {
+                        NoteRunZ(vertices[i].Z, frame);
+                    }
+
+                    return;
+                }
+                case GeoPolygon3 polygon3:
+                {
+                    IReadOnlyList<GeoPoint3> vertices = polygon3.Vertices;
+
+                    for (int i = 0; i < vertices.Count; i++)
+                    {
+                        NoteRunZ(vertices[i].Z, frame);
+                    }
+
+                    return;
+                }
+                case GeoTriangle3 triangle:
+                    NoteRunZ(triangle.A.Z, frame);
+                    NoteRunZ(triangle.B.Z, frame);
+                    NoteRunZ(triangle.C.Z, frame);
+                    return;
+                case GeoFace3 face:
+                    NoteShapeZ(face.Boundary, frame);
+
+                    foreach (GeoPolygon3 hole in face.Holes)
+                    {
+                        NoteShapeZ(hole, frame);
+                    }
+
+                    return;
+                case GeoEllipse3 ellipse:
+                    if (IsFlat(ellipse.Normal))
+                    {
+                        NoteRunZ(ellipse.Center.Z, frame);
+                    }
+                    else
+                    {
+                        const int steps = 64;
+
+                        for (int i = 0; i <= steps; i++)
+                        {
+                            NoteRunZ(ellipse.GetPointAtParameter((double)i / steps).Z, frame);
+                        }
+                    }
+
+                    return;
+                case GeoSpline3 spline:
+                {
+                    IReadOnlyList<GeoPoint3> controls = spline.ControlPoints;
+                    bool nonZero = false;
+
+                    for (int i = 0; i < controls.Count; i++)
+                    {
+                        if (controls[i].Z != 0.0)
+                        {
+                            nonZero = true;
+                            break;
+                        }
+                    }
+
+                    if (!nonZero)
+                    {
+                        NoteRunZ(0.0, frame);
+                    }
+                    else
+                    {
+                        const int steps = 64;
+
+                        for (int i = 0; i <= steps; i++)
+                        {
+                            NoteRunZ(spline.GetPointAtParameter((double)i / steps).Z, frame);
+                        }
+                    }
+
+                    return;
+                }
+            }
+        }
+
         private void AddShape(
             object shape,
             Affine2 m,

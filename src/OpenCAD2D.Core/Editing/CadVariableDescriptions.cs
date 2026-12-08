@@ -118,11 +118,6 @@ namespace OpenCAD2D
             ["LIMCHECK"] = "1 refuses a point outside the limits, 0 allows it.",
             ["VIEWCTR"] = "The point at the centre of the view, in the current coordinate system.",
             ["VIEWSIZE"] = "The height of the view, in drawing units.",
-            ["VIEWTWIST"] = "The view twist angle of the current viewport, in radians.",
-            ["VIEWDIR"] = "The viewing direction of the current viewport, in world coordinates.",
-            ["SCREENSIZE"] = "The pixel width and height of the current viewport.",
-            ["VSMIN"] = "The lower-left corner of the current viewport's virtual screen, in the current UCS.",
-            ["VSMAX"] = "The upper-right corner of the current viewport's virtual screen, in the current UCS.",
             ["INSBASE"] =
                 "The base point of the drawing, which is the point it is placed by when inserted as a block into another.",
             ["ELEVATION"] =

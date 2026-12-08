@@ -125,6 +125,9 @@ namespace OpenCAD2D
         private ulong _runLayers;
         private int _runOverflowSingle = -1;
         private List<int> _runOverflowMany;
+        private bool _runHasZ;
+        private double _runMinZ;
+        private double _runMaxZ;
 
         /// <summary>The handles of the anonymous blocks and other entities the entity being drawn has read; null for none yet. The first <see cref="_runOwnReads"/> are the entity's own depth-0 pictures.</summary>
         private List<string> _runReads;
@@ -1385,6 +1388,9 @@ namespace OpenCAD2D
             _runReads = null;
             _runReadsIndex = null;
             _runOwnReads = 0;
+            _runHasZ = false;
+            _runMinZ = 0.0;
+            _runMaxZ = 0.0;
 
             try
             {
@@ -1393,6 +1399,11 @@ namespace OpenCAD2D
             catch (Exception exception) when (!IsBuildCancellation(exception))
             {
                 // One entity that cannot be drawn never stops the others.
+            }
+
+            if (_runHasZ && (_runMinZ != 0.0 || _runMaxZ != 0.0))
+            {
+                list.AddRunZ(handle, _runMinZ, _runMaxZ);
             }
 
             int[] overflowMany =
@@ -1406,6 +1417,48 @@ namespace OpenCAD2D
                 _runOverflowSingle,
                 overflowMany
             );
+        }
+
+        private void NoteRunZ(double z, Frame frame)
+        {
+            if (double.IsNaN(z) || double.IsInfinity(z))
+            {
+                return;
+            }
+
+            double worldZ = frame.ZOffset + z * frame.ZScale;
+            DisplayBuilder target = _host;
+
+            if (target == null)
+            {
+                target = this;
+            }
+            else
+            {
+                while (target._host != null)
+                {
+                    target = target._host;
+                }
+            }
+
+            if (!target._runHasZ)
+            {
+                target._runHasZ = true;
+                target._runMinZ = worldZ;
+                target._runMaxZ = worldZ;
+            }
+            else
+            {
+                if (worldZ < target._runMinZ)
+                {
+                    target._runMinZ = worldZ;
+                }
+
+                if (worldZ > target._runMaxZ)
+                {
+                    target._runMaxZ = worldZ;
+                }
+            }
         }
 
         private void NoteRunOverflowLayer(int index)
@@ -2105,6 +2158,12 @@ namespace OpenCAD2D
 
             public int Depth { get; set; }
 
+            /// <summary>Cumulative Z translation of enclosing blocks into world space.</summary>
+            public double ZOffset { get; set; }
+
+            /// <summary>Cumulative Z scale of enclosing blocks into world space.</summary>
+            public double ZScale { get; set; } = 1.0;
+
             /// <summary>
             /// The clipping planes (XCLIP Clipdepth) of the references this block stands in, in the coordinates of its own
             /// entities; null where none has any.
@@ -2123,6 +2182,8 @@ namespace OpenCAD2D
                     BlockLinetype = BlockLinetype,
                     BlockLinetypeSource = BlockLinetypeSource,
                     Depth = Depth + 1,
+                    ZOffset = ZOffset,
+                    ZScale = ZScale,
                 };
         }
 
@@ -2901,6 +2962,7 @@ namespace OpenCAD2D
                     )
                 )
                 {
+                    NoteRunZ(polyline.Elevation, frame);
                     return;
                 }
 
@@ -3147,7 +3209,10 @@ namespace OpenCAD2D
                         handle,
                         layerName,
                         style,
-                        ShiftedSlabs(frame.Slabs, at.X, at.Y, at.Z)
+                        ShiftedSlabs(frame.Slabs, at.X, at.Y, at.Z),
+                        null,
+                        at.Z,
+                        1.0
                     );
                     return;
                 }
@@ -3180,6 +3245,7 @@ namespace OpenCAD2D
                         handle,
                         layerName
                     );
+                    NoteRunZ(point.Position.Z, frame);
                     return;
                 case DxfRasterImage picture when !(picture is DxfWipeout):
                     DrawImage(picture, frame, list, style, handle, layerName);
@@ -3212,12 +3278,14 @@ namespace OpenCAD2D
             // The one shape most entities have is taken bare, and a list is walked by place: neither makes an enumerator.
             if (shapes == null)
             {
+                NoteShapeZ(one, frame);
                 AddShape(Projected(one, projection), under, list, style, handle, layerName, fill, mask);
             }
             else
             {
                 for (int i = 0; i < shapes.Count; i++)
                 {
+                    NoteShapeZ(shapes[i], frame);
                     AddShape(Projected(shapes[i], projection), under, list, style, handle, layerName, fill, mask);
                 }
             }
@@ -3276,10 +3344,20 @@ namespace OpenCAD2D
             }
 
             Affine2 own;
+            double insertZOffset;
+            double insertZScale;
 
             if (read)
             {
                 own = new Affine2(placing.A, placing.B, placing.C, placing.D, placing.Tx, placing.Ty);
+                insertZOffset = placing.Position.Z;
+                insertZScale = 1.0;
+
+                if (insertZOffset != 0.0 || block.Origin.Z != 0.0)
+                {
+                    insertZScale = reference.ScaleFactors.Z;
+                    insertZOffset = placing.Position.Z - block.Origin.Z * insertZScale;
+                }
             }
             else
             {
@@ -3292,6 +3370,8 @@ namespace OpenCAD2D
                     transform[0, 3],
                     transform[1, 3]
                 );
+                insertZOffset = transform[2, 3];
+                insertZScale = transform[2, 2];
             }
 
             if (block.IsFromExternalReference)
@@ -3430,7 +3510,9 @@ namespace OpenCAD2D
                                 layerName,
                                 style,
                                 PlacedSlabs(held, carried, slab, shiftX, shiftY, shiftZ),
-                                levels
+                                levels,
+                                insertZOffset + shiftZ,
+                                insertZScale
                             );
                         }
                     }
@@ -3895,6 +3977,10 @@ namespace OpenCAD2D
         )
         {
             image.GetOrientation(out GeoPoint3 origin, out GeoVector3 u, out GeoVector3 v);
+            NoteRunZ(origin.Z, frame);
+            NoteRunZ(origin.Z + u.Z, frame);
+            NoteRunZ(origin.Z + v.Z, frame);
+            NoteRunZ(origin.Z + u.Z + v.Z, frame);
             Affine2 m = frame.Matrix;
             double x = m.X(origin.X, origin.Y);
             double y = m.Y(origin.X, origin.Y);
@@ -4142,7 +4228,9 @@ namespace OpenCAD2D
             string layerName,
             DisplayStyle style,
             IReadOnlyList<DxfSpatialFilter.Slab> slabs = null,
-            SectionLevels levels = null
+            SectionLevels levels = null,
+            double zOffset = 0.0,
+            double zScale = 1.0
         )
         {
             if (block == null)
@@ -4160,6 +4248,8 @@ namespace OpenCAD2D
                 style
             );
             inner.Slabs = slabs;
+            inner.ZOffset = frame.ZOffset + zOffset * frame.ZScale;
+            inner.ZScale = frame.ZScale * zScale;
 
             BlockContent content = ContentOf(block);
 
@@ -4224,6 +4314,7 @@ namespace OpenCAD2D
 
             double scale = viewport.Height / viewport.ViewHeight;
             GeoPoint3 center = viewport.CenterPoint;
+            NoteRunZ(center.Z, frame);
             GeoPoint2 view = CadViewports.FromView(viewport, viewport.ViewCenter);
             double twist = viewport.TwistAngle;
             GeoTransform3 projection = viewport.On ? CadViewports.ProjectionOf(viewport) : null;
@@ -4635,6 +4726,7 @@ namespace OpenCAD2D
                 || read.HorizontalMode == DxfTextHorizontalMode.TextFit
                     ? text.Position
                     : read.At;
+            NoteRunZ(at.Z, frame);
             int horizontal;
 
             switch (read.HorizontalMode)
@@ -5555,6 +5647,7 @@ namespace OpenCAD2D
             }
 
             GeoPoint3 at = text.Location;
+            NoteRunZ(at.Z, frame);
             int attach = (int)text.Attachment;
             int horizontal =
                 attach == 2 || attach == 5 || attach == 8 ? 1
@@ -5723,6 +5816,11 @@ namespace OpenCAD2D
         {
             var rings = new List<double[]>();
             int loops = hatch.NumberOfLoops;
+
+            if (loops > 0)
+            {
+                NoteRunZ(hatch.Elevation, frame);
+            }
 
             for (int i = 0; i < loops; i++)
             {

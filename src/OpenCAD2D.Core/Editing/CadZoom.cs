@@ -470,8 +470,8 @@ namespace OpenCAD2D
         internal static DisplayBox ObjectsExtents(CadDocument document, CadSpace shown)
         {
             DisplayList2 list = document.GetDisplay(shown);
-            DisplayBox offLayers = OffLayerExtents(document, shown, list);
-            return CadBlockAuthoring.WithGlyphs(document, shown, list.Bounds.Union(offLayers));
+            OffLayerBounds offLayers = OffLayerExtents(document, shown, list);
+            return CadBlockAuthoring.WithGlyphs(document, shown, list.Bounds.Union(offLayers.Box));
         }
 
         /// <summary>What ZOOM Extents fits for a space: its objects' extents, falling back to its limits when empty.</summary>
@@ -562,9 +562,45 @@ namespace OpenCAD2D
             DxfDatabase database = document.Database;
             bool isPaper = !space.IsModel;
             DisplayList2 list = document.GetDisplay(space);
-            DisplayBox objects = list.Bounds.Union(OffLayerExtents(document, space, list));
-            GeoPoint3 extMin = objects.IsEmpty ? EmptyExtentsMin : new GeoPoint3(objects.MinX, objects.MinY, 0.0);
-            GeoPoint3 extMax = objects.IsEmpty ? EmptyExtentsMax : new GeoPoint3(objects.MaxX, objects.MaxY, 0.0);
+            OffLayerBounds off = OffLayerExtents(document, space, list);
+            DisplayBox objects = list.Bounds.Union(off.Box);
+            GeoPoint3 extMin;
+            GeoPoint3 extMax;
+
+            if (objects.IsEmpty)
+            {
+                extMin = EmptyExtentsMin;
+                extMax = EmptyExtentsMax;
+            }
+            else
+            {
+                bool hasZ = list.TryGetZRange(out double minZ, out double maxZ);
+
+                if (off.HasZ)
+                {
+                    if (!hasZ)
+                    {
+                        minZ = off.MinZ;
+                        maxZ = off.MaxZ;
+                        hasZ = true;
+                    }
+                    else
+                    {
+                        if (off.MinZ < minZ)
+                        {
+                            minZ = off.MinZ;
+                        }
+
+                        if (off.MaxZ > maxZ)
+                        {
+                            maxZ = off.MaxZ;
+                        }
+                    }
+                }
+
+                extMin = new GeoPoint3(objects.MinX, objects.MinY, hasZ ? minZ : 0.0);
+                extMax = new GeoPoint3(objects.MaxX, objects.MaxY, hasZ ? maxZ : 0.0);
+            }
 
             if (space == document.ModelSpace)
             {
@@ -901,25 +937,60 @@ namespace OpenCAD2D
         private const byte BlockFlagHasOnNonZero = 4;
         private const int MaxBlockDepth = 12;
 
+        private struct OffLayerBounds
+        {
+            public static readonly OffLayerBounds Empty = new OffLayerBounds { Box = DisplayBox.Empty };
+
+            public DisplayBox Box;
+            public bool HasZ;
+            public double MinZ;
+            public double MaxZ;
+
+            public void Union(DisplayBox box, double minZ, double maxZ)
+            {
+                Box = Box.Union(box);
+
+                if (!HasZ)
+                {
+                    HasZ = true;
+                    MinZ = minZ;
+                    MaxZ = maxZ;
+                }
+                else
+                {
+                    if (minZ < MinZ)
+                    {
+                        MinZ = minZ;
+                    }
+
+                    if (maxZ > MaxZ)
+                    {
+                        MaxZ = maxZ;
+                    }
+                }
+            }
+        }
+
         /// <summary>
-        /// 2D bounds of visible finite entities on Off (non-frozen) layers in <paramref name="space"/>, cached on
-        /// <paramref name="list"/> per display build/regen: O(layers) fast path when no layer is Off, O(1) cache hit
-        /// on repeat ZOOMs, and filtered via <see cref="DisplayList2.Runs"/> layer bitmasks on first miss. For block
-        /// references, follows AutoCAD 2021 (<c>probe3-blk</c>): excludes frozen-layer inserts and frozen nested
-        /// entities, and only walks blocks that hold Off-layer content (or layer 0 / non-frozen content when the
-        /// insert itself sits on an Off layer).
+        /// 3D bounds of visible finite entities on Off (non-frozen) layers in <paramref name="space"/>, cached on
+        /// <paramref name="list"/> per display build/regen under the exact sorted Off/Frozen layer names: O(layers)
+        /// fast path when no layer is Off, O(1) cache hit on repeat ZOOMs, and filtered via
+        /// <see cref="DisplayList2.Runs"/> layer bitmasks on first miss. For block references, follows AutoCAD 2021
+        /// (<c>probe3-blk</c>): excludes frozen-layer inserts and frozen nested entities, and only walks blocks that
+        /// hold Off-layer content (or layer 0 / non-frozen content when the insert itself sits on an Off layer).
         /// </summary>
-        private static DisplayBox OffLayerExtents(CadDocument document, CadSpace space, DisplayList2 list)
+        private static OffLayerBounds OffLayerExtents(CadDocument document, CadSpace space, DisplayList2 list)
         {
             if (document == null || space?.Block == null)
             {
-                return DisplayBox.Empty;
+                return OffLayerBounds.Empty;
             }
 
             DxfDatabase database = document.Database;
             HashSet<string> offLayers = null;
             HashSet<string> frozenLayers = null;
-            int signature = 17;
+            List<string> offNames = null;
+            List<string> frozenNames = null;
 
             foreach (DxfLayerTableRecord layer in database.LayerTable)
             {
@@ -928,13 +999,12 @@ namespace OpenCAD2D
                     if (frozenLayers == null)
                     {
                         frozenLayers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        frozenNames = new List<string>();
                     }
 
-                    frozenLayers.Add(layer.Name);
-                    unchecked
+                    if (frozenLayers.Add(layer.Name))
                     {
-                        signature =
-                            signature * 31 + (StringComparer.OrdinalIgnoreCase.GetHashCode(layer.Name) ^ 0x5A5A);
+                        frozenNames.Add(layer.Name.ToUpperInvariant());
                     }
                 }
                 else if (layer.IsOff)
@@ -942,28 +1012,56 @@ namespace OpenCAD2D
                     if (offLayers == null)
                     {
                         offLayers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        offNames = new List<string>();
                     }
 
-                    offLayers.Add(layer.Name);
-                    unchecked
+                    if (offLayers.Add(layer.Name))
                     {
-                        signature = signature * 31 + StringComparer.OrdinalIgnoreCase.GetHashCode(layer.Name);
+                        offNames.Add(layer.Name.ToUpperInvariant());
                     }
                 }
             }
 
             if (offLayers == null)
             {
-                return DisplayBox.Empty;
+                return OffLayerBounds.Empty;
             }
 
-            if (list != null && list.TryGetOffLayerBounds(signature, out DisplayBox cached))
+            offNames.Sort(StringComparer.Ordinal);
+            string key;
+
+            if (frozenNames == null)
             {
-                return cached;
+                key = string.Join("\0", offNames);
+            }
+            else
+            {
+                frozenNames.Sort(StringComparer.Ordinal);
+                key = string.Join("\0", offNames) + "\x01" + string.Join("\0", frozenNames);
+            }
+
+            if (
+                list != null
+                && list.TryGetOffLayerBounds(
+                    key,
+                    out DisplayBox cachedBox,
+                    out bool cachedHasZ,
+                    out double cachedMinZ,
+                    out double cachedMaxZ
+                )
+            )
+            {
+                return new OffLayerBounds
+                {
+                    Box = cachedBox,
+                    HasZ = cachedHasZ,
+                    MinZ = cachedMinZ,
+                    MaxZ = cachedMaxZ,
+                };
             }
 
             bool isPaper = !space.IsModel;
-            DisplayBox box = DisplayBox.Empty;
+            OffLayerBounds result = OffLayerBounds.Empty;
             Dictionary<string, byte> blockFlags = null;
 
             if (list != null && !list.HasUnnamedRuns)
@@ -972,8 +1070,8 @@ namespace OpenCAD2D
 
                 if (offMask == 0)
                 {
-                    list.SetOffLayerBounds(signature, DisplayBox.Empty);
-                    return DisplayBox.Empty;
+                    list.SetOffLayerBounds(key, DisplayBox.Empty, false, 0.0, 0.0);
+                    return OffLayerBounds.Empty;
                 }
 
                 bool[] overflowOff = list.OverflowLayerSet(offLayers);
@@ -1009,7 +1107,7 @@ namespace OpenCAD2D
 
                     if (entity != null)
                     {
-                        AccumulateOffLayerEntity(entity, isPaper, offLayers, frozenLayers, ref blockFlags, ref box);
+                        AccumulateOffLayerEntity(entity, isPaper, offLayers, frozenLayers, ref blockFlags, ref result);
                     }
                 }
             }
@@ -1017,12 +1115,12 @@ namespace OpenCAD2D
             {
                 foreach (DxfEntity entity in space.Block)
                 {
-                    AccumulateOffLayerEntity(entity, isPaper, offLayers, frozenLayers, ref blockFlags, ref box);
+                    AccumulateOffLayerEntity(entity, isPaper, offLayers, frozenLayers, ref blockFlags, ref result);
                 }
             }
 
-            list?.SetOffLayerBounds(signature, box);
-            return box;
+            list?.SetOffLayerBounds(key, result.Box, result.HasZ, result.MinZ, result.MaxZ);
+            return result;
         }
 
         private static bool IsLayerZero(string layerName) =>
@@ -1034,7 +1132,7 @@ namespace OpenCAD2D
             HashSet<string> offLayers,
             HashSet<string> frozenLayers,
             ref Dictionary<string, byte> blockFlags,
-            ref DisplayBox box
+            ref OffLayerBounds result
         )
         {
             if (
@@ -1079,10 +1177,10 @@ namespace OpenCAD2D
 
                         if (
                             (insertIsOff || offLayers.Contains(attribLayer))
-                            && TryFastEntityBounds2(attrib, out DisplayBox ab)
+                            && TryFastEntityBounds3(attrib, out DisplayBox ab, out double aminZ, out double amaxZ)
                         )
                         {
-                            box = box.Union(ab);
+                            result.Union(ab, aminZ, amaxZ);
                         }
                     }
                 }
@@ -1116,14 +1214,17 @@ namespace OpenCAD2D
                     frozenLayers,
                     blockFlags,
                     0,
-                    ref box
+                    ref result
                 );
                 return;
             }
 
-            if (offLayers.Contains(layer) && TryFastEntityBounds2(entity, out DisplayBox eb))
+            if (
+                offLayers.Contains(layer)
+                && TryFastEntityBounds3(entity, out DisplayBox eb, out double minZ, out double maxZ)
+            )
             {
-                box = box.Union(eb);
+                result.Union(eb, minZ, maxZ);
             }
         }
 
@@ -1255,7 +1356,7 @@ namespace OpenCAD2D
             HashSet<string> frozenLayers,
             Dictionary<string, byte> blockFlags,
             int depth,
-            ref DisplayBox box
+            ref OffLayerBounds result
         )
         {
             DxfBlockTableRecord block = insert?.BlockTableRecord;
@@ -1294,7 +1395,7 @@ namespace OpenCAD2D
                             frozenLayers,
                             blockFlags,
                             depth,
-                            ref box
+                            ref result
                         );
                     }
                 }
@@ -1312,7 +1413,7 @@ namespace OpenCAD2D
                 frozenLayers,
                 blockFlags,
                 depth,
-                ref box
+                ref result
             );
         }
 
@@ -1325,7 +1426,7 @@ namespace OpenCAD2D
             HashSet<string> frozenLayers,
             Dictionary<string, byte> blockFlags,
             int depth,
-            ref DisplayBox box
+            ref OffLayerBounds result
         )
         {
             foreach (DxfEntity child in block)
@@ -1376,86 +1477,57 @@ namespace OpenCAD2D
                         frozenLayers,
                         blockFlags,
                         depth + 1,
-                        ref box
+                        ref result
                     );
                     continue;
                 }
 
-                if (childIsOff && TryTransformedEntityBounds2(child, worldTransform, out DisplayBox tb))
+                if (
+                    childIsOff
+                    && TryTransformedEntityBounds3(
+                        child,
+                        worldTransform,
+                        out DisplayBox tb,
+                        out double minZ,
+                        out double maxZ
+                    )
+                )
                 {
-                    box = box.Union(tb);
+                    result.Union(tb, minZ, maxZ);
                 }
             }
         }
 
-        private static bool TryFastEntityBounds2(DxfEntity entity, out DisplayBox box)
+        private static bool TryFastEntityBounds3(DxfEntity entity, out DisplayBox box, out double minZ, out double maxZ)
         {
             if (entity is DxfLine line)
             {
                 GeoPoint3 s = line.StartPoint;
                 GeoPoint3 e = line.EndPoint;
 
-                if (Guard.IsFinite(s.X) && Guard.IsFinite(s.Y) && Guard.IsFinite(e.X) && Guard.IsFinite(e.Y))
-                {
-                    box = new DisplayBox(
-                        Math.Min(s.X, e.X),
-                        Math.Min(s.Y, e.Y),
-                        Math.Max(s.X, e.X),
-                        Math.Max(s.Y, e.Y)
-                    );
-                    return true;
-                }
-
-                box = DisplayBox.Empty;
-                return false;
-            }
-
-            try
-            {
-                GeoAabb3 extents = entity.GeometricExtents;
-
                 if (
-                    !Guard.IsFinite(extents.Min.X)
-                    || !Guard.IsFinite(extents.Min.Y)
-                    || !Guard.IsFinite(extents.Max.X)
-                    || !Guard.IsFinite(extents.Max.Y)
-                    || extents.Min.X > extents.Max.X
-                    || extents.Min.Y > extents.Max.Y
+                    Guard.IsFinite(s.X)
+                    && Guard.IsFinite(s.Y)
+                    && Guard.IsFinite(s.Z)
+                    && Guard.IsFinite(e.X)
+                    && Guard.IsFinite(e.Y)
+                    && Guard.IsFinite(e.Z)
                 )
                 {
-                    box = DisplayBox.Empty;
-                    return false;
-                }
-
-                box = new DisplayBox(extents.Min.X, extents.Min.Y, extents.Max.X, extents.Max.Y);
-                return true;
-            }
-            catch (InvalidOperationException)
-            {
-                box = DisplayBox.Empty;
-                return false;
-            }
-        }
-
-        private static bool TryTransformedEntityBounds2(DxfEntity entity, GeoTransform3 transform, out DisplayBox box)
-        {
-            if (entity is DxfLine line)
-            {
-                GeoPoint3 s = transform.Transform(line.StartPoint);
-                GeoPoint3 e = transform.Transform(line.EndPoint);
-
-                if (Guard.IsFinite(s.X) && Guard.IsFinite(s.Y) && Guard.IsFinite(e.X) && Guard.IsFinite(e.Y))
-                {
                     box = new DisplayBox(
                         Math.Min(s.X, e.X),
                         Math.Min(s.Y, e.Y),
                         Math.Max(s.X, e.X),
                         Math.Max(s.Y, e.Y)
                     );
+                    minZ = Math.Min(s.Z, e.Z);
+                    maxZ = Math.Max(s.Z, e.Z);
                     return true;
                 }
 
                 box = DisplayBox.Empty;
+                minZ = 0.0;
+                maxZ = 0.0;
                 return false;
             }
 
@@ -1476,13 +1548,92 @@ namespace OpenCAD2D
                 )
                 {
                     box = DisplayBox.Empty;
+                    minZ = 0.0;
+                    maxZ = 0.0;
+                    return false;
+                }
+
+                box = new DisplayBox(extents.Min.X, extents.Min.Y, extents.Max.X, extents.Max.Y);
+                minZ = extents.Min.Z;
+                maxZ = extents.Max.Z;
+                return true;
+            }
+            catch (InvalidOperationException)
+            {
+                box = DisplayBox.Empty;
+                minZ = 0.0;
+                maxZ = 0.0;
+                return false;
+            }
+        }
+
+        private static bool TryTransformedEntityBounds3(
+            DxfEntity entity,
+            GeoTransform3 transform,
+            out DisplayBox box,
+            out double minZ,
+            out double maxZ
+        )
+        {
+            if (entity is DxfLine line)
+            {
+                GeoPoint3 s = transform.Transform(line.StartPoint);
+                GeoPoint3 e = transform.Transform(line.EndPoint);
+
+                if (
+                    Guard.IsFinite(s.X)
+                    && Guard.IsFinite(s.Y)
+                    && Guard.IsFinite(s.Z)
+                    && Guard.IsFinite(e.X)
+                    && Guard.IsFinite(e.Y)
+                    && Guard.IsFinite(e.Z)
+                )
+                {
+                    box = new DisplayBox(
+                        Math.Min(s.X, e.X),
+                        Math.Min(s.Y, e.Y),
+                        Math.Max(s.X, e.X),
+                        Math.Max(s.Y, e.Y)
+                    );
+                    minZ = Math.Min(s.Z, e.Z);
+                    maxZ = Math.Max(s.Z, e.Z);
+                    return true;
+                }
+
+                box = DisplayBox.Empty;
+                minZ = 0.0;
+                maxZ = 0.0;
+                return false;
+            }
+
+            try
+            {
+                GeoAabb3 extents = entity.GeometricExtents;
+
+                if (
+                    !Guard.IsFinite(extents.Min.X)
+                    || !Guard.IsFinite(extents.Min.Y)
+                    || !Guard.IsFinite(extents.Min.Z)
+                    || !Guard.IsFinite(extents.Max.X)
+                    || !Guard.IsFinite(extents.Max.Y)
+                    || !Guard.IsFinite(extents.Max.Z)
+                    || extents.Min.X > extents.Max.X
+                    || extents.Min.Y > extents.Max.Y
+                    || extents.Min.Z > extents.Max.Z
+                )
+                {
+                    box = DisplayBox.Empty;
+                    minZ = 0.0;
+                    maxZ = 0.0;
                     return false;
                 }
 
                 double minX = double.PositiveInfinity;
                 double minY = double.PositiveInfinity;
+                double loZ = double.PositiveInfinity;
                 double maxX = double.NegativeInfinity;
                 double maxY = double.NegativeInfinity;
+                double hiZ = double.NegativeInfinity;
 
                 for (int ix = 0; ix < 2; ix++)
                 {
@@ -1497,9 +1648,11 @@ namespace OpenCAD2D
                             double z = iz == 0 ? extents.Min.Z : extents.Max.Z;
                             GeoPoint3 p = transform.Transform(new GeoPoint3(x, y, z));
 
-                            if (!Guard.IsFinite(p.X) || !Guard.IsFinite(p.Y))
+                            if (!Guard.IsFinite(p.X) || !Guard.IsFinite(p.Y) || !Guard.IsFinite(p.Z))
                             {
                                 box = DisplayBox.Empty;
+                                minZ = 0.0;
+                                maxZ = 0.0;
                                 return false;
                             }
 
@@ -1513,6 +1666,11 @@ namespace OpenCAD2D
                                 minY = p.Y;
                             }
 
+                            if (p.Z < loZ)
+                            {
+                                loZ = p.Z;
+                            }
+
                             if (p.X > maxX)
                             {
                                 maxX = p.X;
@@ -1522,16 +1680,25 @@ namespace OpenCAD2D
                             {
                                 maxY = p.Y;
                             }
+
+                            if (p.Z > hiZ)
+                            {
+                                hiZ = p.Z;
+                            }
                         }
                     }
                 }
 
                 box = new DisplayBox(minX, minY, maxX, maxY);
+                minZ = loZ;
+                maxZ = hiZ;
                 return true;
             }
             catch (InvalidOperationException)
             {
                 box = DisplayBox.Empty;
+                minZ = 0.0;
+                maxZ = 0.0;
                 return false;
             }
         }

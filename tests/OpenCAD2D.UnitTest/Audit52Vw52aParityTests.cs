@@ -422,7 +422,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row14_DrawOrderAndViewSystemVariables_MatchAutoCad2021()
+        public void Row14_DrawOrderCtlSystemVariable_MatchesAutoCad2021()
         {
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
@@ -438,40 +438,6 @@ namespace OpenCAD2D.UnitTest
             Run(session, "0");
             Assert.False(session.IsRunning);
             Assert.Equal(0, session.Editor.GetVariable("DRAWORDERCTL"));
-
-            // VIEWTWIST: read-only real (radians).
-            Assert.Equal(0.0, Assert.IsType<double>(session.Editor.GetVariable("VIEWTWIST")), 9);
-            Run(session, "SETVAR", "VIEWTWIST");
-            Assert.Equal("VIEWTWIST = 0 (read only)", session.History.Last());
-
-            // VIEWDIR: read-only 3D point (0, 0, 1).
-            AssertPoint3(new GeoPoint3(0.0, 0.0, 1.0), PointVar(session, "VIEWDIR"), Tol);
-            Run(session, "SETVAR", "VIEWDIR");
-            Assert.Equal("VIEWDIR = 0.0000,0.0000,1.0000 (read only)", session.History.Last());
-
-            // SCREENSIZE: read-only 2D point (942, 534) headless.
-            double[] scr = PointVar(session, "SCREENSIZE");
-            Assert.Equal(2, scr.Length);
-            Assert.Equal(942.0, scr[0], 6);
-            Assert.Equal(534.0, scr[1], 6);
-            Run(session, "SETVAR", "SCREENSIZE");
-            Assert.Equal("SCREENSIZE = 942.0000,534.0000 (read only)", session.History.Last());
-
-            // VSMIN / VSMAX: read-only 3D points enclosing the visible box (5x view span around VIEWCTR).
-            Run(session, "ZOOM", "C", "50,50", "100");
-            double[] vsmin = PointVar(session, "VSMIN");
-            double[] vsmax = PointVar(session, "VSMAX");
-            Assert.Equal(3, vsmin.Length);
-            Assert.Equal(3, vsmax.Length);
-            DisplayBox visible = session.CommandView.VisibleBox;
-            Assert.True(vsmin[0] <= visible.MinX && vsmin[1] <= visible.MinY);
-            Assert.True(vsmax[0] >= visible.MaxX && vsmax[1] >= visible.MaxY);
-            Assert.Equal(50.0 - 2.5 * 100.0, vsmin[1], 4);
-            Assert.Equal(50.0 + 2.5 * 100.0, vsmax[1], 4);
-            Run(session, "SETVAR", "VSMIN");
-            Assert.Contains("(read only)", session.History.Last());
-            Run(session, "SETVAR", "VSMAX");
-            Assert.Contains("(read only)", session.History.Last());
         }
 
         [Fact]
@@ -634,6 +600,65 @@ namespace OpenCAD2D.UnitTest
             document.Regen();
             Assert.Equal(new[] { b, a }, HandlesOf(document.GetDisplay(document.ModelSpace)));
             Assert.Equal(new[] { a, b }, HandlesOf(document.GetPlotDisplay(document.ModelSpace, resolveAlpha: false)));
+        }
+
+        [Fact]
+        public void Round3_ZoomExtentsAndAll_PreserveThreeDimensionalZRange()
+        {
+            CadDocument document = Blank();
+            var line3dEntity = new DxfLine(new GeoPoint3(0.0, 0.0, 5.0), new GeoPoint3(10.0, 10.0, 7.0));
+            document.Database.ModelSpace.AppendEntity(line3dEntity);
+            string line3d = line3dEntity.Handle;
+            document.Regen();
+            CadCommandSession session = Session(document);
+
+            // Reviewer probe (fails at 0f6c2291 where Z was dropped to 0): one 3D LINE (0,0,5)-(10,10,7).
+            Run(session, "ZOOM", "E");
+            AssertPoint3(new GeoPoint3(0.0, 0.0, 5.0), PointVar(session, "EXTMIN"), Tol);
+            AssertPoint3(new GeoPoint3(10.0, 10.0, 7.0), PointVar(session, "EXTMAX"), Tol);
+
+            // An XLINE at Z=0 must not pull EXTMIN.Z down to 0.
+            Run(session, "XLINE", "0,0", "10,0", Enter);
+            Run(session, "ZOOM", "E");
+            AssertPoint3(new GeoPoint3(0.0, 0.0, 5.0), PointVar(session, "EXTMIN"), Tol);
+            AssertPoint3(new GeoPoint3(10.0, 10.0, 7.0), PointVar(session, "EXTMAX"), Tol);
+
+            // Adding a 2D line at Z=0 expands EXTMIN.Z to 0 while keeping EXTMAX.Z at 7.
+            Run(session, "LINE", "20,20", "30,30", Enter);
+            Run(session, "ZOOM", "A");
+            AssertPoint3(new GeoPoint3(0.0, 0.0, 0.0), PointVar(session, "EXTMIN"), Tol);
+            AssertPoint3(new GeoPoint3(30.0, 30.0, 7.0), PointVar(session, "EXTMAX"), Tol);
+
+            // Erasing the 3D line (patched display list) drops Z back to [0, 0].
+            Run(session, "ERASE", new[] { line3d }, Enter);
+            Run(session, "ZOOM", "E");
+            AssertPoint3(new GeoPoint3(20.0, 20.0, 0.0), PointVar(session, "EXTMIN"), Tol);
+            AssertPoint3(new GeoPoint3(30.0, 30.0, 0.0), PointVar(session, "EXTMAX"), Tol);
+
+            // 3D line on an Off layer alone preserves negative Z range through OffLayerExtents cache.
+            Run(session, "ERASE", "ALL", Enter);
+            Run(session, "-LAYER", "N", "LOFF", Enter);
+            var off3dEntity = new DxfLine(new GeoPoint3(0.0, 0.0, -4.0), new GeoPoint3(10.0, 10.0, -2.0))
+            {
+                Layer = "LOFF",
+            };
+            document.Database.ModelSpace.AppendEntity(off3dEntity);
+            document.Regen();
+            Run(session, "-LAYER", "OFF", "LOFF", Enter);
+            Run(session, "ZOOM", "E");
+            AssertPoint3(new GeoPoint3(0.0, 0.0, -4.0), PointVar(session, "EXTMIN"), Tol);
+            AssertPoint3(new GeoPoint3(10.0, 10.0, -2.0), PointVar(session, "EXTMAX"), Tol);
+
+            // Block containing a 3D line inserted at Z=10 offsets Z in world coordinates.
+            Run(session, "ERASE", "ALL", Enter);
+            var blk = new DxfBlockTableRecord { Name = "BLK_3D", Units = document.Database.Insunits };
+            document.Database.BlockTable.Add(blk);
+            blk.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 1), new GeoPoint3(5, 5, 2)) { Layer = "0" });
+            document.ModelSpace.Block.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 0, 10), blk));
+            document.Regen();
+            Run(session, "ZOOM", "E");
+            AssertPoint3(new GeoPoint3(0.0, 0.0, 11.0), PointVar(session, "EXTMIN"), Tol);
+            AssertPoint3(new GeoPoint3(5.0, 5.0, 12.0), PointVar(session, "EXTMAX"), Tol);
         }
     }
 }

@@ -48,6 +48,10 @@ namespace OpenCAD2D
         private List<HiddenExtent> _hiddenExtents;
         private Dictionary<string, DisplayBox> _hiddenBoundsByHandle;
 
+        // Sparse per-run Z bounds for finite entities whose Z is not identically 0; null on purely 2D drawings so
+        // ZOOM Extents/All preserves 3D EXTMIN/EXTMAX Z in O(1) without per-ZOOM entity walks.
+        private List<RunZ> _runZ;
+
         // Exact layer indices (>= 63) for runs that set OverflowLayerBit, sorted by Run. Null when the drawing has <= 63 layers.
         private List<OverflowLayerEntry> _overflowLayers;
         private RunList _runList;
@@ -55,19 +59,25 @@ namespace OpenCAD2D
         // How many runs belong to an entity with no handle, which a patch draws anew each time.
         private int _unnamedRuns;
 
-        // Cached 2D bounds of visible finite entities on Off (non-frozen) layers for this display list, keyed by the
-        // layer table's Off/Frozen signature so ZOOM Extents/All never re-walks the space while the list is unchanged.
+        // Cached 3D bounds of visible finite entities on Off (non-frozen) layers for this display list, keyed by the
+        // exact sorted Off and Frozen layer names so ZOOM Extents/All never re-walks the space while the list is unchanged.
         private OffLayerBoundsCache _offLayerBounds;
 
         private sealed class OffLayerBoundsCache
         {
-            public readonly int Signature;
+            public readonly string Key;
             public readonly DisplayBox Bounds;
+            public readonly bool HasZ;
+            public readonly double MinZ;
+            public readonly double MaxZ;
 
-            public OffLayerBoundsCache(int signature, DisplayBox bounds)
+            public OffLayerBoundsCache(string key, DisplayBox bounds, bool hasZ, double minZ, double maxZ)
             {
-                Signature = signature;
+                Key = key;
                 Bounds = bounds;
+                HasZ = hasZ;
+                MinZ = minZ;
+                MaxZ = maxZ;
             }
         }
 
@@ -139,24 +149,141 @@ namespace OpenCAD2D
         /// <summary>Whether any run in this list belongs to an entity with no handle.</summary>
         internal bool HasUnnamedRuns => _unnamedRuns > 0;
 
-        /// <summary>Gets the cached Off-layer 2D bounds if computed for <paramref name="signature"/>.</summary>
-        internal bool TryGetOffLayerBounds(int signature, out DisplayBox bounds)
+        /// <summary>Gets the cached Off-layer bounds and Z range if computed for exact layer-state <paramref name="key"/>.</summary>
+        internal bool TryGetOffLayerBounds(
+            string key,
+            out DisplayBox bounds,
+            out bool hasZ,
+            out double minZ,
+            out double maxZ
+        )
         {
             OffLayerBoundsCache cached = Volatile.Read(ref _offLayerBounds);
 
-            if (cached != null && cached.Signature == signature)
+            if (cached != null && string.Equals(cached.Key, key, StringComparison.Ordinal))
             {
                 bounds = cached.Bounds;
+                hasZ = cached.HasZ;
+                minZ = cached.MinZ;
+                maxZ = cached.MaxZ;
                 return true;
             }
 
             bounds = DisplayBox.Empty;
+            hasZ = false;
+            minZ = 0.0;
+            maxZ = 0.0;
             return false;
         }
 
-        /// <summary>Caches the Off-layer 2D bounds for <paramref name="signature"/> on this display list.</summary>
-        internal void SetOffLayerBounds(int signature, DisplayBox bounds) =>
-            Volatile.Write(ref _offLayerBounds, new OffLayerBoundsCache(signature, bounds));
+        /// <summary>Caches the Off-layer bounds and Z range for exact layer-state <paramref name="key"/> on this display list.</summary>
+        internal void SetOffLayerBounds(string key, DisplayBox bounds, bool hasZ, double minZ, double maxZ) =>
+            Volatile.Write(ref _offLayerBounds, new OffLayerBoundsCache(key, bounds, hasZ, minZ, maxZ));
+
+        /// <summary>Records the non-zero Z range for the entity run currently being closed.</summary>
+        internal void AddRunZ(string handle, double minZ, double maxZ) =>
+            EnsureRunZ().Add(new RunZ(_runCount, handle ?? string.Empty, minZ, maxZ));
+
+        /// <summary>Gets the Z range of all finite items in this display list; false when the list holds no finite bounds.</summary>
+        internal bool TryGetZRange(out double minZ, out double maxZ)
+        {
+            if (_bounds.IsEmpty)
+            {
+                minZ = 0.0;
+                maxZ = 0.0;
+                return false;
+            }
+
+            if (_runZ == null || _runZ.Count == 0)
+            {
+                minZ = 0.0;
+                maxZ = 0.0;
+                return true;
+            }
+
+            minZ = double.PositiveInfinity;
+            maxZ = double.NegativeInfinity;
+
+            for (int i = 0; i < _runZ.Count; i++)
+            {
+                RunZ entry = _runZ[i];
+
+                if (entry.MinZ < minZ)
+                {
+                    minZ = entry.MinZ;
+                }
+
+                if (entry.MaxZ > maxZ)
+                {
+                    maxZ = entry.MaxZ;
+                }
+            }
+
+            if (HasFiniteZeroZRun())
+            {
+                if (0.0 < minZ)
+                {
+                    minZ = 0.0;
+                }
+
+                if (0.0 > maxZ)
+                {
+                    maxZ = 0.0;
+                }
+            }
+
+            return true;
+        }
+
+        private bool HasFiniteZeroZRun()
+        {
+            int zIdx = 0;
+            int zCount = _runZ.Count;
+
+            for (int r = 0; r < _runCount; r++)
+            {
+                while (zIdx < zCount && _runZ[zIdx].Run < r)
+                {
+                    zIdx++;
+                }
+
+                if (zIdx < zCount && _runZ[zIdx].Run == r)
+                {
+                    continue;
+                }
+
+                RunRecord rec = _runs[r];
+
+                if (rec.Count > 0)
+                {
+                    int end = rec.Start + rec.Count;
+
+                    for (int k = rec.Start; k < end; k++)
+                    {
+                        if (!(_items[k] is DisplayRay2))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            if (_hiddenExtents != null)
+            {
+                for (int e = 0; e < _hiddenExtents.Count; e++)
+                {
+                    int run = _hiddenExtents[e].Run;
+                    int pos = FirstRunZ(run);
+
+                    if (pos >= _runZ.Count || _runZ[pos].Run != run)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
 
         /// <summary>Gets the number of entities and nested blocks skipped before drawing by XCLIP pre-draw culling, counted by
         /// one build of this list (a list patched from an older one counts only what the patch drew again).</summary>
@@ -520,6 +647,7 @@ namespace OpenCAD2D
             _reads?.TrimExcess();
             _hiddenClipFrames?.TrimExcess();
             _hiddenExtents?.TrimExcess();
+            _runZ?.TrimExcess();
 
             // The entries of a dictionary grown by doubling: up to 4 tenths of them empty, at 48 bytes. One made with room for
             // what it holds, to within a tenth, is left as it is.
@@ -748,6 +876,19 @@ namespace OpenCAD2D
                 }
             }
 
+            if (from._runZ != null && !string.IsNullOrEmpty(run.Handle))
+            {
+                for (int e = 0; e < from._runZ.Count; e++)
+                {
+                    RunZ entry = from._runZ[e];
+
+                    if (string.Equals(entry.Handle, run.Handle, StringComparison.OrdinalIgnoreCase))
+                    {
+                        EnsureRunZ().Add(new RunZ(_runCount, entry.Handle, entry.MinZ, entry.MaxZ));
+                    }
+                }
+            }
+
             AddRecord(run.Handle, start, run.Count, run.Layers, run.Reads, run.OwnReads, run.Inserted);
         }
 
@@ -828,6 +969,15 @@ namespace OpenCAD2D
                 }
 
                 _hiddenBoundsByHandle = null;
+            }
+
+            if (from._runZ != null)
+            {
+                for (int e = from.FirstRunZ(first); e < from._runZ.Count && from._runZ[e].Run <= last; e++)
+                {
+                    RunZ entry = from._runZ[e];
+                    EnsureRunZ().Add(new RunZ(_runCount + entry.Run - first, entry.Handle, entry.MinZ, entry.MaxZ));
+                }
             }
 
             if (from._overflowLayers != null)
@@ -1070,6 +1220,19 @@ namespace OpenCAD2D
                 _hiddenBoundsByHandle = null;
             }
 
+            if (from._runZ != null)
+            {
+                for (int e = from.FirstRunZ(first); e < from._runZ.Count && from._runZ[e].Run <= last; e++)
+                {
+                    RunZ entry = from._runZ[e];
+
+                    if (!from.IsRunHiddenSingle(entry.Run, hiding, overflowHidden))
+                    {
+                        EnsureRunZ().Add(new RunZ(_runCount + entry.Run - first, entry.Handle, entry.MinZ, entry.MaxZ));
+                    }
+                }
+            }
+
             if (from._overflowLayers != null)
             {
                 for (
@@ -1202,6 +1365,8 @@ namespace OpenCAD2D
         private List<HiddenExtent> EnsureHiddenExtents() =>
             _hiddenExtents ?? (_hiddenExtents = new List<HiddenExtent>());
 
+        private List<RunZ> EnsureRunZ() => _runZ ?? (_runZ = new List<RunZ>());
+
         private List<OverflowLayerEntry> EnsureOverflowLayers() =>
             _overflowLayers ?? (_overflowLayers = new List<OverflowLayerEntry>());
 
@@ -1210,6 +1375,9 @@ namespace OpenCAD2D
 
         /// <summary>The place in <see cref="_hiddenExtents"/> of the first entry for a run, or after the last if none.</summary>
         private int FirstHiddenExtent(int run) => FirstForRun(_hiddenExtents, run);
+
+        /// <summary>The place in <see cref="_runZ"/> of the first entry for a run, or after the last if none.</summary>
+        private int FirstRunZ(int run) => FirstForRun(_runZ, run);
 
         /// <summary>The place in <see cref="_hiddenClipFrames"/> of the first entry for a run, or after the last if none.</summary>
         private int FirstHiddenClipFrame(int run) => FirstForRun(_hiddenClipFrames, run);
@@ -1823,6 +1991,26 @@ namespace OpenCAD2D
             public string Handle { get; }
 
             public DisplayBox Bounds { get; }
+        }
+
+        /// <summary>Non-zero Z range of a finite entity run, paired with its run index and handle.</summary>
+        private readonly struct RunZ : IRunEntry
+        {
+            public RunZ(int run, string handle, double minZ, double maxZ)
+            {
+                Run = run;
+                Handle = handle;
+                MinZ = minZ;
+                MaxZ = maxZ;
+            }
+
+            public int Run { get; }
+
+            public string Handle { get; }
+
+            public double MinZ { get; }
+
+            public double MaxZ { get; }
         }
 
         /// <summary>The items as the read-only list <see cref="Items"/> gives: those of the list at the moment they are read.</summary>

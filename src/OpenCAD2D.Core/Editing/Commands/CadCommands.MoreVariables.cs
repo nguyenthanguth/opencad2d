@@ -663,55 +663,6 @@ namespace OpenCAD2D
                     .KeptIn(CadVariableStorage.Drawing)
             );
             registry.AddVariable(
-                CadSystemVariable
-                    .ReadOnly(
-                        "VIEWTWIST",
-                        CadVariableKind.Real,
-                        s => CadSystemVariable.ShowAngle(s, ViewTwist(s)),
-                        s => new[] { ViewTwist(s) }
-                    )
-                    .KeptIn(CadVariableStorage.Drawing)
-            );
-            registry.AddVariable(
-                CadSystemVariable
-                    .ReadOnly(
-                        "VIEWDIR",
-                        CadVariableKind.Point,
-                        s => CadSystemVariable.Show(new GeoPoint3(0.0, 0.0, 1.0), true),
-                        s => new[] { 0.0, 0.0, 1.0 }
-                    )
-                    .KeptIn(CadVariableStorage.Drawing)
-            );
-            registry.AddVariable(
-                CadSystemVariable.ReadOnly(
-                    "SCREENSIZE",
-                    CadVariableKind.Point,
-                    s => CadSystemVariable.Show(ScreenSizePoint(s), false),
-                    s =>
-                    {
-                        GeoPoint3 p = ScreenSizePoint(s);
-                        return new[] { p.X, p.Y };
-                    }
-                )
-            );
-            registry.AddVariable(
-                CadSystemVariable.ReadOnly(
-                    "VSMIN",
-                    CadVariableKind.Point,
-                    s => CadSystemVariable.Show(VirtualScreenCorner(s, false), true),
-                    s => CoordinatesOf(VirtualScreenCorner(s, false))
-                )
-            );
-            registry.AddVariable(
-                CadSystemVariable.ReadOnly(
-                    "VSMAX",
-                    CadVariableKind.Point,
-                    s => CadSystemVariable.Show(VirtualScreenCorner(s, true), true),
-                    s => CoordinatesOf(VirtualScreenCorner(s, true))
-                )
-            );
-            registry.AddVariable(KeptWhole("DRAWORDERCTL", 0, 3, "draworderctl", 3).KeptIn(CadVariableStorage.Drawing));
-            registry.AddVariable(
                 CadSystemVariable.ReadOnly(
                     "UNDOCTL",
                     CadVariableKind.Integer,
@@ -735,6 +686,7 @@ namespace OpenCAD2D
             );
             registry.AddVariable(KeptWhole("BLIPMODE", 0, 1, "blipmode", 0).KeptIn(CadVariableStorage.App));
             registry.AddVariable(KeptWhole("MENUECHO", 0, 15, "menuecho", 0));
+            registry.AddVariable(KeptWhole("DRAWORDERCTL", 0, 3, "draworderctl", 3).KeptIn(CadVariableStorage.Drawing));
 
             // The axes of the user coordinate system, in the world's.
             registry.AddVariable(
@@ -802,51 +754,6 @@ namespace OpenCAD2D
 
             CadView view = ActiveView(session);
             return view.Height / view.PixelsPerUnit;
-        }
-
-        /// <summary>VIEWTWIST: the view twist angle of the current viewport, in radians.</summary>
-        private static double ViewTwist(CadCommandSession session)
-        {
-            if (session.Document.ActiveViewport is DxfViewport viewport && viewport.ViewHeight > 0.0)
-            {
-                return viewport.TwistAngle;
-            }
-
-            return ActiveView(session).Twist;
-        }
-
-        /// <summary>SCREENSIZE: the pixel width and height of the current viewport or canvas.</summary>
-        private static GeoPoint3 ScreenSizePoint(CadCommandSession session)
-        {
-            CadView view = ActiveView(session);
-            return new GeoPoint3(view.Width, view.Height, 0.0);
-        }
-
-        /// <summary>VSMIN / VSMAX: the lower-left or upper-right corner of the virtual screen (5x the view span around VIEWCTR) in the current UCS.</summary>
-        private static GeoPoint3 VirtualScreenCorner(CadCommandSession session, bool upper)
-        {
-            GeoPoint3 center = ViewCentre(session);
-            double height = ViewSize(session);
-            double aspect;
-
-            if (
-                session.Document.ActiveViewport is DxfViewport viewport
-                && viewport.Width > 0.0
-                && viewport.Height > 0.0
-            )
-            {
-                aspect = viewport.Width / viewport.Height;
-            }
-            else
-            {
-                aspect = CadZoom.LayoutViewAspect(ActiveView(session));
-            }
-
-            double halfHeight = 2.5 * height;
-            double halfWidth = halfHeight * aspect;
-            return upper
-                ? new GeoPoint3(center.X + halfWidth, center.Y + halfHeight, center.Z)
-                : new GeoPoint3(center.X - halfWidth, center.Y - halfHeight, center.Z);
         }
 
         /// <summary>UNDOCTL: the bits of UNDO's state, 0 where Control is None.</summary>
