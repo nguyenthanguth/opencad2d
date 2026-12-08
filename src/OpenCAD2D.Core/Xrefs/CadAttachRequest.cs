@@ -28,6 +28,8 @@ namespace OpenCAD2D
     public sealed class CadAttachRequest
     {
         private string _fileName;
+        private readonly DxfUnits _defaultSourceUnits = DxfUnits.Inches;
+        private readonly DxfUnits _defaultTargetUnits = DxfUnits.Inches;
 
         /// <summary>Makes the request of a document, as the dialog opens: the point asked, scale 1, no rotation, a relative path.</summary>
         /// <param name="document">The document.</param>
@@ -37,6 +39,13 @@ namespace OpenCAD2D
         {
             Document = document ?? throw new ArgumentNullException(nameof(document));
             Kind = kind;
+        }
+
+        internal CadAttachRequest(CadDocument document, CadAttachKind kind, CadCommandSession session)
+            : this(document, kind)
+        {
+            _defaultSourceUnits = CadCommands.DefaultSourceUnits(session);
+            _defaultTargetUnits = CadCommands.DefaultTargetUnits(session);
         }
 
         /// <summary>Gets the document attached to.</summary>
@@ -259,9 +268,12 @@ namespace OpenCAD2D
 
             Drawing = content.Database;
             Units = content.Database.Insunits;
-            double from = CadCommands.UnitMillimetres(Units);
-            double to = CadCommands.UnitMillimetres(Document.Database.Insunits);
-            UnitFactor = from > 0.0 && to > 0.0 ? from / to : 1.0;
+            UnitFactor = CadCommands.UnitFactor(
+                Units,
+                Document.Database.Insunits,
+                _defaultSourceUnits,
+                _defaultTargetUnits
+            );
         }
 
         private void ReadPdf()

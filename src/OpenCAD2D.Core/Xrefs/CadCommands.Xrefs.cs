@@ -178,7 +178,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> Attach(CadCommandContext c, CadAttachKind kind)
         {
-            var request = new CadAttachRequest(c.Document, kind);
+            var request = new CadAttachRequest(c.Document, kind, c.Session);
 
             if (!c.Session.FileDialogs)
             {
@@ -1289,7 +1289,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            var request = new CadAttachRequest(c.Document, CadAttachKind.Xref)
+            var request = new CadAttachRequest(c.Document, CadAttachKind.Xref, c.Session)
             {
                 IsOverlay = overlay,
                 SpecifyScaleOnScreen = true,

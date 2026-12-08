@@ -171,8 +171,7 @@ namespace OpenCAD2D
         public CadBlockDefinitionRequest(CadDocument document)
         {
             Document = document ?? throw new ArgumentNullException(nameof(document));
-            Units =
-                document.Database.Insunits == DxfUnits.Undefined ? DxfUnits.Millimeters : document.Database.Insunits;
+            Units = document.Database.Insunits;
         }
 
         /// <summary>Gets the document the block is made in.</summary>
@@ -314,8 +313,7 @@ namespace OpenCAD2D
         public CadWriteBlockRequest(CadDocument document)
         {
             Document = document ?? throw new ArgumentNullException(nameof(document));
-            Units =
-                document.Database.Insunits == DxfUnits.Undefined ? DxfUnits.Millimeters : document.Database.Insunits;
+            Units = document.Database.Insunits;
         }
 
         /// <summary>Gets the document written from.</summary>

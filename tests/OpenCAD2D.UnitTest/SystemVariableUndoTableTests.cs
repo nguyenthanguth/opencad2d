@@ -36,6 +36,8 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "CIRCLERAD", "5", 5.0, true };
             yield return new object[] { "POLYSIDES", "6", 6, true };
             yield return new object[] { "TRIMEXTENDMODE", "0", 0, true };
+            yield return new object[] { "INSUNITSDEFSOURCE", "4", 4, true };
+            yield return new object[] { "INSUNITSDEFTARGET", "4", 4, true };
             yield return new object[] { "ARRAYASSOCIATIVITY", "0", 0, true };
             yield return new object[] { "CMDECHO", "0", 0, true };
             yield return new object[] { "EXPERT", "1", 1, true };

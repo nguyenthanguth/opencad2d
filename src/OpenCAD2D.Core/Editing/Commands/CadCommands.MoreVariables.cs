@@ -57,6 +57,12 @@ namespace OpenCAD2D
                 )
             );
             registry.AddVariable(
+                KeptWhole("INSUNITSDEFSOURCE", 0, 24, InsunitsDefSourceKey, 1).KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                KeptWhole("INSUNITSDEFTARGET", 0, 24, InsunitsDefTargetKey, 1).KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
                 HeaderWhole(
                     "MEASUREMENT",
                     0,
@@ -720,6 +726,12 @@ namespace OpenCAD2D
                     | (document.UndoLayer ? 32 : 0);
 
         private static GeoPoint3 P3(GeoVector3 vector) => new GeoPoint3(vector.X, vector.Y, vector.Z);
+
+        /// <summary>The key INSUNITSDEFSOURCE is kept under in <see cref="CadCommandSession.Remembered"/> (default 1 = Inches).</summary>
+        internal const string InsunitsDefSourceKey = "insunitsdefsource";
+
+        /// <summary>The key INSUNITSDEFTARGET is kept under in <see cref="CadCommandSession.Remembered"/> (default 1 = Inches).</summary>
+        internal const string InsunitsDefTargetKey = "insunitsdeftarget";
 
         /// <summary>The key of the distance DIST measured last in <see cref="CadCommandSession.Remembered"/>.</summary>
         private const string DistanceKey = "measured.distance";

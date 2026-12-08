@@ -254,6 +254,8 @@ namespace OpenCAD2D.Wpf
             "HPDLGMODE",
             "HPGAPTOL",
             "HPORIGINMODE",
+            "INSUNITSDEFSOURCE",
+            "INSUNITSDEFTARGET",
             "LISPINIT",
             "OBJECTISOLATIONMODE",
             "OLEHIDE",
