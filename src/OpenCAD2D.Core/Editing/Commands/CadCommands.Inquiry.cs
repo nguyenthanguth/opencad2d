@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -36,13 +37,20 @@ namespace OpenCAD2D
             c.Remember(DistanceKey, d.Length);
             c.Write(
                 "Distance = "
-                    + Length(d.Length)
+                    + c.FormatLength(d.Length)
                     + ",  Angle in XY Plane = "
-                    + Degrees(c, c.Session.CountAngle(Math.Atan2(d.Y, d.X)))
+                    + c.FormatAngle(c.Session.CountAngle(Math.Atan2(d.Y, d.X)))
                     + ",  Angle from XY Plane = "
-                    + Degrees(c, c.Session.CountAngle(0.0))
+                    + c.FormatAngle(c.Session.CountAngle(0.0))
             );
-            c.Write("Delta X = " + Length(d.X) + ",  Delta Y = " + Length(d.Y) + ",  Delta Z = " + Length(0.0));
+            c.Write(
+                "Delta X = "
+                    + c.FormatLength(d.X)
+                    + ",  Delta Y = "
+                    + c.FormatLength(d.Y)
+                    + ",   Delta Z = "
+                    + c.FormatLength(0.0)
+            );
         }
 
         private static IEnumerable<CadPrompt> Id(CadCommandContext c)
@@ -54,7 +62,14 @@ namespace OpenCAD2D
                 // In the coordinates of the UCS, as AutoCAD's ID.
                 GeoPoint2 at = c.Session.Ucs.ToUcs(c.Input.Point);
                 double z = PointElevation(c);
-                c.Write("X = " + Length(at.X) + "     Y = " + Length(at.Y) + "     Z = " + Length(z));
+                c.Write(
+                    " X = "
+                        + c.FormatLength(at.X)
+                        + "     Y = "
+                        + c.FormatLength(at.Y)
+                        + "     Z = "
+                        + c.FormatLength(z)
+                );
             }
         }
 
@@ -83,6 +98,7 @@ namespace OpenCAD2D
             }
 
             double sum = 0.0;
+            bool anyMeasured = false;
             bool adding = c.Input.Is("Add area");
 
             while (true)
@@ -101,13 +117,19 @@ namespace OpenCAD2D
 
                 if (!c.Input.IsPoint && !c.Input.Is("Object"))
                 {
+                    if (anyMeasured)
+                    {
+                        c.Write("Total area = " + c.FormatArea(sum));
+                    }
+
                     yield break;
                 }
 
                 foreach (CadPrompt prompt in AreaOf(c, adding ? "ADD" : "SUBTRACT", area =>
                     {
+                        anyMeasured = true;
                         sum += adding ? area : -area;
-                        c.Write("Total area = " + Length(sum));
+                        c.Write("Total area = " + c.FormatArea(sum));
                         c.Remember(AreaKey, sum);
                     }))
                 {
@@ -123,8 +145,9 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> AreaOf(CadCommandContext c, string mode, Action<double> measured)
         {
             string before = mode == null ? string.Empty : "(" + mode + " mode) ";
+            bool selecting = c.Input.Is("Object");
 
-            while (c.Input.Is("Object") || (mode != null && c.Input.Kind == CadInputKind.Selection))
+            while (selecting)
             {
                 yield return CadPrompt.ForEntity(before + "Select objects");
 
@@ -133,13 +156,20 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                // A region gives its area and perimeter, holes taken away, as AutoCAD's AREA gives them.
+                // A region gives its area, trimmed area and perimeter, holes taken away, as AutoCAD's AREA gives them.
                 if (
                     c.Document.FindEntity(c.Input.Handles[0]) is DxfUnknownEntity region
                     && region.GetRegionShape() is DxfRegionShape shape
                 )
                 {
-                    c.Write("Area = " + Length(shape.Area) + ", Perimeter = " + Length(shape.Perimeter));
+                    c.Write(
+                        "Area = "
+                            + c.FormatArea(shape.Area)
+                            + ", Trimmed area = "
+                            + c.FormatLength(0.0)
+                            + " , Perimeter = "
+                            + c.FormatLength(shape.Perimeter)
+                    );
                     KeepArea(c, shape.Area, shape.Perimeter);
 
                     if (mode == null)
@@ -157,7 +187,7 @@ namespace OpenCAD2D
                     && TryMeasureHatch(hatch, out double hatchArea, out double hatchPerimeter)
                 )
                 {
-                    c.Write("Area = " + Length(hatchArea) + ", Perimeter = " + Length(hatchPerimeter));
+                    c.Write("Area = " + c.FormatArea(hatchArea) + ", Perimeter = " + c.FormatLength(hatchPerimeter));
                     KeepArea(c, hatchArea, hatchPerimeter);
 
                     if (mode == null)
@@ -177,13 +207,7 @@ namespace OpenCAD2D
                     || curve is DxfRay
                 )
                 {
-                    c.Write("Selected object does not have an area.");
-
-                    if (mode == null)
-                    {
-                        yield break;
-                    }
-
+                    c.Write("Selected object does not have an area");
                     continue;
                 }
 
@@ -193,7 +217,7 @@ namespace OpenCAD2D
                     : curve.Closed ? "Perimeter"
                     : "Length";
                 double area = curve.Area;
-                c.Write("Area = " + Length(area) + ", " + around + " = " + Length(length));
+                c.Write("Area = " + c.FormatArea(area) + ", " + around + " = " + c.FormatLength(length));
                 KeepArea(c, area, length);
 
                 if (mode == null)
@@ -255,9 +279,10 @@ namespace OpenCAD2D
                 perimeter += (q - p).Length;
             }
 
-            c.Write("Area = " + Length(Math.Abs(twice) / 2.0) + ", Perimeter = " + Length(perimeter));
-            KeepArea(c, Math.Abs(twice) / 2.0, perimeter);
-            measured?.Invoke(Math.Abs(twice) / 2.0);
+            double areaFound = Math.Abs(twice) / 2.0;
+            c.Write("Area = " + c.FormatArea(areaFound) + ", Perimeter = " + c.FormatLength(perimeter));
+            KeepArea(c, areaFound, perimeter);
+            measured?.Invoke(areaFound);
         }
 
         /// <summary>LIST: each object selected as AutoCAD lists it, its kind, layer, space and handle, then its shape.</summary>
@@ -280,13 +305,21 @@ namespace OpenCAD2D
                 }
 
                 CadSpace space = c.Document.FindSpace(handle);
-                // The kind set in eight places and two more before its layer, as AutoCAD 2021 writes it: "LINE      Layer:",
-                // "DIMENSION  Layer:", "MULTILEADER  Layer:".
-                c.Write(new string(' ', 18) + ListedKind(entity).PadRight(8) + "  Layer: \"" + entity.Layer + "\"");
-                c.Write(
-                    new string(' ', 28) + "Space: " + (space == null || space.IsModel ? "Model space" : "Paper space")
-                );
-                c.Write(new string(' ', 19) + "Handle = " + handle.ToLowerInvariant());
+
+                foreach (
+                    string headerLine in ListedHeader(
+                        ListedKind(entity),
+                        entity.Layer,
+                        space,
+                        entity.Color,
+                        entity.Linetype,
+                        handle,
+                        entity is DxfViewport ? "2D Wireframe" : null
+                    )
+                )
+                {
+                    c.Write(headerLine);
+                }
 
                 foreach (string line in Listed(c, entity, handle, space))
                 {
@@ -294,6 +327,59 @@ namespace OpenCAD2D
                 }
             }
         }
+
+        /// <summary>
+        /// Writes the header lines AutoCAD 2021 writes for an object or sub-entity (VERTEX, ATTRIBUTE, END SEQUENCE):
+        /// kind and layer, space, layout when in Paper space, Color and Linetype when either is not BYLAYER, optional
+        /// Visual Style (VIEWPORT), and handle.
+        /// </summary>
+        private static IEnumerable<string> ListedHeader(
+            string kind,
+            string layer,
+            CadSpace space,
+            DxfColor color,
+            string linetype,
+            string handle,
+            string visualStyle = null
+        )
+        {
+            bool isModel = space == null || space.IsModel;
+            yield return new string(' ', 18) + kind.PadRight(8) + "  Layer: \"" + (layer ?? "0") + "\"";
+            yield return new string(' ', 28) + "Space: " + (isModel ? "Model space" : "Paper space");
+
+            if (!isModel && !string.IsNullOrEmpty(space.Name))
+            {
+                yield return new string(' ', 27) + "Layout: " + space.Name;
+            }
+
+            if ((color != null && !color.IsByLayer) || !IsByLayerLinetype(linetype))
+            {
+                yield return new string(' ', 19)
+                    + "Color: "
+                    + ListedColor(color ?? DxfColor.FromColorIndex(DxfColorMethod.ByLayer, 256))
+                    + "    Linetype: \""
+                    + ListedLinetype(linetype)
+                    + "\"";
+            }
+
+            if (visualStyle != null)
+            {
+                yield return new string(' ', 28) + "Visual Style: " + visualStyle;
+            }
+
+            if (!string.IsNullOrEmpty(handle))
+            {
+                yield return new string(' ', 19) + "Handle = " + handle.ToLowerInvariant();
+            }
+        }
+
+        private static bool IsByLayerLinetype(string linetype) =>
+            string.IsNullOrEmpty(linetype) || string.Equals(linetype, "ByLayer", StringComparison.OrdinalIgnoreCase);
+
+        private static string ListedLinetype(string linetype) =>
+            IsByLayerLinetype(linetype) ? "BYLAYER"
+            : string.Equals(linetype, "ByBlock", StringComparison.OrdinalIgnoreCase) ? "BYBLOCK"
+            : linetype;
 
         /// <summary>
         /// The kind LIST names an object by, as AutoCAD 2021 names it: DIMENSION for a dimension of any type, BLOCK REFERENCE
@@ -317,53 +403,93 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The lines LIST writes of an object's shape: AutoCAD's for a line, a circle, an arc, a polyline, a point, an ellipse and a dimension, the rows Properties shows for the others.</summary>
+        /// <summary>The lines LIST writes of an object's shape: AutoCAD 2021's format for each supported entity kind, with Properties fallback for any remaining kinds.</summary>
         private static IEnumerable<string> Listed(CadCommandContext c, DxfEntity entity, string handle, CadSpace space)
         {
             switch (entity)
             {
                 case DxfLine line:
-                    GeoVector3 delta = line.Delta;
-                    GeoVector2 flat = c.Session.Ucs.ToUcs(new GeoVector2(delta.X, delta.Y));
-                    var d = new GeoVector3(flat.X, flat.Y, delta.Z);
-                    yield return "              from point, " + At(c, line.StartPoint);
-                    yield return "                to point, " + At(c, line.EndPoint);
-                    yield return "          Length = "
-                        + Length(line.Length)
-                        + ",  Angle in XY Plane = "
-                        + Degrees(c, c.Session.CountAngle(Math.Atan2(d.Y, d.X))).PadLeft(6);
-                    yield return "                  Delta X = "
-                        + Length(d.X)
-                        + ", Delta Y = "
-                        + Length(d.Y)
-                        + ", Delta Z = "
-                        + Length(d.Z);
+                    foreach (string l in ListedLine(c, line))
+                    {
+                        yield return l;
+                    }
+
                     yield break;
                 case DxfCircle circle:
                     yield return "            center point, " + At(c, circle.Center);
-                    yield return "            radius " + Length(circle.Radius).PadLeft(9);
-                    yield return "     circumference " + Length(circle.Circumference).PadLeft(9);
-                    yield return "              area " + Length(circle.Area).PadLeft(9);
+                    yield return "            radius " + c.FormatLength(circle.Radius).PadLeft(9);
+                    yield return "     circumference " + c.FormatLength(circle.Circumference).PadLeft(9);
+                    yield return "              area " + c.FormatArea(circle.Area, CadCommandContext.AreaStyle.Circle);
                     yield break;
                 case DxfArc arc:
                     yield return "            center point, " + At(c, arc.Center);
-                    yield return "            radius " + Length(arc.Radius).PadLeft(9);
+                    yield return "            radius " + c.FormatLength(arc.Radius).PadLeft(9);
                     yield return "             start angle "
-                        + Degrees(c, c.Session.CountAngle(c.Session.Ucs.AngleToUcs(arc.StartAngle))).PadLeft(6);
+                        + c.FormatAngle(c.Session.CountAngle(c.Session.Ucs.AngleToUcs(arc.StartAngle))).PadLeft(6);
                     yield return "               end angle "
-                        + Degrees(c, c.Session.CountAngle(c.Session.Ucs.AngleToUcs(arc.EndAngle))).PadLeft(6);
-                    yield return "                  length " + Length(arc.Length).PadLeft(9);
+                        + c.FormatAngle(c.Session.CountAngle(c.Session.Ucs.AngleToUcs(arc.EndAngle))).PadLeft(6);
+                    yield return "            length " + c.FormatLength(arc.Length).PadLeft(9);
                     yield break;
                 case DxfPolyline polyline:
-                    yield return "                            " + (polyline.Closed ? "Closed" : "Open");
-                    yield return "                    area   " + Length(polyline.Area);
-                    yield return "                "
-                        + (polyline.Closed ? "perimeter " : "   length ")
-                        + Length(polyline.Length);
-
-                    for (int i = 0; i < polyline.NumberOfVertices; i++)
+                    foreach (string l in ListedLwPolyline(c, polyline))
                     {
-                        yield return "                at point  " + At(c, polyline.GetPoint3dAt(i));
+                        yield return l;
+                    }
+
+                    yield break;
+                case DxfPolyline2d poly2d:
+                    foreach (string l in ListedPolyline2d(c, poly2d, space))
+                    {
+                        yield return l;
+                    }
+
+                    yield break;
+                case DxfSpline spline:
+                    foreach (string l in ListedSpline(c, spline))
+                    {
+                        yield return l;
+                    }
+
+                    yield break;
+                case DxfDBText text:
+                    foreach (string l in ListedTextBody(c, text))
+                    {
+                        yield return l;
+                    }
+
+                    yield break;
+                case DxfMText mtext:
+                    foreach (string l in ListedMText(c, mtext))
+                    {
+                        yield return l;
+                    }
+
+                    yield break;
+                case DxfBlockReference reference:
+                    foreach (string l in ListedBlockReference(c, reference, space))
+                    {
+                        yield return l;
+                    }
+
+                    yield break;
+                case DxfViewport viewport:
+                    foreach (string l in ListedViewport(c, viewport))
+                    {
+                        yield return l;
+                    }
+
+                    yield break;
+                case DxfRay ray:
+                    foreach (string l in ListedRayOrXline(c, ray.BasePoint, ray.UnitDir))
+                    {
+                        yield return l;
+                    }
+
+                    yield break;
+                case DxfXline xline:
+                    foreach (string l in ListedRayOrXline(c, xline.BasePoint, xline.UnitDir))
+                    {
+                        yield return l;
                     }
 
                     yield break;
@@ -414,6 +540,731 @@ namespace OpenCAD2D
             }
         }
 
+        private static IEnumerable<string> ListedLine(CadCommandContext c, DxfLine line)
+        {
+            Tolerance tol = c.Session.Tolerance;
+            GeoPoint3 startUcs = ToUcs(c, line.StartPoint);
+            GeoPoint3 endUcs = ToUcs(c, line.EndPoint);
+            GeoVector3 d = endUcs - startUcs;
+            double xyLen = Math.Sqrt(d.X * d.X + d.Y * d.Y);
+            double len3d = d.Length;
+
+            yield return "              from point, " + At(c, line.StartPoint);
+            yield return "                to point, " + At(c, line.EndPoint);
+
+            if (Math.Abs(d.Z) > tol.EqualPoint)
+            {
+                string ucsLine = "          In Current UCS, Length = " + c.FormatLength(xyLen).PadLeft(8);
+
+                if (xyLen > tol.EqualPoint)
+                {
+                    ucsLine +=
+                        ",  Angle in XY Plane = "
+                        + c.FormatAngle(c.Session.CountAngle(Math.Atan2(d.Y, d.X))).PadLeft(6);
+                }
+
+                yield return ucsLine;
+                yield return "                  3D Length  = "
+                    + c.FormatLength(len3d).PadLeft(8)
+                    + ",  Angle from XY Plane = "
+                    + c.FormatAngle(c.Session.CountAngle(Math.Atan2(d.Z, xyLen))).PadLeft(6);
+            }
+            else
+            {
+                yield return "          Length = "
+                    + c.FormatLength(len3d).PadLeft(8)
+                    + ",  Angle in XY Plane = "
+                    + c.FormatAngle(c.Session.CountAngle(Math.Atan2(d.Y, d.X))).PadLeft(6);
+            }
+
+            yield return "                  Delta X = "
+                + c.FormatLength(d.X)
+                + ", Delta Y = "
+                + c.FormatLength(d.Y)
+                + ", Delta Z = "
+                + c.FormatLength(d.Z);
+        }
+
+        private static IEnumerable<string> ListedLwPolyline(CadCommandContext c, DxfPolyline polyline)
+        {
+            Tolerance tol = c.Session.Tolerance;
+            int count = polyline.NumberOfVertices;
+            bool constantWidth = true;
+            double firstWidth = count > 0 ? polyline.GetStartWidthAt(0) : polyline.ConstantWidth;
+
+            for (int i = 0; i < count; i++)
+            {
+                if (
+                    Math.Abs(polyline.GetStartWidthAt(i) - firstWidth) > tol.EqualPoint
+                    || Math.Abs(polyline.GetEndWidthAt(i) - firstWidth) > tol.EqualPoint
+                )
+                {
+                    constantWidth = false;
+                    break;
+                }
+            }
+
+            yield return polyline.Closed ? "            Closed" : "              Open";
+
+            if (constantWidth)
+            {
+                yield return "    Constant width " + c.FormatLength(firstWidth).PadLeft(9);
+            }
+
+            yield return "              area   " + c.FormatArea(polyline.Area, CadCommandContext.AreaStyle.Full);
+            yield return (polyline.Closed ? "         perimeter   " : "            length   ")
+                + c.FormatLength(polyline.Length);
+            yield return string.Empty;
+
+            for (int i = 0; i < count; i++)
+            {
+                GeoPoint3 pt = polyline.GetPoint3dAt(i);
+                yield return "          at point  " + At(c, pt);
+
+                if (!constantWidth)
+                {
+                    yield return "    starting width " + c.FormatLength(polyline.GetStartWidthAt(i)).PadLeft(9);
+                    yield return "      ending width " + c.FormatLength(polyline.GetEndWidthAt(i)).PadLeft(9);
+                }
+
+                double bulge = polyline.GetBulgeAt(i);
+
+                if (Math.Abs(bulge) > tol.EqualVector)
+                {
+                    yield return "             bulge " + c.FormatLength(bulge).PadLeft(9);
+
+                    if (i + 1 < count || polyline.Closed)
+                    {
+                        GeoPoint3 next = polyline.GetPoint3dAt((i + 1) % count);
+
+                        foreach (string arcLine in ListedBulgeArc(c, pt, next, bulge, true))
+                        {
+                            yield return arcLine;
+                        }
+                    }
+                }
+            }
+        }
+
+        private static IEnumerable<string> ListedPolyline2d(CadCommandContext c, DxfPolyline2d poly2d, CadSpace space)
+        {
+            Tolerance tol = c.Session.Tolerance;
+            yield return poly2d.Closed ? "            Closed" : "              Open";
+
+            if (
+                Math.Abs(poly2d.DefaultStartWidth) > tol.EqualPoint
+                || Math.Abs(poly2d.DefaultEndWidth) > tol.EqualPoint
+            )
+            {
+                yield return "    starting width " + c.FormatLength(poly2d.DefaultStartWidth).PadLeft(9);
+                yield return "      ending width " + c.FormatLength(poly2d.DefaultEndWidth).PadLeft(9);
+            }
+
+            yield return "              area   " + c.FormatArea(poly2d.Area, CadCommandContext.AreaStyle.Full);
+            yield return (poly2d.Closed ? "         perimeter   " : "            length   ")
+                + c.FormatLength(poly2d.Length);
+
+            List<DxfVertex2d> vertices = CadProperties.VerticesOf(poly2d);
+            bool anyWidth =
+                Math.Abs(poly2d.DefaultStartWidth) > tol.EqualPoint
+                || Math.Abs(poly2d.DefaultEndWidth) > tol.EqualPoint
+                || vertices.Exists(v =>
+                    Math.Abs(v.StartWidth) > tol.EqualPoint || Math.Abs(v.EndWidth) > tol.EqualPoint
+                );
+
+            for (int i = 0; i < vertices.Count; i++)
+            {
+                DxfVertex2d vertex = vertices[i];
+                yield return string.Empty;
+
+                foreach (
+                    string headerLine in ListedHeader(
+                        "VERTEX",
+                        vertex.Layer ?? poly2d.Layer,
+                        space,
+                        vertex.Color,
+                        vertex.Linetype,
+                        vertex.Handle
+                    )
+                )
+                {
+                    yield return headerLine;
+                }
+
+                yield return "                at point, " + At(c, vertex.Position);
+
+                if (anyWidth)
+                {
+                    yield return "    starting width " + c.FormatLength(vertex.StartWidth).PadLeft(9);
+                    yield return "      ending width " + c.FormatLength(vertex.EndWidth).PadLeft(9);
+                }
+
+                if (Math.Abs(vertex.Bulge) > tol.EqualVector)
+                {
+                    yield return "             bulge " + c.FormatLength(vertex.Bulge).PadLeft(9);
+
+                    if (i + 1 < vertices.Count || poly2d.Closed)
+                    {
+                        GeoPoint3 next = vertices[(i + 1) % vertices.Count].Position;
+
+                        foreach (string arcLine in ListedBulgeArc(c, vertex.Position, next, vertex.Bulge, false))
+                        {
+                            yield return arcLine;
+                        }
+                    }
+                }
+            }
+
+            foreach (string seqLine in ListedEndSequence(c, poly2d, space))
+            {
+                yield return seqLine;
+            }
+        }
+
+        private static IEnumerable<string> ListedBulgeArc(
+            CadCommandContext c,
+            GeoPoint3 startPt,
+            GeoPoint3 endPt,
+            double bulge,
+            bool lwStyle
+        )
+        {
+            if (
+                !DisplayItem2.TryBulgeArc(
+                    startPt.X,
+                    startPt.Y,
+                    endPt.X,
+                    endPt.Y,
+                    bulge,
+                    out double cx,
+                    out double cy,
+                    out double radius,
+                    out double startAngle,
+                    out double sweep
+                )
+            )
+            {
+                yield break;
+            }
+
+            var center = new GeoPoint3(cx, cy, startPt.Z);
+            string startText = c.FormatAngle(c.Session.CountAngle(c.Session.Ucs.AngleToUcs(startAngle)));
+            string endText = c.FormatAngle(c.Session.CountAngle(c.Session.Ucs.AngleToUcs(startAngle + sweep)));
+            yield return (lwStyle ? "            center  " : "            center ") + At(c, center);
+            yield return "            radius " + c.FormatLength(radius).PadLeft(9);
+            yield return "       start angle " + startText.PadLeft(lwStyle ? 9 : 8);
+            yield return "         end angle " + endText.PadLeft(lwStyle ? 9 : 7);
+        }
+
+        private static IEnumerable<string> ListedEndSequence(CadCommandContext c, DxfEntity owner, CadSpace space)
+        {
+            string layer = owner.Layer;
+            DxfColor color = owner.Color;
+            string linetype = owner.Linetype;
+            string seqHandle = null;
+            DxfItem item = owner.Item;
+
+            if (item != null && c.Database.File != null)
+            {
+                int records = c.Database.File.RecordCount(item);
+
+                if (records > 1)
+                {
+                    DxfItem last = c.Database.File.FollowerOf(item, records - 1);
+
+                    if (last != null && last.Type == "SEQEND")
+                    {
+                        seqHandle = last.Handle;
+                        layer = last.Layer ?? layer;
+                        linetype = last.Linetype ?? linetype;
+                        color = ItemColor(last, color);
+                    }
+                }
+            }
+
+            yield return string.Empty;
+
+            foreach (string headerLine in ListedHeader("END SEQUENCE", layer, space, color, linetype, seqHandle))
+            {
+                yield return headerLine;
+            }
+        }
+
+        private static DxfColor ItemColor(DxfItem item, DxfColor fallback)
+        {
+            if (item.TrueColour.HasValue)
+            {
+                int rgb = item.TrueColour.Value;
+                return DxfColor.FromRgb((byte)((rgb >> 16) & 0xFF), (byte)((rgb >> 8) & 0xFF), (byte)(rgb & 0xFF));
+            }
+
+            if (item.Colour.HasValue)
+            {
+                int idx = Math.Abs(item.Colour.Value);
+                return idx == 0 ? DxfColor.FromColorIndex(DxfColorMethod.ByBlock, 0)
+                    : idx == 256 ? DxfColor.FromColorIndex(DxfColorMethod.ByLayer, 256)
+                    : DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)idx);
+            }
+
+            return fallback;
+        }
+
+        private static bool IsSplinePlanar(DxfSpline spline, Tolerance tolerance)
+        {
+            if (spline.IsPlanar)
+            {
+                return true;
+            }
+
+            int n = spline.NumControlPoints;
+
+            if (n <= 3)
+            {
+                return true;
+            }
+
+            GeoPoint3 p0 = spline.GetControlPointAt(0);
+            GeoVector3 first = default;
+            bool hasFirst = false;
+            GeoVector3 normal = default;
+            bool hasNormal = false;
+
+            for (int i = 1; i < n; i++)
+            {
+                GeoVector3 v = spline.GetControlPointAt(i) - p0;
+
+                if (!hasFirst)
+                {
+                    if (v.Length > tolerance.EqualPoint)
+                    {
+                        first = v;
+                        hasFirst = true;
+                    }
+
+                    continue;
+                }
+
+                if (!hasNormal)
+                {
+                    GeoVector3 cross = first.CrossProduct(v);
+
+                    if (cross.Length > tolerance.EqualPoint * first.Length)
+                    {
+                        normal = cross.Normalize();
+                        hasNormal = true;
+                    }
+
+                    continue;
+                }
+
+                if (Math.Abs(v.DotProduct(normal)) > tolerance.EqualPlanar)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static IEnumerable<string> ListedSpline(CadCommandContext c, DxfSpline spline)
+        {
+            Tolerance tol = c.Session.Tolerance;
+            bool planar = IsSplinePlanar(spline, tol);
+
+            if (spline.Closed)
+            {
+                double area = spline.Area;
+
+                if (planar && area > tol.EqualVector)
+                {
+                    yield return Labelled("Area", c.FormatArea(area, CadCommandContext.AreaStyle.Ellipse));
+                }
+
+                yield return Labelled("Circumference", c.FormatLength(spline.GetDistanceAtParameter(spline.EndParam)));
+            }
+            else
+            {
+                yield return Labelled("Length", c.FormatLength(spline.GetDistanceAtParameter(spline.EndParam)));
+            }
+
+            yield return Labelled("Order", (spline.Degree + 1).ToString(CultureInfo.InvariantCulture));
+            yield return Labelled(
+                "Properties",
+                (planar ? "Planar" : "Non-Planar")
+                    + ", "
+                    + (spline.IsRational ? "Rational" : "Non-Rational")
+                    + ", "
+                    + (spline.IsPeriodic ? "Periodic" : "Non-Periodic")
+            );
+            yield return Labelled("Parametric Range", "Start " + c.FormatLength(spline.StartParam).PadLeft(8));
+            yield return new string(' ', 37) + "End " + c.FormatLength(spline.EndParam).PadLeft(8);
+
+            int ctrlCount = spline.NumControlPoints;
+            yield return Labelled("Number of control points", ctrlCount.ToString(CultureInfo.InvariantCulture));
+
+            for (int i = 0; i < ctrlCount; i++)
+            {
+                string ptText = Spaced(c, spline.GetControlPointAt(i), false);
+                yield return i == 0 ? Labelled("Control Points", ptText) : new string(' ', 35) + ptText;
+
+                if (spline.IsRational)
+                {
+                    yield return new string(' ', 35) + "Weight " + FixedScalar(c, spline.WeightAt(i)).PadLeft(8);
+                    yield return string.Empty;
+                }
+            }
+
+            if (spline.HasFitData)
+            {
+                int fitCount = spline.NumFitPoints;
+                yield return Labelled("Number of fit points", fitCount.ToString(CultureInfo.InvariantCulture));
+                yield return Labelled("User Data", "Fit Points");
+
+                for (int i = 0; i < fitCount; i++)
+                {
+                    yield return new string(' ', 35) + Spaced(c, spline.GetFitPointAt(i), false);
+                }
+
+                yield return Labelled(
+                    "Fit point tolerance",
+                    spline.FitTolerance.ToString("0.0000E+00", CultureInfo.InvariantCulture)
+                );
+
+                if (spline.StartFitTangent.Length > tol.EqualVector)
+                {
+                    yield return string.Empty;
+                    yield return new string(' ', 35) + "Start Tangent";
+                    yield return new string(' ', 35) + SpacedVector(c, spline.StartFitTangent);
+                }
+
+                if (spline.EndFitTangent.Length > tol.EqualVector)
+                {
+                    yield return string.Empty;
+                    yield return new string(' ', 35) + "End Tangent";
+                    yield return new string(' ', 35) + SpacedVector(c, spline.EndFitTangent);
+                }
+            }
+        }
+
+        private static IEnumerable<string> ListedTextBody(CadCommandContext c, DxfDBText text)
+        {
+            string styleName = string.IsNullOrEmpty(text.TextStyleName) ? "Standard" : text.TextStyleName;
+            string fontFile = text.TextStyle?.FileName;
+
+            if (string.IsNullOrEmpty(fontFile) && c.Database.TextStyleTable.Has(styleName))
+            {
+                fontFile = c.Database.TextStyleTable[styleName].FileName;
+            }
+
+            if (string.IsNullOrEmpty(fontFile))
+            {
+                fontFile = "txt";
+            }
+
+            yield return "             Style = \"" + styleName + "\"";
+            yield return "        Annotative: " + (text.Annotative == DxfAnnotativeStates.True ? "Yes" : "No");
+            yield return "             Font file = " + fontFile;
+
+            foreach (string ptLine in ListedTextPoints(c, text))
+            {
+                yield return ptLine;
+            }
+
+            yield return "            height " + c.FormatLength(text.Height).PadLeft(9);
+
+            if (text is DxfAttributeReference attr)
+            {
+                yield return "             value " + (attr.TextString ?? string.Empty);
+                yield return "               tag " + (attr.Tag ?? string.Empty);
+            }
+            else
+            {
+                yield return "              text " + (text.TextString ?? string.Empty);
+            }
+
+            yield return "          rotation angle "
+                + c.FormatAngle(c.Session.CountAngle(c.Session.Ucs.AngleToUcs(text.Rotation))).PadLeft(6);
+            yield return "             width scale factor " + FixedScalar(c, text.WidthFactor).PadLeft(9);
+            yield return "         obliquing angle " + c.FormatAngle(c.Session.CountAngle(text.Oblique)).PadLeft(6);
+
+            if (text is DxfAttributeReference attrFlags)
+            {
+                yield return "             flags " + AttributeFlagsText(attrFlags);
+            }
+
+            yield return "        generation " + TextGenerationText(text);
+        }
+
+        private static IEnumerable<string> ListedTextPoints(CadCommandContext c, DxfDBText text)
+        {
+            DxfTextHorizontalMode h = text.HorizontalMode;
+            DxfTextVerticalMode v = text.VerticalMode;
+
+            if (h == DxfTextHorizontalMode.TextAlign)
+            {
+                yield return "   aligned between point, " + At(c, text.Position);
+                yield return "               and point, " + At(c, text.AlignmentPoint);
+                yield break;
+            }
+
+            if (h == DxfTextHorizontalMode.TextFit)
+            {
+                yield return "       fit between point, " + At(c, text.Position);
+                yield return "               and point, " + At(c, text.AlignmentPoint);
+                yield break;
+            }
+
+            string label;
+            GeoPoint3 point = text.IsDefaultAlignment ? text.Position : text.AlignmentPoint;
+
+            if (v == DxfTextVerticalMode.TextTop)
+            {
+                label =
+                    h == DxfTextHorizontalMode.TextCenter ? "top/center point"
+                    : h == DxfTextHorizontalMode.TextRight ? "top/right point"
+                    : "top/left point";
+            }
+            else if (v == DxfTextVerticalMode.TextVerticalMid)
+            {
+                label =
+                    h == DxfTextHorizontalMode.TextCenter ? "mid point"
+                    : h == DxfTextHorizontalMode.TextRight ? "mid/right point"
+                    : "mid/left point";
+            }
+            else if (v == DxfTextVerticalMode.TextBottom)
+            {
+                label =
+                    h == DxfTextHorizontalMode.TextCenter ? "bottom/center point"
+                    : h == DxfTextHorizontalMode.TextRight ? "bottom/right point"
+                    : "bottom/left point";
+            }
+            else
+            {
+                label =
+                    h == DxfTextHorizontalMode.TextCenter ? "center point"
+                    : h == DxfTextHorizontalMode.TextRight ? "end point"
+                    : h == DxfTextHorizontalMode.TextMid ? "mid point"
+                    : "start point";
+            }
+
+            yield return label.PadLeft(24) + ", " + At(c, point);
+        }
+
+        private static string AttributeFlagsText(DxfAttributeReference attr)
+        {
+            var flags = new List<string>();
+
+            if (attr.Invisible)
+            {
+                flags.Add("invisible");
+            }
+
+            if (attr.IsConstant)
+            {
+                flags.Add("constant");
+            }
+
+            if (attr.IsVerifiable)
+            {
+                flags.Add("verify");
+            }
+
+            if (attr.IsPreset)
+            {
+                flags.Add("preset");
+            }
+
+            return flags.Count == 0 ? "normal" : string.Join("  ", flags);
+        }
+
+        private static string TextGenerationText(DxfDBText text)
+        {
+            if (text.IsMirroredInX && text.IsMirroredInY)
+            {
+                return "backwards  upside-down";
+            }
+
+            if (text.IsMirroredInX)
+            {
+                return "backwards";
+            }
+
+            if (text.IsMirroredInY)
+            {
+                return "upside-down";
+            }
+
+            return "normal";
+        }
+
+        private static IEnumerable<string> ListedMText(CadCommandContext c, DxfMText mtext)
+        {
+            string styleName = string.IsNullOrEmpty(mtext.TextStyleName) ? "Standard" : mtext.TextStyleName;
+            yield return "             Style = \"" + styleName + "\"";
+            yield return "        Annotative: " + (mtext.Annotative == DxfAnnotativeStates.True ? "Yes" : "No");
+            yield return "Location:        " + At(c, mtext.Location);
+            yield return "Width:           " + c.FormatLength(mtext.Width).PadLeft(9);
+            yield return "Normal:          " + AtVector(c, mtext.Normal);
+            yield return "Rotation:        "
+                + c.FormatAngle(c.Session.CountAngle(c.Session.Ucs.AngleToUcs(mtext.Rotation))).PadLeft(9);
+            yield return "Text height:     " + c.FormatLength(mtext.TextHeight).PadLeft(9);
+
+            double factor = mtext.LineSpacingFactor > 0.0 ? mtext.LineSpacingFactor : 1.0;
+            double distance =
+                mtext.LineSpaceDistance > 0.0 ? mtext.LineSpaceDistance : factor * mtext.TextHeight * 5.0 / 3.0;
+            string spacingKind = mtext.LineSpacingStyle == DxfLineSpacingStyle.Exactly ? "Exactly" : "Multiple";
+            string factorText = factor.ToString("0.####", CultureInfo.InvariantCulture);
+            yield return "Line spacing:    "
+                + spacingKind
+                + " ("
+                + factorText
+                + "x = "
+                + c.FormatLength(distance).PadLeft(9)
+                + ")";
+            yield return "Attachment:      " + MTextAttachmentText(mtext.Attachment);
+            yield return "Flow direction:  " + MTextFlowDirectionText(mtext.FlowDirection);
+            yield return "Contents:        " + (mtext.Contents ?? string.Empty);
+        }
+
+        private static string MTextAttachmentText(DxfAttachmentPoint attachment)
+        {
+            switch (attachment)
+            {
+                case DxfAttachmentPoint.TopLeft:
+                    return "TopLeft";
+                case DxfAttachmentPoint.TopCenter:
+                    return "TopCenter";
+                case DxfAttachmentPoint.TopRight:
+                    return "TopRight";
+                case DxfAttachmentPoint.MiddleLeft:
+                    return "MiddleLeft";
+                case DxfAttachmentPoint.MiddleCenter:
+                    return "MiddleCenter";
+                case DxfAttachmentPoint.MiddleRight:
+                    return "MiddleRight";
+                case DxfAttachmentPoint.BottomLeft:
+                    return "BottomLeft";
+                case DxfAttachmentPoint.BottomCenter:
+                    return "BottomCenter";
+                case DxfAttachmentPoint.BottomRight:
+                    return "BottomRight";
+                default:
+                    return "TopLeft";
+            }
+        }
+
+        private static string MTextFlowDirectionText(DxfFlowDirection flowDirection)
+        {
+            switch (flowDirection)
+            {
+                case DxfFlowDirection.LeftToRight:
+                    return "LtoR";
+                case DxfFlowDirection.RightToLeft:
+                    return "RtoL";
+                case DxfFlowDirection.TopToBottom:
+                    return "TtoB";
+                case DxfFlowDirection.BottomToTop:
+                    return "BtoT";
+                case DxfFlowDirection.ByStyle:
+                default:
+                    return "ByStyle";
+            }
+        }
+
+        private static IEnumerable<string> ListedBlockReference(
+            CadCommandContext c,
+            DxfBlockReference reference,
+            CadSpace space
+        )
+        {
+            yield return "       Block Name: \"" + reference.Name + "\"";
+            yield return "                at point, " + At(c, reference.Position);
+            yield return "   X scale factor: " + FixedScalar(c, reference.ScaleFactors.X).PadLeft(9);
+            yield return "   Y scale factor: " + FixedScalar(c, reference.ScaleFactors.Y).PadLeft(9);
+            yield return "   rotation angle: "
+                + c.FormatAngle(c.Session.CountAngle(c.Session.Ucs.AngleToUcs(reference.Rotation))).PadLeft(6);
+            yield return "   Z scale factor: " + FixedScalar(c, reference.ScaleFactors.Z).PadLeft(9);
+
+            DxfBlockTableRecord record = reference.DynamicBlockTableRecord ?? reference.BlockTableRecord;
+            yield return "         InsUnits: " + UnitName(reference.BlockUnit);
+            yield return "  Unit conversion: " + FixedScalar(c, reference.UnitFactor).PadLeft(9);
+            yield return "  Scale uniformly: "
+                + (record != null && record.BlockScaling == DxfBlockScaling.Uniform ? "Yes" : "No");
+            yield return "  Allow exploding: " + (record == null || record.Explodable ? "Yes" : "No");
+
+            if (reference.AttributeCollection != null && reference.AttributeCollection.Count > 0)
+            {
+                foreach (DxfAttributeReference attr in reference.AttributeCollection)
+                {
+                    yield return string.Empty;
+
+                    foreach (
+                        string headerLine in ListedHeader(
+                            "ATTRIBUTE",
+                            attr.Layer ?? reference.Layer,
+                            space,
+                            attr.Color,
+                            attr.Linetype,
+                            attr.Handle
+                        )
+                    )
+                    {
+                        yield return headerLine;
+                    }
+
+                    foreach (string bodyLine in ListedTextBody(c, attr))
+                    {
+                        yield return bodyLine;
+                    }
+                }
+
+                foreach (string seqLine in ListedEndSequence(c, reference, space))
+                {
+                    yield return seqLine;
+                }
+            }
+        }
+
+        private static IEnumerable<string> ListedViewport(CadCommandContext c, DxfViewport viewport)
+        {
+            yield return "                            Status: " + (viewport.On ? "On and Active" : "Off");
+            yield return "                            Scale relative to Paper space: "
+                + FixedScalar(c, viewport.CustomScale).PadLeft(9)
+                + "xp";
+            string annoScale = CadAnnotationScale.MatchScaleName(c.Database, viewport.CustomScale)
+                ?? CadViewports.ScaleName(viewport.CustomScale);
+            yield return "                            Annotation Scale: " + annoScale;
+
+            if (viewport.Locked)
+            {
+                yield return "                            View lock is on";
+            }
+
+            yield return "            center point, " + At(c, viewport.CenterPoint);
+            yield return "             width " + c.FormatLength(viewport.Width).PadLeft(9);
+            yield return "            height " + c.FormatLength(viewport.Height).PadLeft(9);
+        }
+
+        private static IEnumerable<string> ListedRayOrXline(
+            CadCommandContext c,
+            GeoPoint3 basePoint,
+            GeoVector3 unitDir
+        )
+        {
+            GeoVector3 dir = ToUcsVector(c, unitDir);
+            double xyLen = Math.Sqrt(dir.X * dir.X + dir.Y * dir.Y);
+            yield return "                   base point, " + At(c, basePoint);
+            yield return "                   unit direction, " + AtVector(c, unitDir);
+            yield return "                   angle in XY plane = "
+                + c.FormatAngle(c.Session.CountAngle(Math.Atan2(dir.Y, dir.X))).PadLeft(9);
+
+            if (Math.Abs(dir.Z) > c.Session.Tolerance.EqualVector)
+            {
+                yield return "                   angle from XY plane = "
+                    + c.FormatAngle(c.Session.CountAngle(Math.Atan2(dir.Z, xyLen))).PadLeft(9);
+            }
+        }
+
         /// <summary>
         /// The lines LIST writes of a region, as AutoCAD 2021 writes them: its area and perimeter, holes taken away, and the box
         /// round it, lower and upper bound with each number set to a width of 9 (a box 40 by 30 reads "Lower Bound X = 0.0000   , Y =
@@ -428,8 +1279,8 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return new string(' ', 29) + "Area: " + Length(shape.Area);
-            yield return new string(' ', 24) + "Perimeter: " + Length(shape.Perimeter);
+            yield return new string(' ', 29) + "Area: " + c.FormatArea(shape.Area, CadCommandContext.AreaStyle.Region);
+            yield return new string(' ', 24) + "Perimeter: " + c.FormatLength(shape.Perimeter);
             double[] low = { double.MaxValue, double.MaxValue, double.MaxValue };
             double[] high = { double.MinValue, double.MinValue, double.MinValue };
             bool any = false;
@@ -471,7 +1322,12 @@ namespace OpenCAD2D
             }
 
             string Bound(double[] v) =>
-                "X = " + Length(v[0]).PadRight(9) + ", Y = " + Length(v[1]).PadRight(9) + ", Z = " + Length(v[2]);
+                "X = "
+                + c.FormatLength(v[0]).PadRight(9)
+                + ", Y = "
+                + c.FormatLength(v[1]).PadRight(9)
+                + ", Z = "
+                + c.FormatLength(v[2]);
 
             yield return "   Bounding Box: Lower Bound " + Bound(low);
             yield return new string(' ', 17) + "Upper Bound " + Bound(high);
@@ -488,12 +1344,15 @@ namespace OpenCAD2D
 
             if (whole)
             {
-                yield return Labelled("Area", Length(ellipse.Area));
-                yield return Labelled("Circumference", Length(ellipse.GetDistanceAtParameter(ellipse.EndParam)));
+                yield return Labelled("Area", c.FormatArea(ellipse.Area, CadCommandContext.AreaStyle.Ellipse));
+                yield return Labelled(
+                    "Circumference",
+                    c.FormatLength(ellipse.GetDistanceAtParameter(ellipse.EndParam))
+                );
             }
             else
             {
-                yield return Labelled("Length", Length(ellipse.GetDistanceAtParameter(ellipse.EndParam)));
+                yield return Labelled("Length", c.FormatLength(ellipse.GetDistanceAtParameter(ellipse.EndParam)));
             }
 
             yield return Labelled("Center", Spaced(c, ellipse.Center, false));
@@ -504,11 +1363,11 @@ namespace OpenCAD2D
             {
                 yield return Labelled("Start Point", Spaced(c, ellipse.StartPoint, false));
                 yield return Labelled("End Point", Spaced(c, ellipse.EndPoint, false));
-                yield return Labelled("Start Angle", Degrees(c, c.Session.CountAngle(ellipse.StartAngle)));
-                yield return Labelled("End Angle", Degrees(c, c.Session.CountAngle(ellipse.EndAngle)));
+                yield return Labelled("Start Angle", c.FormatAngle(c.Session.CountAngle(ellipse.StartAngle)));
+                yield return Labelled("End Angle", c.FormatAngle(c.Session.CountAngle(ellipse.EndAngle)));
             }
 
-            yield return Labelled("Radius Ratio", Length(ellipse.RadiusRatio));
+            yield return Labelled("Radius Ratio", FixedScalar(c, ellipse.RadiusRatio));
         }
 
         /// <summary>A line of an ellipse's list, its label set right to end at the 34th place: "             Center: X = ...".</summary>
@@ -529,7 +1388,23 @@ namespace OpenCAD2D
                 p = new GeoPoint3(p.X - o.X, p.Y - o.Y, p.Z - o.Z);
             }
 
-            return "X = " + Length(p.X).PadRight(9) + ", Y = " + Length(p.Y).PadRight(9) + ", Z = " + Length(p.Z);
+            return "X = "
+                + c.FormatLength(p.X).PadRight(9)
+                + ", Y = "
+                + c.FormatLength(p.Y).PadRight(9)
+                + ", Z = "
+                + c.FormatLength(p.Z);
+        }
+
+        private static string SpacedVector(CadCommandContext c, GeoVector3 world)
+        {
+            GeoVector3 v = ToUcsVector(c, world);
+            return "X = "
+                + c.FormatLength(v.X).PadRight(9)
+                + ", Y = "
+                + c.FormatLength(v.Y).PadRight(9)
+                + ", Z = "
+                + c.FormatLength(v.Z);
         }
 
         /// <summary>
@@ -541,9 +1416,12 @@ namespace OpenCAD2D
         /// writes them. In a turned UCS the points are the UCS's and the rotation and obliquing angle are counted from its X axis
         /// (a dimension turned 30 is horizontal in a UCS turned 30), the text angle left as it is. A jogged radius writes its centre, chord point, override centre and jog point.
         /// </summary>
+        // Measured in AutoCAD 2021: 0.00005 deg (8.73E-7 rad) lists as horizontal; 0.00006 deg (1.05E-6 rad) lists as rotated.
+        private const double DimensionAngleToleranceRad = 1E-6;
+
         private static IEnumerable<string> ListedDimension(CadCommandContext c, DxfDimension dimension)
         {
-            double tolerance = c.Session.Tolerance.EqualAngleRad;
+            const double tolerance = DimensionAngleToleranceRad;
             yield return "associative: " + (dimension.DimAssoc != null ? "yes" : "no");
             double oblique = 0.0;
 
@@ -563,7 +1441,7 @@ namespace OpenCAD2D
 
                     if (!horizontal && !vertical)
                     {
-                        yield return " rotation:" + Degrees(c, c.Database.Angdir ? -turn : turn).PadLeft(7);
+                        yield return " rotation: " + c.FormatAngle(c.Database.Angdir ? -turn : turn).PadLeft(6);
                     }
 
                     yield return "1st extension  defining point: " + At(c, rotated.XLine1Point);
@@ -627,13 +1505,13 @@ namespace OpenCAD2D
 
             if (Math.Abs(Math.IEEERemainder(oblique, 2.0 * Math.PI)) > tolerance)
             {
-                yield return "obliquing angle:"
-                    + Degrees(c, c.Session.CountAngle(c.Session.Ucs.AngleToUcs(oblique))).PadLeft(7);
+                yield return "obliquing angle: "
+                    + c.FormatAngle(c.Session.CountAngle(c.Session.Ucs.AngleToUcs(oblique))).PadLeft(6);
             }
 
             if (Math.Abs(Math.IEEERemainder(dimension.TextRotation, 2.0 * Math.PI)) > tolerance)
             {
-                yield return "text angle:" + Degrees(c, c.Session.CountAngle(dimension.TextRotation)).PadLeft(7);
+                yield return "text angle: " + c.FormatAngle(c.Session.CountAngle(dimension.TextRotation)).PadLeft(6);
             }
 
             yield return (dimension.UsingDefaultTextPosition ? "default" : "user specified")
@@ -797,23 +1675,45 @@ namespace OpenCAD2D
         /// <summary>A point as LIST writes one: "X= 100.0000  Y=   0.0000  Z=   0.0000".</summary>
         private static string At(CadCommandContext c, GeoPoint3 world)
         {
-            GeoPoint3 p = c.Session.Ucs.IsWorld ? world : c.Session.Ucs.ToUcs(world);
-            return "X=" + Length(p.X).PadLeft(9) + "  Y=" + Length(p.Y).PadLeft(9) + "  Z=" + Length(p.Z).PadLeft(9);
+            GeoPoint3 p = ToUcs(c, world);
+            return "X="
+                + c.FormatLength(p.X).PadLeft(9)
+                + "  Y="
+                + c.FormatLength(p.Y).PadLeft(9)
+                + "  Z="
+                + c.FormatLength(p.Z).PadLeft(9);
         }
 
-        /// <summary>An angle in degrees from 0 to 360, to the places of the drawing's $AUPREC: 45 at 0, as AutoCAD's template has it, 45.00 at 2.</summary>
-        private static string Degrees(CadCommandContext c, double radians)
+        /// <summary>A direction vector in UCS as LIST writes one: "X=   0.0000  Y=   0.0000  Z=   1.0000".</summary>
+        private static string AtVector(CadCommandContext c, GeoVector3 world)
         {
-            string format = "F" + Math.Max(0, Math.Min(8, c.Database.Auprec)).ToString(CultureInfo.InvariantCulture);
-            double degrees = radians * 180.0 / Math.PI % 360.0;
-
-            // Nought added makes -0 nought; a turn that rounds to 360 is written as nought, as AutoCAD writes it.
-            degrees = (degrees < 0.0 ? degrees + 360.0 : degrees) + 0.0;
-            string text = degrees.ToString(format, CultureInfo.InvariantCulture);
-            return text == 360.0.ToString(format, CultureInfo.InvariantCulture)
-                ? 0.0.ToString(format, CultureInfo.InvariantCulture)
-                : text;
+            GeoVector3 v = ToUcsVector(c, world);
+            return "X="
+                + c.FormatLength(v.X).PadLeft(9)
+                + "  Y="
+                + c.FormatLength(v.Y).PadLeft(9)
+                + "  Z="
+                + c.FormatLength(v.Z).PadLeft(9);
         }
+
+        private static GeoPoint3 ToUcs(CadCommandContext c, GeoPoint3 world) =>
+            c.Session.Ucs.IsWorld ? world : c.Session.Ucs.ToUcs(world);
+
+        private static GeoVector3 ToUcsVector(CadCommandContext c, GeoVector3 world)
+        {
+            if (c.Session.Ucs.IsWorld)
+            {
+                return world;
+            }
+
+            GeoPoint3 o = c.Session.Ucs.ToUcs(new GeoPoint3(0.0, 0.0, 0.0));
+            GeoPoint3 p = c.Session.Ucs.ToUcs(new GeoPoint3(world.X, world.Y, world.Z));
+            return p - o;
+        }
+
+        /// <summary>A dimensionless scalar (scale factor, radius ratio, weight) written in fixed decimal to LUPREC places.</summary>
+        private static string FixedScalar(CadCommandContext c, double value) =>
+            CadCommandContext.FormatFixed(value, Math.Max(0, Math.Min(8, c.Database.Luprec)));
 
         /// <summary>
         /// The lines LIST writes of a hatch, as AutoCAD 2021 writes them: pattern name (or GRADIENT / SOLID / U), annotative
@@ -846,21 +1746,23 @@ namespace OpenCAD2D
 
             if (hatch.IsGradient)
             {
-                yield return pad + "Gradient Angle " + Degrees(c, hatch.GradientAngle).PadLeft(6);
+                yield return pad + "Gradient Angle " + c.FormatAngle(hatch.GradientAngle).PadLeft(6);
                 yield return pad + (hatch.GradientShift == 0.0f ? "Gradient Centered" : "Gradient Not Centered");
             }
             else if (!hatch.IsSolidFill)
             {
                 if (hatch.PatternType == DxfHatchPatternType.UserDefined)
                 {
-                    yield return pad + "Hatch spacing for user pattern " + Length(hatch.PatternSpace).PadLeft(9);
+                    yield return pad
+                        + "Hatch spacing for user pattern "
+                        + c.FormatLength(hatch.PatternSpace).PadLeft(9);
                 }
                 else
                 {
-                    yield return pad + "Hatch scale " + Length(hatch.PatternScale).PadLeft(9);
+                    yield return pad + "Hatch scale " + FixedScalar(c, hatch.PatternScale).PadLeft(9);
                 }
 
-                yield return pad + "Hatch angle " + Degrees(c, hatch.PatternAngle).PadLeft(6);
+                yield return pad + "Hatch angle " + c.FormatAngle(hatch.PatternAngle).PadLeft(6);
             }
 
             yield return pad + (hatch.Associative ? "Associative" : "Not associative");
@@ -880,18 +1782,18 @@ namespace OpenCAD2D
 
                 if (area.HasValue)
                 {
-                    yield return pad + "Area      " + Length(area.Value);
+                    yield return pad + "Area      " + c.FormatArea(area.Value, CadCommandContext.AreaStyle.Hatch);
                 }
             }
 
             GeoPoint2 origin = CadHatchOrigin.Of(hatch, c.Document);
             yield return pad
                 + "Origin    X="
-                + Length(origin.X).PadLeft(9)
+                + c.FormatLength(origin.X).PadLeft(9)
                 + "  Y="
-                + Length(origin.Y).PadLeft(9)
+                + c.FormatLength(origin.Y).PadLeft(9)
                 + "  Z="
-                + Length(hatch.Elevation).PadLeft(9);
+                + c.FormatLength(hatch.Elevation).PadLeft(9);
         }
 
         /// <summary>

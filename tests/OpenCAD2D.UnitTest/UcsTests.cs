@@ -92,7 +92,7 @@ namespace OpenCAD2D.UnitTest
 
             // The world point (100, 60) is 10 along the X axis of the UCS, which points up the world's Y.
             Run(session, "ID", P(100, 60));
-            Assert.Equal("X = 10.0000     Y = 0.0000     Z = 0.0000", session.History.Last());
+            Assert.Equal(" X = 10.0000     Y = 0.0000     Z = 0.0000", session.History.Last());
             Run(session, "DIST", P(100, 50), P(100, 60));
             Assert.Contains(session.History, l =>
                 l.StartsWith("Delta X = 10.0000,  Delta Y = 0.0000", StringComparison.Ordinal)

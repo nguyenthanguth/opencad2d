@@ -63,7 +63,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(">>Specify point:", session.PromptText);
             Run(session, P(5, 6));
 
-            Assert.Contains("X = 5.0000     Y = 6.0000     Z = 0.0000", session.History);
+            Assert.Contains(" X = 5.0000     Y = 6.0000     Z = 0.0000", session.History);
             AssertResumedLine(session);
             Assert.Equal(new GeoPoint2(0, 300), session.LastPoint);
         }

@@ -1030,9 +1030,8 @@ namespace OpenCAD2D
 
         private static string Number(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);
 
-        /// <summary>A length formatted in the drawing's LUNITS and LUPREC, as AutoCAD offers length defaults.</summary>
-        private static string Length(CadCommandContext c, double value) =>
-            CadUnits.Length(value, c.Database.Lunits, c.Database.Luprec);
+        /// <summary>A length formatted in the drawing's LUNITS, LUPREC and UNITMODE, as AutoCAD offers length defaults.</summary>
+        private static string Length(CadCommandContext c, double value) => c.FormatLength(value);
 
         /// <summary>
         /// A direction as the default of a prompt for one, counted as the drawing counts angles and formatted in its AUNITS and

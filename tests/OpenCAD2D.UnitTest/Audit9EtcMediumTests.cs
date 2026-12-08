@@ -349,10 +349,10 @@ namespace OpenCAD2D.UnitTest
             CadDocument doc = CadDocument.From(db, "area-arc.dxf");
 
             CadCommandSession plain = Start(doc, "AREA", "Object", new[] { arc.Handle });
-            Assert.Contains("Selected object does not have an area.", plain.History);
+            Assert.Contains("Selected object does not have an area", plain.History);
 
             CadCommandSession add = Start(doc, "AREA", "Add area", "Object", new[] { arc.Handle }, Enter, Enter);
-            Assert.Contains("Selected object does not have an area.", add.History);
+            Assert.Contains("Selected object does not have an area", add.History);
             Assert.Equal(0.0, double.Parse(Var(add, "AREA"), CultureInfo.InvariantCulture), 6);
         }
 

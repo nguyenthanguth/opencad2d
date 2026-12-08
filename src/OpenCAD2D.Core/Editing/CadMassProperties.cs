@@ -194,38 +194,50 @@ namespace OpenCAD2D
         /// <summary>
         /// The report as MASSPROP writes it on the screen, one string to a line: the heading, the area and perimeter, the box, the
         /// centroid, the moments and product of inertia, the radii of gyration, and the principal moments with their directions.
+        /// Numbers follow LUPREC (fixed decimal); Engineering and Architectural units (LUNITS 3 and 4) append inch suffixes.
         /// </summary>
+        /// <param name="lunits">LUNITS (1 to 5).</param>
+        /// <param name="luprec">LUPREC (0 to 8).</param>
         /// <returns>The lines.</returns>
-        internal List<string> Lines()
+        internal List<string> Lines(int lunits = 2, int luprec = 4)
         {
+            int places = Math.Max(0, Math.Min(8, luprec));
+            bool inches = lunits == 3 || lunits == 4;
+            string lenUnit = inches ? " in" : string.Empty;
+            string areaUnit = inches ? " sq in" : string.Empty;
+            string momentUnit = inches ? " sq in sq in" : string.Empty;
+            string N(double value) => CadCommandContext.FormatFixed(value, places);
+
             return new List<string>
             {
                 " ----------------   REGIONS   ----------------",
-                "Area:                    " + Four(Area),
-                "Perimeter:               " + Four(Perimeter),
-                "Bounding box:         X: " + Four(BoxMin.X) + "  --  " + Four(BoxMax.X),
-                "                      Y: " + Four(BoxMin.Y) + "  --  " + Four(BoxMax.Y),
-                "Centroid:             X: " + Four(Centroid.X),
-                "                      Y: " + Four(Centroid.Y),
-                "Moments of inertia:   X: " + Four(MomentX),
-                "                      Y: " + Four(MomentY),
-                "Product of inertia:  XY: " + Four(ProductXY),
-                "Radii of gyration:    X: " + Four(RadiusX),
-                "                      Y: " + Four(RadiusY),
-                "Principal moments and X-Y directions about centroid:",
+                "Area:                    " + N(Area) + areaUnit,
+                "Perimeter:               " + N(Perimeter) + lenUnit,
+                "Bounding box:         X: " + N(BoxMin.X) + "  --  " + N(BoxMax.X) + lenUnit,
+                "                      Y: " + N(BoxMin.Y) + "  --  " + N(BoxMax.Y) + lenUnit,
+                "Centroid:             X: " + N(Centroid.X) + lenUnit,
+                "                      Y: " + N(Centroid.Y) + lenUnit,
+                "Moments of inertia:   X: " + N(MomentX) + momentUnit,
+                "                      Y: " + N(MomentY) + momentUnit,
+                "Product of inertia:  XY: " + N(ProductXY) + momentUnit,
+                "Radii of gyration:    X: " + N(RadiusX) + lenUnit,
+                "                      Y: " + N(RadiusY) + lenUnit,
+                inches
+                    ? "Principal moments (sq in sq in) and X-Y directions about centroid:"
+                    : "Principal moments and X-Y directions about centroid:",
                 "                      I: "
-                    + Four(PrincipalI)
+                    + N(PrincipalI)
                     + " along ["
-                    + Four(DirectionI.X)
+                    + N(DirectionI.X)
                     + " "
-                    + Four(DirectionI.Y)
+                    + N(DirectionI.Y)
                     + "]",
                 "                      J: "
-                    + Four(PrincipalJ)
+                    + N(PrincipalJ)
                     + " along ["
-                    + Four(DirectionJ.X)
+                    + N(DirectionJ.X)
                     + " "
-                    + Four(DirectionJ.Y)
+                    + N(DirectionJ.Y)
                     + "]",
             };
         }
@@ -234,10 +246,12 @@ namespace OpenCAD2D
         /// The lines of the file MASSPROP writes, as AutoCAD writes it: an empty line, the heading, an empty line, then the report
         /// with the spaces AutoCAD leaves at the end of its first lines, each ending in a carriage return and a line feed.
         /// </summary>
+        /// <param name="lunits">LUNITS (1 to 5).</param>
+        /// <param name="luprec">LUPREC (0 to 8).</param>
         /// <returns>The text.</returns>
-        internal string FileText()
+        internal string FileText(int lunits = 2, int luprec = 4)
         {
-            List<string> lines = Lines();
+            List<string> lines = Lines(lunits, luprec);
             var text = new System.Text.StringBuilder("\r\n");
 
             for (int i = 0; i < lines.Count; i++)
@@ -256,10 +270,6 @@ namespace OpenCAD2D
 
             return text.ToString();
         }
-
-        /// <summary>A number to four places, a negative zero as zero: 4166666.6667.</summary>
-        private static string Four(double value) =>
-            (Math.Abs(value) < 5E-5 ? 0.0 : value).ToString("0.0000", CultureInfo.InvariantCulture);
 
         /// <summary>
         /// The integrals over the area a loop bounds, taken round its boundary with the curves in the order they run: the area, the

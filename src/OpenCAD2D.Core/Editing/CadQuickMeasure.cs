@@ -55,8 +55,25 @@ namespace OpenCAD2D
         /// <param name="pixel">One pixel of the canvas, in those units.</param>
         /// <param name="angle">Writes an angle in radians as the drawing counts them.</param>
         /// <returns>The reading; empty where there is nothing under the cursor.</returns>
-        internal static Reading Read(CadDocument document, GeoPoint2 cursor, double pixel, Func<double, string> angle)
+        internal static Reading Read(
+            CadDocument document,
+            GeoPoint2 cursor,
+            double pixel,
+            Func<double, string> angle
+        ) => Read(document, cursor, pixel, angle, Number, Number);
+
+        /// <summary>Reads what is under the cursor, formatting lengths, areas and angles with the given formatters.</summary>
+        internal static Reading Read(
+            CadDocument document,
+            GeoPoint2 cursor,
+            double pixel,
+            Func<double, string> angle,
+            Func<double, string> length,
+            Func<double, string> area
+        )
         {
+            Func<double, string> formatLength = length ?? Number;
+            Func<double, string> formatArea = area ?? formatLength;
             var reading = new Reading();
             CadSpace space = document.WorkingSpace;
             PickIndex index = document.GetPickIndex(space);
@@ -65,24 +82,31 @@ namespace OpenCAD2D
 
             if (hovered == null)
             {
-                Inside(document, space, cursor, reading);
+                Inside(document, space, cursor, formatLength, formatArea, reading);
                 return reading;
             }
 
             if (hovered is DxfCircle circle)
             {
-                Radial(reading, new GeoPoint2(circle.Center.X, circle.Center.Y), circle.Radius, cursor, true);
-                reading.Report.Add("Circumference = " + Number(2.0 * Math.PI * circle.Radius));
-                reading.Report.Add("Area = " + Number(Math.PI * circle.Radius * circle.Radius));
+                Radial(
+                    reading,
+                    new GeoPoint2(circle.Center.X, circle.Center.Y),
+                    circle.Radius,
+                    cursor,
+                    true,
+                    formatLength
+                );
+                reading.Report.Add("Circumference = " + formatLength(2.0 * Math.PI * circle.Radius));
+                reading.Report.Add("Area = " + formatArea(Math.PI * circle.Radius * circle.Radius));
                 return reading;
             }
 
             if (hovered is DxfArc arc)
             {
                 double sweep = CadGrips.Sweep(arc.StartAngle, arc.EndAngle);
-                Radial(reading, new GeoPoint2(arc.Center.X, arc.Center.Y), arc.Radius, cursor, false);
+                Radial(reading, new GeoPoint2(arc.Center.X, arc.Center.Y), arc.Radius, cursor, false, formatLength);
                 reading.Report.Add("Angle = " + angle(sweep));
-                reading.Report.Add("Arc length = " + Number(arc.Radius * sweep));
+                reading.Report.Add("Arc length = " + formatLength(arc.Radius * sweep));
                 return reading;
             }
 
@@ -93,7 +117,7 @@ namespace OpenCAD2D
                 return reading;
             }
 
-            Straight(document, index, hovered, side.Value, cursor, pixel, angle, reading);
+            Straight(document, index, hovered, side.Value, cursor, pixel, angle, formatLength, reading);
             return reading;
         }
 
@@ -166,6 +190,7 @@ namespace OpenCAD2D
             GeoPoint2 cursor,
             double pixel,
             Func<double, string> angle,
+            Func<double, string> formatLength,
             Reading reading
         )
         {
@@ -180,13 +205,13 @@ namespace OpenCAD2D
                 {
                     Start = side.A + shift,
                     End = side.B + shift,
-                    Text = Number(side.Length),
+                    Text = formatLength(side.Length),
                     Anchor1 = side.A,
                     Anchor2 = side.B,
                 }
             );
             double direction = Math.Atan2(u.Y, u.X);
-            reading.Report.Add("Length = " + Number(side.Length));
+            reading.Report.Add("Length = " + formatLength(side.Length));
             reading.Report.Add("Angle in XY Plane = " + angle(direction < 0.0 ? direction + Math.PI * 2.0 : direction));
 
             double reach = ReachPixels * pixel;
@@ -286,7 +311,7 @@ namespace OpenCAD2D
                     {
                         Start = on,
                         End = on + n * gap,
-                        Text = Number(Math.Abs(gap)),
+                        Text = formatLength(Math.Abs(gap)),
                     };
                 }
             }
@@ -299,7 +324,14 @@ namespace OpenCAD2D
         }
 
         /// <summary>A circle's or an arc's radius, drawn from the centre towards the cursor, then the circle's diameter or nothing.</summary>
-        private static void Radial(Reading reading, GeoPoint2 center, double radius, GeoPoint2 cursor, bool whole)
+        private static void Radial(
+            Reading reading,
+            GeoPoint2 center,
+            double radius,
+            GeoPoint2 cursor,
+            bool whole,
+            Func<double, string> formatLength
+        )
         {
             GeoVector2 way = cursor - center;
             GeoVector2 u = way.Length < 1E-12 ? new GeoVector2(1.0, 0.0) : way.Normalize();
@@ -308,14 +340,14 @@ namespace OpenCAD2D
                 {
                     Start = center,
                     End = center + u * radius,
-                    Text = "R " + Number(radius),
+                    Text = "R " + formatLength(radius),
                 }
             );
-            reading.Report.Add("Radius = " + Number(radius));
+            reading.Report.Add("Radius = " + formatLength(radius));
 
             if (whole)
             {
-                reading.Report.Add("Diameter = " + Number(2.0 * radius));
+                reading.Report.Add("Diameter = " + formatLength(2.0 * radius));
             }
         }
 
@@ -323,7 +355,14 @@ namespace OpenCAD2D
         /// The cursor is on nothing: the smallest closed boundary round it, if there is one, gives its width and height through
         /// the cursor, its area and its perimeter.
         /// </summary>
-        private static void Inside(CadDocument document, CadSpace space, GeoPoint2 cursor, Reading reading)
+        private static void Inside(
+            CadDocument document,
+            CadSpace space,
+            GeoPoint2 cursor,
+            Func<double, string> formatLength,
+            Func<double, string> formatArea,
+            Reading reading
+        )
         {
             double bestArea = double.PositiveInfinity;
             List<GeoPoint2> room = null;
@@ -396,7 +435,7 @@ namespace OpenCAD2D
                 right = centre.X + dx;
                 below = centre.Y - dy;
                 above = centre.Y + dy;
-                reading.Report.Add("Perimeter = " + Number(2.0 * Math.PI * round));
+                reading.Report.Add("Perimeter = " + formatLength(2.0 * Math.PI * round));
             }
             else
             {
@@ -409,10 +448,10 @@ namespace OpenCAD2D
                     perimeter += (room[(i + 1) % room.Count] - room[i]).Length;
                 }
 
-                reading.Report.Add("Perimeter = " + Number(perimeter));
+                reading.Report.Add("Perimeter = " + formatLength(perimeter));
             }
 
-            reading.Report.Insert(0, "Area = " + Number(bestArea));
+            reading.Report.Insert(0, "Area = " + formatArea(bestArea));
 
             if (!double.IsInfinity(left) && !double.IsInfinity(right))
             {
@@ -421,7 +460,7 @@ namespace OpenCAD2D
                     {
                         Start = new GeoPoint2(left, cursor.Y),
                         End = new GeoPoint2(right, cursor.Y),
-                        Text = Number(right - left),
+                        Text = formatLength(right - left),
                     }
                 );
             }
@@ -433,7 +472,7 @@ namespace OpenCAD2D
                     {
                         Start = new GeoPoint2(cursor.X, below),
                         End = new GeoPoint2(cursor.X, above),
-                        Text = Number(above - below),
+                        Text = formatLength(above - below),
                     }
                 );
             }
@@ -443,7 +482,7 @@ namespace OpenCAD2D
                 {
                     Start = cursor,
                     End = cursor,
-                    Text = "Area " + Number(bestArea),
+                    Text = "Area " + formatArea(bestArea),
                 }
             );
         }
