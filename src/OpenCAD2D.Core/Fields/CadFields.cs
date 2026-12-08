@@ -79,11 +79,25 @@ namespace OpenCAD2D
         private const string NoValue = "----";
         internal const string Error = "####";
 
-        /// <summary>How many texts fell back to tearing down and rebuilding their FIELD tree in the last <see cref="UpdateAll"/> call.</summary>
-        internal static int LastUpdateFullRebuilds { get; private set; }
+        [ThreadStatic]
+        private static int _lastUpdateFullRebuilds;
 
-        /// <summary>How many FIELD DXF records were read in the last <see cref="UpdateAll"/> call.</summary>
-        internal static int LastUpdateRecordReads { get; private set; }
+        [ThreadStatic]
+        private static int _lastUpdateRecordReads;
+
+        /// <summary>How many texts fell back to tearing down and rebuilding their FIELD tree in the last <see cref="UpdateAll"/> call on this thread.</summary>
+        internal static int LastUpdateFullRebuilds
+        {
+            get => _lastUpdateFullRebuilds;
+            private set => _lastUpdateFullRebuilds = value;
+        }
+
+        /// <summary>How many FIELD DXF records were read in the last <see cref="UpdateAll"/> call on this thread.</summary>
+        internal static int LastUpdateRecordReads
+        {
+            get => _lastUpdateRecordReads;
+            private set => _lastUpdateRecordReads = value;
+        }
 
         /// <summary>Whether a drawing can hold fields: AutoCAD 2004 (AC1018) and later.</summary>
         internal static bool CanHold(DxfDatabase database) =>
@@ -680,8 +694,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Updates the fields of every text of a drawing for a reason (FIELDEVAL's open, save, plot or regen): those whose
-        /// evaluation option holds it, which the drawing's FIELDEVAL allows, found by the drawing's list of fields. Nothing is
-        /// done where the drawing has no list or cannot hold fields; a field that cannot be evaluated keeps what it showed.
+        /// evaluation option holds it, which the drawing's FIELDEVAL allows, found by the drawing's list of fields. One
+        /// <see cref="CadFieldContext"/> (and therefore one <c>Now</c>, <c>Login</c> and cached summary info) is shared
+        /// across the pass. Nothing is done where the drawing has no list or cannot hold fields; a field that cannot be
+        /// evaluated keeps what it showed.
         /// </summary>
         /// <param name="document">The drawing.</param>
         /// <param name="reason">One of <see cref="CadFieldContexts"/>.</param>
@@ -711,12 +727,6 @@ namespace OpenCAD2D
             bool r2007 = file.Supports(1021);
             var context = new CadFieldContext(document, reason) { Variable = variable, CachePass = true };
             List<string> textHandles = TextsWithFields(document);
-
-            if (textHandles.Count > 0)
-            {
-                file.AddClass("FIELD", "AcDbField", 1152);
-            }
-
             Dictionary<string, DxfAttributeReference> attributes = null;
 
             foreach (string handle in textHandles)
