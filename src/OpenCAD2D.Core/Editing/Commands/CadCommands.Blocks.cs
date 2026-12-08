@@ -227,13 +227,7 @@ namespace OpenCAD2D
 
             if (c.Database.BlockTable.Has(request.Name))
             {
-                yield return CadPrompt
-                    .ForKeyword(
-                        "Block \"" + request.Name + "\" already exists. Redefine it?",
-                        new[] { "Yes", "No" },
-                        "N"
-                    )
-                    .Refusing("Yes or No, please.");
+                yield return RedefineBlockPrompt(request.Name);
 
                 if (!c.Input.Is("Yes"))
                 {
@@ -254,6 +248,7 @@ namespace OpenCAD2D
                         .ForKeyword("Create annotative block", new[] { "Yes", "No" }, "Y")
                         .Refusing("Yes or No, please.");
                     request.Annotative = c.Input.Is("Yes");
+                    request.ScaleUniformly = request.Annotative;
 
                     // Asked after No as well, as AutoCAD 2021 asks it.
                     yield return CadPrompt
@@ -265,15 +260,15 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("mOde"))
                 {
-                    yield return CadPrompt.ForKeyword(
-                        "Choose mode for selected object conversion",
-                        new[] { "Convert to block", "Retain", "Delete" },
-                        "Delete"
-                    );
-                    request.ObjectAction =
-                        c.Input.Is("Convert to block") ? CadBlockObjectAction.ConvertToBlock
-                        : c.Input.Is("Retain") ? CadBlockObjectAction.Retain
-                        : CadBlockObjectAction.Delete;
+                    foreach (
+                        CadPrompt prompt in AskObjectConversionMode(c, request.ObjectAction, mode =>
+                            request.ObjectAction = mode
+                        )
+                    )
+                    {
+                        yield return prompt;
+                    }
+
                     continue;
                 }
 
@@ -678,6 +673,7 @@ namespace OpenCAD2D
             }
 
             bool exists = c.Database.BlockTable.Has(name);
+            string existingName = exists ? c.Database.BlockTable[name].Name : name;
 
             if (
                 exists
@@ -776,9 +772,10 @@ namespace OpenCAD2D
                 );
                 Keep(() => record.Units = request.Units, record.Units != request.Units);
                 Keep(() => record.Explodable = request.AllowExploding, record.Explodable != request.AllowExploding);
+                bool uniform = request.ScaleUniformly || request.Annotative;
                 Keep(
-                    () => record.BlockScaling = request.ScaleUniformly ? DxfBlockScaling.Uniform : DxfBlockScaling.Any,
-                    record.BlockScaling != (request.ScaleUniformly ? DxfBlockScaling.Uniform : DxfBlockScaling.Any)
+                    () => record.BlockScaling = uniform ? DxfBlockScaling.Uniform : DxfBlockScaling.Any,
+                    record.BlockScaling != (uniform ? DxfBlockScaling.Uniform : DxfBlockScaling.Any)
                 );
                 // -BLOCK's Annotative: a drawing older than R2007 holds no annotative blocks, and the block is made all the same.
                 if (request.Annotative)
@@ -866,15 +863,22 @@ namespace OpenCAD2D
                 LastErased.Add(c.Document, snapshot);
             }
 
-            if (result.Succeeded && !exists)
+            if (result.Succeeded)
             {
-                GeometryHelperLog.Info(
-                    "CadCommands: the block "
-                        + name
-                        + " was made of "
-                        + handles.Count.ToString(CultureInfo.InvariantCulture)
-                        + " objects."
-                );
+                if (exists)
+                {
+                    c.Write("Block \"" + existingName + "\" redefined");
+                }
+                else
+                {
+                    GeometryHelperLog.Info(
+                        "CadCommands: the block "
+                            + name
+                            + " was made of "
+                            + handles.Count.ToString(CultureInfo.InvariantCulture)
+                            + " objects."
+                    );
+                }
             }
 
             return result.Succeeded;
@@ -1498,11 +1502,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    yield return CadPrompt.ForKeyword(
-                        "Block \"" + own.Name + "\" already exists. Redefine it?",
-                        new[] { "Yes", "No" },
-                        "No"
-                    );
+                    yield return RedefineBlockPrompt(own.Name);
                     redefine = c.Input.Is("Yes");
                 }
 
@@ -1557,6 +1557,11 @@ namespace OpenCAD2D
                 }
             );
 
+            if (result.Succeeded && redefine && c.Database.BlockTable.Has(whole))
+            {
+                c.Write("Block \"" + c.Database.BlockTable[whole].Name + "\" redefined");
+            }
+
             brought(result.Succeeded && c.Database.BlockTable.Has(whole) ? c.Database.BlockTable[whole].Name : null);
         }
 
@@ -1605,6 +1610,20 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Copies the block record properties that older drawing versions may omit (<c>Comments</c>, <c>Units</c>,
+        /// <c>Explodable</c>, <c>BlockScaling</c>) from one block record to another, leaving out any property the
+        /// target drawing version cannot hold.
+        /// </summary>
+        internal static void CopyBlockProperties(DxfBlockTableRecord from, DxfBlockTableRecord to)
+        {
+            string comments = from.Comments ?? string.Empty;
+            Keep(() => to.Comments = comments, (to.Comments ?? string.Empty) != comments);
+            Keep(() => to.Units = from.Units, to.Units != from.Units);
+            Keep(() => to.Explodable = from.Explodable, to.Explodable != from.Explodable);
+            Keep(() => to.BlockScaling = from.BlockScaling, to.BlockScaling != from.BlockScaling);
+        }
+
+        /// <summary>
         /// Places one INSERT: the point, scale and rotation asked where they are to be specified on screen, as AutoCAD's INSERT
         /// asks them, then the values of its attributes (ATTREQ 1; with ATTREQ 0 their defaults), then the INSERT made, exploded
         /// where asked.
@@ -1632,7 +1651,7 @@ namespace OpenCAD2D
             GeoVector3 shift = new GeoVector3(0.0, 0.0, 0.0);
             bool scaleGiven = false;
             bool rotationGiven = false;
-            double unitFactor = UnitFactor(c.Database, record);
+            double unitFactor = UnitFactor(c.Session, c.Database, record);
             GeoPoint3 origin = record.Origin;
             var items = new Lazy<IReadOnlyList<DisplayItem2>>(() => CadBlockDrag.ItemsOf(c.Document, name));
 
@@ -1659,7 +1678,7 @@ namespace OpenCAD2D
                 c.Write(
                     (placing.Wmf ? "Units: Unitless" : "Units: " + UnitName(record.Units))
                         + "   Conversion:"
-                        + Length(UnitFactor(c.Database, record)).PadLeft(10)
+                        + Length(unitFactor).PadLeft(10)
                 );
             }
 
@@ -2106,7 +2125,7 @@ namespace OpenCAD2D
                     )
                     : new DxfBlockReference(point, block);
                 s.Append(space, Current(c, insert));
-                double factor = UnitFactor(s.Database, block);
+                double factor = UnitFactor(c.Session, s.Database, block);
                 insert.ScaleFactors = new GeoVector3(scale.X * factor, scale.Y * factor, scale.Z * factor);
                 insert.Rotation = angle;
 
@@ -2429,9 +2448,37 @@ namespace OpenCAD2D
         private static string PromptOf(DxfAttributeDefinition definition) =>
             string.IsNullOrEmpty(definition.Prompt) ? definition.Tag : definition.Prompt;
 
+        /// <summary>The default source content units from INSUNITSDEFSOURCE (default 1 = Inches).</summary>
+        internal static DxfUnits DefaultSourceUnits(CadCommandSession session) =>
+            session == null ? DxfUnits.Inches : (DxfUnits)(int)Kept(session, InsunitsDefSourceKey, 1.0);
+
+        /// <summary>The default target drawing units from INSUNITSDEFTARGET (default 1 = Inches).</summary>
+        internal static DxfUnits DefaultTargetUnits(CadCommandSession session) =>
+            session == null ? DxfUnits.Inches : (DxfUnits)(int)Kept(session, InsunitsDefTargetKey, 1.0);
+
+        /// <summary>The factor that takes a block's units to the drawing's, using INSUNITSDEFSOURCE/INSUNITSDEFTARGET when either is Unitless (0).</summary>
+        internal static double UnitFactor(
+            CadCommandSession session,
+            DxfDatabase database,
+            DxfBlockTableRecord record
+        ) => UnitFactor(record.Units, database.Insunits, DefaultSourceUnits(session), DefaultTargetUnits(session));
+
         /// <summary>The factor that takes a block's units to the drawing's, as AutoCAD's INSERT scales by it: 1 where either gives none.</summary>
         internal static double UnitFactor(DxfDatabase database, DxfBlockTableRecord record) =>
             UnitFactor(record.Units, database.Insunits);
+
+        /// <summary>The factor that takes <paramref name="fromUnits"/> to <paramref name="toUnits"/>, substituting <paramref name="defaultSource"/> or <paramref name="defaultTarget"/> when either is <see cref="DxfUnits.Undefined"/>.</summary>
+        internal static double UnitFactor(
+            DxfUnits fromUnits,
+            DxfUnits toUnits,
+            DxfUnits defaultSource,
+            DxfUnits defaultTarget
+        )
+        {
+            DxfUnits effectiveFrom = fromUnits == DxfUnits.Undefined ? defaultSource : fromUnits;
+            DxfUnits effectiveTo = toUnits == DxfUnits.Undefined ? defaultTarget : toUnits;
+            return UnitFactor(effectiveFrom, effectiveTo);
+        }
 
         /// <summary>The factor that takes <paramref name="fromUnits"/> to <paramref name="toUnits"/>; 1 where either is unspecified.</summary>
         internal static double UnitFactor(DxfUnits fromUnits, DxfUnits toUnits)
@@ -2439,6 +2486,38 @@ namespace OpenCAD2D
             double from = UnitMillimetres(fromUnits);
             double to = UnitMillimetres(toUnits);
             return from > 0.0 && to > 0.0 ? from / to : 1.0;
+        }
+
+        private static CadPrompt RedefineBlockPrompt(string name) =>
+            CadPrompt
+                .ForKeyword("Block \"" + name + "\" already exists. Redefine it?", new[] { "Yes", "No" }, "N")
+                .Refusing("Yes or No, please.");
+
+        private static string ObjectActionKeyword(CadBlockObjectAction action) =>
+            action == CadBlockObjectAction.ConvertToBlock ? "Convert to block"
+            : action == CadBlockObjectAction.Retain ? "Retain"
+            : "Delete";
+
+        private static IEnumerable<CadPrompt> AskObjectConversionMode(
+            CadCommandContext c,
+            CadBlockObjectAction current,
+            Action<CadBlockObjectAction> set
+        )
+        {
+            yield return CadPrompt.ForKeyword(
+                "Choose mode for selected object conversion",
+                new[] { "Convert to block", "Retain", "Delete" },
+                ObjectActionKeyword(current)
+            );
+
+            if (!c.Input.IsNone)
+            {
+                set(
+                    c.Input.Is("Convert to block") ? CadBlockObjectAction.ConvertToBlock
+                    : c.Input.Is("Retain") ? CadBlockObjectAction.Retain
+                    : CadBlockObjectAction.Delete
+                );
+            }
         }
 
         internal static double UnitMillimetres(DxfUnits units) => CadUnitScale.Millimetres(units);
@@ -2618,7 +2697,27 @@ namespace OpenCAD2D
             else
             {
                 request.ObjectAction = CadBlockObjectAction.Delete;
-                yield return CadPrompt.ForPoint("Specify insertion base point");
+
+                while (true)
+                {
+                    yield return CadPrompt.ForPoint("Specify insertion base point", null, new[] { "mOde" });
+
+                    if (c.Input.Is("mOde"))
+                    {
+                        foreach (
+                            CadPrompt prompt in AskObjectConversionMode(c, request.ObjectAction, mode =>
+                                request.ObjectAction = mode
+                            )
+                        )
+                        {
+                            yield return prompt;
+                        }
+
+                        continue;
+                    }
+
+                    break;
+                }
 
                 if (!c.Input.IsPoint)
                 {

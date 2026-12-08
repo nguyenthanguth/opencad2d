@@ -408,6 +408,8 @@ namespace OpenCAD2D.UnitTest
                     "IMAGEFRAME",
                     "INSBASE",
                     "INSUNITS",
+                    "INSUNITSDEFSOURCE",
+                    "INSUNITSDEFTARGET",
                     "LASTPOINT",
                     "LAYOUTREGENCTL",
                     "LEGACYCODESEARCH",

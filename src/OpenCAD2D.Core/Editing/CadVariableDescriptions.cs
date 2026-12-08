@@ -87,6 +87,10 @@ namespace OpenCAD2D
             // Units and measuring.
             ["INSUNITS"] =
                 "The unit the drawing is in: 0 unitless, 1 inches, 2 feet, 4 millimetres, 5 centimetres, 6 metres. Blocks are scaled by it when inserted.",
+            ["INSUNITSDEFSOURCE"] =
+                "The default source content units (0 to 24, 1 inches at the start) used when inserting a unitless block or external reference.",
+            ["INSUNITSDEFTARGET"] =
+                "The default target drawing units (0 to 24, 1 inches at the start) used when inserting a block or external reference into a unitless drawing.",
             ["LUNITS"] =
                 "How lengths are written: 1 scientific, 2 decimal, 3 engineering, 4 architectural, 5 fractional.",
             ["LUPREC"] = "The decimal places a length is written to, 0 to 8: at 2 a length of 12.5 is written 12.50.",

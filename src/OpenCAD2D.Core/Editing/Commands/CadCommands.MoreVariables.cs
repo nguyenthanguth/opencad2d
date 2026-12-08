@@ -57,6 +57,12 @@ namespace OpenCAD2D
                 )
             );
             registry.AddVariable(
+                KeptWhole("INSUNITSDEFSOURCE", 0, 24, InsunitsDefSourceKey, 1).KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                KeptWhole("INSUNITSDEFTARGET", 0, 24, InsunitsDefTargetKey, 1).KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
                 HeaderWhole(
                     "MEASUREMENT",
                     0,
@@ -739,6 +745,12 @@ namespace OpenCAD2D
 
         /// <summary>The key of XREFTYPE in <see cref="CadCommandSession.Remembered"/>: 0 Attach, 1 Overlay.</summary>
         private const string XrefTypeKey = "xreftype";
+
+        /// <summary>The key INSUNITSDEFSOURCE is kept under in <see cref="CadCommandSession.Remembered"/> (default 1 = Inches).</summary>
+        internal const string InsunitsDefSourceKey = "insunitsdefsource";
+
+        /// <summary>The key INSUNITSDEFTARGET is kept under in <see cref="CadCommandSession.Remembered"/> (default 1 = Inches).</summary>
+        internal const string InsunitsDefTargetKey = "insunitsdeftarget";
 
         /// <summary>The key of the distance DIST measured last in <see cref="CadCommandSession.Remembered"/>.</summary>
         private const string DistanceKey = "measured.distance";

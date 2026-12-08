@@ -699,6 +699,7 @@ namespace OpenCAD2D
 
                         var made = new DxfBlockTableRecord { Name = name, Origin = step.Item2.Origin };
                         s.Database.BlockTable.Add(made);
+                        CopyBlockProperties(step.Item2, made);
                         var had = new SymbolNames(s.Database);
                         step.Item3.WblockCloneObjects(new List<DxfEntity>(step.Item2), made);
                         BindSymbolsUsedBy(

@@ -416,7 +416,7 @@ namespace OpenCAD2D.UnitTest
                 CadDocument kept = Bubble();
                 Start(kept, "-B", "GB", P(0, 0), new[] { All<DxfLine>(kept.ModelSpace).Single().Handle }, Enter);
                 CadCommandSession session = Start(kept, "-I", "GB=" + file);
-                Assert.Equal("Block \"GB\" already exists. Redefine it? [Yes/No] <No>:", session.PromptText);
+                Assert.Equal("Block \"GB\" already exists. Redefine it? [Yes/No] <N>:", session.PromptText);
                 Run(session, Enter, P(10, 20), Enter, Enter, Enter);
                 Assert.IsType<DxfLine>(Assert.Single(kept.Database.BlockTable["GB"]));
 
