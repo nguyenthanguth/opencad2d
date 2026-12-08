@@ -62,12 +62,19 @@ namespace OpenCAD2D.Mcp
             [Description("The handle of a closed shape.")] string handle = null
         )
         {
-            bool hasPoints = points != null && points.Length > 0;
-            bool hasHandle = !string.IsNullOrWhiteSpace(handle);
+            bool hasPoints = points != null;
+            bool hasHandle = handle != null;
 
-            if (hasPoints && !hasHandle)
+            if (hasPoints == hasHandle)
             {
-                return _session.RunWithout(() =>
+                return _session.RunWithout<AreaResult>("measure_area", () =>
+                    throw new ArgumentException("Give points or a handle, one of them.")
+                );
+            }
+
+            if (hasPoints)
+            {
+                return _session.RunWithout("measure_area", () =>
                 {
                     List<GeoPoint3> corners = Points("points", points);
 
@@ -105,11 +112,6 @@ namespace OpenCAD2D.Mcp
 
             return _session.Run("measure_area", false, drawing =>
             {
-                if (hasPoints == hasHandle)
-                {
-                    throw new ArgumentException("Give points or a handle, one of them.");
-                }
-
                 EntityRef item = Found(drawing, handle);
                 double? area = CadEntityMeasure.Area(item.Entity);
 

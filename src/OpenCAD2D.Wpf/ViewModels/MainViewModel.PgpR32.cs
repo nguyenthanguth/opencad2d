@@ -63,9 +63,9 @@ namespace OpenCAD2D.Wpf
 
             _startupRecoveryOffered = true;
             string autosaveFolder = AutosaveFolder;
-            IReadOnlyList<string> crashedPaths = TakeDeadSessionAutosavePaths(autosaveFolder);
+            List<DeadSessionMarker> deadMarkers = ReadDeadSessionAutosaveMarkers(autosaveFolder);
 
-            if (crashedPaths.Count == 0)
+            if (deadMarkers.Count == 0)
             {
                 return false;
             }
@@ -77,43 +77,85 @@ namespace OpenCAD2D.Wpf
             );
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var copies = new List<BackupCopy>();
+            var markersToDelete = new List<string>();
+            var markersToRewrite = new List<(string MarkerPath, List<string> KeptPaths)>();
 
-            foreach (string rawPath in crashedPaths)
+            foreach (DeadSessionMarker marker in deadMarkers)
             {
-                string full = GlobalSettings.RootedFolder(rawPath);
+                var keptPaths = new List<string>();
 
-                if (full == null)
+                foreach (string rawPath in marker.Paths)
                 {
-                    continue;
-                }
+                    string full = GlobalSettings.RootedFolder(rawPath);
 
-                string canonicalFile = CanonicalFileKey(full, resolveDrive);
-
-                if (!seen.Add(canonicalFile))
-                {
-                    continue;
-                }
-
-                try
-                {
-                    if (File.Exists(full) && TryMakeBackupCopy(full, autosaveKey, resolveDrive, out BackupCopy copy))
+                    if (full == null)
                     {
-                        copies.Add(copy);
+                        continue;
+                    }
+
+                    CadFileProbe probe = CadPaths.ProbeFile(full);
+
+                    if (probe == CadFileProbe.Inaccessible)
+                    {
+                        keptPaths.Add(rawPath);
+                        continue;
+                    }
+
+                    if (probe != CadFileProbe.Exists)
+                    {
+                        continue;
+                    }
+
+                    string canonicalFile = CanonicalFileKey(full, resolveDrive);
+
+                    if (!seen.Add(canonicalFile))
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        if (TryMakeBackupCopy(full, autosaveKey, resolveDrive, out BackupCopy copy))
+                        {
+                            copies.Add(copy);
+                        }
+                    }
+                    catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                    {
+                        keptPaths.Add(rawPath);
                     }
                 }
-                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+
+                if (keptPaths.Count == 0)
                 {
-                    // Skip unreadable entries from a stale marker.
+                    markersToDelete.Add(marker.MarkerPath);
+                }
+                else if (keptPaths.Count < marker.Paths.Count)
+                {
+                    markersToRewrite.Add((marker.MarkerPath, keptPaths));
                 }
             }
 
-            if (copies.Count == 0)
+            if (copies.Count > 0)
             {
-                return false;
+                ShowRecoveryPalette(SortBackupCopies(copies));
             }
 
-            ShowRecoveryPalette(SortBackupCopies(copies));
-            return true;
+            foreach (string marker in markersToDelete)
+            {
+                DeleteAutosaveFile(marker);
+            }
+
+            foreach ((string markerPath, List<string> kept) in markersToRewrite)
+            {
+                try
+                {
+                    CadSettingsFile.ReplacingText(markerPath, string.Join("\n", kept) + "\n", new UTF8Encoding(false));
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { }
+            }
+
+            return copies.Count > 0;
         }
 
         /// <summary>The Drawing Recovery Manager over the copies autosave keeps, scanning folders off the UI thread with a per-folder timeout; false with no palette to show.</summary>
@@ -135,108 +177,123 @@ namespace OpenCAD2D.Wpf
             SynchronizationContext uiContext = SynchronizationContext.Current;
             Dispatcher uiDispatcher = System.Windows.Application.Current?.Dispatcher;
             var scanCts = new CancellationTokenSource();
-            Func<string, IReadOnlyList<string>> readFolder = BackupFolderReader ?? DefaultReadBackupFolder;
-            TimeSpan folderTimeout = RecoveryFolderTimeout;
-            Task<FolderScanResult>[] tasks = StartBackupFolderScans(
-                candidates,
-                autosaveNormalized,
-                resolveDrive,
-                readFolder,
-                buildRows: true,
-                folderTimeout,
-                scanCts.Token
-            );
+            bool handedOff = false;
 
-            Task allTasks = Task.WhenAll(tasks);
-            TimeSpan initialWait = RecoveryInitialWait;
-
-            if (initialWait > TimeSpan.Zero && !allTasks.IsCompleted)
+            try
             {
-                using (var initialCts = new CancellationTokenSource())
-                {
-                    Task initialDelay = Task.Delay(initialWait, initialCts.Token);
-                    Task first = Task.WhenAny(allTasks, initialDelay).GetAwaiter().GetResult();
+                Func<string, IReadOnlyList<string>> readFolder = BackupFolderReader ?? DefaultReadBackupFolder;
+                TimeSpan folderTimeout = RecoveryFolderTimeout;
+                Task<FolderScanResult>[] tasks = StartBackupFolderScans(
+                    candidates,
+                    autosaveNormalized,
+                    resolveDrive,
+                    readFolder,
+                    buildRows: true,
+                    folderTimeout,
+                    scanCts.Token
+                );
 
-                    if (first == allTasks)
+                Task allTasks = Task.WhenAll(tasks);
+                TimeSpan initialWait = RecoveryInitialWait;
+
+                if (initialWait > TimeSpan.Zero && !allTasks.IsCompleted)
+                {
+                    using (var initialCts = new CancellationTokenSource())
                     {
-                        initialCts.Cancel();
+                        Task initialDelay = Task.Delay(initialWait, initialCts.Token);
+                        Task first = Task.WhenAny(allTasks, initialDelay).GetAwaiter().GetResult();
+
+                        if (first == allTasks)
+                        {
+                            initialCts.Cancel();
+                        }
                     }
                 }
-            }
 
-            var stateLock = new object();
-            var entriesByCanonical = new Dictionary<string, BackupEntry>(StringComparer.OrdinalIgnoreCase);
-            var byPath = new Dictionary<string, BackupCopy>(StringComparer.OrdinalIgnoreCase);
-            var unreadable = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-            var remaining = new List<Task<FolderScanResult>>();
+                var stateLock = new object();
+                var entriesByCanonical = new Dictionary<string, BackupEntry>(StringComparer.OrdinalIgnoreCase);
+                var byPath = new Dictionary<string, BackupCopy>(StringComparer.OrdinalIgnoreCase);
+                var unreadable = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+                var remaining = new List<Task<FolderScanResult>>();
 
-            foreach (Task<FolderScanResult> task in tasks)
-            {
-                if (task.IsCompleted)
+                foreach (Task<FolderScanResult> task in tasks)
                 {
-                    MergeScanResult(task.GetAwaiter().GetResult(), entriesByCanonical, byPath, unreadable);
-                }
-                else
-                {
-                    remaining.Add(task);
-                }
-            }
-
-            List<BackupFileRow> initialRows = SortedRowsOf(entriesByCanonical.Values);
-            List<string> initialUnreadable = SortedUnreadableOf(unreadable);
-            bool stillScanning = remaining.Count > 0;
-
-            var palette = new DrawingRecoveryViewModel(
-                initialRows,
-                path =>
-                {
-                    BackupCopy copy;
-
-                    lock (stateLock)
+                    if (task.IsCompleted)
                     {
-                        byPath.TryGetValue(path, out copy);
-                    }
-
-                    if (copy != null)
-                    {
-                        OpenBackupCopy(copy);
+                        MergeScanResult(task.GetAwaiter().GetResult(), entriesByCanonical, byPath, unreadable);
                     }
                     else
                     {
-                        Open(path);
+                        remaining.Add(task);
                     }
-                },
-                isScanning: stillScanning,
-                unreadableFolders: initialUnreadable,
-                cancelScan: () =>
+                }
+
+                List<BackupFileRow> initialRows = SortedRowsOf(entriesByCanonical.Values);
+                List<string> initialUnreadable = SortedUnreadableOf(unreadable);
+                bool stillScanning = remaining.Count > 0;
+
+                var palette = new DrawingRecoveryViewModel(
+                    initialRows,
+                    path =>
+                    {
+                        BackupCopy copy;
+
+                        lock (stateLock)
+                        {
+                            byPath.TryGetValue(path, out copy);
+                        }
+
+                        if (copy != null)
+                        {
+                            OpenBackupCopy(copy);
+                        }
+                        else
+                        {
+                            Open(path);
+                        }
+                    },
+                    isScanning: stillScanning,
+                    unreadableFolders: initialUnreadable,
+                    cancelScan: () =>
+                    {
+                        try
+                        {
+                            scanCts.Cancel();
+                        }
+                        catch (ObjectDisposedException) { }
+                    }
+                );
+
+                ShowDrawingRecovery(palette);
+
+                if (stillScanning)
+                {
+                    palette.ScanTask = ContinueRecoveryScanAsync(
+                        remaining,
+                        palette,
+                        stateLock,
+                        entriesByCanonical,
+                        byPath,
+                        unreadable,
+                        uiContext,
+                        uiDispatcher,
+                        scanCts
+                    );
+                    handedOff = true;
+                }
+            }
+            finally
+            {
+                if (!handedOff)
                 {
                     try
                     {
                         scanCts.Cancel();
                     }
                     catch (ObjectDisposedException) { }
+
+                    scanCts.Dispose();
                 }
-            );
-
-            ShowDrawingRecovery(palette);
-
-            if (stillScanning)
-            {
-                palette.ScanTask = ContinueRecoveryScanAsync(
-                    remaining,
-                    palette,
-                    stateLock,
-                    entriesByCanonical,
-                    byPath,
-                    unreadable,
-                    uiContext,
-                    uiDispatcher,
-                    scanCts
-                );
-            }
-            else
-            {
-                scanCts.Dispose();
             }
 
             return true;

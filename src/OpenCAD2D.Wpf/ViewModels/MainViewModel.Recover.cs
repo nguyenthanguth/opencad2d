@@ -21,11 +21,18 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private bool OpenRecovered(string full, Exception why, bool noteRecent = true)
         {
-            string name = Path.GetFileName(full);
+            string name = CadSettingsFile.FileNameOf(full);
+            string reason = FriendlyOpenReason(why);
 
-            if (why is IOException || why is UnauthorizedAccessException || IsDwgFile(full))
+            if (
+                why is IOException
+                || why is UnauthorizedAccessException
+                || why is ArgumentException
+                || why is NotSupportedException
+                || IsDwgFile(full)
+            )
             {
-                Say("Cannot open " + name + ": " + why.Message);
+                Say("Cannot open " + name + ": " + reason);
                 return false;
             }
 
@@ -46,13 +53,13 @@ namespace OpenCAD2D.Wpf
             // A file of which nothing could be recovered, not a DXF at all, is not opened as an empty drawing.
             if (document == null || CadRecovery.NothingRecovered(report))
             {
-                Say("Cannot open " + name + ": " + why.Message);
+                Say("Cannot open " + name + ": " + reason);
                 return false;
             }
 
             // A second drawing recovered from the same name is "room.dxf (recovered 2)" to the extensions and the list alike.
             PresentRecovered(document, noteRecent ? full : null);
-            Say("Cannot open " + name + " as it is: " + why.Message);
+            Say("Cannot open " + name + " as it is: " + reason);
             Say(
                 "The file could not be read as it is; opening what could be recovered: "
                     + report.Count.ToString(CultureInfo.InvariantCulture)
@@ -74,10 +81,33 @@ namespace OpenCAD2D.Wpf
             {
                 return CadDrawingFile.IsDwg(full);
             }
-            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            catch (Exception ex)
+                when (ex is IOException
+                    || ex is UnauthorizedAccessException
+                    || ex is ArgumentException
+                    || ex is NotSupportedException
+                    || ex is PathTooLongException
+                )
             {
                 return false;
             }
+        }
+
+        /// <summary>Returns a user-facing reason for a failed open or recovery, hiding internal runtime messages.</summary>
+        private static string FriendlyOpenReason(Exception exception)
+        {
+            if (
+                exception is IOException
+                || exception is UnauthorizedAccessException
+                || exception is FormatException
+                || exception is NotSupportedException
+                || exception is ArgumentException
+            )
+            {
+                return exception.Message;
+            }
+
+            return "The file is damaged or cannot be read.";
         }
 
         /// <summary>
@@ -109,7 +139,7 @@ namespace OpenCAD2D.Wpf
             }
             catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
-                Say("Cannot recover \"" + name + "\": " + exception.Message);
+                Say("Cannot recover \"" + name + "\": " + FriendlyOpenReason(exception));
                 return;
             }
 
@@ -124,7 +154,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            PresentRecovered(recovered, Path.GetFullPath(name));
+            PresentRecovered(recovered, CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(name)));
 
             foreach (string line in CadRecovery.Lines(report))
             {

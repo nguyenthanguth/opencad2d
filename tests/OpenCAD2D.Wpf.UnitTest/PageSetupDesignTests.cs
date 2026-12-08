@@ -276,9 +276,13 @@ namespace OpenCAD2D.Wpf.UnitTest
             manager.Session = session;
             Assert.False(manager.DisplayWhenCreatingLayout);
             manager.DisplayWhenCreatingLayout = true;
-            Assert.Equal("1", session.Registry.FindVariable("SHOWPAGESETUPFORNEWLAYOUTS").GetValue(session));
+            // A switch shows as ON/OFF at SETVAR, as in AutoCAD 2021, and reads 1/0 in AutoLISP.
+            CadSystemVariable show = session.Registry.FindVariable("SHOWPAGESETUPFORNEWLAYOUTS");
+            Assert.Equal("ON", show.GetValue(session));
+            Assert.Equal(1, show.ValueForLisp(session));
             manager.DisplayWhenCreatingLayout = false;
-            Assert.Equal("0", session.Registry.FindVariable("SHOWPAGESETUPFORNEWLAYOUTS").GetValue(session));
+            Assert.Equal("OFF", show.GetValue(session));
+            Assert.Equal(0, show.ValueForLisp(session));
         }
 
         [Fact]

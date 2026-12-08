@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -193,6 +194,280 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>
+        /// Starts a session with the PLOTTRANSPARENCYOVERRIDE value the settings keep (0 never, 1 obey plot setting, 2 always,
+        /// which AutoCAD 2021 keeps in the user profile registry between drawings and sessions).
+        /// </summary>
+        private void SeedPlotTransparencyOverride(CadCommandSession session) =>
+            session.Remembered[CadCommands.PlotTransparencyOverrideKey] = _settings.PlotTransparencyOverride;
+
+        /// <summary>
+        /// Keeps PLOTTRANSPARENCYOVERRIDE left in a session in the settings where it differs from the value kept and gives it
+        /// to every open drawing.
+        /// </summary>
+        private void KeepPlotTransparencyOverride(CadCommandSession session)
+        {
+            if (!session.Remembered.TryGetValue(CadCommands.PlotTransparencyOverrideKey, out double remembered))
+            {
+                return;
+            }
+
+            int value = Math.Max(0, Math.Min(2, (int)Math.Round(remembered)));
+
+            if (value == _settings.PlotTransparencyOverride)
+            {
+                return;
+            }
+
+            ChangeSettings(s => s.PlotTransparencyOverride = value, "PLOTTRANSPARENCYOVERRIDE");
+
+            foreach (KnownFile file in _files.Values)
+            {
+                if (file.Session != null)
+                {
+                    file.Session.Remembered[CadCommands.PlotTransparencyOverrideKey] = value;
+                }
+            }
+        }
+
+        // Registry-stored system variables kept across sessions in GlobalSettings.SavedVariables (AutoCAD 2021 Registry parity).
+        private static readonly string[] PersistedAppVariables =
+        {
+            "ANNOAUTOSCALE",
+            "ATTDIA",
+            "ATTREQ",
+            "AUTOSNAP",
+            "BLIPMODE",
+            "CCONSTRAINTFORM",
+            "CMDDIA",
+            "CONSTRAINTBARDISPLAY",
+            "CONSTRAINTBARMODE",
+            "CONSTRAINTINFER",
+            "CONSTRAINTNAMEFORMAT",
+            "CONSTRAINTSOLVEMODE",
+            "COPYMODE",
+            "DIMCONTINUEMODE",
+            "DYNCONSTRAINTMODE",
+            "FIELDDISPLAY",
+            "FILEDIA",
+            "HPASSOC",
+            "HPDLGMODE",
+            "HPGAPTOL",
+            "HPORIGINMODE",
+            "LISPINIT",
+            "OBJECTISOLATIONMODE",
+            "OLEHIDE",
+            "OLEQUALITY",
+            "PARAMETERCOPYMODE",
+            "PDFOSNAP",
+            "PDFSHX",
+            "PEDITACCEPT",
+            "PICKADD",
+            "PICKAUTO",
+            "PICKDRAG",
+            "PICKFIRST",
+            "PICKSTYLE",
+            "PLINETYPE",
+            "QPLOCATION",
+            "QPMODE",
+            "REVCLOUDARCVARIANCE",
+            "REVCLOUDCREATEMODE",
+            "REVCLOUDGRIPS",
+            "SELECTIONCYCLING",
+            "SELECTSIMILARMODE",
+            "SETBYLAYERMODE",
+            "SHOWPAGESETUPFORNEWLAYOUTS",
+            "TRIMEXTENDMODE",
+            "UCSSELECTMODE",
+            "XFADECTL",
+        };
+
+        private readonly Dictionary<string, string> _lastAppVariables = new Dictionary<string, string>(
+            StringComparer.OrdinalIgnoreCase
+        );
+
+        /// <summary>Seeds registry-stored system variables from GlobalSettings when a session starts or settings are applied.</summary>
+        private void SeedAppVariables(CadCommandSession session)
+        {
+            session.Remembered["lwunits"] = _settings.LineweightsInInches ? 0.0 : 1.0;
+            session.Document.DefaultLineWeight = _settings.DefaultLineweight / 100.0;
+
+            foreach (string name in PersistedAppVariables)
+            {
+                CadSystemVariable variable = session.Registry.FindVariable(name);
+
+                if (variable == null || variable.IsReadOnly)
+                {
+                    continue;
+                }
+
+                if (
+                    _settings.SavedVariables.TryGetValue(name, out string saved)
+                    && TryParseAppVariable(variable, saved, out object parsed)
+                )
+                {
+                    variable.SeedValue(session, parsed);
+                }
+
+                _lastAppVariables[name] = FormatAppVariable(variable, session);
+            }
+        }
+
+        /// <summary>Persists changed registry-stored system variables (including LWUNITS and LWDEFAULT) into GlobalSettings and propagates them to open drawings.</summary>
+        private void KeepAppVariables(CadCommandSession session)
+        {
+            if (session.IsRunning)
+            {
+                return;
+            }
+
+            if (session.Remembered.TryGetValue("lwunits", out double lwUnitsRaw))
+            {
+                bool inInches = lwUnitsRaw == 0.0;
+
+                if (inInches != _settings.LineweightsInInches)
+                {
+                    ChangeSettings(s => s.LineweightsInInches = inInches, "LWUNITS");
+
+                    foreach (KnownFile file in _files.Values)
+                    {
+                        if (file.Session != null)
+                        {
+                            file.Session.Remembered["lwunits"] = inInches ? 0.0 : 1.0;
+                        }
+                    }
+                }
+            }
+
+            int lwDefault = (int)Math.Round(session.Document.DefaultLineWeight * 100.0);
+
+            if (lwDefault != _settings.DefaultLineweight && GlobalSettings.Lineweights.Contains(lwDefault))
+            {
+                ChangeSettings(s => s.DefaultLineweight = lwDefault, "LWDEFAULT");
+
+                foreach (KnownFile file in _files.Values)
+                {
+                    if (file.Document != null && !ReferenceEquals(file.Document, session.Document))
+                    {
+                        file.Document.DefaultLineWeight = lwDefault / 100.0;
+                        file.Document.Regen();
+                    }
+                }
+            }
+
+            List<KeyValuePair<string, string>> changed = null;
+
+            foreach (string name in PersistedAppVariables)
+            {
+                CadSystemVariable variable = session.Registry.FindVariable(name);
+
+                if (variable == null || variable.IsReadOnly)
+                {
+                    continue;
+                }
+
+                string now = FormatAppVariable(variable, session);
+
+                if (
+                    _lastAppVariables.TryGetValue(name, out string prev)
+                    && string.Equals(now, prev, StringComparison.Ordinal)
+                )
+                {
+                    continue;
+                }
+
+                _lastAppVariables[name] = now;
+
+                if (prev != null)
+                {
+                    (changed ?? (changed = new List<KeyValuePair<string, string>>())).Add(
+                        new KeyValuePair<string, string>(name, now)
+                    );
+                }
+            }
+
+            if (changed == null)
+            {
+                return;
+            }
+
+            ChangeSettings(
+                s =>
+                {
+                    foreach (KeyValuePair<string, string> pair in changed)
+                    {
+                        s.SavedVariables[pair.Key] = pair.Value;
+                    }
+                },
+                session.LastCommandName ?? "SETVAR"
+            );
+
+            foreach (KnownFile file in _files.Values)
+            {
+                if (file.Session == null || ReferenceEquals(file.Session, session))
+                {
+                    continue;
+                }
+
+                foreach (KeyValuePair<string, string> pair in changed)
+                {
+                    CadSystemVariable variable = file.Session.Registry.FindVariable(pair.Key);
+
+                    if (variable != null && TryParseAppVariable(variable, pair.Value, out object parsed))
+                    {
+                        variable.SeedValue(file.Session, parsed);
+                    }
+                }
+            }
+        }
+
+        private static string FormatAppVariable(CadSystemVariable variable, CadCommandSession session)
+        {
+            object value = variable.ValueForLisp(session);
+            return value is int i ? i.ToString(CultureInfo.InvariantCulture)
+                : value is double d ? (d + 0.0).ToString("R", CultureInfo.InvariantCulture)
+                : value as string ?? string.Empty;
+        }
+
+        private static bool TryParseAppVariable(CadSystemVariable variable, string text, out object parsed)
+        {
+            parsed = null;
+
+            if (text == null)
+            {
+                return false;
+            }
+
+            if (variable.Kind == CadVariableKind.Integer)
+            {
+                if (int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int i))
+                {
+                    parsed = i;
+                    return true;
+                }
+
+                return false;
+            }
+
+            if (variable.Kind == CadVariableKind.Real)
+            {
+                if (
+                    double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double d)
+                    && !double.IsNaN(d)
+                    && !double.IsInfinity(d)
+                )
+                {
+                    parsed = d;
+                    return true;
+                }
+
+                return false;
+            }
+
+            parsed = text;
+            return true;
+        }
+
         /// <summary>Gets the Settings ribbon tab, always shown, last.</summary>
         public CadWorkspaceExtension SettingsTab
         {
@@ -265,6 +540,8 @@ namespace OpenCAD2D.Wpf
             {
                 ApplyTextDefaults(file.Session);
                 SeedArrayAssociativity(file.Session);
+                SeedPlotTransparencyOverride(file.Session);
+                SeedAppVariables(file.Session);
                 file.Document.Fonts = FontsOf(file.Document);
                 file.Document.SupportFolders = _settings.SupportSearchFolders;
                 file.Document.PlotStyleFolder = PlotStyleFolder;
@@ -438,35 +715,53 @@ namespace OpenCAD2D.Wpf
                     continue;
                 }
 
-                string copy = hasFile ? AutosaveCopy(path, dwg) : UntitledAutosaveCopy(file, dwg);
-
                 try
                 {
-                    if (!hasFile)
-                    {
-                        string folder = System.IO.Path.GetDirectoryName(copy);
+                    string copy = hasFile ? AutosaveCopy(path, dwg) : UntitledAutosaveCopy(file, dwg);
+                    bool storedInAutosaveFolder = !hasFile;
 
-                        if (!string.IsNullOrEmpty(folder))
-                        {
-                            Directory.CreateDirectory(folder);
-                        }
+                    if (storedInAutosaveFolder)
+                    {
+                        CadSettingsFile.EnsureDirectory(CadSettingsFile.DirectoryOf(copy));
                     }
 
                     // The copy is written to a .tmp file and put in the place of the last one when whole, so that a drawing the
                     // writer fails on, or a disk that fills, leaves the last copy; a viewport VPMAX has maximized is written as it
                     // was before, as a save writes it.
-                    using (file.Document.MinimizedForOutput())
+                    string version =
+                        dwg && CadDrawingFile.IsDwgVersion(file.Document.SaveVersion)
+                            ? file.Document.SaveVersion
+                            : null;
+
+                    try
                     {
-                        string version =
-                            dwg && CadDrawingFile.IsDwgVersion(file.Document.SaveVersion)
-                                ? file.Document.SaveVersion
-                                : null;
-                        CadDrawingFile.Save(file.Document.Database, copy, version, null, null);
+                        using (file.Document.MinimizedForOutput())
+                        {
+                            CadDrawingFile.Save(file.Document.Database, copy, version, null, null);
+                        }
+                    }
+                    catch (Exception ex) when (hasFile && (ex is IOException || ex is UnauthorizedAccessException))
+                    {
+                        // Drawing folder is read-only or unavailable: fall back to AutosaveFolder so the user keeps a copy.
+                        GeometryHelperLog.Warn(
+                            "MainViewModel: could not write autosave copy beside "
+                                + path
+                                + "; falling back to the autosave folder.",
+                            ex
+                        );
+                        copy = UntitledAutosaveCopy(file, dwg);
+                        storedInAutosaveFolder = true;
+                        CadSettingsFile.EnsureDirectory(CadSettingsFile.DirectoryOf(copy));
+
+                        using (file.Document.MinimizedForOutput())
+                        {
+                            CadDrawingFile.Save(file.Document.Database, copy, version, null, null);
+                        }
                     }
 
                     file.AutosaveDue = false;
 
-                    if (hasFile)
+                    if (!storedInAutosaveFolder)
                     {
                         _autosaveCopies.Add(copy);
                     }
@@ -490,10 +785,12 @@ namespace OpenCAD2D.Wpf
                         || ex is ArgumentException
                     )
                 {
+                    file.AutosaveDue = false;
                     GeometryHelperLog.Warn(
                         "MainViewModel: the autosave copy of " + path + " could not be written.",
                         ex
                     );
+                    Say("Autosave could not write a copy of " + CadSettingsFile.FileNameOf(path) + ": " + ex.Message);
                 }
             }
 
@@ -643,17 +940,23 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>
-        /// Reads and deletes stale <c>session-*.lock</c> markers left by dead sessions in <paramref name="folder"/>,
-        /// skipping any marker still held open by a live app. Returns the copy paths listed in dead markers.
-        /// </summary>
-        private IReadOnlyList<string> TakeDeadSessionAutosavePaths(string folder)
+        private sealed class DeadSessionMarker
         {
-            var paths = new List<string>();
+            public string MarkerPath;
+            public List<string> Paths;
+        }
+
+        /// <summary>
+        /// Reads stale <c>session-*.lock</c> markers left by dead sessions in <paramref name="folder"/>,
+        /// skipping any marker still held open by a live app.
+        /// </summary>
+        private List<DeadSessionMarker> ReadDeadSessionAutosaveMarkers(string folder)
+        {
+            var result = new List<DeadSessionMarker>();
 
             if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder))
             {
-                return paths;
+                return result;
             }
 
             string[] markers;
@@ -665,7 +968,7 @@ namespace OpenCAD2D.Wpf
             catch (Exception ex)
                 when (ex is IOException || ex is UnauthorizedAccessException || ex is System.Security.SecurityException)
             {
-                return paths;
+                return result;
             }
 
             Array.Sort(markers, StringComparer.OrdinalIgnoreCase);
@@ -679,6 +982,8 @@ namespace OpenCAD2D.Wpf
                 {
                     continue;
                 }
+
+                var paths = new List<string>();
 
                 try
                 {
@@ -704,10 +1009,10 @@ namespace OpenCAD2D.Wpf
                     continue;
                 }
 
-                DeleteAutosaveFile(marker);
+                result.Add(new DeadSessionMarker { MarkerPath = marker, Paths = paths });
             }
 
-            return paths;
+            return result;
         }
 
         /// <summary>
@@ -717,13 +1022,15 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private static string AutosaveCopy(string path, bool dwg)
         {
-            string name = path.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase)
-                ? System.IO.Path.GetFileNameWithoutExtension(path)
-                : System.IO.Path.GetFileName(path);
-            return System.IO.Path.Combine(
-                System.IO.Path.GetDirectoryName(path),
-                name + ".autosave" + (dwg ? ".dwg" : ".dxf")
-            );
+            string fileName = CadSettingsFile.FileNameOf(path);
+            string name = fileName.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase)
+                ? fileName.Substring(0, fileName.Length - 4)
+                : fileName;
+            string dir = CadSettingsFile.DirectoryOf(path) ?? string.Empty;
+            string combined = string.IsNullOrEmpty(dir)
+                ? name + ".autosave" + (dwg ? ".dwg" : ".dxf")
+                : dir.TrimEnd('\\', '/') + "\\" + name + ".autosave" + (dwg ? ".dwg" : ".dxf");
+            return combined;
         }
 
         /// <summary>

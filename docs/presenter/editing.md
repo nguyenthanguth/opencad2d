@@ -242,13 +242,15 @@ command before. Typed, it leaves the objects it took selected, as the implied se
 SELECT takes them with `1 found` and no prompt; run by a routine, `(command "_.SELECT" ss "")`, it leaves nothing selected
 (AutoCAD 2021, console).
 
-The commands that ask the corners themselves draw the same band. STRETCH's `Specify opposite corner:` draws the box of
+The commands that ask the corners themselves draw the same band. STRETCH uses `Select objects:` with the standard
+selection options except `Group` (`Window`, `Last`, `Crossing`, `BOX`, `ALL`, `Fence`, `WPolygon`, `CPolygon`, `Add`,
+`Remove`, `Multiple`, `Previous`, `Undo`, `AUto`, `SIngle`), and its `Specify opposite corner:` draws the box of
 `Select objects:` (solid blue, filled, dragged left to right; dashed green, filled, right to left; the crossing or
-window the typed C or W makes), and its CP the polygon through the points given. The crossing and the fence of TRIM and
-EXTEND draw their box and their line through all the points so far. Every other prompt that asks the opposite corner of
-a box from a first corner (ZOOM Window, the windows of PLOT, EXPORT and PDF output, the rectangle of XCLIP and
-IMAGECLIP, MVIEW, a unit cell) draws the rectangle of the two corners, in the rubber band's pen, and no line from the first
-corner to the cursor. A prompt that draws a preview of its own (RECTANG, MTEXT, TABLE) draws that alone.
+window the typed C or W makes), while its CP draws the polygon through the points given. The crossing and the fence of
+TRIM and EXTEND draw their box and their line through all the points so far. Every other prompt that asks the opposite
+corner of a box from a first corner (ZOOM Window, the windows of PLOT, EXPORT and PDF output, the rectangle of XCLIP
+and IMAGECLIP, MVIEW, a unit cell) draws the rectangle of the two corners, in the rubber band's pen, and no line from
+the first corner to the cursor. A prompt that draws a preview of its own (RECTANG, MTEXT, TABLE) draws that alone.
 
 MIRROR follows the drawing's MIRRTEXT, as AutoCAD 2021 does. At 0, AutoCAD's default, a TEXT, an MTEXT and the attributes
 of an INSERT stay readable: the box of their words is mirrored, and they read within the half of the circle they read in
@@ -356,10 +358,13 @@ command is typed; the console does not clear it between lines as long as the lin
 - Commands for one object that take it when exactly one object is selected, and say nothing: PEDIT (a line too, which it offers to
   turn into a polyline; two objects selected and it asks `Select polyline or [Multiple]:`), SPLINEDIT (the one spline among a mixed
   selection), HATCHEDIT, TEXTEDIT.
-- TRIM and EXTEND take it as the cutting or boundary edges (`Select cutting edges ...`, `2 found`) in Standard mode (TRIMEXTENDMODE
-  0); in Quick mode they ask as before and report `Edge=None` in their `Current settings:` line even when `Edge=Extend` is remembered, matching AutoCAD 2021. A command started in Standard mode asks the edges as AutoCAD 2021's console does,
-  `Select objects or [mOde] <select all>:`; mOde asks `Enter a trim mode option [Quick/Standard] <Standard>:` (`Enter an
-  extend mode option` for EXTEND), Quick going on in Quick mode and Standard asking the edges again.
+- TRIM and EXTEND take it as the cutting or boundary edges (`Select cutting edges ...`, `2 found`) in Standard mode
+  (TRIMEXTENDMODE 0); in Quick mode they ask as before and report `Edge=None` in their `Current settings:` line even
+  when `Edge=Extend` is remembered, matching AutoCAD 2021. A command started in Standard mode asks the edges as AutoCAD
+  2021's console does, `Select objects or [mOde] <select all>:`; mOde asks `Enter a trim mode option [Quick/Standard]
+  <Standard>:` (`Enter an extend mode option` for EXTEND), Quick going on in Quick mode and Standard asking the edges
+  again. Switching `mOde` from Quick to Standard inside the trim/extend loop keeps the loop open (offering
+  `cuTting edges`/`Boundary edges`, `Fence` and `Edge`) without interrupting to ask for edges.
 - Commands that ask whatever is selected: REGION, UNION, INTERSECT, SUBTRACT and MASSPROP, and the commands that pick one object, LAYOFF,
   LAYFRZ, LAYLCK, LAYULK, FILLET, CHAMFER, OFFSET, BREAK, DIVIDE, MEASURE, LENGTHEN, DIMBREAK and DIMSPACE. LAYDEL, LAYMRG and MATCHPROP run
   no further in the console, so they are not probed and stay as they were (LAYDEL and LAYMRG ask).
@@ -1111,7 +1116,7 @@ by up to the tolerance; the presenter's curve passes through them). The control-
 (lowered to the points less one where they are fewer, so that two points are a straight spline of degree 1); Close makes the
 periodic spline AutoCAD makes (4 points of degree 3 have 7 control points and the knots 0, 0, 0, 0, 1, 2, 3, 4, 4, 4, 4; 3
 points keep the degree 3 and have 6). Enter ends the command, and makes nothing of one point. The spline through the points
-and the cursor is drawn while the next point is asked. Object asks `Select spline-fit polyline:` and replaces each polyline
+and the cursor is drawn while the next point is asked. Object asks `Select polyline:` and replaces each polyline
 fitted with a spline (PEDIT Spline) by the spline on its frame, in the polyline's layer, colour and look, as AutoCAD does
 with its DELOBJ of 3; anything else is `Only spline fitted polylines can be converted to splines.` and `Unable to convert
 the selected object.`, and Enter with nothing picked `None found.`.
@@ -1143,8 +1148,8 @@ makes no text and clears the continue-below state so the next `-TEXT` Enter refu
 whereas an intervening command such as `LINE` keeps it), matching AutoCAD 2021.
 
 -MTEXT (`-T`) asks the corners and the options of MTEXT (`Specify opposite corner or
-[Height/Justify/Line spacing/Rotation/Style/Width/Columns]:`) and then, where MTEXT opens its editor, `MText:` a line at a time
-until a blank one; the lines are the paragraphs of one text (`Hello\PWorld`), and a blank first line makes an MTEXT of no words,
+[Height/Justify/Line spacing/Rotation/Style/Width/Columns]:`, re-prompting on non-positive height/column settings, negative width, out-of-range `0.25x`–`4x` line spacing and nonexistent styles) and then, where MTEXT opens its editor, `MText:` a line at a time
+until a blank one; the lines are the paragraphs of one text (`Hello\PWorld`), dynamic columns record their frame height and laid-out total width, and a blank first line makes an MTEXT of no words,
 as AutoCAD 2021 does. Both `-TEXT` and `-MTEXT` check `LIMCHECK` (`**Outside limits`).
 
 LAYOUT (`LO`) and -LAYOUT (`-LO`) ask alike, in the words of AutoCAD 2021: `Enter layout option [Copy/Delete/New/Template/Rename/SAveas/Set/?] <set>:`,
@@ -1423,8 +1428,7 @@ a landing on to the words. Words DIMTOH keeps level stand DIMEXE, half DIMGAP an
 the middle of the line and level at any angle of it: that "4" 6.5625 below, and the "0.5000" of a continued dimension
 of 0.5 in acad.dwt's Standard on a leader straight up from the middle to 0.4088 (Arial's 0.1838 high words, acad.dwt's Standard text style being Arial), a level
 landing two gaps long on away from the line, the words a gap past it; DIMTEDIT draws a leader to words at or beyond a DIMGAP plus the larger of an arrowhead and half the words' height with DIMEXE from the line (probed over arrowheads of 1.5 to 6, words 2.5 and 4 high, gaps of 0.3 to 1.5 and DIMEXE 0 to 2.5), 3.15 with ISO-25's sizes and 4.625 with arrowheads of 4, the words starting at the point, and none to words nearer.
-DIMTEDIT Left and Right put the words an arrowhead and a gap in from the extension line on that side as they read (the
-top of a vertical line is its left), with a gap about them, respecting DIMTAD (on the line for 0, below for 4, above for 1) and DIMTVP under DIMTMOVE 2: "100" of Arial on a line at 30 degrees stands 6.733 in. On a radial or diametric dimension, DIMTEDIT Home resets the leader length back to 0 as AutoCAD 2021 does. Under
+DIMTEDIT Left, Right and Center set the dimension's horizontal justification (`DIMJUST` override 1, 2 or 0) with default text placement restored (without setting a manual text position) on linear, angular, arc length, radial and diametric dimensions — and refuse ordinate dimensions with `Cannot justify text.` — while Center preserves any explicit text angle and Home resets explicit text rotation back to 0 (and resets radial/diametric leader length to 0) without clearing `DIMJUST`, matching AutoCAD 2021. Under
 DIMTIH they stand level, centred on the line, which is broken about them: 6.895 in on that line. Under DIMTMOVE 1 words
 put past an end of the line, on its way, have the line run on from the end to them, to the near edge of words on it and
 to the far edge of words above it, a gap past each: "100" 5 wide put 20 past the end of a line 100 long has it run on to
@@ -1439,7 +1443,7 @@ Under DIMTMOVE 2 the leader stays where it ends and does not run on under the wo
 
 DIMLINEAR asks `Specify dimension line location or\n[Mtext/Text/Angle/Horizontal/Vertical/Rotated]:`, DIMALIGNED asks
 `Specify dimension line location or\n[Mtext/Text/Angle]:` (putting `[Mtext/Text/Angle]` on a second line after both two
-origins and `<select object>`), DIMRADIUS and DIMDIAMETER ask `Specify dimension line location or [Mtext/Text/Angle]:`
+origins and `<select object>`), DIMRADIUS and DIMDIAMETER ask `Select arc or circle:` (repeating after an ineligible pick with `Object selected is not a circle or arc.` or quietly after a miss, as DIMJOGGED does, while DIMCENTER repeats with `No Object Found.` on a miss and DIMARC repeats `Select arc or polyline arc segment:` with `Object selected is not an arc or polyline arc segment.` or quietly after a miss) and `Specify dimension line location or [Mtext/Text/Angle]:`
 on one line, and DIMANGULAR asks `Specify dimension arc line location or [Mtext/Text/Angle/Quadrant]:` on one line
 (each refusing unrecognised text with `Invalid point input.`, and DIMANGULAR's `Quadrant` asking `Specify quadrant:` —
 re-asking silently on invalid text or Enter — to lock the measured sector, offer that sector's angle at `Enter
@@ -1455,8 +1459,8 @@ DIMLFAC (negative factors applying only in paper space), DIMLUNIT (6 as decimal)
 DIMLUNIT 3 DIMDEC 2), and angles follow DIMAUNIT, DIMADEC (DIMDEC at -1) and DIMZIN (`<45>` at DIMAUNIT 0
 DIMADEC 0, `<45d30'>` at DIMAUNIT 1 DIMADEC 2, `<50.00g>` at DIMAUNIT 2 DIMADEC 2, `<0.785r>` at DIMAUNIT 3
 DIMADEC 3), omitting DIMPOST, DIMDSEP, DIMRND, DIMALT and prefix/degree symbols as AutoCAD 2021 does
-(DIMEDIT New keeps `<<>>` before objects are selected, and QDIM has no Text option). Angle turns the words
-(`Specify angle of dimension text:`), and Rotated sets the line's angle (`Specify angle of dimension line <0>:`):
+(DIMEDIT New keeps `<<>>` before objects are selected, and QDIM has no Text option). Typing a single space (`" "`) suppresses the dimension text and leaves the dimension line unbroken; `<>` is replaced only at its first occurrence; `\X` splits the override into separate texts above and below the dimension line (breaking the line under `DIMTAD 0` and following the layout when the words move outside, as in AutoCAD 2021); and `DIMRADIUS`/`DIMDIAMETER` print the plain measurement (`Dimension text = 10.0000`) on the command line. On radial, diameter and jogged dimensions (`DIMRADIUS`, `DIMDIAMETER`, `DIMJOGGED` and `QDIM` Radius/Diameter), any `DIMPOST` containing `<>` (such as `L=<> mm` or `<> mm`) replaces the default `R` / diameter prefix, whereas a plain suffix without `<>` (such as `mm`) keeps it, matching AutoCAD 2021. Angle turns the words
+(`Specify angle of dimension text:`, refusing invalid text with `Invalid Input.`), and Rotated sets the line's angle (`Specify angle of dimension line <0>:`, refusing invalid text with `Invalid Input.`):
 0,0 to 100,0 rotated 30 at (50, 40) measures 86.6025. Both unfixed DIMLINEAR (base angle 0) and
 Rotated (base angle R) pick between R and R + 90 degrees (mod 360) in the UCS frame turned by R: the line flips to
 R + 90 when the location lies outside (or on the edge of) the origins' span along R and strictly inside their span
@@ -1469,10 +1473,10 @@ corners such as (200, 60) and 50 at 90 degrees beside the span at (150, 25)). QD
 rule with base angle 0 except that it stays level on the X-span edge (flips only strictly outside the X span and
 strictly inside the Y span: (0, 0) to (100, 50) at (100, 25) gives 100 at 0 degrees) and stores upright dimensions at 270
 degrees in the UCS (normalised to [0, 360) in world space, e.g. 300 degrees in a UCS turned 30 degrees) with the same
-drawn picture, stepping upright Baseline and Staggered rows outward. Explicit Horizontal and Vertical never flip,
+drawn picture, stepping upright Baseline and Staggered rows outward (with Staggered keeping the innermost dimension centred and alternating `DIMJUST` 2 and 1 on each outer nested dimension, matching AutoCAD 2021). Explicit Horizontal and Vertical never flip,
 creating a 0 dimension when the origins have zero projection along them, and drop Horizontal/Vertical/Rotated and the
 line break from the prompt (`Specify dimension line location or [Mtext/Text/Angle]:`), while Rotated keeps all six
-options until Horizontal or Vertical is chosen, as in AutoCAD 2021. Two origins typed or picked with no snap that holds on to an object make a dimension nothing follows, and DIMLINEAR says `Non-associative dimension created.` before it asks the line's place (DIMASSOC 2). Words turned by Angle stand centred on the line whatever DIMTAD says, the line broken where their turned box
+options until Horizontal or Vertical is chosen, as in AutoCAD 2021. Two origins typed or picked with no snap that holds on to an object make a dimension nothing follows, and DIMLINEAR, DIMALIGNED and 3-point DIMANGULAR say `Non-associative dimension created.` before asking the line's place (DIMASSOC 2); their origin/vertex point prompts refuse invalid text with `Invalid point input.`, and `Dimension text = ...` echoes the measured value even when overridden via `Text`/`Mtext`. `DIMEDIT` `Rotate` and `DIMTEDIT` `Angle` write `Assigning default text angle.` when given `0` (or `360`), and `DIMTEDIT` keeps prompting `Select dimension:` on non-dimensions (`Selected object is not a dimension.`) and misses (`No object selected.`), refusing invalid angle input with `Invalid Input.`. Words turned by Angle stand centred on the line whatever DIMTAD says, the line broken where their turned box
 and the gap cross it: "100" 5.25 wide and 2.5 high turned 45 breaks it 2.65 each side of the middle. Turned words
 fit between the extension lines by the reach of their box, grown by DIMGAP, along the line (its width over the cosine of
 the turn and its height over the sine: "100" turned 30 needs 7.55, turned 60 6.56, turned 90 3.8), more than the chord the
@@ -1901,7 +1905,7 @@ reads its distance from the arc point it holds and the radius the arc has come t
 the radius of the point it held, not 0.8.
 DIMORDINATE
 (DOR) measures a point from the origin of the UCS along X where its leader runs up or down, along Y where it runs aside:
-(300, 40) with its leader ending at (310, 80) is an X datum of 300, the leader jogged two arrowheads before its end.
+(300, 40) with its leader ending at (310, 80) is an X datum of 300, the leader jogged two arrowheads before its end; both point prompts refuse unrecognised text with `Invalid point input.`, and an unsnapped feature point writes `Non-associative dimension created.` under `DIMASSOC 2`.
 Under DIMFXLON its first leg runs DIMFXL up to the jog, no nearer the point than DIMEXO: a jog at 30 and DIMFXL 10 start
 it at 20.
 DIMCONTINUE, DIMBASELINE and QDIM's Ordinate go on from an ordinate dimension, each leader ending level with the last.
@@ -2008,6 +2012,21 @@ current layer, whatever DIMLAYER or DIM's LAyer names, as AutoCAD 2021 does: fro
 further out. DIMRADIUS and
 DIMDIAMETER write DIMUPT 1 (`1070 288, 1070 1`) where the style has it off, and DIMJOGGED writes DIMJOGANG whatever the
 style has (`1070 50, 1040 45`), so that a change of the style's jog angle leaves it as it was made.
+
+Dimension block styling follows AutoCAD 2021 across colour, linetype, suppression and ticks: `DIMCLRD` colours the default
+closed-filled arrowhead `SOLID` (without `DIMLWD`) while `DIMCLRE` and `DIMLWE` colour and weight radial and diameter centre
+marks and centre lines (`DIMCEN` `-0.5` styles all six centre-line segments). `DIMLTYPE`, `DIMLTEX1` and `DIMLTEX2` set the
+linetypes of dimension lines and arcs, extension lines and ordinate leaders (`DIMORDINATE` takes `DIMLTEX2`, and `DIMBREAK`
+preserves those linetypes). `DIMSD1` and `DIMSD2` drop each half's dimension line or arc and arrowhead on linear, aligned,
+inside-arrow angular and arc-length, inside diameter and inside radius (`DIMSD1` drops the centre-side half) dimensions, run
+the kept half under text off the line for `DIMTAD` 1–4, move tight-span linear text left when `DIMSD2` is on, keep both
+outside arrows and arcs on narrow angular and arc-length dimensions unless both are on, and leave outside radial and diameter
+dimensions unchanged. `DIMTSZ` (> 0) overrides `DIMBLK`/`DIMSAH` to draw oblique ticks oriented along the readable dimension
+direction — `DIMTSZ` `0.25` on a 10-long `DIMLINEAR` draws ticks from `(-0.25, 4.75)` to `(0.25, 5.25)` and `(9.75, 4.75)` to
+`(10.25, 5.25)` — extends linear, aligned and inside radial/diameter lines by `DIMDLE` (as a separate line starting at the
+tick when one half is suppressed by `DIMSD1`/`DIMSD2`), and uses `2 * DIMTSZ` for radial and diameter landings, `QDIM`
+radial/diameter leaders, `DIMTEDIT` left/right insets, ordinate jog legs and closed-filled arrowheads on angular and
+arc-length dimensions.
 
 A dimension made with DIMASSOC 2 (the default) whose points were picked with an object snap (or typed after an object-snap
 override such as `_end 1,0`, as measured for DIMLINEAR and DIM) is associative, as in AutoCAD
@@ -2267,7 +2286,7 @@ four rows of data of AutoCAD's Standard make a table 317.5 wide and 56 high, its
 A table is drawn with its first row in the Title cell style of its table style, its second in the Header and the rest in
 the Data, each look a cell does not give of its own; where the table or its style leaves the title out, the first row is
 the header, and where the header is left out too, every row is data, as AutoCAD 2021 reads such a table.
--TABLE asks the columns, the rows of data (each 1 to 32767, as in AutoCAD 2021) and the point (Style, Width, Height) on the command line, setting `CTABLESTYLE` in the same undo step as the new table, and TABLEDIT a cell
+-TABLE prints the current style banner (`Current table style: Standard  Cell width: 63.5000  Cell height: 1 line(s)`), asks the columns (`Auto` to fit columns across a picked window, `from Style`, or `data Link`), the rows of data (`Auto` to fit rows into the picked window, or 1 to 32767, re-prompting with `Value must be positive and nonzero.` on non-positive values, as in AutoCAD 2021) and the insertion point or first/second corner (`Style`, `Width` — `Enter cell width`, `Height` — `Enter minimum cell height`) on the command line, setting `CTABLESTYLE` in the same undo step as the new table, and TABLEDIT a cell
 to type in (refusing tables on locked layers and stopping rather than opening a content-locked cell); a double click or F2 on a cell runs it. TABLESTYLE (TS) shows the Table Style dialog
 ([`CadTableStyleEditor`](xref:OpenCAD2D.CadTableStyleEditor)); a style changed draws its tables anew. A double click on a style in the list of the Table Style dialog, as in the Text Style, Dimension Style, Multileader Style and Multiline Style dialogs, makes it current, as Set Current does; Modify… is its own button. The Format of a cell style in the Modify Table Style dialog opens the Table Cell Format dialog and keeps the kind of data, its unit and the format string in the style (`DxfTableStyle.DataType`, `SetDataType`, `Format` and `SetFormat`, groups 90, 91 and 1 of each cell style, written by a file of AutoCAD 2007 or later); the starting table and the type of a cell style stay grey. A
 click in a cell selects it with the Table Cell tab ([`CadTableEditor`](xref:OpenCAD2D.CadTableEditor)):
@@ -2503,8 +2522,7 @@ arrow block), lists it above `User Arrow...` and the sample shows it, drawn as a
 each arrow, as big as the arrow size and turned to point the way; Cancel leaves the arrow as it was. The name is saved
 with the drawing.
 MLEADER asks `Specify leader arrowhead location or [leader Landing first/Content first/Options]
-<Options>:` as AutoCAD 2021 does; a point starts the leader arrowhead first, and a keyword (or Enter, which takes Options)
-says that the other orders and the options are not offered yet and ends the command. MLEADER draws in the current style (CMLEADERSTYLE, else Standard): a
+<Options>:` and remembers the chosen placement order across runs: `leader Landing first` asks the landing before the arrowhead, `Content first` asks the text box corners (`Specify first corner of text` / `Specify opposite corner`) or block insertion point (`Specify insertion point for block`) before the arrowhead, and `Options` (or Enter) offers `Leader type` (`Straight`/`sPline`/`None`), `leader lAnding` (`Use landing` and fixed landing distance), `Content type` (`Block`/`Mtext`/`None`), `Maxpoints` (with `0` asking `Specify next point or [End] <End>:`), `First angle`, `Second angle` and `eXit options`. MLEADER draws in the current style (CMLEADERSTYLE, else Standard): a
 multileader of a style of words and arrows 4 high has words and arrows 4 high. The second point is where the leader lands, as in
 AutoCAD 2021: the leader line runs from the arrow to it, the dogleg goes on from it away from the arrow, and the words stand past the
 dogleg and the gap, held at their left for a landing on the right of the arrow and at their right for one on its left, their first
@@ -3175,7 +3193,8 @@ nothing. With no window, or as -REFEDIT, the command line asks as before. The re
 
 A prompt for a number refuses what it cannot take in the words AutoCAD 2021's console gives that prompt, probed with text,
 2.5, nought, a negative number and one past the most, and asks it again: POLYGON's sides say `Requires an integer between 3
-and 1024.` to all of them (the text and 2.5 too, where a prompt with no range of its own says `Requires an integer value or option keyword.`);
+and 1024.` to all of them (the text and 2.5 too, where a prompt with no range of its own says `Requires an integer
+value.` when it has no options and `Requires an integer value or option keyword.` when it does);
 -ARRAY's rows, columns and items `Requires an integer between 1 and 32767.`; the counts of ARRAYRECT and ARRAYPOLAR, and its
 levels, `Requires a positive nonzero integer or option keyword.` for text and 2.5, `Value must be positive and nonzero.` for
 nought and below and `Requires an integer between 1 and 32767, or option keyword.` for 32768 and more; DIVIDE's segments `Requires an integer between 2
@@ -3858,8 +3877,7 @@ a time as `Tuesday, November 17, 2026  8:34:00:000 AM` and a span as `0 days 00:
 [Display/ON/OFF/Reset]:` until Enter or Esc: Display shows it again, OFF and ON stop and start the elapsed timer (`Timer off.`,
 `Timer on.`), Reset sets it to nought (`Timer reset to zero.`). The variables DATE, TDCREATE, TDUCREATE, TDUPDATE, TDUUPDATE, TDINDWG and
 TDUSRTIMER read the current and drawing times as AutoCAD's midnight-based Julian dates (for example, `2026-01-01 00:00:00` is
-`2461042.00000000`) or days to eight places (`TDCREATE = 2461362.36004630 (read only)`); USRTIMER is the
-timer's switch. A save writes the editing time and the timer into the file (`$TDINDWG`, `$TDUSRTIMER`, `$USRTIMER`) and counts on from
+`2461042.00000000`) or days to eight places (`TDCREATE = 2461362.36004630 (read only)`). A save writes the editing time and the timer into the file (`$TDINDWG`, `$TDUSRTIMER`, `$USRTIMER`) and counts on from
 there, so that a drawing with 2 hours of editing in its file, worked on for 1 hour and saved, has 3 hours in it and shows them again when
 it is opened.
 
@@ -3945,8 +3963,8 @@ to override:" after the first, Enter, and "Select objects:". The current value i
 `<1.0000>`, a flag `<On>` or `<Off>`, a whole number `<0>`, a colour `<BYBLOCK>`, an arrowhead `<ClosedFilled>`. A name AutoCAD
 does not know says `Variable "XYZ" not found.`, and so do the variables of R2007 and after (DIMJOGANG, DIMLTYPE, DIMLTEX1,
 DIMLTEX2, DIMFXL, DIMFXLON, DIMTFILL, DIMTFILLCLR, DIMARCSYM); a whole number out of its range says `Requires an integer
-between 0 and 4.` (DIMTAD 7), a size below nought `Value must be positive.`, a flag that is neither On nor Off `Invalid option
-keyword.`, and each asks again. The values are written one at a time in the order of their groups as overrides of the dimension
+between 0 and 4.` (DIMTAD 7), a strictly positive size (`DIMTXT`, `DIMTFAC`, `DIMALTF`) at or below nought `Value must be positive and nonzero.`, `DIMLFAC` at nought `Value must be nonzero.`, a non-negative size (`DIMSCALE`, `DIMASZ`, `DIMEXO`, `DIMEXE`, `DIMDLE`, `DIMDLI`, `DIMTSZ`, `DIMRND`, `DIMALTRND`) below nought `Value must be positive.`, a flag that is neither On nor Off `Invalid option
+keyword.`, and each asks again (while typing those real dimension variables at `SETVAR` or directly refuses out-of-range values with `Cannot set <NAME> to that value.`, and setting `DIMADEC` to `-1` resolves immediately to the drawing's current `DIMDEC`). The values are written one at a time in the order of their groups as overrides of the dimension
 style on the dimensions, leaders and feature control frames selected, each dimension drawn anew, one undo step: DIMTAD 0 and
 DIMSCALE 2 typed in that order give a linear dimension of the overrides `40 77`, and its words 5 high where they were 2.5.
 Clear overrides takes every override of the objects selected away, as `SetFromStyle` does; objects of another kind are left
@@ -4210,37 +4228,37 @@ justified Middle (BaseMid) is drawn about the middle of its height, as AutoCAD d
 
 TXT2MTXT combines the TEXT and MTEXT selected ("Select objects or [Settings]:") into one MTEXT at the top left of the top
 text, as high, in the style, on the layer and turned as the first, each text a paragraph of its own from the top down (a
-text level with another, the left one first, the handle breaking a tie), a backslash and a brace of a TEXT written as their
+text level with another, the left one first, the handle breaking a tie), keeping the fields of the source texts, a backslash and a brace of a TEXT written as their
 codes, `3 text objects combined into 1 MTEXT.`; the originals are erased, all one undo step. Settings asks the four choices in
-turn, each the default of the next run: "Specify the width of the MTEXT, 0 for no limit <0.0000>:", "Keep each text as a paragraph of its own?
+turn, each the default of the next run (re-prompting on negative widths): "Specify the width of the MTEXT, 0 for no limit <0.0000>:", "Keep each text as a paragraph of its own?
 [Yes/No] <Yes>:" (No runs them together by spaces, wrapped at the width), "Erase the original texts? [Yes/No] <Yes>:" and
 "Order the texts by position or as selected? [Position/Selection] <Position>:". AutoCAD's console has no TXT2MTXT, so the
 question here is the presenter's own.
 
 FIELD, UPDATEFIELD and the variables FIELDEVAL and FIELDDISPLAY make and keep fields as AutoCAD 2021 does (what a field gives for
 each format and the FIELD objects written were probed through its console; the console has no FIELD or UPDATEFIELD, so their prompts
-are the presenter's). A field is evaluated code in the words of a TEXT or an MTEXT, `%<\AcVar Date \f "dd/MM/yyyy">%`: the date
+are the presenter's). A field is evaluated code in the words of a TEXT, an MTEXT, a block attribute, a table cell or a dimension text override, `%<\AcVar Date \f "dd/MM/yyyy">%`: the date
 and time (Date, CreateDate, SaveDate), the properties of the drawing (Author, Title, Subject, Keywords, Comments, HyperlinkBase,
 LastSavedBy, Filename, Filesize, Login; empty summary properties show `----`), the owning layout's page setup (PageSetupName, PaperSize, PlotOrientation, PlotDeviceName, PlotStyleTable,
 PlotScale), a system variable (`\AcVar CTAB`, with numeric formats such as `\AcVar DIMSCALE \f "%lu2%pr2"`), a property of an object (`\AcObjProp` or AutoCAD's `\AcObjProp.16.2` `Object(%<\_ObjId 122>%).Area`, the object by its
 handle in decimal: the Area, Center, Radius, Length, Angle, Layer, Color and ObjectName of a line, circle, arc, ellipse, polyline,
-text, MTEXT, block reference, hatch or region), a formula (`\AcExpr 2*3+1`, 7, including nested fields such as `%<\AcExpr (%<\AcObjProp ...>% * 2)>%`, preserved when reopened in the Field dialog and depth-bounded) and a DIESEL expression (`\AcDiesel
-$(if,$(>,2,1),yes,no)`, yes, including quoted strings, `$(nth,...)`, `$(edtime,0,...)` for the current time and 12-hour `AM/PM`/`A/P`/`MSEC` in `$(edtime,...)`, and drawing `AUNITS`/`AUPREC`/`DIMZIN` in `$(angtos,...)`). The format after `\f` is AutoCAD's: `%lu2%pr2` an area of 314.159265 as 314.16, `%lu1%pr3` 3.142E+02,
+text, MTEXT, block reference, hatch or region, plus Measurement, StyleName, TextOverride and TextRotation of a dimension), a formula (`\AcExpr 2*3+1`, 7, with left-associative `^`, functions including `round`, `trunc`, `asin`, `acos`, `d2r`, `r2d`, `exp10` and `sqr`, and nested fields such as `%<\AcExpr (%<\AcObjProp ...>% * 2)>%`, preserved when reopened in the Field dialog and depth-bounded) and a DIESEL expression (`\AcDiesel
+$(if,$(>,2,1),yes,no)`, yes — empty DIESEL expressions show `####` while expressions that evaluate to empty text show `----` — including quoted strings, `$(nth,...)`, `$(edtime,0,...)` for the current time and 12-hour `AM/PM`/`A/P`/`MSEC` in `$(edtime,...)`, and drawing `AUNITS`/`AUPREC`/`DIMZIN` in `$(angtos,...)`). The format after `\f` is AutoCAD's: `%lu2%pr2` an area of 314.159265 as 314.16, `%lu1%pr3` 3.142E+02,
 `%lu4%pr0` of 50 inches 4'-2", `%lu5%pr2` 314 1/4, `%ps[A=,mm2]` A=314.16mm2, `%ct8[0.0001]` the value times 0.0001, `%th44`
-600,000.00 of 600000 with `%ds44` the comma a point, `%zs1`/`%zs2`/`%zs4`/`%zs8` zero suppression (feet, inches, leading, trailing), `%pt1`/`%pt2`/`%pt4` point coordinate filters, `%bl0`–`%bl4` boolean formats, `%au1%pr2` 53.13 degrees as 53d8', `%au4%pr2` N 36d52' E, `%tc1`
-upper case (`%tc2` lower, `%tc3` first capital, `%tc4` each word), `%fn6` the name of the file and its extension (`%fn2` the name, `%fn4` the
+600,000.00 of 600000 with `%ds44` the comma a point, `%zs1`/`%zs2`/`%zs4`/`%zs8` zero suppression (feet, inches, leading, trailing), `%pt1`/`%pt2`/`%pt4` point coordinate filters, `%bl0`–`%bl4` boolean formats, `%au1%pr2` 53.13 degrees as 53d8' (including on numeric formula and variable fields), `%au4%pr2` N 36d52' E, `%tc1`
+upper case (`%tc2` lower, `%tc3` first capital, `%tc4` each whitespace-delimited word), `%fn6` the name of the file and its extension (`%fn2` the name, `%fn4` the
 extension, `%fn1` the path with drive); a date by its letters, `M/d/yyyy h:mm tt` as 11/17/2026 3:21 AM. A field that cannot be worked out shows
 `####` and one with nothing to show `----` (the date a drawing was made where it was never saved). FIELD shows the Field dialog (the
 categories All, Date & Time, Document, Linked, Objects, Other, Plot and SheetSet, the names in each, a preview and the field expression;
 Select object asks "Select an object:" and shows it again; BlockPlaceholder, NamedObject, LispVariable and Hyperlink are
-not built; the sheet set fields are described below); OK asks "Specify start point of multiline text or [Height/Justify]:" and makes an MTEXT of the field there, one undo step.
+not built; the sheet set fields are described below); OK asks "Specify start point of multiline text or [Height/Justify]:" (re-prompting on non-positive heights and honouring fixed style heights, annotative styles, `TEXTLAYER` and `ELEVATION`) and makes an MTEXT of the field there, one undo step.
 In the MTEXT editor the Field button of the Insert panel and Ctrl+F show the same dialog and put the field at the caret as one place,
 shown as the words it came to on a grey ground and written as its code; a double click on a field is Edit Field and puts the new field
-in its place. A TEXT edited in place shows its fields as their codes, and Ctrl+F puts a code at the caret. Words with a field in them
-that a TEXTEDIT or the editor ends with make the fields, evaluate them and write the FIELD objects (the ACAD_FIELD dictionary of the
+in its place. A TEXT or dimension edited in place shows its fields as their codes, and Ctrl+F puts a code at the caret. Words with a field in them
+that a TEXTEDIT, `DIMEDIT New`, dimension creation or the editor ends with make the fields, evaluate them and write the FIELD objects (the ACAD_FIELD dictionary of the
 extension dictionary, and the drawing's ACAD_FIELDLIST), so that AutoCAD 2021 opens the file with live fields; its console read and
-saved the fields of a DXF and a DWG of R2004, R2007 and R2018 as the same groups. UPDATEFIELD asks "Select objects:" and evaluates the
-fields of the TEXTs, MTEXTs, block attributes and tables selected again (reporting every table field cell found and skipping tables without fields so no empty undo step is recorded), `2 field(s) found. 2 field(s) updated.`, one undo step: an area changes after the
+saved the fields of a DXF and a DWG of R2004, R2007 and R2018 as the same groups. UPDATEFIELD takes any pre-selected objects or asks "Select objects:" and evaluates the
+fields of the TEXTs, MTEXTs, block attributes, dimensions and tables selected again (reporting every table field cell found, excluding error cells from the updated count, and skipping tables without fields so no empty undo step is recorded), `2 field(s) found. 2 field(s) updated.`, one undo step: an area changes after the
 circle does only then, or where FIELDEVAL says (each parent and child field checked against its own evaluation bits). FIELDEVAL (31 at the start, kept in the drawing as a variable of its dictionary) is the
 bits that update fields on their own: 1 when the drawing is opened, 2 when it is saved, 4 when it is plotted, 8 for eTransmit, 16 on
 REGEN; a field made in the dialog is evaluated in every one of them, the date too. The fields and formulas of the cells of tables
@@ -4458,13 +4476,13 @@ and set where the presenter keeps it, listed in [`CadCommandRegistry.Variables`]
 |---|---|---|
 | the header of the drawing, written as AutoCAD writes it | CLAYER, CECOLOR, CELTYPE, CELWEIGHT, CETRANSPARENCY, CELTSCALE, LTSCALE, PSLTSCALE (stored per layout in bit 1 of `AcDbLayout` group 70, falling back to `$PSLTSCALE` on R12; scales model-space linetypes inside layout viewports to paper units when 1 and leaves them in model units when 0 on screen and PDF), MSLTSCALE, MAXACTVP, DIMSCALE, DIMASSOC, CMLEADERSTYLE, CTABLESTYLE, MLEADERSCALE, TEXTSIZE, TEXTSTYLE, FILLETRAD, CHAMFERA, CHAMFERB, PDMODE, PDSIZE, MIRRTEXT, SORTENTS, XCLIPFRAME, CANNOSCALE, INSBASE, LIMMIN, LIMMAX (read-only in a layout: read the layout's limits and refuse writes with AutoCAD's paper-margins message) | one undo step |
 | the drawing's named objects dictionary (`ACAD_IMAGE_VARS`, `ACAD_WIPEOUT_VARS`; refused on R12 DXF) | IMAGEFRAME, WIPEOUTFRAME | one undo step |
-| the document or the session | NOMUTT (0 or 1; AutoCAD's 1 mutes the prompts of a routine's `command`, which the presenter does not: the value is kept, and TE's `(setvar 'nomutt 1)` runs), LAYOUTREGENCTL (0 to 2), CVPORT (1 on paper space, 2+ for the active tiled or floating viewport), PICKSTYLE, SELECTIONCYCLING, SELECTSIMILARMODE, COPYMODE, SHOWPAGESETUPFORNEWLAYOUTS, PICKFIRST, PICKADD, ATTREQ, ATTDIA, BINDTYPE, FILEDIA, CMDDIA, PDFSHX, PEDITACCEPT, PLINETYPE, DIMCONTINUEMODE, REVCLOUDAPPROXARCLEN, REVCLOUDARCVARIANCE, REVCLOUDCREATEMODE, OFFSETDIST, OLEFRAME, OLEHIDE, OLEQUALITY | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged), as AutoCAD 2021 undoes them |
-| the window: the status bar, the snaps and Global settings | OSMODE, POLARANG, POLARMODE, POLARADDANG, POLARDIST, SNAPTYPE, GRIDSTYLE, SNAPGRIDLEGACY, AUTOSNAP (window session only, not written to the settings file), DYNMODE, DYNPROMPT, PICKBOX, GRIPSIZE, GRIPMULTIFUNCTIONAL, SELECTIONPREVIEW, APERTURE, ZOOMWHEEL, TABLEINDICATOR, GRIPDYNCOLOR, SMALLTEXTBARS (OpenCAD2D's own, ON or OFF) | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged) except POLARADDANG (not undone in AutoCAD 2021) and SMALLTEXTBARS (OpenCAD2D's own); kept in the settings file except AUTOSNAP |
+| the document or the session | NOMUTT (0 or 1; AutoCAD's 1 mutes the prompts of a routine's `command`, which the presenter does not: the value is kept, and TE's `(setvar 'nomutt 1)` runs), LAYOUTREGENCTL (0 to 2), CVPORT (1 on paper space, 2+ for the active tiled or floating viewport), PICKSTYLE, SELECTIONCYCLING, SELECTSIMILARMODE, COPYMODE, SHOWPAGESETUPFORNEWLAYOUTS, PICKFIRST, PICKADD, ATTREQ, ATTDIA, BINDTYPE, FILEDIA, CMDDIA, PDFSHX, PEDITACCEPT, PLINETYPE, DIMCONTINUEMODE, REVCLOUDARCVARIANCE, REVCLOUDCREATEMODE, OFFSETDIST, OLEHIDE, OLEQUALITY, LISPINIT | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged), as AutoCAD 2021 undoes them; registry-stored variables persist in settings |
+| the window: the status bar, the snaps and Global settings | OSMODE, POLARANG (angle in radians in AutoLISP), POLARMODE, POLARADDANG, POLARDIST, SNAPTYPE, GRIDSTYLE, SNAPGRIDLEGACY, AUTOSNAP, DYNMODE, DYNPROMPT, PICKBOX, GRIPSIZE, GRIPMULTIFUNCTIONAL, SELECTIONPREVIEW, APERTURE, ZOOMWHEEL, TABLEINDICATOR, GRIPDYNCOLOR, SMALLTEXTBARS (OpenCAD2D's own, ON or OFF) | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged) except POLARADDANG (not undone in AutoCAD 2021) and SMALLTEXTBARS (OpenCAD2D's own); kept in the settings file |
 | the window's toggles and snap of the drawing shown | ORTHOMODE, SNAPMODE, GRIDMODE, SNAPUNIT, GRIDUNIT, GRIDDISPLAY, SNAPBASE, SNAPANG, GRIDMAJOR, SNAPSTYL, SNAPISOPAIR | written into the drawing, as AutoCAD saves them there, and one undo step that keeps no copy of the drawing (see below) |
 | the window's lineweight toggle (`LWT` on the status bar, right-click for `Lineweight Settings…`) | LWDISPLAY | one lightweight undo step (no drawing copy, marks the drawing modified); written into the drawing |
 | read only | DIMSTYLE, EXTMIN, EXTMAX, TEXTJUSTIFY (kept in the drawing's `AcDbVariableDictionary`, `"."` until set by `TEXT`/`-TEXT` `Justify`, writable as a string via AutoLISP `setvar`, undone by `U`), UCSNAME, UCSORG, DWGNAME, DWGPREFIX, DATE, CDATE, TDCREATE, TDUCREATE, TDUPDATE, TDUUPDATE, TDINDWG, TDUSRTIMER | |
-| the header of the drawing, too | LUNITS, LUPREC, AUNITS, AUPREC, ANGBASE, ANGDIR, INSUNITS, MEASUREMENT, UNITMODE, PLINEWID, PLINEGEN, FILLMODE, ELEVATION, THICKNESS, LIMCHECK, SPLFRAME, QTEXTMODE, ATTMODE, SPLINETYPE, SPLINESEGS, USERI1 to USERI5, USERR1 to USERR5, SKETCHINC | one undo step |
-| the document or the session, too | HPNAME, HPSCALE, HPANG, HPLAYER, HPASSOC, HPDOUBLE, HPGAPTOL, HPISLANDDETECTION, HPORIGINMODE, HPDLGMODE, HPBOUNDRETAIN (the hatch settings), DIMLAYER, TEXTLAYER, CIRCLERAD, POLYSIDES, TRIMEXTENDMODE, CMDECHO, EXPERT, HIGHLIGHT, PICKAUTO, PICKDRAG, OSNAPZ, LASTPOINT, SKPOLY, SKTOLERANCE, USRTIMER, ERRNO, ANNOAUTOSCALE, CONSTRAINTSOLVEMODE | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged) except ERRNO, ANNOAUTOSCALE, CONSTRAINTSOLVEMODE (not undone in AutoCAD 2021) and USRTIMER (not in AutoCAD 2021) |
+| the header or drawing dictionary, too | LUNITS, LUPREC, AUNITS, AUPREC, ANGBASE, ANGDIR, INSUNITS, MEASUREMENT, UNITMODE, PLINEWID, PLINEGEN, FILLMODE, ELEVATION, THICKNESS, LIMCHECK, SPLFRAME, QTEXTMODE, ATTMODE, SPLINETYPE, SPLINESEGS, USERI1 to USERI5, USERR1 to USERR5, SKETCHINC, SKPOLY (2 survives DXF only; DWG keeps one bit), SKTOLERANCE, MIRRHATCH, REVCLOUDAPPROXARCLEN, DIMLAYER, HPLAYER, TEXTLAYER, OLEFRAME, PDFFRAME | one undo step |
+| the document or the session, too | HPNAME, HPSCALE, HPANG, HPASSOC, HPDOUBLE, HPGAPTOL, HPISLANDDETECTION, HPORIGINMODE, HPDLGMODE, HPBOUNDRETAIN (the hatch settings), CIRCLERAD, POLYSIDES, TRIMEXTENDMODE, CMDECHO, EXPERT, HIGHLIGHT, PICKAUTO, PICKDRAG, OSNAPZ, LASTPOINT, ERRNO, ANNOAUTOSCALE, CONSTRAINTSOLVEMODE | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged) except ERRNO, ANNOAUTOSCALE, CONSTRAINTSOLVEMODE (not undone in AutoCAD 2021) |
 | the window's Global settings, too | ARRAYASSOCIATIVITY, SAVETIME, ZOOMFACTOR, ISAVEBAK (1, the start, keeps the file QSAVE, SAVEAS and SAVE replace as `plan.bak`; 0 keeps none) | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged); kept in the settings file |
 | the `*Active` VPORT and each layout or floating viewport's VIEWPORT entity | UCSICON (group 74 in `*Active` / group 90 bits 0x20/0x40 in VIEWPORT; 0 to 3 per space and per layout viewport; 3 at first in model space, 1 in paper space, inherited from model space on new layout viewports), UCSVP (group 65 per `*Active` model tile / group 71 per layout sheet and floating VIEWPORT; 1 by default and on new `MVIEW` viewports), UCSFOLLOW (group 71 bit 8 per `*Active` model tile / group 90 bit 8 per layout sheet and floating VIEWPORT; 0 by default, copied from the active model-space tile on new `MVIEW` viewports); read on open and written on save, creating `*Active` when a minimal DXF had none | one undo step (`UCSICON` shares the UCSICON command's record and marks the drawing modified; `UCSFOLLOW` marks the drawing modified, while `UCSVP` set alone leaves a clean drawing unmodified except on a layout that has no paper-space viewport 1 yet (where creating viewport 1 modifies the drawing) — model-space undo, `UCSFOLLOW` giving `DBMOD = 4` and `UCSVP` alone leaving `DBMOD = 0` are measured in AutoCAD 2021, while undo inside a layout viewport is the presenter's reading as the 2021 console did not take it back); any transparent command that records a variable change, edit or view move (`'SETVAR`, `'VARNAME`, `'ZOOM`, `'PAN`, `'-LAYER`, etc.) lazily opens and joins the running command's single undo step as AutoCAD 2021 does (read-only transparent commands open no group, `UNDO` count/`Back` and `TEXTEDIT`'s `Undo` cancel any transparent change recorded at their own prompt while `UNDO` `Mark`/`BEgin`/`End`/`Control` keep it, and a save typed after a transparent change at one of its prompts writes the file and keeps the change) |
 | read only, too | DISTANCE, AREA, PERIMETER, VIEWCTR, VIEWSIZE | |
@@ -4475,7 +4493,7 @@ LUNITS takes 1 to 5, LUPREC and AUPREC 0 to 8, AUNITS 0 to 4, INSUNITS 0 to 24 (
 ANGBASE and ANGDIR are. PLINEWID is the width PLINE starts at (`Current line-width is 5.0000`), a negative one refused with
 `Cannot set PLINEWID to that value.` and not asked again; PLINEGEN 1 gives the polylines PLINE, RECTANG and POLYGON make the
 linetype generation of the whole polyline. FILLMODE 0 draws a SOLID and a wide polyline by its outline and draws nothing for
-hatches (solid, gradient or patterned, keeping their extents), every space drawn again; 1 fills and draws them. HPNAME takes SOLID, a gradient (GR_LINEAR), `_USER` or `U` and any pattern
+hatches (solid, gradient or patterned, keeping their extents), every space drawn again; 1 fills and draws them. HPNAME takes SOLID, `_USER` or `U` and any pattern
 of the presenter's set, `xyz` being `Cannot set HPNAME to that value.`; HPSCALE above nought, HPANG, HPLAYER (`.` for the
 current layer, any name taken, and a layer the drawing has not leaves the hatch on the current one), HPASSOC, HPDOUBLE,
 HPGAPTOL 0 to 5000, HPISLANDDETECTION 0 to 2 (the island style, 1 Outer at the start) and HPORIGINMODE 0 to 5 are the settings the next HATCH makes its hatch with, which the hatch dialog and
@@ -5194,9 +5212,18 @@ select invert option: [Select polyline/Polygonal/Rectangular/Invert clip] <Recta
 corner:` and `Specify opposite corner:`, the sides along the axes of the current UCS. Polygonal asks `Specify first
 point:` and `Specify next point or [Undo]:` until Enter (repeating the first point after three corners also closes the
 boundary, as AutoCAD 2021 accepts), refusing a point that makes a side of no length (`Invalid point,
-polygon segment is zero length.`) or strictly crosses another (`Invalid point, polygon segments cannot intersect.`);
-on Enter, fewer than three points or no area say `Boundaries with zero area are not acceptable.` and touching
-T-junctions or collinear fold-backs say `Self-intersecting clip boundaries are not acceptable.`, matching AutoCAD 2021. Select polyline takes the vertices of a polyline or a
+polygon segment is zero length.`) or strictly crosses another (`Invalid point, polygon segments cannot intersect.`).
+On Enter, fewer than three points or a boundary whose width or height along either UCS axis is below about `1e-6` says
+`Boundaries with zero area are not acceptable.` That accepts `1e-6` right triangles, `1e-6` squares, `1e-5` squares and
+`1e6 x 5e-4` or `1e8 x 1e-6` slivers, while refusing `9.9e-7` squares and `100 x 6e-7` rectangles. A tilted sliver whose
+thickness perpendicular to its longest side (for a triangle, its height over that side: twice the area divided by it) is
+below about `1e-6` is refused the same way, such as a 45-degree `100 x 5e-7` triangle. For Select polyline, walking forward from the first vertex keeps `p0` and advances past vertices that stay
+nearly collinear with it (sine `<= 9e-7`); if the vertices run out before leaving that line, the boundary is refused with
+`Boundaries with zero area are not acceptable.` That accepts rectangles with an extra vertex on their first edge,
+`1e6 x 0.1` or `1e6 x 2e-6` rectangles, and a `1e6 x 0.5` triangle started at its other corners, while refusing a
+`1e6 x 0.8` triangle or a `1e6 x 0.5` triangle with a mid-edge vertex on its long side. Touching T-junctions or
+collinear fold-backs (within `1e-11`, refusing `1e-11` and `1e-12` gaps while accepting `1e-10`) say `Self-intersecting
+clip boundaries are not acceptable.`, matching AutoCAD 2021. Select polyline takes the vertices of a polyline or a
 2D polyline, open or closed, its arcs left out, a rectangle of four corners square to the UCS kept as its two corners,
 refuses self-intersecting boundaries with `Self-intersecting clip boundaries are not acceptable.`, and
 says `Selected object is not a polyline.` for another object. Invert clip says `Inside mode - Objects inside boundary will be

@@ -17,6 +17,7 @@ import importlib
 import json
 import math
 import os
+import re
 import unicodedata
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -388,9 +389,21 @@ def positive(what: str, number: float) -> None:
         raise ValueError(f"{what} is a finite number above nought, not {number!r}.")
 
 
+def refused(error: Any) -> ValueError:
+    """What .NET refuses with an ``ArgumentException`` is a ``ValueError`` with its first line, the name of the parameter
+    .NET adds left off."""
+    first = str(error.Message).splitlines()[0]
+    return ValueError(re.sub(r" \(Parameter '[^']*'\)$", "", first))
+
+
 def _layout_name(layout: str | None) -> str | None:
-    """A layout as a plain ``str``: a ``Layout`` is one, but .NET takes only an exact ``str``."""
-    return None if layout is None else str(layout)
+    """A layout as a plain ``str``: a ``Layout`` is one, but .NET takes only an exact ``str``. An empty string is refused."""
+    if layout is None:
+        return None
+    name = str(layout)
+    if not name:
+        raise ValueError("A layout name cannot be empty.")
+    return name
 
 
 def variable_value(name: str, value: Any) -> Any:
@@ -403,13 +416,16 @@ def variable_value(name: str, value: Any) -> Any:
         except OverflowError:
             raise ValueError(f"The variable {name} is out of range for a 32-bit integer: {value!r}.") from None
     if isinstance(value, float):
+        finite(f"The variable {name}", value)
         return _net.Double(value)
     if isinstance(value, str):
         return _net.String(value)
     if isinstance(value, (tuple, list)) and len(value) in (2, 3):  # pyright: ignore[reportUnknownArgumentType]
         numbers: list[Any] = list(value)  # pyright: ignore[reportUnknownArgumentType]
         try:
-            return _net.Array[_net.Double]([float(number) for number in numbers])
+            floats = [float(number) for number in numbers]
+            finite(f"The variable {name}", *floats)
+            return _net.Array[_net.Double](floats)
         except OverflowError:
             raise ValueError(f"The variable {name} has a number out of range: {value!r}.") from None
     raise TypeError(
@@ -422,6 +438,7 @@ _cad: Any = importlib.import_module("OpenCAD2D")
 _TABLES = {"STYLE": "TextStyleTable", "LTYPE": "LinetypeTable", "DIMSTYLE": "DimStyleTable", "BLOCK": "BlockTable"}
 _WORDS = {"STYLE": "text style", "LTYPE": "linetype", "DIMSTYLE": "dimension style", "BLOCK": "block"}
 _ADDED_BY = {"STYLE": "text_styles.add", "LTYPE": "linetypes.load", "DIMSTYLE": "dimension_styles.add"}
+_BUILTIN_ARROWHEADS: frozenset[str] = frozenset(str(name).upper() for name in _cad.CadArrowheads.Names)
 
 
 def names_of(database: Any, kind: str) -> list[str]:
@@ -599,6 +616,25 @@ class Staging:
         stub.Name = name
         self.database.LinetypeTable.Add(stub)
 
+    def _arrow_named(self, name: str) -> None:
+        """Makes sure the small drawing has the block an arrowhead variable names: a built-in arrowhead, a block of this
+        commit, or a stub of a non-layout block the drawing has; ``ValueError`` otherwise."""
+        upper = name.upper()
+        if upper in _BUILTIN_ARROWHEADS:
+            return
+        is_layout = upper == "*MODEL_SPACE" or upper.startswith("*PAPER_SPACE")
+        if not is_layout and self.database.BlockTable.Has(name):
+            if not self.database.BlockTable[name].IsLayout:
+                return
+            is_layout = True
+        if is_layout or not self.has("BLOCK", name):
+            raise ValueError(
+                f'The arrowhead block "{name}" is not a built-in arrowhead or in the drawing: add it with blocks.add first.'
+            )
+        stub = _dxf.DxfBlockTableRecord()
+        stub.Name = name
+        self.database.BlockTable.Add(stub)
+
     def _dim_style(self, spec: DimStyleSpec) -> None:
         self._new("DIMSTYLE", spec.name)
         # What a new style starts with is ISO-25's, as the Dimension Style Manager's New starts with a metric drawing's style.
@@ -624,10 +660,7 @@ class Staging:
             elif key in ("Dimltype", "Dimltex1", "Dimltex2") and isinstance(value, str) and value:
                 self._linetype_named(value)
             elif key in ("Dimblk", "Dimblk1", "Dimblk2", "Dimldrblk") and isinstance(value, str) and value:
-                if not self.database.BlockTable.Has(value) and self.has("BLOCK", value):
-                    stub = _dxf.DxfBlockTableRecord()
-                    stub.Name = value
-                    self.database.BlockTable.Add(stub)
+                self._arrow_named(value)
             values[key] = boxed
         before_blocks = {str(b.Name).upper() for b in self.database.BlockTable}
         _cad.CadDimStyleEditor.Write(self.database, style, values)
@@ -1605,9 +1638,11 @@ class Drawing:
         Example:
             drawing.select_window((-1, 5), (101, 35))     # the lines at y 10, 20 and 30 of five lines at y 0, 10, 20, 30, 40
         """
+        p1, p2 = point2(first), point2(second)
+        finite("A corner of a window", p1.X, p1.Y, p2.X, p2.Y)
         return [
             Entity(self, handle, net, source)
-            for handle, net, source in self._backend.select_window(point2(first), point2(second))
+            for handle, net, source in self._backend.select_window(p1, p2)
         ]
 
     def select_crossing(self, first: Any, second: Any) -> list[Entity]:
@@ -1617,9 +1652,11 @@ class Drawing:
         Example:
             drawing.select_crossing((50, 15), (60, 25))   # the line at y 20 of five lines at y 0, 10, 20, 30, 40
         """
+        p1, p2 = point2(first), point2(second)
+        finite("A corner of a window", p1.X, p1.Y, p2.X, p2.Y)
         return [
             Entity(self, handle, net, source)
-            for handle, net, source in self._backend.select_crossing(point2(first), point2(second))
+            for handle, net, source in self._backend.select_crossing(p1, p2)
         ]
 
     def get_variable(self, name: str) -> int | float | str | tuple[float, ...]:
@@ -1688,8 +1725,8 @@ class Drawing:
         (millimetres, 0.001) does not, and neither does a part of the word's own object: a dimension's text is not over its
         own lines. A pair is one row however many of the parts of the two meet; the box holds all the places they do.
 
-        ``kinds`` are the DXF names whose words are looked at (``"TEXT"``, ``"MTEXT"``, ``"DIMENSION"``, ``"MULTILEADER"``; None
-        takes those four), ``over`` the names of what they are looked at against (None takes every kind, words included, so
+        ``kinds`` are the DXF names whose words are looked at (``"TEXT"``, ``"MTEXT"``, ``"DIMENSION"``, ``"ARC_DIMENSION"``,
+        ``"LARGE_RADIAL_DIMENSION"``, ``"MULTILEADER"``; None takes those six), ``over`` the names of what they are looked at against (None takes every kind, words included, so
         two texts that overlap are a row, the one drawn first as ``words``). The words of an INSERT, its attributes and the
         text of its block, are of the kind ``"INSERT"``. ``of`` limits the answer to pairs in which one of these objects
         stands, on either side. ``layout`` names a layout (model space where None). Fast enough for a reward function: 100 000
@@ -2804,13 +2841,16 @@ class Drawing:
 
     @current_layout.setter
     def current_layout(self, name: str) -> None:
-        self._backend.current_layout = str(name)
+        layout = _layout_name(name)
+        assert layout is not None
+        self._backend.current_layout = layout
 
     # ---- the user -------------------------------------------------------------------------------------------------
 
     def pick_point(self, message: str, base: Any = None) -> Any:
-        """Ask the user for a point, a ``GeoPoint3``, or None where the user gave none: the prompt of the command line in the app, a wait on the app from
-        outside; ``RuntimeError`` on a drawing of a file. ``base`` draws a rubber band from that point.
+        """Ask the user for a point, a ``GeoPoint3``, or None when the user presses Enter: the prompt of the command line in the
+        app, a wait on the app from outside; pressing Esc raises ``Cancelled`` (both in a tool and over ``connect()``), and a
+        drawing of a file raises ``RuntimeError``. ``base`` draws a rubber band from that point.
 
         Example:
             centre = drawing.pick_point("Pick the centre")                  # in the app, the user picks (120, 80): GeoPoint3, Z 0
@@ -2819,16 +2859,18 @@ class Drawing:
         return self._backend.pick_point(message, None if base is None else point3(base))
 
     def pick_object(self, message: str) -> Entity | None:
-        """Ask the user for one object and return it, or None where the user gave none; ``RuntimeError`` on a file.
+        """Ask the user for one object and return it, or None when the user presses Enter; pressing Esc raises ``Cancelled``
+        (both in a tool and over ``connect()``), and a drawing of a file raises ``RuntimeError``.
 
         Example:
-            line = drawing.pick_object("Pick a line")     # an Entity; None where the user gave none
+            line = drawing.pick_object("Pick a line")     # an Entity; None when the user presses Enter
         """
         found = self._backend.pick_object(message)
         return None if found is None else Entity(self, found[0], found[1], found[2])
 
     def pick_objects(self, message: str) -> list[Entity]:
-        """Ask the user for a selection and return its objects; ``RuntimeError`` on a drawing of a file.
+        """Ask the user for a selection and return its objects (an empty list when the user presses Enter with nothing picked);
+        pressing Esc raises ``Cancelled`` (both in a tool and over ``connect()``), and a drawing of a file raises ``RuntimeError``.
 
         Example:
             entities = drawing.pick_objects("Select objects")   # the objects selected, as a list of Entity

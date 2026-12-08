@@ -269,7 +269,7 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal(3.175 / Math.Sqrt(2.0), -OnlyHatch(document).GetPatternDefinitionAt(0).OffsetX, 9);
 
                 CadCommandSession session = Start(document, "-LINETYPE", "L", "DASHED");
-                Assert.Equal("Enter linetype file to search <OpenCAD2D.lin>:", session.PromptText);
+                Assert.Equal("Enter name of linetype file to search <OpenCAD2D.lin>:", session.PromptText);
                 Run(session, Enter, Enter);
                 Assert.Equal(19.05, document.Database.LinetypeTable["DASHED"].PatternLength, 12);
             });
@@ -471,7 +471,7 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal("Current line type:  \"ByLayer\"", session.History.Last());
                 Assert.Equal("Enter an option [?/Create/Load/Set]:", session.PromptText);
                 Run(session, "L", "my*");
-                Assert.Equal("Enter linetype file to search <OpenCAD2D.lin>:", session.PromptText);
+                Assert.Equal("Enter name of linetype file to search <OpenCAD2D.lin>:", session.PromptText);
                 Run(session, "mine");
                 Assert.Contains("Linetype MYDASH loaded.", session.History);
                 Assert.Contains("Linetype MYGAS loaded.", session.History);
@@ -479,7 +479,8 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal("GAS", document.Database.LinetypeTable["MYGAS"].TextAt(1));
 
                 Run(session, "S", "NOTHERE");
-                Assert.Equal("Linetype NOTHERE not found. Use the Load option to load it.", session.History.Last());
+                Assert.Contains("Linetype \"NOTHERE\" not found in OpenCAD2D.lin.", session.History);
+                Assert.Equal("You can use the \"Load\" option to load it from another file.", session.History.Last());
                 Run(session, "S", "mydash", Enter);
                 Assert.False(session.IsRunning);
                 Assert.Equal("MYDASH", document.Database.Celtype);
@@ -642,7 +643,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(128, gradient.GetGradientColors()[1].Color.Green);
 
             // The hatch lies behind its boundary, as AutoCAD's HPDRAWORDER of 3 puts it: its fill is drawn first.
-            Assert.IsType<DisplayFill2>(document.GetDisplay(document.ModelSpace).Items.First());
+            Assert.IsType<DisplayGradient2>(document.GetDisplay(document.ModelSpace).Items.First());
 
             CadHatchSettings read = CadHatchSettings.Of(gradient);
             Assert.Equal("GR_CYLIN", read.GradientName);

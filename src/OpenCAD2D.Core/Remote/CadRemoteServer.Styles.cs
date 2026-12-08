@@ -60,7 +60,7 @@ namespace OpenCAD2D
                 source,
                 styles
                     .SelectMany(s => new DxfBlockTableRecord[] { s.Dimblk, s.Dimblk1, s.Dimblk2, s.Dimldrblk })
-                    .Where(b => b != null && !b.IsDependent)
+                    .Where(b => b != null)
                     .GroupBy(b => b.Name, StringComparer.OrdinalIgnoreCase)
                     .Select(g => g.First())
                     .OrderBy(b => b.Name, StringComparer.OrdinalIgnoreCase)
@@ -110,13 +110,58 @@ namespace OpenCAD2D
         /// The blocks the loaded external references of a document bring (<c>grid|TAG</c>), each with its objects, in a small
         /// drawing of their own, in the order of their names: what <see cref="CadXrefManager.GetDependentBlocks"/> gives.
         /// </summary>
-        internal static IReadOnlyList<DxfBlockTableRecord> DependentBlocks(CadDocument document)
+        internal static IReadOnlyList<DxfBlockTableRecord> DependentBlocks(CadDocument document) =>
+            CarryDependentBlocks(
+                CadXrefBlocks
+                    .Of(document)
+                    .Dependents.Select(d => new CarriedBlock(d.Block, d.Name, d.Source, true, true))
+            );
+
+        /// <summary>
+        /// One block a loaded external reference brings (<c>grid|TAG</c>), carried alone into a small drawing without cloning
+        /// the other dependent blocks; with <paramref name="attributesOnly"/> only its attribute definitions are carried while
+        /// <paramref name="total"/> still reports the count of its non-attribute entities.
+        /// </summary>
+        internal static DxfBlockTableRecord DependentBlock(
+            CadDocument document,
+            string name,
+            bool attributesOnly,
+            out int total
+        )
         {
-            DxfDatabase fragment = new DxfDatabase(RemoteFragment.Version);
-            List<CarriedBlock> blocks = CadXrefBlocks
-                .Of(document)
-                .Dependents.Select(d => new CarriedBlock(d.Block, d.Name, d.Source, true, true))
-                .ToList();
+            total = 0;
+
+            foreach (CadDependentBlock dependent in CadXrefBlocks.Of(document).Dependents)
+            {
+                if (!string.Equals(dependent.Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                foreach (DxfEntity entity in dependent.Block)
+                {
+                    if (!entity.IsErased && !(entity is DxfAttributeDefinition))
+                    {
+                        total++;
+                    }
+                }
+
+                IReadOnlyList<DxfBlockTableRecord> carried = CarryDependentBlocks(
+                    new[]
+                    {
+                        new CarriedBlock(dependent.Block, dependent.Name, dependent.Source, true, true, attributesOnly),
+                    }
+                );
+                return carried.Count > 0 ? carried[0] : null;
+            }
+
+            return null;
+        }
+
+        private static IReadOnlyList<DxfBlockTableRecord> CarryDependentBlocks(IEnumerable<CarriedBlock> carried)
+        {
+            var fragment = new DxfDatabase(RemoteFragment.Version);
+            List<CarriedBlock> blocks = carried.ToList();
             CarryBlocks(fragment, blocks);
             return blocks.Where(b => fragment.BlockTable.Has(b.Name)).Select(b => fragment.BlockTable[b.Name]).ToList();
         }
@@ -238,16 +283,14 @@ namespace OpenCAD2D
                         | (block.IsFromOverlayReference ? 8 : 0),
                 };
 
+                record.Comments = block.Comments;
+                record.Units = block.Units;
+                record.Explodable = block.Explodable;
+                record.BlockScaling = block.BlockScaling;
+
                 if (block.IsFromExternalReference || block.IsFromOverlayReference)
                 {
                     record.PathName = block.PathName;
-                }
-                else
-                {
-                    record.Comments = block.Comments;
-                    record.Units = block.Units;
-                    record.Explodable = block.Explodable;
-                    record.BlockScaling = block.BlockScaling;
                 }
 
                 if (carried.Dependent)

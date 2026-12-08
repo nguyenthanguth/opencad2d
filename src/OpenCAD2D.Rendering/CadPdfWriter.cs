@@ -53,6 +53,8 @@ namespace OpenCAD2D.Wpf
                 throw new ArgumentNullException(nameof(path));
             }
 
+            document?.ThrowIfDryRun();
+
             byte[] pdf = Make(
                 document,
                 space,
@@ -241,6 +243,11 @@ namespace OpenCAD2D.Wpf
             if (pages.Any(p => p == null))
             {
                 throw new ArgumentException("A page is null.", nameof(pages));
+            }
+
+            foreach (CadDocument doc in documents)
+            {
+                doc?.ThrowIfDryRun();
             }
 
             if (documents.Count != pages.Count)

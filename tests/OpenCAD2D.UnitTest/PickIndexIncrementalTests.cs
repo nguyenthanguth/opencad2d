@@ -400,12 +400,16 @@ namespace OpenCAD2D.UnitTest
                     Assert.Equal(fresh.Pick(focusX, focusY, 12.0), current.Pick(focusX, focusY, 12.0));
                 }
 
-                // Compare Window, Crossing, ItemsNear, IndicesIn.
+                // Compare Window, Crossing, ItemsNear, IndicesIn, CountIn.
                 var queryBox = new DisplayBox(focusX - 45.0, focusY - 45.0, focusX + 45.0, focusY + 45.0);
                 Assert.Equal(fresh.Window(queryBox), current.Window(queryBox));
                 Assert.Equal(fresh.Crossing(queryBox), current.Crossing(queryBox));
                 Assert.Equal(fresh.ItemsNear(queryBox), current.ItemsNear(queryBox));
-                Assert.Equal(fresh.IndicesIn(queryBox), current.IndicesIn(queryBox));
+                IReadOnlyList<int> expectedInBox = fresh.IndicesIn(queryBox);
+                Assert.Equal(expectedInBox, current.IndicesIn(queryBox));
+                Assert.Equal(expectedInBox.Count, fresh.CountIn(queryBox, int.MaxValue));
+                Assert.Equal(expectedInBox.Count, current.CountIn(queryBox, int.MaxValue));
+                Assert.Equal(Math.Min(expectedInBox.Count, 5), current.CountIn(queryBox, 5));
 
                 // Compare polygon and fence queries every 5th step to keep runtime crisp while checking all paths.
                 if (step % 5 == 0)

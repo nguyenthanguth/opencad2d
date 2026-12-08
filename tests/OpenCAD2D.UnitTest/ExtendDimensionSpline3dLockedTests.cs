@@ -64,6 +64,7 @@ namespace OpenCAD2D.UnitTest
                 "EXTEND",
                 "MO",
                 "S",
+                "B",
                 new[] { right.Handle },
                 Enter,
                 P(10, 12),
@@ -80,7 +81,7 @@ namespace OpenCAD2D.UnitTest
 
             // Pick near left extension line -> XLine1Point (13) moves to (-15, -7.5), DimLinePoint stays (10, 20),
             // TextPosition.X moves to midpoint -2.5, Measurement = 25.0.
-            Start(document, "EXTEND", "MO", "S", new[] { left.Handle }, Enter, P(0, 10), Enter);
+            Start(document, "EXTEND", "MO", "S", "B", new[] { left.Handle }, Enter, P(0, 10), Enter);
             DxfRotatedDimension afterLeft = Entity<DxfRotatedDimension>(document, handle);
             Near(new GeoPoint3(-15, -7.5, 0), afterLeft.XLine1Point, 1E-4);
             Near(new GeoPoint3(10, 5, 0), afterLeft.XLine2Point, 1E-4);
@@ -90,12 +91,12 @@ namespace OpenCAD2D.UnitTest
             UndoesToTheBytes(document, before, "EXTEND");
 
             // Pick (2, 20) on dimension line projects closer to (10, 5) than (0, 0) along (0,0)-(10,5), so XLine2 moves.
-            Start(document, "EXTEND", "MO", "S", new[] { right.Handle }, Enter, P(2, 20), Enter);
+            Start(document, "EXTEND", "MO", "S", "B", new[] { right.Handle }, Enter, P(2, 20), Enter);
             Near(new GeoPoint3(25, 12.5, 0), Entity<DxfRotatedDimension>(document, handle).XLine2Point, 1E-4);
             UndoesToTheBytes(document, before, "EXTEND");
 
             // Sloped boundary (20,-10)-(30,40) meets line y = 0.5x at (24.4444, 12.2222).
-            Start(document, "EXTEND", "MO", "S", new[] { sloped.Handle }, Enter, P(10, 12), Enter);
+            Start(document, "EXTEND", "MO", "S", "B", new[] { sloped.Handle }, Enter, P(10, 12), Enter);
             DxfRotatedDimension afterSloped = Entity<DxfRotatedDimension>(document, handle);
             Near(new GeoPoint3(22.0 / 0.9, 11.0 / 0.9, 0), afterSloped.XLine2Point, 1E-4);
             Near(new GeoPoint3(22.0 / 0.9, 20, 0), afterSloped.DimLinePoint, 1E-4);
@@ -108,6 +109,7 @@ namespace OpenCAD2D.UnitTest
                 "EXTEND",
                 "MO",
                 "S",
+                "B",
                 new[] { implied.Handle },
                 Enter,
                 "E",
@@ -118,7 +120,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Path does not intersect with the bounding edge.", missImplied.History);
             Assert.Equal(before, document.Database.ToText());
 
-            Start(document, "EXTEND", "MO", "S", new[] { implied.Handle }, Enter, "E", "E", P(10, 12), Enter);
+            Start(document, "EXTEND", "MO", "S", "B", new[] { implied.Handle }, Enter, "E", "E", P(10, 12), Enter);
             Near(new GeoPoint3(25, 12.5, 0), Entity<DxfRotatedDimension>(document, handle).XLine2Point, 1E-4);
             UndoesToTheBytes(document, before, "EXTEND");
 
@@ -128,6 +130,7 @@ namespace OpenCAD2D.UnitTest
                 "EXTEND",
                 "MO",
                 "S",
+                "B",
                 new[] { left.Handle },
                 Enter,
                 P(10, 12),
@@ -145,7 +148,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument vertDoc = Drawing(topWall);
             Start(vertDoc, "DIMLINEAR", P(50, 0), P(55, 10), P(70, 5));
             string vertHandle = Assert.Single(All<DxfRotatedDimension>(vertDoc.ModelSpace)).Handle;
-            Start(vertDoc, "EXTEND", "MO", "S", new[] { topWall.Handle }, Enter, P(65, 10), Enter);
+            Start(vertDoc, "EXTEND", "MO", "S", "B", new[] { topWall.Handle }, Enter, P(65, 10), Enter);
             DxfRotatedDimension vertAfter = Entity<DxfRotatedDimension>(vertDoc, vertHandle);
             Near(new GeoPoint3(62.5, 25, 0), vertAfter.XLine2Point, 1E-4);
             Near(new GeoPoint3(70, 25, 0), vertAfter.DimLinePoint, 1E-4);
@@ -162,7 +165,7 @@ namespace OpenCAD2D.UnitTest
             string rotBefore = rotDoc.Database.ToText();
 
             // Pick on the 2nd extension line of the 30-deg rotated dimension (runs from (10,55) along (-0.5, 0.866)).
-            Start(rotDoc, "EXTEND", "MO", "S", new[] { rotRight.Handle }, Enter, P(5, 63.66), Enter);
+            Start(rotDoc, "EXTEND", "MO", "S", "B", new[] { rotRight.Handle }, Enter, P(5, 63.66), Enter);
             DxfRotatedDimension rotAfter2 = Entity<DxfRotatedDimension>(rotDoc, rotHandle);
             Near(new GeoPoint3(25, 62.5, 0), rotAfter2.XLine2Point, 1E-4);
             Near(new GeoPoint3(15.5024, 78.9503, 0), rotAfter2.DimLinePoint, 1E-3);
@@ -170,7 +173,7 @@ namespace OpenCAD2D.UnitTest
             UndoesToTheBytes(rotDoc, rotBefore, "EXTEND");
 
             // Pick on the 1st extension line (runs from (0,50) along (-0.5, 0.866)).
-            Start(rotDoc, "EXTEND", "MO", "S", new[] { rotLeft.Handle }, Enter, P(-2.5, 54.33), Enter);
+            Start(rotDoc, "EXTEND", "MO", "S", "B", new[] { rotLeft.Handle }, Enter, P(-2.5, 54.33), Enter);
             DxfRotatedDimension rotAfter1 = Entity<DxfRotatedDimension>(rotDoc, rotHandle);
             Near(new GeoPoint3(-15, 42.5, 0), rotAfter1.XLine1Point, 1E-4);
             Near(rotInitDimLine, rotAfter1.DimLinePoint, 1E-4);
@@ -186,14 +189,14 @@ namespace OpenCAD2D.UnitTest
             string aliHandle = aliDim.Handle;
             string aliBefore = aliDoc.Database.ToText();
 
-            Start(aliDoc, "EXTEND", "MO", "S", new[] { aliRight.Handle }, Enter, P(58, 62), Enter);
+            Start(aliDoc, "EXTEND", "MO", "S", "B", new[] { aliRight.Handle }, Enter, P(58, 62), Enter);
             DxfAlignedDimension aliAfter2 = Entity<DxfAlignedDimension>(aliDoc, aliHandle);
             Near(new GeoPoint3(80, 80, 0), aliAfter2.XLine2Point, 1E-4);
             Near(new GeoPoint3(65, 95, 0), aliAfter2.DimLinePoint, 1E-4);
             Assert.Equal(42.4264, aliAfter2.Measurement, 3);
             UndoesToTheBytes(aliDoc, aliBefore, "EXTEND");
 
-            Start(aliDoc, "EXTEND", "MO", "S", new[] { aliLeft.Handle }, Enter, P(48, 52), Enter);
+            Start(aliDoc, "EXTEND", "MO", "S", "B", new[] { aliLeft.Handle }, Enter, P(48, 52), Enter);
             DxfAlignedDimension aliAfter1 = Entity<DxfAlignedDimension>(aliDoc, aliHandle);
             Near(new GeoPoint3(30, 30, 0), aliAfter1.XLine1Point, 1E-4);
             Near(new GeoPoint3(45, 75, 0), aliAfter1.DimLinePoint, 1E-4);
@@ -206,7 +209,7 @@ namespace OpenCAD2D.UnitTest
             Start(txtDoc, "DIMLINEAR", P(100, 50), P(110, 50), P(105, 70));
             string txtHandle = Assert.Single(All<DxfRotatedDimension>(txtDoc.ModelSpace)).Handle;
             Start(txtDoc, "DIMTEDIT", P(105, 70), P(102, 75));
-            Start(txtDoc, "EXTEND", "MO", "S", new[] { txtWall.Handle }, Enter, P(110, 60), Enter);
+            Start(txtDoc, "EXTEND", "MO", "S", "B", new[] { txtWall.Handle }, Enter, P(110, 60), Enter);
             DxfRotatedDimension txtAfter = Entity<DxfRotatedDimension>(txtDoc, txtHandle);
             Assert.False(txtAfter.UsingDefaultTextPosition);
             Near(new GeoPoint3(102, 75, 0), txtAfter.TextPosition, 1E-3);
@@ -220,7 +223,7 @@ namespace OpenCAD2D.UnitTest
             string oblHandle = Assert.Single(All<DxfRotatedDimension>(oblDoc.ModelSpace)).Handle;
             Start(oblDoc, "DIMEDIT", "O", new[] { oblHandle }, Enter, "20");
             // Hover preview returns non-empty display items, and in-command Undo takes back the pick.
-            CadCommandSession oblSession = Start(oblDoc, "EXTEND", "MO", "S", new[] { oblWall.Handle }, Enter);
+            CadCommandSession oblSession = Start(oblDoc, "EXTEND", "MO", "S", "B", new[] { oblWall.Handle }, Enter);
             Assert.NotEmpty(oblSession.Prompt.Preview.Items(P(110, 0)));
             Run(oblSession, P(110, 0), Enter);
             DxfRotatedDimension oblAfter = Entity<DxfRotatedDimension>(oblDoc, oblHandle);
@@ -235,11 +238,24 @@ namespace OpenCAD2D.UnitTest
             string fcHandle = Assert.Single(All<DxfRotatedDimension>(fcDoc.ModelSpace)).Handle;
             string fcBefore = fcDoc.Database.ToText();
 
-            Start(fcDoc, "EXTEND", "MO", "S", new[] { fcWall.Handle }, Enter, "F", P(8, 15), P(8, 25), Enter, Enter);
+            Start(
+                fcDoc,
+                "EXTEND",
+                "MO",
+                "S",
+                "B",
+                new[] { fcWall.Handle },
+                Enter,
+                "F",
+                P(8, 15),
+                P(8, 25),
+                Enter,
+                Enter
+            );
             Near(new GeoPoint3(25, 0, 0), Entity<DxfRotatedDimension>(fcDoc, fcHandle).XLine2Point, 1E-4);
             UndoesToTheBytes(fcDoc, fcBefore, "EXTEND");
 
-            Start(fcDoc, "EXTEND", "MO", "S", new[] { fcWall.Handle }, Enter, "C", P(7, 15), P(11, 25), Enter);
+            Start(fcDoc, "EXTEND", "MO", "S", "B", new[] { fcWall.Handle }, Enter, "C", P(7, 15), P(11, 25), Enter);
             Near(new GeoPoint3(25, 0, 0), Entity<DxfRotatedDimension>(fcDoc, fcHandle).XLine2Point, 1E-4);
             UndoesToTheBytes(fcDoc, fcBefore, "EXTEND");
 
@@ -252,6 +268,7 @@ namespace OpenCAD2D.UnitTest
                 "EXTEND",
                 "MO",
                 "S",
+                "B",
                 new[] { angWall.Handle },
                 Enter,
                 P(5, 5),
@@ -295,6 +312,7 @@ namespace OpenCAD2D.UnitTest
                 "EXTEND",
                 "MO",
                 "S",
+                "B",
                 new[] { right.Handle },
                 Enter,
                 P(29.5, 0),
@@ -317,7 +335,7 @@ namespace OpenCAD2D.UnitTest
             UndoesToTheBytes(document, before, "EXTEND");
 
             // Extend start to x=-20 along first control-frame segment (10,5,0)->(0,0,0) -> (-20,-10,0).
-            Start(document, "EXTEND", "MO", "S", new[] { left.Handle }, Enter, P(0.5, 0.25), Enter);
+            Start(document, "EXTEND", "MO", "S", "B", new[] { left.Handle }, Enter, P(0.5, 0.25), Enter);
             DxfPolyline3d afterStart = Entity<DxfPolyline3d>(document, handle);
             List<DxfPolylineVertex3d> fitStart = afterStart
                 .Where(v => v.VertexType == DxfVertex3dType.FitVertex)
@@ -339,7 +357,7 @@ namespace OpenCAD2D.UnitTest
             document.Regen();
             document.Database.Splinetype = 6;
             document.Database.Splinesegs = 8;
-            Start(document, "EXTEND", "MO", "S", new[] { right.Handle }, Enter, P(29.5, 0), Enter);
+            Start(document, "EXTEND", "MO", "S", "B", new[] { right.Handle }, Enter, P(29.5, 0), Enter);
             DxfPolyline3d refit = Entity<DxfPolyline3d>(document, handle);
             Assert.Equal(DxfPoly3dType.CubicSplinePoly, refit.PolyType);
             Assert.Equal(17, refit.Count(v => v.VertexType == DxfVertex3dType.FitVertex));
@@ -352,6 +370,7 @@ namespace OpenCAD2D.UnitTest
                 "EXTEND",
                 "MO",
                 "S",
+                "B",
                 new[] { miss.Handle },
                 Enter,
                 P(29.5, 0),
@@ -375,6 +394,7 @@ namespace OpenCAD2D.UnitTest
                 "EXTEND",
                 "MO",
                 "S",
+                "B",
                 new[] { closedEdge.Handle },
                 Enter,
                 P(onClosed.X, onClosed.Y),
@@ -411,7 +431,17 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("1 was on a locked layer.", extQ.History);
             Assert.DoesNotContain("Object is on a locked layer.", extQ.History);
 
-            CadCommandSession extS = Start(document, "EXTEND", "MO", "S", new[] { b1.Handle }, Enter, P(8, 10), Enter);
+            CadCommandSession extS = Start(
+                document,
+                "EXTEND",
+                "MO",
+                "S",
+                "B",
+                new[] { b1.Handle },
+                Enter,
+                P(8, 10),
+                Enter
+            );
             Assert.Contains("1 was on a locked layer.", extS.History);
             Assert.DoesNotContain("Object is on a locked layer.", extS.History);
 
@@ -419,7 +449,17 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("1 was on a locked layer.", trmQ.History);
             Assert.DoesNotContain("Object is on a locked layer.", trmQ.History);
 
-            CadCommandSession trmS = Start(document, "TRIM", "MO", "S", new[] { c1.Handle }, Enter, P(8, 10), Enter);
+            CadCommandSession trmS = Start(
+                document,
+                "TRIM",
+                "MO",
+                "S",
+                "T",
+                new[] { c1.Handle },
+                Enter,
+                P(8, 10),
+                Enter
+            );
             Assert.Contains("1 was on a locked layer.", trmS.History);
             Assert.DoesNotContain("Object is on a locked layer.", trmS.History);
 
@@ -448,6 +488,7 @@ namespace OpenCAD2D.UnitTest
                 "EXTEND",
                 "MO",
                 "S",
+                "B",
                 new[] { b1.Handle },
                 Enter,
                 "F",
@@ -470,6 +511,7 @@ namespace OpenCAD2D.UnitTest
                 "TRIM",
                 "MO",
                 "S",
+                "T",
                 new[] { c1.Handle },
                 Enter,
                 "F",
@@ -486,6 +528,7 @@ namespace OpenCAD2D.UnitTest
                 "TRIM",
                 "MO",
                 "S",
+                "T",
                 new[] { c1.Handle },
                 Enter,
                 "C",
@@ -554,7 +597,17 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(2, dimA.DimAssoc.PointReferences.Count);
             string beforeA = docA.Database.ToText();
 
-            CadCommandSession extA = Start(docA, "EXTEND", "MO", "S", new[] { right.Handle }, Enter, P(10, 12), Enter);
+            CadCommandSession extA = Start(
+                docA,
+                "EXTEND",
+                "MO",
+                "S",
+                "B",
+                new[] { right.Handle },
+                Enter,
+                P(10, 12),
+                Enter
+            );
             Assert.Contains("Dimension extension disassociated.", extA.History);
             DxfRotatedDimension afterExtA = Entity<DxfRotatedDimension>(docA, dimAHandle);
             Near(new GeoPoint3(0, 0, 0), afterExtA.XLine1Point, 1E-4);
@@ -576,6 +629,7 @@ namespace OpenCAD2D.UnitTest
                 "EXTEND",
                 "MO",
                 "S",
+                "B",
                 new[] { farRight.Handle },
                 Enter,
                 P(25, 12),
@@ -605,6 +659,7 @@ namespace OpenCAD2D.UnitTest
                 "EXTEND",
                 "MO",
                 "S",
+                "B",
                 new[] { farLeft.Handle },
                 Enter,
                 P(0, 12),
@@ -629,7 +684,17 @@ namespace OpenCAD2D.UnitTest
             Assert.NotNull(dimB.DimAssoc);
             Assert.Equal(2, dimB.DimAssoc.PointReferences.Count);
 
-            CadCommandSession extB = Start(docB, "EXTEND", "MO", "S", new[] { left.Handle }, Enter, P(0, 70), Enter);
+            CadCommandSession extB = Start(
+                docB,
+                "EXTEND",
+                "MO",
+                "S",
+                "B",
+                new[] { left.Handle },
+                Enter,
+                P(0, 70),
+                Enter
+            );
             Assert.Contains("Dimension extension disassociated.", extB.History);
             DxfRotatedDimension afterExtB = Entity<DxfRotatedDimension>(docB, dimBHandle);
             Near(new GeoPoint3(-15, 60, 0), afterExtB.XLine1Point, 1E-4);

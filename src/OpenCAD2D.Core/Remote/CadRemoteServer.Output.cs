@@ -58,6 +58,11 @@ namespace OpenCAD2D
 
         private JsonObject ExportSvg(CadDocument document, JsonObject request)
         {
+            if (document.RefuseIfDryRun(out string dryRun))
+            {
+                throw new Refusal(dryRun);
+            }
+
             CadRemoteRenderRequest render = RenderOf(document, request);
 
             if (!string.IsNullOrEmpty(render.Layout))
@@ -78,6 +83,11 @@ namespace OpenCAD2D
 
         private JsonObject PlotPdf(CadDocument document, JsonObject request)
         {
+            if (document.RefuseIfDryRun(out string dryRun))
+            {
+                throw new Refusal(dryRun);
+            }
+
             CadRemotePlotRequest plot = PlotOf(document, request, null);
             ICadRemoteOutput output = OutputOf();
             string full = OutputTarget(document, request, ".pdf");
@@ -89,6 +99,11 @@ namespace OpenCAD2D
 
         private JsonObject PublishPdf(CadDocument document, JsonObject request)
         {
+            if (document.RefuseIfDryRun(out string dryRun))
+            {
+                throw new Refusal(dryRun);
+            }
+
             if (!(request.Get("sheets") is JsonArray given) || given.Count == 0 || given.Count > MostPublishedSheets)
             {
                 throw new Refusal(
@@ -98,6 +113,7 @@ namespace OpenCAD2D
                 );
             }
 
+            StyleOf(document, TextMember(request, "plotStyle"), null);
             var sheets = new List<CadRemotePlotRequest>();
 
             for (int i = 0; i < given.Count; i++)
@@ -123,6 +139,11 @@ namespace OpenCAD2D
 
         private JsonObject SaveCopy(CadDocument document, JsonObject request)
         {
+            if (document.RefuseIfDryRun(out string dryRun))
+            {
+                throw new Refusal(dryRun);
+            }
+
             string kind = (TextMember(request, "format") ?? string.Empty).Trim().ToLowerInvariant();
 
             if (kind != "dxf" && kind != "dwg")
@@ -140,6 +161,17 @@ namespace OpenCAD2D
 
                     if (document.IsInGroup)
                     {
+                        if (kind == "dxf" && version == null)
+                        {
+                            using (document.MinimizedForOutput())
+                            {
+                                return (
+                                    CadDrawingFile.WriteDxf(document.Database, full, null, false),
+                                    new FileInfo(full).Length
+                                );
+                            }
+                        }
+
                         source = CadDocument.From(DxfDatabase.Parse(document.Database.ToText()), document.Title);
                     }
 

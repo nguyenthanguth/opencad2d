@@ -30,8 +30,11 @@ namespace OpenCAD2D
     /// </remarks>
     public sealed partial class CadEditor
     {
-        /// <summary>How many <see cref="Check"/> calls are running: while any is, an edit does everything but write.</summary>
+        /// <summary>How many <see cref="Check(Action{CadEditor})"/> calls are running: while any is, an edit does everything but write.</summary>
         private int _checking;
+
+        /// <summary>How many <see cref="Check(Action{CadEditor}, bool)"/> calls are skipping the current locked-layer check.</summary>
+        private int _ignoreLockedLayers;
 
         /// <summary>
         /// Checks an edit without making it: runs the call the delegate makes, with every check the call makes (its arguments,
@@ -59,7 +62,18 @@ namespace OpenCAD2D
         /// <param name="edit">Makes the calls to check, on the editor it is given (this one).</param>
         /// <returns>Null where the edit would be made; else why it would be refused, as the message of the exception the call throws for a number that is no edit (<see cref="ArgumentException"/>) or for what the drawing refuses (<see cref="InvalidOperationException"/>); an <see cref="ArgumentException"/>'s message may carry a second line naming the parameter.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the delegate is null.</exception>
-        public string Check(Action<CadEditor> edit)
+        public string Check(Action<CadEditor> edit) => Check(edit, false);
+
+        /// <summary>
+        /// Checks an edit without making it, as <see cref="Check(Action{CadEditor})"/> does, optionally skipping the
+        /// drawing's current locked-layer check when queued changes unlock the layer or move the object off it before
+        /// the edit runs.
+        /// </summary>
+        /// <param name="edit">Makes the calls to check, on the editor it is given (this one).</param>
+        /// <param name="ignoreLockedLayers">True to skip the current locked-layer check during the dry run.</param>
+        /// <returns>Null where the edit would be made; else why it would be refused.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the delegate is null.</exception>
+        public string Check(Action<CadEditor> edit, bool ignoreLockedLayers)
         {
             if (edit == null)
             {
@@ -67,6 +81,11 @@ namespace OpenCAD2D
             }
 
             _checking++;
+
+            if (ignoreLockedLayers)
+            {
+                _ignoreLockedLayers++;
+            }
 
             try
             {
@@ -79,6 +98,11 @@ namespace OpenCAD2D
             }
             finally
             {
+                if (ignoreLockedLayers)
+                {
+                    _ignoreLockedLayers--;
+                }
+
                 _checking--;
             }
         }
@@ -305,7 +329,7 @@ namespace OpenCAD2D
 
             foreach (T entity in given)
             {
-                string refused = CadEdits.Unfit(Document, entity);
+                string refused = CadEdits.Unfit(Document, entity, _ignoreLockedLayers == 0);
 
                 if (refused != null)
                 {
@@ -321,7 +345,7 @@ namespace OpenCAD2D
             return handles;
         }
 
-        /// <summary>Writes a plan as a step named <paramref name="name"/> or in the step of the command running, and says what refused it; in a <see cref="Check"/> only asks whether it would be.</summary>
+        /// <summary>Writes a plan as a step named <paramref name="name"/> or in the step of the command running, and says what refused it; in a <see cref="Check(Action{CadEditor})"/> only asks whether it would be.</summary>
         private CadEditPlan Make(string name, CadEditPlan plan)
         {
             if (_checking > 0)

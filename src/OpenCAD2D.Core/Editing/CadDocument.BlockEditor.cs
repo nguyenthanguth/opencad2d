@@ -42,14 +42,17 @@ namespace OpenCAD2D
         {
             get
             {
-                var all = new List<CadSpace>(_spaces);
-
-                if (_blockEditor != null && !all.Contains(_blockEditor.Space))
+                lock (_handleLock)
                 {
-                    all.Add(_blockEditor.Space);
-                }
+                    var all = new List<CadSpace>(_spaces);
 
-                return all;
+                    if (_blockEditor != null && !all.Contains(_blockEditor.Space))
+                    {
+                        all.Add(_blockEditor.Space);
+                    }
+
+                    return all;
+                }
             }
         }
 
@@ -530,17 +533,22 @@ namespace OpenCAD2D
         /// <summary>Takes the Block Editor down: the space shown before BEDIT shown again, the selection let go.</summary>
         private void Leave(CadBlockEditor editor, bool saved)
         {
-            _blockEditor = null;
-            _displays.Remove(editor.Space);
-            _indexes.Remove(editor.Space);
-            _stale.Remove(editor.Space);
-
-            if (!editor.IsCurrentDrawing)
+            lock (_handleLock)
             {
-                ViewHistory.ClearSpace(editor.Space);
+                _blockEditor = null;
+                _displays.Remove(editor.Space);
+                _indexes.Remove(editor.Space);
+                _stale.Remove(editor.Space);
+
+                if (!editor.IsCurrentDrawing)
+                {
+                    ViewHistory.ClearSpace(editor.Space);
+                }
+
+                _byHandle = null;
+                _blockByHandle = null;
             }
 
-            _byHandle = null;
             Selection.Clear();
             AssignCurrentSpace(
                 _spaces.Contains(editor.Previous) ? editor.Previous : ModelSpace,
@@ -582,12 +590,17 @@ namespace OpenCAD2D
         /// <summary>Makes an editor the one shown: its space current, the selection let go, the index of handles made again.</summary>
         private void Show(CadBlockEditor editor)
         {
-            _blockEditor = editor;
-            editor.Space.IsBlockEditor = true;
-            _displays.Remove(editor.Space);
-            _indexes.Remove(editor.Space);
-            _stale.Remove(editor.Space);
-            _byHandle = null;
+            lock (_handleLock)
+            {
+                _blockEditor = editor;
+                editor.Space.IsBlockEditor = true;
+                _displays.Remove(editor.Space);
+                _indexes.Remove(editor.Space);
+                _stale.Remove(editor.Space);
+                _byHandle = null;
+                _blockByHandle = null;
+            }
+
             Selection.Clear();
             AssignCurrentSpace(editor.Space, false, clearViewHistory: false);
             BlockEditorChanged?.Invoke(this, EventArgs.Empty);

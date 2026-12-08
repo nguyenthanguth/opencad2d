@@ -11,7 +11,8 @@ namespace OpenCAD2D
     {
         /// <summary>
         /// Gets or sets the kinds whose words are looked at; null for the defaults, <c>TEXT</c>, <c>MTEXT</c>,
-        /// <c>DIMENSION</c> and <c>MULTILEADER</c>. A dimension's words are those of its picture.
+        /// <c>DIMENSION</c>, <c>ARC_DIMENSION</c>, <c>LARGE_RADIAL_DIMENSION</c> and <c>MULTILEADER</c>. A dimension's
+        /// words are those of its picture.
         /// </summary>
         public IReadOnlyCollection<string> Words { get; set; }
 

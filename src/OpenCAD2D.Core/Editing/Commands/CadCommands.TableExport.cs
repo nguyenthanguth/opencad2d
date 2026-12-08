@@ -67,32 +67,40 @@ namespace OpenCAD2D
                     string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
                     file = typed.Length > 0 ? typed : offered;
 
-                    if (file.IndexOfAny(Path.GetInvalidPathChars()) < 0)
+                    bool endsWithSep =
+                        file.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal)
+                        || file.EndsWith(Path.AltDirectorySeparatorChar.ToString(), StringComparison.Ordinal);
+
+                    if (endsWithSep || IsValidOutFilePath(file))
                     {
                         break;
                     }
 
                     c.Write("Invalid file name.");
                 }
-
-                if (!Path.IsPathRooted(file))
-                {
-                    file = Path.Combine(Path.GetDirectoryName(offered) ?? string.Empty, file);
-                }
-            }
-
-            bool endsWithSeparator =
-                file.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal)
-                || file.EndsWith(Path.AltDirectorySeparatorChar.ToString(), StringComparison.Ordinal);
-
-            if (!endsWithSeparator && !Path.HasExtension(file))
-            {
-                file += ".csv";
             }
 
             try
             {
-                File.WriteAllText(file, CadTableCsv.Of(table), CadCodePages.System() ?? new UTF8Encoding(false));
+                if (!Path.IsPathRooted(file))
+                {
+                    file = Path.Combine(Path.GetDirectoryName(offered) ?? string.Empty, file);
+                }
+
+                bool endsWithSeparator =
+                    file.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal)
+                    || file.EndsWith(Path.AltDirectorySeparatorChar.ToString(), StringComparison.Ordinal);
+
+                if (!endsWithSeparator && !Path.HasExtension(file))
+                {
+                    file += ".csv";
+                }
+
+                CadSettingsFile.ReplacingText(
+                    file,
+                    CadTableCsv.Of(table),
+                    CadCodePages.System() ?? new UTF8Encoding(false)
+                );
             }
             catch (Exception exception)
                 when (exception is IOException

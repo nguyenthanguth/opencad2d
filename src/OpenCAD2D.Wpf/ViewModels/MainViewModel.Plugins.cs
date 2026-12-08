@@ -77,6 +77,7 @@ namespace OpenCAD2D.Wpf
                 GivePluginSettingValues();
                 RebuildPluginUi();
             };
+            plugins.SettingsSaveFailed += (s, message) => Say(message);
 
             foreach (KnownFile file in _files.Values.Where(f => f.Session != null))
             {

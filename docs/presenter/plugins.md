@@ -138,14 +138,15 @@ A command is a name or an object, `{ "name": "NUMCIRCLES", "alias": "NC", "descr
 what a [Python tool](python.md#pluginjson) declares for the window; a C# plugin adds to the window in code, as
 [below](#what-a-plugin-adds-to-the-window).
 [`CadPluginManifest.Parse(json)`](xref:OpenCAD2D.Plugins.CadPluginManifest) reads it, and `Refusal()` says
-why the presenter will not load it: a kind other than "command", or a newer plugin API than this build's, which is 1.5
-(`CadPlugin.ApiVersion`, compared with missing build/revision parts treated as `0`, so `"1.5"`, `"1.5.0"` and `"1.5.0.0"`
-all match): `The plugin Future needs version 2.0 of the plugin API, and this presenter has 1.5: it needs a newer
+why the presenter will not load it: a kind other than "command", or a newer plugin API than this build's, which is 1.6
+(`CadPlugin.ApiVersion`, compared with missing build/revision parts treated as `0`, so `"1.6"`, `"1.6.0"` and `"1.6.0.0"`
+all match): `The plugin Future needs version 2.0 of the plugin API, and this presenter has 1.6: it needs a newer
 presenter.` A plugin that adds to the window, as [below](#what-a-plugin-adds-to-the-window), states 1.1; one that uses
 slide-outs, dialog launchers, macro buttons or `CadSnapRequest.BlockReferences` states 1.2; one that uses the
 [editor](#the-editor-the-view-selection-and-variables) states 1.3; one that uses the
 [open drawings](#the-open-drawings-open-add-show-and-close) states 1.4; one that uses the
-[dry run of an edit](#the-editor-edits) (`CadEditor.Check`) states 1.5.
+[dry run of an edit](#the-editor-edits) (`CadEditor.Check`) states 1.5; one that leaves locked layers out of that dry
+run (`CadEditor.Check(edit, ignoreLockedLayers)`) states 1.6.
 
 A [Python tool](python.md#pluginjson) declares two more things the app shows with no Python running, a C# plugin declaring them in
 code instead (`CadCustomSnap` through the host, `[CadSetting]` on a property): `"snaps"` and `"settings"`.
@@ -726,7 +727,7 @@ public IEnumerable<CadPrompt> ZoomToPlan(CadCommandContext c)
 
 - **Undo.** Inside a running command the call joins the command's undo step (the command above is one step, `ZOOMTOPLAN`);
   at rest each call is a step of its own named as the command is: `ZOOM`, `PAN`, `VIEW` (`SaveView`, `RestoreView`,
-  `DeleteView`) or `SETVAR` (every undoable variable — drawing, session or app — except the six non-undoable variables `CONSTRAINTSOLVEMODE`, `ERRNO`, `ANNOAUTOSCALE`, `POLARADDANG`, `USRTIMER` and `SMALLTEXTBARS`). `ZoomPrevious()` goes back through the same list ZOOM Previous
+  `DeleteView`) or `SETVAR` (every undoable variable — drawing, session or app — except the five non-undoable variables `CONSTRAINTSOLVEMODE`, `ERRNO`, `ANNOAUTOSCALE`, `POLARADDANG` and `SMALLTEXTBARS`). `ZoomPrevious()` goes back through the same list ZOOM Previous
   does, 20 deep, and says false, writing nothing, where there is none.
 - **Through a viewport** (MSPACE on a layout) `ZoomExtents`, `ZoomWindow`, `ZoomScaled`, `ZoomPrevious` and `Pan` change the
   viewport's view, as ZOOM and -PAN do there; `ZoomCenter` and `ZoomObjects` throw `InvalidOperationException`, as ZOOM does

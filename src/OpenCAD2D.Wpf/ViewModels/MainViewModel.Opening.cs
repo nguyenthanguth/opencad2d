@@ -102,8 +102,9 @@ namespace OpenCAD2D.Wpf
             while (_waiting.Count > 0)
             {
                 Opening next = _waiting.Dequeue();
-                Say("Opening " + System.IO.Path.GetFileName(next.Path) + " stopped.");
+                Say("Opening " + CadSettingsFile.FileNameOf(next.Path) + " stopped.");
                 next.Done.SetResult(false);
+                next.Dispose();
             }
 
             return true;
@@ -174,6 +175,7 @@ namespace OpenCAD2D.Wpf
         private void Finish(Opening opening, bool shown)
         {
             opening.Done.SetResult(shown);
+            opening.Dispose();
             OpenNext();
         }
 
@@ -194,6 +196,7 @@ namespace OpenCAD2D.Wpf
                     Show(open);
                     NoteRecentFile(next.Path);
                     next.Done.SetResult(true);
+                    next.Dispose();
                     continue;
                 }
 
@@ -337,9 +340,11 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>A document read in the background and dropped before it was shown: the extensions told it was opened are told it is closed.</summary>
+        /// <summary>A document read in the background and dropped before it was shown: its xref watchers are disposed and extensions told it is closed.</summary>
         private void TellClosed(CadDocument document)
         {
+            document.Xrefs.Dispose();
+
             foreach (CadWorkspaceExtension extension in _extensions)
             {
                 extension.DocumentClosed(document);
@@ -427,6 +432,9 @@ namespace OpenCAD2D.Wpf
 
             /// <summary>Runs something on the window's thread.</summary>
             public void Post(Action action) => _dispatcher.BeginInvoke(action);
+
+            /// <summary>Disposes the cancellation source once no background task uses it.</summary>
+            public void Dispose() => Cancel.Dispose();
         }
 
         /// <summary>A progress that hands each share on.</summary>

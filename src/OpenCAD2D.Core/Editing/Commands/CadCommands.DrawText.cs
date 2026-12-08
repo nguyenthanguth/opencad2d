@@ -285,14 +285,24 @@ namespace OpenCAD2D
 
                 if (twoPoints)
                 {
-                    yield return CadPrompt.ForPoint("Specify second endpoint of text baseline", at);
-
-                    if (!c.Input.IsPoint || (c.Input.Point - at).Length <= c.Session.Tolerance.EqualPoint)
+                    while (true)
                     {
-                        yield break;
-                    }
+                        yield return CadPrompt.ForPoint("Specify second endpoint of text baseline", at);
 
-                    second = c.Input.Point;
+                        if (!c.Input.IsPoint)
+                        {
+                            yield break;
+                        }
+
+                        if ((c.Input.Point - at).Length <= c.Session.Tolerance.EqualPoint)
+                        {
+                            c.Write("The distance between the two points must be nonzero.");
+                            continue;
+                        }
+
+                        second = c.Input.Point;
+                        break;
+                    }
                 }
 
                 // Re-read the current text style in case a transparent 'STYLE renamed or switched it while waiting for points.
@@ -487,6 +497,11 @@ namespace OpenCAD2D
                     {
                         MakeAnnotative(s.Database, made);
                     }
+
+                    if (made is DxfDBText dbText && !dbText.IsDefaultAlignment)
+                    {
+                        RealignDbText(s.Document, dbText);
+                    }
                 });
                 at += down;
                 second += down;
@@ -589,10 +604,13 @@ namespace OpenCAD2D
             return Current(c, box);
         }
 
-        /// <summary>The list "?" gives at a style prompt: "Enter text style(s) to list &lt;*&gt;:", then each style with its font, height, width factor and obliquing angle.</summary>
-        private static IEnumerable<CadPrompt> ListTextStyles(CadCommandContext c, string current)
+        /// <summary>The list "?" gives at a style prompt: "Enter text style(s) to list &lt;*&gt;:" (or "Enter style name(s) to list &lt;*&gt;:" in MTEXT), then each style with its font, height, width factor and obliquing angle.</summary>
+        private static IEnumerable<CadPrompt> ListTextStyles(CadCommandContext c, string current, bool mtext = false)
         {
-            yield return CadPrompt.ForString("Enter text style(s) to list", "*");
+            yield return CadPrompt.ForString(
+                mtext ? "Enter style name(s) to list" : "Enter text style(s) to list",
+                "*"
+            );
             string pattern =
                 c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim() : "*";
             var names = new List<string>();
@@ -624,47 +642,140 @@ namespace OpenCAD2D
                         + "  Obliquing angle: "
                         + Number(style.ObliquingAngle * 180.0 / Math.PI)
                 );
+                c.Write("   Generation: " + StyleGeneration(style));
             }
 
             c.Write("Current text style: \"" + current + "\"");
         }
 
+        private static string StyleGeneration(DxfTextStyleTableRecord style)
+        {
+            var flags = new List<string>();
+
+            if ((style.FlagBits & 2) != 0)
+            {
+                flags.Add("Backwards");
+            }
+
+            if ((style.FlagBits & 4) != 0)
+            {
+                flags.Add("Upside-down");
+            }
+
+            if (style.IsVertical)
+            {
+                flags.Add("Vertical");
+            }
+
+            return flags.Count == 0 ? "Normal" : string.Join(", ", flags);
+        }
+
+        private static void RealignDbText(CadDocument document, DxfDBText text)
+        {
+            if (document == null || text == null || text.IsDefaultAlignment)
+            {
+                return;
+            }
+
+            DxfTextHorizontalMode horizontal = text.HorizontalMode;
+            bool twoPoints =
+                horizontal == DxfTextHorizontalMode.TextAlign || horizontal == DxfTextHorizontalMode.TextFit;
+            double beforeHeight = text.Height;
+            double beforeWidth = text.WidthFactor;
+            GeoPoint3 beforePos = text.Position;
+
+            using (new Lisp.LispActiveX.MeasuringScope(document))
+            {
+                text.Realign();
+            }
+
+            if (twoPoints)
+            {
+                if (Math.Abs(text.Height - beforeHeight) <= 1E-12 && Math.Abs(text.WidthFactor - beforeWidth) <= 1E-12)
+                {
+                    GeoPoint3 p1 = text.Position;
+                    GeoPoint3 p2 = text.AlignmentPoint;
+                    double span = Math.Sqrt(((p2.X - p1.X) * (p2.X - p1.X)) + ((p2.Y - p1.Y) * (p2.Y - p1.Y)));
+                    double measured = new DisplayBuilder(document.Database, document).WidthOf(text);
+
+                    if (span > 1E-9 && measured > 1E-9)
+                    {
+                        double factor = span / measured;
+
+                        if (horizontal == DxfTextHorizontalMode.TextAlign)
+                        {
+                            text.Height = beforeHeight * factor;
+                        }
+                        else
+                        {
+                            text.WidthFactor = beforeWidth * factor;
+                        }
+                    }
+                }
+
+                return;
+            }
+
+            if ((text.Position - beforePos).Length <= 1E-12)
+            {
+                TextFrame frame = FrameOf(document, text);
+
+                if (frame != null)
+                {
+                    GeoPoint2 start = frame.At(0, 0);
+                    text.Position = new GeoPoint3(start.X, start.Y, beforePos.Z);
+                }
+            }
+        }
+
         /// <summary>
         /// The Style option of TEXT and MTEXT: "Enter style name or [?]", a style of the drawing made current (TEXTSTYLE), ? listing
-        /// them; a name the drawing has not said so.
+        /// them; an unknown name is reported and asked again, matching AutoCAD 2021 ("Invalid style name" for MTEXT, looping after
+        /// ? too; "Cannot find text style \"...\"." for TEXT).
         /// </summary>
-        private static IEnumerable<CadPrompt> AskTextStyle(CadCommandContext c)
+        private static IEnumerable<CadPrompt> AskTextStyle(CadCommandContext c, bool mtext = false)
         {
             string current = TextStyle(c) ?? "Standard";
-            yield return CadPrompt.ForKeywordOrText("Enter style name or", new[] { "?" }, current);
 
-            if (c.Input.Is("?"))
+            while (true)
             {
-                foreach (CadPrompt prompt in ListTextStyles(c, current))
+                yield return CadPrompt.ForKeywordOrText("Enter style name or", new[] { "?" }, current);
+
+                if (c.Input.Is("?"))
                 {
-                    yield return prompt;
+                    foreach (CadPrompt prompt in ListTextStyles(c, current, mtext))
+                    {
+                        yield return prompt;
+                    }
+
+                    if (mtext)
+                    {
+                        continue;
+                    }
+
+                    yield break;
+                }
+
+                string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : current;
+
+                if (!c.Database.TextStyleTable.Has(typed))
+                {
+                    c.Write(mtext ? "Invalid style name" : "Cannot find text style \"" + typed + "\".");
+                    continue;
+                }
+
+                string set = c.Database.TextStyleTable[typed].Name;
+
+                if (!string.Equals(set, TextStyle(c), StringComparison.Ordinal))
+                {
+                    string old = c.Database.Textstyle;
+                    c.Apply(
+                        new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "$TEXTSTYLE", old, set) },
+                        s => s.Database.Textstyle = set
+                    );
                 }
 
                 yield break;
-            }
-
-            string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : current;
-
-            if (!c.Database.TextStyleTable.Has(typed))
-            {
-                c.Write("Cannot find text style \"" + typed + "\".");
-                yield break;
-            }
-
-            string set = c.Database.TextStyleTable[typed].Name;
-
-            if (!string.Equals(set, TextStyle(c), StringComparison.Ordinal))
-            {
-                string old = c.Database.Textstyle;
-                c.Apply(
-                    new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "$TEXTSTYLE", old, set) },
-                    s => s.Database.Textstyle = set
-                );
             }
         }
 
@@ -718,6 +829,7 @@ namespace OpenCAD2D
                 double framed = rotation;
                 yield return CadPrompt
                     .ForPoint("Specify opposite corner", a, options)
+                    .Refusing("2D point or option keyword required.")
                     .Previewing(CadPreview.MakingOne(c, input =>
                         {
                             GeoPoint2 from = ucs.ToUcs(a);
@@ -735,6 +847,12 @@ namespace OpenCAD2D
                             return Current(c, frame);
                         }));
 
+                if (c.Input.IsNone)
+                {
+                    c.Write("2D point or option keyword required.");
+                    continue;
+                }
+
                 if (c.Input.Is("Height") || c.Input.Is("Style"))
                 {
                     spacing = "At least";
@@ -744,9 +862,12 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Height"))
                 {
-                    yield return CadPrompt.ForDistance("Specify height", a, null, Length(height));
+                    yield return CadPrompt
+                        .ForDistance("Specify height", a, null, Length(height))
+                        .Refusing("Requires numeric distance or second point.")
+                        .PositiveOnly();
 
-                    if (c.Input.Kind == CadInputKind.Number && c.Input.Number > 0.0)
+                    if (c.Input.Kind == CadInputKind.Number)
                     {
                         height = c.Input.Number;
                     }
@@ -774,10 +895,28 @@ namespace OpenCAD2D
                     }
 
                     // A number with an x after it is a factor of the spacing of the height; one without is the distance between lines.
-                    yield return CadPrompt.ForString("Enter line spacing factor or distance", Number(factor) + "x");
+                    double unit = height * 5.0 / 3.0;
+                    string rangeMessage =
+                        "Please specify a line spacing value between "
+                        + Length(0.25 * unit)
+                        + " (0.25x) and "
+                        + Length(4.0 * unit)
+                        + " (4x), inclusive.";
 
-                    if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0)
+                    while (true)
                     {
+                        yield return CadPrompt.ForString("Enter line spacing factor or distance", Number(factor) + "x");
+
+                        if (c.Input.IsNone || (c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length == 0))
+                        {
+                            break;
+                        }
+
+                        if (c.Input.Kind != CadInputKind.Text)
+                        {
+                            break;
+                        }
+
                         string typed = c.Input.Text.Trim();
                         bool times = typed.EndsWith("x", StringComparison.OrdinalIgnoreCase);
 
@@ -788,24 +927,29 @@ namespace OpenCAD2D
                                 CultureInfo.InvariantCulture,
                                 out double value
                             )
-                            && value > 0.0
+                            && !double.IsNaN(value)
+                            && !double.IsInfinity(value)
                         )
                         {
-                            double asked = times ? value : value / (height * 5.0 / 3.0);
+                            if (value < 0.0)
+                            {
+                                c.Write("Value must be positive.");
+                                continue;
+                            }
+
+                            double asked = times ? value : value / unit;
 
                             if (asked < 0.25 - 1E-9 || asked > 4.0 + 1E-9)
                             {
-                                c.Write("Requires a value between 0.25x and 4x.");
+                                c.Write(rangeMessage);
+                                continue;
                             }
-                            else
-                            {
-                                factor = Math.Max(0.25, Math.Min(4.0, asked));
-                            }
+
+                            factor = Math.Max(0.25, Math.Min(4.0, asked));
+                            break;
                         }
-                        else
-                        {
-                            c.Write("Requires a value between 0.25x and 4x.");
-                        }
+
+                        c.Write(rangeMessage);
                     }
 
                     RememberSpacing(c, spacing == "Exactly", factor);
@@ -821,7 +965,7 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Style"))
                 {
-                    foreach (CadPrompt prompt in AskTextStyle(c))
+                    foreach (CadPrompt prompt in AskTextStyle(c, mtext: true))
                     {
                         yield return prompt;
                     }
@@ -836,9 +980,12 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Width"))
                 {
-                    yield return CadPrompt.ForDistance("Specify width", a);
+                    yield return CadPrompt
+                        .ForDistance("Specify width", a)
+                        .Refusing("Requires numeric distance or second point.")
+                        .RefusingNumbers(4);
 
-                    if (c.Input.Kind != CadInputKind.Number || c.Input.Number < 0.0)
+                    if (c.Input.Kind != CadInputKind.Number)
                     {
                         yield break;
                     }
@@ -876,24 +1023,56 @@ namespace OpenCAD2D
 
                     if (fixedCount)
                     {
-                        yield return CadPrompt.ForDistance("Specify total width:", a, null, Length(total));
-                        total = c.Input.Kind == CadInputKind.Number && c.Input.Number > 0.0 ? c.Input.Number : total;
-                        yield return CadPrompt.ForInteger("Specify number of columns:", null, "2");
-                        count =
-                            c.Input.Kind == CadInputKind.Number && c.Input.Number >= 1.0 ? (int)c.Input.Number : count;
+                        yield return CadPrompt
+                            .ForDistance("Specify total width:", a, null, Length(total))
+                            .Refusing("Requires numeric value.")
+                            .PositiveOnly();
+                        total = c.Input.Kind == CadInputKind.Number ? c.Input.Number : total;
+
+                        while (true)
+                        {
+                            yield return CadPrompt
+                                .ForInteger("Specify number of columns:", null, "2")
+                                .Refusing(string.Empty);
+
+                            if (c.Input.Kind == CadInputKind.Number)
+                            {
+                                if (c.Input.Number < 1.0)
+                                {
+                                    continue;
+                                }
+
+                                count = (int)c.Input.Number;
+                                break;
+                            }
+
+                            if (c.Input.IsNone)
+                            {
+                                break;
+                            }
+
+                            yield break;
+                        }
                     }
                     else
                     {
-                        yield return CadPrompt.ForDistance("Specify column width:", a, null, Length(columnWidth));
-                        columnWidth =
-                            c.Input.Kind == CadInputKind.Number && c.Input.Number > 0.0 ? c.Input.Number : columnWidth;
+                        yield return CadPrompt
+                            .ForDistance("Specify column width:", a, null, Length(columnWidth))
+                            .Refusing("Requires numeric value.")
+                            .PositiveOnly();
+                        columnWidth = c.Input.Kind == CadInputKind.Number ? c.Input.Number : columnWidth;
                     }
 
-                    yield return CadPrompt.ForDistance("Specify gutter width:", a, null, Length(gutter));
-                    gutter = c.Input.Kind == CadInputKind.Number && c.Input.Number >= 0.0 ? c.Input.Number : gutter;
-                    yield return CadPrompt.ForDistance("Specify column height:", a, null, Length(columnHeight));
-                    columnHeight =
-                        c.Input.Kind == CadInputKind.Number && c.Input.Number > 0.0 ? c.Input.Number : columnHeight;
+                    yield return CadPrompt
+                        .ForDistance("Specify gutter width:", a, null, Length(gutter))
+                        .Refusing("Requires numeric value.")
+                        .RefusingNumbers(4);
+                    gutter = c.Input.Kind == CadInputKind.Number ? c.Input.Number : gutter;
+                    yield return CadPrompt
+                        .ForDistance("Specify column height:", a, null, Length(columnHeight))
+                        .Refusing("Requires numeric value.")
+                        .PositiveOnly();
+                    columnHeight = c.Input.Kind == CadInputKind.Number ? c.Input.Number : columnHeight;
 
                     if (fixedCount)
                     {
@@ -1090,6 +1269,13 @@ namespace OpenCAD2D
                 {
                     // The height and columns given in the editor, or those it opened with, once the MTEXT is in the drawing.
                     refused = ApplyFrame(text, edit);
+                }
+
+                if (text.ColumnType == DxfColumnType.DynamicColumns && text.ColumnWidth > 0.0)
+                {
+                    CadMTextLayout laid = s.Document.LayoutOf(text);
+                    int actualColumns = Math.Max(1, laid.ColumnCount);
+                    text.Width = actualColumns * text.ColumnWidth + (actualColumns - 1) * text.ColumnGutterWidth;
                 }
             });
 

@@ -530,8 +530,8 @@ namespace OpenCAD2D
         ) =>
             new CadPaper(
                 name,
-                widthInches * 25.4,
-                heightInches * 25.4,
+                Math.Round(widthInches * 25.4, 6),
+                Math.Round(heightInches * 25.4, 6),
                 sideMargin,
                 topBottomMargin,
                 sideMargin,

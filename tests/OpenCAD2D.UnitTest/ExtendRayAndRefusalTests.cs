@@ -70,7 +70,7 @@ namespace OpenCAD2D.UnitTest
             var shortEdge = new DxfLine(new GeoPoint3(-15, 210, 0), new GeoPoint3(-15, 230, 0));
             CadDocument document = Drawing(ray, shortEdge);
 
-            Start(document, "EXTEND", "O", "S", new[] { shortEdge.Handle }, Enter, "E", "E", P(5, 200), Enter);
+            Start(document, "EXTEND", "O", "S", "B", new[] { shortEdge.Handle }, Enter, "E", "E", P(5, 200), Enter);
             Near(new GeoPoint3(-15, 200, 0), Entity<DxfRay>(document, ray.Handle).BasePoint);
 
             // Shift-select in TRIM runs EXTEND on the ray as well.
@@ -271,6 +271,7 @@ namespace OpenCAD2D.UnitTest
                     "EXTEND",
                     "MO",
                     "S",
+                    "B",
                     new[] { boundary.Handle },
                     Enter,
                     pick,

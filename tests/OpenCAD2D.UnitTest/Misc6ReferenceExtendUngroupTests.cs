@@ -253,7 +253,7 @@ namespace OpenCAD2D.UnitTest
             string far = AddLine(document, -10, -20, 40, -20);
 
             // Far boundary does not intersect the end arc's circle (centre (10, 0), radius 10).
-            CadCommandSession miss = Start(document, "EXTEND", "MO", "S", new[] { far }, Enter, P(19, 3), Enter);
+            CadCommandSession miss = Start(document, "EXTEND", "MO", "S", "B", new[] { far }, Enter, P(19, 3), Enter);
             Assert.Contains("Path does not intersect with the bounding edge.", miss.History);
             Assert.DoesNotContain("Object does not intersect an edge.", miss.History);
             Assert.DoesNotContain(miss.History, line => line.Contains("straighten"));
@@ -264,6 +264,7 @@ namespace OpenCAD2D.UnitTest
                 "EXTEND",
                 "MO",
                 "S",
+                "B",
                 new[] { edge },
                 Enter,
                 P(19, 3),
@@ -311,6 +312,7 @@ namespace OpenCAD2D.UnitTest
                 "EXTEND",
                 "MO",
                 "S",
+                "B",
                 new[] { right, left },
                 Enter,
                 P(29, 1),
@@ -379,7 +381,17 @@ namespace OpenCAD2D.UnitTest
             // AutoCAD 2021's "Path does not intersect with the bounding edge.".
             foreach (GeoPoint2 pick in new[] { P(9, 50), P(10, 70), P(19, 90), P(19, 110), P(29, 131), P(19, 160) })
             {
-                CadCommandSession session = Start(document, "EXTEND", "MO", "S", new[] { edge }, Enter, pick, Enter);
+                CadCommandSession session = Start(
+                    document,
+                    "EXTEND",
+                    "MO",
+                    "S",
+                    "B",
+                    new[] { edge },
+                    Enter,
+                    pick,
+                    Enter
+                );
                 Assert.Contains("Path does not intersect with the bounding edge.", session.History);
                 Assert.DoesNotContain("Object does not intersect an edge.", session.History);
             }
@@ -389,7 +401,17 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Path does not intersect with the bounding edge.", quickLine.History);
 
             // Elliptical arc writes "Object does not intersect an edge.", matching AutoCAD 2021.
-            CadCommandSession ellMiss = Start(document, "EXTEND", "MO", "S", new[] { edge }, Enter, P(10, 190), Enter);
+            CadCommandSession ellMiss = Start(
+                document,
+                "EXTEND",
+                "MO",
+                "S",
+                "B",
+                new[] { edge },
+                Enter,
+                P(10, 190),
+                Enter
+            );
             Assert.Contains("Object does not intersect an edge.", ellMiss.History);
             Assert.DoesNotContain("Path does not intersect with the bounding edge.", ellMiss.History);
         }

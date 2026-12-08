@@ -237,12 +237,17 @@ namespace OpenCAD2D
                 foreach (int i in IndicesOf(handle))
                 {
                     DisplayItem2 item = _list.Items[i];
-                    bool inside = Inside(item, ring, out bool touches);
+                    bool inside = Inside(item, ring, crossing, out bool touches);
                     any |= touches;
                     all &= inside;
+
+                    if (crossing ? any : !all)
+                    {
+                        break;
+                    }
                 }
 
-                if (hiddenFrames > 0)
+                if (hiddenFrames > 0 && !(crossing ? any : !all))
                 {
                     for (int f = 0; f < hiddenFrames; f++)
                     {
@@ -253,9 +258,14 @@ namespace OpenCAD2D
                             continue;
                         }
 
-                        bool inside = Inside(frame, ring, out bool touches);
+                        bool inside = Inside(frame, ring, crossing, out bool touches);
                         any |= touches;
                         all &= inside;
+
+                        if (crossing ? any : !all)
+                        {
+                            break;
+                        }
                     }
                 }
 
@@ -269,13 +279,14 @@ namespace OpenCAD2D
         }
 
         /// <summary>Whether an item lies wholly inside a ring: every visible vertex strictly inside and no visible edge meeting the ring; and whether its visible part touches the ring at all.</summary>
-        private static bool Inside(DisplayItem2 item, IReadOnlyList<GeoPoint2> ring, out bool touches) =>
-            Inside(item, item.BlockClip, ring, out touches);
+        private static bool Inside(DisplayItem2 item, IReadOnlyList<GeoPoint2> ring, bool crossing, out bool touches) =>
+            Inside(item, item.BlockClip, ring, crossing, out touches);
 
         private static bool Inside(
             DisplayItem2 item,
             DisplayClipRegion clip,
             IReadOnlyList<GeoPoint2> ring,
+            bool crossing,
             out bool touches
         )
         {
@@ -292,9 +303,14 @@ namespace OpenCAD2D
 
                 foreach (DisplayItem2 part in composite.Parts)
                 {
-                    bool partInside = Inside(part, clip, ring, out bool partTouches);
+                    bool partInside = Inside(part, clip, ring, crossing, out bool partTouches);
                     touches |= partTouches;
                     allParts &= partInside;
+
+                    if (crossing ? touches : !allParts)
+                    {
+                        break;
+                    }
                 }
 
                 return allParts;
@@ -325,8 +341,7 @@ namespace OpenCAD2D
                     if (AreaContains(item, rx, ry) && (clip == null || PointInClip(clip, rx, ry)))
                     {
                         touches = true;
-                        inside = false;
-                        break;
+                        return false;
                     }
                 }
             }
@@ -340,8 +355,8 @@ namespace OpenCAD2D
                 DisplayBox.Empty,
                 (ax, ay, bx, by) =>
                 {
-                    TestSegmentAgainstRing(ring, ax, ay, bx, by, ref segInside, ref segTouches);
-                    return true;
+                    TestSegmentAgainstRing(ring, ax, ay, bx, by, crossing, ref segInside, ref segTouches);
+                    return crossing ? !segTouches : segInside;
                 },
                 (px, py) =>
                 {
@@ -349,7 +364,7 @@ namespace OpenCAD2D
                     bool inRing = DisplayItem2.PointInRing(ring, px, py);
                     segTouches |= inRing || onEdge;
                     segInside &= inRing && !onEdge;
-                    return true;
+                    return crossing ? !segTouches : segInside;
                 }
             );
 
@@ -363,15 +378,38 @@ namespace OpenCAD2D
             double ay,
             double bx,
             double by,
+            bool crossing,
             ref bool inside,
             ref bool touches
         )
         {
             bool aIn = DisplayItem2.PointInRing(ring, ax, ay);
-            bool bIn = DisplayItem2.PointInRing(ring, bx, by);
-            bool edgeHit = MeetsRingEdge(ring, ax, ay, bx, by);
-            touches |= aIn || bIn || edgeHit;
-            inside &= aIn && bIn && !edgeHit;
+
+            if (crossing)
+            {
+                if (aIn || DisplayItem2.PointInRing(ring, bx, by) || MeetsRingEdge(ring, ax, ay, bx, by))
+                {
+                    touches = true;
+                }
+
+                return;
+            }
+
+            if (!aIn || !DisplayItem2.PointInRing(ring, bx, by))
+            {
+                inside = false;
+                return;
+            }
+
+            if (MeetsRingEdge(ring, ax, ay, bx, by))
+            {
+                inside = false;
+                touches = true;
+            }
+            else
+            {
+                touches = true;
+            }
         }
 
         /// <summary>Whether an item meets a fence: a visible segment of its outline meeting a segment of the fence, touching counted; a line without end clipped to the fence's box first.</summary>
@@ -1026,6 +1064,39 @@ namespace OpenCAD2D
                     double ay = poly.VertexY(k);
                     double bx = poly.VertexX(next);
                     double by = poly.VertexY(next);
+
+                    if (clip != null)
+                    {
+                        clipped.Clear();
+                        ClipSegmentToRegion(clip, ax, ay, bx, by, clipped);
+
+                        for (int p = 0; p + 3 < clipped.Count; p += 4)
+                        {
+                            if (!onSegment(clipped[p], clipped[p + 1], clipped[p + 2], clipped[p + 3]))
+                            {
+                                return false;
+                            }
+                        }
+                    }
+                    else if (!onSegment(ax, ay, bx, by))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
+            if (item is DisplaySegments2 segments)
+            {
+                IReadOnlyList<double> xy = segments.Xy;
+
+                for (int k = 0; k + 3 < xy.Count; k += 4)
+                {
+                    double ax = xy[k];
+                    double ay = xy[k + 1];
+                    double bx = xy[k + 2];
+                    double by = xy[k + 3];
 
                     if (clip != null)
                     {

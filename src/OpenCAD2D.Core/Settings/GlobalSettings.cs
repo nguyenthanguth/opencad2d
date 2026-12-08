@@ -158,7 +158,11 @@ namespace OpenCAD2D
         private double _revcloudMinimumArcLength;
         private double _revcloudMaximumArcLength;
         private int _arrayAssociativity = 1;
+        private int _plotTransparencyOverride = 1;
         private SortedDictionary<string, string> _lispEnvironment = new SortedDictionary<string, string>(
+            StringComparer.OrdinalIgnoreCase
+        );
+        private SortedDictionary<string, string> _systemVariables = new SortedDictionary<string, string>(
             StringComparer.OrdinalIgnoreCase
         );
         private string _pythonPath = string.Empty;
@@ -294,12 +298,12 @@ namespace OpenCAD2D
             set => _crosshairPercent = Range(value, 1.0, 100.0, nameof(CrosshairPercent));
         }
 
-        /// <summary>Gets or sets how far from the cursor a click picks, in pixels, 1 to 50: 5 by default, as AutoCAD's PICKBOX.</summary>
+        /// <summary>Gets or sets how far from the cursor a click picks, in pixels, 0 to 50: 5 by default, as AutoCAD's PICKBOX.</summary>
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is out of range.</exception>
         public int PickboxPixels
         {
             get => _pickboxPixels;
-            set => _pickboxPixels = (int)Range(value, 1, 50, nameof(PickboxPixels));
+            set => _pickboxPixels = (int)Range(value, 0, 50, nameof(PickboxPixels));
         }
 
         /// <summary>
@@ -457,12 +461,12 @@ namespace OpenCAD2D
             set => _pluginSettings = value ?? new List<string>();
         }
 
-        /// <summary>Gets or sets how near the cursor a snap is taken, in pixels, 2 to 50: 10 by default, as AutoCAD's APERTURE.</summary>
+        /// <summary>Gets or sets how near the cursor a snap is taken, in pixels, 1 to 50: 10 by default, as AutoCAD's APERTURE.</summary>
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is out of range.</exception>
         public int AperturePixels
         {
             get => _aperturePixels;
-            set => _aperturePixels = (int)Range(value, 2, 50, nameof(AperturePixels));
+            set => _aperturePixels = (int)Range(value, 1, 50, nameof(AperturePixels));
         }
 
         /// <summary>
@@ -494,21 +498,21 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Gets or sets the polar tracking increment in degrees, as AutoCAD's POLARANG: above nought and up to 360; 90 by
+        /// Gets or sets the polar tracking increment in degrees, as AutoCAD's POLARANG: nought to 360; 90 by
         /// default, so that POLAR holds the cursor every quarter turn, and 45 every eighth.
         /// </summary>
-        /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is not above nought and up to 360.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is not from nought to 360.</exception>
         public double PolarAngle
         {
             get => _polarAngle;
             set =>
                 _polarAngle =
-                    value > 0.0 && value <= 360.0
+                    value >= 0.0 && value <= 360.0
                         ? value
                         : throw new ArgumentOutOfRangeException(
                             nameof(PolarAngle),
                             value,
-                            "The polar angle has to be above 0 and up to 360 degrees."
+                            "The polar angle has to be from 0 to 360 degrees."
                         );
         }
 
@@ -1011,6 +1015,18 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Gets or sets whether plotting overrides each layout's Plot transparency setting, as AutoCAD 2021's
+        /// PLOTTRANSPARENCYOVERRIDE (0 never, 1 obey the plot setting, 2 always), kept in the user profile between drawings
+        /// and sessions. 1 by default. Saved in the settings file.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is outside 0 to 2.</exception>
+        public int PlotTransparencyOverride
+        {
+            get => _plotTransparencyOverride;
+            set => _plotTransparencyOverride = (int)Range(value, 0, 2, nameof(PlotTransparencyOverride));
+        }
+
+        /// <summary>
         /// Gets or sets the Python the app runs scripts with: the <c>python.exe</c> of a virtual environment or of an
         /// installation, or the folder that holds it. Empty by default, which finds the newest 64-bit CPython 3.11 to 3.15
         /// registered on the machine (PEP 514), and where there is none the Python the setup carries. It takes effect at the
@@ -1416,6 +1432,27 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Registry-stored system variables kept across sessions (by uppercase variable name and invariant text value).</summary>
+        internal SortedDictionary<string, string> SavedVariables => _systemVariables;
+
+        internal void SetSavedVariables(IEnumerable<KeyValuePair<string, string>> values)
+        {
+            _systemVariables = new SortedDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            if (values == null)
+            {
+                return;
+            }
+
+            foreach (KeyValuePair<string, string> pair in values)
+            {
+                if (!string.IsNullOrWhiteSpace(pair.Key) && pair.Value != null)
+                {
+                    _systemVariables[pair.Key.Trim().ToUpperInvariant()] = pair.Value;
+                }
+            }
+        }
+
         /// <summary>Makes a copy that shares nothing with these settings.</summary>
         /// <returns>The copy.</returns>
         public GlobalSettings Clone()
@@ -1434,6 +1471,7 @@ namespace OpenCAD2D
             copy._pluginSettings = new List<string>(_pluginSettings);
             copy._fontSubstitutions = Copy(_fontSubstitutions);
             copy._lispEnvironment = Copy(_lispEnvironment);
+            copy._systemVariables = Copy(_systemVariables);
             copy._aliases = Copy(_aliases);
             copy._keys = Copy(_keys);
             CopyRecordsInto(copy);
@@ -1577,7 +1615,16 @@ namespace OpenCAD2D
                 {
                     GlobalSettings onDisk = Load(path);
 
-                    if (!onDisk.DidNotParse && onDisk._notRead == null)
+                    if (onDisk._notRead != null)
+                    {
+                        throw new IOException(
+                            "The settings file '"
+                                + path
+                                + "' could not be read before saving changes, so it was not overwritten."
+                        );
+                    }
+
+                    if (!onDisk.DidNotParse)
                     {
                         var baseline = RemoteJson.Parse(_savedJson) as JsonObject;
                         var current = RemoteJson.Parse(currentJson) as JsonObject;
@@ -1610,7 +1657,7 @@ namespace OpenCAD2D
             }
 
             LastSaveSkipped = false;
-            CadSettingsFile.EnsureDirectory(Path.GetDirectoryName(CadSettingsFile.FullPath(path)));
+            CadSettingsFile.EnsureDirectory(CadSettingsFile.DirectoryOf(CadSettingsFile.FullPath(path)));
             CadSettingsFile.WithLock(path, writeUnderLock);
             _notRead = null;
             GeometryHelperLog.Info("GlobalSettings: " + logVerb + " " + path + ".");
@@ -1969,6 +2016,7 @@ namespace OpenCAD2D
             w.Value("revcloudMinArcLength", _revcloudMinimumArcLength);
             w.Value("revcloudMaxArcLength", _revcloudMaximumArcLength);
             w.Value("arrayAssociativity", _arrayAssociativity);
+            w.Value("plotTransparencyOverride", _plotTransparencyOverride);
             w.Open("lispEnvironment");
 
             foreach (KeyValuePair<string, string> pair in _lispEnvironment)
@@ -1977,6 +2025,18 @@ namespace OpenCAD2D
             }
 
             w.Close();
+
+            if (_systemVariables.Count > 0)
+            {
+                w.Open("systemVariables");
+
+                foreach (KeyValuePair<string, string> pair in _systemVariables)
+                {
+                    w.Value(pair.Key, pair.Value);
+                }
+
+                w.Close();
+            }
             w.Value("pythonPath", _pythonPath);
             w.Value("plotStyleFolder", _plotStyleFolder);
             w.Close();
@@ -2258,7 +2318,9 @@ namespace OpenCAD2D
                 Number("support", "revcloudMinArcLength", v => _s.RevcloudMinimumArcLength = v);
                 Number("support", "revcloudMaxArcLength", v => _s.RevcloudMaximumArcLength = v);
                 Number("support", "arrayAssociativity", v => _s.ArrayAssociativity = Whole(v));
+                Number("support", "plotTransparencyOverride", v => _s.PlotTransparencyOverride = Whole(v));
                 Map("support", "lispEnvironment", v => _s.SetLispEnvironment(v));
+                Map("support", "systemVariables", v => _s.SetSavedVariables(v));
                 Text("support", "pythonPath", v => _s.PythonPath = v);
                 Text("support", "plotStyleFolder", v => _s.PlotStyleFolder = v);
                 Flag("dataSources", "checkForModelChanges", v => _s.CheckForModelChanges = v);

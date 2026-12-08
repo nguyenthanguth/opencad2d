@@ -561,9 +561,10 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Blank();
             CadCommandSession session = Start(document, "CENTERLTYPE");
-            Assert.Equal("Enter new value for CENTERLTYPE <\"Center2\">:", session.PromptText);
+            Assert.Equal("Enter new value for CENTERLTYPE, or . for use current <\"Center2\">:", session.PromptText);
             Run(session, "NOPE");
-            Assert.Contains("Cannot set CENTERLTYPE to that value.", session.History);
+            Assert.Contains("Invalid input for CENTERLTYPE", session.History);
+            Run(session, Esc);
             Assert.Equal("Center2", document.Database.CenterLtype);
 
             // DASHED is one of the presenter's own linetypes, loaded when a mark is drawn, as AutoCAD loads it from acad.lin.
@@ -571,7 +572,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("DASHED", document.Database.CenterLtype);
 
             session = Start(document, "CENTERMARKEXE", "2");
-            Assert.Contains("Requires 0 or 1 only.", session.History);
+            Assert.Contains("Requires 0 or 1 only, or option keyword.", session.History);
             Start(document, "CENTERMARKEXE", "0");
             Assert.False(document.Database.CenterMarkExe);
 
@@ -583,7 +584,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(2.0, document.Database.CenterLtScale);
 
             session = Start(document, "CENTERCROSSSIZE", "abc");
-            Assert.Contains("Cannot set CENTERCROSSSIZE to that value.", session.History);
+            Assert.Contains("Invalid format", session.History);
             Start(document, "CENTERCROSSSIZE", "0.2x");
             Start(document, "CENTERCROSSGAP", "3");
             Start(document, "CENTERLAYER", "CL");

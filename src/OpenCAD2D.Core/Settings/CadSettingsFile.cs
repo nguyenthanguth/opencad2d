@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -60,7 +61,7 @@ namespace OpenCAD2D
         )
         {
             string full = ResolveLink(FullPath(path));
-            EnsureDirectory(Path.GetDirectoryName(full));
+            EnsureDirectory(DirectoryOf(full));
 
             string lockPath = LongIfNeeded(full + ".lock");
             string fullTarget = LongIfNeeded(full);
@@ -320,7 +321,7 @@ namespace OpenCAD2D
         /// <exception cref="UnauthorizedAccessException">Thrown when the file may not be written; the old file is as it was.</exception>
         internal static void Write(string path, string text, Encoding encoding)
         {
-            EnsureDirectory(Path.GetDirectoryName(ResolveLink(FullPath(path))));
+            EnsureDirectory(DirectoryOf(ResolveLink(FullPath(path))));
             ReplacingText(path, text, encoding);
         }
 
@@ -337,8 +338,12 @@ namespace OpenCAD2D
         /// <param name="fill">Writes the content to the file it is given; it must not leave the file open.</param>
         /// <exception cref="IOException">Thrown when the file cannot be written; the old file is as it was.</exception>
         /// <exception cref="UnauthorizedAccessException">Thrown when the file may not be written; the old file is as it was.</exception>
-        internal static void Replacing(string path, Action<string> fill)
+        internal static void Replacing(string path, Action<string> fill) => ReplacingWithCopyOver(path, fill, null);
+
+        /// <summary>As <see cref="Replacing"/>, with the copy-over fallback supplied for testing.</summary>
+        internal static void ReplacingWithCopyOver(string path, Action<string> fill, Action<string, string> copyOver)
         {
+            CadPaths.ThrowIfReservedDeviceName(path);
             string full = ResolveLink(FullPath(path));
             string target = LongIfNeeded(full);
             string temp = TempName(full);
@@ -363,7 +368,18 @@ namespace OpenCAD2D
                     try
                     {
                         fill(elsewhere);
-                        File.Copy(elsewhere, target, true);
+
+                        if (File.Exists(elsewhere))
+                        {
+                            using (
+                                var written = new FileStream(elsewhere, FileMode.Open, FileAccess.Write, FileShare.None)
+                            )
+                            {
+                                written.Flush(true);
+                            }
+                        }
+
+                        CopyOverOrKeepTemp(elsewhere, target, copyOver);
                     }
                     finally
                     {
@@ -373,7 +389,15 @@ namespace OpenCAD2D
                     return;
                 }
 
-                Replace(temp, target);
+                if (File.Exists(temp))
+                {
+                    using (var written = new FileStream(temp, FileMode.Open, FileAccess.Write, FileShare.None))
+                    {
+                        written.Flush(true);
+                    }
+                }
+
+                Replace(temp, target, null, copyOver);
             }
             finally
             {
@@ -433,6 +457,94 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Returns the parent directory of <paramref name="path"/> without throwing on <c>\\?\</c> extended prefixes
+        /// or paths over 260 characters on .NET Framework 4.8.
+        /// </summary>
+        internal static string DirectoryOf(string path)
+        {
+            if (string.IsNullOrEmpty(path))
+            {
+                return null;
+            }
+
+            string plain = CadLoadSecurity.StripExtendedPrefix(path);
+            int length = plain.Length;
+
+            while (length > 0 && (plain[length - 1] == '\\' || plain[length - 1] == '/'))
+            {
+                if (length == 3 && plain[1] == ':' && CadLoadSecurity.IsAsciiLetter(plain[0]))
+                {
+                    return null;
+                }
+
+                length--;
+            }
+
+            int slash = plain.LastIndexOfAny(new[] { '\\', '/' }, length - 1);
+
+            if (slash < 0)
+            {
+                return string.Empty;
+            }
+
+            if (slash == 2 && plain[1] == ':' && CadLoadSecurity.IsAsciiLetter(plain[0]))
+            {
+                return plain.Substring(0, 3);
+            }
+
+            if (plain.StartsWith(@"\\", StringComparison.Ordinal) || plain.StartsWith("//", StringComparison.Ordinal))
+            {
+                int serverEnd = plain.IndexOfAny(new[] { '\\', '/' }, 2);
+
+                if (serverEnd < 0 || slash <= serverEnd)
+                {
+                    return null;
+                }
+            }
+
+            return plain.Substring(0, slash);
+        }
+
+        /// <summary>
+        /// Replaces the file extension of <paramref name="path"/> with <paramref name="extension"/> without throwing
+        /// on <c>\\?\</c> extended prefixes or paths over 260 characters on .NET Framework 4.8, reapplying the extended
+        /// prefix when needed.
+        /// </summary>
+        internal static string ChangeExtension(string path, string extension)
+        {
+            if (string.IsNullOrEmpty(path))
+            {
+                return path;
+            }
+
+            bool wasExtended = path.StartsWith(@"\\?\", StringComparison.Ordinal);
+            string plain = CadLoadSecurity.StripExtendedPrefix(path);
+            int slash = plain.LastIndexOfAny(new[] { '\\', '/' });
+            int dot = plain.LastIndexOf('.');
+            string stem = dot > slash ? plain.Substring(0, dot) : plain;
+            string changed = string.IsNullOrEmpty(extension)
+                ? stem
+                : stem + (extension[0] == '.' ? extension : "." + extension);
+            return wasExtended || changed.Length >= MaxPlainPath ? CadPaths.ToExtendedPath(changed) : changed;
+        }
+
+        /// <summary>
+        /// Returns the file name portion of <paramref name="path"/> without throwing on invalid characters or paths over
+        /// 260 characters on .NET Framework 4.8.
+        /// </summary>
+        internal static string FileNameOf(string path)
+        {
+            if (string.IsNullOrEmpty(path))
+            {
+                return string.Empty;
+            }
+
+            string plain = CadLoadSecurity.StripExtendedPrefix(path);
+            int slash = plain.LastIndexOfAny(new[] { '\\', '/' });
+            return slash >= 0 ? plain.Substring(slash + 1) : plain;
+        }
+
         /// <summary>Returns the full path without throwing <see cref="PathTooLongException"/> on .NET Framework for paths at or above <see cref="MaxPlainPath"/>.</summary>
         internal static string FullPath(string path)
         {
@@ -467,7 +579,12 @@ namespace OpenCAD2D
         /// <param name="target">The file to replace, not a link.</param>
         internal static void Replace(string temp, string target) => Replace(temp, target, null);
 
-        internal static void Replace(string temp, string target, Action onRetry)
+        private static readonly HashSet<string> KeptTemporaries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        internal static void Replace(string temp, string target, Action onRetry) =>
+            Replace(temp, target, onRetry, null);
+
+        private static void Replace(string temp, string target, Action onRetry, Action<string, string> copyOver)
         {
             temp = LongIfNeeded(temp);
             target = LongIfNeeded(target);
@@ -511,19 +628,224 @@ namespace OpenCAD2D
                             + " could not be replaced; it is written over: "
                             + exception.Message
                     );
-                    File.Copy(temp, target, true);
+                    CopyOverOrKeepTemp(temp, target, copyOver);
                     return;
                 }
             }
         }
 
-        /// <summary>Deletes a temporary file, clearing a read-only mark a copy of a read-only file carries; a file already gone or one that cannot be deleted is passed over.</summary>
+        private static void DefaultCopyOver(string source, string target, out bool targetUntouched)
+        {
+            targetUntouched = true;
+
+            if (!File.Exists(target))
+            {
+                targetUntouched = false;
+                File.Copy(source, target, true);
+                return;
+            }
+
+            // Open the existing target without truncating first and lock only 0..max(oldLength, newLength) before writing
+            // any byte, so another process's overlapping byte-range lock fails cleanly without modifying the target while
+            // locks past the written/truncated range still allow the save to succeed.
+            using (
+                var src = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)
+            )
+            using (
+                var dst = new FileStream(
+                    target,
+                    FileMode.Open,
+                    FileAccess.Write,
+                    FileShare.ReadWrite | FileShare.Delete
+                )
+            )
+            {
+                long lockLength = Math.Max(dst.Length, src.Length);
+                bool locked = false;
+
+                if (lockLength > 0)
+                {
+                    dst.Lock(0, lockLength);
+                    locked = true;
+                }
+
+                try
+                {
+                    targetUntouched = false;
+                    dst.Position = 0;
+                    src.CopyTo(dst);
+                    dst.SetLength(dst.Position);
+                    dst.Flush(true);
+                }
+                finally
+                {
+                    if (locked)
+                    {
+                        try
+                        {
+                            dst.Unlock(0, lockLength);
+                        }
+                        catch (IOException) { }
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Copies <paramref name="source"/> over <paramref name="target"/>; if the copy throws and <paramref name="target"/>
+        /// cannot be proven unchanged (or failed due to an overlapping lock where <paramref name="target"/> could not be
+        /// hashed), keeps <paramref name="source"/> (protected against subsequent <see cref="Discard"/>) and names it in
+        /// the thrown <see cref="IOException"/>.
+        /// </summary>
+        private static void CopyOverOrKeepTemp(string source, string target, Action<string, string> copyOver)
+        {
+            bool targetExisted = File.Exists(target);
+            string beforeHash = targetExisted ? TrySha256(target) : null;
+            bool targetWasWritable = targetExisted && CanOpenForWrite(target);
+            bool targetUntouched = false;
+
+            try
+            {
+                if (copyOver != null)
+                {
+                    copyOver(source, target);
+                }
+                else
+                {
+                    DefaultCopyOver(source, target, out targetUntouched);
+                }
+            }
+            catch (Exception exception)
+                when ((exception is IOException || exception is UnauthorizedAccessException)
+                    && File.Exists(source)
+                    && !IsTargetProvenUnchanged(target, targetExisted, beforeHash, targetWasWritable)
+                )
+            {
+                MarkKept(source);
+                string status = targetUntouched
+                    ? " The target file was left unchanged and the finished copy is kept as "
+                    : " The target file may be damaged and the finished copy is kept as ";
+                throw new IOException(exception.Message + status + source + ".", exception);
+            }
+        }
+
+        internal static bool CanOpenForWrite(string path)
+        {
+            try
+            {
+                using (
+                    new FileStream(
+                        LongIfNeeded(path),
+                        FileMode.Open,
+                        FileAccess.Write,
+                        FileShare.ReadWrite | FileShare.Delete
+                    )
+                ) { }
+
+                return true;
+            }
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        internal static bool IsTargetProvenUnchanged(
+            string target,
+            bool targetExisted,
+            string beforeHash,
+            bool targetWasWritable
+        )
+        {
+            if (!targetExisted)
+            {
+                return !File.Exists(target);
+            }
+
+            if (!File.Exists(target))
+            {
+                return false;
+            }
+
+            if (beforeHash != null)
+            {
+                return string.Equals(TrySha256(target), beforeHash, StringComparison.Ordinal);
+            }
+
+            // Target could not be hashed before the copy: only safe to assume untouched when it could not be opened for write (e.g. FileShare.None).
+            return !targetWasWritable;
+        }
+
+        internal static void MarkKept(string temp)
+        {
+            if (string.IsNullOrEmpty(temp))
+            {
+                return;
+            }
+
+            string key = LongIfNeeded(temp);
+
+            lock (KeptTemporaries)
+            {
+                KeptTemporaries.Add(key);
+            }
+        }
+
+        internal static bool IsKept(string temp)
+        {
+            if (string.IsNullOrEmpty(temp))
+            {
+                return false;
+            }
+
+            string key = LongIfNeeded(temp);
+
+            lock (KeptTemporaries)
+            {
+                return KeptTemporaries.Contains(key);
+            }
+        }
+
+        /// <summary>Computes the SHA-256 digest of a file opened with write sharing, or null when it cannot be read.</summary>
+        internal static string TrySha256(string path)
+        {
+            try
+            {
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                using (
+                    var stream = new FileStream(
+                        LongIfNeeded(path),
+                        FileMode.Open,
+                        FileAccess.Read,
+                        FileShare.ReadWrite | FileShare.Delete
+                    )
+                )
+                {
+                    return ToLowerHex(sha.ComputeHash(stream));
+                }
+            }
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>Deletes a temporary file, clearing a read-only mark a copy of a read-only file carries; a file kept after a failed replace, already gone, or one that cannot be deleted is passed over.</summary>
         /// <param name="temp">The temporary file.</param>
         internal static void Discard(string temp)
         {
             try
             {
                 temp = LongIfNeeded(temp);
+
+                lock (KeptTemporaries)
+                {
+                    // A kept copy stays kept: a later Discard of the same path must not delete it either.
+                    if (KeptTemporaries.Contains(temp))
+                    {
+                        return;
+                    }
+                }
 
                 if (File.Exists(temp))
                 {
@@ -755,7 +1077,7 @@ namespace OpenCAD2D
                 }
             }
 
-            return depth == 0 && !inString;
+            return depth == 0 && !inString && closedRoot;
         }
 
         /// <summary>
@@ -966,7 +1288,11 @@ namespace OpenCAD2D
                 return File.Exists(target) && (File.GetAttributes(target) & FileAttributes.ReadOnly) != 0;
             }
             catch (Exception exception)
-                when (exception is FileNotFoundException || exception is DirectoryNotFoundException)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                )
             {
                 return false;
             }

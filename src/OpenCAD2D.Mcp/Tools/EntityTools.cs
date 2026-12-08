@@ -304,7 +304,7 @@ namespace OpenCAD2D.Mcp
                 Text = part.Text,
                 At = new[] { EntityDescriber.R(part.X), EntityDescriber.R(part.Y) },
                 Height = EntityDescriber.R(part.Height),
-                Rotation = EntityDescriber.R(part.Rotation * 180.0 / Math.PI),
+                Rotation = EntityDescriber.WrapDegrees(part.Rotation),
                 Style = part.Style,
                 Tag = part.Tag,
                 Box = part.Kind == "ATTRIB" ? null : Rounded(found.Box),
@@ -323,7 +323,7 @@ namespace OpenCAD2D.Mcp
         )]
         public DimensionsResult GetDimensions(
             [Description(
-                "Types to keep, as [\"Rotated\", \"Radial\"] (RotatedDimension, AlignedDimension, RadialDimension, DiametricDimension, LineAngularDimension2, Point3AngularDimension, OrdinateDimension, ArcDimension), either case."
+                "Types to keep, as [\"Rotated\", \"Radial\"] (RotatedDimension, AlignedDimension, RadialDimension, RadialDimensionLarge, DiametricDimension, LineAngularDimension2, Point3AngularDimension, OrdinateDimension, ArcDimension), either case."
             )]
                 string[] types = null,
             [Description("Dimension style names to keep, either case.")] string[] styles = null,
@@ -337,7 +337,7 @@ namespace OpenCAD2D.Mcp
             {
                 CadRemoteFindRequest request = Request(
                     Layout(drawing, layout),
-                    new[] { "DIMENSION" },
+                    null,
                     layers,
                     null,
                     null,
@@ -420,7 +420,8 @@ namespace OpenCAD2D.Mcp
             [Description("Layer names to keep, either case.")] string[] layers = null,
             [Description("Colour indexes to keep (the colour each entity is drawn in).")] int[] colors = null,
             [Description("Linetype names to keep.")] string[] linetypes = null,
-            [Description("The layout; model space where left out.")] string layout = null,
+            [Description("The layout; model space where left out (for previous, any layout where left out).")]
+                string layout = null,
             [Description("The page, numbered from 1.")] int page = 1,
             [Description("The rows of a page, 1 to 500.")] int page_size = DefaultPageSize
         ) => _session.Run("select", false, drawing =>
@@ -430,6 +431,11 @@ namespace OpenCAD2D.Mcp
                 if (!Modes.Contains(how))
                 {
                     throw new ArgumentException("mode is " + string.Join(", ", Modes) + ".");
+                }
+
+                if ((how == "all" || how == "previous") && points != null && points.Length > 0)
+                {
+                    throw new ArgumentException(how + " takes no points.");
                 }
 
                 string space = Layout(drawing, layout);
@@ -456,18 +462,43 @@ namespace OpenCAD2D.Mcp
                             null
                         );
                     }
-                    else if (how == "previous")
+                    else if (how == "previous" && layout == null)
                     {
-                        // What is selected can be in any layout, in the order of its handles: the entities are read and queried here.
-                        found = CadEntityQuery.Run(
-                            request,
-                            space,
-                            Q(drawing).FindAll(handles).Select(e => new CadQueryItem(e.Handle, e.Entity)).ToList(),
-                            () => LayerColors(drawing),
-                            () => null,
-                            ignored => null,
-                            null
-                        );
+                        bool hasFilters =
+                            (kinds != null && kinds.Length > 0)
+                            || (layers != null && layers.Length > 0)
+                            || (colors != null && colors.Length > 0)
+                            || (linetypes != null && linetypes.Length > 0);
+
+                        if (!hasFilters)
+                        {
+                            CadEntityQuery.Check(request);
+                            var rows = handles
+                                .Skip((page - 1) * page_size)
+                                .Take(page_size)
+                                .Select(h => new CadRemoteFindRow(h, 0, null, null))
+                                .ToList();
+                            found = new CadRemoteFindResult(
+                                handles.Count,
+                                space,
+                                new CadRemoteFindGroup[0],
+                                rows,
+                                null
+                            );
+                        }
+                        else
+                        {
+                            // When no layout is given, previous keeps what is selected in any layout, in the order of its handles.
+                            found = CadEntityQuery.Run(
+                                request,
+                                space,
+                                Q(drawing).FindAll(handles).Select(e => new CadQueryItem(e.Handle, e.Entity)).ToList(),
+                                () => LayerColors(drawing),
+                                () => null,
+                                ignored => null,
+                                null
+                            );
+                        }
                     }
                     else
                     {
@@ -577,7 +608,7 @@ namespace OpenCAD2D.Mcp
 
                 // No layout given: the layout the entity is in, which the app or the file finds out itself.
                 CadRemoteFindRequest request = Request(
-                    string.IsNullOrWhiteSpace(layout) ? null : Layout(drawing, layout),
+                    layout == null ? null : Layout(drawing, layout),
                     null,
                     null,
                     null,

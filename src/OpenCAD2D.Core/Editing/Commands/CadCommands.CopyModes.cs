@@ -19,14 +19,16 @@ namespace OpenCAD2D
 
         private static void AddCopyModesTo(CadCommandRegistry registry) =>
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "COPYMODE",
-                    false,
-                    0,
-                    1,
-                    s => (int)Kept(s, CopyModeKey, 0.0),
-                    (c, v) => c.Remember(CopyModeKey, v)
-                )
+                CadSystemVariable
+                    .Whole(
+                        "COPYMODE",
+                        false,
+                        0,
+                        1,
+                        s => (int)Kept(s, CopyModeKey, 0.0),
+                        (c, v) => c.Remember(CopyModeKey, v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
 
         /// <summary>

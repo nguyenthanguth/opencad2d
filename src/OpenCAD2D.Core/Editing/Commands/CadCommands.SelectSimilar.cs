@@ -25,14 +25,16 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("SELECTSIMILAR", SelectSimilar, true));
             registry.Add(new CadCommand("ADDSELECTED", AddSelected, true));
             registry.AddVariable(
-                CadSystemVariable.Whole(
-                    "SELECTSIMILARMODE",
-                    false,
-                    0,
-                    CadSelectSimilar.All,
-                    s => SelectSimilarMode(s),
-                    (c, v) => c.Remember(SelectSimilarModeKey, v)
-                )
+                CadSystemVariable
+                    .Whole(
+                        "SELECTSIMILARMODE",
+                        false,
+                        0,
+                        CadSelectSimilar.All,
+                        s => SelectSimilarMode(s),
+                        (c, v) => c.Remember(SelectSimilarModeKey, v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
         }
 

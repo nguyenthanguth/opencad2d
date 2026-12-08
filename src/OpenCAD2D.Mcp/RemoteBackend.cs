@@ -423,17 +423,13 @@ namespace OpenCAD2D.Mcp
             return read;
         }
 
-        private List<DxfEntity> Found(IReadOnlyList<string> handles)
+        private List<DxfEntity> FoundOnOldApp(IReadOnlyList<string> handles)
         {
-            var found = new List<DxfEntity>();
-            Dictionary<string, DxfEntity> read = Shallow ? ReadShallow(handles) : null;
+            var found = new List<DxfEntity>(handles.Count);
 
             foreach (string handle in handles)
             {
-                DxfEntity entity =
-                    read == null ? OldApp(() => Document.GetObject(handle))
-                    : read.TryGetValue(Document.HandleOfTicket(handle), out DxfEntity shallow) ? shallow
-                    : null;
+                DxfEntity entity = OldApp(() => Document.GetObject(handle));
                 found.Add(
                     entity ?? throw new ArgumentException("The drawing " + Name + " has no object " + handle + ".")
                 );
@@ -442,21 +438,68 @@ namespace OpenCAD2D.Mcp
             return found;
         }
 
-        public void Move(IReadOnlyList<string> handles, double dx, double dy) =>
-            Document.Move(Found(handles), new GeoVector2(dx, dy));
+        // From the handles alone on a current app: nothing is read first or packed back, so large transforms stay one small commit.
+        // Older apps without objectsShallow keep the client-side GetObject lookup so objects the older app omits (viewports) are still refused.
+        public void Move(IReadOnlyList<string> handles, double dx, double dy)
+        {
+            var delta = new GeoVector2(dx, dy);
+
+            if (Shallow)
+            {
+                Document.MoveHandles(handles, delta);
+            }
+            else
+            {
+                Document.Move(FoundOnOldApp(handles), delta);
+            }
+        }
 
         // From the handles alone: nothing is read first, so a viewport, which the app does not hand out, is copied too.
         public IReadOnlyList<string> Copy(IReadOnlyList<string> handles, IReadOnlyList<GeoVector2> displacements) =>
             Document.CopyHandles(handles, displacements);
 
-        public void Rotate(IReadOnlyList<string> handles, double x, double y, double radians) =>
-            Document.Rotate(Found(handles), new GeoPoint2(x, y), radians);
+        public void Rotate(IReadOnlyList<string> handles, double x, double y, double radians)
+        {
+            var origin = new GeoPoint2(x, y);
 
-        public void Scale(IReadOnlyList<string> handles, double x, double y, double factor) =>
-            Document.Scale(Found(handles), new GeoPoint2(x, y), factor);
+            if (Shallow)
+            {
+                Document.RotateHandles(handles, origin, radians);
+            }
+            else
+            {
+                Document.Rotate(FoundOnOldApp(handles), origin, radians);
+            }
+        }
+
+        public void Scale(IReadOnlyList<string> handles, double x, double y, double factor)
+        {
+            var origin = new GeoPoint2(x, y);
+
+            if (Shallow)
+            {
+                Document.ScaleHandles(handles, origin, factor);
+            }
+            else
+            {
+                Document.Scale(FoundOnOldApp(handles), origin, factor);
+            }
+        }
 
         public void Erase(IReadOnlyList<string> handles)
         {
+            if (Document.AppAnnounces("refuseLockedDelete"))
+            {
+                CommitQueued(() =>
+                {
+                    foreach (string handle in handles)
+                    {
+                        Document.DeleteUnlocked(handle);
+                    }
+                });
+                return;
+            }
+
             var locked = new HashSet<string>(
                 Document.Layers.Where(l => l.IsLocked).Select(l => l.Name),
                 StringComparer.OrdinalIgnoreCase
@@ -605,7 +648,7 @@ namespace OpenCAD2D.Mcp
             }
 
             // An app that cannot: its drawing is read into a document of this process and drawn here.
-            LocalBackend local = new LocalBackend(CadDocument.From(ReadDatabase(), Name));
+            LocalBackend local = new LocalBackend(CadDocument.FromSnapshot(ReadDatabase(), Name, Path));
             return local.RenderPng(request);
         }
 

@@ -92,67 +92,86 @@ namespace OpenCAD2D
             // holds no such flag), and the height is asked again.
             while (true)
             {
-                yield return CadPrompt.ForDistance(
-                    "Specify height of text",
+                yield return CadPrompt
+                    .ForDistance("Specify height of text", null, new[] { "Annotative" }, Length(settings.Height))
+                    .RefusingNumbers(4);
+
+                if (c.Input.Is("Annotative"))
+                {
+                    yield return CadPrompt
+                        .ForKeyword("Create annotative text style", yesNo, "Yes")
+                        .Refusing("Yes or No, please.");
+                    settings.Annotative = !c.Input.Is("No");
+
+                    if (settings.Annotative)
+                    {
+                        yield return CadPrompt
+                            .ForKeyword("Match text orientation to layout?", yesNo, "No")
+                            .Refusing("Yes or No, please.");
+                    }
+
+                    continue;
+                }
+
+                if (c.Input.Kind == CadInputKind.Number)
+                {
+                    settings.Height = c.Input.Number;
+                }
+
+                break;
+            }
+
+            yield return CadPrompt
+                .ForDistance(
+                    "Specify width factor",
                     null,
-                    new[] { "Annotative" },
-                    Length(settings.Height)
-                );
-
-                if (!c.Input.Is("Annotative"))
-                {
-                    break;
-                }
-
-                yield return CadPrompt.ForKeyword("Create annotative text style", yesNo, "Yes");
-                settings.Annotative = !c.Input.Is("No");
-
-                if (settings.Annotative)
-                {
-                    yield return CadPrompt.ForKeyword("Match text orientation to layout?", yesNo, "No");
-                }
-            }
-
-            if (c.Input.Kind == CadInputKind.Number)
-            {
-                if (c.Input.Number < 0.0)
-                {
-                    c.Write("Value must be positive or zero.");
-                    yield break;
-                }
-
-                settings.Height = c.Input.Number;
-            }
-
-            yield return CadPrompt.ForDistance(
-                "Specify width factor",
-                null,
-                null,
-                settings.WidthFactor.ToString("0.0000", CultureInfo.InvariantCulture)
-            );
+                    null,
+                    settings.WidthFactor.ToString("0.0000", CultureInfo.InvariantCulture)
+                )
+                .Refusing("Requires numeric value.")
+                .PositiveOnly();
 
             if (c.Input.Kind == CadInputKind.Number)
             {
                 settings.WidthFactor = c.Input.Number;
             }
 
-            yield return CadPrompt
-                .ForAngle("Specify obliquing angle", null, null, Number(settings.ObliqueAngle * 180.0 / Math.PI))
-                .Plain();
-
-            if (c.Input.Kind == CadInputKind.Number)
+            while (true)
             {
-                settings.ObliqueAngle = c.Input.Number;
+                yield return CadPrompt
+                    .ForAngle("Specify obliquing angle", null, null, Number(settings.ObliqueAngle * 180.0 / Math.PI))
+                    .Plain();
+
+                if (c.Input.Kind == CadInputKind.Number)
+                {
+                    double degrees = c.Input.Number * 180.0 / Math.PI;
+
+                    if (Math.Abs(degrees) > 85.0 + 1E-9)
+                    {
+                        c.Write("Obliquing angle too large.");
+                        continue;
+                    }
+
+                    settings.ObliqueAngle = c.Input.Number;
+                }
+
+                break;
             }
 
-            yield return CadPrompt.ForKeyword("Display text backwards?", yesNo, settings.Backwards ? "Yes" : "No");
+            yield return CadPrompt
+                .ForKeyword("Display text backwards?", yesNo, settings.Backwards ? "Yes" : "No")
+                .Refusing("Yes or No, please.");
             settings.Backwards = c.Input.Is("Yes") || (settings.Backwards && !c.Input.Is("No"));
-            yield return CadPrompt.ForKeyword("Display text upside-down?", yesNo, settings.UpsideDown ? "Yes" : "No");
+            yield return CadPrompt
+                .ForKeyword("Display text upside-down?", yesNo, settings.UpsideDown ? "Yes" : "No")
+                .Refusing("Yes or No, please.");
             settings.UpsideDown = c.Input.Is("Yes") || (settings.UpsideDown && !c.Input.Is("No"));
 
             if (settings.Font.TypeFace.Length == 0)
             {
-                yield return CadPrompt.ForKeyword("Vertical?", yesNo, settings.Vertical ? "Yes" : "No");
+                yield return CadPrompt
+                    .ForKeyword("Vertical?", yesNo, settings.Vertical ? "Yes" : "No")
+                    .Refusing("Yes or No, please.");
                 settings.Vertical = c.Input.Is("Yes") || (settings.Vertical && !c.Input.Is("No"));
             }
 

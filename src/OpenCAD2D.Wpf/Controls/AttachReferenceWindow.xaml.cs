@@ -86,8 +86,8 @@ namespace OpenCAD2D.Wpf
             return true;
         }
 
-        /// <summary>The Windows file dialog of the kind of file the dialog attaches; null where it was cancelled.</summary>
-        private static string Choose(Window owner, AttachReferenceViewModel model, string from)
+        /// <summary>Configures the Select Reference/Image File dialog without displaying it.</summary>
+        internal static Microsoft.Win32.OpenFileDialog BuildChooseDialog(AttachReferenceViewModel model, string from)
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
@@ -97,14 +97,25 @@ namespace OpenCAD2D.Wpf
 
             if (!string.IsNullOrEmpty(from))
             {
-                dialog.InitialDirectory = Path.GetDirectoryName(from);
-                dialog.FileName = Path.GetFileName(from);
+                CadGetFileDialog.ApplyInitialPath(dialog, from, setDirectory: true);
             }
             else if (model.Request.Document.HasFile)
             {
-                dialog.InitialDirectory = Path.GetDirectoryName(model.Request.Document.FileName);
+                string docDir = CadGetFileDialog.SafeExistingDirectory(model.Request.Document.FileName);
+
+                if (!string.IsNullOrEmpty(docDir))
+                {
+                    dialog.InitialDirectory = docDir;
+                }
             }
 
+            return dialog;
+        }
+
+        /// <summary>The Windows file dialog of the kind of file the dialog attaches; null where it was cancelled.</summary>
+        private static string Choose(Window owner, AttachReferenceViewModel model, string from)
+        {
+            Microsoft.Win32.OpenFileDialog dialog = BuildChooseDialog(model, from);
             return dialog.ShowDialog(owner) == true ? dialog.FileName : null;
         }
 

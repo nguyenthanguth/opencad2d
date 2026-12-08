@@ -80,7 +80,7 @@ namespace OpenCAD2D.Mcp
                     g["text"] = text.TextString;
                     g["at"] = Point(text.Position.X, text.Position.Y);
                     g["height"] = R(text.Height);
-                    g["rotation"] = R(text.Rotation * 180.0 / Math.PI);
+                    g["rotation"] = WrapDegrees(text.Rotation);
                     g["style"] = text.TextStyleName;
                     Justified(text, g);
                     break;
@@ -114,7 +114,7 @@ namespace OpenCAD2D.Mcp
                         };
                     }
 
-                    g["rotation"] = R(insert.Rotation * 180.0 / Math.PI);
+                    g["rotation"] = WrapDegrees(insert.Rotation);
                     break;
                 case DxfHatch hatch:
                     g["pattern"] = hatch.PatternName;

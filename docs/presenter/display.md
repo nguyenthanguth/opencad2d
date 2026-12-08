@@ -23,7 +23,7 @@ document.Layers;                                                  // 0 (white) a
 | `From(database, name)` | a drawing already in memory, as a model drawing's is |
 | a drawing with no handles | one of R12 written by hand, with neither header nor tables, is read anew with a handle for each entity, as AutoCAD gives them on opening it: the next above every handle of the file, in its order, with `$HANDSEED` above them and `$HANDLING` 1, a header made where it has none. The document picks, snaps and edits by handle and an undo reads the drawing back from its saved bytes, so the handles are written, and saved with it, as AutoCAD saves it. Three walls and a column read as LINEs 1 to 3 and the CIRCLE 4, and `Database` is the copy read anew |
 | `Database` | the [`DxfDatabase`](xref:GeometryHelper.Dxf.DxfDatabase); a new object after an undo or a redo, so hold the handle of an entity, not the entity |
-| `FindEntity(handle)`, `FindSpace(handle)` | the entity of a handle, or null where there is none or it is erased; the space that holds it |
+| `FindEntity(handle)`, `FindSpace(handle)` | the entity of a handle, or null where there is none or it is erased; the space that holds it (safe to call from another thread while edits, REGEN or undo/redo run) |
 | `Layers` | a [`CadLayerInfo`](xref:OpenCAD2D.CadLayerInfo) for each layer: name, colour as 0xRRGGBB, on, frozen, locked, linetype, line weight in millimetres |
 | `Selection` | the [`CadSelection`](xref:OpenCAD2D.CadSelection) of the document (see [Selecting](#selecting)) |
 
@@ -454,6 +454,7 @@ from two threads at once, so nothing else may use it until it returns.
 | [`DisplayRay2`](xref:OpenCAD2D.DisplayRay2) | a line without end from its base point: both ways for an XLINE, on from it for a RAY; the canvas draws the part the view shows (`TryClip`) |
 | [`DisplayArc2`](xref:OpenCAD2D.DisplayArc2) | an arc or a whole circle, kept as an arc and flattened by the canvas to the tolerance of the screen |
 | [`DisplayFill2`](xref:OpenCAD2D.DisplayFill2) | a filled outline with its holes: a solid hatch, a SOLID, and a WIPEOUT, which masks what is under it |
+| [`DisplayGradient2`](xref:OpenCAD2D.DisplayGradient2) | a gradient-filled outline with its holes: a gradient hatch with its AutoCAD gradient shape, angle, shift and TrueColor stops |
 | [`DisplayText2`](xref:OpenCAD2D.DisplayText2) | a text with its place, height, turn, width factor, justification and font name; the canvas sets the letters, a TEXT's spaces before and after its words kept, as AutoCAD justifies by them: "ABC " on the right of its baseline a space further left than "ABC" |
 | [`DisplayImage2`](xref:OpenCAD2D.DisplayImage2) | a raster image with its origin, u/v vectors, file path, optional clip polygon, brightness, contrast, fade, transparency and bitonal colour |
 | [`DisplayViewport2`](xref:OpenCAD2D.DisplayViewport2) | a viewport of a layout: its frame, and the model-space items it shows |
@@ -465,12 +466,12 @@ How each entity is drawn:
 
 | Entity | Drawn as |
 |---|---|
-| LINE, ARC, CIRCLE, LWPOLYLINE, POLYLINE | lines and arcs; a bulge stays an arc |
+| LINE, ARC, CIRCLE, LWPOLYLINE, POLYLINE | lines and arcs; a bulge stays an arc; a wide LWPOLYLINE fills each joined straight run as one polygon ring and joins corners as AutoCAD 2021 does (mitering straight corners at or above about 29 degrees, leaving sharper turns square-cut, and trimming straight segments against an adjacent non-tangent arc's radial cap) |
 | ELLIPSE, SPLINE | sampled: a spline into 128 segments |
 | POINT | a polyline of one point when `PDMODE` is 0; otherwise the marker shape for `PDMODE` and `PDSIZE` |
 | 3DFACE | its edges |
 | SOLID, WIPEOUT | a fill; a wipeout is a mask |
-| HATCH | a solid fill, a gradient filled with the colour half way along it, or the lines of its pattern cut by its loops; when FILLMODE is 0 any hatch (solid, gradient or patterned) draws nothing, as in AutoCAD 2021, and still counts in ZOOM Extents and ZOOM Object (AutoCAD 2021 is not consistent there); a pattern the drawing holds no lines of, with zero spacing or dash period, or whose lines miss every loop likewise draws nothing (a spacing within 1e-12 of the offset length counts as zero and draws nothing, where AutoCAD 2021 fills a DXF hatch of such a tiny or rounded spacing solid), and one that would draw more than OpenCAD2D's 250 000-line limit is filled solid when FILLMODE is 1 and draws nothing when FILLMODE is 0, as in AutoCAD 2021 |
+| HATCH | a solid fill, a real gradient (`DisplayGradient2` in all nine AutoCAD shapes with angle, shift, one-colour/two-colour stops, keeping TrueColors under `.ctb` plot styles), or the lines of its pattern cut by its loops (with its background fill underneath when a background colour is set); when FILLMODE is 0 any hatch (solid, gradient or patterned) draws nothing, as in AutoCAD 2021, and still counts in ZOOM Extents and ZOOM Object (AutoCAD 2021 is not consistent there); a pattern the drawing holds no lines of, with zero spacing or dash period, or whose lines miss every loop likewise draws nothing (a spacing within 1e-12 of the offset length counts as zero and draws nothing, where AutoCAD 2021 fills a DXF hatch of such a tiny or rounded spacing solid), and one that would draw more than OpenCAD2D's 250 000-line limit is filled solid when FILLMODE is 1 and draws nothing when FILLMODE is 0, as in AutoCAD 2021 |
 | TEXT | a text item; SHX styles are stroked and boxed from the font's glyphs (using the bundled `opencad2d.shx` or any loaded SHX file), TrueType CJK text is measured from its font's glyphs, and other TrueType text falls back to a height-based estimate (`0.6 × height`) when no canvas measurer is attached. In an SHX font, `%%U`, `%%K` and `%%O` draw a line under, through or over the letters after them, as AutoCAD 2021 draws it: 0.2 of the height below the baseline, half the height or 1.2 heights above it, along the letters' pens but 0.15 of the height left of them, slanted as the letters, and a justified text is boxed with its lines ("%%uAB" of simplex 10 high is lined from -1.5 to 18.98); in a TrueType font the codes are likewise stripped from the displayed text and from width/ink measurements, and underline, strikethrough and overline strokes are drawn at the same -0.2, 0.5 and 1.2 height levels |
 | MTEXT | a text item whose `Parts` are its picture, laid out as AutoCAD 2021 lays it out: the mask and the frame, then a text for each run of each line and a polyline for each line under, over or through a run and for the bar of a stack; see below |
 | INSERT, MINSERT | the block's entities under the INSERT's matrix, to a depth of 12 blocks; every item is picked as the INSERT; the values of its ATTRIBs are drawn where the file puts them, an invisible one left out |
@@ -683,7 +684,7 @@ length of one unit of model space (a viewport at 1:20 has 0.05), the `Twist` in 
 turns the view, the layers frozen in that viewport only, and the model-space display list it draws, clipped to the frame.
 `ModelToPaper` is the matrix from one to the other. The viewport's own view centre, which AutoCAD keeps about the view's
 target and turned by the twist, is taken back to the point of model space it stands for.
-Because a viewport draws model space, an edit in model space drops the display lists of every layout too.
+Because a viewport draws model space, an edit in model space drops the display lists of every layout too. When a viewport is zoomed in on screen or rendered offscreen (`CadRender.Draw`, `WritePng`, `WriteSvg`), `DrawViewport` narrows its model-space query to the canvas's clip bounds (preserving TrueType text reach across the edge) so off-screen geometry inside the viewport is skipped (a 20x zoomed viewport corner over 200 000 model lines renders in 1.0 ms instead of 174 ms). For `WriteSvg` on a layout, model paths hidden outside a viewport clip are therefore omitted while the visible picture remains identical.
 
 A viewport clipped by an entity (VPCLIP) has its `Clip`, a [`DisplayClip2`](xref:OpenCAD2D.DisplayClip2): the
 boundary as a closed ring of paper units, a circle as two vertices with the bulge 1 and the arcs of a polyline kept as
@@ -715,7 +716,7 @@ endpoint `(26887409.79, -4422652.42)` outside its clip box starting at `x = 2688
 `(26887944.61, -4422456.76)` instead). The box of the display list is the box of what is shown, and the canvas, a
 plot and the images written clip every item to its region, an item too small to see (under half a pixel, drawn as one dot) as
 the others: its dot is left out where its middle is outside the region, and an item whose region's box lies off the view is not
-visited. A highlight (a hover or a selection laid over the scene) follows the same rule: it visits only the items whose part inside the clip is in the view, and draws one under half a pixel as one pixel of the highlight's colour (a wipeout or a text that small draws nothing). The canvas, the highlight and its threads put a block's clip on once for each run of consecutive items that share it, drawing the same pixels as a clip put on item by item. The boundary is read from the block's own coordinates, the origin of the block included, as AutoCAD 2021 keeps it: a
+visited. A highlight (a hover or a selection laid over the scene) follows the same rule: it visits only the items whose part inside the clip is in the view, and draws one under half a pixel as one pixel of the highlight's colour (a wipeout or a text that small draws nothing). The canvas, the highlight, faded overlays and their threads put a block's clip on once for each run of consecutive items that share it, drawing the same pixels as a clip put on item by item. The boundary is read from the block's own coordinates, the origin of the block included, as AutoCAD 2021 keeps it: a
 block of origin (1000, 500) inserted at (5000, 2000) and clipped to the world (5020, 2020) to (5080, 2080) has the region
 (5020, 2020) to (5080, 2080), whatever the origin. The frame of the boundary is a closed chain of its own
 (`IsClipFrame`, left out of a plot where XCLIPFRAME is 2, `IsNotPlotted`) that no clip touches; where XCLIPFRAME is 0, the
@@ -809,7 +810,7 @@ the space draws nothing of keep the library's extents.
 ```csharp
 var options = new CadOverlapOptions
 {
-    Words = new[] { "TEXT", "MTEXT", "DIMENSION" },   // null: TEXT, MTEXT, DIMENSION and MULTILEADER
+    Words = new[] { "TEXT", "MTEXT", "DIMENSION" },   // null: TEXT, MTEXT, DIMENSION, ARC_DIMENSION, LARGE_RADIAL_DIMENSION and MULTILEADER
     Over = new[] { "LINE", "ARC", "CIRCLE" },        // null: every kind, the words included
     Handles = null,                                   // or the handles the answer is about
 };

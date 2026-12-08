@@ -29,7 +29,7 @@ namespace OpenCAD2D.Mcp
                 case LocalBackend local:
                     return local.Document;
                 case RemoteBackend remote:
-                    return Prepared(CadDocument.From(remote.ReadDatabase(), remote.Name));
+                    return Prepared(CadDocument.FromSnapshot(remote.ReadDatabase(), remote.Name, remote.Path));
                 default:
                     throw new InvalidOperationException("The drawing is of a kind this server cannot read.");
             }
@@ -106,7 +106,7 @@ namespace OpenCAD2D.Mcp
                 allowOwn: true,
                 overwrite,
                 own,
-                createFolder: true
+                createFolder: false
             );
 
         private static string ResolveTarget(

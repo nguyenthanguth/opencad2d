@@ -236,7 +236,7 @@ namespace OpenCAD2D
             }
             else
             {
-                DxfFont.Glyph glyph = _file?.GlyphOf(c);
+                DxfFont.Glyph glyph = _file?.GlyphOf(c) ?? (c == 0x2205 ? _file?.GlyphOf(0x00D8) : null);
 
                 if (glyph == null || !glyph.HasInk)
                 {
@@ -319,7 +319,8 @@ namespace OpenCAD2D
             int from = i;
             i += c > 0xFFFF ? 2 : 1;
             bool blank = c == ' ' || c == 0xA0 || c == '\t';
-            DxfFont.Glyph glyph = _file?.GlyphOf(c == '\t' ? ' ' : c);
+            // AutoCAD 2021 substitutes U+00D8 (Ø) from the same TrueType font when U+2205 (∅) is absent (arial.ttf: ∅40, %%c40, Ø40 all measure 6.292633 x 2.692701 at height 2.5).
+            DxfFont.Glyph glyph = _file?.GlyphOf(c == '\t' ? ' ' : c) ?? (c == 0x2205 ? _file?.GlyphOf(0x00D8) : null);
 
             if (glyph == null)
             {

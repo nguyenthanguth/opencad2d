@@ -245,7 +245,7 @@ namespace OpenCAD2D
         {
             string offered =
                 settings.Type == CadHatchType.Solid ? "Solid"
-                : settings.Type == CadHatchType.UserDefined ? "_USER"
+                : settings.Type == CadHatchType.UserDefined ? "User defined"
                 : settings.Type == CadHatchType.Gradient ? "Gradient"
                 : settings.PatternName;
 
@@ -352,8 +352,19 @@ namespace OpenCAD2D
 
             if (!user && c.Input.Kind == CadInputKind.Text)
             {
+                string typed = c.Input.Text.Trim();
+
+                if (
+                    CadPatternFile.FindBuiltIn(typed) == null
+                    && CadHatchOrigin.FindOnSupportPath(typed, c.Document) == null
+                )
+                {
+                    c.Write("Pattern file not found.");
+                    yield break;
+                }
+
                 settings.Type = CadHatchType.Pattern;
-                settings.PatternName = c.Input.Text.Trim().ToUpperInvariant();
+                settings.PatternName = typed.ToUpperInvariant();
                 settings.PatternFile = null;
             }
             else if (user)
@@ -388,7 +399,9 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt.ForAngle(
-                "Specify an angle for the pattern",
+                settings.Type == CadHatchType.UserDefined
+                    ? "Specify angle for crosshatch lines"
+                    : "Specify an angle for the pattern",
                 null,
                 null,
                 Counted(c, settings.Angle * Math.PI / 180.0)
@@ -427,11 +440,9 @@ namespace OpenCAD2D
                 break;
             }
 
-            yield return CadPrompt.ForKeyword(
-                "Double hatch area?",
-                new[] { "Yes", "No" },
-                settings.Double ? "Yes" : "No"
-            );
+            yield return CadPrompt
+                .ForKeyword("Double hatch area?", new[] { "Yes", "No" }, settings.Double ? "Y" : "N")
+                .Refusing("Yes or No, please.");
 
             if (c.Input.Is("Yes") || c.Input.Is("No"))
             {

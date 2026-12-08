@@ -851,13 +851,22 @@ namespace OpenCAD2D
                     {
                         yield return CadPrompt.ForAngle("Angle between items " + FillWays(c), centre).Turning();
 
-                        if (c.Input.Kind == CadInputKind.Number && Math.Abs(c.Input.Number) > AngleEpsilon)
+                        if (c.Input.Kind != CadInputKind.Number)
                         {
-                            step = c.Input.Number;
-                            break;
+                            c.Write("Requires valid numeric angle or second point.");
+                            continue;
                         }
 
-                        c.Write("Requires valid numeric angle or second point.");
+                        double turn = c.Input.Number % (2.0 * Math.PI);
+
+                        if (Math.Abs(turn) <= AngleEpsilon || Math.Abs(Math.Abs(turn) - 2.0 * Math.PI) <= AngleEpsilon)
+                        {
+                            c.Write("Value must be nonzero.");
+                            continue;
+                        }
+
+                        step = c.Input.Number;
+                        break;
                     }
                 }
                 else
@@ -880,6 +889,7 @@ namespace OpenCAD2D
                     .ConvertAll(CadPreview.Flat);
                 yield return CadPrompt
                     .ForKeyword("Rotate arrayed objects?", new[] { "Yes", "No" }, "Y")
+                    .Refusing("Yes or No, please.")
                     .Previewing(CadPreview.Moving(c, c.Selected, input => turned));
                 Copies(c, c.Selected, PolarMoves(centre, basePoint, items, step, 1, 0.0, !c.Input.Is("No")));
                 yield break;
@@ -923,89 +933,109 @@ namespace OpenCAD2D
 
             if (rows > 1)
             {
-                yield return CadPrompt.ForPoint(
-                    "Enter the distance between rows or specify unit cell (---)",
-                    null,
-                    null,
-                    null,
-                    true
-                );
-
-                if (c.Input.IsPoint)
+                while (true)
                 {
-                    GeoPoint2 corner = c.Input.Point;
+                    yield return CadPrompt.ForPoint(
+                        "Enter the distance between rows or specify unit cell (---)",
+                        null,
+                        null,
+                        null,
+                        true
+                    );
 
-                    // The unit cell alone, a rectangle square to the UCS from the first corner to the cursor, as AutoCAD's
-                    // corner prompt draws it: no copies.
-                    CadUcs ucs = c.Session.Ucs;
-                    yield return CadPrompt
-                        .ForPoint("Specify opposite corner", corner)
-                        .Previewing(CadPreview.MakingOne(c, input =>
-                            {
-                                GeoPoint2 from = ucs.ToUcs(corner);
-                                GeoPoint2 to = ucs.ToUcs(input.Point);
-                                var cell = new DxfPolyline();
-                                cell.AddVertexAt(0, ucs.ToWorld(from), 0.0, 0.0, 0.0);
-                                cell.AddVertexAt(1, ucs.ToWorld(new GeoPoint2(to.X, from.Y)), 0.0, 0.0, 0.0);
-                                cell.AddVertexAt(2, ucs.ToWorld(to), 0.0, 0.0, 0.0);
-                                cell.AddVertexAt(3, ucs.ToWorld(new GeoPoint2(from.X, to.Y)), 0.0, 0.0, 0.0);
-                                cell.Closed = true;
-                                return Current(c, cell);
-                            }));
-
-                    if (!c.Input.IsPoint)
+                    if (c.Input.IsPoint)
                     {
-                        yield break;
+                        GeoPoint2 corner = c.Input.Point;
+
+                        // The unit cell alone, a rectangle square to the UCS from the first corner to the cursor, as AutoCAD's
+                        // corner prompt draws it: no copies.
+                        CadUcs ucs = c.Session.Ucs;
+                        yield return CadPrompt
+                            .ForPoint("Specify opposite corner", corner)
+                            .Previewing(CadPreview.MakingOne(c, input =>
+                                {
+                                    GeoPoint2 from = ucs.ToUcs(corner);
+                                    GeoPoint2 to = ucs.ToUcs(input.Point);
+                                    var cell = new DxfPolyline();
+                                    cell.AddVertexAt(0, ucs.ToWorld(from), 0.0, 0.0, 0.0);
+                                    cell.AddVertexAt(1, ucs.ToWorld(new GeoPoint2(to.X, from.Y)), 0.0, 0.0, 0.0);
+                                    cell.AddVertexAt(2, ucs.ToWorld(to), 0.0, 0.0, 0.0);
+                                    cell.AddVertexAt(3, ucs.ToWorld(new GeoPoint2(from.X, to.Y)), 0.0, 0.0, 0.0);
+                                    cell.Closed = true;
+                                    return Current(c, cell);
+                                }));
+
+                        if (!c.Input.IsPoint)
+                        {
+                            yield break;
+                        }
+
+                        GeoVector2 size = c.Session.Ucs.ToUcs(c.Input.Point - corner);
+                        across = size.X;
+                        up = size.Y;
+                        cell = true;
+                        break;
                     }
 
-                    GeoVector2 size = c.Session.Ucs.ToUcs(c.Input.Point - corner);
-                    across = size.X;
-                    up = size.Y;
-                    cell = true;
-                }
-                else if (
-                    c.Input.Kind != CadInputKind.Text
-                    || !CadUnits.TryLength(c.Input.Text, c.Session.Document.Database.Lunits, out up)
-                )
-                {
-                    c.Write("Requires a distance or two points.");
-                    yield break;
+                    if (
+                        c.Input.Kind == CadInputKind.Text
+                        && CadUnits.TryLength(c.Input.Text, c.Session.Document.Database.Lunits, out up)
+                    )
+                    {
+                        break;
+                    }
+
+                    c.Write("Requires number or two 2D corner points.");
                 }
             }
 
             if (columns > 1 && !cell)
             {
-                yield return CadPrompt.ForPoint("Specify the distance between columns (|||)", null, null, null, true);
-
-                if (c.Input.IsPoint)
+                while (true)
                 {
-                    // The distance shown by two points: the copies it would make to the cursor, the rows as far apart as typed.
-                    double typed = up;
-                    yield return CadPrompt
-                        .ForDistance("Specify second point", c.Input.Point)
-                        .Previewing(
-                            CadPreview.Moving(
-                                c,
-                                c.Selected,
-                                input =>
-                                    RectangularMoves(c, rows, columns, input.Number, typed).ConvertAll(CadPreview.Flat),
-                                true
-                            )
-                        );
+                    yield return CadPrompt.ForPoint(
+                        "Specify the distance between columns (|||)",
+                        null,
+                        null,
+                        null,
+                        true
+                    );
 
-                    if (c.Input.Kind != CadInputKind.Number)
+                    if (c.Input.IsPoint)
                     {
-                        yield break;
+                        // The distance shown by two points: the copies it would make to the cursor, the rows as far apart as typed.
+                        double typed = up;
+                        yield return CadPrompt
+                            .ForDistance("Specify second point", c.Input.Point)
+                            .Previewing(
+                                CadPreview.Moving(
+                                    c,
+                                    c.Selected,
+                                    input =>
+                                        RectangularMoves(c, rows, columns, input.Number, typed)
+                                            .ConvertAll(CadPreview.Flat),
+                                    true
+                                )
+                            );
+
+                        if (c.Input.Kind != CadInputKind.Number)
+                        {
+                            yield break;
+                        }
+
+                        across = c.Input.Number;
+                        break;
                     }
 
-                    across = c.Input.Number;
-                }
-                else if (
-                    c.Input.Kind != CadInputKind.Text
-                    || !CadUnits.TryLength(c.Input.Text, c.Session.Document.Database.Lunits, out across)
-                )
-                {
-                    yield break;
+                    if (
+                        c.Input.Kind == CadInputKind.Text
+                        && CadUnits.TryLength(c.Input.Text, c.Session.Document.Database.Lunits, out across)
+                    )
+                    {
+                        break;
+                    }
+
+                    c.Write("Requires numeric distance or two points.");
                 }
             }
 

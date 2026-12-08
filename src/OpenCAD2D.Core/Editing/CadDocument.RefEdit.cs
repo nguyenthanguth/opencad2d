@@ -1118,14 +1118,21 @@ namespace OpenCAD2D
                 return CadRefEdit.XrefChanged(xref.FullPath);
             }
 
+            string longPath = CadSettingsFile.LongIfNeeded(xref.FullPath);
+
+            if (!System.IO.File.Exists(longPath) || CadSettingsFile.IsReadOnly(longPath))
+            {
+                return CadRefEdit.XrefSaveFailed;
+            }
+
             try
             {
                 using (
                     new System.IO.FileStream(
-                        xref.FullPath,
+                        longPath,
                         System.IO.FileMode.Open,
                         System.IO.FileAccess.ReadWrite,
-                        System.IO.FileShare.Read
+                        System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete
                     )
                 )
                 {
@@ -1138,6 +1145,11 @@ namespace OpenCAD2D
                     || exception is NotSupportedException
                 )
             {
+                if (CadPaths.CanDelete(xref.FullPath))
+                {
+                    return null;
+                }
+
                 GeometryHelperLog.Warn("CadDocument: REFCLOSE cannot write " + xref.FullPath + ".", exception);
                 return CadRefEdit.XrefSaveFailed;
             }
@@ -1386,12 +1398,14 @@ namespace OpenCAD2D
                     }
                 }
 
+                ThrowIfDryRun();
+                WriteXrefFile(file, path);
+
                 foreach (DxfEntity host in hostEntities)
                 {
                     host.Erase();
                 }
 
-                WriteXrefFile(file, path);
                 string name = header.Name;
                 Xrefs.Forget(path);
                 CadXrefContent reread = Xrefs.Read(path);
@@ -1681,62 +1695,43 @@ namespace OpenCAD2D
         /// </summary>
         private static void WriteXrefFile(DxfDatabase file, string path)
         {
-            string temporary = System.IO.Path.Combine(
-                System.IO.Path.GetDirectoryName(path),
-                "opencad2d-refedit-" + Guid.NewGuid().ToString("N") + System.IO.Path.GetExtension(path)
-            );
-
             try
             {
-                string version = null;
+                string version = CadDrawingFile.ReadDwgVersion(path);
 
-                if (CadDrawingFile.IsDwg(path))
+                if (
+                    CadDrawingFile.IsDwgName(path)
+                    || CadDrawingFile.IsTemplateName(path)
+                    || CadDrawingFile.IsStandardsName(path)
+                )
                 {
-                    using (
-                        var stream = new System.IO.FileStream(
-                            path,
-                            System.IO.FileMode.Open,
-                            System.IO.FileAccess.Read,
-                            System.IO.FileShare.ReadWrite
-                        )
-                    )
+                    byte[] bytes = CadDrawingFile.EncodeDwg(file, version, null, null, out string left);
+
+                    if (left.Length > 0)
                     {
-                        var start = new byte[6];
-                        int read = stream.Read(start, 0, start.Length);
-                        string named = System.Text.Encoding.ASCII.GetString(start, 0, read);
-                        version = CadDrawingFile.IsDwgVersion(named) ? named : null;
+                        throw new NotSupportedException("The DWG writer leaves out " + left + ".");
                     }
+
+                    CadDrawingFile.WriteAtomically(
+                        path,
+                        temporary => System.IO.File.WriteAllBytes(temporary, bytes),
+                        false
+                    );
                 }
-
-                string left = CadDrawingFile.Save(file, temporary, version, null, null);
-
-                if (left.Length > 0)
+                else
                 {
-                    throw new NotSupportedException("The DWG writer leaves out " + left + ".");
+                    CadDrawingFile.WriteDxf(file, path, version, false);
                 }
-
-                System.IO.File.Copy(temporary, path, true);
             }
             catch (Exception exception)
                 when (exception is System.IO.IOException
                     || exception is UnauthorizedAccessException
                     || exception is NotSupportedException
+                    || exception is ArgumentException
                 )
             {
                 GeometryHelperLog.Warn("CadDocument: REFCLOSE could not write " + path + ".", exception);
                 throw new InvalidOperationException(CadRefEdit.XrefSaveFailed + " " + exception.Message, exception);
-            }
-            finally
-            {
-                try
-                {
-                    System.IO.File.Delete(temporary);
-                }
-                catch (Exception exception)
-                    when (exception is System.IO.IOException || exception is UnauthorizedAccessException)
-                {
-                    GeometryHelperLog.Debug("CadDocument: " + temporary + " was not deleted: " + exception.Message);
-                }
             }
         }
 

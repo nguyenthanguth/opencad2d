@@ -137,7 +137,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Gets whether a text style has at least one use counted by <see cref="CountUses"/>, stopping at the first reference found.
+        /// Gets whether a text style has at least one use counted by <see cref="CountUses"/>, reusing the drawing's cached use index.
         /// </summary>
         internal static bool IsUsed(DxfDatabase database, string name)
         {
@@ -156,15 +156,8 @@ namespace OpenCAD2D
                 return true;
             }
 
-            UseIndex cached = TryGetCachedUseIndex(database);
-
-            if (cached != null)
-            {
-                return cached.Entries.TryGetValue(name, out UseEntry entry)
-                    && (entry.TextUses > 0 || entry.OtherUses > 0);
-            }
-
-            return IsUsedUncached(database, name);
+            return GetOrBuildUseIndex(database).Entries.TryGetValue(name, out UseEntry entry)
+                && (entry.TextUses > 0 || entry.OtherUses > 0);
         }
 
         /// <summary>
@@ -619,19 +612,6 @@ namespace OpenCAD2D
             internal string FirstHolder;
         }
 
-        private static UseIndex TryGetCachedUseIndex(DxfDatabase database)
-        {
-            DxfFile file = database.File;
-
-            if (file == null || !UseIndexes.TryGetValue(file, out UseIndexBox box))
-            {
-                return null;
-            }
-
-            UseIndex index = box.Read();
-            return index != null && index.Edits == file.EditCount ? index : null;
-        }
-
         private static UseIndex GetOrBuildUseIndex(DxfDatabase database)
         {
             DxfFile file = database.File;
@@ -943,181 +923,6 @@ namespace OpenCAD2D
             }
 
             return new UseIndex(edits, entries);
-        }
-
-        private static bool IsUsedUncached(DxfDatabase database, string name)
-        {
-            // Check small table/dictionary references first so IsUsed avoids walking blocks whenever possible.
-            foreach (DxfDimStyleTableRecord dimStyle in database.DimStyleTable)
-            {
-                try
-                {
-                    DxfTextStyleTableRecord tx = dimStyle.Dimtxsty;
-
-                    if (tx != null && string.Equals(tx.Name, name, StringComparison.OrdinalIgnoreCase))
-                    {
-                        return true;
-                    }
-                }
-                catch (Exception exception)
-                    when (exception is InvalidOperationException || exception is ArgumentException)
-                {
-                    // Skip unreadable reference.
-                }
-            }
-
-            DxfDBDictionary tableStyles = database.TableStyleDictionary;
-
-            if (tableStyles != null)
-            {
-                foreach (DxfDBDictionaryEntry entry in tableStyles)
-                {
-                    if (entry.Value is DxfTableStyle tableStyle)
-                    {
-                        foreach (DxfRowType kind in CadTableStyleSettings.Kinds)
-                        {
-                            if (string.Equals(tableStyle.TextStyleName(kind), name, StringComparison.OrdinalIgnoreCase))
-                            {
-                                return true;
-                            }
-                        }
-                    }
-                }
-            }
-
-            DxfDBDictionary mleaderStyles = database.MLeaderStyleDictionary;
-
-            if (mleaderStyles != null)
-            {
-                foreach (DxfDBDictionaryEntry entry in mleaderStyles)
-                {
-                    if (
-                        entry.Value is DxfMLeaderStyle mleaderStyle
-                        && mleaderStyle.TextStyle != null
-                        && string.Equals(mleaderStyle.TextStyle.Name, name, StringComparison.OrdinalIgnoreCase)
-                    )
-                    {
-                        return true;
-                    }
-                }
-            }
-
-            foreach (DxfLinetypeTableRecord linetype in database.LinetypeTable)
-            {
-                for (int i = 0; i < linetype.NumDashes; i++)
-                {
-                    DxfTextStyleTableRecord shapeStyle = linetype.ShapeStyleAt(i);
-
-                    if (shapeStyle != null && string.Equals(shapeStyle.Name, name, StringComparison.OrdinalIgnoreCase))
-                    {
-                        return true;
-                    }
-                }
-            }
-
-            string targetHandle = database.TextStyleTable.Has(name) ? database.TextStyleTable[name].Handle : null;
-
-            foreach (DxfBlockTableRecord block in database.BlockTable)
-            {
-                foreach (DxfEntity entity in block)
-                {
-                    if (entity is DxfDBText text)
-                    {
-                        if (
-                            text.TextStyleName != null
-                            && string.Equals(text.TextStyleName, name, StringComparison.OrdinalIgnoreCase)
-                        )
-                        {
-                            return true;
-                        }
-                    }
-                    else if (entity is DxfMText mtext)
-                    {
-                        if (
-                            mtext.TextStyleName != null
-                            && string.Equals(mtext.TextStyleName, name, StringComparison.OrdinalIgnoreCase)
-                        )
-                        {
-                            return true;
-                        }
-                    }
-                    else if (entity is DxfDimension dimension)
-                    {
-                        string overrideName = ReadDimensionTextStyleOverrideName(dimension);
-
-                        if (
-                            overrideName != null
-                            && string.Equals(overrideName, name, StringComparison.OrdinalIgnoreCase)
-                        )
-                        {
-                            return true;
-                        }
-                    }
-                    else if (entity is DxfBlockReference insert)
-                    {
-                        foreach (DxfAttributeReference attribute in insert.AttributeCollection)
-                        {
-                            if (
-                                attribute.TextStyleName != null
-                                && string.Equals(attribute.TextStyleName, name, StringComparison.OrdinalIgnoreCase)
-                            )
-                            {
-                                return true;
-                            }
-                        }
-                    }
-                    else if (entity is DxfMLeader mleader)
-                    {
-                        if (
-                            !string.IsNullOrEmpty(targetHandle)
-                            && mleader.Item != null
-                            && string.Equals(
-                                ReadMLeaderTextStyleOverrideHandle(mleader.Item),
-                                targetHandle,
-                                StringComparison.OrdinalIgnoreCase
-                            )
-                        )
-                        {
-                            return true;
-                        }
-                    }
-                    else if (entity is DxfTable table)
-                    {
-                        for (int r = 0; r < table.NumRows; r++)
-                        {
-                            for (int col = 0; col < table.NumColumns; col++)
-                            {
-                                DxfTextStyleTableRecord cellStyle = table.TextStyle(r, col);
-
-                                if (
-                                    cellStyle != null
-                                    && string.Equals(cellStyle.Name, name, StringComparison.OrdinalIgnoreCase)
-                                )
-                                {
-                                    return true;
-                                }
-                            }
-                        }
-                    }
-                    else if (entity is DxfTolerance tolerance)
-                    {
-                        if (
-                            !string.IsNullOrEmpty(targetHandle)
-                            && tolerance.Item != null
-                            && string.Equals(
-                                ReadToleranceTextStyleOverrideHandle(tolerance.Item),
-                                targetHandle,
-                                StringComparison.OrdinalIgnoreCase
-                            )
-                        )
-                        {
-                            return true;
-                        }
-                    }
-                }
-            }
-
-            return false;
         }
 
         private static string ReadDimensionTextStyleOverrideName(DxfDimension dimension)

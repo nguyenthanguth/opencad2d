@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Threading;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -45,6 +46,10 @@ namespace OpenCAD2D
         // Extents-only boxes of entities that draw nothing (such as a hatch whose pattern places no line inside its loops):
         // kept off Items so PickIndex ignores them while Bounds (ZOOM Extents) and ZOOM Object still include them.
         private List<HiddenExtent> _hiddenExtents;
+        private Dictionary<string, DisplayBox> _hiddenBoundsByHandle;
+
+        // Exact layer indices (>= 63) for runs that set OverflowLayerBit, sorted by Run. Null when the drawing has <= 63 layers.
+        private List<OverflowLayerEntry> _overflowLayers;
         private RunList _runList;
 
         // How many runs belong to an entity with no handle, which a patch draws anew each time.
@@ -61,6 +66,9 @@ namespace OpenCAD2D
         // The items the runs close are in order and leave no gap between them: where they do not, a patch is made entity by entity.
         private int _tiledEnd;
         private bool _tiled = true;
+
+        // Entities and nested blocks skipped before drawing because their local bounds missed the active XCLIP region.
+        private int _preDrawCulled;
 
         // The bit of each layer the runs read, numbered as the layers were first met; looked up only, never enumerated.
         private readonly Dictionary<string, int> _layerBits;
@@ -112,6 +120,13 @@ namespace OpenCAD2D
 
         /// <summary>Gets the number of items.</summary>
         public int Count => _count;
+
+        /// <summary>Gets the number of entities and nested blocks skipped before drawing by XCLIP pre-draw culling, counted by
+        /// one build of this list (a list patched from an older one counts only what the patch drew again).</summary>
+        internal int PreDrawCulledCount => _preDrawCulled;
+
+        /// <summary>Records an entity or nested block skipped before drawing by XCLIP pre-draw culling.</summary>
+        internal void NotePreDrawCulled() => _preDrawCulled++;
 
         /// <summary>Adds an item at the front.</summary>
         /// <param name="item">The item.</param>
@@ -258,6 +273,7 @@ namespace OpenCAD2D
             }
 
             EnsureHiddenExtents().Add(new HiddenExtent(_runCount, handle, box));
+            _hiddenBoundsByHandle = null;
             _bounds = _bounds.Union(box);
 
             if (_tracking)
@@ -288,6 +304,34 @@ namespace OpenCAD2D
             if (_hiddenExtents == null || string.IsNullOrEmpty(handle))
             {
                 return DisplayBox.Empty;
+            }
+
+            if (_hiddenExtents.Count > 16)
+            {
+                Dictionary<string, DisplayBox> map = Volatile.Read(ref _hiddenBoundsByHandle);
+
+                if (map == null)
+                {
+                    map = new Dictionary<string, DisplayBox>(_hiddenExtents.Count, StringComparer.OrdinalIgnoreCase);
+
+                    for (int i = 0; i < _hiddenExtents.Count; i++)
+                    {
+                        HiddenExtent entry = _hiddenExtents[i];
+
+                        if (string.IsNullOrEmpty(entry.Handle))
+                        {
+                            continue;
+                        }
+
+                        map[entry.Handle] = map.TryGetValue(entry.Handle, out DisplayBox existing)
+                            ? existing.Union(entry.Bounds)
+                            : entry.Bounds;
+                    }
+
+                    Volatile.Write(ref _hiddenBoundsByHandle, map);
+                }
+
+                return map.TryGetValue(handle, out DisplayBox found) ? found : DisplayBox.Empty;
             }
 
             DisplayBox box = DisplayBox.Empty;
@@ -484,16 +528,21 @@ namespace OpenCAD2D
         /// <summary>Gets or sets whether an annotative object was met when the list was made, which a viewport of another scale draws model space again for.</summary>
         internal bool AnnotativeSeen { get; set; }
 
-        /// <summary>The bit a layer takes in the masks of the runs: one each for the first 63 layers met, the last shared by the rest.</summary>
-        internal ulong LayerBit(string layer)
+        /// <summary>The bit shared in <see cref="RunRecord.Layers"/> by every layer at index 63 or above.</summary>
+        internal const ulong OverflowLayerBit = 1UL << 63;
+
+        /// <summary>The sequential index assigned to a layer in this list (0..62 map to their own bits, >= 63 share <see cref="OverflowLayerBit"/> with exact indices kept in <see cref="_overflowLayers"/>).</summary>
+        internal int LayerIndex(string layer)
         {
-            if (!_layerBits.TryGetValue(layer ?? string.Empty, out int bit))
+            string key = layer ?? string.Empty;
+
+            if (!_layerBits.TryGetValue(key, out int bit))
             {
                 bit = _layerBits.Count;
-                _layerBits[layer ?? string.Empty] = bit;
+                _layerBits[key] = bit;
             }
 
-            return 1UL << Math.Min(bit, 63);
+            return bit;
         }
 
         /// <summary>The mask of the bits of some layers; nought where no run read any of them.</summary>
@@ -510,6 +559,57 @@ namespace OpenCAD2D
             }
 
             return mask;
+        }
+
+        /// <summary>Exact membership flags for layers at index 63 or above (indexed by <c>layerIndex - 63</c>), or null if none of <paramref name="layers"/> overflows bit 63.</summary>
+        internal bool[] OverflowLayerSet(IEnumerable<string> layers)
+        {
+            if (layers == null || _layerBits.Count <= 63)
+            {
+                return null;
+            }
+
+            bool[] set = null;
+
+            foreach (string layer in layers)
+            {
+                if (_layerBits.TryGetValue(layer ?? string.Empty, out int bit) && bit >= 63)
+                {
+                    set = set ?? new bool[_layerBits.Count - 63];
+                    set[bit - 63] = true;
+                }
+            }
+
+            return set;
+        }
+
+        /// <summary>Exact membership flags among <paramref name="among"/> for overflow layers (&gt;= 63) that satisfy <paramref name="holds"/>, or null if none do.</summary>
+        internal bool[] OverflowLayerSetWhere(Func<string, bool> holds, bool[] among)
+        {
+            if (among == null || _layerBits.Count <= 63)
+            {
+                return null;
+            }
+
+            bool[] result = null;
+
+            foreach (KeyValuePair<string, int> pair in _layerBits)
+            {
+                int idx = pair.Value - 63;
+
+                if (idx < 0 || idx >= among.Length || !among[idx])
+                {
+                    continue;
+                }
+
+                if (holds(pair.Key))
+                {
+                    result = result ?? new bool[among.Length];
+                    result[idx] = true;
+                }
+            }
+
+            return result;
         }
 
         /// <summary>
@@ -544,8 +644,26 @@ namespace OpenCAD2D
         }
 
         /// <summary>Closes the run of an entity drawn: the items added since <paramref name="start"/>, the layers it read, and the other entities and anonymous blocks it read (null for none), the first <paramref name="ownReads"/> drawn directly at depth 0.</summary>
-        internal void AddRun(string handle, int start, ulong layers, string[] reads, int ownReads = 0) =>
-            AddRecord(handle, start, _count - start, layers, reads, ownReads, _runInserted);
+        internal void AddRun(
+            string handle,
+            int start,
+            ulong layers,
+            string[] reads,
+            int ownReads = 0,
+            int overflowSingle = -1,
+            int[] overflowMany = null
+        ) =>
+            AddRecord(
+                handle,
+                start,
+                _count - start,
+                layers,
+                reads,
+                ownReads,
+                _runInserted,
+                overflowSingle,
+                overflowMany
+            );
 
         /// <summary>
         /// Takes the run of an entity from an older list of the same space as it was drawn there: its items and its layers; its
@@ -671,6 +789,24 @@ namespace OpenCAD2D
                     EnsureHiddenExtents()
                         .Add(new HiddenExtent(_runCount + entry.Run - first, entry.Handle, entry.Bounds));
                 }
+
+                _hiddenBoundsByHandle = null;
+            }
+
+            if (from._overflowLayers != null)
+            {
+                for (
+                    int e = from.FirstOverflowLayer(first);
+                    e < from._overflowLayers.Count && from._overflowLayers[e].Run <= last;
+                    e++
+                )
+                {
+                    OverflowLayerEntry entry = from._overflowLayers[e];
+                    EnsureOverflowLayers()
+                        .Add(
+                            new OverflowLayerEntry(_runCount + entry.Run - first, entry.SingleLayer, entry.ManyLayers)
+                        );
+                }
             }
 
             // Where the older list has no run without a handle, none of these has one: its handles are not read.
@@ -699,9 +835,15 @@ namespace OpenCAD2D
         /// to eight threads (each finds where its items go from the count of those kept before it), the insertion points of the
         /// runs dropped taken out one thread after them, in the order of the runs.
         /// </summary>
-        internal void CopyRunsHiding(DisplayList2 from, int first, int count, ulong hiding)
+        internal void CopyRunsHiding(
+            DisplayList2 from,
+            int first,
+            int count,
+            ulong hiding,
+            bool[] overflowHidden = null
+        )
         {
-            if (hiding == 0)
+            if (hiding == 0 && overflowHidden == null)
             {
                 CopyRuns(from, first, count);
                 return;
@@ -734,7 +876,7 @@ namespace OpenCAD2D
 
             if (count <= MostRunsOnOneThread)
             {
-                at = CopyHiding(from, first, end, hiding, at, run, true);
+                at = CopyHiding(from, first, end, hiding, overflowHidden, at, run, true);
             }
             else
             {
@@ -753,13 +895,15 @@ namespace OpenCAD2D
                     int n = 0;
                     var points = new List<int>();
                     var firsts = new List<int>();
+                    List<OverflowLayerEntry> ovList = overflowHidden != null ? from._overflowLayers : null;
+                    int ovIdx = ovList != null ? FirstForRun(ovList, from0) : 0;
 
                     for (int i = from0; i < to0; i++)
                     {
                         RunRecord record = fromRuns[i];
                         ulong read = record.Layers;
 
-                        if ((read & hiding) != 0 && (read & (read - 1)) == 0)
+                        if (IsHiddenSingleRun(read, hiding, i, ovList, ref ovIdx, overflowHidden))
                         {
                             if (record.Inserted)
                             {
@@ -810,7 +954,16 @@ namespace OpenCAD2D
                     {
                         int from0 = first + Math.Min(part * piece, count);
                         int to0 = first + Math.Min((part + 1) * piece, count);
-                        CopyHiding(from, from0, to0, hiding, places[part], run + (from0 - first), false);
+                        CopyHiding(
+                            from,
+                            from0,
+                            to0,
+                            hiding,
+                            overflowHidden,
+                            places[part],
+                            run + (from0 - first),
+                            false
+                        );
                     });
                 }
                 finally
@@ -835,9 +988,8 @@ namespace OpenCAD2D
                 for (int e = from.FirstRead(first); e < from._reads.Count && from._reads[e].Run <= last; e++)
                 {
                     ReadEntry entry = from._reads[e];
-                    ulong read = fromRuns[entry.Run].Layers;
 
-                    if ((read & hiding) == 0 || (read & (read - 1)) != 0)
+                    if (!from.IsRunHiddenSingle(entry.Run, hiding, overflowHidden))
                     {
                         EnsureReads().Add(new ReadEntry(_runCount + entry.Run - first, entry.Reads, entry.OwnCount));
                     }
@@ -853,9 +1005,8 @@ namespace OpenCAD2D
                 )
                 {
                     HiddenClipFrame entry = from._hiddenClipFrames[e];
-                    ulong read = fromRuns[entry.Run].Layers;
 
-                    if ((read & hiding) == 0 || (read & (read - 1)) != 0)
+                    if (!from.IsRunHiddenSingle(entry.Run, hiding, overflowHidden))
                     {
                         EnsureHiddenClipFrames().Add(new HiddenClipFrame(_runCount + entry.Run - first, entry.Frame));
                     }
@@ -871,13 +1022,30 @@ namespace OpenCAD2D
                 )
                 {
                     HiddenExtent entry = from._hiddenExtents[e];
-                    ulong read = fromRuns[entry.Run].Layers;
 
-                    if ((read & hiding) == 0 || (read & (read - 1)) != 0)
+                    if (!from.IsRunHiddenSingle(entry.Run, hiding, overflowHidden))
                     {
                         EnsureHiddenExtents()
                             .Add(new HiddenExtent(_runCount + entry.Run - first, entry.Handle, entry.Bounds));
                     }
+                }
+
+                _hiddenBoundsByHandle = null;
+            }
+
+            if (from._overflowLayers != null)
+            {
+                for (
+                    int e = from.FirstOverflowLayer(first);
+                    e < from._overflowLayers.Count && from._overflowLayers[e].Run <= last;
+                    e++
+                )
+                {
+                    OverflowLayerEntry entry = from._overflowLayers[e];
+                    EnsureOverflowLayers()
+                        .Add(
+                            new OverflowLayerEntry(_runCount + entry.Run - first, entry.SingleLayer, entry.ManyLayers)
+                        );
                 }
             }
 
@@ -908,12 +1076,23 @@ namespace OpenCAD2D
         /// items by one copy for each stretch that stood together. The points of the runs dropped are taken out here where
         /// <paramref name="dropHere"/> is set, else left to the caller. Where the items end.
         /// </summary>
-        private int CopyHiding(DisplayList2 from, int lo, int hi, ulong hiding, int at, int run, bool dropHere)
+        private int CopyHiding(
+            DisplayList2 from,
+            int lo,
+            int hi,
+            ulong hiding,
+            bool[] overflowHidden,
+            int at,
+            int run,
+            bool dropHere
+        )
         {
             DisplayItem2[] fromItems = from._items;
             DisplayItem2[] toItems = _items;
             RunRecord[] toRuns = _runs;
             RunRecord[] fromRuns = from._runs;
+            List<OverflowLayerEntry> ovList = overflowHidden != null ? from._overflowLayers : null;
+            int ovIdx = ovList != null ? FirstForRun(ovList, lo) : 0;
 
             // The items of the runs kept that follow one another in the older list are moved by one copy, the stretch flushed where a
             // run dropped, or one with items apart from them, comes: a call for each of 667 000 runs took more than the copying.
@@ -926,7 +1105,7 @@ namespace OpenCAD2D
                 RunRecord record = fromRuns[i];
                 ulong read = record.Layers;
 
-                if ((read & hiding) != 0 && (read & (read - 1)) == 0)
+                if (IsHiddenSingleRun(read, hiding, i, ovList, ref ovIdx, overflowHidden))
                 {
                     if (dropHere)
                     {
@@ -986,6 +1165,12 @@ namespace OpenCAD2D
         private List<HiddenExtent> EnsureHiddenExtents() =>
             _hiddenExtents ?? (_hiddenExtents = new List<HiddenExtent>());
 
+        private List<OverflowLayerEntry> EnsureOverflowLayers() =>
+            _overflowLayers ?? (_overflowLayers = new List<OverflowLayerEntry>());
+
+        /// <summary>The place in <see cref="_overflowLayers"/> of the first entry for a run, or after the last if none.</summary>
+        private int FirstOverflowLayer(int run) => FirstForRun(_overflowLayers, run);
+
         /// <summary>The place in <see cref="_hiddenExtents"/> of the first entry for a run, or after the last if none.</summary>
         private int FirstHiddenExtent(int run) => FirstForRun(_hiddenExtents, run);
 
@@ -1030,20 +1215,223 @@ namespace OpenCAD2D
         /// <summary>The handle of a run.</summary>
         internal string RunHandle(int run) => _runs[run].Handle;
 
-        /// <summary>The layers a run read, as <see cref="DisplayRun.Layers"/>.</summary>
-        internal ulong RunLayers(int run) => _runs[run].Layers;
+        /// <summary>Whether run <paramref name="run"/> read any layer in <paramref name="mask"/>, resolving overflow layers (&gt;= 63) exactly when <paramref name="overflowChanged"/> is provided.</summary>
+        internal bool RunReadsLayer(int run, ulong mask, bool[] overflowChanged)
+        {
+            ulong read = _runs[run].Layers;
+
+            if (overflowChanged == null)
+            {
+                return (read & mask) != 0;
+            }
+
+            if ((read & (mask & ~OverflowLayerBit)) != 0)
+            {
+                return true;
+            }
+
+            if ((read & OverflowLayerBit) == 0 || _overflowLayers == null)
+            {
+                return false;
+            }
+
+            int idx = FirstOverflowLayer(run);
+
+            if (idx >= _overflowLayers.Count || _overflowLayers[idx].Run != run)
+            {
+                return true;
+            }
+
+            return OverflowMatches(_overflowLayers[idx], overflowChanged);
+        }
+
+        private static bool OverflowMatches(OverflowLayerEntry entry, bool[] set)
+        {
+            if (entry.ManyLayers == null)
+            {
+                int idx = entry.SingleLayer - 63;
+                return idx >= 0 && idx < set.Length && set[idx];
+            }
+
+            int[] many = entry.ManyLayers;
+
+            for (int k = 0; k < many.Length; k++)
+            {
+                int idx = many[k] - 63;
+
+                if (idx >= 0 && idx < set.Length && set[idx])
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool IsHiddenSingleRun(
+            ulong read,
+            ulong lowHiding,
+            int run,
+            List<OverflowLayerEntry> ovList,
+            ref int ovIdx,
+            bool[] overflowHidden
+        )
+        {
+            if ((read & OverflowLayerBit) == 0)
+            {
+                return (read & lowHiding) != 0 && (read & (read - 1)) == 0;
+            }
+
+            if (overflowHidden == null)
+            {
+                return (read & lowHiding) != 0 && (read & (read - 1)) == 0;
+            }
+
+            if (read != OverflowLayerBit || ovList == null)
+            {
+                return false;
+            }
+
+            while (ovIdx < ovList.Count && ovList[ovIdx].Run < run)
+            {
+                ovIdx++;
+            }
+
+            if (ovIdx >= ovList.Count || ovList[ovIdx].Run != run)
+            {
+                return false;
+            }
+
+            OverflowLayerEntry entry = ovList[ovIdx];
+
+            if (entry.ManyLayers != null)
+            {
+                return false;
+            }
+
+            int idx = entry.SingleLayer - 63;
+            return idx >= 0 && idx < overflowHidden.Length && overflowHidden[idx];
+        }
+
+        private bool IsRunHiddenSingle(int run, ulong lowHiding, bool[] overflowHidden)
+        {
+            ulong read = _runs[run].Layers;
+
+            if ((read & OverflowLayerBit) == 0 || overflowHidden == null)
+            {
+                return (read & lowHiding) != 0 && (read & (read - 1)) == 0;
+            }
+
+            if (read != OverflowLayerBit || _overflowLayers == null)
+            {
+                return false;
+            }
+
+            int idx = FirstOverflowLayer(run);
+
+            if (idx >= _overflowLayers.Count || _overflowLayers[idx].Run != run)
+            {
+                return false;
+            }
+
+            OverflowLayerEntry entry = _overflowLayers[idx];
+
+            if (entry.ManyLayers != null)
+            {
+                return false;
+            }
+
+            int layerIdx = entry.SingleLayer - 63;
+            return layerIdx >= 0 && layerIdx < overflowHidden.Length && overflowHidden[layerIdx];
+        }
 
         /// <summary>
         /// Puts the numbers of the runs that read a layer of a mask into a list, in order, but for those that read one layer of
         /// <paramref name="hiding"/> and no other (see <see cref="CopyRunsHiding"/>).
         /// </summary>
-        internal void AddRunsReading(ulong mask, List<int> into, ulong hiding)
+        internal void AddRunsReading(
+            ulong mask,
+            List<int> into,
+            ulong hiding,
+            bool[] overflowChanged = null,
+            bool[] overflowHidden = null
+        )
         {
+            if (overflowChanged == null && overflowHidden == null)
+            {
+                for (int i = 0; i < _runCount; i++)
+                {
+                    ulong read = _runs[i].Layers;
+
+                    if ((read & mask) != 0 && !((read & hiding) != 0 && (read & (read - 1)) == 0))
+                    {
+                        into.Add(i);
+                    }
+                }
+
+                return;
+            }
+
+            ulong lowMask = mask & ~OverflowLayerBit;
+            ulong lowHiding = hiding & ~OverflowLayerBit;
+            List<OverflowLayerEntry> ovList = _overflowLayers;
+            int ovIdx = 0;
+
             for (int i = 0; i < _runCount; i++)
             {
                 ulong read = _runs[i].Layers;
+                bool touched = (read & lowMask) != 0;
+                bool isHiddenSingle = false;
 
-                if ((read & mask) != 0 && !((read & hiding) != 0 && (read & (read - 1)) == 0))
+                if ((read & OverflowLayerBit) == 0)
+                {
+                    if (touched)
+                    {
+                        isHiddenSingle = (read & lowHiding) != 0 && (read & (read - 1)) == 0;
+                    }
+                }
+                else
+                {
+                    if (ovList != null)
+                    {
+                        while (ovIdx < ovList.Count && ovList[ovIdx].Run < i)
+                        {
+                            ovIdx++;
+                        }
+
+                        if (ovIdx < ovList.Count && ovList[ovIdx].Run == i)
+                        {
+                            OverflowLayerEntry entry = ovList[ovIdx];
+
+                            if (!touched && overflowChanged != null)
+                            {
+                                touched = OverflowMatches(entry, overflowChanged);
+                            }
+
+                            if (
+                                touched
+                                && read == OverflowLayerBit
+                                && overflowHidden != null
+                                && entry.ManyLayers == null
+                            )
+                            {
+                                int idx = entry.SingleLayer - 63;
+                                isHiddenSingle = idx >= 0 && idx < overflowHidden.Length && overflowHidden[idx];
+                            }
+                        }
+                        else if (overflowChanged != null)
+                        {
+                            // Fallback for a run carrying OverflowLayerBit without an exact overflow record.
+                            touched = true;
+                        }
+                    }
+                    else if (overflowChanged != null)
+                    {
+                        touched = true;
+                    }
+                }
+
+                if (touched && !isHiddenSingle)
                 {
                     into.Add(i);
                 }
@@ -1300,7 +1688,9 @@ namespace OpenCAD2D
             ulong layers,
             string[] reads,
             int ownReads,
-            bool inserted
+            bool inserted,
+            int overflowSingle = -1,
+            int[] overflowMany = null
         )
         {
             _runInserted = false;
@@ -1308,6 +1698,11 @@ namespace OpenCAD2D
             if (reads != null)
             {
                 EnsureReads().Add(new ReadEntry(_runCount, reads, ownReads));
+            }
+
+            if ((layers & OverflowLayerBit) != 0 && (overflowSingle >= 63 || overflowMany != null))
+            {
+                EnsureOverflowLayers().Add(new OverflowLayerEntry(_runCount, overflowSingle, overflowMany));
             }
 
             if (string.IsNullOrEmpty(handle))
@@ -1322,6 +1717,22 @@ namespace OpenCAD2D
 
             Track(start, count);
             _runs[_runCount++] = new RunRecord(handle, start, count, layers, inserted);
+        }
+
+        private readonly struct OverflowLayerEntry : IRunEntry
+        {
+            public OverflowLayerEntry(int run, int singleLayer, int[] manyLayers)
+            {
+                Run = run;
+                SingleLayer = singleLayer;
+                ManyLayers = manyLayers;
+            }
+
+            public int Run { get; }
+
+            public int SingleLayer { get; }
+
+            public int[] ManyLayers { get; }
         }
 
         private interface IRunEntry

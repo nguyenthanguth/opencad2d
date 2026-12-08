@@ -632,6 +632,7 @@ namespace OpenCAD2D
                             Layer = part.Layer,
                             Color = part.Color,
                             LineWeight = part.LineWeight,
+                            Linetype = part.Linetype,
                         }
                     );
                 }

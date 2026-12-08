@@ -448,8 +448,8 @@ written in: a layout of inches stays one of inches.
 
 An `Entity` is a copy with a `handle`, a `dxf_type` (`"LINE"`, `"CIRCLE"`, `"LWPOLYLINE"`, the `DxfName` of its `net`) and the `DxfEntity` as `net`; after
 changing `net`, `drawing.modify(entity)` and `drawing.commit()` write it back (an in-place edit such as `move`, `rotate`, `scale` or `mirror(..., erase_source=True)` refreshes `net` with a new copy). The numbers above came from a run of the built
-wheel on .NET 8 (`new_file`, the three adds, `commit`, `save_as`, `open_file`). `pick_point` and the other picks need somebody
-to ask, so on a drawing of a file they raise `RuntimeError`. `make_drawing.py` and `list_layers.py` of
+wheel on .NET 8 (`new_file`, the three adds, `commit`, `save_as`, `open_file`). `pick_point`, `pick_object` and `pick_objects` need somebody
+to ask, so on a drawing of a file they raise `RuntimeError`; in a running app (both in a tool and over `connect()`) pressing Enter gives `None` or `[]` and pressing Esc raises `Cancelled` (against an older app that reports Enter and Esc identically, Enter over `connect()` also raises `Cancelled`). `make_drawing.py` and `list_layers.py` of
 [Python examples](python-examples.md) are written this way.
 
 A `Drawing` of the app or of a running app also moves the view and reads it as a `Box` (`zoom_extents`, `zoom_window`, `pan`,
@@ -471,7 +471,8 @@ is not in the undo step ([below](#going-below-the-calls)).
 
 Records come first. `text_styles.add(name, font, x_scale, height)` and `dimension_styles.add(name, text_style, scale, text_height,
 arrow_size, **variables)` queue a style (the dimension style starts from ISO-25's variables, as the Dimension Style Manager's New does,
-and `Dimdec=1` or any other variable of the library sets one more), and `linetypes.load(name, file=None)` queues a linetype of the
+and `Dimdec=1` or any other variable of the library sets one more; naming a text style, linetype or arrowhead block (`Dimblk`, `Dimblk1`,
+`Dimblk2`, `Dimldrblk`) that is neither built in nor in the drawing raises `ValueError`), and `linetypes.load(name, file=None)` queues a linetype of the
 built-in set (`OpenCAD2D.lin`: DASHED, HIDDEN, CENTER, PHANTOM, DOT, DASHDOT, DIVIDE, BORDER, each with its `2` and `X2`, GAS_LINE
 and the ISO ones) or of a `.lin` file of yours, in the units of the drawing. They are written first in the commit, so a layer or an
 object of the same commit can name them:
@@ -691,7 +692,7 @@ abs(hits.boxes[0][0] - across) < 1e-9                        # True: the part of
 
 A pair is one row, however many of the parts of the two meet, with the box of all the places they do. Where both objects are words
 the one drawn first is `words`. `kinds` names the DXF types whose words are looked at (`"TEXT"`, `"MTEXT"`, `"DIMENSION"`,
-`"MULTILEADER"`, which are the default; the words of an INSERT, its attributes and the text of its block, are of the kind `"INSERT"`),
+`"ARC_DIMENSION"`, `"LARGE_RADIAL_DIMENSION"`, `"MULTILEADER"`, which are the default; the words of an INSERT, its attributes and the text of its block, are of the kind `"INSERT"`),
 `over` the types they are looked at against (every kind where None, words included). `of` limits the answer to the pairs in which
 one of those objects stands on either side, which is what a program that has moved one text wants and costs a few milliseconds:
 
@@ -802,7 +803,7 @@ in its turn and the pieces come out with the path of the block around it. `to_gr
 objects of one layout.
 
 From outside the app, and in a tool of the app, the same three calls ask the app for the text (`CadRemoteDocument.ExportJson` and
-`ExportGraph(layout, tolerance)` and `ExportGraph(layout, tolerance, maxEdges)`), and C# gets it from `CadDrawingJson.Write`,
+`ExportGraph(layout, tolerance)` and `ExportGraph(layout, tolerance, maxEdges)`, falling back to a temporary file automatically when the JSON exceeds 64 MiB so drawings of any size return the full text as on a file), and C# gets it from `CadDrawingJson.Write`,
 `CadFlatten.Walk` and `CadDrawingGraph.Build` of the core (`Build(document, layout, tolerance, maxEdges)` for a cap).
 
 ### Measuring before placing: measure, free space and fits
@@ -1686,7 +1687,7 @@ not installed there, as the app brings its own copy of the package. [Python comm
 The wheel carries the stubs of the library, so an editor completes the .NET names and checks a script that uses them. They
 are a PEP 561 stub package per top-level namespace, `GeometryHelper-stubs` and `OpenCAD2D-stubs` (an `__init__.pyi` for each
 of the 19 namespaces of the two libraries), and `System-stubs`, the few BCL classes the library's signatures name, as pythonnet spells them: `System.Array[T]`,
-`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 954 types and 19 720 members (a member is one stub
+`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 956 types and 19 748 members (a member is one stub
 entry, each overload once), and the summary of each type and member as its docstring, so hovering `GeoPoint3(` in Pylance
 shows its overloads and what each does. A class written in several files shows all its summaries joined in the hover.
 The same text is on the docs site as the [Python API](../docfx/python-api/index.md), a page for each type with

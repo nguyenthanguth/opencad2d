@@ -326,12 +326,14 @@ namespace OpenCAD2D
         /// <param name="table">The table.</param>
         /// <param name="reason">One of <see cref="CadFieldContexts"/>: why the fields are worked out.</param>
         /// <param name="variable">What a system variable holds as text, for the command line's session; null for none.</param>
+        /// <param name="undo">Optional list receiving callbacks to restore each cell changed by this call to its prior value and format.</param>
         /// <returns>How many cells were changed.</returns>
         internal static int UpdateFields(
             CadDocument document,
             DxfTable table,
             int reason = CadFieldContexts.Demand,
-            Func<string, string> variable = null
+            Func<string, string> variable = null,
+            IList<Action> undo = null
         )
         {
             IReadOnlyList<DxfCellRange> cells = table.GetFieldCells();
@@ -353,7 +355,8 @@ namespace OpenCAD2D
 
                 foreach (DxfCellRange cell in cells)
                 {
-                    object result = circular.Contains(cell.TopRow * columns + cell.LeftColumn)
+                    int key = cell.TopRow * columns + cell.LeftColumn;
+                    object result = circular.Contains(key)
                         ? CadTableFormula.Error
                         : WorkOut(document, table, cell.TopRow, cell.LeftColumn, reason, variable);
 
@@ -369,6 +372,26 @@ namespace OpenCAD2D
                         DxfDataType kind = table.DataType(cell.TopRow, cell.LeftColumn);
                         DxfUnitType unit = table.UnitType(cell.TopRow, cell.LeftColumn);
                         string format = table.Format(cell.TopRow, cell.LeftColumn);
+
+                        if (undo != null && !changed.Contains(key))
+                        {
+                            int r = cell.TopRow;
+                            int c = cell.LeftColumn;
+                            object priorValue = now;
+                            DxfDataType priorKind = kind;
+                            DxfUnitType priorUnit = unit;
+                            string priorFormat = format;
+                            undo.Add(() =>
+                            {
+                                table.SetFieldValue(r, c, priorValue);
+
+                                if (priorValue is int || priorValue is double)
+                                {
+                                    ApplyCellFormat(table, r, c, priorKind, priorUnit, priorFormat);
+                                }
+                            });
+                        }
+
                         object written =
                             kind == DxfDataType.Double && result is int whole ? (object)(double)whole : result;
                         table.SetFieldValue(cell.TopRow, cell.LeftColumn, written);
@@ -378,7 +401,7 @@ namespace OpenCAD2D
                             ApplyCellFormat(table, cell.TopRow, cell.LeftColumn, kind, unit, format);
                         }
 
-                        changed.Add(cell.TopRow * columns + cell.LeftColumn);
+                        changed.Add(key);
                         again = true;
                     }
                 }

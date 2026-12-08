@@ -180,10 +180,11 @@ namespace OpenCAD2D
             DisplayBox union = DisplayBox.Empty;
             bool hasText = false;
             List<string> anonymousReads = null;
+            HashSet<string> anonymousReadSet = null;
 
             if (content.IsAnonymous)
             {
-                AddAnonymousRead(ref anonymousReads, block.Handle);
+                AddAnonymousRead(ref anonymousReads, ref anonymousReadSet, block.Handle);
             }
 
             for (int i = 0; i < entities.Count; i++)
@@ -195,7 +196,7 @@ namespace OpenCAD2D
                     return BoundsUnbounded;
                 }
 
-                CollectEntityAnonymousReads(entities[i], ref anonymousReads);
+                CollectEntityAnonymousReads(entities[i], ref anonymousReads, ref anonymousReadSet);
 
                 if (state == BoundsEmpty)
                 {
@@ -229,7 +230,7 @@ namespace OpenCAD2D
             return content.BlockBoundsState;
         }
 
-        private void CollectEntityAnonymousReads(DxfEntity entity, ref List<string> into)
+        private void CollectEntityAnonymousReads(DxfEntity entity, ref List<string> into, ref HashSet<string> intoSet)
         {
             DxfBlockTableRecord childBlock = ChildBlockOf(entity);
 
@@ -245,16 +246,16 @@ namespace OpenCAD2D
             {
                 for (int i = 0; i < reads.Length; i++)
                 {
-                    AddAnonymousRead(ref into, reads[i]);
+                    AddAnonymousRead(ref into, ref intoSet, reads[i]);
                 }
             }
             else if (childContent?.IsAnonymous ?? IsAnonymous(childBlock))
             {
-                AddAnonymousRead(ref into, childBlock.Handle);
+                AddAnonymousRead(ref into, ref intoSet, childBlock.Handle);
             }
         }
 
-        private static void AddAnonymousRead(ref List<string> into, string handle)
+        private static void AddAnonymousRead(ref List<string> into, ref HashSet<string> intoSet, string handle)
         {
             if (string.IsNullOrEmpty(handle))
             {
@@ -267,6 +268,16 @@ namespace OpenCAD2D
                 return;
             }
 
+            if (intoSet != null)
+            {
+                if (intoSet.Add(handle))
+                {
+                    into.Add(handle);
+                }
+
+                return;
+            }
+
             for (int i = 0; i < into.Count; i++)
             {
                 if (string.Equals(into[i], handle, StringComparison.OrdinalIgnoreCase))
@@ -276,6 +287,11 @@ namespace OpenCAD2D
             }
 
             into.Add(handle);
+
+            if (into.Count >= 8)
+            {
+                intoSet = new HashSet<string>(into, StringComparer.OrdinalIgnoreCase);
+            }
         }
 
         private sbyte GetEntityLocalBox(BlockContent content, int index, int depth, out DisplayBox box)

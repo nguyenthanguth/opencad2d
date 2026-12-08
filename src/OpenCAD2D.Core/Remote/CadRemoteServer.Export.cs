@@ -25,6 +25,11 @@ namespace OpenCAD2D
 
             double tolerance = NumberMember(request, "tolerance", 0.001);
             double cap = NumberMember(request, "maxEdges", int.MaxValue);
+            if (TextMember(request, "path") != null && document.RefuseIfDryRun(out string dryRun))
+            {
+                throw new Refusal(dryRun);
+            }
+
             string file = TextMember(request, "path") == null ? null : OutputTarget(document, request, ".json");
 
             try
@@ -50,7 +55,7 @@ namespace OpenCAD2D
                     var encoding = new UTF8Encoding(false);
                     WithOutputFolder(file, () =>
                     {
-                        File.WriteAllText(file, text, encoding);
+                        CadSettingsFile.ReplacingText(file, text, encoding);
                         return 0;
                     });
                     return new JsonObject().Set("path", file).Set("bytes", (long)encoding.GetByteCount(text));

@@ -158,7 +158,7 @@ error and gives it back as a value:
 (vl-catch-all-error-message r)     ; "bad argument type: consp 1"
 ```
 
-The list of arguments may be left out: `(vl-catch-all-apply '(lambda () 5))` is `5`.
+The list of arguments may be left out: `(vl-catch-all-apply '(lambda () 5))` is `5`. A dotted argument list such as `(vl-catch-all-apply '+ '(1 . 2))` is caught as an error object whose message is `bad tail of lambda formal arguments list: 2`, matching AutoCAD 2021.
 
 A routine that calls itself without end stops at 20 000 nested calls with `internal stack limit reached (simulated)`, as
 AutoCAD's does at its own limit, and neither `*error*` nor `vl-catch-all-apply` sees it. The presenter keeps running. So
@@ -182,6 +182,12 @@ default line. `vl-exit-with-error` and `vl-exit-with-value` end the evaluation q
 
 A loop of a million steps, `(repeat 1000000 (setq i (1+ i)))`, takes 48 ms here and 157 ms in AutoCAD 2021, both measured on
 one machine, the presenter's a Release build.
+
+Drawing functions keep up on large drawings (Release build, medians of 3 runs): adding, checking and removing 20 000
+entities with `ssadd`/`ssmemb`/`ssdel` takes 46 ms; on a drawing of 20 000 entities, 1 000 `entget` calls on extended
+records take 23 ms, 1 000 `handent` calls for missing handles 15 ms, making 1 000 lines with extended data by `entmakex`
+137 ms, 500 `entmod` + `entupd` edits 328 ms, and `(ssget "X" '((0 . "LINE") (8 . "WALLS")))` 41 ms; walking 6 000
+entities with a multi-column `MTEXT` by `entnext` takes 22 ms, and walking 2 000 layers by `tblnext` 14 ms.
 
 ## Typing at the command line
 
@@ -910,11 +916,7 @@ so `(ssget ":L" '((0 . "LINE")))` says `2 found` for the two lines of the three;
 and `1 was on a locked layer.` and keeps nothing; and a pick after it says `1 found, 1 total`, the locked pick counting as
 the first. `Previous` is left the same way. When nothing is left the answer is `nil`. With `":S"` no `found` line is written
 and the pick or `ALL` ends the selection at once: only the locked message comes, and a pick of a locked object alone gives `nil`.
-`(ssget "X:L")`, `(ssget ":SL")`, `(ssget "::S")` and `(ssget ":S:")` are `; error: bad ssget mode string`, invalid point lists such
-as `(ssget '(1))` and `(ssget '(1 2 3 4))` are `; error: bad point argument` (while non-finite points return `nil`), and malformed
-filter lists raise `; error: bad point argument`, `; error: bad SSGET list`, `; error: bad SSGET list value` or
-`; error: bad argument type: consp` matching AutoCAD 2021 (while invalid `-4` logical groupings return `nil`). A selection with no
-`:L` keeps the locked objects, as before.
+`(ssget "X:L")`, `(ssget ":SL")`, `(ssget "::S")`, `(ssget ":S:")` and invalid colon letters (`:B`, `:G`, `:I`, `:M`, `:R`, `:U`, `:V`, `:X`) are `; error: bad ssget mode string`; prompting colon letters are `:A`, `:D`, `:E`, `:L`, `:N`, `:P` and `:S`; any `:` or `+.` mode carrying `C` or `W` requires two points (`; error: bad point argument`, then `; error: bad ssget mode string`, except `+.:C`, `+.:C:S` and `+.:S:C` with two points which return `nil`, and `:C`, `:C:S` and `:S:C` with two points which still raise `; error: bad point argument` here where AutoCAD selects); otherwise one carrying `F` (without `X`, `L`, `P` or `I`) checks its point list like plain `"F"`, `"WP"` and `"CP"` (missing, `nil`, a single 2D/3D point such as `(ssget "F" '(0 0))` or a list holding an invalid point list raises `; error: bad list of points`, a non-list or non-list element raises `; error: bad point argument`, and a valid list in a `:`/`+.` mode raises `; error: bad ssget mode string`); empty, unknown single-letter or colon modes `:H`, `:J`, `:O`, `:Q`, `:T`, `:Y`, `:Z` (such as `(ssget "")` and `(ssget "Y")`) raise `; error: too few arguments`; missing or invalid points in `"W"`, `"C"`, `"WP"`, `"CP"`, `"F"` or pick calls raise `; error: bad point argument` or `; error: bad list of points` (while non-finite pick points return `nil`), extra arguments after `"X"`, `"A"`, `"L"`, `"P"`, `"I"`, `"WP"`, `"CP"`, `"F"`, a pick point, or `"W"`/`"C"` with a `nil` filter raise `; error: too many arguments`, and malformed filter lists raise `; error: bad point argument`, `; error: bad SSGET list`, `; error: bad SSGET list value` or `; error: bad argument type: consp` matching AutoCAD 2021 (while invalid `-4` logical groupings return `nil`). A selection with no `:L` keeps the locked objects, as before.
 
 A filter list keeps only the objects that match, and with an interactive `ssget` counts only those: `(ssget '((0 . "CIRCLE")))`
 at `Select objects: ALL` says `1 found` in a drawing that has one circle among five objects. The groups of a filter are:
@@ -1129,8 +1131,8 @@ viewport or application, the table and the name in any case: `(tblsearch "layer"
 frozen and 4 for locked. A record of BLOCK has its description `(4 . "")` after the flags and ends with `(-2 . ename)`, the first
 entity of the block, or the ENDBLK of a block with none. A linetype's list has no `74` group where it is 0, a text style's `50` is the obliquing in radians
 (`0.261799` for 15 degrees), a UCS ends with `(79 . 0) (146 . 0.0)` and a view with `(72 . 0) (110 0.0 0.0 0.0) (111 1.0 0.0
-0.0) (112 0.0 1.0 0.0) (79 . 0) (146 . 0.0)`. An unknown table is
-`AutoCAD rejected function: invalid table function argument(s): "FOO" "x"`. `(tblnext table [rewind])` walks the records in
+0.0) (112 0.0 1.0 0.0) (79 . 0) (146 . 0.0)`. An unknown table in `tblsearch` or `tblnext` is
+`AutoCAD rejected function: invalid table function argument(s): "FOO" "x"` (with the default `nil` shown for one-argument `tblnext`), whereas `tblobjname` returns `nil` for an unknown table name after checking both arguments are strings. `(tblnext table [rewind])` walks the records in
 the order of the table, from the first when `rewind` is `T`; for LTYPE it leaves out ByBlock and ByLayer, which `tblsearch`
 still finds. `(tblobjname table name)` is the record's entity name, and `entget` of it gives the whole record.
 
@@ -1279,12 +1281,12 @@ Variables added for routines:
 | `PROGRAM` | `"acad"`, read-only (as in AutoCAD 2021, so routines that test `PROGRAM` take AutoCAD's path) |
 | `PLATFORM` | `"Microsoft Windows NT Version 6.2 (x64)"`, read-only (as in AutoCAD 2021) |
 | `ACADVER` | `"24.0"`, read-only: the AutoCAD version whose behaviour the presenter follows, so a routine that checks the version takes AutoCAD 2021's path |
-| `ERRNO` | `-32768` to `32767`, 0 at first, kept for the session without undo |
+| `ERRNO` | `0` to `32767` in `SETVAR` (`-32768` to `32767` in AutoLISP `setvar`), 0 at first, kept for the session without undo |
 | `OSMODE` (headless) | `0` to `32767`, `167` at first, registered automatically when a session has no window (replaced by the window's own `OSMODE` when hosted in WPF) |
 | `CMDACTIVE` | read-only: 1 while a command runs, 2 transparent, 4 a script |
 | `CMDNAMES` | read-only: the name of the command running, `""` for none |
 | `UCSXDIR`, `UCSYDIR` | read-only: the axes of the UCS |
-| `LISPINIT` | read-only, 1 |
+| `LISPINIT` | `0` or `1`, 1 at first, undone by `U`, persisted in settings |
 | `BLIPMODE`, `MENUECHO` | kept and without effect |
 | `NOMUTT` | 0 or 1, kept for the session, 0 at first; with 1 and CMDECHO on, a routine's `command` writes [one line](#nomutt) and no prompts |
 | every dimension variable | `DIMASZ`, `DIMTXSTY`, `DIMSAH`, `DIMBLK1` and the rest, as system variables of the drawing's header, typed alone or set with SETVAR with AutoCAD's prompts (`Enter new value for DIMSAH <OFF>:` takes ON or OFF); the name of an arrowhead (`DIMBLK`, `DIMBLK1`, `DIMBLK2`, `DIMLDRBLK`) is read without its underscore, `"_None"` as `"None"` and `"_DOT"` as `"Dot"`, a period is the default, `""` is refused and an unknown block writes `Block "nosuch" not defined` before the refusal |
@@ -1297,9 +1299,9 @@ is `0.0`. `(distance p1 p2)` is three-dimensional when both points are, otherwis
 3.0 3.0)`, and `(polar '(0 0) pi 1)` is `(-1.0 1.22465e-16)` as AutoCAD writes it. `(inters a b c d [onseg])` takes
 the segments by default, so `(inters '(0 0) '(1 0) '(5 -5) '(5 5))` is `nil` and with `nil` as the fifth argument the lines
 meet at `(5.0 0.0)`; parallel lines and skew lines in space give `nil`, and two-dimensional points give a two-dimensional
-point. A point of the wrong kind is `bad argument type: 2D/3D point: 5` for `(polar 5 0 1)`, and for `inters` and `distance`.
+point. A point of the wrong kind is `bad argument type: 2D/3D point: 5` for `(polar 5 0 1)`, and for `inters`, `distance`, `angle` and `cvunit`; a point with any coordinate above `1e99` in magnitude raises `invalid point`.
 
-`(cvunit value from to)` converts with a table of the presenter's own: lengths (mm, cm, m, km, inch or in, foot or ft, yard
+`(cvunit value from to)` converts a number or a 2D/3D point with a table of the presenter's own: lengths (mm, cm, m, km, inch or in, foot or ft, yard
 or yd, mile), angles (degree, radian, grad), areas and volumes written as "square" or "cubic" before a length (`"square foot"`), masses (g,
 kg, lb) and times (second, minute, hour, day). `(cvunit 1 "inch" "mm")` is `25.4`, `(cvunit 1 "square foot" "square inch")`
 is `144.0`, `(cvunit '(1 2) "inch" "mm")` is `(25.4 50.8)`, and a unit that is unknown or does not match,
@@ -1309,7 +1311,9 @@ kelvin (`k`), celsius (`centigrade`, `c`), rankine and fahrenheit, which are con
 used as they are), `(cvunit 0 "kelvin" "fahrenheit")` is `-459.67`, and a temperature and a length give `nil`.
 
 `(trans pt from to [disp])` converts a point or a vector between systems: 0 is the WCS, 1 the UCS, 2 the DCS (the same as the
-WCS here, since the presenter's views are in plan), 3 the paper space DCS, an entity name its ECS, or a normal as a list. With
+WCS here, since the presenter's views are in plan), 3 the paper space DCS, an entity name its ECS, or a 2D/3D extrusion vector as a list (a zero extrusion vector maps points to `(0.0 0.0 0.0)`; `+Z` of any length is the WCS, another extrusion vector up to
+`1e-10` long is used as it is, not made a unit vector, and between two extrusion vectors within `1e-10` of each other the
+point comes back unchanged, as in AutoCAD 2021; an invalid system raises `bad argument type: coordinate system specification`). With
 `disp` not nil the origin is left out, so that a vector is converted. A two-dimensional point gives a three-dimensional one.
 With the UCS moved to `10,10`:
 
@@ -1325,7 +1329,7 @@ Command: (trans '(1 2 0) 1 0 T)
 `(osnap pt modes)` gives the nearest snap of the modes, comma separated and with or without the `_` (`end`, `mid`, `cen`, `nod`,
 `qua`, `int`, `ins`, `per`, `tan`, `nea`, `app`, `non`), from any object whose visible geometry enters a square box of
 `APERTURE` pixels around `pt` at the current view's scale (`APERTURE / PixelsPerUnit`, returning the snap point however far
-from `pt` it lies), or `nil`. A session with no window registers `APERTURE` (2 to 50, 10 by default) and starts its 942 by
+from `pt` it lies), or `nil`. A session with no window registers `APERTURE` (1 to 50, 10 by default) and starts its 942 by
 534 console view from the drawing's saved `*Active` VPORT centre and height (falling back to 10 units high about the origin
 when none is saved), as AutoCAD 2021's console does, so `(osnap)` on an opened drawing uses the saved view scale without
 zooming first (for example, with `*Active` VPORT at `(5000, 5000)` and height `1000`, `(osnap '(5050 5005) "_end")` returns
@@ -1594,7 +1598,8 @@ The names are worked out from the text alone, with `\` and `/` both taken as sep
 | `vl-filename-extension` | `".txt"` | `nil` | `".txt"` | `".txt"` |
 
 A name that ends in a separator has the base `"."` and its folder as the directory: `(vl-filename-directory "C:\\a\\")`
-is `"C:\\a"`.
+is `"C:\\a"` and `(vl-filename-directory "C:\\")` is `"C:"`, while a file directly under a root keeps its separator:
+`(vl-filename-directory "C:\\file.dwg")` is `"C:\\"` and `(vl-filename-directory "\\file.dwg")` is `"\\"`.
 
 `(vl-filename-mktemp [pattern [dir [ext]]])` makes up a name and creates nothing. The pattern is `"$VL~~"` where none is
 given; five letters of its name and a three-digit counter make the name, the extension is `ext` or else the pattern's, and
@@ -2461,7 +2466,7 @@ Command: (vla-put-Name bo "NoSuch")
 
 #### Text boxes
 
-`(textbox elist)` is the box of the words of a TEXT, ATTRIB, ATTDEF (measured by its tag, group `2`, as in AutoCAD 2021) or MTEXT (including entities in block definitions, synthetic text lists without an entity name such as `'((1 . "Hello") (40 . 2.5))` using `TEXTSIZE` and `TEXTSTYLE` defaults, and overrides such as `subst` of group `1`, `3`, `40`, `41`, `51` or `7` — or group `2` for an ATTDEF, where group `1` is ignored) as though it stood unturned at its insertion point: the lower
+`(textbox elist)` is the box of the words of a TEXT, ATTRIB or ATTDEF (measured by its tag, group `2`, as in AutoCAD 2021; `MTEXT` returns `nil`, including synthetic MTEXT lists) — including entities in block definitions, synthetic text lists without an entity name such as `'((1 . "Hello") (40 . 2.5))` using `TEXTSIZE` and `TEXTSTYLE` defaults, group `71` backwards/upside-down flips, aligned text normalized to its local baseline, and overrides such as `subst` of group `1`, `3`, `40`, `41`, `51` or `7` (or group `2` for an ATTDEF, where group `1` is ignored) — as though it stood unturned at its insertion point: the lower
 left and upper right corners, relative to that point. AutoCAD 2021 gives `((0.0 0.0 0.0) (6.66667 2.5 0.0))` for `abc` 2.5
 high in the font `txt`. The presenter measures the words in the fonts of the drawing, its support folders and Windows'
 Fonts folder, so the same text in Arial 2.5 high gives `((0.0 -0.0409277 0.0) (5.63097 2.5 0.0))`; it gives `nil` for words

@@ -556,9 +556,10 @@ namespace OpenCAD2D.Wpf
                 {
                     UseKnownDevice(named);
 
-                    // The plot stamp and the SHX text are the session's, not the page setup's: they stay.
+                    // The plot stamp, SHX text and transparency override are the session's, not the page setup's: they stay.
                     named.PlotStamp = _settings.PlotStamp;
                     named.PdfShx = _settings.PdfShx;
+                    named.PlotTransparencyOverride = _settings.PlotTransparencyOverride;
                     _settings = named;
                     ChooseView();
                     Areas = AreasOf();

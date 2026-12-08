@@ -432,9 +432,9 @@ namespace OpenCAD2D.Plugins.UnitTest
         // ---- the version of the plugin API ----
 
         [Fact]
-        public void ThePluginApiThisPresenterHasIsOnePointFive()
+        public void ThePluginApiThisPresenterHasIsOnePointSix()
         {
-            Assert.Equal(new Version(1, 5), CadPlugin.ApiVersion);
+            Assert.Equal(new Version(1, 6), CadPlugin.ApiVersion);
         }
 
         [Theory]
@@ -463,7 +463,7 @@ namespace OpenCAD2D.Plugins.UnitTest
         {
             Assembly assembly = EmittedPlugin.InMemory(
                 EmittedPlugin.UniqueName("Newer"),
-                "1.6",
+                "1.7",
                 Log,
                 new EmittedClass("Newer")
             );
@@ -473,7 +473,7 @@ namespace OpenCAD2D.Plugins.UnitTest
             );
 
             Assert.Equal(
-                "The plugin Needs one two needs version 1.6 of the plugin API, and this presenter has 1.5: it needs a newer presenter.",
+                "The plugin Needs one two needs version 1.7 of the plugin API, and this presenter has 1.6: it needs a newer presenter.",
                 refused.Message
             );
             Assert.Empty(EmittedPlugin.Lines(Log));

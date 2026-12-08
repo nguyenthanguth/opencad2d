@@ -115,6 +115,12 @@ namespace OpenCAD2D.Plugins
         /// <summary>Raised when a line is added to <see cref="Log"/>.</summary>
         public event EventHandler LogChanged;
 
+        /// <summary>Raised when <see cref="SettingsPath"/> could not be saved, with the user-facing error line.</summary>
+        internal event EventHandler<string> SettingsSaveFailed;
+
+        /// <summary>Gets the last error from saving <see cref="SettingsPath"/>, or null when the last save succeeded.</summary>
+        internal string LastSettingsError { get; private set; }
+
         /// <summary>Called with the path and the result of a load or a reload a command made, once any question about its packages is answered, for the window to keep what stopped it.</summary>
         internal Action<string, CadPluginResult> AfterCommandLoad { get; set; }
 
@@ -1497,7 +1503,9 @@ namespace OpenCAD2D.Plugins
 
         private void ReadSettings()
         {
-            if (!File.Exists(SettingsPath))
+            string settingsPath = CadSettingsFile.LongIfNeeded(SettingsPath);
+
+            if (!File.Exists(settingsPath))
             {
                 return;
             }
@@ -1506,7 +1514,7 @@ namespace OpenCAD2D.Plugins
             {
                 Settings settings;
 
-                byte[] bytes = CadSettingsFile.ReadWithRetry(() => File.ReadAllBytes(SettingsPath));
+                byte[] bytes = CadSettingsFile.ReadWithRetry(() => File.ReadAllBytes(settingsPath));
 
                 if (!CadSettingsFile.IsWhole(bytes))
                 {
@@ -1584,20 +1592,21 @@ namespace OpenCAD2D.Plugins
                         new DataContractJsonSerializer(typeof(Settings)).WriteObject(writer, settings);
                     }
 
-                    CadSettingsFile.Write(
-                        SettingsPath,
-                        Encoding.UTF8.GetString(stream.ToArray()).Replace("\\/", "/").Replace("\r\n", "\n") + "\n",
-                        new UTF8Encoding(false)
+                    string json =
+                        Encoding.UTF8.GetString(stream.ToArray()).Replace("\\/", "/").Replace("\r\n", "\n") + "\n";
+                    CadSettingsFile.WithLock(SettingsPath, () =>
+                        CadSettingsFile.Write(SettingsPath, json, new UTF8Encoding(false))
                     );
                     _notRead = null;
+                    LastSettingsError = null;
                 }
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
             {
-                GeometryHelperLog.Warn(
-                    "CadPluginManager: the plugin settings " + SettingsPath + " cannot be written.",
-                    exception
-                );
+                string message = "Plugin settings could not be saved: " + exception.Message;
+                LastSettingsError = message;
+                GeometryHelperLog.Warn("CadPluginManager: " + message, exception);
+                SettingsSaveFailed?.Invoke(this, message);
             }
         }
 

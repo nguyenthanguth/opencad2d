@@ -34,9 +34,10 @@ namespace OpenCAD2D.UnitTest
     /// <summary>
     /// <see cref="CadDrawingFile.Save"/> DWG streaming path (SPD-09): pins saved DWG/DWT/DWS output against golden SHA-256
     /// hashes (originally from main OpenCAD2D c93e9edd / GeometryHelper f39c2102, updated after GeometryHelper aligned
-    /// <c>DxfWriter</c>'s default <c>*Active</c> VPORT group 72 from 100 to AutoCAD 2021's 1000, and after
+    /// <c>DxfWriter</c>'s default <c>*Active</c> VPORT group 72 from 100 to AutoCAD 2021's 1000, after
     /// <see cref="CadTemplate.CreateMetric"/> began writing <c>$PLIMMIN</c>/<c>$PLIMMAX</c> in step with Layout1's A3
-    /// sheet), verifies progress reporting, error messages and <c>.bak</c> rules, and (when
+    /// sheet, and after <see cref="CadTemplate.CreateMetric"/> aligned <c>XCLIPFRAME = 2</c> and <c>CENTEREXE = 3.5</c>
+    /// with AutoCAD 2021's <c>acadiso.dwt</c>), verifies progress reporting, error messages and <c>.bak</c> rules, and (when
     /// <c>OPENCAD2D_DWG_CEILING_TEST=1</c> is set) verifies saving past the .NET string limit.
     /// </summary>
     public class CadDrawingFileDwgStreamTests
@@ -166,60 +167,62 @@ namespace OpenCAD2D.UnitTest
         }
 
         // The R2004-format values (AC1018, AC1024, AC1027, AC1032) were re-pinned for GeometryHelper 22058768's writer fix: AppInfo is one page, not two.
+        // All were re-pinned again in int30 for plot40a: the metric template's layouts have AutoCAD's DWG To PDF margins
+        // (17 mm top and bottom on the turned sheets), which changes the paper limits and margins written.
         [Theory]
         [InlineData(
             null,
             ".dwg",
-            "94E093E8954A78385866B9E4B4E909DDC4C15921425086ABE8F5BCD19BDF3952",
-            "A89AFAB756D0ACF336F233B55F5811C04EE709709A95B96CEE662E139D46D50C"
+            "B943539147EAACBFD69D425A9E4943251CC520521A18DD56852639935086CE7A",
+            "3C730429FECD24302C7B4A704EB74C29B6F3E86D1FCD7B549D7E1F9AF7EB4F2D"
         )]
         [InlineData(
             "AC1032",
             ".dwg",
-            "94E093E8954A78385866B9E4B4E909DDC4C15921425086ABE8F5BCD19BDF3952",
-            "A89AFAB756D0ACF336F233B55F5811C04EE709709A95B96CEE662E139D46D50C"
+            "B943539147EAACBFD69D425A9E4943251CC520521A18DD56852639935086CE7A",
+            "3C730429FECD24302C7B4A704EB74C29B6F3E86D1FCD7B549D7E1F9AF7EB4F2D"
         )]
         [InlineData(
             "AC1027",
             ".dwg",
-            "CEAEFEF92EB9EB8F44F02B2B20D7349E227B999F0979B0FDF231BDD223429B67",
-            "237D14D9F0CE275B1BFB4242FD72862BAAB8604D8583AB44E0C8FEFCA7CE1B4E"
+            "3AA16FDB87705ABBBAF3F8B389961EF95C517481586DADBEA07B7AE2A5FC63EE",
+            "774B86FA1610D24494E4BF1457638005784B0273F038998BBE4DDB7C0C340193"
         )]
         [InlineData(
             "AC1024",
             ".dwg",
-            "673F7752FAC8BF46D3047448CD8E9C8750B08C2FC2963C0C006CBF6875346068",
-            "E7666201809B6570C654B045940C836599E9C6820980EC3AED7335142D9D8B9F"
+            "1544F4115099692608F6057C5BCBE2E5CE089147CA8D0D50715138CE82B5EE69",
+            "4C4DD08A31163B6890136FB565AA24FB97B26DC3F7CBB225D4BC2974AED79DA9"
         )]
         [InlineData(
             "AC1021",
             ".dwg",
-            "A455AE59EBB73055AFB8D85E840D9B2073D5705A3265FA98EE76F36301A58C62",
-            "B69702297D77A68A791EA28DDA32CBDCB29017D1AE3519D251494BF1F5894626"
+            "9E3F8B93864ED5885C4210D62269B752E22024B3828BBA5C08F55E383C262F22",
+            "89F435F523FE6DC38F372E8EFEAC718ECEAD53C78029CA02E5FF15D242A80B15"
         )]
         [InlineData(
             "AC1018",
             ".dwg",
-            "543B3450E5422DC3FFF4D48E361D0EE63446F7C6F2056E28A478EA188C0B13DF",
-            "DA620537DDC0CF0FD6ED15523EA3C31032E5A83B21BD3DAF3F9AB451F379C0C0"
+            "363EBDD6095EA1B74A2C5F8A7BDBB6B6D523B4894C6B5F286AC243955440D595",
+            "78410298186F59D24A43C323DC308DBE27EF3BE60C0E5E693F15199E7630D81E"
         )]
         [InlineData(
             "AC1015",
             ".dwg",
-            "CB0B5E1ECAC9F4C3AAE7F2CD5509C89F61A2042A0EBEC1DC9450AE377232E6B4",
-            "798E0F98625331D9BAB75129A9255933A5C1FC5BFA9E7F594FD835E38E8407E8"
+            "B86B69B2E6F5B0DF705A1EB5087D588ABCBFEE707F28C3D7E323D760B5C60BC9",
+            "C7826DC4E707D26F31107A43B1BD3D1A41780466318CDD374824D3E265BA1F09"
         )]
         [InlineData(
             "AC1032",
             ".dwt",
-            "94E093E8954A78385866B9E4B4E909DDC4C15921425086ABE8F5BCD19BDF3952",
-            "A89AFAB756D0ACF336F233B55F5811C04EE709709A95B96CEE662E139D46D50C"
+            "B943539147EAACBFD69D425A9E4943251CC520521A18DD56852639935086CE7A",
+            "3C730429FECD24302C7B4A704EB74C29B6F3E86D1FCD7B549D7E1F9AF7EB4F2D"
         )]
         [InlineData(
             "AC1032",
             ".dws",
-            "94E093E8954A78385866B9E4B4E909DDC4C15921425086ABE8F5BCD19BDF3952",
-            "A89AFAB756D0ACF336F233B55F5811C04EE709709A95B96CEE662E139D46D50C"
+            "B943539147EAACBFD69D425A9E4943251CC520521A18DD56852639935086CE7A",
+            "3C730429FECD24302C7B4A704EB74C29B6F3E86D1FCD7B549D7E1F9AF7EB4F2D"
         )]
         public void CadDrawingFileSave_MatchesGoldenSha256FromMainF39c2102AndReportsProgress(
             string version,
@@ -282,7 +285,7 @@ namespace OpenCAD2D.UnitTest
             CadDrawingFile.Save(database, dwtPath, "AC1032", null, null, "Metric standard template", false);
 
             Assert.Equal(
-                "3DC09FC43384C3CE25D47538E505500589FBDFC5109840760A572F9142B1671C",
+                "3E058C0E122937FEB71F7360A7AB996E589C073637ADCF0E345B6B7A3D43B746",
                 Sha256(File.ReadAllBytes(dwtPath))
             );
             Assert.Equal("Metric standard template", CadTemplate.DescriptionOf(dwtPath));

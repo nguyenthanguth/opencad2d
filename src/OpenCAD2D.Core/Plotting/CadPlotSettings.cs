@@ -472,11 +472,26 @@ namespace OpenCAD2D
         internal DxfPlotSettingsShadePlotType ShadePlot { get; set; } = DxfPlotSettingsShadePlotType.AsDisplayed;
 
         /// <summary>
-        /// Gets or sets whether the transparency of objects is plotted. The presenter's display lists carry no transparency,
-        /// so a plot is the same either way; it is kept for the dialog and is not written to the drawing, which AutoCAD keeps
-        /// it in no group of the plot settings a DXF holds.
+        /// Gets or sets whether the transparency of objects and layers is plotted when <see cref="PlotTransparencyOverride"/>
+        /// is 1 (the default). Kept for the plot settings and not written to DXF, which AutoCAD keeps in no group of
+        /// AcDbPlotSettings.
         /// </summary>
         public bool PlotTransparency { get; set; }
+
+        /// <summary>
+        /// Gets or sets the PLOTTRANSPARENCYOVERRIDE mode for this plot, as AutoCAD 2021 reads it: 0 never plots transparency,
+        /// 1 obeys <see cref="PlotTransparency"/> (the default), and 2 always plots transparency.
+        /// </summary>
+        public int PlotTransparencyOverride { get; set; } = 1;
+
+        /// <summary>
+        /// Gets whether entity and layer transparency is plotted after applying <see cref="PlotTransparencyOverride"/>:
+        /// false when 0, true when 2, and <see cref="PlotTransparency"/> otherwise.
+        /// </summary>
+        public bool EffectivePlotTransparency =>
+            PlotTransparencyOverride == 0 ? false
+            : PlotTransparencyOverride == 2 ? true
+            : PlotTransparency;
 
         /// <summary>
         /// Gets or sets whether the text of an SHX font is also written to a PDF as text no eye can see, over its strokes, so

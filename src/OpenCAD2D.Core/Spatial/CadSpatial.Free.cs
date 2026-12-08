@@ -318,8 +318,15 @@ namespace OpenCAD2D
 
             // The frame drawn in by the tolerance and out by the margin: the shapes draw a frame in by what they are given.
             double shrink = eps - margin;
+            HashSet<string> wanted = KindSet(options?.Kinds);
+
+            if (wanted != null && wanted.Count == 0)
+            {
+                return true;
+            }
+
             CadSpatialIndex index = CadSpatialIndex.Of(document.GetDisplay(space));
-            bool[] taken = Taken(document, index, options?.Kinds);
+            string[] names = null;
             CadTextFrame frame = candidate.ToTextFrame();
             DisplayBox around = DisplayBox.Empty;
 
@@ -350,9 +357,15 @@ namespace OpenCAD2D
 
             foreach (int leaf in hits)
             {
-                if (!taken[index.LeafHandle[leaf]])
+                if (wanted != null)
                 {
-                    continue;
+                    names = names ?? index.KindsOf(document);
+                    string kind = names[index.LeafHandle[leaf]];
+
+                    if (kind == null || !wanted.Contains(kind))
+                    {
+                        continue;
+                    }
                 }
 
                 CadMeeting meeting = CadMeeting.None;

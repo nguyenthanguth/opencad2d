@@ -222,6 +222,12 @@ namespace OpenCAD2D
             string extractPath
         )
         {
+            if (c.Document.RefuseIfDryRun(out string dryRun))
+            {
+                c.Write(dryRun);
+                return;
+            }
+
             List<DxfBlockReference> blocks = ExtractedBlocks(c, selected, out List<int> numbers);
             var lines = new StringBuilder();
             int written;
@@ -242,7 +248,7 @@ namespace OpenCAD2D
 
             try
             {
-                File.WriteAllText(extractPath, lines.ToString(), new UTF8Encoding(false));
+                CadSettingsFile.ReplacingText(extractPath, lines.ToString(), new UTF8Encoding(false));
             }
             catch (Exception exception)
                 when (exception is IOException

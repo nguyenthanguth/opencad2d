@@ -75,8 +75,8 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Start(document, "TEXTSIZE");
             Assert.Equal("Enter new value for TEXTSIZE <2.5000>:", session.PromptText);
             Run(session, "0");
-            Assert.Equal("Value must be positive and nonzero.", session.History.Last());
-            Run(session, "3.5");
+            Assert.Equal("Cannot set TEXTSIZE to that value.", session.History.Last());
+            Run(session, "TEXTSIZE", "3.5");
 
             Assert.Equal(3.5, document.Database.Textsize);
 
@@ -436,6 +436,7 @@ namespace OpenCAD2D.UnitTest
                     "PLINEGEN",
                     "PLINETYPE",
                     "PLINEWID",
+                    "PLOTTRANSPARENCYOVERRIDE",
                     "POLYSIDES",
                     "PRODUCT",
                     "PROGRAM",
@@ -504,7 +505,6 @@ namespace OpenCAD2D.UnitTest
                     "USERR3",
                     "USERR4",
                     "USERR5",
-                    "USRTIMER",
                     "VIEWCTR",
                     "VIEWSIZE",
                     "WIPEOUTFRAME",

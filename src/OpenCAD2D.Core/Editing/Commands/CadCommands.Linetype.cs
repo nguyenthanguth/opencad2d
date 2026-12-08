@@ -46,7 +46,7 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Set"))
                 {
-                    option = LinetypeSet(c, "Specify linetype name or [?]");
+                    option = LinetypeSet(c, "Specify linetype name or [?]", fromCommand: true);
                 }
                 else
                 {
@@ -219,7 +219,7 @@ namespace OpenCAD2D
             }
 
             string offered = CadSupportFiles.DefaultLinetypeFile(c.Document);
-            yield return CadPrompt.ForString("Enter linetype file to search", Path.GetFileName(offered));
+            yield return CadPrompt.ForString("Enter name of linetype file to search", Path.GetFileName(offered));
             IReadOnlyList<CadLinetypeDefinition> linetypes = LinetypeFile(
                 c,
                 c.Input.Kind == CadInputKind.Text ? c.Input.Text : offered,
@@ -254,9 +254,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// -LINETYPE Set and CELTYPE: the linetype new objects take ($CELTYPE): ByLayer, ByBlock or one loaded, as one undo step;
-        /// ? lists those loaded; one not loaded refused, "Linetype X not found. Use the Load option to load it.".
+        /// ? in -LINETYPE Set asks a wildcard pattern, lists loaded linetypes in AutoCAD's Name/Description table, and returns to
+        /// the option prompt; one not loaded is refused with AutoCAD's two-line message.
         /// </summary>
-        private static IEnumerable<CadPrompt> LinetypeSet(CadCommandContext c, string message)
+        private static IEnumerable<CadPrompt> LinetypeSet(CadCommandContext c, string message, bool fromCommand = false)
         {
             while (true)
             {
@@ -272,8 +273,41 @@ namespace OpenCAD2D
 
                 if (typed == "?")
                 {
-                    c.Write("Loaded linetypes: " + string.Join(", ", CadLinetypes.Names(c.Database)) + ".");
-                    continue;
+                    if (!fromCommand)
+                    {
+                        c.Write("Loaded linetypes: " + string.Join(", ", CadLinetypes.Names(c.Database)) + ".");
+                        continue;
+                    }
+
+                    yield return CadPrompt.ForString("Enter linetype name(s) to list", "*");
+                    string pattern =
+                        c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim() : "*";
+                    c.Write("ByLayer, ByBlock, or one of these loaded linetypes:");
+                    c.Write(string.Empty);
+                    c.Write("      Name          Description");
+                    c.Write("---------------- ------------------");
+
+                    foreach (
+                        DxfLinetypeTableRecord record in c
+                            .Database.LinetypeTable.Where(l =>
+                                !string.Equals(l.Name, "ByLayer", StringComparison.OrdinalIgnoreCase)
+                                && !string.Equals(l.Name, "ByBlock", StringComparison.OrdinalIgnoreCase)
+                                && CadWildcard.IsMatch(l.Name, pattern, true)
+                            )
+                            .OrderBy(l => l.Name, StringComparer.OrdinalIgnoreCase)
+                            .ThenBy(l => l.Name, StringComparer.Ordinal)
+                    )
+                    {
+                        string quoted = "\"" + record.Name + "\"";
+                        string description =
+                            string.IsNullOrEmpty(record.Comments)
+                            && string.Equals(record.Name, "Continuous", StringComparison.OrdinalIgnoreCase)
+                                ? "Solid line"
+                                : (record.Comments ?? string.Empty);
+                        c.Write(quoted.PadRight(16) + " " + description);
+                    }
+
+                    yield break;
                 }
 
                 string name =
@@ -285,7 +319,17 @@ namespace OpenCAD2D
 
                 if (name == null)
                 {
-                    c.Write("Linetype " + typed + " not found. Use the Load option to load it.");
+                    if (fromCommand)
+                    {
+                        string file = Path.GetFileName(CadSupportFiles.DefaultLinetypeFile(c.Document));
+                        c.Write("Linetype \"" + typed + "\" not found in " + file + ".");
+                        c.Write("You can use the \"Load\" option to load it from another file.");
+                    }
+                    else
+                    {
+                        c.Write("Linetype " + typed + " not found. Use the Load option to load it.");
+                    }
+
                     yield break;
                 }
 

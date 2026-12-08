@@ -71,14 +71,18 @@ namespace OpenCAD2D.Mcp
             IDrawingBackend drawing,
             string full,
             bool overwrite,
-            IReadOnlyList<CadRemotePlotRequest> sheets
+            IReadOnlyList<CadRemotePlotRequest> sheets,
+            string defaultPlotStyle = null
         )
         {
             if (
                 drawing is RemoteBackend app
                 && app.TryInApp(
-                    Needs(RemoteOps.PublishPdf, sheets.Any(sheet => sheet.PlotStyle != null)),
-                    d => d.PublishPdf(full, overwrite, sheets),
+                    Needs(
+                        RemoteOps.PublishPdf,
+                        defaultPlotStyle != null || sheets.Any(sheet => sheet.PlotStyle != null)
+                    ),
+                    d => d.PublishPdfWithDefaultStyle(full, overwrite, sheets, defaultPlotStyle),
                     out CadRemotePlotResult done
                 )
             )
@@ -160,9 +164,9 @@ namespace OpenCAD2D.Mcp
         /// The drawing as it stands as a document of this process, to be read and never changed, for <c>compare_drawings</c>: an app
         /// that writes copies writes a DXF of it to a file of its own, which is read and deleted, so that no copy crosses the pipe.
         /// </summary>
-        public static CadDocument Current(IDrawingBackend drawing)
+        public static CadDocument Current(IDrawingBackend drawing, bool allowTempFile = true)
         {
-            if (drawing is RemoteBackend app && app.AppHas(RemoteOps.SaveCopy))
+            if (allowTempFile && drawing is RemoteBackend app && app.AppHas(RemoteOps.SaveCopy))
             {
                 string temporary = Path.Combine(
                     Path.GetTempPath(),
@@ -179,7 +183,7 @@ namespace OpenCAD2D.Mcp
                         )
                     )
                     {
-                        return McpKit.Prepared(CadDocument.Open(temporary));
+                        return McpKit.Prepared(CadDocument.OpenSnapshot(temporary, app.Path, app.Name));
                     }
                 }
                 finally

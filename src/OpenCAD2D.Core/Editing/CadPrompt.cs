@@ -157,6 +157,16 @@ namespace OpenCAD2D
             return this;
         }
 
+        /// <summary>Gets whether a point prompt accepts only 2D coordinates (x,y), refusing 3D x,y,z (as AutoCAD's LIMMIN, LIMMAX, SNAPBASE, SNAPUNIT, GRIDUNIT).</summary>
+        internal bool IsPlanar { get; private set; }
+
+        /// <summary>Restricts a point prompt to 2D coordinates (<see cref="IsPlanar"/>).</summary>
+        internal CadPrompt Planar()
+        {
+            IsPlanar = true;
+            return this;
+        }
+
         /// <summary>Makes a number typed a distance from the last point (<see cref="FromLastPoint"/>).</summary>
         internal CadPrompt MeasuringFromLastPoint()
         {
@@ -361,6 +371,42 @@ namespace OpenCAD2D
             return this;
         }
 
+        /// <summary>
+        /// Filters objects found at "Select objects:" before they are added to the selection, returning the handles to keep
+        /// while reporting any excluded objects right after "N found" (as EXPLODE rejects non-explodable objects immediately).
+        /// </summary>
+        internal Func<List<string>, List<string>> FilterFound { get; private set; }
+
+        /// <summary>Gives a selection a filter that drops and reports unaccepted objects right after "N found" (<see cref="FilterFound"/>).</summary>
+        internal CadPrompt FilteringFound(Func<List<string>, List<string>> filter)
+        {
+            FilterFound = filter;
+            return this;
+        }
+
+        /// <summary>
+        /// Whether a point fed on empty space at "Select objects:" starts an implied selection box (as STRETCH opens its
+        /// crossing/window box from a missed pick even without canvas drag handling).
+        /// </summary>
+        internal bool OpensWindowOnMiss { get; private set; }
+
+        /// <summary>Starts an implied selection box when a point fed on empty space hits no object (<see cref="OpensWindowOnMiss"/>).</summary>
+        internal CadPrompt OpeningWindowOnMiss()
+        {
+            OpensWindowOnMiss = true;
+            return this;
+        }
+
+        /// <summary>Whether "Select objects:" omits the Group option, as AutoCAD 2021's STRETCH does.</summary>
+        internal bool NoGroup { get; private set; }
+
+        /// <summary>Omits the Group option from "Select objects:" (<see cref="NoGroup"/>).</summary>
+        internal CadPrompt WithoutGroup()
+        {
+            NoGroup = true;
+            return this;
+        }
+
         /// <summary>The words written for a pick on nothing where they are not "Nothing selected.": CAL's "No object picked."; null for the usual.</summary>
         internal string MissText { get; private set; }
 
@@ -450,6 +496,7 @@ namespace OpenCAD2D
         private bool _raw;
         private bool _takesSpaces;
         private bool _keepsSpacesWhenTyped;
+        private bool _keepsWhitespaceOnly;
 
         /// <summary>
         /// Gets whether a space typed is part of the answer: true only for a prompt for text (<see cref="CadPromptKind.String"/>, or
@@ -485,6 +532,19 @@ namespace OpenCAD2D
         internal CadPrompt KeepingSpacesWhenTyped()
         {
             _keepsSpacesWhenTyped = true;
+            return this;
+        }
+
+        /// <summary>
+        /// Gets whether a whitespace-only line (such as a single space <c>" "</c> at AutoCAD 2021's dimension text override
+        /// prompt to suppress dimension text) is passed as literal text instead of acting as Enter.
+        /// </summary>
+        internal bool KeepsWhitespaceOnly => _keepsWhitespaceOnly;
+
+        /// <summary>Preserves whitespace-only input instead of converting it to Enter (<see cref="KeepsWhitespaceOnly"/>).</summary>
+        internal CadPrompt KeepingWhitespaceOnly()
+        {
+            _keepsWhitespaceOnly = true;
             return this;
         }
 
@@ -1159,6 +1219,16 @@ namespace OpenCAD2D
         /// </summary>
         internal IReadOnlyList<Tuple<string, DisplayBox, bool>> Windows { get; set; } =
             Array.Empty<Tuple<string, DisplayBox, bool>>();
+
+        /// <summary>The crossing boxes drawn during a selection that hit at least one kept object, for STRETCH.</summary>
+        internal IReadOnlyList<DisplayBox> CrossingBoxes { get; set; } = Array.Empty<DisplayBox>();
+
+        /// <summary>The crossing polygons drawn during a selection that hit at least one kept object, for STRETCH.</summary>
+        internal IReadOnlyList<IReadOnlyList<GeoPoint2>> CrossingPolygons { get; set; } =
+            Array.Empty<IReadOnlyList<GeoPoint2>>();
+
+        /// <summary>The handles whose first selection in a selection prompt was not a crossing box or crossing polygon, so STRETCH moves them whole.</summary>
+        internal IReadOnlyList<string> WholeByFirstPick { get; set; } = Array.Empty<string>();
 
         /// <summary>The handles of a selection in the order they were taken, which <see cref="Handles"/> (ordinal order) loses; empty for every other answer.</summary>
         internal IReadOnlyList<string> PickOrder { get; set; } = Array.Empty<string>();

@@ -114,7 +114,18 @@ namespace OpenCAD2D
                 }
             }
 
-            if (!CadExportJob.ExtensionsOf(type).Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase))
+            string ext;
+
+            try
+            {
+                ext = Path.GetExtension(file);
+            }
+            catch (Exception e) when (e is ArgumentException || e is NotSupportedException || e is PathTooLongException)
+            {
+                ext = string.Empty;
+            }
+
+            if (!CadExportJob.ExtensionsOf(type).Contains(ext, StringComparer.OrdinalIgnoreCase))
             {
                 file += extension;
             }
@@ -125,9 +136,15 @@ namespace OpenCAD2D
         /// <summary>Writes bytes to a file, or says "Can't open file." where it cannot be written; true where it was written.</summary>
         private static bool WriteOutFile(CadCommandContext c, string file, byte[] bytes)
         {
+            if (c.Document.RefuseIfDryRun(out string dryRun))
+            {
+                c.Write(dryRun);
+                return false;
+            }
+
             try
             {
-                File.WriteAllBytes(file, bytes);
+                CadSettingsFile.ReplacingBytes(file, bytes);
                 return true;
             }
             catch (Exception exception)
@@ -146,7 +163,11 @@ namespace OpenCAD2D
         /// <summary>Checks whether a typed output file path has valid path and file-name characters on Windows.</summary>
         private static bool IsValidOutFilePath(string path)
         {
-            if (string.IsNullOrWhiteSpace(path) || path.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
+            if (
+                string.IsNullOrWhiteSpace(path)
+                || path.IndexOfAny(Path.GetInvalidPathChars()) >= 0
+                || CadPaths.HasReservedDeviceName(path)
+            )
             {
                 return false;
             }

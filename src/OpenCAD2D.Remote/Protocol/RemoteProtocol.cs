@@ -315,6 +315,12 @@ namespace OpenCAD2D.Remote
         /// <c>undoGroup</c>.
         /// </summary>
         public const string UndoGroup = "undoGroup";
+
+        /// <summary>
+        /// Begins or ends a dry run on the drawing (<c>action</c> <c>begin</c> or <c>end</c>): while active, every save, export,
+        /// and plot to a file of the drawing is refused at runtime. Announced as the feature <c>dryRun</c>.
+        /// </summary>
+        public const string DryRun = "dryRun";
     }
 
     /// <summary>One app that has announced itself in the instance folder.</summary>

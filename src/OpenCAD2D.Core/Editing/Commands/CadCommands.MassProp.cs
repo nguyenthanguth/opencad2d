@@ -81,6 +81,12 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            if (c.Document.RefuseIfDryRun(out string dryRun))
+            {
+                c.Write(dryRun);
+                yield break;
+            }
+
             string fallback = null;
 
             try
@@ -120,7 +126,7 @@ namespace OpenCAD2D
 
             try
             {
-                File.WriteAllText(path, found.FileText(), new UTF8Encoding(false));
+                CadSettingsFile.ReplacingText(path, found.FileText(), new UTF8Encoding(false));
             }
             catch (Exception e)
                 when (e is IOException
