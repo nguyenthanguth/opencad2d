@@ -465,8 +465,13 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> Ellipse(CadCommandContext c)
         {
-            yield return CadPrompt.ForPoint("Specify axis endpoint of ellipse", null, new[] { "Arc", "Center" });
-            bool arc = c.Input.Is("Arc");
+            bool asPolyline = PlineEllipse(c.Session);
+            yield return CadPrompt.ForPoint(
+                asPolyline ? "Specify axis endpoint of elliptical arc" : "Specify axis endpoint of ellipse",
+                null,
+                asPolyline ? new[] { "Center" } : new[] { "Arc", "Center" }
+            );
+            bool arc = !asPolyline && c.Input.Is("Arc");
             GeoPoint2 center;
             GeoVector2 half;
             GeoVector2 axis;
@@ -584,6 +589,11 @@ namespace OpenCAD2D
                 return made;
             }
 
+            DxfEntity MakePreviewOrFinal(double length, double from, double to, bool part) =>
+                asPolyline
+                    ? (DxfEntity)EllipsePolyline(c, middle, first, length, elevation)
+                    : Make(length, from, to, part);
+
             // The parameter of the point at an angle from the major axis, from nought up to 2 pi, and the angle of the point at a
             // parameter.
             double ParameterAt(double length, double angle) =>
@@ -603,7 +613,11 @@ namespace OpenCAD2D
                 .ForDistance("Specify distance to other axis", center, new[] { "Rotation" })
                 .PositiveOnly()
                 .Previewing(
-                    CadPreview.MakingOne(c, input => Make(Math.Abs(input.Number), 0.0, 2.0 * Math.PI, false), true)
+                    CadPreview.MakingOne(
+                        c,
+                        input => MakePreviewOrFinal(Math.Abs(input.Number), 0.0, 2.0 * Math.PI, false),
+                        true
+                    )
                 );
             double other;
 
@@ -618,7 +632,12 @@ namespace OpenCAD2D
                             input =>
                                 Math.Abs(Math.Cos(input.Number)) < Math.Cos(89.4 * Math.PI / 180.0)
                                     ? null
-                                    : Make(first.Length * Math.Abs(Math.Cos(input.Number)), 0.0, 2.0 * Math.PI, false),
+                                    : MakePreviewOrFinal(
+                                        first.Length * Math.Abs(Math.Cos(input.Number)),
+                                        0.0,
+                                        2.0 * Math.PI,
+                                        false
+                                    ),
                             true
                         )
                     );
@@ -768,15 +787,103 @@ namespace OpenCAD2D
                 end = Past(begin, reached);
             }
 
-            DxfEllipse ellipse = Make(other, start, end, arc);
+            DxfEntity entity = MakePreviewOrFinal(other, start, end, arc);
 
-            if (ellipse == null)
+            if (entity == null)
             {
                 c.Write("*Invalid*");
                 yield break;
             }
 
-            c.Apply(null, s => s.Append(c.Space, ellipse));
+            c.Apply(null, s => s.Append(c.Space, entity));
+        }
+
+        /// <summary>
+        /// Builds AutoCAD 2021's 16-vertex closed heavy 2D polyline approximation of an ellipse (<c>PELLIPSE = 1</c>):
+        /// eight vertices at 45-degree multiples counter-clockwise from <paramref name="first"/>, each octant fitted by
+        /// <see cref="DxfPolylineFit.Biarc"/> using the exact ellipse tangents.
+        /// </summary>
+        private static DxfPolyline2d EllipsePolyline(
+            CadCommandContext c,
+            GeoPoint2 center,
+            GeoVector2 first,
+            double other,
+            double elevation
+        )
+        {
+            if (!(other > c.Session.Tolerance.EqualPoint) || !Guard.IsFinite(other))
+            {
+                return null;
+            }
+
+            double firstLength = first.Length;
+            GeoVector2 second = new GeoVector2(-first.Y / firstLength * other, first.X / firstLength * other);
+
+            if (!Guard.IsFinite(second.X) || !Guard.IsFinite(second.Y))
+            {
+                return null;
+            }
+
+            var octPoints = new GeoPoint2[8];
+            var octTangents = new GeoVector2[8];
+
+            for (int k = 0; k < 8; k++)
+            {
+                double theta = k * (Math.PI / 4.0);
+                double cos = Math.Cos(theta);
+                double sin = Math.Sin(theta);
+                octPoints[k] = new GeoPoint2(
+                    center.X + cos * first.X + sin * second.X,
+                    center.Y + cos * first.Y + sin * second.Y
+                );
+                GeoVector2 tangent = new GeoVector2(-sin * first.X + cos * second.X, -sin * first.Y + cos * second.Y);
+                octTangents[k] = tangent / tangent.Length;
+            }
+
+            var polyline = new DxfPolyline2d { Closed = true, Elevation = elevation };
+
+            for (int k = 0; k < 8; k++)
+            {
+                int next = (k + 1) & 7;
+                bool odd = (k & 1) != 0;
+                double angle = odd ? Turned(Math.Atan2(octTangents[k].Y, octTangents[k].X)) : 0.0;
+
+                if (
+                    DxfPolylineFit.Biarc(
+                        octPoints[k],
+                        octTangents[k],
+                        octPoints[next],
+                        octTangents[next],
+                        out GeoPoint2 joint,
+                        out double firstBulge,
+                        out double secondBulge
+                    )
+                )
+                {
+                    var vertex = new DxfVertex2d(P3(octPoints[k], elevation), firstBulge, 0.0, 0.0, angle);
+
+                    if (odd)
+                    {
+                        vertex.TangentUsed = true;
+                    }
+
+                    polyline.AppendVertex(vertex);
+                    polyline.AppendVertex(new DxfVertex2d(P3(joint, elevation), secondBulge, 0.0, 0.0, angle));
+                }
+                else
+                {
+                    var vertex = new DxfVertex2d(P3(octPoints[k], elevation), 0.0, 0.0, 0.0, angle);
+
+                    if (odd)
+                    {
+                        vertex.TangentUsed = true;
+                    }
+
+                    polyline.AppendVertex(vertex);
+                }
+            }
+
+            return Current(c, polyline);
         }
 
         /// <summary>POINT: one point object where the point is given, drawn as the drawing's PDMODE says.</summary>
