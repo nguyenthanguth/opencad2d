@@ -468,5 +468,77 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.Equal(3, document.ModelSpace.Block.Count());
         }
+
+        // ---- Round 2 follow-ups: Ctrl+Y -> MREDO 1, Document.Redo() clearing LastUndoBatch, LAYERP clearing redo ----
+
+        [Fact]
+        public void Round2_MredoOneTwice_RestoresBothUndoneLines_AndCtrlYDefaultMapsToMredoOne()
+        {
+            Assert.Equal("MREDO 1", CadShortcuts.Default.Keys["Ctrl+Y"]);
+
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            Run(session, "LINE", P(0, 0), P(10, 0), Enter);
+            Run(session, "LINE", P(0, 10), P(10, 10), Enter);
+            Assert.Equal(2, document.ModelSpace.Block.Count());
+
+            Run(session, "U");
+            Run(session, "U");
+            Assert.Empty(document.ModelSpace.Block);
+            Assert.True(document.HasStepsToRedo);
+
+            Run(session, "MREDO", "1");
+            Assert.Single(document.ModelSpace.Block);
+            Assert.True(document.HasStepsToRedo);
+
+            Run(session, "MREDO", "1");
+            Assert.Equal(2, document.ModelSpace.Block.Count());
+            Assert.False(document.HasStepsToRedo);
+            Assert.Equal("Everything has been redone", session.History.Last());
+        }
+
+        [Fact]
+        public void Round2_DocumentRedoApi_ClearsLastUndoBatch_SoTypedRedoDoesNotPutBackAnotherStep()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            Run(session, "LINE", P(0, 0), P(10, 0), Enter);
+            Run(session, "LINE", P(0, 10), P(10, 10), Enter);
+            Run(session, "U");
+            Run(session, "U");
+            Assert.Empty(document.ModelSpace.Block);
+
+            // Simulate MCP / Remote redo via Document.Redo().
+            Assert.True(document.Redo());
+            Assert.Single(document.ModelSpace.Block);
+            Assert.True(document.CanRedo);
+
+            // Typed REDO must not put back another step because it did not immediately follow U/UNDO.
+            Run(session, "REDO");
+            Assert.Equal("REDO must immediately follow the U or UNDO command.", session.History.Last());
+            Assert.Single(document.ModelSpace.Block);
+            Assert.True(document.CanRedo);
+        }
+
+        [Fact]
+        public void Round2_LayerpAfterUndo_ClearsPendingRedo_MatchingAutoCad2021()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            // AutoCAD 2021 (layerp-redo.utf8.txt): LINE -> U -> LAYERP (*No previous layer status*) -> REDO -> Nothing to redo.
+            Run(session, "LINE", P(0, 0), P(10, 0), Enter);
+            Run(session, "U");
+            Assert.Empty(document.ModelSpace.Block);
+            Assert.True(document.CanRedo);
+
+            Run(session, "LAYERP");
+            Run(session, "REDO");
+            Assert.Equal("Nothing to redo", session.History.Last());
+            Assert.Empty(document.ModelSpace.Block);
+            Assert.False(document.CanRedo);
+        }
     }
 }

@@ -1070,6 +1070,7 @@ namespace OpenCAD2D
             }
 
             UndoListEnded = false;
+            _lastUndoBatch = 0;
             LimitUndo();
             _realTimeStep = null;
             _realTimeViewStep = null;

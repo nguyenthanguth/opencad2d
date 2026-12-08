@@ -359,7 +359,7 @@ namespace OpenCAD2D
                     ["F12"] = "DYN",
                     ["Delete"] = "ERASE",
                     ["Ctrl+Z"] = "U",
-                    ["Ctrl+Y"] = "REDO",
+                    ["Ctrl+Y"] = "MREDO 1",
                     ["Ctrl+S"] = "QSAVE",
                     ["Ctrl+1"] = "PROPERTIES",
                     ["Ctrl+2"] = "DRAWINGS",

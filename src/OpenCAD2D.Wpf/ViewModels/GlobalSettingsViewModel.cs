@@ -577,6 +577,8 @@ namespace OpenCAD2D.Wpf
             ["EXPLODE"] = "Break objects into their parts",
             ["U"] = "Undo the last step",
             ["REDO"] = "Redo the step undone",
+            ["MREDO"] = "Redo several steps undone",
+            ["MREDO 1"] = "Redo the step undone",
             ["PROPERTIES"] = "Show or hide Properties",
             ["RIBBON"] = "Show or hide the ribbon",
             ["DRAWINGS"] = "Show or hide the Drawings list",
