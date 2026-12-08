@@ -51177,9 +51177,9 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteVisualStyle">
             <summary>
             A VISUALSTYLE, its 58 properties given after their count (70 58), each a value and how it is applied (176); of the
-            form of R2010 the 28 it has and the 30 of its round trip record are put into that form first, as AutoCAD does when
-            it saves the style as R2013 or later (<see cref="M:GeometryHelper.Dwg.DwgObjectWriter.ListedProperties(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},GeometryHelper.Dwg.DwgRecord)"/>); left out by <see cref="M:GeometryHelper.Dwg.DwgObjectWriter.TypeOf(GeometryHelper.Dwg.DwgRecord)"/> where the
-            record is of another form.
+            form of R2007 or R2010 the 28 it has and the 30 of its round trip record (or AutoCAD's defaults from
+            <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.DefaultVisualStyleTail"/> where there is none) are put into that form first, as
+            AutoCAD does when it saves the style as R2013 or later (<see cref="M:GeometryHelper.Dwg.DwgObjectWriter.ListedProperties(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},GeometryHelper.Dwg.DwgRecord)"/>).
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteStyleColour(GeometryHelper.Dwg.DwgGroups,System.Int32)">
@@ -51219,8 +51219,10 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.ListedProperties(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},GeometryHelper.Dwg.DwgRecord)">
             <summary>
-            The properties of a VISUALSTYLE of R2010 as the style of R2013 lists them: after their count (70 58) the 28 it has,
-            each in the group of its kind and followed by how it is applied (176), then the 30 of its round trip record.
+            The properties of a VISUALSTYLE of R2007 or R2010 as the style of R2013 lists them: after their count (70 58)
+            the 28 it has, each in the group of its kind and followed by how it is applied (176), then the 30 of its round
+            trip record or, where there is none, AutoCAD 2021's defaults from
+            <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.DefaultVisualStyleTail"/>.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.Saved(System.Collections.Generic.Dictionary{System.String,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}},System.String,System.Int32,System.String)">
@@ -51626,7 +51628,7 @@
             the header variables, the classes, the nine tables, the blocks, the entities and the objects. Read are LINE, POINT,
             CIRCLE, ARC, ELLIPSE, SPLINE, RAY, XLINE, LWPOLYLINE, the 2D and 3D POLYLINE with their vertices, the polygon and
             polyface mesh, TEXT, MTEXT, ATTDEF, INSERT, alone or as an array, with its ATTRIBs, SOLID, TRACE, 3DFACE, SHAPE,
-            DIMENSION, VIEWPORT, HATCH, LEADER, MULTILEADER, TOLERANCE, MLINE, OLE2FRAME, IMAGE, WIPEOUT and ACAD_TABLE, and of the objects
+            DIMENSION, ARC_DIMENSION, LARGE_RADIAL_DIMENSION, VIEWPORT, HATCH, LEADER, MULTILEADER, TOLERANCE, MLINE, OLE2FRAME, IMAGE, WIPEOUT and ACAD_TABLE, and of the objects
             DICTIONARY, XRECORD, LAYOUT, GROUP, MLINESTYLE, MLEADERSTYLE, TABLESTYLE, MATERIAL, VISUALSTYLE, the detail and
             section view styles, the FIELD and FIELDLIST of fields, the SORTENTSTABLE of the draw order, the CELLSTYLEMAP of a
             table style of AutoCAD 2000 to 2007, the data of a dynamic block of a linear parameter and a stretch action, the DATALINK of a table
@@ -52885,7 +52887,7 @@
             and the objects. Written are the tables and their records, the blocks, LINE, POINT, CIRCLE, ARC, ELLIPSE, SPLINE,
             RAY, XLINE, LWPOLYLINE, the 2D and 3D POLYLINE with their vertices, the polygon and polyface mesh, TEXT, MTEXT,
             ATTDEF, INSERT, alone or as an array, with its ATTRIBs, of one line or of several, SOLID, TRACE, 3DFACE, DIMENSION,
-            VIEWPORT, HATCH, LEADER, MULTILEADER, TOLERANCE, MLINE, OLE2FRAME, IMAGE, WIPEOUT, ACAD_TABLE, and REGION, 3DSOLID and BODY
+            ARC_DIMENSION, LARGE_RADIAL_DIMENSION, VIEWPORT, HATCH, LEADER, MULTILEADER, TOLERANCE, MLINE, OLE2FRAME, IMAGE, WIPEOUT, ACAD_TABLE, and REGION, 3DSOLID and BODY
             with their ACIS data in the data store of the file, and of the objects DICTIONARY, XRECORD, LAYOUT, GROUP,
             MLINESTYLE, MLEADERSTYLE, TABLESTYLE, DBCOLOR, IMAGEDEF, RASTERVARIABLES, WIPEOUTVARIABLES, MATERIAL, VISUALSTYLE
             (in the form of each version), the detail and section view styles, the manager of the
@@ -52980,6 +52982,7 @@
             in code and every drawing read from a DWG is written, and for a text of the version already; else as
             <see cref="T:GeometryHelper.Dxf.DxfVersionConverter"/> gives it, as a DXF saved in that version, what the version cannot hold left out
             or replaced and told in one Info line. A text of R12 to R14, which the converter does not take, is written as it is.
+            (An R2007 or R2010 drawing that holds a listed visual style is converted by the callers, not here.)
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgWriter.ToDwg(GeometryHelper.Dxf.DxfDatabase,System.String)">
@@ -57061,11 +57064,11 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimdle">
             <summary>Gets or sets how far the dimension line runs past the extension lines where it ends in ticks (<c>$DIMDLE</c>), as AutoCAD's <c>Dimdle</c>; nought where the header gives none.</summary>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the length set is not a finite number.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the length set is not a finite number of nought or more.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimdli">
             <summary>Gets or sets how far apart baseline dimensions stand (<c>$DIMDLI</c>), as AutoCAD's <c>Dimdli</c>; 3.75 where the header gives none.</summary>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the spacing set is not a finite number.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the spacing set is not a finite number of nought or more.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimdsep">
             <summary>Gets or sets the decimal separator (<c>$DIMDSEP</c>, the letter's number), as AutoCAD's <c>Dimdsep</c>: '.' is 46; ',' (44) where the header gives none.</summary>
@@ -57073,11 +57076,11 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimexe">
             <summary>Gets or sets how far the extension lines run past the dimension line (<c>$DIMEXE</c>), as AutoCAD's <c>Dimexe</c>; 1.25 where the header gives none.</summary>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the length set is not a finite number.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the length set is not a finite number of nought or more.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimexo">
             <summary>Gets or sets how far the extension lines stand off the points measured (<c>$DIMEXO</c>), as AutoCAD's <c>Dimexo</c>; 0.625 where the header gives none.</summary>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the offset set is not a finite number.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the offset set is not a finite number of nought or more.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimfrac">
             <summary>Gets or sets how fractions are stacked in architectural and fractional units (<c>$DIMFRAC</c>), as AutoCAD's <c>Dimfrac</c>: 0 across, 1 aslant, 2 not stacked; 0 where the header gives none.</summary>
@@ -57247,7 +57250,7 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimtsz">
             <summary>Gets or sets the size of the ticks drawn in place of arrowheads (<c>$DIMTSZ</c>), as AutoCAD's <c>Dimtsz</c>: nought draws arrowheads; nought where the header gives none.</summary>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the size set is not a finite number.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the size set is not a finite number of nought or more.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Dimtvp">
             <summary>Gets or sets how far a centred text stands above or below the dimension line, in heights of the text (<c>$DIMTVP</c>), as AutoCAD's <c>Dimtvp</c>; nought where the header gives none.</summary>
@@ -57304,9 +57307,11 @@
             SAVEAS to that version leaves it out: DIMDEC in a file of R12, and DIMARCSYM, which a style holds from R2000 and the
             header from R2007, in one of R2000 (a dimension's and a leader's <c>SetDimstyleData</c> refuse such a variable where
             the record holds another value than AutoCAD's own). A whole number is checked against AutoCAD's range, as each
-            property checks it, whereas a finite real outside AutoCAD's header range (such as a <c>DIMTXT</c> of nought or a
-            negative <c>DIMSCALE</c> stored in a style) is passed over, leaving the header's value as it is, matching AutoCAD
-            2021's <c>Database.SetDimstyleData</c> and <c>-DIMSTYLE Restore</c>. A record that names no text style leaves
+            property and AutoCAD 2021's .NET <c>Database.SetDimstyleData</c> check it (refusing an out-of-range whole number
+            such as a <c>DIMDEC</c> of 12, which <c>-DIMSTYLE Restore</c> passes over), whereas a finite real outside AutoCAD's
+            header range (such as a <c>DIMTXT</c> of nought or a negative <c>DIMSCALE</c> stored in a style) is passed over,
+            leaving the header's value as it is, matching AutoCAD 2021's .NET <c>Database.SetDimstyleData</c> (and
+            <c>-DIMSTYLE Restore</c> for real values). A record that names no text style leaves
             <see cref="P:GeometryHelper.Dxf.DxfDatabase.Dimtxsty"/> as it is. Every value is checked before any is written.
             </summary>
             <param name="style">The record: of the <see cref="P:GeometryHelper.Dxf.DxfDatabase.DimStyleTable"/>, or made in code, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.GetDimstyleData"/> gives one.</param>
@@ -57323,11 +57328,21 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.CheckDimRange(GeometryHelper.Dxf.DxfDimVariable,System.Object,System.String)">
             <summary>
-            Refuses a value of a dimension variable, set on a dimension or a leader as a style's, that AutoCAD does not take in the
-            header: a whole number out of its range, a non-finite real, a zero or negative DIMTXT, DIMTFAC or DIMALTF, a zero
-            DIMLFAC, or a negative DIMASZ, DIMSCALE, DIMRND or DIMALTRND.
+            Refuses a value of a dimension variable that AutoCAD 2021 does not take in the header (SETVAR): a whole number out of
+            its header range (including <c>DIMADEC</c> -1 to 8, <c>DIMAUNIT</c> and <c>DIMAZIN</c> 0 to 3, <c>DIMATFIT</c> 0 to 3,
+            <c>DIMTMOVE</c> 0 to 2), a non-finite real, a zero or negative <c>DIMTXT</c>, <c>DIMTFAC</c> or <c>DIMALTF</c>, a zero
+            <c>DIMLFAC</c>, or a negative <c>DIMASZ</c>, <c>DIMDLE</c>, <c>DIMDLI</c>, <c>DIMEXE</c>, <c>DIMEXO</c>,
+            <c>DIMSCALE</c>, <c>DIMRND</c>, <c>DIMALTRND</c> or <c>DIMTSZ</c>.
             </summary>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the value is out of AutoCAD's range.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the value is out of AutoCAD 2021's header range.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.CheckEntityDimRange(GeometryHelper.Dxf.DxfDimVariable,System.Object,System.String)">
+            <summary>
+            Refuses a value of a dimension variable set directly on an entity (a dimension or a leader) that AutoCAD 2021's .NET
+            API refuses: 0 to 8 for <c>DIMADEC</c> (refusing -1), 0 to 4 for <c>DIMAUNIT</c>, 0 to 15 for <c>DIMAZIN</c>,
+            unbounded for <c>DIMATFIT</c> and <c>DIMTMOVE</c>, and <see cref="M:GeometryHelper.Dxf.DxfDatabase.CheckDimRange(GeometryHelper.Dxf.DxfDimVariable,System.Object,System.String)"/> for every other variable.
+            </summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the value is out of AutoCAD 2021's .NET entity range.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.DimRead(GeometryHelper.Dxf.DxfDatabase.DimHeader,GeometryHelper.Dxf.DxfDatabase)">
             <summary>
@@ -62050,6 +62065,17 @@
             none.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimStyleTableRecord.CollectEntityOverrides(GeometryHelper.Dxf.DxfEntity,GeometryHelper.Dxf.DxfDimStyleTableRecord,System.Func{GeometryHelper.Dxf.DxfDimVariable,System.Object},System.Boolean,System.String)">
+            <summary>
+            Collects the dimension variable overrides that differ from what an entity currently reads, checking finiteness,
+            validity, version support and reference ownership before any override is written (without applying header SETVAR
+            bounds to stored values, matching AutoCAD 2021's <c>Dimension</c>, <c>Leader</c> and <c>FeatureControlFrame</c>
+            <c>SetDimstyleData</c>).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimStyleTableRecord.FormatEntityOverride(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfDimVariable,System.Object)">
+            <summary>Formats one validated entity override (R2000+ ACAD DSTYLE typed value) for a leader or tolerance.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDimStyleTableRecord.AddTo(GeometryHelper.Dxf.DxfFile)">
             <summary>
             Writes the style made in code into a file's dimension style table, and stands for its record from then on: every
@@ -62449,16 +62475,26 @@
             (UTF-16 unit) counted as many times as its place from one, 1 for the first; 0 for none.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfField.Layout(GeometryHelper.Dxf.DxfFieldDraft,System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfField.LayoutGroups(GeometryHelper.Dxf.DxfFieldDraft,System.Boolean,System.Collections.Generic.IReadOnlyList{System.String})">
             <summary>
-            A draft as the groups of its FIELD and those of its children, after the marker AcDbField, in the layout of AutoCAD
-            2021: the evaluator (1), the code (2, with pieces of 250 in 3), the children (90, a 360 each), the objects read (97, a 331
-            each), before R2007 the format (4), when it is evaluated (91), how it is filed (92), its state (94), its status (95),
-            the error and its message (96, 300), the values kept by name (93, a 6 and a value each, in the order of their names),
-            ACFD_FIELD_VALUE and its own value, the words it shows (301) and their length (98). A value is, from R2007, its
-            flags (93), type (90), value, unit (94), format (300), words (302) and 304 ACVALUE_END; before it, its type and
-            value alone.
+            The groups of a draft's own FIELD record after the marker <c>AcDbField</c>, in the layout of AutoCAD 2021 for the
+            file version: the evaluator (1), the code (2, with pieces of 250 in 3), the children (90, a 360 each), the objects
+            read (97, a 331 each), before R2007 the format (4), when it is evaluated (91), how it is filed (92), its state (94),
+            its status (95), the error and its message (96, 300), the values kept by name (93, a 6 and a value each, in the order
+            of their names), <c>ACFD_FIELD_VALUE</c> and its own value, the words it shows (301) and their length (98). A value
+            is, from R2007, its flags (93), type (90), value, unit (94), format (300), words (302) and <c>304 ACVALUE_END</c>;
+            before it, its type and value alone.
             </summary>
+            <param name="draft">The field draft to lay out.</param>
+            <param name="r2007">Whether to write the R2007 and later value layout (AC1021 and newer); false for R2004 (AC1018).</param>
+            <param name="childHandles">The handles to write in groups 360 when updating an existing FIELD in place; null to write
+            a <c>"0"</c> placeholder for each child in <see cref="F:GeometryHelper.Dxf.DxfFieldDraft.Children"/>. When given, the child count in
+            group 90 is <c>childHandles.Count</c>.</param>
+            <returns>The code-value groups after <c>100 AcDbField</c>.</returns>
+            <exception cref="T:System.ArgumentNullException">Thrown when <paramref name="draft"/> is null.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfField.Layout(GeometryHelper.Dxf.DxfFieldDraft,System.Boolean)">
+            <summary>A draft as the groups of its FIELD (from <see cref="M:GeometryHelper.Dxf.DxfField.LayoutGroups(GeometryHelper.Dxf.DxfFieldDraft,System.Boolean,System.Collections.Generic.IReadOnlyList{System.String})"/>) and those of its children.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfField.Number(System.Double)">
             <summary>A real as AutoCAD writes one in a FIELD: the shortest text of 15 to 17 digits that reads back as it was, with a point where it is a whole number.</summary>
@@ -78445,6 +78481,9 @@
             (<c>ACAD_MTEXT_COLUMN_INFO_BEGIN</c>), the embedded object out. An MTEXT with no embedded object as it is.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.AppendAcadXData(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group})">
+            <summary>Appends <paramref name="data"/> to the record's <c>ACAD</c> extended data application, creating one if absent.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.SingleLine(GeometryHelper.Dxf.DxfVersionConverter.Record)">
             <summary>
             Gives an attribute of R2018 of several lines, whose text is an MTEXT embedded in it, the form of R2013 and before: its
@@ -78493,10 +78532,38 @@
             <summary>Takes the group 280 R2010 and later write first in an attribute, before its tag (2), out.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ArcKind(GeometryHelper.Dxf.DxfVersionConverter.Record)">
-            <summary>Gives an arc dimension the kind the version writes in its group 70: 5, and 8 from R2018.</summary>
+            <summary>Gives an arc dimension the kind AutoCAD 2021 writes in its group 70: 5 in every version, its flags kept.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.KeepBlockRecordSettings(GeometryHelper.Dxf.DxfVersionConverter.Record)">
+            <summary>
+            Keeps a block record's insert units (70), explodable flag (280) and block scaling (281) when saving to R2000 or
+            R2004, as AutoCAD 2021 writes them: non-zero units in <c>ACAD</c> <c>DesignCenter Data</c> extended data
+            (<c>1070=1</c>, <c>1070=units</c>), and non-default explodable/scaling (<c>280 != 1</c> or <c>281 != 0</c>) in
+            the extension dictionary under <c>AcDbBlockTableRecordData</c> -&gt; <c>Edit</c> (<c>1070=0</c>, <c>1070=281</c>,
+            <c>1070=280</c>), preserving any existing extension dictionary entries and extended data.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.UpdateBlockRecordEditXrecord(GeometryHelper.Dxf.DxfVersionConverter.Record,System.Int32,System.Int32)">
+            <summary>Rewrites an existing <c>AcDbBlockTableRecordData</c> -&gt; <c>Edit</c> xrecord from the record's 280/281 values, creating <c>Edit</c> when missing and non-default.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.SpaceSettings(GeometryHelper.Dxf.DxfVersionConverter.Record)">
-            <summary>Gives a block record its unit (none), that it may be exploded and its scaling, which AutoCAD writes from R2007.</summary>
+            <summary>
+            Gives a block record its unit (70), explodable flag (280) and scaling (281), which AutoCAD writes from R2007,
+            restoring values preserved in R2000/R2004 <c>DesignCenter Data</c> extended data and
+            <c>AcDbBlockTableRecordData</c> -&gt; <c>Edit</c> extension-dictionary xrecords when present.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.FindDesignCenterUnits(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Int32@,System.Int32@,System.Int32@,System.Int32@)">
+            <summary>
+            Finds <c>DesignCenter Data { 1070=1, 1070=units }</c> inside a block record's <c>ACAD</c> extended data.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ReadAndDropBlockRecordData(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Int32@,System.Int32@)">
+            <summary>
+            Reads <c>AcDbBlockTableRecordData</c> -&gt; <c>Edit</c> (<c>1070=0</c>, <c>1070=scaling</c>, <c>1070=explodable</c>)
+            from a block record's extension dictionary and drops those pre-R2007 round-trip objects so <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.Clean"/>
+            removes their dictionary entries (and any extension dictionary left empty).
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ShadePlot(GeometryHelper.Dxf.DxfVersionConverter.Record)">
             <summary>Gives a layout's page set-up its shade plot as displayed (76), at normal quality (77) and 300 dots an inch (78), as AutoCAD writes it from R2004.</summary>
@@ -78952,6 +79019,9 @@
             AutoCAD 2021 gives a style that has no others. False where the style is not in the form its version has.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.IsListedVisualStyle(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group})">
+            <summary>Whether a VISUALSTYLE record is already in the listed R2013+ form (property count <c>70 58</c>).</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.Signed(System.String,System.Int32,System.Int32)">
             <summary>The opacity and the specular level of R2007, negative where the face modifiers (90) do not use them: bit 1 for the first, bit 2 for the second.</summary>
         </member>
@@ -78970,6 +79040,13 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.Entry(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Int32@,System.String,System.String@)">
             <summary>The value after a name (<c>102</c>) in the groups of a record, at <paramref name="at"/>; false where the name is not next.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.DefaultVisualStyleTail">
+            <summary>
+            The 30 properties R2013 added to a visual style that has no round-trip record, as AutoCAD 2021 writes them:
+            each property's DXF group code and raw value (a colour with its true colour 420 where set), followed by its
+            applied flag (176).
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.StyleTailGroups(GeometryHelper.Dxf.DxfVersionConverter.Record)">
             <summary>The groups of the 30 properties R2013 added to a style: those of its round trip record where it keeps one, else the usual ones.</summary>
@@ -79520,9 +79597,9 @@
             The dimension of the arc about (200, 100, 0) from (240, 100, 0) to (200, 140, 0), its own arc through (230, 130, 0), has
             <see cref="P:GeometryHelper.Dxf.DxfArcDimension.CenterPoint"/> (group 15), <see cref="P:GeometryHelper.Dxf.DxfArcDimension.XLine1Point"/> and <see cref="P:GeometryHelper.Dxf.DxfArcDimension.XLine2Point"/> (13, 14), <see cref="P:GeometryHelper.Dxf.DxfArcDimension.ArcPoint"/>
             (10) and a <see cref="P:GeometryHelper.Dxf.DxfDimension.Measurement"/> of 62.83, a quarter of a circle of radius 40. Its kind (group 70) is 5
-            in a file older than R2018 and 8 from R2018 on, as AutoCAD and ezdxf write it; a copy added to a file of the other kind of
-            version is written so. As every <see cref="T:GeometryHelper.Dxf.DxfDimension"/>, it is drawn by its block, which is not drawn anew when a
-            point is moved.
+            in every version (37 with bit 32, the block flag), as AutoCAD 2021 writes it; a copy carrying kind 8 (as ezdxf writes
+            from R2018) is normalized to kind 5 when added to a drawing. As every <see cref="T:GeometryHelper.Dxf.DxfDimension"/>, it is drawn by its
+            block, which is not drawn anew when a point is moved.
             </remarks>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfArcDimension.#ctor(GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.String,GeometryHelper.Dxf.DxfDimStyleTableRecord)">
@@ -79611,7 +79688,7 @@
             <inheritdoc/>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfArcDimension.Appending(GeometryHelper.Dxf.DxfBlockTableRecord)">
-            <summary>The kind written as the drawing's version writes it: 5 before R2018, 8 from R2018 on, its flags kept.</summary>
+            <summary>The kind written as AutoCAD 2021 writes it: 5 in every version, its flags kept.</summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfAttachmentPoint">
             <summary>
@@ -82662,6 +82739,9 @@
         <member name="M:GeometryHelper.Dxf.DxfDBText.SetFlag(System.Int32,System.Boolean)">
             <summary>Sets or clears a flag of an attribute's group 70; nothing where it is as it was.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfDBText.TagValue">
+            <summary>Gets the tag of an attribute (group 2) decoded from DXF caret and Unicode escapes.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDBText.SetTag(System.String)">
             <summary>Sets the tag of an attribute (group 2), checked as AutoCAD checks one.</summary>
         </member>
@@ -83419,6 +83499,7 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimadec">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimadec"/>, as AutoCAD's <c>Dimadec</c>: its override, else its style's.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not from 0 to 8.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased, or its file is older than R2000.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimalt">
@@ -83427,32 +83508,37 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimaltd">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimaltd"/>, as AutoCAD's <c>Dimaltd</c>: its override, else its style's.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not from 0 to 8.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimaltf">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimaltf"/>, as AutoCAD's <c>Dimaltf</c>: its override, else its style's.</summary>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not finite.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not a finite number above nought.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimaltrnd">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimaltrnd"/>, as AutoCAD's <c>Dimaltrnd</c>: its override, else its style's.</summary>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not finite.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not a finite number of nought or more.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased, or its file is older than R2000.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimalttd">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimalttd"/>, as AutoCAD's <c>Dimalttd</c>: its override, else its style's.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not from 0 to 8.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased, or its file is older than R2000.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimalttz">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimalttz"/>, as AutoCAD's <c>Dimalttz</c>: its override, else its style's.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not from 0 to 15.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased, or its file is older than R2000.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimaltu">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimaltu"/>, as AutoCAD's <c>Dimaltu</c>: its override, else its style's.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not from 1 to 8.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased, or its file is older than R2000.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimaltz">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimaltz"/>, as AutoCAD's <c>Dimaltz</c>: its override, else its style's.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not from 0 to 15.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased, or its file is older than R2000.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimapost">
@@ -83463,11 +83549,12 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimarcsym">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimarcsym"/>, as AutoCAD's <c>Dimarcsym</c>: its override, else its style's.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not from 0 to 2.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased, or its file is older than R2000.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimasz">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimasz"/>, as AutoCAD's <c>Dimasz</c>: its override, else its style's; 4.5 where it overrides the style's 2.5 with 4.5 (1070 41, 1040 4.5).</summary>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not finite.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not a finite number of nought or more.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimatfit">
@@ -83476,10 +83563,12 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimaunit">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimaunit"/>, as AutoCAD's <c>Dimaunit</c>: its override, else its style's.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not from 0 to 4.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased, or its file is older than R2000.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimazin">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimazin"/>, as AutoCAD's <c>Dimazin</c>: its override, else its style's.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not from 0 to 15.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased, or its file is older than R2000.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimblk">
@@ -83522,16 +83611,17 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimdec">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimdec"/>, as AutoCAD's <c>Dimdec</c>: its override, else its style's.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not from 0 to 8.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased, or its file is older than R2000.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimdle">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimdle"/>, as AutoCAD's <c>Dimdle</c>: its override, else its style's.</summary>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not finite.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not a finite number of nought or more.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimdli">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimdli"/>, as AutoCAD's <c>Dimdli</c>: its override, else its style's.</summary>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not finite.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not a finite number of nought or more.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimdsep">
@@ -83540,16 +83630,17 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimexe">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimexe"/>, as AutoCAD's <c>Dimexe</c>: its override, else its style's.</summary>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not finite.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not a finite number of nought or more.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimexo">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimexo"/>, as AutoCAD's <c>Dimexo</c>: its override, else its style's.</summary>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not finite.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not a finite number of nought or more.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimfrac">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimfrac"/>, as AutoCAD's <c>Dimfrac</c>: its override, else its style's.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not from 0 to 2.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased, or its file is older than R2000.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimfxlen">
@@ -83573,6 +83664,7 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimjust">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimjust"/>, as AutoCAD's <c>Dimjust</c>: its override, else its style's.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not from 0 to 4.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased, or its file is older than R2000.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimldrblk">
@@ -83582,7 +83674,7 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimlfac">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimlfac"/>, as AutoCAD's <c>Dimlfac</c>: its override, else its style's.</summary>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not finite.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is nought or not finite.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimlim">
@@ -83606,6 +83698,7 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimlunit">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimlunit"/>, as AutoCAD's <c>Dimlunit</c>: its override, else its style's.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not from 1 to 6.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased, or its file is older than R2000.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimlwd">
@@ -83626,7 +83719,7 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimrnd">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimrnd"/>, as AutoCAD's <c>Dimrnd</c>: its override, else its style's.</summary>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not finite.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not a finite number of nought or more.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimsah">
@@ -83635,7 +83728,7 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimscale">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimscale"/>, as AutoCAD's <c>Dimscale</c>: its override, else its style's.</summary>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not finite.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not a finite number of nought or more.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimsd1">
@@ -83660,19 +83753,22 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimtad">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimtad"/>, as AutoCAD's <c>Dimtad</c>: its override, else its style's.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not from 0 to 4.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimtdec">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimtdec"/>, as AutoCAD's <c>Dimtdec</c>: its override, else its style's.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not from 0 to 8.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased, or its file is older than R2000.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimtfac">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimtfac"/>, as AutoCAD's <c>Dimtfac</c>: its override, else its style's.</summary>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not finite.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not a finite number above nought.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimtfill">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimtfill"/>, as AutoCAD's <c>Dimtfill</c>: its override, else its style's.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not from 0 to 2.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased, or its file is older than R2007.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimtfillclr">
@@ -83712,6 +83808,7 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimtolj">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimtolj"/>, as AutoCAD's <c>Dimtolj</c>: its override, else its style's.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not from 0 to 2.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased, or its file is older than R2000.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimtp">
@@ -83721,7 +83818,7 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimtsz">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimtsz"/>, as AutoCAD's <c>Dimtsz</c>: its override, else its style's.</summary>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not finite.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not a finite number of nought or more.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimtvp">
@@ -83731,7 +83828,7 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimtxt">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimtxt"/>, as AutoCAD's <c>Dimtxt</c>: its override, else its style's.</summary>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not finite.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not a finite number above nought.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimtxtdirection">
@@ -83740,6 +83837,7 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimtzin">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimtzin"/>, as AutoCAD's <c>Dimtzin</c>: its override, else its style's.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not from 0 to 15.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased, or its file is older than R2000.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimupt">
@@ -83748,6 +83846,7 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDimension.Dimzin">
             <summary>Gets or sets the dimension's <see cref="P:GeometryHelper.Dxf.DxfDimStyleTableRecord.Dimzin"/>, as AutoCAD's <c>Dimzin</c>: its override, else its style's.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not from 0 to 15.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimension.GetDimstyleData">
@@ -83760,16 +83859,18 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimension.SetDimstyleData(GeometryHelper.Dxf.DxfDimStyleTableRecord)">
             <summary>
-            Gives the dimension the variables of a record, as AutoCAD's <c>SetDimstyleData</c>: each that differs from what the
-            dimension reads written as an override, as its setter writes one; those the dimension reads already change nothing.
+            Gives the dimension the variables of a record, as AutoCAD 2021's .NET <c>Dimension.SetDimstyleData</c>: each that
+            differs from what the dimension reads written as an override; those the dimension reads already change nothing.
             A variable its file's version has not is passed over where the record holds AutoCAD's own value of it, and refused
-            where it holds another; a record that names no text style leaves the dimension's as it is. A whole number is checked
-            against AutoCAD's range as <see cref="M:GeometryHelper.Dxf.DxfDatabase.SetDimstyleData(GeometryHelper.Dxf.DxfDimStyleTableRecord)"/> checks it, a <c>Dimdec</c> of 9 refused, and a
-            size of the arrows, the text or the scale below nought. Every value is checked before any is written.
+            where it holds another; a record that names no text style leaves the dimension's as it is. Finite real and whole
+            number values stored in the record are taken as written (including out-of-range values such as a <c>DIMTXT</c> of
+            nought or a <c>DIMDEC</c> of 12), matching AutoCAD 2021's <c>Dimension.SetDimstyleData</c>, while direct property
+            setters on the dimension enforce AutoCAD 2021's .NET entity bounds. Every value is checked for finiteness, validity,
+            version support and drawing ownership before any is written.
             </summary>
             <param name="style">The record: of a table, or made in code, as <see cref="M:GeometryHelper.Dxf.DxfDimension.GetDimstyleData"/> gives one.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the record is null, or holds a null text or colour.</exception>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when a value of the record is one AutoCAD does not take.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when a value of the record is not finite or not a valid lineweight.</exception>
             <exception cref="T:System.ArgumentException">Thrown when a block, linetype or text style of the record is of another drawing.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is erased, or the record holds a value other than
             AutoCAD's own of a variable the dimension's file is too old to hold.</exception>
@@ -88321,7 +88422,7 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfLeader.Dimasz">
             <summary>Gets or sets the size of the arrow (DIMASZ, 41), as AutoCAD's <c>Dimasz</c>: the leader's override, else its style's.</summary>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the size set is below nought or not finite.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the size set is not a finite number of nought or more.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when set on a leader that is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfLeader.Dimgap">
@@ -88331,16 +88432,17 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfLeader.Dimscale">
             <summary>Gets or sets the scale of the sizes of the style (DIMSCALE, 40), as AutoCAD's <c>Dimscale</c>: the override, else the style's.</summary>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the scale set is below nought or not finite.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the scale set is not a finite number of nought or more.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when set on a leader that is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfLeader.Dimtxt">
             <summary>Gets or sets the height of the words (DIMTXT, 140), as AutoCAD's <c>Dimtxt</c>: the override, else the style's.</summary>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the height set is below nought or not finite.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the height set is not a finite number above nought.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when set on a leader that is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfLeader.Dimtad">
             <summary>Gets or sets where the words stand against the hook (DIMTAD, 77), as AutoCAD's <c>Dimtad</c>: 0 centred, 1 above; the override, else the style's.</summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the number set is not from 0 to 4.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when set on a leader that is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfLeader.Dimsah">
@@ -88655,18 +88757,20 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfLeader.SetDimstyleData(GeometryHelper.Dxf.DxfDimStyleTableRecord)">
             <summary>
-            Gives the leader the variables of a record, as AutoCAD's <c>SetDimstyleData</c>: each that differs from what the
-            leader reads written as an override, as AutoCAD writes one (<c>1070 41, 1040 3.5</c>), its dimension style left as it
-            is; those it reads already change nothing, so that the record of its own style writes only where an override differs
-            from the style. A block, linetype or text style is written by its handle, none by the handle 0; a record that names no
-            text style leaves the leader's as it is. A variable the file's version has not is passed over where the record holds
-            AutoCAD's own value of it, and refused where it holds another. A whole number is checked against AutoCAD's range as
-            <see cref="M:GeometryHelper.Dxf.DxfDatabase.SetDimstyleData(GeometryHelper.Dxf.DxfDimStyleTableRecord)"/> checks it, a <c>Dimdec</c> of 9 refused, and a size of the arrow, the text or
-            the scale below nought. Every value is checked before any is written.
+            Gives the leader the variables of a record, as AutoCAD 2021's .NET <c>Leader.SetDimstyleData</c>: each that differs
+            from what the leader reads written as an override, as AutoCAD writes one (<c>1070 41, 1040 3.5</c>), its dimension
+            style left as it is; those it reads already change nothing, so that the record of its own style writes only where an
+            override differs from the style. A block, linetype or text style is written by its handle, none by the handle 0; a
+            record that names no text style leaves the leader's as it is. A variable the file's version has not is passed over
+            where the record holds AutoCAD's own value of it, and refused where it holds another. Finite real and whole number
+            values stored in the record are taken as written (including out-of-range values such as a <c>DIMTXT</c> of nought or a
+            <c>DIMDEC</c> of 12), matching AutoCAD 2021's <c>Leader.SetDimstyleData</c>, while direct property setters on the
+            leader enforce AutoCAD 2021's bounds. Every value is checked for finiteness, validity, version support and drawing
+            ownership before any is written.
             </summary>
             <param name="style">The record: of a table, or made in code, as <see cref="M:GeometryHelper.Dxf.DxfLeader.GetDimstyleData"/> gives one.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the record is null, or holds a null text or colour.</exception>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when a value of the record is one AutoCAD does not take: a number not finite, a whole number out of its range, a lineweight not one of AutoCAD's.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when a value of the record is not finite or not a valid lineweight.</exception>
             <exception cref="T:System.ArgumentException">Thrown when a block, linetype or text style of the record is of another drawing,
             or the leader is in none; when a colour is a true colour.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the leader is erased, or the record holds another value than
@@ -89588,8 +89692,9 @@
         <member name="M:GeometryHelper.Dxf.DxfMLeader.GetBlockAttribute(GeometryHelper.Dxf.DxfAttributeDefinition)">
             <summary>
             Gets the value of an attribute of the block, as AutoCAD's <c>GetBlockAttribute</c>: an ATTRIB in no file of the tag of
-            the attribute's definition and the value the MULTILEADER gives it (group 302 after the 330 of the definition's handle);
-            the definition's own value where the MULTILEADER gives none.
+            the attribute's definition and the value the MULTILEADER gives it (matched by its 1-based block ATTDEF position in
+            group 177 and its handle in group 330, and by handle for legacy 0-based files); the definition's own value where the
+            MULTILEADER gives none.
             </summary>
             <param name="attDefId">The definition, an ATTDEF of the block.</param>
             <returns>The attribute.</returns>
@@ -89597,15 +89702,19 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfMLeader.SetBlockAttribute(GeometryHelper.Dxf.DxfAttributeDefinition,GeometryHelper.Dxf.DxfAttributeReference)">
             <summary>
-            Gives an attribute of the block a value, as AutoCAD's <c>SetBlockAttribute</c>: the 302 of the definition's entry
-            written, or an entry made after the others (its handle 330, index 177, width 44 of 1 and value 302), as ezdxf writes
-            one, from R2007.
+            Gives an attribute of the block a value, as AutoCAD's <c>SetBlockAttribute</c>: writes the block's attribute entries
+            in block ATTDEF order with 1-based position indices (group 177: 1..N, counting every ATTDEF in the block including
+            constant definitions, with default values or empty text for constant definitions on unset entries), as AutoCAD 2021
+            expects, from R2007.
             </summary>
             <param name="attDefId">The definition, an ATTDEF of the block, in the drawing.</param>
             <param name="attributeValue">The attribute whose value is taken, its <see cref="P:GeometryHelper.Dxf.DxfDBText.TextString"/>.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the definition or the attribute is null.</exception>
             <exception cref="T:System.ArgumentException">Thrown when the definition is in no file.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown in a file older than R2007 (AC1021), or when the MULTILEADER is erased.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMLeader.AttributeInsertAt(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})">
+            <summary>Where new block-attribute entries go in <paramref name="after"/>: after existing attribute/arrow-block groups, else before group 294.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfMLeader.ArrowSize">
             <summary>
@@ -90805,11 +90914,28 @@
             <summary>The MULTILEADER's group of a side, its context data's, AutoCAD's own value and the bit of the overrides.</summary>
             <exception cref="T:System.ArgumentException">Thrown when the side is not known.</exception>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfMLeader.AttributeAt(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.String)">
-            <summary>Where the entry of an attribute's definition begins among the MULTILEADER's own groups (its 330); -1 where it has none.</summary>
+        <member name="T:GeometryHelper.Dxf.DxfMLeader.AttrEntry">
+            <summary>One block-attribute entry in <see cref="P:GeometryHelper.Dxf.DxfMLeader.Rec.After"/>: its span, ATTDEF handle (330), index (177), width (44) and text (302).</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfMLeader.AttributeTextIndex(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Int32,System.Int32@)">
-            <summary>The index of group 302 inside the attribute entry starting at <paramref name="at"/>, or -1 (with <paramref name="end"/> just past the entry).</summary>
+        <member name="M:GeometryHelper.Dxf.DxfMLeader.ReadAttributeEntries(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}})">
+            <summary>Parses every block-attribute entry (starting at group 330) in <paramref name="after"/>, supporting both DXF (330, 177, 44, 302) and DWG (330, 302, 177, 44) group orders.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMLeader.BlockAttributeDefinitions(GeometryHelper.Dxf.DxfMLeader.Rec)">
+            <summary>All ATTDEFs of the MULTILEADER's content block in block order (including constant and invisible definitions, as AutoCAD 2021 numbers group 177); null when no block is resolved.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMLeader.BlockAttributePosition(System.Collections.Generic.List{GeometryHelper.Dxf.DxfAttributeDefinition},GeometryHelper.Dxf.DxfAttributeDefinition)">
+            <summary>The 1-based position of <paramref name="attDefId"/> in <paramref name="defs"/>; 0 when not found.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMLeader.FindAttributeEntry(System.Collections.Generic.List{GeometryHelper.Dxf.DxfMLeader.AttrEntry},GeometryHelper.Dxf.DxfAttributeDefinition,System.Int32)">
+            <summary>
+            Finds the entry in <paramref name="entries"/> for <paramref name="attDefId"/> (at 1-based block position
+            <paramref name="position"/>, or 0 when no block is resolved): matches 1-based entries by handle + position then
+            by 1-based position (matching AutoCAD 2021), while still reading legacy 0-based entries by ATTDEF handle.
+            Returns -1 when none matches.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMLeader.AreEntriesCompleteAndOrdered(System.Collections.Generic.List{GeometryHelper.Dxf.DxfMLeader.AttrEntry},System.Collections.Generic.List{GeometryHelper.Dxf.DxfAttributeDefinition})">
+            <summary>Whether <paramref name="entries"/> already lists every ATTDEF of <paramref name="defs"/> in block order with 1-based indices 1..N and matching handles.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfMLeader.BlockByHandle(System.String)">
             <summary>The block of the handle of its BLOCK_RECORD; null where the drawing has none, or the handle is nought.</summary>
@@ -103637,12 +103763,14 @@
         <member name="M:GeometryHelper.Dxf.DxfTolerance.SetDimstyleData(GeometryHelper.Dxf.DxfDimStyleTableRecord)">
             <summary>
             Gives the frame the variables of a record that differ from what it reads, each as an override (the list DSTYLE of
-            its extended data of ACAD), as AutoCAD writes one: an override it has already changed where it stands, a new one put
-            last; a block, linetype or text style by its handle. A variable the file's version has not is passed over where the
-            record holds AutoCAD's own value of it.
+            its extended data of ACAD), as AutoCAD 2021's <c>FeatureControlFrame.SetDimstyleData</c> writes one: an override it
+            has already changed where it stands, a new one put last; a block, linetype or text style by its handle. A variable
+            the file's version has not is passed over where the record holds AutoCAD's own value of it. Finite real and whole
+            number values stored in the record are taken as written (including out-of-range values such as a <c>DIMTXT</c> of
+            nought or a <c>DIMDEC</c> of 12).
             </summary>
             <exception cref="T:System.ArgumentNullException">Thrown when the record is null.</exception>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when a value is one AutoCAD does not take.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when a value is not finite or not a valid lineweight.</exception>
             <exception cref="T:System.ArgumentException">Thrown when a record of the record is of another drawing, or the frame is in none.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the frame is erased, or its file is too old for a variable given.</exception>
         </member>

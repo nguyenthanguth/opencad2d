@@ -635,7 +635,7 @@ namespace OpenCAD2D.Wpf
                     document,
                     document.ModelSpace,
                     view,
-                    _options ?? new CanvasOptions(),
+                    _options ?? new CanvasOptions { FadeLockedLayers = true },
                     _options?.Selected
                 )
             )

@@ -217,7 +217,7 @@ namespace OpenCAD2D.UnitTest
             Start(doc, "-GROUP", "Create", "G1", Enter, new[] { l1.Handle, l2.Handle, l3.Handle }, Enter);
             CadCommandSession session = Start(doc, "-GROUP", "Order", "G1", "1", "1", "2147483647");
 
-            Assert.Contains("Invalid position number.", session.History);
+            Assert.Contains("Requires a value of 1 to 2.", session.History);
             Assert.DoesNotContain(session.History, l => l.Contains("failed"));
         }
 

@@ -158,10 +158,11 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>
         /// Whether a group of a record holds the words of a text, which a file writes in caret form (<c>a^Jb</c> for a line break, a
-        /// tab <c>^I</c>, a caret as <c>^</c> and a space) and AutoCAD's list gives back as the characters: group 1 of a TEXT, an
-        /// ATTRIB, an ATTDEF, a TOLERANCE and an MTEXT (with its chunks, group 3), groups 1, 3 and 300 to 309 of an XRECORD, and the
-        /// strings of extended data (<paramref name="type"/> empty, group 1000). Groups 1 and 3 of the other records hold names and
-        /// paths (an IMAGEDEF's file, a DIMENSION's style, a font file), which are kept as they are.
+        /// tab <c>^I</c>, a caret as <c>^</c> and a space) and AutoCAD's list gives back as the characters: group 1 of a TEXT and a
+        /// TOLERANCE, groups 1 and 2 of an ATTRIB, groups 1, 2 and 3 of an ATTDEF, groups 1 and 3 of an MTEXT, group 304 of a
+        /// MULTILEADER, groups 1, 3 and 300 to 309 of an XRECORD, and the strings of extended data (<paramref name="type"/> empty,
+        /// group 1000). Groups 1 and 3 of the other records hold names and paths (an IMAGEDEF's file, a DIMENSION's style, a font
+        /// file), which are kept as they are.
         /// </summary>
         private static bool IsText(string type, int code)
         {
@@ -173,9 +174,13 @@ namespace OpenCAD2D.Lisp
                     return MayHoldText(code);
                 case "MTEXT":
                     return code == 1 || code == 3;
-                case "TEXT":
-                case "ATTRIB":
                 case "ATTDEF":
+                    return code == 1 || code == 2 || code == 3;
+                case "ATTRIB":
+                    return code == 1 || code == 2;
+                case "MULTILEADER":
+                    return code == 304;
+                case "TEXT":
                 case "TOLERANCE":
                     return code == 1;
                 default:

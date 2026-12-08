@@ -18,6 +18,8 @@ namespace OpenCAD2D
     /// </summary>
     internal sealed class CadFieldFormat
     {
+        private static readonly CadFieldFormat Empty = new CadFieldFormat();
+
         private CadFieldFormat() { }
 
         /// <summary>The units of a number: 1 scientific, 2 decimal, 3 engineering, 4 architectural, 5 fractional.</summary>
@@ -68,8 +70,13 @@ namespace OpenCAD2D
         /// <returns>The format.</returns>
         internal static CadFieldFormat Parse(string format)
         {
+            if (string.IsNullOrEmpty(format))
+            {
+                return Empty;
+            }
+
             var result = new CadFieldFormat();
-            string text = format ?? string.Empty;
+            string text = format;
             int at = 0;
 
             while (at < text.Length)

@@ -614,7 +614,7 @@ namespace OpenCAD2D
             CadHatchSettings settings,
             GeoPoint2? onceOrigin,
             HatchRun run,
-            IReadOnlyDictionary<CadBoundaryLoop, DxfPolyline> polylines,
+            IReadOnlyDictionary<CadBoundaryLoop, IReadOnlyList<DxfEntity>> retained,
             out string fault
         )
         {
@@ -629,10 +629,12 @@ namespace OpenCAD2D
 
                 foreach (CadBoundaryLoop loop in loops)
                 {
-                    // A loop drawn follows the polyline kept of it, where there is one.
+                    // A loop drawn or retained under HPBOUNDRETAIN follows the retained boundary entity(ies), where present.
                     objects.Add(
-                        polylines != null && polylines.TryGetValue(loop, out DxfPolyline kept)
-                            ? new List<DxfEntity> { kept }
+                        retained != null
+                        && retained.TryGetValue(loop, out IReadOnlyList<DxfEntity> kept)
+                        && kept.Count > 0
+                            ? kept
                             : loop.Sources.Select(h => s.Document.FindEntity(h)).Where(e => e != null).ToList()
                     );
                 }
@@ -712,26 +714,25 @@ namespace OpenCAD2D
                         : DxfHatchLoopTypes.Default
                     );
 
-                if (run != null && run.Drawn.Contains(loop))
+                if ((run != null && run.Drawn.Contains(loop) && run.Open.Contains(loop)) || loop.IsOpen)
                 {
-                    if (run.Open.Contains(loop))
+                    try
                     {
-                        try
-                        {
-                            var corners = loop.Vertices.Select(v => new GeoPoint3(v.X, v.Y, 0.0)).ToList();
-                            var up = new GeoVector3(0.0, 0.0, 1.0);
-                            var chain = new GeoPolylineArc3(corners, loop.Bulges, loop.Bulges.Select(b => up));
-                            hatch.AppendLoop(
-                                new DxfHatchLoop(type | DxfHatchLoopTypes.NotClosed, new object[] { chain })
-                            );
-                        }
-                        catch (Exception e) when (e is ArgumentException || e is InvalidOperationException) { }
-
-                        continue;
+                        var corners = loop.Vertices.Select(v => new GeoPoint3(v.X, v.Y, 0.0)).ToList();
+                        var up = new GeoVector3(0.0, 0.0, 1.0);
+                        var chain = new GeoPolylineArc3(corners, loop.Bulges, loop.Bulges.Select(b => up));
+                        hatch.AppendLoop(new DxfHatchLoop(type | DxfHatchLoopTypes.NotClosed, new object[] { chain }));
                     }
+                    catch (Exception e) when (e is ArgumentException || e is InvalidOperationException) { }
+
+                    continue;
                 }
 
-                if (loop.Curve != null)
+                if (loop.Edges != null && loop.Edges.Count > 0)
+                {
+                    hatch.AppendLoop(CadHatchBoundaries.BuildEdgeLoop(type, loop.Edges));
+                }
+                else if (loop.Curve != null)
                 {
                     hatch.AppendLoop(new DxfHatchLoop(type, new[] { loop.Curve }));
                 }
@@ -781,6 +782,8 @@ namespace OpenCAD2D
         /// </summary>
         private static void AppendSeeds(DxfHatch hatch, List<CadBoundaryLoop> loops)
         {
+            int before = hatch.NumSeedPoints;
+
             foreach (CadBoundaryLoop loop in loops)
             {
                 if (loop.Seed is GeoPoint2 seed)
@@ -789,7 +792,7 @@ namespace OpenCAD2D
                 }
             }
 
-            if (hatch.NumSeedPoints == 0 && loops.Exists(l => l.Selected))
+            if (hatch.NumSeedPoints == before && loops.Exists(l => l.Selected))
             {
                 hatch.AppendSeedPoint(new GeoPoint2(0.0, 0.0));
             }

@@ -42,9 +42,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Select objects to add to group...", session.History);
             Run(session, new[] { "A3", "A4" }, Enter);
 
-            // The options are asked again until Enter ends the command.
-            Assert.Equal("Enter an option [Add objects/Remove objects/REName]:", session.PromptText);
-            Run(session, Enter);
+            // AutoCAD 2021 GROUPEDIT exits immediately after one option completes.
             Assert.False(session.IsRunning);
             Assert.Equal(new[] { "A1", "A2", "A3", "A4" }, Members(document, "WALLS"));
             Assert.Equal("GROUPEDIT", document.NextUndo.Name);
@@ -63,7 +61,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Enter a group name or [?]:", session.PromptText);
             Run(session, "WALLS", "Remove objects");
             Assert.Equal("Remove objects:", session.PromptText);
-            Run(session, new[] { "A2" }, Enter, Enter);
+            Run(session, new[] { "A2" }, Enter);
 
             Assert.False(session.IsRunning);
             Assert.Equal(new[] { "A1" }, Members(document, "WALLS"));
@@ -77,7 +75,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "GROUPEDIT", "Name", "NOPE");
 
-            Assert.Contains("Group not found.", session.History);
+            Assert.Contains("Group NOPE is not defined.", session.History);
             Assert.Equal("Enter a group name or [?]:", session.PromptText);
             Run(session, Esc);
             Assert.False(session.IsRunning);
@@ -102,17 +100,18 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Session(document);
 
             Run(session, "GROUPEDIT", new[] { "A1" }, "REName");
-            Assert.Equal("Enter a new name for group or [?]:", session.PromptText);
+            Assert.Equal("Enter a new name for group or [?] <WALLS>:", session.PromptText);
             Run(session, "BEAMS");
 
-            Assert.Equal("Enter an option [Add objects/Remove objects/REName]:", session.PromptText);
+            Assert.False(session.IsRunning);
             Assert.False(document.Database.GroupDictionary.Contains("WALLS"));
             Assert.Equal(new[] { "A1", "A2" }, Members(document, "BEAMS"));
 
-            // Adding now goes to the group under its new name.
-            Run(session, "Add objects", new[] { "A5" }, Enter, Enter);
+            // A subsequent GROUPEDIT adds under the group's new name.
+            Run(session, "GROUPEDIT", new[] { "A1" }, "Add objects", new[] { "A5" }, Enter);
             Assert.Equal(new[] { "A1", "A2", "A5" }, Members(document, "BEAMS"));
             Assert.Equal("GROUPEDIT", document.NextUndo.Name);
+            Assert.True(document.Undo());
             Assert.True(document.Undo());
             Assert.True(document.Database.GroupDictionary.Contains("WALLS"));
         }
@@ -136,7 +135,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = WithGroup();
             CadCommandSession session = Session(document);
 
-            Run(session, "GROUPEDIT", new[] { "A1" }, "Add objects", new[] { "A1", "A3" }, Enter, Enter);
+            Run(session, "GROUPEDIT", new[] { "A1" }, "Add objects", new[] { "A1", "A3" }, Enter);
 
             Assert.Equal(new[] { "A1", "A2", "A3" }, Members(document, "WALLS"));
         }

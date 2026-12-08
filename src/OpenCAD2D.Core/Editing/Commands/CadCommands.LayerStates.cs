@@ -281,33 +281,41 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Save"))
                 {
-                    yield return CadPrompt.ForString("Enter new layer state name");
-                    string name = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
+                    string name = null;
 
-                    if (!CadLayerStates.IsName(name))
+                    while (name == null)
                     {
-                        if (name.Length > 0)
+                        yield return CadPrompt.ForString("Enter new layer state name");
+
+                        if (c.Input.IsNone || c.Input.Kind != CadInputKind.Text)
                         {
-                            c.Write("Invalid layer state name.");
+                            break;
                         }
 
-                        continue;
-                    }
+                        string typed = c.Input.Text.Trim();
 
-                    if (CadLayerStates.Find(c.Database, name) != null)
-                    {
-                        yield return CadPrompt.ForKeyword(
-                            "Layer state \""
-                                + CadLayerStates.NameOf(c.Database, name)
-                                + "\" already exists. Overwrite?",
-                            new[] { "Yes", "No" },
-                            "No"
-                        );
-
-                        if (!c.Input.Is("Yes"))
+                        if (!CadLayerStates.IsName(typed))
                         {
+                            if (typed.Length > 0)
+                            {
+                                c.Write("Invalid layer state name.");
+                            }
+
+                            break;
+                        }
+
+                        if (CadLayerStates.Find(c.Database, typed) != null)
+                        {
+                            c.Write("Layer state \"" + CadLayerStates.NameOf(c.Database, typed) + "\" already exists.");
                             continue;
                         }
+
+                        name = typed;
+                    }
+
+                    if (name == null)
+                    {
+                        continue;
                     }
 
                     var mask = new Ref<int> { Value = CadLayerStates.All };

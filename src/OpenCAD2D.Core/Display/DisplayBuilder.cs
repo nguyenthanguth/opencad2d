@@ -5707,6 +5707,15 @@ namespace OpenCAD2D
             for (int i = 0; i < loops; i++)
             {
                 DxfHatchLoop loop = hatch.GetLoopAt(i);
+
+                if (
+                    (loop.LoopType & (DxfHatchLoopTypes.Textbox | DxfHatchLoopTypes.External))
+                    == (DxfHatchLoopTypes.Textbox | DxfHatchLoopTypes.External)
+                )
+                {
+                    continue;
+                }
+
                 var chain = new List<double>();
 
                 if (loop.IsPolyline)

@@ -177,7 +177,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new[] { "HELLO  abc ", " one", "none here" }, Values(document, "NOTE"));
 
             CadCommandSession session = Run(Session(document), "-ATTEDIT", "N", "N", Enter, Enter, "nomatch*");
-            Assert.Contains("0 attributes selected.", session.History);
+            Assert.Contains("0 attributes selected.*Invalid*", session.History);
             Assert.False(session.IsRunning);
         }
 

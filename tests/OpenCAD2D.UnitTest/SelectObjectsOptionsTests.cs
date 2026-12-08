@@ -205,7 +205,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Run(Session(document), "ERASE", "M", P(0, 0), P(0, 0));
             Assert.Empty(session.Gathering);
             Run(session, Enter);
-            Assert.Equal("2 found", session.History.Last());
+            Assert.Equal("2 selected, 2 found", session.History.Last());
             Run(session, Enter);
 
             Assert.True(Erased(document, "A1") && Erased(document, "A2"));
@@ -231,13 +231,13 @@ namespace OpenCAD2D.UnitTest
                 new[] { a.Handle, b.Handle },
                 Enter
             );
-            Assert.Equal("Group \"PAIR\" has been created.", session.History.Last());
+            Assert.True(document.Database.GroupDictionary.Contains("PAIR"));
 
             Run(session, "ERASE", "G", "NONE");
-            Assert.Equal("Group \"NONE\" has not been defined.", session.History.Last());
-            Assert.Equal("Select objects:", session.PromptText);
+            Assert.Equal("Invalid group name.", session.History.Last());
+            Assert.Equal("Enter group name:", session.PromptText);
 
-            Run(session, "G", "pair");
+            Run(session, "pair");
             Assert.Equal("2 found", session.History.Last());
             Run(session, Enter);
             Assert.True(Erased(document, a.Handle) && Erased(document, b.Handle));
@@ -254,7 +254,7 @@ namespace OpenCAD2D.UnitTest
                 {
                     "Select objects: XYZ",
                     "*Invalid selection*",
-                    "Expects a point or Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Group/Add/Remove/Multiple/Previous/Undo/AUto/SIngle",
+                    "Expects a point or Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Group/Add/Remove/Multiple/Previous/Undo/AUto/SIngle/SUbobject/Object",
                 },
                 session.History.Skip(session.History.Count - 3)
             );

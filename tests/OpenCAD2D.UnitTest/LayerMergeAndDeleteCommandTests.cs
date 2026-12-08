@@ -184,7 +184,7 @@ namespace OpenCAD2D.UnitTest
             CadEditResult none = CadLayerEditor.Merge(document, new string[0], "WALL");
 
             Assert.False(zero.Succeeded);
-            Assert.Equal("Layer \"0\" cannot be merged: layer 0 and Defpoints are kept.", zero.Message);
+            Assert.Equal("Layer \"0\" cannot be merged: layer 0 is kept.", zero.Message);
             Assert.Equal("Cannot find layer \"NOPE\".", missing.Message);
             Assert.StartsWith("Cannot merge a layer with itself.", self.Message);
             Assert.Equal("No layer is selected.", none.Message);

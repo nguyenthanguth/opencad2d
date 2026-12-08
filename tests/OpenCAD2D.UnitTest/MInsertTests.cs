@@ -219,7 +219,8 @@ namespace OpenCAD2D.UnitTest
             int lines = All<DxfLine>(document.ModelSpace).Count;
 
             Run(session, "EXPLODE", new[] { array.Handle }, Enter);
-            Assert.Equal("1 was minserted.", session.History.Last());
+            Assert.Contains("1 was minserted.", session.History);
+            Assert.Equal("None found.", session.History.Last());
             Assert.Single(All<DxfBlockReference>(document.ModelSpace).OfType<DxfMInsertBlock>());
             Assert.Equal(lines, All<DxfLine>(document.ModelSpace).Count);
         }

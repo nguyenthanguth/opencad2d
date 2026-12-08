@@ -23,10 +23,20 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             DxfDatabase source = CadTemplate.CreateMetric();
             source.LayerTable.Add(new DxfLayerTableRecord { Name = "ROAD", ColorIndex = 3 });
-            var tree = new DxfBlockTableRecord { Name = "TREE", Origin = GeoPoint3.Origin };
+            var tree = new DxfBlockTableRecord
+            {
+                Name = "TREE",
+                Origin = GeoPoint3.Origin,
+                Units = DxfUnits.Millimeters,
+            };
             source.BlockTable.Add(tree);
             tree.AppendEntity(new DxfCircle(GeoPoint3.Origin, new GeoVector3(0, 0, 1), 1500.0) { Layer = "ROAD" });
-            var bush = new DxfBlockTableRecord { Name = "BUSH", Origin = GeoPoint3.Origin };
+            var bush = new DxfBlockTableRecord
+            {
+                Name = "BUSH",
+                Origin = GeoPoint3.Origin,
+                Units = DxfUnits.Millimeters,
+            };
             source.BlockTable.Add(bush);
             bush.AppendEntity(new DxfCircle(GeoPoint3.Origin, new GeoVector3(0, 0, 1), 400.0));
             library = folder.Write("library.dxf", source);
@@ -45,7 +55,12 @@ namespace OpenCAD2D.Wpf.UnitTest
                 plan.ModelSpace.AppendEntity(new DxfLine(corner[i], corner[(i + 1) % 4]));
             }
 
-            var box = new DxfBlockTableRecord { Name = "BOX", Origin = GeoPoint3.Origin };
+            var box = new DxfBlockTableRecord
+            {
+                Name = "BOX",
+                Origin = GeoPoint3.Origin,
+                Units = DxfUnits.Millimeters,
+            };
             plan.BlockTable.Add(box);
             box.AppendEntity(new DxfLine(GeoPoint3.Origin, new GeoPoint3(10, 0, 0)));
             var model = new MainViewModel { SettingsPath = Path.Combine(folder.FullPath, "settings.json") };

@@ -873,7 +873,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "grid|GRID");
 
             Assert.Equal("1 Layer(s) bound.", session.History.Last());
-            Assert.Equal("Enter symbol type to bind [Block/Dimstyle/LAyer/LType/Style]:", session.PromptText);
+            Assert.False(session.IsRunning);
             Assert.False(document.Database.LayerTable.Has("grid|GRID"));
             DxfLayerTableRecord layer = document.Database.LayerTable["grid$0$GRID"];
             Assert.False(layer.IsDependent);
@@ -883,8 +883,6 @@ namespace OpenCAD2D.UnitTest
             // The reference is still drawn.
             Assert.NotEmpty(document.GetDisplay(document.ModelSpace).Items);
 
-            Run(session, Enter);
-            Assert.False(session.IsRunning);
             AssertReopens(document);
             Assert.Equal("-XBIND", document.NextUndo.Name);
             Assert.True(document.Undo());
@@ -905,7 +903,7 @@ namespace OpenCAD2D.UnitTest
             Assert.False(document.Database.LinetypeTable.Has("grid|DASHED"));
             Assert.Equal("grid$0$DASHED", document.Database.LayerTable["grid|GRID"].LinetypeName);
 
-            Run(session, "LA", "grid|GRID,GRID,grid|AXIS");
+            Run(session, "-XBIND", "LA", "grid|GRID,GRID,grid|AXIS");
             Assert.Equal("2 Layer(s) bound.", session.History.Last());
             Assert.Equal("grid$0$DASHED", document.Database.LayerTable["grid$0$GRID"].LinetypeName);
             Assert.Equal(5, document.Database.LayerTable["grid$0$AXIS"].ColorIndex);
@@ -913,26 +911,30 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void MinusXbind_SaysNoMatchingNamesFound_ForAnOwnSymbolOrAnyOtherName_AndAsksTheKindAgain()
+        public void MinusXbind_SaysNoMatchingNamesFound_ForAnOwnSymbolOrAnyOtherName_AndEndsTheCommand()
         {
             CadDocument document = Host(out CadCommandSession session);
             string attached = document.Database.ToText();
 
             Run(session, "-XBIND", "LA", "0");
             Assert.Equal("No matching Layer names found.", session.History.Last());
-            Assert.Equal("Enter symbol type to bind [Block/Dimstyle/LAyer/LType/Style]:", session.PromptText);
-            Run(session, "LA", "grid|NOPE");
+            Assert.False(session.IsRunning);
+            Run(session, "-XBIND", "LA", "grid|NOPE");
             Assert.Equal("No matching Layer names found.", session.History.Last());
-            Run(session, "S", "grid|*");
+            Assert.False(session.IsRunning);
+            Run(session, "-XBIND", "S", "grid|*");
             Assert.Equal("No matching Style names found.", session.History.Last());
-            Run(session, "D", "*");
+            Assert.False(session.IsRunning);
+            Run(session, "-XBIND", "D", "*");
             Assert.Equal("No matching Dimstyle names found.", session.History.Last());
-            Run(session, "B", "NOPE");
+            Assert.False(session.IsRunning);
+            Run(session, "-XBIND", "B", "NOPE");
             Assert.Equal("No matching Block names found.", session.History.Last());
-            Run(session, "LA", "grid|GRID");
-            Run(session, "LA", "grid|GRID");
+            Assert.False(session.IsRunning);
+            Run(session, "-XBIND", "LA", "grid|GRID");
+            Assert.False(session.IsRunning);
+            Run(session, "-XBIND", "LA", "grid|GRID");
             Assert.Equal("No matching Layer names found.", session.History.Last());
-            Run(session, Enter);
             Assert.False(session.IsRunning);
 
             // Only the one binding was a step; the others changed nothing.
@@ -956,12 +958,15 @@ namespace OpenCAD2D.UnitTest
             Assert.True(document.Database.BlockTable["grid"].IsFromExternalReference);
             AssertReopens(document);
 
-            Run(session, "B", "grid|TAG");
+            Run(session, "-XBIND", "B", "grid|TAG");
             Assert.Equal("1 Block(s) bound.", session.History.Last());
+            Assert.False(session.IsRunning);
             Assert.True(document.Database.BlockTable.Has("grid$1$TAG"));
-            Run(session, Enter);
 
-            // The command is one step, whatever it bound.
+            // Each -XBIND invocation is its own undo step.
+            Assert.True(document.Undo());
+            Assert.False(document.Database.BlockTable.Has("grid$1$TAG"));
+            Assert.True(document.Database.BlockTable.Has("grid$0$TAG"));
             Assert.True(document.Undo());
             Assert.Equal(attached, document.Database.ToText());
         }
@@ -1044,7 +1049,7 @@ namespace OpenCAD2D.UnitTest
             Assert.False(database.TextStyleTable.Has("MYSTYLE"));
             Assert.False(database.LinetypeTable.Has("DASHED"));
             AssertReopens(document);
-            Run(session, Enter);
+            Assert.False(session.IsRunning);
             Assert.True(document.Undo());
             Assert.True(document.Database.LayerTable.Has("grid|WALL"));
         }

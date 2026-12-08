@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 using OpenCAD2D.Lisp;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
@@ -219,6 +220,92 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal("nil", Value(session, "(entmod (subst (cons 1 \"a\\nb\") (assoc 1 e) e))"));
             Assert.NotNull(Reopened(session));
+        }
+
+        [Fact]
+        public void AttdefAttribGroups2And3AndMultiLeader304WithCarets_DecodeInEntgetAndEncodeInEntmod()
+        {
+            // AutoCAD 2021 (console): ATTDEF groups 1/2/3, ATTRIB groups 1/2 and MULTILEADER group 304
+            // write caret form in DXF (BTAG^ 2, P^ 3^Iq, M^ 2^I^  x) and come back decoded in entget.
+            var db = new DxfDatabase("AC1032");
+            var block = new DxfBlockTableRecord { Name = "B_CARET" };
+            db.BlockTable.Add(block);
+            block.AppendEntity(
+                new DxfAttributeDefinition(
+                    new GeoPoint3(0, 0, 0),
+                    "DEF^5",
+                    "BTAG^2",
+                    "BP^6\tr",
+                    db.TextStyleTable["Standard"]
+                )
+            );
+            var insert = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
+            db.ModelSpace.AppendEntity(insert);
+            insert.AttributeCollection.AppendAttribute(
+                new DxfAttributeReference(new GeoPoint3(0, 0, 0), "ATTR^7 v", "BTAG^2", db.TextStyleTable["Standard"])
+            );
+            db.ModelSpace.AppendEntity(
+                new DxfAttributeDefinition(
+                    new GeoPoint3(0, 10, 0),
+                    "V^4\tw",
+                    "BTAG^2",
+                    "P^3\tq",
+                    db.TextStyleTable["Standard"]
+                )
+            );
+            db.NamedObjectsDictionary.SetAt("ACAD_MLEADERSTYLE", new DxfDBDictionary());
+            db.MLeaderStyleDictionary.SetAt("Standard", new DxfMLeaderStyle());
+            var mleader = new DxfMLeader { Scale = 1.0 };
+            mleader.MText = new DxfMText
+            {
+                Contents = "M^2\t^ x",
+                Location = new GeoPoint3(20, 20, 0),
+                TextHeight = 2.5,
+            };
+            mleader.AddLeaderLine(new GeoPoint3(0, 20, 0));
+            db.ModelSpace.AppendEntity(mleader);
+
+            CadCommandSession session = Session(CadDocument.From(db, "caret.dxf"));
+            DxfAttributeDefinition attdef = Assert.Single(db.ModelSpace.OfType<DxfAttributeDefinition>());
+            DxfAttributeReference attrib = Assert.Single(
+                Assert.Single(db.ModelSpace.OfType<DxfBlockReference>()).AttributeCollection
+            );
+
+            Assert.Equal("\"V^4\\tw\"", Value(session, "(cdr (assoc 1 (entget (handent \"" + attdef.Handle + "\"))))"));
+            Assert.Equal("\"BTAG^2\"", Value(session, "(cdr (assoc 2 (entget (handent \"" + attdef.Handle + "\"))))"));
+            Assert.Equal("\"P^3\\tq\"", Value(session, "(cdr (assoc 3 (entget (handent \"" + attdef.Handle + "\"))))"));
+            Assert.Equal(
+                "\"ATTR^7 v\"",
+                Value(session, "(cdr (assoc 1 (entget (handent \"" + attrib.Handle + "\"))))")
+            );
+            Assert.Equal("\"BTAG^2\"", Value(session, "(cdr (assoc 2 (entget (handent \"" + attrib.Handle + "\"))))"));
+            Assert.Equal(
+                "\"M^2\\t^ x\"",
+                Value(session, "(cdr (assoc 304 (entget (handent \"" + mleader.Handle + "\"))))")
+            );
+
+            // entmod on MULTILEADER 304 writes caret form in DXF and decodes back in entget, keeping LEADER_LINE{.
+            Value(session, "(setq ml (entget (handent \"" + mleader.Handle + "\")))");
+            Assert.NotEqual("nil", Value(session, "(entmod (subst (cons 304 \"A^2\\tb\") (assoc 304 ml) ml))"));
+            Assert.Equal(
+                "\"A^2\\tb\"",
+                Value(session, "(cdr (assoc 304 (entget (handent \"" + mleader.Handle + "\"))))")
+            );
+            Assert.Contains("\n304\nA^ 2^Ib\n", Saved(session));
+            Assert.Contains("\n304\nLEADER_LINE{\n", Saved(session));
+
+            // entmake ATTDEF with caret and tab in tag/prompt writes caret form in DXF and decodes in entget.
+            Assert.NotEqual(
+                "nil",
+                Value(
+                    session,
+                    "(entmake '((0 . \"ATTDEF\") (10 0 30 0) (40 . 2.5) (1 . \"D^1\\tval\") (2 . \"T^9\") (3 . \"Q^8\\tr\") (70 . 0)))"
+                )
+            );
+            Assert.Equal("\"T^9\"", Value(session, "(cdr (assoc 2 (entget (entlast))))"));
+            Assert.Equal("\"Q^8\\tr\"", Value(session, "(cdr (assoc 3 (entget (entlast))))"));
+            Assert.Contains("\n  2\nT^ 9\n", Saved(session));
+            Assert.Contains("\n  3\nQ^ 8^Ir\n", Saved(session));
         }
 
         #endregion

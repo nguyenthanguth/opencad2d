@@ -621,7 +621,15 @@ namespace OpenCAD2D
                             continue;
                         }
 
-                        layer = db.LayerTable[typed].Name;
+                        DxfLayerTableRecord targetLayer = db.LayerTable[typed];
+
+                        if (targetLayer.IsDependent)
+                        {
+                            c.Write("Invalid layer name.");
+                            continue;
+                        }
+
+                        layer = targetLayer.Name;
                         string name = layer;
                         ChangeEach(c, "Layer", e => e.Layer, name, e => e.Layer = name);
                         break;

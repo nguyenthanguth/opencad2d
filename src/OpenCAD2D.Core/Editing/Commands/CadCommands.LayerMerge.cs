@@ -88,6 +88,7 @@ namespace OpenCAD2D
 
             c.Write(string.Empty);
             c.Write("******** WARNING ********");
+            WriteBlockWarning(c, chosen, target);
             c.Write(string.Empty);
             c.Write(
                 chosen.Count == 1
@@ -136,6 +137,7 @@ namespace OpenCAD2D
 
             c.Write(string.Empty);
             c.Write("******** WARNING ********");
+            WriteBlockWarning(c, chosen, null);
 
             if (chosen.Count == 1)
             {
@@ -256,12 +258,40 @@ namespace OpenCAD2D
                 return "Cannot " + verb + " current layer.";
             }
 
-            if (layer.Name == "0" || string.Equals(layer.Name, "Defpoints", StringComparison.OrdinalIgnoreCase))
+            if (layer.Name == "0")
             {
                 return "Cannot " + verb + " layer \"" + layer.Name + "\".";
             }
 
             return layer.IsDependent ? "Invalid Layer name." : null;
+        }
+
+        /// <summary>
+        /// Writes AutoCAD 2021's block-redefinition warning when one or more block definitions contain entities on
+        /// <paramref name="chosen"/>; <paramref name="target"/> is null for LAYDEL and the target layer name for LAYMRG.
+        /// </summary>
+        private static void WriteBlockWarning(CadCommandContext c, IReadOnlyCollection<string> chosen, string target)
+        {
+            int blocks = CadLayerEditor.CountReferencingBlocks(c.Database, chosen);
+
+            if (blocks <= 0)
+            {
+                return;
+            }
+
+            c.Write(string.Empty);
+            c.Write(
+                "There are "
+                    + blocks.ToString(CultureInfo.InvariantCulture)
+                    + " block definition(s) which reference the layer(s) you are "
+                    + (target == null ? "deleting." : "merging.")
+            );
+            c.Write("The block(s) will be redefined and the entities referencing the layer(s)");
+            c.Write(
+                target == null
+                    ? "will be removed from the block definition(s)."
+                    : "will be changed to reference layer \"" + target + "\"."
+            );
         }
 
         /// <summary>

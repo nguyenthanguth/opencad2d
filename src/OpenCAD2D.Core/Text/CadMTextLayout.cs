@@ -91,6 +91,9 @@ namespace OpenCAD2D
         /// <summary>How far the ink of the first line hangs below its baseline.</summary>
         internal double FirstLineDepth { get; private set; }
 
+        /// <summary>How far the ink of the last line hangs below its baseline.</summary>
+        internal double LastLineDepth { get; private set; }
+
         /// <summary>The box of the ink of the lines: left, bottom, right, top.</summary>
         internal double[] Ink { get; private set; }
 
@@ -1662,6 +1665,7 @@ namespace OpenCAD2D
                 _layout.ActualWidth = widest;
                 _layout.ActualHeight = actualHigh;
                 _layout.FirstLineDepth = _lines.Count > 0 ? _lines[0].Depth : 0.0;
+                _layout.LastLineDepth = _lines.Count > 0 ? _lines[_lines.Count - 1].Depth : 0.0;
                 _layout.Ink = new[] { inkLeft, inkBottom, inkRight, inkTop };
                 _layout.TextBox = _columns
                     ? new[] { left, top - (defined > 0.0 ? defined : actualHigh), left + total, top }
