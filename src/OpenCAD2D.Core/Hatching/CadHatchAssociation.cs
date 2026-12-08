@@ -1343,12 +1343,7 @@ namespace OpenCAD2D
             return false;
         }
 
-        private static bool EntryContainsPoint(
-            RebuiltLoop entry,
-            GeoPlane3 plane,
-            GeoPoint2 point,
-            Tolerance tolerance
-        )
+        private static bool EntryContainsPoint(RebuiltLoop entry, GeoPlane3 plane, GeoPoint2 point, Tolerance tolerance)
         {
             if (entry.Rebuilt != null)
             {

@@ -182,6 +182,8 @@ namespace OpenCAD2D
             bool runPass1 = !hasDeferred || PlainRawsMayEnclose(plainRaws, point, expand);
             List<Cycle> cycles = null;
             Cycle outer = null;
+            bool outerFromCurve = false;
+            int seedCurveCount = 0;
 
             if (runPass1)
             {
@@ -189,6 +191,46 @@ namespace OpenCAD2D
                 graph.Build(plainRaws, gap, pixel);
                 cycles = graph.Trace();
                 outer = SmallestOuter(cycles, point, tol);
+            }
+
+            // If plain geometry did not enclose point, check whether any closed analytic curve (ellipse/spline)
+            // alone encloses point: if so, its bounding box still bounds the final face and lets the local
+            // refinement pass below cull all off-area lines, INSERTs and curves.
+            if (outer == null && curves.Count > 0)
+            {
+                List<CurveSource> enclosingCurves = null;
+
+                foreach (CurveSource curve in curves)
+                {
+                    if (
+                        curve.IsClosed
+                        && curve.MinX - tol <= point.X
+                        && curve.MaxX + tol >= point.X
+                        && curve.MinY - tol <= point.Y
+                        && curve.MaxY + tol >= point.Y
+                    )
+                    {
+                        (enclosingCurves ?? (enclosingCurves = new List<CurveSource>())).Add(curve);
+                    }
+                }
+
+                if (enclosingCurves != null)
+                {
+                    var curveRaws = new List<Raw>(enclosingCurves.Count * CurvePoints);
+                    EmitCurveRaws(enclosingCurves, curveRaws, tolerance, tol);
+                    var curveGraph = new Graph(tol);
+                    curveGraph.Build(curveRaws, 0.0, 0.0);
+                    List<Cycle> curveCycles = curveGraph.Trace();
+                    Cycle curveOuter = SmallestOuter(curveCycles, point, tol);
+
+                    if (curveOuter != null)
+                    {
+                        cycles = curveCycles;
+                        outer = curveOuter;
+                        outerFromCurve = true;
+                        seedCurveCount = enclosingCurves.Count;
+                    }
+                }
             }
 
             if (hasDeferred)
@@ -248,34 +290,43 @@ namespace OpenCAD2D
                             }
                         }
 
-                        if (overlappingInserts.Count > 0)
-                        {
-                            AppendInserts(
-                                overlappingInserts,
-                                hidden,
-                                within,
-                                tolerance,
-                                tol,
-                                localRaws,
-                                overlappingCurves,
-                                textEntities
-                            );
-                        }
+                        bool alreadyComplete =
+                            outerFromCurve
+                            && localRaws.Count == 0
+                            && overlappingInserts.Count == 0
+                            && overlappingCurves.Count == seedCurveCount;
 
-                        if (overlappingCurves.Count > 0)
+                        if (!alreadyComplete)
                         {
-                            EmitCurveRaws(overlappingCurves, localRaws, tolerance, tol);
-                        }
+                            if (overlappingInserts.Count > 0)
+                            {
+                                AppendInserts(
+                                    overlappingInserts,
+                                    hidden,
+                                    within,
+                                    tolerance,
+                                    tol,
+                                    localRaws,
+                                    overlappingCurves,
+                                    textEntities
+                                );
+                            }
 
-                        var localGraph = new Graph(tol);
-                        localGraph.Build(localRaws, gap, pixel);
-                        List<Cycle> localCycles = localGraph.Trace();
-                        Cycle localOuter = SmallestOuter(localCycles, point, tol);
+                            if (overlappingCurves.Count > 0)
+                            {
+                                EmitCurveRaws(overlappingCurves, localRaws, tolerance, tol);
+                            }
 
-                        if (localOuter != null)
-                        {
-                            cycles = localCycles;
-                            outer = localOuter;
+                            var localGraph = new Graph(tol);
+                            localGraph.Build(localRaws, gap, pixel);
+                            List<Cycle> localCycles = localGraph.Trace();
+                            Cycle localOuter = SmallestOuter(localCycles, point, tol);
+
+                            if (localOuter != null)
+                            {
+                                cycles = localCycles;
+                                outer = localOuter;
+                            }
                         }
                     }
                 }
@@ -285,16 +336,7 @@ namespace OpenCAD2D
 
                     if (deferredInserts.Count > 0)
                     {
-                        AppendInserts(
-                            deferredInserts,
-                            hidden,
-                            within,
-                            tolerance,
-                            tol,
-                            plainRaws,
-                            curves,
-                            textEntities
-                        );
+                        AppendInserts(deferredInserts, hidden, within, tolerance, tol, plainRaws, curves, textEntities);
                     }
 
                     if (curves.Count > 0)
@@ -2273,34 +2315,34 @@ namespace OpenCAD2D
         {
             if (entity is DxfDBText text)
             {
-                double h = Math.Abs(text.Height);
+                DxfDBText.DisplayRead read = text.ReadForDisplay();
+                double h = Math.Abs(read.Height);
 
-                if (string.IsNullOrWhiteSpace(text.TextString) || !(h > 0.0))
+                if (string.IsNullOrWhiteSpace(read.TextString) || !(h > 0.0))
                 {
                     coarse = DisplayBox.Empty;
                     return false;
                 }
 
                 if (
-                    text.HorizontalMode == DxfTextHorizontalMode.TextAlign
-                    || text.HorizontalMode == DxfTextHorizontalMode.TextFit
+                    read.HorizontalMode == DxfTextHorizontalMode.TextAlign
+                    || read.HorizontalMode == DxfTextHorizontalMode.TextFit
                 )
                 {
                     double pad = 2.5 * h;
-                    double minX = Math.Min(text.Position.X, text.AlignmentPoint.X) - pad;
-                    double maxX = Math.Max(text.Position.X, text.AlignmentPoint.X) + pad;
-                    double minY = Math.Min(text.Position.Y, text.AlignmentPoint.Y) - pad;
-                    double maxY = Math.Max(text.Position.Y, text.AlignmentPoint.Y) + pad;
+                    GeoPoint3 p0 = text.Position;
+                    GeoPoint3 p1 = text.AlignmentPoint;
+                    double minX = Math.Min(p0.X, p1.X) - pad;
+                    double maxX = Math.Max(p0.X, p1.X) + pad;
+                    double minY = Math.Min(p0.Y, p1.Y) - pad;
+                    double maxY = Math.Max(p0.Y, p1.Y) + pad;
                     coarse = new DisplayBox(minX, minY, maxX, maxY);
                     return true;
                 }
 
-                bool useAlign =
-                    text.HorizontalMode != DxfTextHorizontalMode.TextLeft
-                    || text.VerticalMode != DxfTextVerticalMode.TextBase;
-                GeoPoint3 anchor = useAlign ? text.AlignmentPoint : text.Position;
-                double wf = text.WidthFactor > 0.0 ? text.WidthFactor : 1.0;
-                double reach = Math.Max(2.0, (text.TextString.Length * wf * 2.0 + 4.0)) * h;
+                GeoPoint3 anchor = read.At;
+                double wf = read.WidthFactor > 0.0 ? read.WidthFactor : 1.0;
+                double reach = Math.Max(2.0, (read.TextString.Length * wf * 2.0 + 4.0)) * h;
                 coarse = new DisplayBox(anchor.X - reach, anchor.Y - reach, anchor.X + reach, anchor.Y + reach);
                 return true;
             }
@@ -2994,8 +3036,8 @@ namespace OpenCAD2D
         private static void EmitCurveRaws(List<CurveSource> curves, List<Raw> raws, Tolerance tolerance, double tol)
         {
             int plainCount = raws.Count;
-            PieceBoxes plainBoxes = BuildRawBoxes(raws, plainCount, tol);
-            PieceBoxes curveBoxes = curves.Count > 1 ? BuildCurveBoxes(curves, tol) : null;
+            PieceBoxes plainBoxes = curves.Count > 8 ? BuildRawBoxes(raws, plainCount, tol) : null;
+            PieceBoxes curveBoxes = curves.Count > 8 ? BuildCurveBoxes(curves, tol) : null;
             var nearPlain = new List<int>(16);
             var nearCurves = new List<int>(8);
             var parameters = new List<double>(CurvePoints + 16);
@@ -3009,10 +3051,47 @@ namespace OpenCAD2D
                 double qMaxY = curve.MaxY + tol;
 
                 nearPlain.Clear();
-                plainBoxes?.Near(qMinX, qMaxX, qMinY, qMaxY, nearPlain);
+
+                if (plainBoxes != null)
+                {
+                    plainBoxes.Near(qMinX, qMaxX, qMinY, qMaxY, nearPlain);
+                }
+                else
+                {
+                    for (int i = 0; i < plainCount; i++)
+                    {
+                        Raw r = raws[i];
+
+                        if (r.MaxX >= qMinX && r.MinX <= qMaxX && r.MaxY >= qMinY && r.MinY <= qMaxY)
+                        {
+                            nearPlain.Add(i);
+                        }
+                    }
+                }
 
                 nearCurves.Clear();
-                curveBoxes?.Near(qMinX, qMaxX, qMinY, qMaxY, nearCurves);
+
+                if (curveBoxes != null)
+                {
+                    curveBoxes.Near(qMinX, qMaxX, qMinY, qMaxY, nearCurves);
+                }
+                else if (curves.Count > 1)
+                {
+                    for (int cj = 0; cj < curves.Count; cj++)
+                    {
+                        if (cj == ci)
+                        {
+                            continue;
+                        }
+
+                        CurveSource other = curves[cj];
+
+                        if (other.MaxX >= qMinX && other.MinX <= qMaxX && other.MaxY >= qMinY && other.MinY <= qMaxY)
+                        {
+                            nearCurves.Add(cj);
+                        }
+                    }
+                }
 
                 bool hasOtherCurve = nearCurves.Count > 1 || (nearCurves.Count == 1 && nearCurves[0] != ci);
 
