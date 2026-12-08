@@ -219,11 +219,6 @@ namespace OpenCAD2D
         /// </summary>
         private static string SnapModesLine(int mode)
         {
-            if (mode == 0)
-            {
-                return "None";
-            }
-
             var modes = new List<string>();
             var names = new SortedDictionary<string, int>(StringComparer.Ordinal)
             {

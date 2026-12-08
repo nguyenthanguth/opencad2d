@@ -170,7 +170,16 @@ namespace OpenCAD2D.UnitTest
 
             // (g) Closed periodic SPLINE refuses with AutoCAD's exact message (AutoCAD BAP_CLOSED_SPLINE).
             CadDocument splineDoc = Blank();
-            CadCommandSession splineSession = Start(splineDoc, "SPLINE", P(0, 0), P(10, 0), P(10, 10), P(0, 10), "C");
+            CadCommandSession splineSession = Start(
+                splineDoc,
+                "SPLINE",
+                P(0, 0),
+                P(10, 0),
+                P(10, 10),
+                P(0, 10),
+                "C",
+                Enter
+            );
             DxfSpline closedSpline = Assert.Single(All<DxfSpline>(splineDoc.ModelSpace));
             Assert.True(closedSpline.Closed);
             Run(splineSession, "BREAKATPOINT", new[] { closedSpline.Handle }, P(5, 0));

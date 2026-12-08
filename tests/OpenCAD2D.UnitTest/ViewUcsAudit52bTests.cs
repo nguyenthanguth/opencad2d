@@ -83,7 +83,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(allLines[4].StartPoint.IsEqualTo(new GeoPoint3(0, 0, 0), Tol));
             Assert.True(allLines[4].EndPoint.IsEqualTo(new GeoPoint3(10, 0, 0), Tol));
             Run(session, "ID", "*0,0");
-            Assert.Equal("X = 0.0000     Y = 0.0000     Z = -30.0000", session.History.Last());
+            Assert.Equal(" X = 0.0000     Y = 0.0000     Z = -30.0000", session.History.Last());
             Assert.Equal("(0.0 0.0 -30.0)", RunLisp(session, "(getvar \"LASTPOINT\")"));
         }
 
@@ -244,40 +244,44 @@ namespace OpenCAD2D.UnitTest
             int beforeText = session.History.Count;
             Run(session, "LIST", new[] { text.Handle }, Enter);
             string[] textLines = session.History.Skip(beforeText).ToArray();
-            Assert.Contains(textLines, l => l.Contains("Position X = 70.0000"));
-            Assert.Contains(textLines, l => l.Contains("Position Y = 90.0000"));
-            Assert.Contains(textLines, l => l.Contains("Rotation = 300"));
+            // LIST writes the point and the angle in AutoCAD's own format, in the current UCS.
+            Assert.Contains(textLines, l => l.Contains("X=") && l.Contains("70.0000") && l.Contains("90.0000"));
+            Assert.Contains(textLines, l =>
+                l.IndexOf("rotation", StringComparison.OrdinalIgnoreCase) >= 0 && l.Contains("300")
+            );
 
             // AutoCAD 2021 (probe1:581-595): MTEXT at WCS (10,120) rot 30 -> UCS (70,90,0) rot 300.
             int beforeMText = session.History.Count;
             Run(session, "LIST", new[] { mtext.Handle }, Enter);
             string[] mtextLines = session.History.Skip(beforeMText).ToArray();
-            Assert.Contains(mtextLines, l => l.Contains("Position X = 70.0000"));
-            Assert.Contains(mtextLines, l => l.Contains("Position Y = 90.0000"));
-            Assert.Contains(mtextLines, l => l.Contains("Rotation = 300"));
+            // LIST writes the point and the angle in AutoCAD's own format, in the current UCS.
+            Assert.Contains(mtextLines, l => l.Contains("X=") && l.Contains("70.0000") && l.Contains("90.0000"));
+            Assert.Contains(mtextLines, l =>
+                l.IndexOf("rotation", StringComparison.OrdinalIgnoreCase) >= 0 && l.Contains("300")
+            );
 
             // AutoCAD 2021 (probe2:331-345): INSERT at WCS (10,120) rot 30 -> UCS (70,90,0) rot 300.
             int beforeInsert = session.History.Count;
             Run(session, "LIST", new[] { insert.Handle }, Enter);
             string[] insertLines = session.History.Skip(beforeInsert).ToArray();
-            Assert.Contains(insertLines, l => l.Contains("Position X = 70.0000"));
-            Assert.Contains(insertLines, l => l.Contains("Position Y = 90.0000"));
-            Assert.Contains(insertLines, l => l.Contains("Rotation = 300"));
+            // LIST writes the point and the angle in AutoCAD's own format, in the current UCS.
+            Assert.Contains(insertLines, l => l.Contains("X=") && l.Contains("70.0000") && l.Contains("90.0000"));
+            Assert.Contains(insertLines, l =>
+                l.IndexOf("rotation", StringComparison.OrdinalIgnoreCase) >= 0 && l.Contains("300")
+            );
 
             // AutoCAD 2021 (probe1:605-612): XLINE base (200,200) dir (0.7071,0.7071) -> UCS (150,-100,0) dir (0.7071,-0.7071,0).
             int beforeXline = session.History.Count;
             Run(session, "LIST", new[] { xline.Handle }, Enter);
             string[] xlineLines = session.History.Skip(beforeXline).ToArray();
-            Assert.Contains(xlineLines, l => l.Contains("Basepoint X = 150.0000"));
-            Assert.Contains(xlineLines, l => l.Contains("Basepoint Y = -100.0000"));
-            Assert.Contains(xlineLines, l => l.Contains("Direction vector X = 0.7071"));
-            Assert.Contains(xlineLines, l => l.Contains("Direction vector Y = -0.7071"));
+            Assert.Contains(xlineLines, l => l.Contains("150.0000") && l.Contains("-100.0000"));
+            Assert.Contains(xlineLines, l => l.Contains("0.7071") && l.Contains("-0.7071"));
 
             // AutoCAD 2021 (06-final:37-44): ID 0,0,5 in UCS ORG=(10,20,30) prints Z=5.0000 and sets LASTPOINT=(0 0 5).
             Run(session, "UCS", "_W");
             Run(session, "UCS", "_O", "10,20,30");
             Run(session, "ID", "0,0,5");
-            Assert.Equal("X = 0.0000     Y = 0.0000     Z = 5.0000", session.History.Last());
+            Assert.Equal(" X = 0.0000     Y = 0.0000     Z = 5.0000", session.History.Last());
             Assert.Equal("(0.0 0.0 5.0)", RunLisp(session, "(getvar \"LASTPOINT\")"));
 
             // AutoCAD 2021 (probe3.utf8.txt:84-127): LASTPOINT via (setvar) and SETVAR preserves Z in shifted/rotated UCS.

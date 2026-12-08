@@ -786,7 +786,7 @@ namespace OpenCAD2D
                     }
 
                     yield break;
-                case DxfSpline spline:
+                case DxfSpline spline when RunsOverAKnotSpan(spline):
                     foreach (string l in ListedSpline(c, spline))
                     {
                         yield return l;
@@ -1210,6 +1210,20 @@ namespace OpenCAD2D
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// Whether a spline's knots leave it a span to run over (the knot at its degree below the one as far from the end):
+        /// one whose knots are all equal, as a damaged file can hold, is listed by its properties alone, with no *Error*.
+        /// </summary>
+        private static bool RunsOverAKnotSpan(DxfSpline spline)
+        {
+            IReadOnlyList<double> knots = spline.Knots;
+            int degree = spline.Degree;
+            return knots != null
+                && degree >= 0
+                && knots.Count - degree - 1 > degree
+                && knots[knots.Count - degree - 1] > knots[degree];
         }
 
         private static IEnumerable<string> ListedSpline(CadCommandContext c, DxfSpline spline)
