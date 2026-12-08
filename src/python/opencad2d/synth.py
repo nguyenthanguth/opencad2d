@@ -189,17 +189,28 @@ def make_drawing(seed: int, crowding: float = 0.0) -> Drawing:
     drawing.commit()
 
     sheet = drawing.layouts.add(SHEET, paper="ISO_A3")
-    for side in _box(400.0, 277.0, (10.0, 10.0)):
+    left, bottom = _sheet_corner(drawing, SHEET)
+    for side in _box(400.0, 277.0, (left + 10.0, bottom + 10.0)):
         side.Layer = "S-SHEET"
         drawing.add(side, layout=sheet)
-    _title_block(drawing, sheet.name, {"DRAWING": f"PLATE PL{thickness}", "NUMBER": number, "SCALE": f"1:{scale}"})
-    sheet.add_viewport((20, 55, 400, 277), f"1:{scale}", center=(width / 2.0 - line, height / 2.0 + line))
+    values = {"DRAWING": f"PLATE PL{thickness}", "NUMBER": number, "SCALE": f"1:{scale}"}
+    _title_block(drawing, sheet.name, values, (left + 250.0, bottom + 10.0))
+    frame = (left + 20.0, bottom + 55.0, left + 400.0, bottom + 277.0)
+    sheet.add_viewport(frame, f"1:{scale}", center=(width / 2.0 - line, height / 2.0 + line))
     return drawing
 
 
-def _title_block(drawing: Drawing, layout: str, values: dict[str, str]) -> None:
+def _sheet_corner(drawing: Drawing, layout: str) -> tuple[float, float]:
+    """The lower left corner of the sheet of ``layout`` in paper space, which starts at the corner of the printable area as in
+    AutoCAD: ``(-5.0, -17.0)`` for ISO A3, whose margins are 5 at the sides and 17 above and below."""
+    (record,) = [each for each in drawing.net.Database.Layouts if each.LayoutName == layout]
+    margins = record.PlotPaperMargins
+    return (-(margins.MinPoint.X + record.PlotOrigin.X), -(margins.MinPoint.Y + record.PlotOrigin.Y))
+
+
+def _title_block(drawing: Drawing, layout: str, values: dict[str, str], corner: tuple[float, float]) -> None:
     """Defines the block TITLE (a box 160 by 35 with an attribute for each of ``values``, 5 millimetres high) and puts it
-    in the corner of ``layout`` with the words of ``values``."""
+    at ``corner``, the corner of the border of ``layout``, with the words of ``values``."""
     from GeometryHelper.Dxf import DxfAttributeDefinition, DxfLine
     from GeometryHelper.Geometry import GeoPoint3
 
@@ -212,7 +223,7 @@ def _title_block(drawing: Drawing, layout: str, values: dict[str, str]) -> None:
     for part in parts:
         part.Layer = "S-SHEET"
     drawing.blocks.add("TITLE", parts)
-    drawing.add_insert("TITLE", (250.0, 10.0), layout=layout, attributes=values, layer="S-SHEET")
+    drawing.add_insert("TITLE", corner, layout=layout, attributes=values, layer="S-SHEET")
     drawing.commit()
 
 
