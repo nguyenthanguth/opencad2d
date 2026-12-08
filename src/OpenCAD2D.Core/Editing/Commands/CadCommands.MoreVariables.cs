@@ -52,7 +52,7 @@ namespace OpenCAD2D
                     0,
                     24,
                     d => (int)d.Insunits,
-                    (d, v) => d.Insunits = (DxfUnits)v,
+                    (d, v) => SetInsunits(d, (DxfUnits)v),
                     (c, v) => SinceR2000(c, "INSUNITS")
                 )
             );

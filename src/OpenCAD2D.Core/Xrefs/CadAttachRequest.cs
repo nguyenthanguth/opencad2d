@@ -82,7 +82,10 @@ namespace OpenCAD2D
                 PageCount = 0;
                 SelectedPages.Clear();
                 UnitFactor = 1.0;
-                Units = Document.Database.Insunits;
+                Units =
+                    Kind == CadAttachKind.Image
+                        ? CadCommands.ImageUnits(Document.Database)
+                        : Document.Database.Insunits;
 
                 if (_fileName == null)
                 {
@@ -367,12 +370,42 @@ namespace OpenCAD2D
             MillimetresPerPixelX = picture.MillimetresX;
             MillimetresPerPixelY = picture.MillimetresY;
             ResolutionUnits = picture.ResolutionUnits;
+            DxfUnits imageUnits = CadCommands.ImageUnits(Document.Database);
+            Units = imageUnits;
             HasResolution = ImageBaseSize(
                 picture.Width,
                 picture.Height,
                 picture.MillimetresX,
                 picture.MillimetresY,
-                Document.Database.Insunits,
+                imageUnits,
+                out double baseWidth,
+                out double baseHeight
+            );
+            BaseWidth = baseWidth;
+            BaseHeight = baseHeight;
+        }
+
+        /// <summary>Populates this request from an existing image definition in the drawing so -IMAGE Attach can place another instance by name.</summary>
+        internal void UseExistingImage(string name, DxfRasterImageDef definition)
+        {
+            Error = null;
+            Name = name;
+            _fileName = Document.Xrefs.Locate(definition.SourceFileName) ?? definition.SourceFileName;
+            GeoVector2 pixels = definition.Size;
+            GeoVector2 mm = definition.ResolutionMMPerPixel;
+            PixelWidth = (int)Math.Round(pixels.X);
+            PixelHeight = (int)Math.Round(pixels.Y);
+            MillimetresPerPixelX = mm.X;
+            MillimetresPerPixelY = mm.Y;
+            ResolutionUnits = definition.ResolutionUnits;
+            DxfUnits imageUnits = CadCommands.ImageUnits(Document.Database);
+            Units = imageUnits;
+            HasResolution = ImageBaseSize(
+                pixels.X,
+                pixels.Y,
+                mm.X,
+                mm.Y,
+                imageUnits,
                 out double baseWidth,
                 out double baseHeight
             );

@@ -374,10 +374,10 @@ namespace OpenCAD2D.UnitTest
             Run(session, Esc);
             ClipToRectangle(session, handle, P(1010, 510), P(1090, 590));
 
-            // AutoCAD 2021: a front plane at 10 and a back at 30 is "Front clipping plane behind back clipping plane."
+            // AutoCAD 2021: a front plane at 10 and a back at 30 is "Error: Front clipping plane behind back clipping plane.  Clipdepth not applied."
             Run(session, "XCLIP", new[] { handle }, Enter, "Clipdepth", "Distance", "10", "Distance", "30");
             Assert.Equal(
-                "Front clipping plane behind back clipping plane.  Clipdepth not applied.",
+                "Error: Front clipping plane behind back clipping plane.  Clipdepth not applied.",
                 session.History.Last()
             );
             Assert.Null(Reference(document, handle).SpatialFilter.FrontClip);

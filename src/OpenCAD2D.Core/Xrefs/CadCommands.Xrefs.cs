@@ -2074,28 +2074,115 @@ namespace OpenCAD2D
             });
         }
 
-        /// <summary>-IMAGE Attach and IMAGEATTACH with no window: "Enter image file name to attach:", as name=path to name it, then every placing asked.</summary>
+        /// <summary>
+        /// -IMAGE Attach and IMAGEATTACH with no window: "Enter image file name to attach &lt;last&gt;:", accepting an existing
+        /// image definition name, a file path, or name=path, looping on missing, invalid or colliding names as AutoCAD 2021 does.
+        /// </summary>
         private static IEnumerable<CadPrompt> ImageAttachTyped(CadCommandContext c)
         {
-            yield return CadPrompt.ForString("Enter image file name to attach");
-            string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
+            DxfDBDictionary images = CadXrefManager.Images(c.Database);
+            string lastDefault =
+                !string.IsNullOrEmpty(c.Session.LastImage) && images != null && images.Contains(c.Session.LastImage)
+                    ? c.Session.LastImage
+                    : null;
 
-            if (typed.Length == 0)
-            {
-                yield break;
-            }
+            CadAttachRequest request;
 
-            var request = new CadAttachRequest(c.Document, CadAttachKind.Image, c.Session)
+            while (true)
             {
-                SpecifyScaleOnScreen = true,
-                SpecifyRotationOnScreen = true,
-            };
-            string name = NameBefore(ref typed);
-            request.FileName = FileOf(c, typed, ".png");
+                yield return CadPrompt.ForString("Enter image file name to attach", lastDefault);
 
-            if (name != null)
-            {
-                request.Name = name;
+                string typed =
+                    c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"')
+                    : c.Input.IsNone && lastDefault != null ? lastDefault
+                    : string.Empty;
+
+                if (typed.Length == 0)
+                {
+                    if (lastDefault != null)
+                    {
+                        typed = lastDefault;
+                    }
+                    else
+                    {
+                        c.Write("Invalid or unsupported image file.");
+                        continue;
+                    }
+                }
+
+                request = new CadAttachRequest(c.Document, CadAttachKind.Image, c.Session)
+                {
+                    SpecifyScaleOnScreen = true,
+                    SpecifyRotationOnScreen = true,
+                };
+                string name = NameBefore(ref typed);
+                images = CadXrefManager.Images(c.Database);
+
+                if (
+                    name == null
+                    && TryFindImageDefinition(images, typed, out string foundName, out DxfRasterImageDef def)
+                )
+                {
+                    request.UseExistingImage(foundName, def);
+                    break;
+                }
+
+                if (name != null && !IsBlockName(name))
+                {
+                    c.Write("Invalid image name \"" + name + "\".");
+                    yield break;
+                }
+
+                string path = FileOf(c, typed, ".png");
+
+                if (!File.Exists(path))
+                {
+                    c.Write("Image not found.");
+                    continue;
+                }
+
+                request.FileName = path;
+
+                if (request.Error != null)
+                {
+                    c.Write(
+                        request.Error == "Image not found." ? "Image not found." : "Invalid or unsupported image file."
+                    );
+                    continue;
+                }
+
+                if (name != null)
+                {
+                    request.Name = name;
+                }
+
+                string targetName = (request.Name ?? string.Empty).Trim();
+
+                if (images != null && images.Contains(targetName))
+                {
+                    var existing = images.GetAt(targetName) as DxfRasterImageDef;
+                    bool sameExisting =
+                        name == null
+                        && existing != null
+                        && string.Equals(
+                            c.Document.Xrefs.Locate(existing.SourceFileName),
+                            request.FileName,
+                            StringComparison.OrdinalIgnoreCase
+                        );
+
+                    if (!sameExisting)
+                    {
+                        c.Write(
+                            "Warning: The image name "
+                                + targetName
+                                + " is already in use. Use the syntax <imagename>=<filename>."
+                        );
+                        c.Write("*Invalid*");
+                        continue;
+                    }
+                }
+
+                break;
             }
 
             foreach (CadPrompt prompt in PlaceImage(c, request, true))
@@ -2104,10 +2191,150 @@ namespace OpenCAD2D
             }
         }
 
+        private static bool TryFindImageDefinition(
+            DxfDBDictionary images,
+            string typed,
+            out string name,
+            out DxfRasterImageDef definition
+        )
+        {
+            name = null;
+            definition = null;
+
+            if (images == null || string.IsNullOrEmpty(typed))
+            {
+                return false;
+            }
+
+            foreach (DxfDBDictionaryEntry entry in images)
+            {
+                if (
+                    string.Equals(entry.Key, typed, StringComparison.OrdinalIgnoreCase)
+                    && entry.Value is DxfRasterImageDef def
+                )
+                {
+                    name = entry.Key;
+                    definition = def;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Maps drawing $INSUNITS to the unit stored in RASTERVARIABLES group 72, as AutoCAD 2021 maps it.</summary>
+        internal static DxfUnit RasterUnitFromInsunits(DxfUnits units)
+        {
+            switch (units)
+            {
+                case DxfUnits.Millimeters:
+                    return DxfUnit.Millimeter;
+                case DxfUnits.Centimeters:
+                    return DxfUnit.Centimeter;
+                case DxfUnits.Meters:
+                    return DxfUnit.Meter;
+                case DxfUnits.Kilometers:
+                    return DxfUnit.Kilometer;
+                case DxfUnits.Inches:
+                    return DxfUnit.Inch;
+                case DxfUnits.Feet:
+                    return DxfUnit.Foot;
+                case DxfUnits.Yards:
+                    return DxfUnit.Yard;
+                case DxfUnits.Miles:
+                    return DxfUnit.Mile;
+                default:
+                    return DxfUnit.None;
+            }
+        }
+
+        /// <summary>Maps RASTERVARIABLES group 72 back to drawing $INSUNITS.</summary>
+        private static DxfUnits InsunitsFromRasterUnit(DxfUnit unit)
+        {
+            switch (unit)
+            {
+                case DxfUnit.Millimeter:
+                    return DxfUnits.Millimeters;
+                case DxfUnit.Centimeter:
+                    return DxfUnits.Centimeters;
+                case DxfUnit.Meter:
+                    return DxfUnits.Meters;
+                case DxfUnit.Kilometer:
+                    return DxfUnits.Kilometers;
+                case DxfUnit.Inch:
+                    return DxfUnits.Inches;
+                case DxfUnit.Foot:
+                    return DxfUnits.Feet;
+                case DxfUnit.Yard:
+                    return DxfUnits.Yards;
+                case DxfUnit.Mile:
+                    return DxfUnits.Miles;
+                default:
+                    return DxfUnits.Undefined;
+            }
+        }
+
+        /// <summary>Maps an Enter unit keyword from <see cref="PdfUnits"/> to a RASTERVARIABLES group 72 unit.</summary>
+        private static DxfUnit RasterUnitFromKeyword(string keyword)
+        {
+            switch (keyword)
+            {
+                case "MM":
+                    return DxfUnit.Millimeter;
+                case "Centimeter":
+                    return DxfUnit.Centimeter;
+                case "Meter":
+                    return DxfUnit.Meter;
+                case "Kilometer":
+                    return DxfUnit.Kilometer;
+                case "Inch":
+                    return DxfUnit.Inch;
+                case "Foot":
+                    return DxfUnit.Foot;
+                case "Yard":
+                    return DxfUnit.Yard;
+                case "MILe":
+                    return DxfUnit.Mile;
+                default:
+                    return DxfUnit.None;
+            }
+        }
+
+        /// <summary>Sets drawing $INSUNITS and keeps RASTERVARIABLES group 72 in step when ACAD_IMAGE_VARS exists.</summary>
+        internal static void SetInsunits(DxfDatabase database, DxfUnits units)
+        {
+            database.Insunits = units;
+            SyncRasterVariablesUnit(database);
+        }
+
+        /// <summary>Updates RASTERVARIABLES group 72 to match $INSUNITS when ACAD_IMAGE_VARS already exists.</summary>
+        internal static void SyncRasterVariablesUnit(DxfDatabase database)
+        {
+            if (database == null)
+            {
+                return;
+            }
+
+            DxfRasterVariables variables = ImageVariables(database);
+
+            if (variables != null)
+            {
+                DxfUnit target = RasterUnitFromInsunits(database.Insunits);
+
+                if (variables.UserScale != target)
+                {
+                    variables.UserScale = target;
+                }
+            }
+        }
+
+        /// <summary>The drawing unit used to size raster images: the drawing's $INSUNITS.</summary>
+        internal static DxfUnits ImageUnits(DxfDatabase database) => database?.Insunits ?? DxfUnits.Undefined;
+
         /// <summary>
         /// Attaches the picture a request names and places its IMAGE, in one undo step, as AutoCAD 2021's -IMAGE Attach asks:
         /// "Specify insertion point &lt;0,0&gt;:", "Base image size: Width: 10.583333, Height: 7.9375, Millimeters", "Specify
-        /// scale factor &lt;1&gt;:" and "Specify rotation angle &lt;0&gt;:". A definition of the name and path is reused; one of the
+        /// scale factor or [Unit] &lt;1&gt;:" and "Specify rotation angle &lt;0&gt;:". A definition of the name and path is reused; one of the
         /// name and another path is refused, as AutoCAD refuses it.
         /// </summary>
         private static IEnumerable<CadPrompt> PlaceImage(CadCommandContext c, CadAttachRequest request, bool typed)
@@ -2140,10 +2367,13 @@ namespace OpenCAD2D
 
                 if (
                     existing == null
-                    || !string.Equals(
-                        c.Document.Xrefs.Locate(existing.SourceFileName),
-                        request.FileName,
-                        StringComparison.OrdinalIgnoreCase
+                    || (
+                        !string.Equals(
+                            c.Document.Xrefs.Locate(existing.SourceFileName),
+                            request.FileName,
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                        && !string.Equals(existing.SourceFileName, request.FileName, StringComparison.OrdinalIgnoreCase)
                     )
                 )
                 {
@@ -2157,6 +2387,23 @@ namespace OpenCAD2D
             GeoPoint3 point = request.Point;
             double scale = request.Scale.X;
             double rotation = request.Rotation;
+
+            DxfUnits imageUnits = ImageUnits(c.Database);
+
+            bool hasResolution =
+                request.ResolutionUnits != DxfUnit.None
+                && request.MillimetresPerPixelX > 0.0
+                && request.MillimetresPerPixelY > 0.0;
+            CadAttachRequest.ImageBaseSize(
+                request.PixelWidth,
+                request.PixelHeight,
+                hasResolution ? request.MillimetresPerPixelX : 0.0,
+                hasResolution ? request.MillimetresPerPixelY : 0.0,
+                imageUnits,
+                out double baseWidth,
+                out double baseHeight
+            );
+            bool unitChanged = false;
 
             if (request.SpecifyPointOnScreen)
             {
@@ -2174,21 +2421,66 @@ namespace OpenCAD2D
 
             if (request.SpecifyScaleOnScreen)
             {
-                c.Write(
-                    "Base image size: Width: "
-                        + Plain(request.BaseWidth)
-                        + ", Height: "
-                        + Plain(request.BaseHeight)
-                        + ", "
-                        + UnitName(c.Database.Insunits)
-                );
-                yield return CadPrompt
-                    .ForDistance("Specify scale factor", new GeoPoint2(point.X, point.Y), null, "1")
-                    .PositiveOnly();
-
-                if (c.Input.Kind == CadInputKind.Number)
+                while (true)
                 {
-                    scale = c.Input.Number;
+                    c.Write(
+                        "Base image size: Width: "
+                            + Plain(baseWidth)
+                            + ", Height: "
+                            + Plain(baseHeight)
+                            + ", "
+                            + UnitName(imageUnits)
+                    );
+                    yield return CadPrompt
+                        .ForDistance(
+                            "Specify scale factor",
+                            new GeoPoint2(point.X, point.Y),
+                            hasResolution ? new[] { "Unit" } : null,
+                            "1"
+                        )
+                        .PositiveOnly();
+
+                    if (c.Input.Kind == CadInputKind.Keyword && c.Input.Is("Unit"))
+                    {
+                        yield return CadPrompt.ForKeyword("Enter unit", PdfUnits, UnitName(imageUnits));
+
+                        if (c.Input.Kind == CadInputKind.Keyword)
+                        {
+                            DxfUnit chosen = RasterUnitFromKeyword(c.Input.Text);
+                            imageUnits = InsunitsFromRasterUnit(chosen);
+                            CadAttachRequest.ImageBaseSize(
+                                request.PixelWidth,
+                                request.PixelHeight,
+                                hasResolution ? request.MillimetresPerPixelX : 0.0,
+                                hasResolution ? request.MillimetresPerPixelY : 0.0,
+                                imageUnits,
+                                out baseWidth,
+                                out baseHeight
+                            );
+                            unitChanged = true;
+                            continue;
+                        }
+
+                        if (c.Input.IsNone)
+                        {
+                            continue;
+                        }
+
+                        yield break;
+                    }
+
+                    if (c.Input.Kind == CadInputKind.Number)
+                    {
+                        scale = c.Input.Number;
+                        break;
+                    }
+
+                    if (c.Input.IsNone)
+                    {
+                        break;
+                    }
+
+                    yield break;
                 }
             }
 
@@ -2217,8 +2509,8 @@ namespace OpenCAD2D
             }
 
             double angle = c.Session.Ucs.AngleToWorld(rotation);
-            double width = request.BaseWidth * scale;
-            double height = request.BaseHeight * scale;
+            double width = baseWidth * scale;
+            double height = baseHeight * scale;
             var u = new GeoVector3(width * Math.Cos(angle), width * Math.Sin(angle), 0.0);
             var v = new GeoVector3(-height * Math.Sin(angle), height * Math.Cos(angle), 0.0);
             string saved = request.SavedPath;
@@ -2226,9 +2518,28 @@ namespace OpenCAD2D
             double mmX = request.MillimetresPerPixelX;
             double mmY = request.MillimetresPerPixelY;
             DxfUnit resolutionUnits = request.ResolutionUnits;
-            CadSpace space = c.Space;
-            c.Apply(null, s =>
+            bool changeInsunits = unitChanged && c.Database.Insunits != imageUnits;
+            List<CadEditRecord> records = null;
+
+            if (changeInsunits)
             {
+                records = new List<CadEditRecord>();
+                Setting(records, "$INSUNITS", (int)c.Database.Insunits, (int)imageUnits);
+            }
+
+            CadSpace space = c.Space;
+            c.Apply(records, s =>
+            {
+                if (changeInsunits)
+                {
+                    Keep(() => SetInsunits(s.Database, imageUnits), true);
+                }
+
+                // Create RASTERVARIABLES before adding the first IMAGEDEF so group 72 is initialized from $INSUNITS
+                // (rather than DxfFile.ImageDefWritten defaulting it to 0).
+                DxfRasterVariables.GetRasterVariables(s.Database);
+                SyncRasterVariablesUnit(s.Database);
+
                 DxfDBDictionary dictionary = CadXrefManager.Images(s.Database)
                     ?? DxfRasterImageDef.CreateImageDictionary(s.Database);
                 DxfRasterImageDef definition;
@@ -2259,6 +2570,8 @@ namespace OpenCAD2D
                 image.SetOrientation(point, u, v);
                 s.Append(space, Current(c, image));
             });
+
+            c.Session.LastImage = name;
         }
 
         /// <summary>A number as AutoCAD prints a size: up to six places, no zeros after the last figure; 1, 0.75, 10.583333.</summary>
@@ -2266,24 +2579,31 @@ namespace OpenCAD2D
 
         /// <summary>
         /// IMAGECLIP (ICL): "Select image to clip:", then "Enter image clipping option [ON/OFF/Delete/New boundary] &lt;New&gt;:":
-        /// ON and OFF switch the clip, Delete takes the boundary away, New boundary asks a rectangle, a polygon or a polyline,
-        /// Invert clip switching between hiding what lies outside and what lies inside, as AutoCAD 2021 asks.
+        /// ON and OFF switch the clip, Delete takes the boundary away (writing group 280 = 0 and leaving group 290 as AutoCAD 2021
+        /// does), New boundary asks a rectangle, a polygon or a polyline, Invert clip switching between hiding what lies outside and
+        /// what lies inside, as AutoCAD 2021 asks.
         /// </summary>
         private static IEnumerable<CadPrompt> ImageClip(CadCommandContext c)
         {
-            yield return CadPrompt.ForEntity("Select image to clip");
+            string handle = null;
+            DxfRasterImage picked = null;
 
-            if (c.Input.Kind != CadInputKind.Selection)
+            while (picked == null)
             {
-                yield break;
-            }
+                yield return CadPrompt.ForEntity("Select image to clip");
 
-            string handle = c.Input.Handles[0];
+                if (c.Input.Kind != CadInputKind.Selection)
+                {
+                    yield break;
+                }
 
-            if (!(c.Document.FindEntity(handle) is DxfRasterImage picked) || picked is DxfWipeout)
-            {
-                c.Write("Object selected is not an image.");
-                yield break;
+                string candidate = c.Input.Handles[0];
+
+                if (c.Document.FindEntity(candidate) is DxfRasterImage image && !(image is DxfWipeout))
+                {
+                    handle = candidate;
+                    picked = image;
+                }
             }
 
             if (CadLayerEditor.IsLocked(c.Database, picked.Layer))
@@ -2353,12 +2673,11 @@ namespace OpenCAD2D
             }
 
             bool inverted = false;
-            List<GeoPoint2> corners = null;
-            List<GeoPoint2> pixelRect = null;
+            List<GeoPoint2> pixelBoundary = null;
             DxfClipBoundaryType type = DxfClipBoundaryType.Rectangle;
             Tolerance tolerance = c.Session.Tolerance;
 
-            while (corners == null && pixelRect == null)
+            while (pixelBoundary == null)
             {
                 c.Write(
                     inverted
@@ -2378,20 +2697,23 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                GeoTransform3 toPixels;
+
+                try
+                {
+                    toPixels = picked.PixelToModelTransform.Inverse(tolerance);
+                }
+                catch (InvalidOperationException)
+                {
+                    c.Write("Invalid clipping boundary.");
+                    yield break;
+                }
+
+                double imgWidth = picked.ImageWidth;
+                double imgHeight = picked.ImageHeight;
+
                 if (c.Input.Is("Rectangular"))
                 {
-                    GeoTransform3 toPixels;
-
-                    try
-                    {
-                        toPixels = picked.PixelToModelTransform.Inverse(tolerance);
-                    }
-                    catch (InvalidOperationException)
-                    {
-                        c.Write("Invalid clipping boundary.");
-                        yield break;
-                    }
-
                     GeoPoint3 pixelOrigin = picked.PixelToModelTransform.Transform(new GeoPoint3(0.0, 0.0, 0.0));
                     double pxU = picked
                         .PixelToModelTransform.Transform(new GeoPoint3(1.0, 0.0, 0.0))
@@ -2408,7 +2730,8 @@ namespace OpenCAD2D
                     }
 
                     GeoPoint2 first = c.Input.Point;
-                    GeoPoint3 pf = toPixels.Transform(new GeoPoint3(first.X, first.Y, 0.0));
+                    GeoPoint3 pfRaw = toPixels.Transform(new GeoPoint3(first.X, first.Y, 0.0));
+                    GeoPoint2 p0 = ClampPixel(new GeoPoint2(pfRaw.X, pfRaw.Y), imgWidth, imgHeight);
 
                     while (true)
                     {
@@ -2420,20 +2743,19 @@ namespace OpenCAD2D
                         }
 
                         GeoPoint2 second = c.Input.Point;
-                        GeoPoint3 ps = toPixels.Transform(new GeoPoint3(second.X, second.Y, 0.0));
+                        GeoPoint3 psRaw = toPixels.Transform(new GeoPoint3(second.X, second.Y, 0.0));
+                        GeoPoint2 p1 = ClampPixel(new GeoPoint2(psRaw.X, psRaw.Y), imgWidth, imgHeight);
 
                         if (
-                            Math.Abs(ps.X - pf.X) * pxU <= tolerance.EqualPoint
-                            || Math.Abs(ps.Y - pf.Y) * pxV <= tolerance.EqualPoint
+                            Math.Abs(p1.X - p0.X) * pxU <= tolerance.EqualPoint
+                            || Math.Abs(p1.Y - p0.Y) * pxV <= tolerance.EqualPoint
                         )
                         {
                             c.Write("Zero size rectangular clipping boundary is not allowed.");
                             continue;
                         }
 
-                        var p0 = new GeoPoint2(pf.X, pf.Y);
-                        var p1 = new GeoPoint2(ps.X, ps.Y);
-                        pixelRect = new List<GeoPoint2>
+                        pixelBoundary = new List<GeoPoint2>
                         {
                             p0,
                             new GeoPoint2(p0.X, p1.Y),
@@ -2492,36 +2814,83 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    points.Add(points[0]);
-                    corners = points;
+                    var pixels = new List<GeoPoint2>(points.Count + 1);
+
+                    foreach (GeoPoint2 corner in points)
+                    {
+                        GeoPoint3 pixel = toPixels.Transform(new GeoPoint3(corner.X, corner.Y, 0.0));
+                        pixels.Add(ClampPixel(new GeoPoint2(pixel.X, pixel.Y), imgWidth, imgHeight));
+                    }
+
+                    pixels.Add(pixels[0]);
+                    pixelBoundary = pixels;
                     type = DxfClipBoundaryType.Poly;
                     continue;
                 }
 
-                yield return CadPrompt.ForEntity("Select polyline");
-
-                if (
-                    c.Input.Kind != CadInputKind.Selection
-                    || !(c.Document.FindEntity(c.Input.Handles[0]) is DxfPolyline outline)
-                    || !outline.Closed
-                    || outline.NumberOfVertices < 3
-                    || HasArcs(outline)
-                )
+                while (true)
                 {
-                    c.Write("The boundary is a closed polyline of straight segments.");
-                    yield break;
+                    yield return CadPrompt.ForEntity("Select polyline");
+
+                    if (c.Input.Kind != CadInputKind.Selection)
+                    {
+                        yield break;
+                    }
+
+                    DxfEntity pickedEntity = c.Document.FindEntity(c.Input.Handles[0]);
+
+                    if (!TryPolylineVertices(pickedEntity, out List<GeoPoint3> vertices))
+                    {
+                        continue;
+                    }
+
+                    var worldOpen = new List<GeoPoint2>(vertices.Count);
+
+                    for (int i = 0; i < vertices.Count; i++)
+                    {
+                        var pt = new GeoPoint2(vertices[i].X, vertices[i].Y);
+
+                        if (worldOpen.Count == 0 || (pt - worldOpen[worldOpen.Count - 1]).Length > tolerance.EqualPoint)
+                        {
+                            worldOpen.Add(pt);
+                        }
+                    }
+
+                    if (
+                        worldOpen.Count > 1
+                        && (worldOpen[worldOpen.Count - 1] - worldOpen[0]).Length <= tolerance.EqualPoint
+                    )
+                    {
+                        worldOpen.RemoveAt(worldOpen.Count - 1);
+                    }
+
+                    if (worldOpen.Count < 3 || PdfSelfIntersects(worldOpen, tolerance.EqualPoint))
+                    {
+                        c.Write("Invalid clipping boundary.");
+                        continue;
+                    }
+
+                    var pixelOpen = new List<GeoPoint2>(worldOpen.Count);
+
+                    foreach (GeoPoint2 pt in worldOpen)
+                    {
+                        GeoPoint3 px = toPixels.Transform(new GeoPoint3(pt.X, pt.Y, 0.0));
+                        pixelOpen.Add(new GeoPoint2(px.X, px.Y));
+                    }
+
+                    List<GeoPoint2> clipped = ClipPolygonToImage(pixelOpen, imgWidth, imgHeight);
+
+                    if (clipped.Count < 3)
+                    {
+                        c.Write("Invalid clipping boundary.");
+                        continue;
+                    }
+
+                    clipped.Add(clipped[0]);
+                    pixelBoundary = clipped;
+                    type = DxfClipBoundaryType.Poly;
+                    break;
                 }
-
-                corners = new List<GeoPoint2>();
-
-                for (int i = 0; i < outline.NumberOfVertices; i++)
-                {
-                    GeoPoint3 at = outline.GetPoint3dAt(i);
-                    corners.Add(new GeoPoint2(at.X, at.Y));
-                }
-
-                corners.Add(corners[0]);
-                type = DxfClipBoundaryType.Poly;
             }
 
             if (inverted && string.CompareOrdinal(c.Database.Version ?? string.Empty, "AC1024") < 0)
@@ -2530,35 +2899,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            if (pixelRect == null)
-            {
-                List<GeoPoint2> open = corners.GetRange(0, corners.Count - 1);
-
-                if (PdfSelfIntersects(open, tolerance.EqualPoint))
-                {
-                    c.Write("Self-intersecting clip boundaries are not acceptable.");
-                    yield break;
-                }
-
-                if (Math.Abs(CadBoundaryFinder.Signed(open, null)) <= tolerance.EqualPoint * tolerance.EqualPoint)
-                {
-                    c.Write("Invalid clipping boundary.");
-                    yield break;
-                }
-
-                try
-                {
-                    picked.PixelToModelTransform.Inverse(tolerance);
-                }
-                catch (InvalidOperationException)
-                {
-                    c.Write("Invalid clipping boundary.");
-                    yield break;
-                }
-            }
-
-            List<GeoPoint2> world = corners;
-            List<GeoPoint2> rectPixels = pixelRect;
+            List<GeoPoint2> finalPixels = pixelBoundary;
             DxfClipBoundaryType kind = type;
             bool invert = inverted;
             c.Apply(
@@ -2575,27 +2916,7 @@ namespace OpenCAD2D
                 s =>
                 {
                     var image = (DxfRasterImage)s.Document.FindEntity(handle);
-                    List<GeoPoint2> pixels;
-
-                    if (rectPixels != null)
-                    {
-                        pixels = rectPixels;
-                    }
-                    else
-                    {
-                        GeoTransform3 toPixels = image.PixelToModelTransform.Inverse(tolerance);
-                        pixels = new List<GeoPoint2>();
-
-                        foreach (GeoPoint2 corner in world)
-                        {
-                            GeoPoint3 pixel = toPixels.Transform(new GeoPoint3(corner.X, corner.Y, 0.0));
-                            pixels.Add(new GeoPoint2(pixel.X, pixel.Y));
-                        }
-
-                        pixels[pixels.Count - 1] = pixels[0];
-                    }
-
-                    image.SetClipBoundary(kind, pixels);
+                    image.SetClipBoundary(kind, finalPixels);
                     image.IsClipped = true;
 
                     if (invert || image.IsClipInverted)
@@ -2606,10 +2927,175 @@ namespace OpenCAD2D
             );
         }
 
+        /// <summary>Whether an image record has an active clip boundary stored (DXF group 280 = 1).</summary>
+        internal static bool HasImageClipBoundary(DxfRasterImage image)
+        {
+            if (image == null)
+            {
+                return false;
+            }
+
+            if (image.Item?.File != null)
+            {
+                foreach (DxfTypedValue group in image.Item.File.OwnGroupsOf(image.Item, 0))
+                {
+                    if (group.TypeCode == 280)
+                    {
+                        return int.TryParse(
+                                group.Value?.Trim(),
+                                NumberStyles.Integer,
+                                CultureInfo.InvariantCulture,
+                                out int state
+                            )
+                            && state != 0;
+                    }
+                }
+
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>Clamps a pixel coordinate to an image's pixel boundary [-0.5, width - 0.5] x [-0.5, height - 0.5].</summary>
+        private static GeoPoint2 ClampPixel(GeoPoint2 pixel, double width, double height)
+        {
+            double maxX = Math.Max(-0.5, width - 0.5);
+            double maxY = Math.Max(-0.5, height - 0.5);
+            double x =
+                pixel.X < -0.5 ? -0.5
+                : pixel.X > maxX ? maxX
+                : pixel.X;
+            double y =
+                pixel.Y < -0.5 ? -0.5
+                : pixel.Y > maxY ? maxY
+                : pixel.Y;
+            return new GeoPoint2(x, y);
+        }
+
+        /// <summary>Clips a polygon in image pixel coordinates to [-0.5, width - 0.5] x [-0.5, height - 0.5] via Sutherland-Hodgman.</summary>
+        private static List<GeoPoint2> ClipPolygonToImage(IReadOnlyList<GeoPoint2> polygon, double width, double height)
+        {
+            double minX = -0.5;
+            double maxX = Math.Max(-0.5, width - 0.5);
+            double minY = -0.5;
+            double maxY = Math.Max(-0.5, height - 0.5);
+
+            var current = new List<GeoPoint2>(polygon);
+            current = ClipHalfPlane(current, p => p.X >= minX, (a, b) => IntersectVertical(a, b, minX));
+            current = ClipHalfPlane(current, p => p.X <= maxX, (a, b) => IntersectVertical(a, b, maxX));
+            current = ClipHalfPlane(current, p => p.Y >= minY, (a, b) => IntersectHorizontal(a, b, minY));
+            current = ClipHalfPlane(current, p => p.Y <= maxY, (a, b) => IntersectHorizontal(a, b, maxY));
+
+            var cleaned = new List<GeoPoint2>(current.Count);
+
+            foreach (GeoPoint2 pt in current)
+            {
+                if (cleaned.Count == 0 || (pt - cleaned[cleaned.Count - 1]).Length > 1E-9)
+                {
+                    cleaned.Add(pt);
+                }
+            }
+
+            if (cleaned.Count > 1 && (cleaned[cleaned.Count - 1] - cleaned[0]).Length <= 1E-9)
+            {
+                cleaned.RemoveAt(cleaned.Count - 1);
+            }
+
+            return cleaned;
+        }
+
+        private static List<GeoPoint2> ClipHalfPlane(
+            List<GeoPoint2> input,
+            Func<GeoPoint2, bool> inside,
+            Func<GeoPoint2, GeoPoint2, GeoPoint2> intersect
+        )
+        {
+            var output = new List<GeoPoint2>(input.Count);
+
+            if (input.Count == 0)
+            {
+                return output;
+            }
+
+            GeoPoint2 prev = input[input.Count - 1];
+            bool prevIn = inside(prev);
+
+            for (int i = 0; i < input.Count; i++)
+            {
+                GeoPoint2 curr = input[i];
+                bool currIn = inside(curr);
+
+                if (currIn)
+                {
+                    if (!prevIn)
+                    {
+                        output.Add(intersect(prev, curr));
+                    }
+
+                    output.Add(curr);
+                }
+                else if (prevIn)
+                {
+                    output.Add(intersect(prev, curr));
+                }
+
+                prev = curr;
+                prevIn = currIn;
+            }
+
+            return output;
+        }
+
+        private static GeoPoint2 IntersectVertical(GeoPoint2 a, GeoPoint2 b, double x)
+        {
+            double dx = b.X - a.X;
+            double t = Math.Abs(dx) > 1E-15 ? (x - a.X) / dx : 0.0;
+            return new GeoPoint2(x, a.Y + t * (b.Y - a.Y));
+        }
+
+        private static GeoPoint2 IntersectHorizontal(GeoPoint2 a, GeoPoint2 b, double y)
+        {
+            double dy = b.Y - a.Y;
+            double t = Math.Abs(dy) > 1E-15 ? (y - a.Y) / dy : 0.0;
+            return new GeoPoint2(a.X + t * (b.X - a.X), y);
+        }
+
+        /// <summary>Extracts world vertices from a lightweight or heavy 2D polyline (leaving arcs out, as XCLIP, IMAGECLIP and PDFCLIP take them).</summary>
+        internal static bool TryPolylineVertices(DxfEntity entity, out List<GeoPoint3> vertices)
+        {
+            if (entity is DxfPolyline lightweight)
+            {
+                vertices = new List<GeoPoint3>(lightweight.NumberOfVertices);
+
+                for (int i = 0; i < lightweight.NumberOfVertices; i++)
+                {
+                    vertices.Add(lightweight.GetPointAtParameter(i));
+                }
+
+                return true;
+            }
+
+            if (entity is DxfPolyline2d heavy)
+            {
+                vertices = new List<GeoPoint3>();
+
+                foreach (DxfVertex2d corner in heavy)
+                {
+                    vertices.Add(heavy.VertexPosition(corner));
+                }
+
+                return true;
+            }
+
+            vertices = null;
+            return false;
+        }
+
         /// <summary>Whether an image is clipped by a boundary of its own rather than its whole picture.</summary>
         internal static bool Clipped(DxfRasterImage image)
         {
-            if (!image.IsClipped)
+            if (!image.IsClipped || !HasImageClipBoundary(image))
             {
                 return false;
             }
@@ -2635,19 +3121,6 @@ namespace OpenCAD2D
                 && Math.Abs(boundary.Max(p => p.X) - (across - 0.5)) <= eps
                 && Math.Abs(boundary.Max(p => p.Y) - (up - 0.5)) <= eps
             );
-        }
-
-        private static bool HasArcs(DxfPolyline polyline)
-        {
-            for (int i = 0; i < polyline.NumberOfVertices; i++)
-            {
-                if (Math.Abs(polyline.GetBulgeAt(i)) > 1E-9)
-                {
-                    return true;
-                }
-            }
-
-            return false;
         }
 
         /// <summary>TRANSPARENCY: "Select image(s):", then "Enter transparency mode [ON/OFF] &lt;OFF&gt;:", the transparent pixels of a picture letting what is under it show while ON.</summary>
@@ -2677,7 +3150,8 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            bool now = ((DxfRasterImage)c.Document.FindEntity(images[0])).ImageTransparency;
+            // AutoCAD 2021 defaults to <ON> whenever two or more images are selected, even if all are OFF.
+            bool now = images.Count > 1 || ((DxfRasterImage)c.Document.FindEntity(images[0])).ImageTransparency;
             yield return CadPrompt.ForKeyword("Enter transparency mode", new[] { "ON", "OFF" }, now ? "ON" : "OFF");
 
             if (c.Input.Kind != CadInputKind.Keyword)

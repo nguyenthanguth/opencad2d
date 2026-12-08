@@ -129,7 +129,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Contains("Enter image option [?/Detach/Path/Reload/Unload/Attach] <Attach>: A", session.History);
             Assert.Contains("Base image size: Width: 10.584811, Height: 7.938608, Millimeters", session.History);
-            Assert.Contains("Specify scale factor <1>:", session.History);
+            Assert.Contains("Specify scale factor or [Unit] <1>:", session.History);
             Assert.Contains("Specify rotation angle <0>:", session.History);
 
             DxfRasterImage image = Assert.Single(All<DxfRasterImage>(document.ModelSpace));

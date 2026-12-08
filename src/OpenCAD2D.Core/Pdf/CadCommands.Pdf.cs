@@ -848,9 +848,8 @@ namespace OpenCAD2D
                     }
 
                     DxfEntity pickedEntity = c.Document.FindEntity(c.Input.Handles[0]);
-                    var raw = new List<GeoPoint3>();
 
-                    if (!TryGetClipPolylineVertices(pickedEntity, raw))
+                    if (!TryPolylineVertices(pickedEntity, out List<GeoPoint3> raw))
                     {
                         c.Write("Selected object is not a polyline.");
                         continue;

@@ -11,6 +11,19 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** `DisplayBuilder.DrawImage` now marks the fallback frame and missing-file path label of unloaded or missing raster images `IsNotPlotted`, and registered `REFPATHTYPE` (`0..2`, default `1`, setting the default attach path type), `IMAGEHLT` (`0..1`, default `0`) and `UOSNAP` (`0..1`, default `1`, gating underlay object snaps; `docs/presenter/display.md`, `docs/presenter/editing.md`).
 - **FIXED.** `-PDFATTACH` now prints `Inches` instead of the drawing's `INSUNITS` name on its `Base image size` line (`docs/presenter/editing.md`).
 
+- **FIXED.** `IMAGECLIP Delete` and Remove Clipping keep DXF group `290` while writing group `280 = 0`, and display and `IMAGECLIP New` treat group `280 = 0` as unclipped so deleted inverted clips show the whole image and skip `Delete old boundary?` (`docs/presenter/editing.md`).
+- **FIXED.** `-IMAGE Attach` now remembers `<last>` (cleared on Detach), accepts existing definition names and loops on missing, unsupported or duplicate names (`*Invalid*`; `docs/presenter/editing.md`).
+- **FIXED.** `-IMAGE Attach` now offers `[Unit]` at the scale prompt for images with resolution, updating `$INSUNITS` and `RASTERVARIABLES` group `72` and recalculating the base size (`docs/presenter/editing.md`).
+- **FIXED.** Raster image sizing across `-IMAGE Attach`, the Attach Image dialog and Properties `Scale` follows `$INSUNITS`, and `RASTERVARIABLES` group `72` is kept equal to `$INSUNITS` on open, `SETVAR`, `UNITS`, first attach and `-INSERT` (`docs/presenter/editing.md`).
+- **FIXED.** `IMAGECLIP` now re-prompts silently on non-image and non-polyline picks (`docs/presenter/editing.md`).
+- **FIXED.** `IMAGECLIP` `Select polyline` now accepts open, arc-segment and heavy 2D polylines and clips them to the image pixel bounds (`docs/presenter/editing.md`).
+- **FIXED.** `IMAGECLIP` `Rectangular` and `Polygonal` now clamp pixel coordinates to `[-0.5, width-0.5] x [-0.5, height-0.5]` (`docs/presenter/editing.md`).
+- **FIXED.** `IMAGECLIP` `Polygonal` now allows self-intersecting boundaries (`docs/presenter/editing.md`).
+- **FIXED.** `TRANSPARENCY` now defaults to `<ON>` when two or more images are selected (`docs/presenter/editing.md`).
+- **FIXED.** `XCLIP` now reports ineligible objects immediately during `Select objects:` while leaving out objects outside an active `REFEDIT` working set (`docs/presenter/editing.md`).
+- **FIXED.** `XCLIP` now breaks the line before `[ON/OFF/...]` at its main prompt (`docs/presenter/editing.md`).
+- **FIXED.** `XCLIP` `Clipdepth` now prefixes invalid plane errors with `Error: ` (`docs/presenter/editing.md`).
+- **FIXED.** `XCLIP` `generate Polyline` now uninverts keyhole boundaries to the clean polygon (`docs/presenter/editing.md`).
 - **FIXED.** Opening and saving drawings with many fields now updates existing `FIELD` records in place instead of rebuilding them per text, cutting open time for a DXF with 4 000 mixed `TEXT`, `MTEXT` and attribute fields (`AcVar`, date/time, `AcObjProp` and `AcDiesel`) from 33.4 s to 0.30 s on .NET 8 and from 35.9 s to 0.17 s on .NET Framework 4.8 (median of 3; 0.27 s and 0.23 s when values change on open) while keeping every field result and `FIELD` handle unchanged (`docs/presenter/editing.md`).
 
 - **FIXED.** Registered `VISRETAIN` (`0..1`, default `1`, `$VISRETAIN`), `XREFTYPE` (`0..1`, default `0`, setting `XATTACH`'s default Attach/Overlay mode), `XLOADCTL` (`0..2`, default `2`; OpenCAD2D keeps the value but does not act on it) and `XEDIT` (`0..1`, default `1`, `$XEDIT`) on the command line, in `SETVAR`/`SYSVDLG` and in AutoLISP `getvar`/`setvar`, and made `REFEDIT` refuse external references saved with `$XEDIT = 0` (`Selected Xref Block is NOT editable: <path>`, `docs/presenter/editing.md`).

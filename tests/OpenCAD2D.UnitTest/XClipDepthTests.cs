@@ -73,7 +73,7 @@ namespace OpenCAD2D.UnitTest
             // AutoCAD 2021: front 10 and back 10 is refused, as is back 9.999999; back 9.999998 is taken.
             Depth(session, handle, "10", "10");
             Assert.Equal(
-                "Front clipping plane behind back clipping plane.  Clipdepth not applied.",
+                "Error: Front clipping plane behind back clipping plane.  Clipdepth not applied.",
                 session.History.Last()
             );
             Assert.Null(Reference(document, handle).SpatialFilter.FrontClip);
