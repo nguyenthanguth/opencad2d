@@ -238,7 +238,7 @@ namespace OpenCAD2D.UnitTest
             DxfRasterVariables vars = DxfRasterVariables.GetRasterVariables(document.Database);
             Assert.Equal(DxfUnit.Millimeter, vars.UserScale);
 
-            // [Unit] -> Centimeter: base size becomes 0.4 x 0.3, RASTERVARIABLES 72 becomes Centimeter (2)
+            // [Unit] -> Centimeter: base size becomes 0.4 x 0.3, INSUNITS becomes 5 (Centimeters) and RASTERVARIABLES 72 becomes 2 (pc.utf8.txt:43-75)
             Run(session, "-IMAGE", "A", "tcm=" + tif, "20,0", "U");
             Assert.Equal(
                 "Enter unit [MM/Centimeter/Meter/Kilometer/Inch/Foot/Yard/MILe/Unitless] <Millimeters>:",
@@ -249,11 +249,13 @@ namespace OpenCAD2D.UnitTest
             DxfRasterImage imgCm = All<DxfRasterImage>(document.ModelSpace).Last();
             Assert.True(Math.Abs(imgCm.Width - 0.4) <= Tol.EqualPoint);
             Assert.True(Math.Abs(imgCm.Height - 0.3) <= Tol.EqualPoint);
+            Assert.Equal(DxfUnits.Centimeters, document.Database.Insunits);
             Assert.Equal(DxfUnit.Centimeter, vars.UserScale);
 
-            // [Unit] -> Unitless: base size becomes 1 x 0.75, RASTERVARIABLES 72 becomes None (0), remembered on next attach
+            // [Unit] -> Unitless: base size becomes 1 x 0.75, INSUNITS becomes 0 (Undefined) and RASTERVARIABLES 72 becomes 0 (pc.utf8.txt:84-115)
             Run(session, "-IMAGE", "A", "tul=" + tif, "40,0", "U", "Unitless", "1", "0");
             Assert.Contains("Base image size: Width: 1, Height: 0.75, Unitless", session.History);
+            Assert.Equal(DxfUnits.Undefined, document.Database.Insunits);
             Assert.Equal(DxfUnit.None, vars.UserScale);
 
             Run(session, "-IMAGE", "A", "tnext=" + tif, "60,0", "1", "0");
@@ -273,46 +275,107 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row3_ImageUnits_SingleSource_PropertiesScaleAndAttachMatchRasterVariables72AndLegacy72Zero()
+        public void Row3_ImageUnits_FollowInsunits_AndSyncGroup72OnOpenAndUnitsDialog()
         {
             string tif = Tiff254("t254.tif");
             CadDocument document = MetricHost();
             CadCommandSession session = Session(document);
 
-            // Attach in mm (INSUNITS=4, 72=1), then attach in cm ([Unit] Centimeter -> 72=2)
+            // Attach in mm (INSUNITS=4, 72=1), then attach in cm ([Unit] Centimeter -> INSUNITS=5, 72=2)
             Run(session, "-IMAGE", "A", "tmm=" + tif, "0,0", "1", "0");
             DxfRasterImage imgMm = Assert.Single(All<DxfRasterImage>(document.ModelSpace));
             Run(session, "-IMAGE", "A", "tcm=" + tif, "20,0", "U", "Centimeter", "1", "0");
             DxfRasterImage imgCm = All<DxfRasterImage>(document.ModelSpace).Last();
 
-            // AutoCAD 2021 (probe9.utf8.txt:207, 238): with 72=2 (Centimeters), Scale is 1.0000 for tcm and 10.0000 for tmm
+            // AutoCAD 2021 (probe9.utf8.txt:207, 238; pc.utf8.txt:57-74): INSUNITS=5, 72=2 -> Scale is 1.0000 for tcm and 10.0000 for tmm
+            Assert.Equal(DxfUnits.Centimeters, document.Database.Insunits);
             Assert.Equal(1.0, CadProperties.ImageScale(document.Database, imgCm), 6);
             Assert.Equal(10.0, CadProperties.ImageScale(document.Database, imgMm), 6);
 
-            // CadAttachRequest uses the same RASTERVARIABLES 72 source
+            // CadAttachRequest uses INSUNITS (Centimeters)
             var reqCm = new CadAttachRequest(document, CadAttachKind.Image) { FileName = tif };
             Assert.Equal(DxfUnits.Centimeters, reqCm.Units);
             Assert.True(reqCm.HasResolution);
             Assert.Equal(0.4, reqCm.BaseWidth, 6);
             Assert.Equal(0.3, reqCm.BaseHeight, 6);
 
-            // Legacy saved drawing (INSUNITS=4, RASTERVARIABLES 72=0): request, attach and Properties Scale all agree on Unitless
-            CadDocument legacy = MetricHost();
-            DxfRasterVariables legacyVars = DxfRasterVariables.GetRasterVariables(legacy.Database);
-            legacyVars.UserScale = DxfUnit.None;
-            var reqLegacy = new CadAttachRequest(legacy, CadAttachKind.Image) { FileName = tif };
-            Assert.Equal(DxfUnits.Undefined, reqLegacy.Units);
-            Assert.False(reqLegacy.HasResolution);
-            Assert.Equal(1.0, reqLegacy.BaseWidth, 6);
-            Assert.Equal(0.75, reqLegacy.BaseHeight, 6);
+            // UNITS dialog changing INSUNITS to Inches syncs RASTERVARIABLES 72 to Inch (5)
+            session.UiRequested += (sender, e) =>
+            {
+                if (e.Name == "UNITS")
+                {
+                    var request = (CadUnitsRequest)e.Payload;
+                    request.InsertionUnits = DxfUnits.Inches;
+                    request.Action = CadDialogAction.Ok;
+                    e.Handled = true;
+                }
+            };
+            Run(session, "UNITS");
+            Assert.Equal(DxfUnits.Inches, document.Database.Insunits);
+            Assert.Equal(DxfUnit.Inch, DxfRasterVariables.GetRasterVariables(document.Database).UserScale);
+            var reqIn = new CadAttachRequest(document, CadAttachKind.Image) { FileName = tif };
+            Assert.Equal(DxfUnits.Inches, reqIn.Units);
 
-            CadCommandSession legacySession = Session(legacy);
-            Run(legacySession, "-IMAGE", "A", "leg=" + tif, "0,0", "1", "0");
-            Assert.Contains("Base image size: Width: 1, Height: 0.75, Unitless", legacySession.History);
-            DxfRasterImage imgLegacy = Assert.Single(All<DxfRasterImage>(legacy.ModelSpace));
-            Assert.Equal(1.0, imgLegacy.Width, 6);
-            Assert.Equal(0.75, imgLegacy.Height, 6);
-            Assert.Equal(1.0, CadProperties.ImageScale(legacy.Database, imgLegacy), 6);
+            // Legacy saved drawing (INSUNITS=4, RASTERVARIABLES 72=0) with a 4x3 mm image:
+            // AutoCAD 2021 (pe.utf8.txt:36-122) syncs 72 to Millimeter (1) on open, reads Scale 1.0000,
+            // and reports Width: 4, Height: 3, Millimeters for the next attach.
+            CadDocument legacySource = MetricHost();
+            CadCommandSession legacyBuild = Session(legacySource);
+            Run(legacyBuild, "-IMAGE", "A", "leg=" + tif, "0,0", "1", "0");
+            DxfRasterVariables.GetRasterVariables(legacySource.Database).UserScale = DxfUnit.None;
+            string legacyPath = Path.Combine(_folder, "legacy72zero.dxf");
+            legacySource.Database.Save(legacyPath);
+
+            CadDocument reopened = CadDocument.Open(legacyPath);
+            Assert.Equal(DxfUnits.Millimeters, reopened.Database.Insunits);
+            Assert.Equal(DxfUnit.Millimeter, DxfRasterVariables.GetRasterVariables(reopened.Database).UserScale);
+            DxfRasterImage imgLegacy = Assert.Single(All<DxfRasterImage>(reopened.ModelSpace));
+            Assert.Equal(1.0, CadProperties.ImageScale(reopened.Database, imgLegacy), 6);
+
+            var reqLegacy = new CadAttachRequest(reopened, CadAttachKind.Image) { FileName = tif };
+            Assert.Equal(DxfUnits.Millimeters, reqLegacy.Units);
+            Assert.True(reqLegacy.HasResolution);
+            Assert.Equal(4.0, reqLegacy.BaseWidth, 6);
+            Assert.Equal(3.0, reqLegacy.BaseHeight, 6);
+
+            CadCommandSession reopenedSession = Session(reopened);
+            Run(reopenedSession, "-IMAGE", "A", "t2=" + tif, "20,0", "1", "0");
+            Assert.Contains("Base image size: Width: 4, Height: 3, Millimeters", reopenedSession.History);
+            DxfRasterImage imgSecond = All<DxfRasterImage>(reopened.ModelSpace).Last();
+            Assert.Equal(4.0, imgSecond.Width, 6);
+            Assert.Equal(3.0, imgSecond.Height, 6);
+            Assert.Equal(1.0, CadProperties.ImageScale(reopened.Database, imgSecond), 6);
+        }
+
+        [Fact]
+        public void Row3_InsertOfDrawingWithImage_SyncsRasterVariables72ToInsunits_AndMatchesAutoCadScaleAndBaseSize()
+        {
+            string tif = Tiff254("t254.tif");
+
+            // Source drawing containing a 4x3 mm raster image (AutoCAD 2021 pb.utf8.txt:43-144)
+            CadDocument source = MetricHost();
+            CadCommandSession sourceSession = Session(source);
+            Run(sourceSession, "-IMAGE", "A", "t254=" + tif, "0,0", "1", "0");
+            string sourcePath = Path.Combine(_folder, "src_img.dxf");
+            source.Database.Save(sourcePath);
+
+            // Target metric drawing has no ACAD_IMAGE_VARS yet
+            CadDocument target = MetricHost();
+            Assert.False(target.Database.NamedObjectsDictionary.Contains("ACAD_IMAGE_VARS"));
+            CadCommandSession targetSession = Session(target);
+
+            Run(targetSession, "-INSERT", sourcePath, "0,0", "1", "1", "0");
+            Assert.True(target.Database.NamedObjectsDictionary.Contains("ACAD_IMAGE_VARS"));
+            Assert.Equal(DxfUnit.Millimeter, DxfRasterVariables.GetRasterVariables(target.Database).UserScale);
+
+            DxfBlockReference inserted = Assert.Single(All<DxfBlockReference>(target.ModelSpace));
+            Run(targetSession, "EXPLODE", new[] { inserted.Handle }, Enter);
+            DxfRasterImage exploded = Assert.Single(All<DxfRasterImage>(target.ModelSpace));
+            Assert.Equal(1.0, CadProperties.ImageScale(target.Database, exploded), 6);
+
+            Run(targetSession, "-IMAGE", "A", "t254b=" + tif, "50,0", "1", "0");
+            Assert.Contains("Base image size: Width: 4, Height: 3, Millimeters", targetSession.History);
+            Assert.Equal(DxfUnit.Millimeter, DxfRasterVariables.GetRasterVariables(target.Database).UserScale);
         }
 
         [Fact]
@@ -593,11 +656,13 @@ namespace OpenCAD2D.UnitTest
             Assert.NotNull(document.RefEdit);
 
             // Interactive XCLIP selection must leave out the locked outside block reference
+            int before = session.History.Count;
             Run(session, "XCLIP", new[] { outsideRef }, Enter);
             Assert.False(session.IsRunning);
-            Assert.Equal("None found.", session.History.Last());
-            Assert.DoesNotContain("was on a locked layer.", session.History.Last());
-            Assert.DoesNotContain("ineligible for clipping.", session.History.Last());
+            string[] xclipLines = session.History.Skip(before).ToArray();
+            Assert.Equal("None found.", xclipLines.Last());
+            Assert.DoesNotContain(xclipLines, line => line.Contains("was on a locked layer."));
+            Assert.DoesNotContain(xclipLines, line => line.Contains("ineligible for clipping."));
         }
     }
 }

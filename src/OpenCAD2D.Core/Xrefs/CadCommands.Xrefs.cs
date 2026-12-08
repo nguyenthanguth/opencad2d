@@ -2300,45 +2300,36 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Updates RASTERVARIABLES group 72 when ACAD_IMAGE_VARS already exists and $INSUNITS changes.</summary>
-        internal static void SyncRasterVariablesUnit(DxfDatabase database)
+        /// <summary>Sets drawing $INSUNITS and keeps RASTERVARIABLES group 72 in step when ACAD_IMAGE_VARS exists.</summary>
+        internal static void SetInsunits(DxfDatabase database, DxfUnits units)
         {
-            DxfDBDictionary root = database?.NamedObjectsDictionary;
-
-            if (
-                root != null
-                && root.Contains("ACAD_IMAGE_VARS")
-                && root.GetAt("ACAD_IMAGE_VARS") is DxfRasterVariables variables
-            )
-            {
-                variables.UserScale = RasterUnitFromInsunits(database.Insunits);
-            }
+            database.Insunits = units;
+            SyncRasterVariablesUnit(database);
         }
 
-        /// <summary>
-        /// The drawing unit used to size raster images: RASTERVARIABLES group 72 when ACAD_IMAGE_VARS exists
-        /// (including 0 for Unitless), falling back to $INSUNITS when the drawing has no RASTERVARIABLES yet.
-        /// </summary>
-        internal static DxfUnits ImageUnits(DxfDatabase database)
+        /// <summary>Updates RASTERVARIABLES group 72 to match $INSUNITS when ACAD_IMAGE_VARS already exists.</summary>
+        internal static void SyncRasterVariablesUnit(DxfDatabase database)
         {
             if (database == null)
             {
-                return DxfUnits.Undefined;
+                return;
             }
 
-            DxfDBDictionary root = database.NamedObjectsDictionary;
+            DxfRasterVariables variables = ImageVariables(database);
 
-            if (
-                root != null
-                && root.Contains("ACAD_IMAGE_VARS")
-                && root.GetAt("ACAD_IMAGE_VARS") is DxfRasterVariables variables
-            )
+            if (variables != null)
             {
-                return InsunitsFromRasterUnit(variables.UserScale);
-            }
+                DxfUnit target = RasterUnitFromInsunits(database.Insunits);
 
-            return database.Insunits;
+                if (variables.UserScale != target)
+                {
+                    variables.UserScale = target;
+                }
+            }
         }
+
+        /// <summary>The drawing unit used to size raster images: the drawing's $INSUNITS.</summary>
+        internal static DxfUnits ImageUnits(DxfDatabase database) => database?.Insunits ?? DxfUnits.Undefined;
 
         /// <summary>
         /// Attaches the picture a request names and places its IMAGE, in one undo step, as AutoCAD 2021's -IMAGE Attach asks:
@@ -2397,9 +2388,7 @@ namespace OpenCAD2D
             double scale = request.Scale.X;
             double rotation = request.Rotation;
 
-            bool insunitsChangedDirectly =
-                c.Session.LastImageInsunits.HasValue && c.Session.LastImageInsunits.Value != c.Database.Insunits;
-            DxfUnits imageUnits = insunitsChangedDirectly ? c.Database.Insunits : ImageUnits(c.Database);
+            DxfUnits imageUnits = ImageUnits(c.Database);
 
             bool hasResolution =
                 request.ResolutionUnits != DxfUnit.None
@@ -2529,19 +2518,27 @@ namespace OpenCAD2D
             double mmX = request.MillimetresPerPixelX;
             double mmY = request.MillimetresPerPixelY;
             DxfUnit resolutionUnits = request.ResolutionUnits;
-            DxfUnit rasterUserUnit = RasterUnitFromInsunits(imageUnits);
-            bool writeUserUnit = unitChanged || insunitsChangedDirectly;
-            CadSpace space = c.Space;
-            c.Apply(null, s =>
+            bool changeInsunits = unitChanged && c.Database.Insunits != imageUnits;
+            List<CadEditRecord> records = null;
+
+            if (changeInsunits)
             {
+                records = new List<CadEditRecord>();
+                Setting(records, "$INSUNITS", (int)c.Database.Insunits, (int)imageUnits);
+            }
+
+            CadSpace space = c.Space;
+            c.Apply(records, s =>
+            {
+                if (changeInsunits)
+                {
+                    Keep(() => SetInsunits(s.Database, imageUnits), true);
+                }
+
                 // Create RASTERVARIABLES before adding the first IMAGEDEF so group 72 is initialized from $INSUNITS
                 // (rather than DxfFile.ImageDefWritten defaulting it to 0).
-                DxfRasterVariables variables = DxfRasterVariables.GetRasterVariables(s.Database);
-
-                if (writeUserUnit)
-                {
-                    variables.UserScale = rasterUserUnit;
-                }
+                DxfRasterVariables.GetRasterVariables(s.Database);
+                SyncRasterVariablesUnit(s.Database);
 
                 DxfDBDictionary dictionary = CadXrefManager.Images(s.Database)
                     ?? DxfRasterImageDef.CreateImageDictionary(s.Database);
@@ -2575,7 +2572,6 @@ namespace OpenCAD2D
             });
 
             c.Session.LastImage = name;
-            c.Session.LastImageInsunits = c.Database.Insunits;
         }
 
         /// <summary>A number as AutoCAD prints a size: up to six places, no zeros after the last figure; 1, 0.75, 10.583333.</summary>

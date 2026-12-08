@@ -672,6 +672,9 @@ namespace OpenCAD2D
             // A drawing of R2007 or later with no list of scales, of either kind of file, is given the default list.
             CadAnnotationScale.EnsureList(database);
 
+            // AutoCAD 2021 keeps RASTERVARIABLES group 72 in step with $INSUNITS when opening a drawing.
+            CadCommands.SyncRasterVariablesUnit(database);
+
             // The two passes over the records that come next, the scan of the handles WithHandles asks for and the entities of
             // model space the document lists, made here where they can be stopped.
             if (!database.File.IsDetached)
@@ -698,6 +701,7 @@ namespace OpenCAD2D
             DxfDatabase database = DxfDatabase.Open(stream);
             CadHeaderDefaults.Apply(database);
             CadAnnotationScale.EnsureList(database);
+            CadCommands.SyncRasterVariablesUnit(database);
             return new CadDocument(WithHandles(database), name);
         }
 

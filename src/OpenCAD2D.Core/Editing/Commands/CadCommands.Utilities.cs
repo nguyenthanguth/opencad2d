@@ -412,7 +412,7 @@ namespace OpenCAD2D
 
                     if (s.Database.Insunits != request.InsertionUnits)
                     {
-                        s.Database.Insunits = request.InsertionUnits;
+                        SetInsunits(s.Database, request.InsertionUnits);
                     }
                 });
             }

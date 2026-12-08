@@ -78,7 +78,7 @@ namespace OpenCAD2D
             return origin;
         }
 
-        /// <summary>The width of a raster image at scale 1 in the drawing's raster image units (RASTERVARIABLES 72, or INSUNITS when absent).</summary>
+        /// <summary>The width of a raster image at scale 1 in the drawing's $INSUNITS.</summary>
         internal static double ImageBaseWidth(DxfDatabase database, DxfRasterImage image)
         {
             DxfRasterImageDef definition = image.ImageDef;
