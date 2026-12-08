@@ -31,6 +31,8 @@ namespace OpenCAD2D
                 "The error number the last failing AutoLISP function left, 0 at the start. A routine reads it and may set it.",
             ["EXPERT"] =
                 "How many of the \"are you sure\" questions are skipped, 0 to 5. OpenCAD2D keeps the value but does not act on it.",
+            ["EXPLMODE"] =
+                "Whether EXPLODE and XPLODE explode non-uniformly or negatively scaled block references (1, default) or refuse them (0).",
             ["CMDECHO"] =
                 "1 echoes the prompts and answers of a command a routine runs to the command line; 0 keeps it quiet.",
             ["CMDDIA"] = "1 opens a dialog where a command has one, 0 asks on the command line.",
@@ -85,6 +87,10 @@ namespace OpenCAD2D
             // Units and measuring.
             ["INSUNITS"] =
                 "The unit the drawing is in: 0 unitless, 1 inches, 2 feet, 4 millimetres, 5 centimetres, 6 metres. Blocks are scaled by it when inserted.",
+            ["INSUNITSDEFSOURCE"] =
+                "The default source content units (0 to 24, 1 inches at the start) used when inserting a unitless block or external reference.",
+            ["INSUNITSDEFTARGET"] =
+                "The default target drawing units (0 to 24, 1 inches at the start) used when inserting a block or external reference into a unitless drawing.",
             ["LUNITS"] =
                 "How lengths are written: 1 scientific, 2 decimal, 3 engineering, 4 architectural, 5 fractional.",
             ["LUPREC"] = "The decimal places a length is written to, 0 to 8: at 2 a length of 12.5 is written 12.50.",
@@ -305,6 +311,7 @@ namespace OpenCAD2D
             ["ANNOAUTOSCALE"] =
                 "Whether annotative objects gain the annotation scale you change to as one of their scales. Not saved.",
             ["ATTMODE"] = "How attributes are shown: 0 hidden, 1 as the block says, 2 all shown.",
+            ["ATTMULTI"] = "1 (ON) enables multiline attribute definitions, 0 (OFF) hides the Multiple lines option.",
             ["ATTDIA"] =
                 "1 asks attribute values in a dialog when a block with attributes is inserted, 0 on the command line.",
             ["ATTREQ"] = "1 asks for attribute values when a block is inserted, 0 inserts it with the default ones.",
@@ -389,6 +396,13 @@ namespace OpenCAD2D
                 "1 makes a new array one object that can be edited as a whole, 0 breaks it into single objects.",
             ["BINDTYPE"] =
                 "How a reference is bound in: 0 gives its layers and blocks names of their own ($0$ in front), 1 merges them with the drawing's.",
+            ["VISRETAIN"] =
+                "1 keeps changes made to external reference layers across reload and reopen, 0 restores them from the referenced drawing.",
+            ["XEDIT"] =
+                "1 lets this drawing be edited in place with REFEDIT when attached as an external reference, 0 prevents it.",
+            ["XLOADCTL"] =
+                "Controls external reference demand-loading: 0 off, 1 enabled (original file locked), 2 enabled using a copy. OpenCAD2D keeps the value but does not act on it.",
+            ["XREFTYPE"] = "The default reference type in the Attach External Reference dialog: 0 Attach, 1 Overlay.",
 
             // Dimension variables: the style of the dimensions new dimensions take.
             ["DIMSTYLE"] = "The current dimension style, the one new dimensions are drawn in. Change it with DIMSTYLE.",

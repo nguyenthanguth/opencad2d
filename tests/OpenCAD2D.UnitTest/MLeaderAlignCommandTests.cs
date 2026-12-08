@@ -70,8 +70,10 @@ namespace OpenCAD2D.UnitTest
             Run(session, "S");
             Assert.Equal("Specify spacing <0.000000>:", session.PromptText);
             Run(session, "20");
-            Assert.Contains("Current mode: Spacing: 20.000000", session.History);
             Assert.Equal("Select multileader to align to or [Options]:", session.PromptText);
+            Run(session, Enter);
+            Run(session, "MLEADERALIGN", handles, Enter);
+            Assert.Contains("Current mode: Spacing: 20.000000", session.History);
         }
 
         [Fact]
@@ -262,7 +264,6 @@ namespace OpenCAD2D.UnitTest
 
             CadCommandSession session = Run(Session(document), "MLA", handles, Enter, "O", "P");
             Assert.Equal("Select multileader to align to or [Options]:", session.PromptText);
-            Assert.Contains("Current mode: Make leader lines parallel", session.History);
             Run(session, (object)new[] { handles[0] });
 
             Assert.False(session.IsRunning);
@@ -283,6 +284,10 @@ namespace OpenCAD2D.UnitTest
             GeoPoint3 endThree = three.GetLastVertex(lineThree);
             Assert.Equal(endThree.X - 130.0, endThree.Y - 10.0, 6);
             Assert.Equal("MLEADERALIGN", document.NextUndo.Name);
+
+            Run(session, "MLA", handles, Enter);
+            Assert.Contains("Current mode: Make leader lines parallel", session.History);
+            Run(session, Enter);
         }
 
         [Fact]
@@ -292,7 +297,7 @@ namespace OpenCAD2D.UnitTest
 
             CadCommandSession session = Run(Session(plan), "MLA", new[] { "A1", "A3" }, Enter);
 
-            Assert.Contains("2 were filtered out.", session.History);
+            Assert.Contains("2 were filtered out", session.History);
             Assert.False(session.IsRunning);
             Assert.False(plan.CanUndo);
         }

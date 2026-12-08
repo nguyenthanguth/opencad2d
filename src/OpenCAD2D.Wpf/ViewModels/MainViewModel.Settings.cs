@@ -235,6 +235,7 @@ namespace OpenCAD2D.Wpf
         {
             "ANNOAUTOSCALE",
             "ATTDIA",
+            "ATTMULTI",
             "ATTREQ",
             "AUTOSNAP",
             "BLIPMODE",
@@ -254,6 +255,8 @@ namespace OpenCAD2D.Wpf
             "HPDLGMODE",
             "HPGAPTOL",
             "HPORIGINMODE",
+            "INSUNITSDEFSOURCE",
+            "INSUNITSDEFTARGET",
             "LISPINIT",
             "OBJECTISOLATIONMODE",
             "OLEHIDE",
@@ -280,6 +283,8 @@ namespace OpenCAD2D.Wpf
             "TRIMEXTENDMODE",
             "UCSSELECTMODE",
             "XFADECTL",
+            "XLOADCTL",
+            "XREFTYPE",
         };
 
         private readonly Dictionary<string, string> _lastAppVariables = new Dictionary<string, string>(

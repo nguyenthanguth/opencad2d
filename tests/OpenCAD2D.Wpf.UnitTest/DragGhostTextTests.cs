@@ -171,7 +171,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             using (var folder = new TestFolder())
             {
                 DxfDatabase db = Room();
-                var tag = new DxfBlockTableRecord { Name = "TAG" };
+                var tag = new DxfBlockTableRecord { Name = "TAG", Units = DxfUnits.Millimeters };
                 db.BlockTable.Add(tag);
                 tag.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(200, 0, 0)));
                 tag.AppendEntity(new DxfAttributeDefinition(new GeoPoint3(0, 50, 0), "A", "TAG1", "Prompt", null));
@@ -268,7 +268,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             using (var folder = new TestFolder())
             {
                 DxfDatabase db = Room();
-                var tag = new DxfBlockTableRecord { Name = "TAG" };
+                var tag = new DxfBlockTableRecord { Name = "TAG", Units = DxfUnits.Millimeters };
                 db.BlockTable.Add(tag);
                 tag.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(200, 0, 0)));
                 tag.AppendEntity(Words("Hello", 0, 20, 100));
@@ -531,7 +531,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         private static DxfDatabase WithTag(double height = 2.5)
         {
             DxfDatabase db = Room();
-            var tag = new DxfBlockTableRecord { Name = "TAG" };
+            var tag = new DxfBlockTableRecord { Name = "TAG", Units = DxfUnits.Millimeters };
             db.BlockTable.Add(tag);
             tag.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(40, 0, 0)));
             tag.AppendEntity(Words("Hello", 0, 1, height));

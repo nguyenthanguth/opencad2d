@@ -81,7 +81,7 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    if (!(entity is DxfMLeader mleader) || ContentPoint(mleader) == null)
+                    if (!(entity is DxfMLeader mleader) || !CanAlignMLeader(mleader))
                     {
                         others++;
                     }
@@ -100,7 +100,7 @@ namespace OpenCAD2D
                     c.Write(
                         others.ToString(CultureInfo.InvariantCulture)
                             + (others == 1 ? " was" : " were")
-                            + " filtered out."
+                            + " filtered out"
                     );
                 }
 
@@ -151,7 +151,6 @@ namespace OpenCAD2D
                         yield return prompt;
                     }
 
-                    c.Write(MLeaderAlignMode(c));
                     continue;
                 }
 
@@ -192,7 +191,6 @@ namespace OpenCAD2D
 
                 if (!boxed)
                 {
-                    c.Write("Object selected is not a multileader with content.");
                     continue;
                 }
 
@@ -301,9 +299,51 @@ namespace OpenCAD2D
             public bool IsBlock;
         }
 
+        /// <summary>Whether MLEADERALIGN accepts a multileader: words, a block, or Content=None.</summary>
+        private static bool CanAlignMLeader(DxfMLeader mleader) =>
+            ContentPoint(mleader) != null || mleader.ContentType == DxfContentType.NoneContent;
+
+        /// <summary>
+        /// The anchor point of a multileader with <see cref="DxfContentType.NoneContent"/>: the end of its first leader's
+        /// dogleg (landing plus dogleg vector times scaled dogleg length where enabled), or its plane origin when it has no
+        /// leaders.
+        /// </summary>
+        private static GeoPoint2 NoneContentAnchor(DxfMLeader mleader)
+        {
+            IReadOnlyList<int> leaders = mleader.GetLeaderIndexes();
+
+            if (leaders.Count > 0)
+            {
+                int leader = leaders[0];
+                IReadOnlyList<int> lines = mleader.GetLeaderLineIndexes(leader);
+
+                if (lines.Count > 0)
+                {
+                    GeoPoint3 landing = mleader.GetLastVertex(lines[0]);
+                    GeoVector3 dogleg = mleader.GetDogleg(leader);
+                    double length = mleader.EnableDogleg ? mleader.GetDoglegLength(leader) * mleader.Scale : 0.0;
+                    double dogLen = Math.Sqrt(dogleg.X * dogleg.X + dogleg.Y * dogleg.Y);
+                    double dx = dogLen > 1E-9 ? dogleg.X / dogLen * length : 0.0;
+                    double dy = dogLen > 1E-9 ? dogleg.Y / dogLen * length : 0.0;
+                    return new GeoPoint2(landing.X + dx, landing.Y + dy);
+                }
+            }
+
+            GeoPoint3 origin = mleader.GetPlane().Origin;
+            return new GeoPoint2(origin.X, origin.Y);
+        }
+
         private static bool TryContentBox(DxfMLeader mleader, DxfDatabase database, out ContentBox box)
         {
             box = default;
+
+            if (mleader.ContentType == DxfContentType.NoneContent)
+            {
+                GeoPoint2 anchor = NoneContentAnchor(mleader);
+                box = new ContentBox { Anchor = anchor, Centre = anchor };
+                return true;
+            }
+
             GeoPoint3? at = ContentPoint(mleader);
 
             if (at == null)
@@ -461,12 +501,15 @@ namespace OpenCAD2D
 
             if (chosen == 2)
             {
-                yield return CadPrompt.ForDistance(
-                    "Specify spacing",
-                    null,
-                    null,
-                    c.Remembered("mleaderalign.spacing", 0.0).ToString("0.000000", CultureInfo.InvariantCulture)
-                );
+                yield return CadPrompt
+                    .ForDistance(
+                        "Specify spacing",
+                        null,
+                        null,
+                        c.Remembered("mleaderalign.spacing", 0.0).ToString("0.000000", CultureInfo.InvariantCulture)
+                    )
+                    .WithoutPoints()
+                    .Refusing("Requires numeric value or option keyword.");
 
                 if (c.Input.Kind == CadInputKind.Number)
                 {

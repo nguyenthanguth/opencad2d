@@ -54,7 +54,7 @@ namespace OpenCAD2D
     public sealed partial class CadCommandSession
     {
         private const string Expects =
-            "Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Group/Add/Remove/Multiple/Previous/Undo/AUto/SIngle";
+            "Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Group/Add/Remove/Multiple/Previous/Undo/AUto/SIngle/SUbobject/Object";
 
         private const string ExpectsWithoutGroup =
             "Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Add/Remove/Multiple/Previous/Undo/AUto/SIngle";
@@ -111,21 +111,25 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The objects a window, a crossing or a polygon took, as AutoCAD hands them to the set (accoreconsole, probes p1 and p4 of
-        /// the l2fix2 scratch): the newest first, as ALL does (five lines made at y 0, 10, 20, 30 and 40 came as 40, 30, 20, 10, 0),
-        /// and, where the session has a view, Window, Crossing and WPolygon only the objects the view shows (a view from y 8.7 to
-        /// 31.3 gave the lines at 10, 20 and 30 and not those at 0 and 40; a line across the edge of the view counts, one wholly
-        /// outside does not). CPolygon and Fence are not held to the view, and a session with no view, as a script or a test has,
-        /// takes everything.
+        /// The objects a window, a crossing, a fence or a polygon took, as AutoCAD hands them to the set (accoreconsole): the
+        /// newest first, as ALL does, and where the session has a view and <paramref name="inView"/> is true (Window, Crossing
+        /// and WPolygon; CPolygon and Fence are not held to the current view), limited to the objects the view shows. A session
+        /// with no view, as a script or a test has, takes everything.
         /// </summary>
         /// <param name="found">The handles the window took.</param>
-        /// <param name="inView">Whether the objects must be in the view: true for Window, Crossing and WPolygon.</param>
+        /// <param name="inView">Whether the objects must be in the view.</param>
         internal List<string> TakenByWindow(IEnumerable<string> found, bool inView)
         {
             List<string> ordered = NewestFirst(found);
+
+            if (!inView)
+            {
+                return ordered;
+            }
+
             CadView view = WorkView;
 
-            if (!inView || view == null || !(view.Width > 1.0) || !(view.Height > 1.0))
+            if (view == null || !(view.Width > 1.0) || !(view.Height > 1.0))
             {
                 return ordered;
             }
@@ -155,7 +159,6 @@ namespace OpenCAD2D
 
         private List<string> WorkingSpaceHandles(bool skipFrozen)
         {
-            DxfLayerTable layers = skipFrozen ? Document.Database.LayerTable : null;
             ISet<string> viewportFrozen = skipFrozen ? CadViewportSnap.FrozenIn(Document.ActiveViewport) : null;
             var all = new List<string>();
 
@@ -166,20 +169,9 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (skipFrozen)
+                if (skipFrozen && Document.IsLayerFrozenInWorkingSpace(entity.Layer, viewportFrozen))
                 {
-                    string layer = entity.Layer;
-
-                    if (
-                        !string.IsNullOrEmpty(layer)
-                        && (
-                            (layers.Has(layer) && layers[layer].IsFrozen)
-                            || (viewportFrozen != null && viewportFrozen.Contains(layer))
-                        )
-                    )
-                    {
-                        continue;
-                    }
+                    continue;
                 }
 
                 all.Add(entity.Handle);
@@ -282,6 +274,8 @@ namespace OpenCAD2D
                     Changed();
                     return true;
                 case "AUto":
+                case "SUbobject":
+                case "Object":
                     Changed();
                     return true;
                 case "Group":
@@ -371,6 +365,19 @@ namespace OpenCAD2D
                 return Invalid("Invalid input.", echo);
             }
 
+            if (_option == "WPolygon" || _option == "CPolygon")
+            {
+                string refusal = CadCommands.PolygonNextPointRefusal(_band, point);
+
+                if (refusal != null)
+                {
+                    Echo(echo);
+                    Write(refusal);
+                    Changed();
+                    return false;
+                }
+            }
+
             Echo(echo);
             LastPoint = point;
             _band.Add(point);
@@ -450,17 +457,22 @@ namespace OpenCAD2D
             if (_option == "Group")
             {
                 Echo(echo);
-                List<string> members = GroupMembers(typed);
-                EndOption();
+                List<string> members = GroupMembers(typed, out bool notSelectable);
 
                 if (members == null)
                 {
-                    Write("Group \"" + typed + "\" has not been defined.");
+                    if (notSelectable)
+                    {
+                        Write("That group is not selectable.");
+                    }
+
+                    Write("Invalid group name.");
                     Changed();
                     return false;
                 }
 
-                return GatherWhole(members);
+                EndOption();
+                return GatherWhole(members, expandGroups: false);
             }
 
             if (WindowOption(typed, echo))
@@ -555,10 +567,14 @@ namespace OpenCAD2D
             EndOption();
             PickIndex index = Document.GetPickIndex(Document.WorkingSpace);
 
-            if (option == "Fence" && points.Count >= 2)
+            if (option == "Group")
+            {
+                Gather(new List<string>(), _removing);
+            }
+            else if (option == "Fence" && points.Count >= 2)
             {
                 // The set of an ssget keeps the order along the fence; a command's selection is newest first, as a typed window's is
-                // (AutoCAD 2021, L9 rows M1-a, fence and fence3).
+                // (AutoCAD 2021, L9 rows M1-a, fence and fence3). Unlike W/C/WP, Fence is not held to the current view.
                 GatherWhole(
                     _lispAsk != null && _lispAsk.Kind == LispAskKind.Selection
                         ? new List<string>(index.FenceAlong(points))
@@ -567,12 +583,13 @@ namespace OpenCAD2D
             }
             else if ((option == "WPolygon" || option == "CPolygon") && points.Count >= 3)
             {
+                bool windowPolygon = option == "WPolygon";
                 GatherWhole(
                     TakenByWindow(
-                        option == "WPolygon" ? index.WindowPolygon(points) : index.CrossingPolygon(points),
-                        option == "WPolygon"
+                        windowPolygon ? index.WindowPolygon(points) : index.CrossingPolygon(points),
+                        windowPolygon
                     ),
-                    polygon: option == "CPolygon" ? points : null
+                    polygon: windowPolygon ? null : points
                 );
             }
             else
@@ -581,7 +598,7 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Enter at "Select objects:" while Multiple gathers points: the object nearest each, one not taken at that point before, then back at "Select objects:".</summary>
+        /// <summary>Enter at "Select objects:" while Multiple gathers points: picks at each point, expands groups per pick, and reports "N selected, M found (D duplicate)".</summary>
         private void MultipleEnter(bool silent = false)
         {
             if (!silent)
@@ -590,23 +607,41 @@ namespace OpenCAD2D
             }
             List<GeoPoint2> points = _multiple;
             _multiple = null;
+
+            if (points.Count == 0)
+            {
+                EndSelection(silent: true);
+                return;
+            }
+
             PickIndex index = Document.GetPickIndex(Document.WorkingSpace);
-            var found = new List<string>();
+            var expanded = new List<string>();
             var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (GeoPoint2 point in points)
             {
-                foreach (string handle in index.Pick(point.X, point.Y, PickAperture))
+                IReadOnlyList<string> hits = index.Pick(point.X, point.Y, PickAperture);
+
+                if (hits.Count == 0)
+                {
+                    continue;
+                }
+
+                string chosen = null;
+
+                foreach (string handle in hits)
                 {
                     if (taken.Add(handle))
                     {
-                        found.Add(handle);
+                        chosen = handle;
                         break;
                     }
                 }
+
+                expanded.AddRange(Document.WithGroups(new[] { chosen ?? hits[0] }));
             }
 
-            GatherWhole(found);
+            GatherWhole(expanded, expandGroups: false, selectedPrefix: points.Count);
         }
 
         // With PICKADD 0, the handles cleared by ReplaceWithPickAdd0 so the next Gather step can record them for Undo.
@@ -628,13 +663,17 @@ namespace OpenCAD2D
             List<string> found,
             DisplayBox? window = null,
             bool crossing = false,
-            IReadOnlyList<GeoPoint2> polygon = null
+            IReadOnlyList<GeoPoint2> polygon = null,
+            bool expandGroups = true,
+            int selectedPrefix = 0
         )
         {
+            int groupCount = 0;
+            List<string> grouped = expandGroups ? new List<string>(Document.WithGroups(found, out groupCount)) : found;
+
             if (!_removing)
             {
                 ReplaceWithPickAdd0();
-                List<string> grouped = new List<string>(Document.WithGroups(found));
                 _whole.UnionWith(grouped);
 
                 if (window.HasValue)
@@ -670,15 +709,20 @@ namespace OpenCAD2D
                     }
                 }
 
-                return Gather(grouped, false);
+                return Gather(grouped, false, groupCount, selectedPrefix);
             }
 
-            return Gather(new List<string>(Document.WithGroups(found)), true);
+            return Gather(grouped, true, groupCount, selectedPrefix);
         }
 
-        /// <summary>The members of a group named, in ordinal order, those in the current space; null where the drawing has no group of that name.</summary>
-        private List<string> GroupMembers(string name)
+        /// <summary>
+        /// The selectable members of a named group in the current space (excluding globally frozen and viewport-frozen layers),
+        /// in ordinal order; null where no group of that name exists or the group is not selectable (setting
+        /// <paramref name="notSelectable"/>).
+        /// </summary>
+        private List<string> GroupMembers(string name, out bool notSelectable)
         {
+            notSelectable = false;
             DxfDBDictionary dictionary = Document.Database.GroupDictionary;
 
             if (dictionary == null)
@@ -694,14 +738,23 @@ namespace OpenCAD2D
                     && !group.IsErased
                 )
                 {
+                    if (!group.Selectable)
+                    {
+                        notSelectable = true;
+                        return null;
+                    }
+
+                    ISet<string> viewportFrozen = CadViewportSnap.FrozenIn(Document.ActiveViewport);
                     var members = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 
                     foreach (DxfEntity member in group.GetAllEntityIds())
                     {
                         if (
                             member.Handle != null
-                            && Document.FindEntity(member.Handle) != null
+                            && Document.FindEntity(member.Handle) is DxfEntity found
+                            && !found.IsErased
                             && ReferenceEquals(Document.FindSpace(member.Handle), Document.WorkingSpace)
+                            && !Document.IsLayerFrozenInWorkingSpace(found.Layer, viewportFrozen)
                         )
                         {
                             members.Add(member.Handle);
@@ -716,39 +769,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The object Last takes: the one made last of those the current space shows, as AutoCAD's Last takes the last visible
-        /// object made, by the highest handle; an object on a layer off or frozen is not shown and not taken. Null for none.
+        /// The object Last takes: the last selectable object created in the current space (skipping off/frozen/VP-frozen layers
+        /// and paper viewport 1, while keeping hidden objects from HIDEOBJECTS). Null for none.
         /// </summary>
-        private string LastVisible()
-        {
-            PickIndex index = Document.GetPickIndex(Document.WorkingSpace);
-            string last = null;
-            ulong highest = 0;
-
-            foreach (DisplayItem2 item in index.List.Items)
-            {
-                string handle = item.Handle;
-
-                if (
-                    string.IsNullOrEmpty(handle)
-                    || !ulong.TryParse(handle, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong value)
-                )
-                {
-                    continue;
-                }
-
-                if (last == null || value > highest)
-                {
-                    if (Document.FindEntity(handle) != null)
-                    {
-                        last = handle;
-                        highest = value;
-                    }
-                }
-            }
-
-            return last;
-        }
+        private string LastVisible() => Document.LastSelectableHandle();
 
         /// <summary>Undo at "Select objects:": the last change of the selection taken back.</summary>
         private void UndoStep()

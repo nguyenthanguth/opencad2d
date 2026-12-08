@@ -165,7 +165,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
-            Assert.Equal(1, document.PickAdd);
+            Assert.Equal(2, document.PickAdd);
 
             Run(session, "LINE", "0,0", "10,0", Enter);
             string textHandle = null;
@@ -189,7 +189,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "U");
             Assert.Equal("ONE", Entity<DxfDBText>(document, textHandle).TextString);
-            Assert.Equal(1, document.PickAdd);
+            Assert.Equal(2, document.PickAdd);
             Assert.Single(All<DxfLine>(document.ModelSpace));
 
             Run(session, Enter);

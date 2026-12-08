@@ -433,8 +433,9 @@ namespace OpenCAD2D
             Func<CadCommandSession, int> get,
             Action<CadCommandContext, int> set,
             string record = null,
-            Func<CadCommandContext, int, string> check = null
-        ) => Whole(name, inDrawing, least, most, get, (c, _, v) => set(c, v), record, check);
+            Func<CadCommandContext, int, string> check = null,
+            bool normalizeShortFromLisp = false
+        ) => Whole(name, inDrawing, least, most, get, (c, _, v) => set(c, v), record, check, normalizeShortFromLisp);
 
         /// <summary>A whole number whose writer receives the open edit scope so any entity it adds joins the same undo step and tells the display.</summary>
         internal static CadSystemVariable Whole(
@@ -445,7 +446,8 @@ namespace OpenCAD2D
             Func<CadCommandSession, int> get,
             Action<CadCommandContext, CadEditScope, int> set,
             string record = null,
-            Func<CadCommandContext, int, string> check = null
+            Func<CadCommandContext, int, string> check = null,
+            bool normalizeShortFromLisp = false
         )
         {
             if (least > most)
@@ -458,7 +460,19 @@ namespace OpenCAD2D
             );
             variable._ask = c => AskWhole(c, variable, least, most, get, set, record, check);
             variable._numbers = s => new double[] { get(s) };
-            variable._setFromLisp = (c, v) => SetWhole(c, variable, least, most, get, set, record, check, v);
+            variable._setFromLisp = (c, v) =>
+                SetWhole(
+                    c,
+                    variable,
+                    normalizeShortFromLisp ? short.MinValue : least,
+                    normalizeShortFromLisp ? short.MaxValue : most,
+                    get,
+                    set,
+                    record,
+                    check,
+                    v,
+                    normalizeShortFromLisp
+                );
             variable._rule =
                 least == 0 && most == 1
                     ? "0 or 1."
@@ -831,10 +845,21 @@ namespace OpenCAD2D
             Action<CadCommandContext, CadEditScope, int> set,
             string record,
             Func<CadCommandContext, int, string> check,
-            object given
+            object given,
+            bool normalizeNonZero = false
         )
         {
-            if (!TryWhole(given, out int value) || value < least || value > most || check?.Invoke(c, value) != null)
+            if (!TryWhole(given, out int value) || value < least || value > most)
+            {
+                return false;
+            }
+
+            if (normalizeNonZero)
+            {
+                value = value == 0 ? 0 : 1;
+            }
+
+            if (check?.Invoke(c, value) != null)
             {
                 return false;
             }
@@ -1314,6 +1339,34 @@ namespace OpenCAD2D
             + CadCommandContext.Length(point.Y)
             + (withZ ? "," + CadCommandContext.Length(point.Z) : string.Empty);
 
+        /// <summary>Writes a refusal line, splitting on newlines when AutoCAD prints multiple lines (such as <c>*Invalid*</c>).</summary>
+        private static void WriteRefusal(CadCommandContext c, string refused)
+        {
+            int nl = refused.IndexOf('\n');
+
+            if (nl < 0)
+            {
+                c.Write(refused);
+                return;
+            }
+
+            int start = 0;
+
+            while (start <= refused.Length)
+            {
+                int next = refused.IndexOf('\n', start);
+
+                if (next < 0)
+                {
+                    c.Write(refused.Substring(start));
+                    return;
+                }
+
+                c.Write(refused.Substring(start, next - start));
+                start = next + 1;
+            }
+        }
+
         private string Message => "Enter new value for " + Name;
 
         private static IEnumerable<CadPrompt> AskWhole(
@@ -1413,7 +1466,7 @@ namespace OpenCAD2D
 
                 if (refused != null)
                 {
-                    c.Write(refused);
+                    WriteRefusal(c, refused);
 
                     if (reprompt)
                     {

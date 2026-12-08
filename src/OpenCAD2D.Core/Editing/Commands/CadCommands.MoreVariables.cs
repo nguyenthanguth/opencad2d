@@ -57,6 +57,12 @@ namespace OpenCAD2D
                 )
             );
             registry.AddVariable(
+                KeptWhole("INSUNITSDEFSOURCE", 0, 24, InsunitsDefSourceKey, 1).KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                KeptWhole("INSUNITSDEFTARGET", 0, 24, InsunitsDefTargetKey, 1).KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
                 HeaderWhole(
                     "MEASUREMENT",
                     0,
@@ -128,6 +134,19 @@ namespace OpenCAD2D
             registry.AddVariable(
                 Flag("QTEXTMODE", s => s.Document.Database.Qtextmode, (c, v) => c.Database.Qtextmode = v, "$QTEXTMODE")
             );
+            registry.AddVariable(
+                Flag("VISRETAIN", s => s.Document.Database.Visretain, (c, v) => c.Database.Visretain = v, "$VISRETAIN")
+            );
+            registry.AddVariable(
+                HeaderWhole(
+                    "XEDIT",
+                    0,
+                    1,
+                    d => d.XrefEditEnabled ? 1 : 0,
+                    (d, v) => d.XrefEditEnabled = v != 0,
+                    (c, v) => SinceR2000(c, "XEDIT")
+                )
+            );
             registry.AddVariable(HeaderWhole("ATTMODE", 0, 2, d => d.Attmode, (d, v) => d.Attmode = v));
 
             // AutoCAD takes any whole number of 0 to 32767 for the spline of a fitted polyline and any of -32768 to 32767 but
@@ -193,6 +212,7 @@ namespace OpenCAD2D
             registry.AddVariable(
                 KeptWhole("ARRAYASSOCIATIVITY", 0, 1, ArrayAssociativityKey, 1).KeptIn(CadVariableStorage.App)
             );
+            registry.AddVariable(KeptWhole("EXPLMODE", 0, 1, "explmode", 1));
 
             // Kept by the session with no behaviour behind them in the presenter, as AutoCAD starts them.
             registry.AddVariable(KeptWhole("CMDECHO", 0, 1, "cmdecho", 1));
@@ -201,6 +221,8 @@ namespace OpenCAD2D
             registry.AddVariable(KeptWhole("PICKAUTO", -7, 7, "pickauto", 5).KeptIn(CadVariableStorage.App));
             registry.AddVariable(KeptWhole("PICKDRAG", 0, 2, "pickdrag", 2).KeptIn(CadVariableStorage.App));
             registry.AddVariable(KeptWhole("OSNAPZ", 0, 1, "osnapz", 0));
+            registry.AddVariable(KeptWhole("XREFTYPE", 0, 1, XrefTypeKey, 0).KeptIn(CadVariableStorage.App));
+            registry.AddVariable(KeptWhole("XLOADCTL", 0, 2, "xloadctl", 2).KeptIn(CadVariableStorage.App));
 
             // How HATCH shows its settings: the command line alone (0), the Hatch dialog (1) or the Hatch Creation tab (2).
             registry.AddVariable(KeptWhole("HPDLGMODE", 0, 2, HatchDialogModeKey, 2).KeptIn(CadVariableStorage.App));
@@ -720,6 +742,15 @@ namespace OpenCAD2D
                     | (document.UndoLayer ? 32 : 0);
 
         private static GeoPoint3 P3(GeoVector3 vector) => new GeoPoint3(vector.X, vector.Y, vector.Z);
+
+        /// <summary>The key of XREFTYPE in <see cref="CadCommandSession.Remembered"/>: 0 Attach, 1 Overlay.</summary>
+        private const string XrefTypeKey = "xreftype";
+
+        /// <summary>The key INSUNITSDEFSOURCE is kept under in <see cref="CadCommandSession.Remembered"/> (default 1 = Inches).</summary>
+        internal const string InsunitsDefSourceKey = "insunitsdefsource";
+
+        /// <summary>The key INSUNITSDEFTARGET is kept under in <see cref="CadCommandSession.Remembered"/> (default 1 = Inches).</summary>
+        internal const string InsunitsDefTargetKey = "insunitsdeftarget";
 
         /// <summary>The key of the distance DIST measured last in <see cref="CadCommandSession.Remembered"/>.</summary>
         private const string DistanceKey = "measured.distance";
