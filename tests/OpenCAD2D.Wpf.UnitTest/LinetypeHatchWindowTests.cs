@@ -261,5 +261,33 @@ namespace OpenCAD2D.Wpf.UnitTest
                 }
             });
         }
+
+        [Fact]
+        public void TheHatchDialog_ShowsAndAppliesSeparatePatternAndGradientAngles_WhenTypeChanges()
+        {
+            using (var folder = new TestFolder())
+            {
+                MainViewModel model = Room(folder);
+                var dialog = new HatchSettingsViewModel(model.Document, new CadHatchSettings(), false);
+
+                dialog.Angle = "45";
+                Assert.Equal(45.0, dialog.Settings.Angle, 9);
+
+                // Switching to Gradient must reload the shown angle to the gradient angle (0), matching what is applied.
+                dialog.Type = "Gradient";
+                Assert.Equal("0", dialog.Angle);
+                Assert.Equal(0.0, dialog.Settings.GradientAngle, 9);
+
+                dialog.Angle = "30";
+                Assert.Equal(30.0, dialog.Settings.GradientAngle, 9);
+                Assert.Equal(45.0, dialog.Settings.Angle, 9);
+
+                // Switching back to Pattern reloads the pattern angle (45) without touching GradientAngle (30).
+                dialog.Type = "Pattern";
+                Assert.Equal("45", dialog.Angle);
+                Assert.Equal(45.0, dialog.Settings.Angle, 9);
+                Assert.Equal(30.0, dialog.Settings.GradientAngle, 9);
+            }
+        }
     }
 }

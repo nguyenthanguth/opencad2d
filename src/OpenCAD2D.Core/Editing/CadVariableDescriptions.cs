@@ -324,6 +324,26 @@ namespace OpenCAD2D
             ["HPDLGMODE"] =
                 "How HATCH asks for its settings: 0 on the command line, 1 in a dialog, 2 on the Hatch Creation tab.",
             ["HPBOUNDRETAIN"] = "1 keeps a polyline of each boundary a hatch found, 0 discards it.",
+            ["HPSPACE"] = "The spacing between lines of a user-defined hatch pattern, in drawing units.",
+            ["HPORIGIN"] = "The default origin point for new hatches, as x,y.",
+            ["HPSEPARATE"] = "1 creates a separate hatch for each area picked, 0 combines them into one hatch.",
+            ["HPDRAWORDER"] =
+                "The draw order of a new hatch: 0 none, 1 send to back, 2 bring to front, 3 behind boundary, 4 in front of boundary.",
+            ["HPTRANSPARENCY"] =
+                "The transparency of new hatches: ByLayer, ByBlock, a percentage (0-90), or a period for the current setting.",
+            ["HPBACKGROUNDCOLOR"] =
+                "The background colour behind a new hatch pattern: an index, colour name, RGB:r,g,b, or a period for none.",
+            ["HPANNOTATIVE"] = "1 makes new hatches annotative, 0 leaves them plain.",
+            ["HPCOLOR"] =
+                "The colour of new hatches: ByLayer, ByBlock, an index, colour name, RGB:r,g,b, or a period for the current colour.",
+            ["HPISLANDDETECTIONMODE"] = "1 detects internal islands when hatching, 0 ignores them.",
+            ["GFANG"] = "The angle of a gradient fill, in the angle units of the drawing.",
+            ["GFCLR1"] = "The first colour of a gradient fill, as an index, colour name or RGB:r,g,b.",
+            ["GFCLR2"] = "The second colour of a gradient fill, as an index, colour name or RGB:r,g,b.",
+            ["GFCLRLUM"] = "The shade or tint of a one-colour gradient fill, from 0 (black) through 0.5 to 1 (white).",
+            ["GFCLRSTATE"] = "0 uses a two-colour gradient fill, 1 uses a single-colour gradient fill.",
+            ["GFNAME"] = "The gradient fill pattern number, from 1 (linear) to 9 (inverse curved).",
+            ["GFSHIFT"] = "0 centres the gradient fill, 1 shifts it off centre.",
             ["CENTERCROSSGAP"] =
                 "The gap between a centre mark's cross and its centre lines, as a length or a factor such as 0.05x of the text height.",
             ["CENTERCROSSSIZE"] =

@@ -202,6 +202,13 @@ namespace OpenCAD2D
         /// <summary>Gets whether any LISP reactor or <see cref="SystemVariableChanged"/> listener observes variable changes.</summary>
         internal bool HasSysVarObservers => AddedReactors.Count > 0 || SystemVariableChanged != null;
 
+        /// <summary>
+        /// Handles supplied by the Hatch Editor ribbon tab so <c>-HATCHEDIT</c> can apply a single-step option (Origin,
+        /// Associative) to every selected hatch while command-line <c>-HATCHEDIT</c> remains strictly single-object.
+        /// Consumed and cleared immediately when <c>-HATCHEDIT</c> starts.
+        /// </summary>
+        internal IReadOnlyList<string> BatchHatchHandles { get; set; }
+
         /// <summary>Raised when a command asks the window for something: PROPERTIES, LAYER, OPTIONS, QSAVE.</summary>
         public event EventHandler<CadUiRequestEventArgs> UiRequested;
 
@@ -1139,11 +1146,20 @@ namespace OpenCAD2D
                         }
                     }
 
-                    // entsel takes L for the object made last.
+                    // entsel and single-object prompts expecting Last (such as HATCHEDIT / -HATCHEDIT) take L for the object made last.
                     if (
                         Prompt.Kind == CadPromptKind.Entity
-                        && ReferenceEquals(Prompt, _lispAskPrompt)
-                        && string.Equals(typed, "L", StringComparison.OrdinalIgnoreCase)
+                        && (
+                            ReferenceEquals(Prompt, _lispAskPrompt)
+                            || (
+                                Prompt.Expected != null
+                                && Prompt.Expected.IndexOf("Last", StringComparison.OrdinalIgnoreCase) >= 0
+                            )
+                        )
+                        && (
+                            string.Equals(typed, "L", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(typed, "Last", StringComparison.OrdinalIgnoreCase)
+                        )
                     )
                     {
                         return AnswerLispLast(echo);

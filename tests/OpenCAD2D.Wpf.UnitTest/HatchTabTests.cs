@@ -551,6 +551,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             tab.SetOriginCommand.Execute(null);
             Assert.Equal("Select point:", model.Prompt);
             model.Execute("10,5");
+            Assert.StartsWith("Store as default origin?", model.Prompt, StringComparison.Ordinal);
+            model.Execute("N");
             Assert.Equal(10.0, CadHatchOrigin.Of(OnlyHatch(model)).X, 6);
             Assert.Equal(5.0, CadHatchOrigin.Of(OnlyHatch(model)).Y, 6);
 
@@ -558,6 +560,64 @@ namespace OpenCAD2D.Wpf.UnitTest
             tab.OriginCornerCommand.Execute("R");
             Assert.Equal(100.0, CadHatchOrigin.Of(OnlyHatch(model)).X, 6);
             Assert.Equal(0.0, CadHatchOrigin.Of(OnlyHatch(model)).Y, 6);
+            Assert.True(model.HatchEditorTab.IsTabVisible);
+        }
+
+        [Fact]
+        public void TheOriginAndAssociativeControlsOfTheHatchEditorTab_ChangeEveryHatchSelectedInOneStep()
+        {
+            MainViewModel model = Plate(true, out _);
+            model.Execute("HATCH");
+            model.Execute("205,5");
+            model.Execute(string.Empty);
+            string[] handles = model.Document.ModelSpace.Block.OfType<DxfHatch>().Select(h => h.Handle).ToArray();
+            Assert.Equal(2, handles.Length);
+            Select(model, handles);
+
+            model.HatchTab.OriginCornerCommand.Execute("R");
+
+            DxfHatch first = (DxfHatch)model.Document.FindEntity(handles[0]);
+            DxfHatch second = (DxfHatch)model.Document.FindEntity(handles[1]);
+            Assert.Equal(100.0, CadHatchOrigin.Of(first).X, 6);
+            Assert.Equal(0.0, CadHatchOrigin.Of(first).Y, 6);
+            Assert.Equal(300.0, CadHatchOrigin.Of(second).X, 6);
+            Assert.Equal(0.0, CadHatchOrigin.Of(second).Y, 6);
+            Assert.True(model.HatchEditorTab.IsTabVisible);
+            Assert.Equal(handles, model.HatchTab.Handles.ToArray());
+
+            model.HatchTab.SetOriginCommand.Execute(null);
+            Assert.Equal("Select point:", model.Prompt);
+            model.Execute("10,5");
+            Assert.StartsWith("Store as default origin?", model.Prompt, StringComparison.Ordinal);
+            model.Execute("N");
+
+            first = (DxfHatch)model.Document.FindEntity(handles[0]);
+            second = (DxfHatch)model.Document.FindEntity(handles[1]);
+            Assert.Equal(10.0, CadHatchOrigin.Of(first).X, 6);
+            Assert.Equal(5.0, CadHatchOrigin.Of(first).Y, 6);
+            Assert.Equal(10.0, CadHatchOrigin.Of(second).X, 6);
+            Assert.Equal(5.0, CadHatchOrigin.Of(second).Y, 6);
+
+            // One undo step reverts both hatches together.
+            model.Document.Undo();
+            first = (DxfHatch)model.Document.FindEntity(handles[0]);
+            second = (DxfHatch)model.Document.FindEntity(handles[1]);
+            Assert.Equal(100.0, CadHatchOrigin.Of(first).X, 6);
+            Assert.Equal(300.0, CadHatchOrigin.Of(second).X, 6);
+
+            // Turning Associative off and back on acts on every selected hatch.
+            model.HatchTab.Associative = false;
+            Assert.False(((DxfHatch)model.Document.FindEntity(handles[0])).Associative);
+            Assert.False(((DxfHatch)model.Document.FindEntity(handles[1])).Associative);
+
+            model.HatchTab.Associative = true;
+            Assert.Equal("Specify internal point or [Select objects]:", model.Prompt);
+            model.Execute("5,5");
+            model.Execute("205,5");
+            model.Execute(string.Empty);
+
+            Assert.True(((DxfHatch)model.Document.FindEntity(handles[0])).Associative);
+            Assert.True(((DxfHatch)model.Document.FindEntity(handles[1])).Associative);
             Assert.True(model.HatchEditorTab.IsTabVisible);
         }
 

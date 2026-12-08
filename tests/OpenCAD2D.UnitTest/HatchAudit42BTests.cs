@@ -183,7 +183,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(5.0, hatch.GetPatternDefinitionAt(1).BaseY, 9);
 
             // -HATCHEDIT Properties preserves the user-defined hatch's origin (measured in AutoCAD 2021).
-            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, Enter, "P", "U", "45", "8", "Y");
+            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, "P", "U", "45", "8", "Y");
             Assert.Equal(8.0, hatch.PatternSpace, 9);
             Assert.Equal(10.0, hatch.GetPatternDefinitionAt(0).BaseX, 9);
             Assert.Equal(5.0, hatch.GetPatternDefinitionAt(0).BaseY, 9);
@@ -587,14 +587,14 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(5.0, hatch.GetPatternDefinitionAt(0).BaseY, 6);
 
             // 1. Re-applying the exact same user-defined values through -HATCHEDIT must not add (10, 5) again.
-            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, Enter, "P", "U", "30", "5", "Y");
+            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, "P", "U", "30", "5", "Y");
             Assert.Equal(10.0, hatch.GetPatternDefinitionAt(0).BaseX, 6);
             Assert.Equal(5.0, hatch.GetPatternDefinitionAt(0).BaseY, 6);
             Assert.Equal(10.0, hatch.GetPatternDefinitionAt(1).BaseX, 6);
             Assert.Equal(5.0, hatch.GetPatternDefinitionAt(1).BaseY, 6);
 
             // 2. Changing only the angle through -HATCHEDIT must keep (10, 5), not rotate and add it.
-            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, Enter, "P", "U", "45", "5", "Y");
+            Run(session, "-HATCHEDIT", new[] { hatch.Handle }, "P", "U", "45", "5", "Y");
             Assert.Equal(10.0, hatch.GetPatternDefinitionAt(0).BaseX, 6);
             Assert.Equal(5.0, hatch.GetPatternDefinitionAt(0).BaseY, 6);
             Assert.Equal(10.0, hatch.GetPatternDefinitionAt(1).BaseX, 6);

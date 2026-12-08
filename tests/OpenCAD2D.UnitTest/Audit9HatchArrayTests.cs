@@ -172,7 +172,7 @@ namespace OpenCAD2D.UnitTest
             DxfHatch hatch = Assert.Single(All<DxfHatch>(document.ModelSpace));
             Assert.Equal(3, hatch.NumberOfLoops);
 
-            Start(document, "-HATCHEDIT", new[] { hatch.Handle }, Enter, "R", new[] { c1 }, Enter);
+            Start(document, "-HATCHEDIT", new[] { hatch.Handle }, "R", new[] { c1 }, Enter);
 
             DxfHatch edited = Assert.Single(All<DxfHatch>(document.ModelSpace));
             Assert.Equal(2, edited.NumberOfLoops);
@@ -193,7 +193,7 @@ namespace OpenCAD2D.UnitTest
             DxfHatch h1 = hatches.Single(h => h.PatternName == "ANSI31");
             DxfHatch h2 = hatches.Single(h => h.PatternName == "SOLID");
 
-            Start(document, "-HATCHEDIT", new[] { h1.Handle, h2.Handle }, Enter, "AN", "Y");
+            Start(document, "-HATCHEDIT", new[] { h2.Handle }, "AN", "Y");
 
             DxfHatch h2After = (DxfHatch)document.FindEntity(h2.Handle);
             Assert.Equal("SOLID", h2After.PatternName);
@@ -213,7 +213,7 @@ namespace OpenCAD2D.UnitTest
             DxfHatch plain = hatches.Single(h => h.Annotative != DxfAnnotativeStates.True);
             DxfHatch anno = hatches.Single(h => h.Annotative == DxfAnnotativeStates.True);
 
-            Start(document, "-HATCHEDIT", new[] { plain.Handle, anno.Handle }, Enter, "P", "ANSI31", "2", "0");
+            Start(document, "-HATCHEDIT", new[] { anno.Handle }, "P", "ANSI31", "2", "0");
 
             DxfHatch annoAfter = (DxfHatch)document.FindEntity(anno.Handle);
             Assert.Equal(DxfAnnotativeStates.True, annoAfter.Annotative);
@@ -504,7 +504,7 @@ namespace OpenCAD2D.UnitTest
             DxfHatch hatch = Assert.Single(All<DxfHatch>(document.ModelSpace));
             Assert.Equal(2, hatch.NumberOfLoops);
 
-            Start(document, "-HATCHEDIT", new[] { hatch.Handle }, Enter, "H");
+            Start(document, "-HATCHEDIT", new[] { hatch.Handle }, "H");
 
             Assert.Single(All<DxfHatch>(document.ModelSpace));
             Assert.Equal(2, All<DxfHatch>(document.ModelSpace).Single().NumberOfLoops);

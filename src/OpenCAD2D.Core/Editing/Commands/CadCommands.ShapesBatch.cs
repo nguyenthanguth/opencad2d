@@ -92,8 +92,8 @@ namespace OpenCAD2D
         ) => Current(c, new DxfSolid(P3(a, elevation), P3(b, elevation), P3(third, elevation), P3(fourth, elevation)));
 
         /// <summary>
-        /// GRADIENT: HATCH with the type set to a gradient, as AutoCAD's GRADIENT sets the Hatch Type of the ribbon: the same
-        /// prompts, and the type stays a gradient for the HATCH that follows, as the ribbon's does.
+        /// GRADIENT: HATCH with the type set to a gradient, asking "Pick internal point or [Select objects/remove Boundaries]:"
+        /// as AutoCAD 2021 does, and keeping the type a gradient for the HATCH that follows.
         /// </summary>
         private static IEnumerable<CadPrompt> Gradient(CadCommandContext c)
         {
@@ -104,7 +104,7 @@ namespace OpenCAD2D
                 c.Document.HatchSettings = settings;
             }
 
-            foreach (CadPrompt prompt in Hatch(c))
+            foreach (CadPrompt prompt in HatchInteractive(c, true))
             {
                 yield return prompt;
             }

@@ -136,8 +136,11 @@ namespace OpenCAD2D
         /// </summary>
         public string PatternFile { get; set; }
 
-        /// <summary>Gets or sets the angle of the pattern or the gradient, in degrees.</summary>
+        /// <summary>Gets or sets the angle of a pattern or user-defined hatch (<c>HPANG</c>), in degrees; a gradient fill uses <see cref="GradientAngle"/>.</summary>
         public double Angle { get; set; }
+
+        /// <summary>Gets or sets the angle of a gradient fill (<c>GFANG</c>), in degrees, kept apart from <see cref="Angle"/>.</summary>
+        public double GradientAngle { get; set; }
 
         /// <summary>Gets or sets the scale of a pattern of a file: 2 draws its lines twice as far apart.</summary>
         public double Scale { get; set; } = 1.0;
@@ -271,7 +274,7 @@ namespace OpenCAD2D
                 settings.Type = CadHatchType.Gradient;
                 int known = Array.IndexOf(GradientNamesOfDxf, (hatch.GradientName ?? string.Empty).ToUpperInvariant());
                 settings.GradientName = known >= 0 ? GradientNamesOfAutoCad[known] : GradientNamesOfAutoCad[0];
-                settings.Angle = hatch.GradientAngle * 180.0 / Math.PI;
+                settings.GradientAngle = hatch.GradientAngle * 180.0 / Math.PI;
                 settings.GradientCentered = hatch.GradientShift == 0.0f;
                 settings.GradientOneColor = hatch.GradientOneColorMode;
                 settings.GradientTint = hatch.ShadeTintValue;
@@ -463,7 +466,7 @@ namespace OpenCAD2D
                         hatch.ShadeTintValue = (float)Math.Max(0.0, Math.Min(1.0, GradientTint));
                     }
 
-                    hatch.GradientAngle = Angle * Math.PI / 180.0;
+                    hatch.GradientAngle = GradientAngle * Math.PI / 180.0;
                     hatch.GradientShift = GradientCentered ? 0.0f : 1.0f;
 
                     if (IslandStyle == DxfHatchStyle.Outer)

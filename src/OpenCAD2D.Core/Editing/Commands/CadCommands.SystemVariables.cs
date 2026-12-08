@@ -887,7 +887,7 @@ namespace OpenCAD2D
                 if (CadWildcard.IsMatch(variable.Name, pattern, true))
                 {
                     c.Write(
-                        variable.Name.PadRight(18)
+                        variable.Name.PadRight(Math.Max(18, variable.Name.Length + 1))
                             + variable.GetValue(c.Session)
                             + (variable.IsReadOnly ? "  (read only)" : string.Empty)
                     );
