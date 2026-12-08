@@ -4,6 +4,16 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Added `LAYLOCKFADECTL` (`-90` to `90`, default `50`) with screen-only locked-layer fading (disabled when zero or negative, never plotted), and aligned `LAYISO`/`LAYUNISO` with AutoCAD 2021 (`Current setting:` banner, `Settings` `[Off/Lock and fade]` with `[Vpfreeze/Off]` and fade value, restoring `CLAYER` and preserving previously locked layers on `LAYUNISO`, and exact command-line wording; `docs/presenter/editing.md`).
+
+- **FIXED.** Registered `LAYMCUR`, `LAYMCH` and `-LAYMCH` in `OpenCAD2D.Core` (removing the WPF-only duplicates), adding `[Name]` destination selection with missing-layer creation and AutoCAD 2021's prompts and counts (`docs/presenter/editing.md`).
+
+- **FIXED.** `-LAYER stAte Restore` now creates layers present in an imported `.las` state that are missing from the drawing with their saved properties, and layer state snapshots record group `290` (`0` in model space, `1` in paper space; `docs/presenter/editing.md`).
+
+- **FIXED.** `LAYDEL`/`-LAYDEL` and `LAYMRG`/`-LAYMRG` now allow deleting or merging `Defpoints` and print AutoCAD 2021's block-definition redefinition warning when blocks reference the affected layer(s) (`docs/presenter/editing.md`).
+
+- **FIXED.** `-LAYER stAte Save` now rejects existing state names and re-prompts for a new name instead of asking to overwrite, `-LAYER Description` prompts with `<select objects>:  <*>:` defaulting Enter to `*`, `-LAYER MATerial` and `-LAYER rEconcile` match AutoCAD 2021's prompts and state, `-LAYER Set`/`Make` on a frozen layer writes `Layer "<name>" is frozen.  Cannot be current layer until thawed.`, `-LAYER Ltype ?` prints `No matching linetype names found.` when nothing matches, and `CHPROP`/`CHANGE` `LAyer` refuse xref-dependent layers with `Invalid layer name.` (`docs/presenter/editing.md`).
+
 - **FIXED.** `-TABLE` by a window (Auto columns, a fixed row count) shares the spare height equally across the rows and makes a table at the minimum row heights for a window at or below them, zero height included, as AutoCAD 2021 does; TABLE's Specify window uses the same rule.
 - **FIXED.** `PSLTSCALE` is now stored per layout in `AcDbLayout` group 70 bit 1 (syncing `$PSLTSCALE` on tab switch) and scales model-space linetypes inside layout viewports to paper units on screen and PDF (`docs/presenter/editing.md`).
 - **FIXED.** `-PAGESETUP` and `-PLOT` now persist paper units (group 72), `None` (`none_device`, accepted by `-PAGESETUP` and refused by `-PLOT`), `Shade plot` (group 76), `Plot paper space first?` (group 70 bit 512) and `Hide paperspace objects?` (group 70 bit 8), matching AutoCAD 2021 (`docs/presenter/plot.md`).

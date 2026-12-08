@@ -66,7 +66,7 @@ namespace OpenCAD2D
 
             if (layer.IsFrozen)
             {
-                return Refuse("Cannot set a frozen layer current.");
+                return Refuse("Layer \"" + layer.Name + "\" is frozen.  Cannot be current layer until thawed.");
             }
 
             string old = document.Database.Clayer;
@@ -731,6 +731,97 @@ namespace OpenCAD2D
                     : document.Database.LayerTable[name.Trim()];
             refused = layer == null ? Refuse("Cannot find layer \"" + name + "\".") : null;
             return layer;
+        }
+
+        private const string ReconciledKey = "ADSK_XREC_LAYER_RECONCILED";
+
+        private static readonly int[] LayerGroupOrder = { 100, 100, 2, 70, 62, 420, 430, 6, 290, 370, 390, 347 };
+
+        /// <summary>Gets whether a layer has been marked reconciled via <c>ADSK_XREC_LAYER_RECONCILED</c>.</summary>
+        internal static bool IsReconciled(DxfLayerTableRecord layer) =>
+            layer?.ExtensionDictionary != null && layer.ExtensionDictionary.Contains(ReconciledKey);
+
+        /// <summary>Marks a layer reconciled by writing the <c>ADSK_XREC_LAYER_RECONCILED</c> xrecord in its extension dictionary, as AutoCAD 2021's <c>-LAYER rEconcile</c> does.</summary>
+        internal static CadEditResult Reconcile(CadDocument document, string name)
+        {
+            DxfLayerTableRecord layer = Find(document, name, out CadEditResult refused);
+
+            if (layer == null)
+            {
+                return refused;
+            }
+
+            if (IsReconciled(layer))
+            {
+                return CadEditResult.Done(Array.Empty<CadEditRecord>());
+            }
+
+            string layerName = layer.Name;
+            var record = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Reconcile " + layerName, "No", "Yes");
+            return document.ApplyEdit("LAYER", new[] { record }, s =>
+            {
+                DxfLayerTableRecord target = s.Database.LayerTable[layerName];
+
+                if (target.ExtensionDictionary == null)
+                {
+                    target.CreateExtensionDictionary();
+                }
+
+                if (!target.ExtensionDictionary.Contains(ReconciledKey))
+                {
+                    target.ExtensionDictionary.SetAt(
+                        ReconciledKey,
+                        new DxfXrecord { Data = new[] { new DxfTypedValue(70, "1") } }
+                    );
+                }
+            });
+        }
+
+        /// <summary>Assigns a material handle (group 347) to a layer, as AutoCAD 2021's <c>-LAYER MATerial</c> does.</summary>
+        internal static CadEditResult SetMaterial(
+            CadDocument document,
+            string name,
+            string materialName,
+            string materialHandle
+        )
+        {
+            DxfLayerTableRecord layer = Find(document, name, out CadEditResult refused);
+
+            if (layer == null)
+            {
+                return refused;
+            }
+
+            if (string.IsNullOrEmpty(materialHandle) || !layer.Item.File.Supports(1021))
+            {
+                return CadEditResult.Done(Array.Empty<CadEditRecord>());
+            }
+
+            string layerName = layer.Name;
+            string old = layer.Item.File.ValueOf(layer.Item, 347);
+
+            if (string.Equals(old, materialHandle, StringComparison.OrdinalIgnoreCase))
+            {
+                return CadEditResult.Done(Array.Empty<CadEditRecord>());
+            }
+
+            var record = new CadEditRecord(
+                CadEditRecordKind.TableChanged,
+                null,
+                "Material of " + layerName,
+                old ?? string.Empty,
+                materialName
+            );
+            return document.ApplyEdit("LAYER", new[] { record }, s =>
+            {
+                DxfLayerTableRecord target = s.Database.LayerTable[layerName];
+                target.Item.File.SetValues(
+                    target.Item,
+                    new[] { new KeyValuePair<int, string>(347, materialHandle) },
+                    LayerGroupOrder,
+                    false
+                );
+            });
         }
 
         private static CadEditResult Refuse(string message) => CadEditResult.Refuse(message);

@@ -251,6 +251,12 @@ namespace OpenCAD2D.Wpf
         /// <summary>Whether <see cref="RenderFaded"/> is running (blanking or drawing the faded copy).</summary>
         private bool _fading;
 
+        /// <summary>Locked layer names for the current screen render pass; null when locked-layer fading is off or no layers are locked.</summary>
+        private HashSet<string> _lockedLayers;
+
+        /// <summary>Fade fraction (0 to 0.9) for locked layers on screen, from LAYLOCKFADECTL.</summary>
+        private double _lockedLayerFade;
+
         /// <summary>Dedicated fill paint for cached gradient shaders so DrawGradient avoids resetting fill.Shader each item.</summary>
         private SKPaint _gradientFill;
 
@@ -2735,6 +2741,13 @@ namespace OpenCAD2D.Wpf
 
             // In id mode nothing is antialiased: a pixel holds the id of one item or none.
             bool smooth = options.IdOf == null;
+            bool ownLocked =
+                _lockedLayers == null && _plot == null && options.PlotPreview == null && options.IdOf == null;
+
+            if (ownLocked)
+            {
+                InitLockedLayers(document, out _lockedLayers, out _lockedLayerFade);
+            }
 
             try
             {
@@ -2849,6 +2862,7 @@ namespace OpenCAD2D.Wpf
                         if (
                             canAtlasGradient
                             && !isSelected
+                            && EffectiveFade(options, item) <= 0.0
                             && item is DisplayGradient2 gradItem
                             && TryQueueGradientAtlas(canvas, dots, gradItem, m)
                         )
@@ -2881,8 +2895,66 @@ namespace OpenCAD2D.Wpf
             }
             finally
             {
+                if (ownLocked)
+                {
+                    _lockedLayers = null;
+                    _lockedLayerFade = 0.0;
+                }
+
                 TrimChainPath();
             }
+        }
+
+        /// <summary>
+        /// Collects the names of locked layers and the positive fade fraction from <see cref="CadDocument.LayerLockFadeControl"/>
+        /// for a screen render pass; leaves <paramref name="layers"/> null when fading is off or no layer is locked.
+        /// </summary>
+        private static void InitLockedLayers(CadDocument document, out HashSet<string> layers, out double fade)
+        {
+            layers = null;
+            fade = 0.0;
+
+            if (document == null || document.LayerLockFadeControl <= 0)
+            {
+                return;
+            }
+
+            foreach (DxfLayerTableRecord layer in document.Database.LayerTable)
+            {
+                if (layer.IsLocked)
+                {
+                    if (layers == null)
+                    {
+                        layers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    }
+
+                    layers.Add(layer.Name);
+                }
+            }
+
+            if (layers != null)
+            {
+                fade = Math.Min(90, document.LayerLockFadeControl) / 100.0;
+            }
+        }
+
+        /// <summary>Effective screen fade fraction for an item, combining <see cref="CanvasOptions.Fade"/> with locked-layer fading.</summary>
+        private double EffectiveFade(CanvasOptions options, DisplayItem2 item)
+        {
+            double fade = options.Fade;
+
+            if (
+                _lockedLayers != null
+                && _lockedLayerFade > 0.0
+                && item != null
+                && item.Layer != null
+                && _lockedLayers.Contains(item.Layer)
+            )
+            {
+                fade = 1.0 - (1.0 - fade) * (1.0 - _lockedLayerFade);
+            }
+
+            return fade;
         }
 
         /// <summary>
@@ -3012,9 +3084,11 @@ namespace OpenCAD2D.Wpf
                 : underlay != null ? underlay.Apply(item.Style.Rgb, background)
                 : Visible(item.Style.Rgb, background, options.VisibleLineColor);
 
-            if (options.Fade > 0.0 && !isSelected && !isHover)
+            double fade = EffectiveFade(options, item);
+
+            if (fade > 0.0 && !isSelected && !isHover)
             {
-                int f = (int)Math.Round(options.Fade * 256.0);
+                int f = (int)Math.Round(fade * 256.0);
                 rgb =
                     (((((rgb >> 16) & 0xFF) * (256 - f) + ((background >> 16) & 0xFF) * f) >> 8) << 16)
                     | (((((rgb >> 8) & 0xFF) * (256 - f) + ((background >> 8) & 0xFF) * f) >> 8) << 8)
@@ -5390,9 +5464,11 @@ namespace OpenCAD2D.Wpf
 
             SKColorFilter fadeFilter = null;
 
-            if (!isPlot && options.Fade > 0.0)
+            double gradFade = EffectiveFade(options, gradient);
+
+            if (!isPlot && gradFade > 0.0)
             {
-                byte fadeAlpha = (byte)Math.Max(0, Math.Min(255, (int)Math.Round(options.Fade * 255.0)));
+                byte fadeAlpha = (byte)Math.Max(0, Math.Min(255, (int)Math.Round(gradFade * 255.0)));
                 fadeFilter = SKColorFilter.CreateBlendMode(Color(background, fadeAlpha), SKBlendMode.SrcOver);
                 gradFill.ColorFilter = fadeFilter;
             }

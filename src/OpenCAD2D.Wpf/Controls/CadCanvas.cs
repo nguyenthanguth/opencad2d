@@ -1361,6 +1361,10 @@ namespace OpenCAD2D.Wpf
                     Through == null,
                     OwnGridKey(space),
                     string.Join("|", grids.Select(v => GridKey(v, true))),
+                    document.LayerLockFadeControl > 0 ? document.LayerLockFadeControl : 0,
+                    document.LayerLockFadeControl > 0
+                        ? string.Join(",", document.Database.LayerTable.Where(l => l.IsLocked).Select(l => l.Name))
+                        : string.Empty,
                 }.Select(v => Convert.ToString(v, CultureInfo.InvariantCulture))
             );
             var key = new SceneKey(document.GetDisplay(space), numbers);

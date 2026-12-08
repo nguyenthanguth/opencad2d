@@ -17,8 +17,8 @@ namespace OpenCAD2D
         /// <param name="names">The names of the layers to merge.</param>
         /// <param name="target">The name of the layer they go into.</param>
         /// <returns>
-        /// What came of it; refused, nothing changed, where a layer is not in the drawing, is the target itself, is layer 0 or
-        /// Defpoints, the current layer or a layer of an external reference, or no layer is given. Failed, the drawing taken back,
+        /// What came of it; refused, nothing changed, where a layer is not in the drawing, is the target itself, is layer 0,
+        /// the current layer or a layer of an external reference, or no layer is given. Failed, the drawing taken back,
         /// where a layer cannot be deleted after its objects are moved. A layer a viewport of a layout freezes is thawed there in
         /// the same step, which one undo takes back.
         /// </returns>
@@ -91,7 +91,7 @@ namespace OpenCAD2D
 
                 foreach (string name in merged)
                 {
-                    s.Database.LayerTable[name].Erase();
+                    EraseLayer(s.Database, name);
                 }
             });
         }
@@ -105,7 +105,7 @@ namespace OpenCAD2D
         /// <param name="document">The document.</param>
         /// <param name="names">The names of the layers to delete.</param>
         /// <returns>
-        /// What came of it; refused, nothing changed, where a layer is not in the drawing, is layer 0 or Defpoints, the current
+        /// What came of it; refused, nothing changed, where a layer is not in the drawing, is layer 0, the current
         /// layer or a layer of an external reference, or no layer is given. Failed, the drawing taken back, where a layer cannot
         /// be deleted after its objects are erased. A layer a viewport of a layout freezes is thawed there in the same step, which
         /// one undo takes back.
@@ -155,7 +155,7 @@ namespace OpenCAD2D
 
                 foreach (string name in deleted)
                 {
-                    s.Database.LayerTable[name].Erase();
+                    EraseLayer(s.Database, name);
                 }
             });
         }
@@ -195,11 +195,9 @@ namespace OpenCAD2D
                     return null;
                 }
 
-                if (layerName == "0" || string.Equals(layerName, "Defpoints", StringComparison.OrdinalIgnoreCase))
+                if (layerName == "0")
                 {
-                    refused = Refuse(
-                        "Layer \"" + layerName + "\" cannot be " + what + ": layer 0 and Defpoints are kept."
-                    );
+                    refused = Refuse("Layer \"0\" cannot be " + what + ": layer 0 is kept.");
                     return null;
                 }
 
@@ -289,6 +287,94 @@ namespace OpenCAD2D
             }
 
             return planned;
+        }
+
+        /// <summary>
+        /// Counts non-layout, non-xref block definitions that contain at least one non-erased entity (or attribute on a block
+        /// reference) on any of <paramref name="layerNames"/>, matching AutoCAD 2021's LAYDEL and LAYMRG warning.
+        /// </summary>
+        internal static int CountReferencingBlocks(DxfDatabase database, IEnumerable<string> layerNames)
+        {
+            var wanted = new HashSet<string>(layerNames, StringComparer.OrdinalIgnoreCase);
+            int count = 0;
+
+            foreach (DxfBlockTableRecord block in database.BlockTable)
+            {
+                if (block.IsLayout || block.IsFromExternalReference)
+                {
+                    continue;
+                }
+
+                if (BlockReferencesLayer(block, wanted))
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        private static bool BlockReferencesLayer(DxfBlockTableRecord block, HashSet<string> wanted)
+        {
+            foreach (DxfEntity entity in block)
+            {
+                if (entity.IsErased)
+                {
+                    continue;
+                }
+
+                if (wanted.Contains(entity.Layer))
+                {
+                    return true;
+                }
+
+                if (entity is DxfBlockReference reference)
+                {
+                    foreach (DxfAttributeReference attribute in reference.AttributeCollection)
+                    {
+                        if (wanted.Contains(attribute.Layer))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Erases a layer record for LAYMRG/LAYDEL: delegates to <see cref="DxfLayerTableRecord.Erase"/> for ordinary layers,
+        /// and removes Defpoints once its objects and references are cleared (AutoCAD 2021's LAYDEL/LAYMRG delete Defpoints,
+        /// whereas DxfLayerTableRecord.Erase keeps Defpoints for -PURGE).
+        /// </summary>
+        private static void EraseLayer(DxfDatabase database, string name)
+        {
+            DxfLayerTableRecord layer = database.LayerTable[name];
+
+            if (!string.Equals(layer.Name, "Defpoints", StringComparison.OrdinalIgnoreCase))
+            {
+                layer.Erase();
+                return;
+            }
+
+            if (layer.Item.File.LayersDrawnOn().Contains(layer.Name))
+            {
+                throw new InvalidOperationException(
+                    "The layer " + layer.Name + " has entities on it, and is not erased."
+                );
+            }
+
+            if (layer.Item.File.PointedAt(layer.Handle))
+            {
+                throw new InvalidOperationException(
+                    "The layer "
+                        + layer.Name
+                        + " is pointed at by an object of the file, as a viewport that freezes it, and is not erased."
+                );
+            }
+
+            layer.Item.File.RemoveTableRecord(layer.Item, "LAYER");
         }
     }
 }

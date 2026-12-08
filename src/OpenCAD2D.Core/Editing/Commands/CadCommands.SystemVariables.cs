@@ -27,6 +27,18 @@ namespace OpenCAD2D
             registry.AddVariable(CadSystemVariable.Text("CLAYER", true, s => s.Document.Database.Clayer, CurrentLayer));
             registry.AddVariable(
                 CadSystemVariable
+                    .Whole(
+                        "LAYLOCKFADECTL",
+                        false,
+                        -90,
+                        90,
+                        s => s.Document.LayerLockFadeControl,
+                        (c, v) => c.Document.LayerLockFadeControl = v
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
                     .Text("CECOLOR", true, s => ColorShown(s.Document.Database.Cecolor), CurrentColorTyped)
                     .Asking(CurrentColor)
             );
