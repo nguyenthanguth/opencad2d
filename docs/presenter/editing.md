@@ -2283,6 +2283,14 @@ stood at, and costs one cell's layout a key (1.4 ms in a table of 50 rows by 20 
 table out); nothing is written to the drawing until the editor closes, which is one undo step with the rows the preview
 showed, and Esc leaves the table as it was. Five columns 63.5 wide and
 four rows of data of AutoCAD's Standard make a table 317.5 wide and 56 high, its title 11 high and its other rows 9.
+When placed by a window (Specify window in TABLE, or -TABLE with Auto columns and a fixed row count), any window height
+above the minimum is added equally to every row (for metric Standard with four data rows, a 120-high window makes the
+title 21.6667 and the other five rows 19.6667; -TABLE with Auto columns and fixed rows always starts from one-line
+minimums regardless of the remembered cell height), while windows at or below the minimum height (including zero height)
+still make the table at its minimum row heights (11 and 9 in metric Standard). Fixed columns placed by a window divide
+the window width and clamp each column to the style's minimum width (header text height plus both horizontal margins —
+7.5 in metric Standard, or title text height plus both horizontal margins for a single column) even on a zero-width
+window, without changing the remembered cell width in -TABLE.
 A table is drawn with its first row in the Title cell style of its table style, its second in the Header and the rest in
 the Data, each look a cell does not give of its own; where the table or its style leaves the title out, the first row is
 the header, and where the header is left out too, every row is data, as AutoCAD 2021 reads such a table.
