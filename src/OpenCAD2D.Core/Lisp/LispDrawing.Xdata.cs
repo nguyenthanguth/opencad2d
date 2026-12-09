@@ -68,7 +68,7 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         private static object XdRoom(CadCommandSession session, DrawingState state, LispEntityName name)
         {
-            DxfItem item = FindItem(session.Document, state.Resolve(name.Handle));
+            DxfItem item = FindItem(session.Document, state.Resolve(name.Handle, session.Document));
             return item == null ? null : (object)(XdataLimit - XdataSize(item.File.XDataOf(item)));
         }
 
@@ -142,7 +142,10 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         private static object XdSize(CadCommandSession session, object list)
         {
-            if (!TryApplications(list, out List<KeyValuePair<string, List<KeyValuePair<int, object>>>> applications))
+            // AutoCAD 2021 accepts both bare (("APP" ...)) and the (-3 ("APP" ...)) form returned by (assoc -3 (entget e '("*"))).
+            object body = list is LispCons head && head.Car is int code && code == -3 ? head.Cdr : list;
+
+            if (!TryApplications(body, out List<KeyValuePair<string, List<KeyValuePair<int, object>>>> applications))
             {
                 throw new LispException("bad xdata list: " + LispInterpreter.Print(list, true));
             }

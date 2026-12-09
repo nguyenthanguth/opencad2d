@@ -683,6 +683,19 @@ namespace OpenCAD2D.Lisp
                         pairs[slant] = StyleSlantToRadians(pairs[slant]);
                     }
                 }
+                else if (item.Type == "VIEW" || item.Type == "VPORT")
+                {
+                    // AutoCAD 2021 returns 3D points (Z = 0.0) for VIEW (10) and VPORT (10..15) in entget, while DXF and tblsearch hold 2D points.
+                    for (int i = 0; i < pairs.Count; i++)
+                    {
+                        KeyValuePair<int, object> pair = pairs[i];
+
+                        if (LispEntityData.IsTable2DPoint(item.Type, pair.Key) && pair.Value is double[] pt)
+                        {
+                            pairs[i] = LispEntityData.Pair(pair.Key, new[] { pt[0], pt[1], 0.0 });
+                        }
+                    }
+                }
                 else if (item.Type == "DICTIONARY" && !pairs.Exists(p => p.Key == 280))
                 {
                     // A dictionary of the file with no flag for its owner is soft owning, (280 . 0), in AutoCAD's list.
@@ -1321,7 +1334,12 @@ namespace OpenCAD2D.Lisp
         ) =>
             lisp.OnOwner(() =>
             {
-                string resolved = state.Resolve(text.Trim(), session.Document);
+                if (!TryNormalizeHandle(text, out string normalized))
+                {
+                    return null;
+                }
+
+                string resolved = state.Resolve(normalized, session.Document);
                 DxfItem item = FindItem(session.Document, resolved);
 
                 if (item != null)
@@ -1332,6 +1350,61 @@ namespace OpenCAD2D.Lisp
                 // An entity erased by entdel in this session can still be reached by handent and restored with entdel (AutoCAD 2021).
                 return state.Erased.ContainsKey(resolved) ? new LispEntityName(resolved) : null;
             });
+
+        /// <summary>
+        /// Parses a handle string as AutoCAD 2021's <c>handent</c> does: optional leading ASCII spaces, hexadecimal digits
+        /// only (no trailing whitespace, tabs, signs or 0x prefix), non-zero, at most 16 digits counting leading zeros, which are then stripped.
+        /// </summary>
+        private static bool TryNormalizeHandle(string text, out string normalized)
+        {
+            normalized = null;
+
+            if (string.IsNullOrEmpty(text))
+            {
+                return false;
+            }
+
+            int start = 0;
+
+            while (start < text.Length && text[start] == ' ')
+            {
+                start++;
+            }
+
+            if (start == text.Length)
+            {
+                return false;
+            }
+
+            for (int i = start; i < text.Length; i++)
+            {
+                char c = text[i];
+
+                if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f')))
+                {
+                    return false;
+                }
+            }
+
+            // AutoCAD 2021 caps the typed digits at 16, leading zeros included.
+            if (text.Length - start > 16)
+            {
+                return false;
+            }
+
+            while (start < text.Length && text[start] == '0')
+            {
+                start++;
+            }
+
+            if (start == text.Length)
+            {
+                return false;
+            }
+
+            normalized = text.Substring(start);
+            return true;
+        }
 
         #endregion
 
