@@ -230,6 +230,12 @@ namespace OpenCAD2D
         /// <summary>The handle of the second entity for a two-entity snap (such as Apparent Intersection); null for single-entity snaps.</summary>
         internal string SecondHandle { get; set; }
 
+        /// <summary>
+        /// Whether <see cref="SecondHandle"/> was clicked first (running two-click Apparent Intersection) and should be
+        /// stored as DXF group 331 in <c>DIMASSOC</c> while <see cref="Handle"/> names the object under the cursor.
+        /// </summary>
+        internal bool SecondHandleFirst { get; set; }
+
         /// <summary>Deferred Perpendicular/Tangent target recorded when picked at a prompt with no base point (e.g. LINE's first point).</summary>
         internal CadDeferredSnap DeferredSnap { get; set; }
 
@@ -987,6 +993,7 @@ namespace OpenCAD2D
             {
                 ExplicitZ = best.ExplicitZ,
                 SecondHandle = best.SecondHandle,
+                SecondHandleFirst = best.SecondHandleFirst,
             };
 
         /// <summary>
@@ -4079,7 +4086,8 @@ namespace OpenCAD2D
                 CadCustomSnap customSnap = null,
                 int rank = 0,
                 double? explicitZ = null,
-                string secondHandle = null
+                string secondHandle = null,
+                bool secondHandleFirst = false
             )
             {
                 Kind = kind;
@@ -4092,10 +4100,14 @@ namespace OpenCAD2D
                 Rank = rank;
                 ExplicitZ = explicitZ;
                 SecondHandle = secondHandle;
+                SecondHandleFirst = secondHandleFirst;
             }
 
             /// <summary>The handle of the second entity for a two-entity snap (e.g. Apparent Intersection).</summary>
             public string SecondHandle { get; }
+
+            /// <summary>Whether <see cref="SecondHandle"/> was clicked first before the object under the cursor.</summary>
+            public bool SecondHandleFirst { get; }
 
             /// <summary>Explicit world Z when resolved across two skew entities (e.g. Apparent Intersection).</summary>
             public double? ExplicitZ { get; }

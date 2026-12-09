@@ -454,10 +454,11 @@ namespace OpenCAD2D
                     new Candidate(
                         bestOnObject.Kind,
                         bestOnObject.Point,
-                        _firstObject.Handle,
+                        bestOnObject.Handle,
                         bestOnObject.Reach,
                         explicitZ: ApparentZ(list, _firstObject, bestOnObjectCurve, bestOnObject.Point),
-                        secondHandle: bestOnObject.Handle
+                        secondHandle: _firstObject.Handle,
+                        secondHandleFirst: true
                     )
                 );
             }

@@ -10,11 +10,17 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** `LIST` now reports `associative: partial` for partially associative dimensions, and `DIMREASSOCIATE` `[Disassociated]` includes partially associative dimensions alongside untied ones (`docs/presenter/editing.md`).
 
-- **FIXED.** `DIMREASSOCIATE` now accepts `PER` and `TAN` snaps (storing `75 = 0`), writes `Object selected is not an arc or circle.` on radial/diameter/jogged refusals, and uses AutoCAD 2021's `Invalid input.` / `Invalid point input.` refusals on `<next>` point prompts (`docs/presenter/editing.md`).
+- **FIXED.** `DIMREASSOCIATE` now accepts `PER` and `TAN` snaps (storing `75 = 0`) and updates reassociated points when their source entities move (`docs/presenter/editing.md`).
+
+- **FIXED.** `DIMREASSOCIATE` on radial, diametric and jogged dimensions now writes `Object selected is not an arc or circle.` when a non-arc/non-circle is picked (`docs/presenter/editing.md`).
+
+- **FIXED.** `DIMREASSOCIATE` `<next>` point prompts now refuse unrecognised text with AutoCAD 2021's `Invalid input.` / `Invalid point input.` messages (`docs/presenter/editing.md`).
 
 - **FIXED.** Associative dimensions now support `INS` (`Insertion`, `72 = 7` on `TEXT`/`MTEXT`/`ATTDEF`/`INSERT`) and `APP` (`ApparentIntersection`, `72 = 11`) snaps and follow edits to their source entities (`docs/presenter/editing.md`).
 
-- **FIXED.** Registered legacy system variable `DIMASO` (`ON`/`OFF`, printing `DIMASO support will be discontinued, DIMASSOC has been set to 0.`/`1.` and syncing `DIMASSOC`), and removed the non-AutoCAD `-DIMDISASSOCIATE` command (`docs/presenter/editing.md`).
+- **NEW.** Registered legacy system variable `DIMASO` (`ON`/`OFF`), printing `DIMASO support will be discontinued, DIMASSOC has been set to 0.` (or `1.`) and syncing `DIMASSOC` accordingly (`docs/presenter/editing.md`).
+
+- **BREAKING.** Removed the non-AutoCAD `-DIMDISASSOCIATE` command; scripts and AutoLISP calling it now get `Unknown command`, as in AutoCAD 2021 — use `DIMDISASSOCIATE` instead (`docs/presenter/editing.md`).
 
 - **FIXED.** AutoLISP `(initget 129)` returns `""` on Enter across `get*`, and `(initget 128)` on `getpoint`/`getcorner` returns numeric text instead of direct distance (`docs/presenter/lisp.md`).
 - **FIXED.** AutoLISP `initget` keyword matching handles first-capital runs, short prefixes, ambiguity prompts, display-only `,` tails, bad comma abbreviations and mid-word `_` (`docs/presenter/lisp.md`).

@@ -528,6 +528,63 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Row12_TwoClickRunningSnapApparentIntersection_TiesClickedFirstAs331AndFollowsMove()
+        {
+            // Running-snap two-click Apparent Intersection (ObjectSnap.TakeFirstObject + hover over second object):
+            // the snap result keeps Handle = object under cursor (lb) and SecondHandle = clicked-first object (la),
+            // while CadDimAssociation.ApparentCrossing stores the clicked-first object as 331 (parameter 1.5) and lb as 332.
+            CadDocument doc = Blank();
+            StandardCurrent(doc.Database);
+            CadCommandSession s = Start(doc, "LINE", P(0, 0), P(40, 0), Enter, "LINE", P(60, 20), P(60, 60), Enter);
+            List<DxfLine> lines = All<DxfLine>(doc.ModelSpace);
+            DxfLine la = lines[0];
+            DxfLine lb = lines[1];
+
+            var appSnap = new ObjectSnap(Tolerance.Default) { Modes = CadSnapModes.ApparentIntersection };
+            PickIndex index = doc.GetPickIndex(doc.ModelSpace);
+
+            // Click first on la, then hover over lb to get the extended apparent intersection at (60, 0).
+            CadSnapResult offered = appSnap.Snap(index, P(20, 0.3), 2.0);
+            Assert.NotNull(offered);
+            Assert.Equal(CadSnapKind.ExtendedApparentIntersection, offered.Kind);
+            Assert.Equal(la.Handle, offered.Handle);
+            Assert.True(appSnap.TakeFirstObject(offered));
+
+            CadSnapResult crossing = appSnap.Snap(index, P(60.3, 30), 2.0);
+            Assert.NotNull(crossing);
+            Assert.Equal(CadSnapKind.ApparentIntersection, crossing.Kind);
+            Assert.Equal(lb.Handle, crossing.Handle);
+            Assert.Equal(la.Handle, crossing.SecondHandle);
+            Assert.True((crossing.Point - P(60, 0)).Length <= Tolerance.Default.EqualPoint);
+
+            int before = s.History.Count;
+            Run(s, "DIMLINEAR");
+            Assert.True(s.Feed(crossing, false));
+            Snap(s, P(0, 0));
+            Run(s, P(30, 30));
+            Assert.False(s.IsRunning);
+            Assert.DoesNotContain("Non-associative dimension created.", s.History.Skip(before));
+
+            DxfRotatedDimension dim = Assert.Single(All<DxfRotatedDimension>(doc.ModelSpace));
+            Assert.NotNull(dim.DimAssoc);
+            DxfOsnapPointRef appRef = Assert.Single(dim.DimAssoc.PointReferences, r => r.PointIndex == 0);
+            Assert.Equal(DxfOsnapType.ApparentIntersection, appRef.OsnapType);
+            Assert.Equal(la.Handle, appRef.ObjectHandle);
+            Assert.Equal(lb.Handle, appRef.IntersectionObjectHandle);
+            Assert.True(Math.Abs(appRef.NearParameter - 1.5) <= 1E-6);
+            Near(new GeoPoint3(60, 0, 0), dim.XLine1Point);
+
+            // Moving lb shifts the crossing to (70, 0); moving la shifts it to (70, 5).
+            Run(s, "MOVE", new[] { lb.Handle }, Enter, P(0, 0), P(10, 0));
+            DxfRotatedDimension afterLb = Entity<DxfRotatedDimension>(doc, dim.Handle);
+            Near(new GeoPoint3(70, 0, 0), afterLb.XLine1Point);
+            Assert.True(Math.Abs(afterLb.Measurement - 70.0) <= Tolerance.Default.EqualPoint);
+
+            Run(s, "MOVE", new[] { la.Handle }, Enter, P(0, 0), P(0, 5));
+            Near(new GeoPoint3(70, 5, 0), Entity<DxfRotatedDimension>(doc, dim.Handle).XLine1Point);
+        }
+
+        [Fact]
         public void Row16_DimAso_SystemVariable_SyncsDimAssocAndPrintsNotice()
         {
             // AutoCAD 2021 (p4-extra.utf8.txt:143-182, probe1.utf8.txt:49-99, probe2.utf8.txt:44-75):

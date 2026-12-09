@@ -153,7 +153,7 @@ namespace OpenCAD2D
 
             if (snap.Kind == CadSnapKind.ApparentIntersection)
             {
-                return ApparentCrossing(document, pointIndex, entity, snap.SecondHandle, at);
+                return ApparentCrossing(document, pointIndex, entity, snap.SecondHandle, snap.SecondHandleFirst, at);
             }
 
             if (snap.Kind == CadSnapKind.Insertion)
@@ -284,6 +284,7 @@ namespace OpenCAD2D
             var inModel = new CadSnapResult(snap.Kind, snap.ModelPoint, snap.Handle)
             {
                 SecondHandle = snap.SecondHandle,
+                SecondHandleFirst = snap.SecondHandleFirst,
             };
             return FromSnap(document, pointIndex, inModel)?.WithViewport(viewport.Handle);
         }
@@ -429,12 +430,22 @@ namespace OpenCAD2D
             int pointIndex,
             DxfEntity entity,
             string secondHandle,
+            bool secondHandleFirst,
             GeoPoint3 at
         )
         {
             if (entity == null)
             {
                 return null;
+            }
+
+            DxfEntity other = secondHandle != null ? document.FindEntity(secondHandle) : null;
+
+            if (secondHandleFirst && other != null && !ReferenceEquals(other, entity))
+            {
+                DxfEntity swap = entity;
+                entity = other;
+                other = swap;
             }
 
             var p = new GeoPoint2(at.X, at.Y);
@@ -445,7 +456,6 @@ namespace OpenCAD2D
                 return null;
             }
 
-            DxfEntity other = secondHandle != null ? document.FindEntity(secondHandle) : null;
             int otherMarker = 0;
 
             if (other != null && !ReferenceEquals(other, entity))
