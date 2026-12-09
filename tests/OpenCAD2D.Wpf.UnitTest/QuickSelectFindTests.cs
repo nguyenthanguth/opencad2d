@@ -253,6 +253,99 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void FindReplaceViewModel_MeasuredOnlyDimAndConstantMLeaderAttr_SkipOnReplaceAndCountOnlyReplacedOnReplaceAll()
+        {
+            static CadDocument MakeDrawing(
+                out DxfDimension dim,
+                out DxfMLeader mleader,
+                out DxfAttributeDefinition constDef,
+                out DxfDBText text
+            )
+            {
+                var db = new DxfDatabase("AC1027");
+                var styles = new DxfDBDictionary();
+                db.NamedObjectsDictionary.SetAt("ACAD_MLEADERSTYLE", styles);
+                styles.SetAt("Standard", new DxfMLeaderStyle());
+                var dimBlock = new DxfBlockTableRecord { Name = "*D" };
+                db.BlockTable.Add(dimBlock);
+                dim = new DxfAlignedDimension(
+                    GeoPoint3.Origin,
+                    new GeoPoint3(125, 0, 0),
+                    new GeoPoint3(60, 10, 0),
+                    string.Empty,
+                    null
+                )
+                {
+                    DimBlock = dimBlock,
+                };
+                db.ModelSpace.AppendEntity(dim);
+
+                var callout = new DxfBlockTableRecord { Name = "CONST_CALLOUT" };
+                db.BlockTable.Add(callout);
+                constDef = new DxfAttributeDefinition(GeoPoint3.Origin, "ML 125", "CVAL", "Prompt", null)
+                {
+                    Height = 2.5,
+                    Constant = true,
+                };
+                callout.AppendEntity(constDef);
+                mleader = new DxfMLeader();
+                db.ModelSpace.AppendEntity(mleader);
+                mleader.BlockContent = callout;
+                mleader.BlockPosition = new GeoPoint3(20, 20, 0);
+
+                text = new DxfDBText
+                {
+                    TextString = "L 125",
+                    Height = 2.5,
+                    Position = new GeoPoint3(0, 40, 0),
+                };
+                db.ModelSpace.AppendEntity(text);
+                return CadDocument.From(db, "find-readonly.dxf");
+            }
+
+            // 1. Replace steps past measured-only dimension and constant MLEADER attribute to reach the TEXT.
+            CadDocument doc1 = MakeDrawing(
+                out DxfDimension dim1,
+                out DxfMLeader ml1,
+                out DxfAttributeDefinition def1,
+                out DxfDBText text1
+            );
+            var session1 = new CadCommandSession(doc1);
+            var vm1 = new FindReplaceViewModel(doc1, session1, null, null) { FindWhat = "125", ReplaceWith = "999" };
+            Assert.True(vm1.FindNext());
+            Assert.Equal(3, vm1.Results.Count);
+            Assert.Equal("Dimension", vm1.Current.ObjectType);
+
+            Assert.True(vm1.Replace().Succeeded);
+            Assert.Equal("Multileader", vm1.Current.ObjectType);
+            Assert.Equal(string.Empty, dim1.DimensionText);
+
+            Assert.True(vm1.Replace().Succeeded);
+            Assert.Equal("Text", vm1.Current.ObjectType);
+            Assert.Equal("ML 125", ml1.GetBlockAttribute(def1).TextString);
+
+            Assert.True(vm1.Replace().Succeeded);
+            Assert.Equal("L 999", text1.TextString);
+            Assert.Equal(2, vm1.Results.Count);
+
+            // 2. ReplaceAll counts only what it actually replaced ("1 match(es) replaced.").
+            CadDocument doc2 = MakeDrawing(
+                out DxfDimension dim2,
+                out DxfMLeader ml2,
+                out DxfAttributeDefinition def2,
+                out DxfDBText text2
+            );
+            var session2 = new CadCommandSession(doc2);
+            var vm2 = new FindReplaceViewModel(doc2, session2, null, null) { FindWhat = "125", ReplaceWith = "999" };
+            Assert.True(vm2.ReplaceAll().Succeeded);
+            Assert.Equal("1 match(es) replaced.", session2.History.Last());
+            Assert.Equal("L 999", text2.TextString);
+            Assert.Equal(string.Empty, dim2.DimensionText);
+            Assert.Equal("ML 125", ml2.GetBlockAttribute(def2).TextString);
+            Assert.Equal(2, vm2.Results.Count);
+        }
+
+        [Fact]
         public void CtrlShiftA_SwitchesGroupPicking_AndSelectionCyclingIsSwitchedOff()
         {
             using (var folder = new TestFolder())

@@ -147,7 +147,13 @@ namespace OpenCAD2D
             {
                 command = new CadCommand(variable.Name, c => CadCommands.TypedVariable(c, variable));
             }
-            else if (command != null && Array.IndexOf(Transparents, command.Name) < 0)
+            else if (
+                command != null
+                && (
+                    Array.IndexOf(Transparents, command.Name) < 0
+                    || (command.Name == "FILTER" && IsCommandActive("FILTER"))
+                )
+            )
             {
                 Write(CannotInvokeTransparently);
                 return false;
@@ -221,6 +227,28 @@ namespace OpenCAD2D
             }
 
             return Array.IndexOf(Transparents, command.Name) >= 0;
+        }
+
+        /// <summary>Gets whether the named command is currently running or suspended on the transparent stack.</summary>
+        private bool IsCommandActive(string name)
+        {
+            if (Current != null && string.Equals(Current.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            foreach (Suspended frame in _suspended)
+            {
+                if (
+                    frame.Command != null
+                    && string.Equals(frame.Command.Name, name, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>The name of PAN or ZOOM typed with an apostrophe at the Command prompt without it, ZOOM for 'ZOOM; null for any other text.</summary>

@@ -286,7 +286,6 @@ namespace OpenCAD2D
                 : entity is DxfDimension dimension ? dimension.Normal
                 : entity is DxfLeader leader ? leader.Normal
                 : entity is DxfTolerance tolerance ? tolerance.Normal
-                : entity is DxfMLeader mleader ? mleader.Normal
                 : entity is DxfSpline spline ? SplineNormal(spline)
                 : (GeoVector3?)null;
 

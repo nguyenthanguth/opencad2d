@@ -1334,7 +1334,7 @@ lists them; a file that does not read says `Syntax error in Named Filter List fi
 `Select objects:`, says how many `were filtered out`, and keeps what passed as the Previous set, so the next command takes it
 with P, then `Exiting filtered selection.`. Invoked transparently (`'FILTER` or `'FI`) at another command's `Select objects:`
 prompt, the filtered set joins the parent selection before the parent command resumes (with no window, it writes the dialog
-message and resumes the parent). A Text Value takes a text's words as written as well as a pattern, with the case kept and the spaces at its ends
+message and resumes the parent; invoking `'FILTER` nested inside an active `FILTER` is refused with `** That command may not be invoked transparently **`). A Text Value takes a text's words as written as well as a pattern, with the case kept and the spaces at its ends
 (`room*` takes `room 2` and not `ROOM 1`), as AutoCAD 2021's selection by filter does, so Add Selected Object on the text
 `ROOM #1` selects it (and `ROOM 51`, which the `#` matches); AutoLISP's `ssget` with a group 1 filter does the same. A layer,
 linetype, block or style name is a pattern only, its case ignored, so `FLOOR#2` takes the objects on FLOOR32, as AutoCAD's
@@ -1349,7 +1349,7 @@ lists ByLayer, ByBlock and the per cents in use. In `filter.nfl` it is `(440 . n
 33554432 and the floored alpha (`floor(255 * (100 - p) / 100)`, e.g. `10% -> 229`, `50% -> 127`, `90% -> 25`) otherwise.
 `Thickness` covers `LINE`, `CIRCLE`, `ARC`, `TEXT`, `POINT`, `SOLID`, `LWPOLYLINE` and heavy 2D `POLYLINE`; `Elevation` matches
 `LWPOLYLINE` and heavy 2D `POLYLINE` (not `HATCH`); `Normal Vector` also covers `ELLIPSE`, `SOLID`, heavy 2D `POLYLINE`,
-`DIMENSION`, `LEADER`, `TOLERANCE`, planar `SPLINE` and `MLEADER`. The six surfaces AutoCAD makes by an operation are plain SURFACE objects
+`DIMENSION`, `LEADER`, `TOLERANCE` and planar `SPLINE` (not `MLEADER`, which carries no group `210` in AutoCAD 2021). The six surfaces AutoCAD makes by an operation are plain SURFACE objects
 in AutoCAD 2021 (probed: `Surface.CreateOffsetSurface` and `CreateFilletSurface` give the DXF name SURFACE), so each of the six
 kinds matches every plain SURFACE and none is told from another; Material and Position Marker match nothing the presenter
 holds. The redefine prompt `A Filter with this name already exists.` is not built.
@@ -2710,19 +2710,19 @@ width of its widest row, and the leader holds that width and the height of all i
 
 QSELECT and FIND show the window's Quick Select and Find and Replace dialogs, whose logic is
 [`CadQuickSelect`](xref:OpenCAD2D.CadQuickSelect) and [`CadFind`](xref:OpenCAD2D.CadFind).
-Quick Select compares the rows of the Properties panel over visible, drawn objects (skipping hidden group 60 entities and frozen,
-off or viewport-frozen layers): of a plan of 312 lines on layer WALLS among others, Line, Layer,
+Quick Select compares the rows of the Properties panel over selectable objects (skipping hidden group 60 entities and frozen
+or viewport-frozen layers; layers turned off remain in scope): of a plan of 312 lines on layer WALLS among others, Line, Layer,
 `= Equals`, WALLS selects the 312, remembers the selection as `Previous` and says `312 item(s) selected.`; `Multiple` lists
 Color, Layer, Linetype, Linetype scale, Plot style, Lineweight, Transparency and Hyperlink, and each type's property list is the
-union across every object of that type in scope; numbers are compared within the tolerance of a point,
+Properties-panel-ordered union across the distinct row shapes of that type in scope; numbers are compared within the tolerance of a point,
 so Length `= 200` takes a line 200.0004 long. Its Select objects button, at the right of Apply to, hides the dialog
 while `Select objects:` asks on the command line; the objects picked become the selection and the dialog comes back with
 Apply to: Current selection, its types those of the objects picked, so a line of DOORS and a text picked offer Multiple,
 Line and Text. The button is greyed while Exclude or Append to current selection set is chosen. With Append ticked, Apply to: Current
 selection looks among every object of the space and not among the selection, as appended matches can only come from what the
 selection does not hold already: with one line selected, Line, Layer, WALLS and Append select it and the lines of WALLS; the
-types and values the dialog lists follow, and go back to those of the selection when Append is unticked. FIND searches TEXT, MTEXT by its words, attribute values, standalone ATTDEF tag/prompt/default, dimension text (through plain MTEXT parsing, plus the formatted measured value as find-only when the override text is empty),
-multileader MTEXT and block attribute values, and table cells, skipping invisible (group 60) entities when hidden items are ignored and never searching or replacing inside XREF blocks; it replaces in MTEXT and formatted dimension text its words alone: `{\fArial|b1;Bolts M20}` with M20 replaced by
+types and values the dialog lists follow, and go back to those of the selection when Append is unticked. FIND searches TEXT, MTEXT by its words, attribute values, standalone ATTDEF tag/prompt/default (keeping replaced tags valid uppercase without spaces), dimension text (through plain MTEXT parsing, expanding empty overrides and `<>` placeholders to the formatted measured value as find-only),
+multileader MTEXT and block attribute values (constant block attributes find-only), and table cells, skipping invisible (group 60) entities when hidden items are ignored and never searching or replacing inside XREF blocks; Replace steps past find-only matches and Replace All counts only actual replacements; it replaces in MTEXT and formatted dimension text its words alone: `{\fArial|b1;Bolts M20}` with M20 replaced by
 M24 is `{\fArial|b1;Bolts M24}`. Replace changes one match at a time, the first one the last Replace did not pass in the text highlighted, and goes on from after the words it put in, so that XX replaced by XXY twice gives XXY, then the next object, not XXYY; Replace All changes every match, and with none it does nothing and makes no undo step. Everything done in the dialog, Replace after Replace All, is one undo step, FIND, as AutoCAD's U takes back all of a dialog command; an edit of it that fails is taken back alone. Find says what it found under its list in the singular of AutoCAD's own strings: `1 match in 1 object`, `2 matches in 1 object`, `6 matches in 6 objects`. Over 100 000 objects Quick Select by
 layer takes 0.25 s and FIND 0.04 s.
 

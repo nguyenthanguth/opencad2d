@@ -79,6 +79,55 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void H8_NestedTransparentFilterInsideTransparentFilter_IsRefused()
+        {
+            var db = new DxfDatabase("AC1027");
+            var circle = new DxfCircle(new GeoPoint3(0, 0, 0), GeoVector3.ZAxis, 5);
+            var line = new DxfLine(new GeoPoint3(0, 20, 0), new GeoPoint3(10, 20, 0));
+            db.ModelSpace.AppendEntity(circle);
+            db.ModelSpace.AppendEntity(line);
+            CadDocument document = CadDocument.From(db, "h8-nested.dxf");
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+
+            int dialogs = 0;
+            session.UiRequested += (_, e) =>
+            {
+                if (e.Name == "FILTER" && e.Payload is CadSelectionFilter filter)
+                {
+                    dialogs++;
+                    filter.Lines.Clear();
+                    filter.Lines.Add(new CadFilterLine(CadFilterProperty.Object, "Line"));
+                    e.Answer = "Apply";
+                    e.Handled = true;
+                }
+            };
+
+            Run(session, "MOVE");
+            session.FeedSelection(new[] { circle.Handle });
+            Run(session, "'FILTER");
+            Assert.Equal(1, dialogs);
+            Assert.True(session.IsTransparent);
+            Assert.Equal("FILTER", session.Current.Name);
+
+            // Invoking 'FILTER or 'FI again inside the active transparent FILTER must be refused.
+            Run(session, "'FILTER");
+            Assert.Equal(1, dialogs);
+            Assert.Contains("** That command may not be invoked transparently **", session.History);
+            Assert.Equal("FILTER", session.Current.Name);
+            Assert.Equal(">>Select objects:", session.PromptText);
+
+            Run(session, "'FI");
+            Assert.Equal(1, dialogs);
+
+            // Complete the first 'FILTER and MOVE cleanly.
+            Run(session, "ALL", Enter, Enter, P(0, 0), P(5, 0));
+            Assert.False(session.IsRunning);
+            Near(new GeoPoint3(5, 0, 0), circle.Center);
+            Near(new GeoPoint3(5, 20, 0), line.StartPoint);
+        }
+
+        [Fact]
         public void H8_TransparentFilterWithoutWindow_ReportsDialogMessageAndResumesParent()
         {
             var db = new DxfDatabase("AC1027");
@@ -221,7 +270,7 @@ namespace OpenCAD2D.UnitTest
             elevFilter.Lines.Add(new CadFilterLine(CadFilterProperty.Elevation, "15"));
             Assert.Equal(new[] { p2d.Handle, lw.Handle }, elevFilter.Apply(document, all));
 
-            // NormalVector covers ELLIPSE, SOLID, POLYLINE 2D, DIMENSION, LEADER, TOLERANCE, planar SPLINE, MLEADER; not non-planar SPLINE.
+            // NormalVector covers ELLIPSE, SOLID, POLYLINE 2D, DIMENSION, LEADER, TOLERANCE, planar SPLINE; not non-planar SPLINE or MLEADER (AutoCAD 2021 ML_210=nil).
             var normalFilter = new CadSelectionFilter();
             normalFilter.Lines.Add(new CadFilterLine(CadFilterProperty.NormalVector, "0,0,1"));
             IReadOnlyList<string> normalPassed = normalFilter.Apply(document, all);
@@ -232,7 +281,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains(leader.Handle, normalPassed);
             Assert.Contains(tolerance.Handle, normalPassed);
             Assert.Contains(planarSpline.Handle, normalPassed);
-            Assert.Contains(mleader.Handle, normalPassed);
+            Assert.DoesNotContain(mleader.Handle, normalPassed);
             Assert.DoesNotContain(nonPlanarSpline.Handle, normalPassed);
 
             // filter.nfl transparency alpha uses floor: 10% -> 229, 50% -> 127, 90% -> 25.
@@ -285,7 +334,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = CadDocument.From(db, "m4.dxf");
             var quick = new CadQuickSelect(document);
 
-            // Hidden (group 60=1), frozen-layer, and off-layer entities are skipped.
+            // Hidden (group 60=1) and frozen-layer entities are skipped; off-layer entities remain in scope (no AutoCAD transcript shows QSELECT skipping off layers).
             IReadOnlyList<string> lines = quick.Match(
                 "Line",
                 null,
@@ -294,7 +343,7 @@ namespace OpenCAD2D.UnitTest
                 true,
                 Tolerance.Default
             );
-            Assert.Equal(new[] { visible.Handle }, lines);
+            Assert.Equal(new[] { visible.Handle, off.Handle }, lines);
 
             // Multiple lists Plot style, Transparency, and Hyperlink.
             IReadOnlyList<string> multipleProps = quick.PropertiesOf(CadQuickSelect.Multiple);
@@ -302,15 +351,52 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Transparency", multipleProps);
             Assert.Contains("Hyperlink", multipleProps);
 
-            // PropertiesOf("Hatch") is the union across all Hatch entities (SOLID first, ANSI31 second -> has Scale & Angle).
+            // PropertiesOf("Hatch") is the union across all Hatch entities (SOLID first, ANSI31 second -> has Scale & Angle in panel order).
             IReadOnlyList<string> hatchProps = quick.PropertiesOf("Hatch");
             Assert.Contains("Scale", hatchProps);
             Assert.Contains("Angle", hatchProps);
+            Assert.True(hatchProps.ToList().IndexOf("Angle") < hatchProps.ToList().IndexOf("Elevation"));
 
             // Apply with session remembers Previous for subsequent commands (_P).
             CadCommandSession session = Session(document);
             quick.Apply(lines, false, session);
-            Assert.Equal(new[] { visible.Handle }, session.PreviousSelection);
+            Assert.Equal(new[] { visible.Handle, off.Handle }, session.PreviousSelection);
+        }
+
+        [Fact]
+        public void M4_QuickSelect_MergedPropertiesKeepPanelOrder()
+        {
+            CadDocument document = BlankWithMLeaderStyle();
+            DxfDatabase db = document.Database;
+            CadAnnotationScale.EnsureList(db);
+            var plainText = new DxfDBText
+            {
+                TextString = "Plain",
+                Height = 2.5,
+                Position = GeoPoint3.Origin,
+            };
+            var annoText = new DxfDBText
+            {
+                TextString = "Anno",
+                Height = 2.5,
+                Position = new GeoPoint3(0, 10, 0),
+            };
+            db.ModelSpace.AppendEntity(plainText);
+            db.ModelSpace.AppendEntity(annoText);
+            annoText.Annotative = DxfAnnotativeStates.True;
+
+            var quick = new CadQuickSelect(CadDocument.From(db, "m4-order.dxf"));
+            var textProps = quick.PropertiesOf("Text").ToList();
+
+            Assert.Contains("Height", textProps);
+            Assert.Contains("Annotative scale", textProps);
+            Assert.Contains("Paper text height", textProps);
+            Assert.Contains("Model text height", textProps);
+            // Merged annotative rows must appear in the Text group (before Position X), not appended after Position Z.
+            Assert.True(textProps.IndexOf("Annotative scale") > textProps.IndexOf("Annotative"));
+            Assert.True(textProps.IndexOf("Annotative scale") < textProps.IndexOf("Position X"));
+            Assert.True(textProps.IndexOf("Paper text height") < textProps.IndexOf("Position X"));
+            Assert.True(textProps.IndexOf("Model text height") < textProps.IndexOf("Position X"));
         }
 
         [Fact]
@@ -361,6 +447,33 @@ namespace OpenCAD2D.UnitTest
                 DimBlock = autoDimBlock,
             };
             db.ModelSpace.AppendEntity(autoDim);
+
+            // Dimension with <> placeholder in override (length 125 -> "125.0000 TYP").
+            var hybridDimBlock = new DxfBlockTableRecord { Name = "*D" };
+            db.BlockTable.Add(hybridDimBlock);
+            var hybridDim = new DxfAlignedDimension(
+                new GeoPoint3(0, 50, 0),
+                new GeoPoint3(125, 50, 0),
+                new GeoPoint3(60, 55, 0),
+                "<> TYP",
+                null
+            )
+            {
+                DimBlock = hybridDimBlock,
+            };
+            db.ModelSpace.AppendEntity(hybridDim);
+
+            // Block definition containing a constant ATTDEF: must NOT be searched via INSERT (depth > 0).
+            var constBlock = new DxfBlockTableRecord { Name = "CONST_BLK" };
+            db.BlockTable.Add(constBlock);
+            constBlock.AppendEntity(
+                new DxfAttributeDefinition(GeoPoint3.Origin, "CONST_BLK_TOKEN", "CTAG", "Prompt", null)
+                {
+                    Height = 2.5,
+                    Constant = true,
+                }
+            );
+            db.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 55, 0), constBlock));
 
             // Standalone ATTDEF with tag, prompt, and default.
             var attDef = new DxfAttributeDefinition(
@@ -433,14 +546,25 @@ namespace OpenCAD2D.UnitTest
             Assert.True(CadFind.ReplaceAll(document, fmtHits, "100", "200", options).Succeeded);
             Assert.Equal("\\A1;{\\C1;SPAN 200}", fmtDim.DimensionText);
 
-            // 3b. Empty dimension text searched by measured value (find only — Replace leaves DimensionText empty).
+            // 3b. Empty dimension text and <> override searched by measured value (find only — Replace leaves DimensionText untouched).
             IReadOnlyList<CadFindResult> autoHits = CadFind.Find(document, "125", options, CadFindScope.EntireDrawing);
-            Assert.Single(autoHits);
-            Assert.Equal(autoDim.Handle, autoHits[0].Handle);
+            Assert.Equal(2, autoHits.Count);
+            Assert.Contains(autoHits, h => h.Handle == autoDim.Handle);
+            Assert.Contains(autoHits, h => h.Handle == hybridDim.Handle && h.Text.Contains("TYP"));
             CadFind.ReplaceAll(document, autoHits, "125", "999", options);
             Assert.Equal(string.Empty, autoDim.DimensionText);
+            Assert.Equal("<> TYP", hybridDim.DimensionText);
 
-            // 4a. Standalone ATTDEF searched in tag, prompt, and default (and replaceable).
+            // Replacing literal part of <> override still works.
+            IReadOnlyList<CadFindResult> typHits = CadFind.Find(document, "TYP", options, CadFindScope.EntireDrawing);
+            Assert.Single(typHits);
+            Assert.True(CadFind.ReplaceAll(document, typHits, "TYP", "REF", options).Succeeded);
+            Assert.Equal("<> REF", hybridDim.DimensionText);
+
+            // Constant ATTDEF inside a block definition is not searched via INSERT.
+            Assert.Empty(CadFind.Find(document, "CONST_BLK_TOKEN", options, CadFindScope.EntireDrawing));
+
+            // 4a. Standalone ATTDEF searched in tag, prompt, and default; tag replace enforces valid uppercase tag (skips spaces).
             IReadOnlyList<CadFindResult> attDefHits = CadFind.Find(
                 document,
                 "ALPHA",
@@ -448,10 +572,14 @@ namespace OpenCAD2D.UnitTest
                 CadFindScope.EntireDrawing
             );
             Assert.Equal(3, attDefHits.Count);
-            Assert.True(CadFind.ReplaceAll(document, attDefHits, "ALPHA", "BETA", options).Succeeded);
+            CadFindResult tagHit = attDefHits.Single(h => h.Text == "TAG_ALPHA");
+            CadFind.Replace(document, tagHit, "ALPHA", "b c", options);
+            Assert.Equal("TAG_ALPHA", attDef.Tag);
+
+            Assert.True(CadFind.ReplaceAll(document, attDefHits, "ALPHA", "beta", options).Succeeded);
             Assert.Equal("TAG_BETA", attDef.Tag);
-            Assert.Equal("Prompt BETA", attDef.Prompt);
-            Assert.Equal("DEF_BETA", attDef.TextString);
+            Assert.Equal("Prompt beta", attDef.Prompt);
+            Assert.Equal("DEF_beta", attDef.TextString);
 
             // 4b. MLEADER block attribute value searched (and replaceable).
             IReadOnlyList<CadFindResult> mlHits = CadFind.Find(
