@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -42,6 +43,18 @@ namespace OpenCAD2D
         };
 
         private CadMassProperties() { }
+
+        /// <summary>Gets whether the analysed regions lie on the XY plane (Z = 0, normal parallel to Z).</summary>
+        internal bool IsOnXyPlane { get; private set; }
+
+        /// <summary>Gets the least 3D corner of the box of the regions.</summary>
+        internal GeoPoint3 BoxMin3 { get; private set; }
+
+        /// <summary>Gets the greatest 3D corner of the box of the regions.</summary>
+        internal GeoPoint3 BoxMax3 { get; private set; }
+
+        /// <summary>Gets the 3D centroid of the regions.</summary>
+        internal GeoPoint3 Centroid3 { get; private set; }
 
         /// <summary>Gets the area: that of the outer loops less that of the holes.</summary>
         internal double Area { get; private set; }
@@ -86,11 +99,20 @@ namespace OpenCAD2D
         internal GeoVector2 DirectionJ { get; private set; }
 
         /// <summary>
-        /// Works out the properties of regions.
+        /// Works out the properties of coplanar regions.
         /// </summary>
-        /// <param name="shapes">The regions, flat on the XY plane.</param>
+        /// <param name="shapes">The coplanar regions.</param>
         /// <returns>The properties; null where the regions have no area.</returns>
-        internal static CadMassProperties Of(IEnumerable<DxfRegionShape> shapes)
+        internal static CadMassProperties Of(IEnumerable<DxfRegionShape> shapes) => Of(shapes, Tolerance.Default);
+
+        /// <summary>
+        /// Works out the properties of coplanar regions: full 2D moments when they lie on the XY plane (Z = 0),
+        /// or area, perimeter, 3D bounding box and 3D centroid when they lie on any other plane, as AutoCAD 2021 reports them.
+        /// </summary>
+        /// <param name="shapes">The coplanar regions.</param>
+        /// <param name="tolerance">The tolerance used to test whether the plane lies at Z = 0.</param>
+        /// <returns>The properties; null where the regions have no area.</returns>
+        internal static CadMassProperties Of(IEnumerable<DxfRegionShape> shapes, Tolerance tolerance)
         {
             double area = 0.0,
                 perimeter = 0.0,
@@ -101,11 +123,15 @@ namespace OpenCAD2D
                 pxy = 0.0;
             double minX = double.PositiveInfinity,
                 minY = double.PositiveInfinity,
+                minZ = double.PositiveInfinity,
                 maxX = double.NegativeInfinity,
-                maxY = double.NegativeInfinity;
+                maxY = double.NegativeInfinity,
+                maxZ = double.NegativeInfinity;
             bool hasOrigin = false;
-            double ox = 0.0,
-                oy = 0.0;
+            bool onXyPlane = true;
+            GeoPoint3 origin = GeoPoint3.Origin;
+            GeoVector3 uAxis = GeoVector3.XAxis;
+            GeoVector3 vAxis = GeoVector3.YAxis;
 
             foreach (DxfRegionShape shape in shapes)
             {
@@ -113,13 +139,35 @@ namespace OpenCAD2D
                 {
                     if (!hasOrigin && loop.Curves != null && loop.Curves.Count > 0)
                     {
-                        GeoPoint3 p0 = loop.Curves[0].StartPoint;
-                        ox = p0.X;
-                        oy = p0.Y;
+                        origin = loop.Curves[0].StartPoint;
+                        GeoVector3 normal = shape.Normal;
+                        double normalLen = normal.Length;
+
+                        if (normalLen > 1E-12)
+                        {
+                            normal /= normalLen;
+                        }
+                        else
+                        {
+                            normal = GeoVector3.ZAxis;
+                        }
+
+                        onXyPlane = Math.Abs(normal.Z) >= 1.0 - 1E-9 && Math.Abs(origin.Z) <= tolerance.EqualPoint;
+
+                        if (onXyPlane)
+                        {
+                            uAxis = GeoVector3.XAxis;
+                            vAxis = GeoVector3.YAxis;
+                        }
+                        else
+                        {
+                            new GeoPlane3(origin, normal).GetAxes(out uAxis, out vAxis);
+                        }
+
                         hasOrigin = true;
                     }
 
-                    double[] sums = LoopIntegrals(loop.Curves, ox, oy);
+                    double[] sums = LoopIntegrals(loop.Curves, origin, uAxis, vAxis);
 
                     // An outer loop adds its area and a hole takes its area away, whichever way the curves were found to run.
                     if ((sums[0] < 0.0) != loop.IsHole)
@@ -140,7 +188,7 @@ namespace OpenCAD2D
 
                     foreach (DxfCurve curve in loop.Curves)
                     {
-                        Extend(curve, ref minX, ref minY, ref maxX, ref maxY);
+                        Extend(curve, ref minX, ref minY, ref minZ, ref maxX, ref maxY, ref maxZ);
                     }
                 }
             }
@@ -150,15 +198,33 @@ namespace OpenCAD2D
                 return null;
             }
 
-            double cxLocal = sx / area;
-            double cyLocal = sy / area;
-            double cx = ox + cxLocal;
-            double cy = oy + cyLocal;
+            double cuLocal = sx / area;
+            double cvLocal = sy / area;
+            GeoPoint3 centroid3 = origin + uAxis * cuLocal + vAxis * cvLocal;
+
+            if (!onXyPlane)
+            {
+                return new CadMassProperties
+                {
+                    IsOnXyPlane = false,
+                    Area = area,
+                    Perimeter = perimeter,
+                    BoxMin = new GeoPoint2(minX, minY),
+                    BoxMax = new GeoPoint2(maxX, maxY),
+                    BoxMin3 = new GeoPoint3(minX, minY, minZ),
+                    BoxMax3 = new GeoPoint3(maxX, maxY, maxZ),
+                    Centroid = new GeoPoint2(centroid3.X, centroid3.Y),
+                    Centroid3 = centroid3,
+                };
+            }
+
+            double cx = centroid3.X;
+            double cy = centroid3.Y;
 
             // About the centroid (computed in shifted coordinates to prevent cancellation at large coordinates).
-            double ixc = ixx - area * cyLocal * cyLocal;
-            double iyc = iyy - area * cxLocal * cxLocal;
-            double pc = pxy - area * cxLocal * cyLocal;
+            double ixc = ixx - area * cvLocal * cvLocal;
+            double iyc = iyy - area * cuLocal * cuLocal;
+            double pc = pxy - area * cuLocal * cvLocal;
 
             // World moments via the parallel-axis theorem from the centroidal moments.
             double worldIxx = ixc + area * cy * cy;
@@ -174,11 +240,15 @@ namespace OpenCAD2D
             double s = Math.Sin(turn);
             return new CadMassProperties
             {
+                IsOnXyPlane = true,
                 Area = area,
                 Perimeter = perimeter,
                 BoxMin = new GeoPoint2(minX, minY),
                 BoxMax = new GeoPoint2(maxX, maxY),
+                BoxMin3 = new GeoPoint3(minX, minY, minZ),
+                BoxMax3 = new GeoPoint3(maxX, maxY, maxZ),
                 Centroid = new GeoPoint2(cx, cy),
+                Centroid3 = centroid3,
                 MomentX = worldIxx,
                 MomentY = worldIyy,
                 ProductXY = -worldPxy,
@@ -207,6 +277,22 @@ namespace OpenCAD2D
             string areaUnit = inches ? " sq in" : string.Empty;
             string momentUnit = inches ? " sq in sq in" : string.Empty;
             string N(double value) => CadCommandContext.FormatFixed(value, places);
+
+            if (!IsOnXyPlane)
+            {
+                return new List<string>
+                {
+                    " ----------------   REGIONS   ----------------",
+                    "Area:                    " + N(Area) + areaUnit,
+                    "Perimeter:               " + N(Perimeter) + lenUnit,
+                    "Bounding box:         X: " + N(BoxMin3.X) + "  --  " + N(BoxMax3.X) + lenUnit,
+                    "                      Y: " + N(BoxMin3.Y) + "  --  " + N(BoxMax3.Y) + lenUnit,
+                    "                      Z: " + N(BoxMin3.Z) + "  --  " + N(BoxMax3.Z) + lenUnit,
+                    "Centroid:             X: " + N(Centroid3.X) + lenUnit,
+                    "                      Y: " + N(Centroid3.Y) + lenUnit,
+                    "                      Z: " + N(Centroid3.Z) + lenUnit,
+                };
+            }
 
             return new List<string>
             {
@@ -256,10 +342,13 @@ namespace OpenCAD2D
 
             for (int i = 0; i < lines.Count; i++)
             {
-                int trailing =
-                    i < 7 || i == 10 || i == 11 ? 1
-                    : i >= 12 ? 0
-                    : 2;
+                int trailing = !IsOnXyPlane
+                    ? 1
+                    : (
+                        i < 7 || i == 10 || i == 11 ? 1
+                        : i >= 12 ? 0
+                        : 2
+                    );
                 text.Append(lines[i]).Append(' ', trailing).Append("\r\n");
 
                 if (i == 0)
@@ -276,7 +365,12 @@ namespace OpenCAD2D
         /// integrals of x, of y, of x squared, of y squared and of x times y; the sign says which way round the curves were
         /// taken.
         /// </summary>
-        private static double[] LoopIntegrals(IReadOnlyList<DxfCurve> curves, double ox, double oy)
+        private static double[] LoopIntegrals(
+            IReadOnlyList<DxfCurve> curves,
+            GeoPoint3 origin,
+            GeoVector3 uAxis,
+            GeoVector3 vAxis
+        )
         {
             var sums = new double[6];
 
@@ -305,20 +399,27 @@ namespace OpenCAD2D
                 at = forward ? end : start;
             }
 
-            Integrate(curves[0], forward, ox, oy, sums);
+            Integrate(curves[0], forward, origin, uAxis, vAxis, sums);
 
             for (int i = 1; i < curves.Count; i++)
             {
                 forward = at.DistanceTo(curves[i].StartPoint) <= at.DistanceTo(curves[i].EndPoint);
                 at = forward ? curves[i].EndPoint : curves[i].StartPoint;
-                Integrate(curves[i], forward, ox, oy, sums);
+                Integrate(curves[i], forward, origin, uAxis, vAxis, sums);
             }
 
             return sums;
         }
 
-        /// <summary>Adds the boundary integrals of one curve to the sums, shifted by (<paramref name="ox"/>, <paramref name="oy"/>).</summary>
-        private static void Integrate(DxfCurve curve, bool forward, double ox, double oy, double[] sums)
+        /// <summary>Adds the boundary integrals of one curve to the sums, projected onto the local plane frame (<paramref name="origin"/>, <paramref name="uAxis"/>, <paramref name="vAxis"/>).</summary>
+        private static void Integrate(
+            DxfCurve curve,
+            bool forward,
+            GeoPoint3 origin,
+            GeoVector3 uAxis,
+            GeoVector3 vAxis,
+            double[] sums
+        )
         {
             double t0 = curve.StartParam;
             double t1 = curve.EndParam;
@@ -357,13 +458,11 @@ namespace OpenCAD2D
                 {
                     double t = mid + half * Nodes[k];
                     GeoPoint3 point = curve.GetPointAtParameter(t);
-                    double dx;
-                    double dy;
+                    GeoVector3 tangent;
 
                     if (line)
                     {
-                        dx = straight.X;
-                        dy = straight.Y;
+                        tangent = straight;
                     }
                     else
                     {
@@ -373,13 +472,19 @@ namespace OpenCAD2D
                         GeoPoint3 a1 = curve.GetPointAtParameter(t + h);
                         GeoPoint3 b1 = curve.GetPointAtParameter(t - h);
                         GeoPoint3 b2 = curve.GetPointAtParameter(t - 2.0 * h);
-                        dx = (-a2.X + 8.0 * a1.X - 8.0 * b1.X + b2.X) / (12.0 * h);
-                        dy = (-a2.Y + 8.0 * a1.Y - 8.0 * b1.Y + b2.Y) / (12.0 * h);
+                        tangent = new GeoVector3(
+                            (-a2.X + 8.0 * a1.X - 8.0 * b1.X + b2.X) / (12.0 * h),
+                            (-a2.Y + 8.0 * a1.Y - 8.0 * b1.Y + b2.Y) / (12.0 * h),
+                            (-a2.Z + 8.0 * a1.Z - 8.0 * b1.Z + b2.Z) / (12.0 * h)
+                        );
                     }
 
+                    double dx = tangent.DotProduct(uAxis);
+                    double dy = tangent.DotProduct(vAxis);
                     double w = Weights[k] * half * sign;
-                    double x = point.X - ox;
-                    double y = point.Y - oy;
+                    GeoVector3 offset = point - origin;
+                    double x = offset.DotProduct(uAxis);
+                    double y = offset.DotProduct(vAxis);
                     sums[0] += 0.5 * (x * dy - y * dx) * w;
                     sums[1] += 0.5 * x * x * dy * w;
                     sums[2] -= 0.5 * y * y * dx * w;
@@ -390,8 +495,16 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Takes the box of a curve into the box so far: its ends, points along it, and the places an arc reaches furthest in X and Y.</summary>
-        private static void Extend(DxfCurve curve, ref double minX, ref double minY, ref double maxX, ref double maxY)
+        /// <summary>Takes the 3D box of a curve into the box so far: its ends, points along it, and the places an arc reaches furthest along the axes.</summary>
+        private static void Extend(
+            DxfCurve curve,
+            ref double minX,
+            ref double minY,
+            ref double minZ,
+            ref double maxX,
+            ref double maxY,
+            ref double maxZ
+        )
         {
             var points = new List<GeoPoint3> { curve.StartPoint, curve.EndPoint };
 
@@ -434,8 +547,10 @@ namespace OpenCAD2D
             {
                 minX = Math.Min(minX, point.X);
                 minY = Math.Min(minY, point.Y);
+                minZ = Math.Min(minZ, point.Z);
                 maxX = Math.Max(maxX, point.X);
                 maxY = Math.Max(maxY, point.Y);
+                maxZ = Math.Max(maxZ, point.Z);
             }
         }
     }

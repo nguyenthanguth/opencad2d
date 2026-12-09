@@ -137,8 +137,9 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Region_OfThreeLinesAndOneThatMeetsThemAtATee_MakesNone()
+        public void Region_OfThreeLinesAndADanglingTailAtACorner_MakesOneRegionAndKeepsTail()
         {
+            // AutoCAD 2021 (rg58b probe:55-137): triangle + corner tail creates 1 region and leaves the tail intact.
             var database = new DxfDatabase("AC1027");
             DxfLine[] lines =
             {
@@ -156,9 +157,11 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = CadDocument.From(database, "tee.dxf");
             CadCommandSession session = Start(document, "REGION", lines.Select(l => l.Handle).ToArray(), Enter);
 
-            Assert.Contains("0 loops extracted.", session.History);
-            Assert.Contains("0 Regions created.", session.History);
-            Assert.Empty(Regions(document));
+            Assert.Contains("1 loop extracted.", session.History);
+            Assert.Contains("1 Region created.", session.History);
+            DxfUnknownEntity region = Assert.Single(Regions(document));
+            Assert.Equal(50.0, region.GetRegionShape().Area, 6);
+            Assert.False(lines[3].IsErased);
         }
 
         [Fact]

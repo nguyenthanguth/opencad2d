@@ -123,6 +123,9 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            // AutoCAD 2021 excludes regions already chosen in the source set from the subtract set.
+            var sourceHandles = new HashSet<string>(sources.Select(p => p.Handle), StringComparer.OrdinalIgnoreCase);
+
             c.Write("Select solids, surfaces, and regions to subtract ..");
 
             foreach (CadPrompt prompt in c.SelectObjects())
@@ -135,7 +138,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            List<RegionPart> tools = RegionParts(c, c.SelectedInOrder());
+            List<RegionPart> tools = RegionParts(c, c.SelectedInOrder().Where(h => !sourceHandles.Contains(h)));
 
             if (tools.Count == 0)
             {
