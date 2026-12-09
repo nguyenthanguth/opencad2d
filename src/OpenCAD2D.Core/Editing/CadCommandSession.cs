@@ -1498,7 +1498,10 @@ namespace OpenCAD2D
                 }
 
                 return Answer(
-                    new CadInput(CadInputKind.Selection, default, 0.0, null, new[] { found[0] }),
+                    new CadInput(CadInputKind.Selection, clicked ?? default, 0.0, null, new[] { found[0] })
+                    {
+                        IsPickedAt = clicked.HasValue,
+                    },
                     Prompt.Text,
                     null
                 );
@@ -1506,6 +1509,15 @@ namespace OpenCAD2D
 
             if (Prompt.Kind != CadPromptKind.Selection)
             {
+                if (_lispFeeding)
+                {
+                    string refusal =
+                        Prompt.Kind == CadPromptKind.Point ? PointRefusal()
+                        : Prompt.Kind == CadPromptKind.Keyword ? (Prompt.Refusal ?? "Invalid option keyword.")
+                        : Refused(Prompt);
+                    return Invalid(refusal, Prompt.Text);
+                }
+
                 return Prompt.NumericOnly ? Invalid(Refused(Prompt)) : false;
             }
 
