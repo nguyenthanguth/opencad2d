@@ -175,7 +175,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ByBlockTransparency_InheritsTheBlockReferencesTransparency()
+        public void ByBlockTransparency_StaysByBlock_AsAutoCadBurstDoes()
         {
             CadDocument document = Blank();
             DxfDatabase db = document.Database;
@@ -191,17 +191,29 @@ namespace OpenCAD2D.UnitTest
                     Transparency = DxfTransparency.ByBlock,
                 }
             );
+            var tagDef = new DxfAttributeDefinition(new GeoPoint3(0, 10, 0), "X", "TAG", "Tag", null)
+            {
+                Transparency = DxfTransparency.ByBlock,
+            };
+            block.AppendEntity(tagDef);
             var fifty = new DxfTransparency(127);
             var reference = new DxfBlockReference(new GeoPoint3(0, 0, 0), block) { Transparency = fifty };
+            var tag = new DxfAttributeReference();
+            tag.SetAttributeFromBlock(tagDef, reference.BlockTransform);
+            tag.TextString = "VAR";
+            tag.Transparency = DxfTransparency.ByBlock;
+            reference.AttributeCollection.AppendAttribute(tag);
             document.ApplyEdit("insert", null, s => s.Append(document.ModelSpace, reference));
             CadCommandSession session = Session(document);
 
             Run(session, "BURST", new[] { reference.Handle }, Enter);
 
             DxfLine line = Assert.Single(All<DxfLine>(document.ModelSpace));
-            Assert.Equal(fifty, line.Transparency);
-            DxfDBText text = Assert.Single(All<DxfDBText>(document.ModelSpace));
-            Assert.Equal(fifty, text.Transparency);
+            Assert.Equal(DxfTransparency.ByBlock, line.Transparency);
+            var texts = All<DxfDBText>(document.ModelSpace).Where(t => t.GetType() == typeof(DxfDBText)).ToList();
+            Assert.Equal(2, texts.Count);
+            Assert.Equal(DxfTransparency.ByBlock, texts.Single(t => t.TextString == "HALF").Transparency);
+            Assert.Equal(DxfTransparency.ByBlock, texts.Single(t => t.TextString == "VAR").Transparency);
         }
 
         [Fact]

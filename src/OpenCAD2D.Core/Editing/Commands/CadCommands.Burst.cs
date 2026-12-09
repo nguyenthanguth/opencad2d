@@ -10,11 +10,10 @@ namespace OpenCAD2D
     /// objects) but with its attributes kept as the TEXT (an attribute of several lines an MTEXT) of the value each shows,
     /// placed and looking as the attribute did, an invisible one too; a constant attribute of the block's definition becomes
     /// a TEXT of its value, a variable one's definition is left out (its value is the attribute's). What comes out on layer 0
-    /// goes to the layer of the reference; what is ByBlock takes the reference's colour, linetype, lineweight and
-    /// transparency. A block of 3 lines and the attribute MARK of value B-12 comes out as 3 lines and the text B-12, on the
-    /// layer of the reference. An external reference, a MINSERT, a non-uniformly scaled reference under EXPLMODE=0, a block
-    /// that may not be exploded and the part of a model that owns it are passed over as EXPLODE passes them over, with the
-    /// same counts and wording.
+    /// goes to the layer of the reference; what is ByBlock takes the reference's colour and linetype. A block of 3 lines and
+    /// the attribute MARK of value B-12 comes out as 3 lines and the text B-12, on the layer of the reference. An external
+    /// reference, a MINSERT, a non-uniformly scaled reference under EXPLMODE=0, a block that may not be exploded and the part
+    /// of a model that owns it are passed over as EXPLODE passes them over, with the same counts and wording.
     /// </summary>
     internal static partial class CadCommands
     {
@@ -180,11 +179,6 @@ namespace OpenCAD2D
                 if (piece.LineWeight == DxfLineWeight.ByBlock)
                 {
                     piece.LineWeight = insert.LineWeight;
-                }
-
-                if (piece.Transparency.IsByBlock)
-                {
-                    piece.Transparency = insert.Transparency;
                 }
             }
 

@@ -3417,10 +3417,10 @@ BURST (Express Tools) asks `Select objects:` for block references and explodes e
 into their item source objects), but its attributes come out as TEXTs of the values they show (an attribute of several
 lines as an MTEXT), placed, styled and on the layer they were, an invisible one too, and a constant attribute of the
 block's definition becomes a TEXT of its value where a variable one is left out. What comes out on layer 0 goes to the
-layer of the reference, and what is ByBlock takes the reference's colour, linetype, lineweight and transparency. External
-references (`1 was an external reference.`), MINSERTs (`1 was minserted.`), non-uniformly or negatively scaled references
-under `EXPLMODE = 0` (`1 was not uniformly and positively scaled.`) and blocks that may not be exploded (`1 could not be
-exploded.`) are passed over without erasing them. One undo step.
+layer of the reference, and what is ByBlock takes the reference's colour and linetype. External references (`1 was an
+external reference.`), MINSERTs (`1 was minserted.`), non-uniformly or negatively scaled references under `EXPLMODE = 0`
+(`1 was not uniformly and positively scaled.`) and blocks that may not be exploded (`1 could not be exploded.`) are passed
+over without erasing them. One undo step.
 
 TXTEXP (Express Tools) writes `Select text to be EXPLODED: `, asks `Select objects:` for TEXT and MTEXT (not the text of a
 leader), replaces each with the lines of its letters and says `2 text object(s) have been exploded to lines.` and `The line
@@ -5749,9 +5749,10 @@ objects on a locked layer are left, with `1 was on a locked layer.`. COPYTOLAYER
 copy:`, then `Specify the destination layer name or [?/= (select object)] <0>:` with the current layer as Enter: a name, ? for
 the list, or = to take the layer of an object picked. A name the drawing has not asks `The layer 'Cable' does not exist. Do you
 want to create it? [Yes/No]:`. The copies are made on the layer at once (`1 object(s) copied and placed on layer "Steel".`) and
-`Specify base point or [Displacement/eXit] <eXit>:` moves them (preserving 3D `Z` elevation): two points (the second, or Enter, `use first point as
-displacement`), or Displacement and a 3D vector; eXit leaves them where the originals stand. The copy and the move are one undo
-step. A name with a character a layer name cannot hold says `Invalid characters in layer name.` and asks again.
+`Specify base point or [Displacement/eXit] <eXit>:` moves them (preserving 3D `Z` elevation): two points (the second, or
+Enter, `use first point as displacement`), or Displacement and a 3D vector; eXit leaves them where the originals stand.
+The copy and the move are one undo step. A name with a character a layer name cannot hold says `Invalid characters in
+layer name.` and asks again.
 
 ### LAYWALK and LAYTRANS
 

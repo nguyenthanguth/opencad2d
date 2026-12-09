@@ -4,7 +4,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** `BURST` now refuses external references (`1 was an external reference.`) instead of erasing them, honours `EXPLMODE = 0` (`1 was not uniformly and positively scaled.`), bursts associative arrays into their item source objects, reports `1 was minserted.` / `1 could not be exploded.` matching `EXPLODE`, and inherits `ByBlock` transparency from the block reference (`docs/presenter/editing.md`).
+- **FIXED.** `BURST` now refuses external references (`1 was an external reference.`) instead of erasing them, honours `EXPLMODE = 0` (`1 was not uniformly and positively scaled.`), bursts associative arrays into their item source objects, and reports `1 was minserted.` / `1 could not be exploded.` matching `EXPLODE` (`docs/presenter/editing.md`).
 - **FIXED.** `TXTEXP` now emits open polylines on layer `0` for TrueType underline (`%%U`, `\L`), overline (`%%O`, `\O`) and strikethrough (`%%K`, `\K`) marks (`docs/presenter/editing.md`).
 - **FIXED.** `COPYTOLAYER` and `-COPYTOLAYER` now preserve 3D `Z` elevation for `Displacement`, two-point and first-point-as-displacement moves (`docs/presenter/editing.md`).
 - **FIXED.** `LAYDEL`/`-LAYDEL`, `LAYMRG`/`-LAYMRG` and `CadLayerEditor.DeleteWithObjects`/`Merge` now refuse locked source layers (`Layer "<name>" is locked and cannot be deleted.` / `merged.`), and `-LAYDEL`/`-LAYMRG` `Undo` writes `Everything has been undone.` when the selected-layer list empties (`docs/presenter/editing.md`).
