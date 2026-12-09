@@ -91,9 +91,10 @@ namespace OpenCAD2D
                     )
                     .Asking(LinetypeScale)
             );
-            registry.AddVariable(Flag("PSLTSCALE", ReadPsltscale, WritePsltscale, "$PSLTSCALE"));
+            registry.AddVariable(Flag("PSLTSCALE", ReadPsltscale, WritePsltscale, "$PSLTSCALE").CoercingLispToBit());
             registry.AddVariable(
                 Flag("MSLTSCALE", s => s.Document.Database.MsLtScale, (c, v) => c.Database.MsLtScale = v, "MSLTSCALE")
+                    .CoercingLispToBit()
             );
 
             // Dimensions and text.
@@ -228,6 +229,52 @@ namespace OpenCAD2D
             );
             registry.AddVariable(
                 CadSystemVariable.Number(
+                    "CHAMFERC",
+                    true,
+                    CadSystemVariable.RealBound.Finite,
+                    false,
+                    s => s.Document.Database.Chamferc,
+                    (c, v) => c.Database.Chamferc = v,
+                    "$CHAMFERC",
+                    check: v => v < 0.0 ? "Cannot set CHAMFERC to that value." : null
+                )
+            );
+            registry.AddVariable(
+                CadSystemVariable.Angle(
+                    "CHAMFERD",
+                    true,
+                    s => s.Document.Database.Chamferd,
+                    (c, v) => c.Database.Chamferd = v,
+                    "$CHAMFERD",
+                    true
+                )
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "CHAMMODE",
+                        false,
+                        0,
+                        1,
+                        s => ReadChamferMode(s.Document.Database),
+                        (c, v) => WriteChamferMode(c.Database, v)
+                    )
+                    .KeptIn(CadVariableStorage.NotSaved)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "TRIMMODE",
+                        false,
+                        0,
+                        1,
+                        s => Kept(s, "trimmode", 1.0) != 0.0 ? 1 : 0,
+                        (c, v) => c.Remember("trimmode", v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable.Number(
                     "OFFSETDIST",
                     false,
                     CadSystemVariable.RealBound.Finite,
@@ -237,7 +284,7 @@ namespace OpenCAD2D
                 )
             );
 
-            // Points.
+            // Points. AutoCAD accepts only 0..4 plus optional bitmasks 32 (circle), 64 (square) or 96 (both).
             registry.AddVariable(
                 CadSystemVariable.Whole(
                     "PDMODE",
@@ -245,7 +292,8 @@ namespace OpenCAD2D
                     0,
                     100,
                     s => s.Document.Database.Pdmode,
-                    (c, v) => c.Database.Pdmode = v
+                    (c, v) => c.Database.Pdmode = v,
+                    check: (_, v) => (v & 31) <= 4 ? null : "Cannot set PDMODE to that value."
                 )
             );
             registry.AddVariable(
@@ -260,11 +308,21 @@ namespace OpenCAD2D
             );
 
             // Selection, kept by the app as AutoCAD keeps it in the registry.
-            registry.AddVariable(
-                CadSystemVariable
-                    .Whole("PICKSTYLE", false, 0, 3, s => s.Document.PickStyle, (c, v) => c.Document.PickStyle = v)
-                    .KeptIn(CadVariableStorage.App)
+            CadSystemVariable pickStyle = CadSystemVariable
+                .Whole("PICKSTYLE", false, 0, 3, s => s.Document.PickStyle, (c, v) => c.Document.PickStyle = v)
+                .KeptIn(CadVariableStorage.App);
+            // AutoCAD 2021 (accoreconsole): (setvar "PICKSTYLE" v) accepts any integer without error, keeping the
+            // previous value when v is outside 0..3, whereas command-line SETVAR still rejects out-of-range values.
+            Func<CadCommandContext, object, bool> pickStyleDefault = pickStyle.SetWholeFromLisp(
+                0,
+                3,
+                s => s.Document.PickStyle,
+                (c, v) => c.Document.PickStyle = v
             );
+            pickStyle.AllowingLispSet(
+                (c, v) => CadSystemVariable.TryWhole(v, out int n) && (n < 0 || n > 3 || pickStyleDefault(c, n))
+            );
+            registry.AddVariable(pickStyle);
             registry.AddVariable(
                 CadSystemVariable
                     .Whole(
@@ -737,8 +795,8 @@ namespace OpenCAD2D
                     .ReadOnly(
                         "EXTMIN",
                         CadVariableKind.Point,
-                        s => CadSystemVariable.Show(s.Document.Database.Extmin, true),
-                        s => CoordinatesOf(s.Document.Database.Extmin)
+                        s => CadSystemVariable.Show(CadZoom.ReadSpaceExtents(s.Document, false), true),
+                        s => CoordinatesOf(CadZoom.ReadSpaceExtents(s.Document, false))
                     )
                     .KeptIn(CadVariableStorage.Drawing)
             );
@@ -747,8 +805,8 @@ namespace OpenCAD2D
                     .ReadOnly(
                         "EXTMAX",
                         CadVariableKind.Point,
-                        s => CadSystemVariable.Show(s.Document.Database.Extmax, true),
-                        s => CoordinatesOf(s.Document.Database.Extmax)
+                        s => CadSystemVariable.Show(CadZoom.ReadSpaceExtents(s.Document, true), true),
+                        s => CoordinatesOf(CadZoom.ReadSpaceExtents(s.Document, true))
                     )
                     .KeptIn(CadVariableStorage.Drawing)
             );

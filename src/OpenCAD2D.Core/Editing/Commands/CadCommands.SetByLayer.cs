@@ -11,9 +11,9 @@ namespace OpenCAD2D
     /// properties it will change, "Select objects or [Settings]:", then "Change ByBlock to ByLayer? [Yes/No] &lt;Yes&gt;:" and
     /// "Include blocks? [Yes/No] &lt;Yes&gt;:", and the words of the count: "3 objects modified, 1 object did not need to be
     /// changed." Settings asks the typed form of AutoCAD's dialog, "Enter a property to toggle
-    /// [Color/LType/LWeight/Transparency/Material/PStyle] &lt;done&gt;:", each answer switching one property on or off in the
-    /// variable SETBYLAYERMODE (1 colour, 2 linetype, 4 lineweight, 8 material, 16 plot style, 32 transparency, 64 change ByBlock to
-    /// ByLayer, 128 include blocks; 255 in a new session). Each selected object has the properties on set to ByLayer; an object
+    /// [Color/LType/LWeight/Transparency/Material/PStyle]:", each answer switching one property on or off in the
+    /// variable SETBYLAYERMODE (1 colour, 2 linetype, 4 lineweight, 8 material, 16 plot style, 32 change ByBlock to
+    /// ByLayer, 64 include blocks, 128 transparency; 255 in a new session). Each selected object has the properties on set to ByLayer; an object
     /// whose property is ByBlock is left alone where ByBlock is not to be changed. Included blocks are the objects of the block
     /// definition of each block reference selected, nested references too, and the attributes of the reference, which any other
     /// reference of the same block shows changed as well.
@@ -25,9 +25,16 @@ namespace OpenCAD2D
         private const int SetByLayerLineweight = 4;
         private const int SetByLayerMaterial = 8;
         private const int SetByLayerPlotStyle = 16;
-        private const int SetByLayerTransparency = 32;
-        private const int SetByLayerByBlock = 64;
-        private const int SetByLayerBlocks = 128;
+        private const int SetByLayerByBlock = 32;
+        private const int SetByLayerBlocks = 64;
+        private const int SetByLayerTransparency = 128;
+        private const int SetByLayerPropertyBits =
+            SetByLayerColor
+            | SetByLayerLinetype
+            | SetByLayerLineweight
+            | SetByLayerMaterial
+            | SetByLayerPlotStyle
+            | SetByLayerTransparency;
 
         private static readonly KeyValuePair<string, int>[] SetByLayerProperties =
         {
@@ -44,11 +51,11 @@ namespace OpenCAD2D
         /// <summary>The properties of the mode that apply to the drawing: plot style only where it has named plot styles.</summary>
         private static int SetByLayerActive(CadCommandContext c)
         {
-            int mode = SetByLayerMode(c.Session) & 63;
+            int mode = SetByLayerMode(c.Session) & SetByLayerPropertyBits;
             return c.Database.PlotStyleMode ? mode & ~SetByLayerPlotStyle : mode;
         }
 
-        /// <summary>"Current active settings: Color Linetype ..." for the properties the mode has on, "(empty)" for none.</summary>
+        /// <summary>"Current active settings: Color Linetype ..." for the properties the mode has on, or "Current active settings:" for none.</summary>
         private static string SetByLayerSettingsText(CadCommandContext c)
         {
             int mode = SetByLayerActive(c);
@@ -67,7 +74,9 @@ namespace OpenCAD2D
                 }
             }
 
-            return "Current active settings: " + (names.Count == 0 ? "(empty)" : string.Join(" ", names));
+            return names.Count == 0
+                ? "Current active settings:"
+                : "Current active settings: " + string.Join(" ", names);
         }
 
         private static IEnumerable<CadPrompt> SetByLayer(CadCommandContext c)
@@ -141,6 +150,14 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            int what = SetByLayerActive(c);
+
+            if (what == 0)
+            {
+                c.Write("No properties selected to change.");
+                yield break;
+            }
+
             int mode = SetByLayerMode(c.Session);
             yield return CadPrompt.ForKeyword(
                 "Change ByBlock to ByLayer?",
@@ -172,13 +189,6 @@ namespace OpenCAD2D
                 | (byBlock ? SetByLayerByBlock : 0)
                 | (blocks ? SetByLayerBlocks : 0);
             c.Remember("setbylayermode", mode);
-            int what = SetByLayerActive(c);
-
-            if (what == 0)
-            {
-                c.Write("No properties selected to change.");
-                yield break;
-            }
 
             var reached = new List<DxfEntity>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -250,8 +260,7 @@ namespace OpenCAD2D
                     "Enter a property to toggle",
                     named
                         ? new[] { "Color", "LType", "LWeight", "Transparency", "Material", "PStyle" }
-                        : new[] { "Color", "LType", "LWeight", "Transparency", "Material" },
-                    "done"
+                        : new[] { "Color", "LType", "LWeight", "Transparency", "Material" }
                 );
                 yield return named ? ask : ask.Hiding("PStyle");
 

@@ -1047,6 +1047,7 @@ namespace OpenCAD2D
             }
 
             ForgetUndoMarks();
+            _lastUndoBatch = 1;
             _realTimeStep = null;
             _realTimeViewStep = null;
             IReadOnlyList<CadEditRecord> records = RecordsOf(undone);
@@ -1073,6 +1074,7 @@ namespace OpenCAD2D
             }
 
             UndoListEnded = false;
+            _lastUndoBatch = 0;
             LimitUndo();
             _realTimeStep = null;
             _realTimeViewStep = null;
@@ -1963,9 +1965,12 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Forgets the steps undone, which a new step cannot be redone after.</summary>
-        private void ForgetRedo()
+        /// <summary>Forgets the steps undone, which a new step or command cannot be redone after.</summary>
+        internal void ForgetRedo()
         {
+            _redoneMarks.Clear();
+            _lastUndoBatch = 0;
+
             if (_steps.Count > _position)
             {
                 if (_savedPosition > _position)
@@ -3210,12 +3215,14 @@ namespace OpenCAD2D
             public HashSet<string> Layers { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         }
 
-        /// <summary>Whether a setting changes how every space is drawn: $LTSCALE, $PDMODE, $PDSIZE, $ATTMODE, $FILLMODE and $QTEXTMODE of the header, PDFFRAME and PDFOSNAP of the document.</summary>
+        /// <summary>Whether a setting changes how every space is drawn: $LTSCALE, $PSLTSCALE, MSLTSCALE, CANNOSCALE, $PDMODE, $PDSIZE, $ATTMODE, $FILLMODE and $QTEXTMODE of the header, PDFFRAME and PDFOSNAP of the document.</summary>
         private static bool Redraws(string property) =>
             string.Equals(property, PdfFrameProperty, StringComparison.Ordinal)
             || string.Equals(property, PdfOsnapProperty, StringComparison.Ordinal)
             || string.Equals(property, "$LTSCALE", StringComparison.Ordinal)
             || string.Equals(property, "$PSLTSCALE", StringComparison.Ordinal)
+            || string.Equals(property, "MSLTSCALE", StringComparison.Ordinal)
+            || string.Equals(property, "CANNOSCALE", StringComparison.Ordinal)
             || string.Equals(property, "$PDMODE", StringComparison.Ordinal)
             || string.Equals(property, "$PDSIZE", StringComparison.Ordinal)
             || string.Equals(property, "$ATTMODE", StringComparison.Ordinal)

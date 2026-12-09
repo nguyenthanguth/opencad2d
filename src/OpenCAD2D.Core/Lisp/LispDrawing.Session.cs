@@ -279,76 +279,40 @@ namespace OpenCAD2D.Lisp
             }
 
             GeoPoint2 at = session.Ucs.ToWorld(new GeoPoint2(point.X, point.Y));
-            GeoPoint2? best = CadCalcSnap.SnapAt(session, mask, at, session.LastPoint);
+            GeoPoint3? best = CadCalcSnap.SnapAt3(session, mask, at, session.LastPoint);
 
             if (!best.HasValue)
             {
                 return null;
             }
 
-            GeoPoint2 ucs = session.Ucs.ToUcs(best.Value);
-            return LispInterpreter.ListOf(new object[] { ucs.X, ucs.Y, 0.0 });
+            GeoPoint2 ucs = session.Ucs.ToUcs(new GeoPoint2(best.Value.X, best.Value.Y));
+            return LispInterpreter.ListOf(new object[] { ucs.X, ucs.Y, best.Value.Z });
         }
 
         /// <summary>Whether <paramref name="typed"/> is at least 3 characters and is a prefix of <paramref name="full"/> (AutoCAD <c>osnap</c> mode matching).</summary>
         private static bool MatchesOsnapPrefix(string typed, string full) =>
-            typed.Length >= 3 && typed.Length <= full.Length && full.StartsWith(typed, StringComparison.Ordinal);
+            typed.Length >= 3
+            && typed.Length <= full.Length
+            && full.StartsWith(typed, StringComparison.OrdinalIgnoreCase);
 
         private static CadSnapKind? KindOfName(string name)
         {
-            if (MatchesOsnapPrefix(name, "endpoint"))
+            foreach (CadCommandSession.BuiltInSnapWord entry in CadCommandSession.BuiltInSnapWords)
             {
-                return CadSnapKind.Endpoint;
-            }
+                // AutoCAD's (osnap) does not accept Extension or Parallel (they require resting the cursor).
+                if (entry.Kind == CadSnapKind.Extension || entry.Kind == CadSnapKind.Parallel)
+                {
+                    continue;
+                }
 
-            if (MatchesOsnapPrefix(name, "midpoint"))
-            {
-                return CadSnapKind.Midpoint;
-            }
-
-            if (MatchesOsnapPrefix(name, "center"))
-            {
-                return CadSnapKind.Center;
-            }
-
-            if (MatchesOsnapPrefix(name, "node"))
-            {
-                return CadSnapKind.Node;
-            }
-
-            if (MatchesOsnapPrefix(name, "quadrant"))
-            {
-                return CadSnapKind.Quadrant;
-            }
-
-            if (MatchesOsnapPrefix(name, "intersection"))
-            {
-                return CadSnapKind.Intersection;
-            }
-
-            if (MatchesOsnapPrefix(name, "insertion"))
-            {
-                return CadSnapKind.Insertion;
-            }
-
-            if (MatchesOsnapPrefix(name, "perpendicular"))
-            {
-                return CadSnapKind.Perpendicular;
-            }
-
-            if (MatchesOsnapPrefix(name, "tangent"))
-            {
-                return CadSnapKind.Tangent;
-            }
-
-            if (MatchesOsnapPrefix(name, "nearest"))
-            {
-                return CadSnapKind.Nearest;
-            }
-
-            if (MatchesOsnapPrefix(name, "apparent") || MatchesOsnapPrefix(name, "appint"))
-            {
-                return CadSnapKind.ApparentIntersection;
+                if (
+                    MatchesOsnapPrefix(name, entry.Word)
+                    || (entry.AltWord != null && MatchesOsnapPrefix(name, entry.AltWord))
+                )
+                {
+                    return entry.Kind;
+                }
             }
 
             return null;

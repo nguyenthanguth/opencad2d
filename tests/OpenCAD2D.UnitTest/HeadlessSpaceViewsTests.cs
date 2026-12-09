@@ -457,7 +457,7 @@ namespace OpenCAD2D.UnitTest
             // does (view-restore-redo-l2.out), so ZOOM P prints "No previous view saved." and stays at 200 @ (100,50).
             Run(session, "REDO");
             Assert.True(session.Document.CurrentSpace.IsModel);
-            Run(session, "REDO");
+            Run(session, "MREDO", "1");
             Assert.Equal("Layout1", session.Document.CurrentSpace.Name);
             Assert.Equal(200.0, ViewSize(session), 6);
             AssertCenter(100.0, 50.0, session);
@@ -504,7 +504,7 @@ namespace OpenCAD2D.UnitTest
             Run(layered, "TILEMODE", "0");
             Run(layered, "ZOOM", "C", "100,50", "200");
             Run(layered, "-VIEW", "S", "PVL");
-            Run(layered, "-VIEW", "E", "L", "PVL", "S");
+            Run(layered, "-VIEW", "E", "L", "PVL", "S", Enter, Enter);
             Run(layered, "ZOOM", "C", "10,10", "40");
             Run(layered, "TILEMODE", "1");
             CadLayerEditor.SetOn(layered.Document, "A", false);

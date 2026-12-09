@@ -371,7 +371,9 @@ namespace OpenCAD2D.UnitTest
             Run(session, "N");
             Assert.False(document.Database.LayerTable.Has("GHU1"));
             Assert.True(document.Database.LayerTable.Has("GHU2"));
-            Assert.Equal("Deleting layer \"GHU1\".", session.History[session.History.Count - 2].TrimEnd());
+            Assert.DoesNotContain(session.History, l => l.StartsWith("Deleting layer ", StringComparison.Ordinal));
+            Assert.DoesNotContain(session.History, l => l.Contains("Deleting layer"));
+            Assert.DoesNotContain(session.History, l => l.Contains("layer deleted."));
         }
 
         [Fact]

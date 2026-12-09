@@ -60,15 +60,15 @@ namespace OpenCAD2D
                 yield return CadPrompt.ForString("Enter text style(s) to list", "*");
                 string pattern =
                     c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0 ? c.Input.Text.Trim() : "*";
-                ListStyles(c, pattern);
+                ListStyles(c, pattern, current);
                 yield break;
             }
 
             bool exists = c.Database.TextStyleTable.Has(name);
-            string typeface = exists ? c.Database.TextStyleTable[name].Font.TypeFace : string.Empty;
+            string fullFontName = exists ? FullFontName(c.Database.TextStyleTable[name].Font) : string.Empty;
             c.Write(
                 exists
-                    ? (typeface.Length > 0 ? "Existing style. Full font name = " + typeface : "Existing style.")
+                    ? (fullFontName.Length > 0 ? "Existing style. Full font name = " + fullFontName : "Existing style.")
                     : "New style."
             );
             // A new style starts from the defaults, txt 0 high and 1 wide, and not from the current style, as AutoCAD's does.
@@ -76,20 +76,24 @@ namespace OpenCAD2D
                 ? CadTextStyleSettings.Of(c.Database.TextStyleTable[name])
                 : new CadTextStyleSettings();
             string[] yesNo = { "Yes", "No" };
-            string font = settings.Font.TypeFace.Length > 0 ? settings.Font.TypeFace : settings.FileName;
+            string font =
+                settings.Font.TypeFace.Length > 0
+                    ? settings.Font.TypeFace
+                    : settings.FileName
+                        + (settings.BigFontFileName.Length > 0 ? "," + settings.BigFontFileName : string.Empty);
             yield return CadPrompt.ForString("Specify font name or font filename (for SHX)", font);
 
             if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0)
             {
-                if (!Font(c, settings, c.Input.Text.Trim()))
+                if (!Font(c, settings, c.Input.Text.Trim(), out string fontError))
                 {
-                    c.Write("Font not available.");
+                    c.Write(fontError);
                     yield break;
                 }
             }
 
-            // Annotative asks whether the style is, and whether its text matches the orientation of the layout (not kept: the library
-            // holds no such flag), and the height is asked again.
+            // Annotative asks whether the style is, and whether its text matches the orientation of the layout (stored in
+            // AcadAnnoPO extended data), and the height is asked again.
             while (true)
             {
                 yield return CadPrompt
@@ -106,8 +110,18 @@ namespace OpenCAD2D
                     if (settings.Annotative)
                     {
                         yield return CadPrompt
-                            .ForKeyword("Match text orientation to layout?", yesNo, "No")
+                            .ForKeyword(
+                                "Match text orientation to layout?",
+                                yesNo,
+                                settings.MatchOrientation ? "Yes" : "No"
+                            )
                             .Refusing("Yes or No, please.");
+                        settings.MatchOrientation =
+                            c.Input.Is("Yes") || (settings.MatchOrientation && !c.Input.Is("No"));
+                    }
+                    else
+                    {
+                        settings.MatchOrientation = false;
                     }
 
                     continue;
@@ -250,91 +264,341 @@ namespace OpenCAD2D
         };
 
         /// <summary>
-        /// Takes a font typed, as AutoCAD's -STYLE does: an SHX where it is named .shx, is one of AutoCAD's own SHX files (romans,
-        /// txt), is the presenter's own (opencad2d, written opencad2d.shx) or is found by the fonts of the drawing; a TrueType
-        /// family where one of that exact name is installed (Arial) or the file is named .ttf, .ttc or .otf; else an SHX file by
-        /// the name typed (nosuchfont.shx), which the presenter draws in its substitute.
+        /// Takes a font typed, as AutoCAD 2021's -STYLE does: optional comma-separated SHX + BigFont
+        /// (<c>txt.shx,bigfont.shx</c> or <c>txt,bigfont</c>), a known SHX file (AutoCAD's own, built-in <c>opencad2d</c>,
+        /// or located on the drawing's font folders), an installed TrueType family (including <c>Bold</c>, <c>Italic</c>
+        /// and <c>Bold Italic</c> suffixes) or an existing TrueType file (<c>.ttf</c>, <c>.ttc</c>, <c>.otf</c>);
+        /// unknown fonts are refused with AutoCAD's error message without creating or altering the style.
         /// </summary>
-        private static bool Font(CadCommandContext c, CadTextStyleSettings settings, string typed)
+        private static bool Font(CadCommandContext c, CadTextStyleSettings settings, string typed, out string error)
         {
             if (CadTrueTypeFonts.HasInvalidPathChars(typed))
+            {
+                error = "Font not available.";
+                return false;
+            }
+
+            int comma = typed.IndexOf(',');
+
+            if (comma >= 0)
+            {
+                if (typed.IndexOf(',', comma + 1) >= 0)
+                {
+                    error = "Font not available.";
+                    return false;
+                }
+
+                string primaryTyped = typed.Substring(0, comma).Trim();
+                string bigTyped = typed.Substring(comma + 1).Trim();
+                string resolvedPrimary;
+
+                if (primaryTyped.Length == 0)
+                {
+                    if (!TryDefaultPrimaryShx(settings, out resolvedPrimary, out error))
+                    {
+                        return false;
+                    }
+                }
+                else
+                {
+                    if (
+                        !TryResolveSingleFont(
+                            c,
+                            primaryTyped,
+                            out resolvedPrimary,
+                            out DxfFontDescriptor primaryTtf,
+                            out error
+                        )
+                    )
+                    {
+                        return false;
+                    }
+
+                    if (primaryTtf.TypeFace.Length > 0)
+                    {
+                        settings.FileName = resolvedPrimary;
+                        settings.BigFontFileName = string.Empty;
+                        settings.Font = primaryTtf;
+                        settings.Vertical = false;
+                        return true;
+                    }
+                }
+
+                if (bigTyped.Length == 0)
+                {
+                    settings.FileName = resolvedPrimary;
+                    settings.BigFontFileName = string.Empty;
+                    settings.Font = default;
+                    error = null;
+                    return true;
+                }
+
+                if (!TryResolveBigFont(c, bigTyped, out string resolvedBig, out error))
+                {
+                    return false;
+                }
+
+                settings.FileName = resolvedPrimary;
+                settings.BigFontFileName = resolvedBig;
+                settings.Font = default;
+                error = null;
+                return true;
+            }
+
+            if (TryResolveStandaloneBigFont(c, typed, out string standaloneBig))
+            {
+                if (!TryDefaultPrimaryShx(settings, out string defaultPrimary, out error))
+                {
+                    return false;
+                }
+
+                settings.FileName = defaultPrimary;
+                settings.BigFontFileName = standaloneBig;
+                settings.Font = default;
+                error = null;
+                return true;
+            }
+
+            if (!TryResolveSingleFont(c, typed, out string fileName, out DxfFontDescriptor font, out error))
             {
                 return false;
             }
 
+            settings.FileName = fileName;
+            settings.BigFontFileName = string.Empty;
+            settings.Font = font;
+
+            if (font.TypeFace.Length > 0)
+            {
+                settings.Vertical = false;
+            }
+
+            return true;
+        }
+
+        private static bool TryDefaultPrimaryShx(
+            CadTextStyleSettings settings,
+            out string primaryFileName,
+            out string error
+        )
+        {
+            if (settings.Font.TypeFace.Length > 0 || string.IsNullOrWhiteSpace(settings.FileName))
+            {
+                primaryFileName = null;
+                error = "Font not available.";
+                return false;
+            }
+
+            string currentFile = settings.FileName.Trim();
+            primaryFileName =
+                CadTrueTypeFonts.SafeExtension(currentFile) == ".shx" ? currentFile : currentFile + ".shx";
+            error = null;
+            return true;
+        }
+
+        private static bool TryResolveStandaloneBigFont(CadCommandContext c, string typed, out string bigFileName) =>
+            TryResolveBigFont(c, typed, out bigFileName, out _);
+
+        private static bool IsKnownAutoCadShx(string bareName) =>
+            Array.Exists(AutoCadShxFonts, n => string.Equals(n, bareName, StringComparison.OrdinalIgnoreCase))
+            && !CadFonts.IsKnownBigFont(bareName);
+
+        private static bool TryResolveBigFont(
+            CadCommandContext c,
+            string typed,
+            out string bigFileName,
+            out string error
+        )
+        {
+            bigFileName = null;
+
+            if (CadTrueTypeFonts.HasInvalidPathChars(typed))
+            {
+                error = "Font not available.";
+                return false;
+            }
+
+            string ext = CadTrueTypeFonts.SafeExtension(typed);
+
+            if (ext.Length > 0 && ext != ".shx")
+            {
+                error = typed + " is a normal font, not a bigfont.";
+                return false;
+            }
+
+            string candidate = ext == ".shx" ? typed : typed + ".shx";
+            string located = c.Document.Fonts.Locate(candidate, c.Document.FontFolder);
+            bool isBig;
+
+            if (located != null)
+            {
+                ShxFont loaded = CadFonts.Load(located);
+                isBig = loaded != null && loaded.Kind == ShxFontKind.BigFont;
+            }
+            else
+            {
+                isBig = CadFonts.IsKnownBigFont(candidate);
+            }
+
+            if (!isBig)
+            {
+                error = typed + " is a normal font, not a bigfont.";
+                return false;
+            }
+
+            bigFileName = candidate;
+            error = null;
+            return true;
+        }
+
+        private static bool TryResolveSingleFont(
+            CadCommandContext c,
+            string typed,
+            out string fileName,
+            out DxfFontDescriptor font,
+            out string error
+        )
+        {
+            fileName = null;
+            font = default;
             string extension = CadTrueTypeFonts.SafeExtension(typed);
 
             if (extension == ".shx")
             {
-                settings.FileName = typed;
-                settings.Font = default;
+                string bare = typed.Substring(0, typed.Length - 4);
+                bool knownShx =
+                    bare.Length > 0
+                    && (
+                        CadFonts.IsBuiltIn(typed)
+                        || IsKnownAutoCadShx(bare)
+                        || c.Document.Fonts.Locate(typed, c.Document.FontFolder) != null
+                    );
+
+                if (!knownShx)
+                {
+                    error = "Font not available.";
+                    return false;
+                }
+
+                fileName = typed;
+                error = null;
                 return true;
             }
 
             if (CadTrueTypeFonts.IsTrueTypeExtension(extension))
             {
+                string stem = CadTrueTypeFonts.SafeFileNameWithoutExtension(typed);
+
+                if (string.IsNullOrWhiteSpace(stem))
+                {
+                    error = "Font not available.";
+                    return false;
+                }
+
                 bool bold = false;
                 bool italic = false;
 
                 if (!CadTrueTypeFonts.TryFaceOf(typed, out string family, out bold, out italic))
                 {
-                    family = CadTrueTypeFonts.SafeFileNameWithoutExtension(typed);
+                    if (c.Document.Fonts.Locate(typed, c.Document.FontFolder) == null)
+                    {
+                        error = "Font file doesn't exist.";
+                        return false;
+                    }
+
+                    family = stem;
                 }
 
-                if (string.IsNullOrWhiteSpace(family))
-                {
-                    return false;
-                }
-
-                settings.FileName = typed;
-                settings.BigFontFileName = string.Empty;
-                settings.Font = new DxfFontDescriptor(family, bold, italic, 0, 34);
-                settings.Vertical = false;
+                fileName = typed;
+                font = new DxfFontDescriptor(family, bold, italic, 0, 34);
+                error = null;
                 return true;
             }
 
-            bool knownShx =
+            bool knownBareShx =
                 CadFonts.IsBuiltIn(typed)
-                || Array.Exists(AutoCadShxFonts, n => string.Equals(n, typed, StringComparison.OrdinalIgnoreCase))
+                || IsKnownAutoCadShx(typed)
                 || c.Document.Fonts.Locate(typed + ".shx", c.Document.FontFolder) != null;
-            string installed = knownShx
-                ? null
-                : CadTrueTypeFonts.Families.FirstOrDefault(f =>
-                    string.Equals(f, typed, StringComparison.OrdinalIgnoreCase)
-                );
 
-            if (installed == null)
+            if (knownBareShx)
             {
-                settings.FileName = typed + ".shx";
-                settings.Font = default;
+                fileName = typed + ".shx";
+                error = null;
                 return true;
             }
 
-            settings.FileName = CadTrueTypeFonts.FileOf(installed);
-            settings.BigFontFileName = string.Empty;
-            settings.Font = new DxfFontDescriptor(installed, false, false, 0, 34);
-            settings.Vertical = false;
-            return true;
+            if (
+                CadTrueTypeFonts.TryResolveName(
+                    typed,
+                    out string installedFamily,
+                    out bool ttfBold,
+                    out bool ttfItalic,
+                    out string ttfFile
+                )
+            )
+            {
+                fileName = ttfFile;
+                font = new DxfFontDescriptor(installedFamily, ttfBold, ttfItalic, 0, 34);
+                error = null;
+                return true;
+            }
+
+            error = "Font not available.";
+            return false;
         }
 
-        /// <summary>STYLE ?: each matching style as AutoCAD lists it, its font files, height, width factor, obliquing angle and generation.</summary>
-        private static void ListStyles(CadCommandContext c, string pattern)
+        /// <summary>Formats a TrueType style's full font name (e.g. <c>Arial Bold Italic</c>), or empty for an SHX style.</summary>
+        private static string FullFontName(DxfFontDescriptor font)
         {
-            bool any = false;
+            if (string.IsNullOrEmpty(font.TypeFace))
+            {
+                return string.Empty;
+            }
+
+            if (font.Bold && font.Italic)
+            {
+                return font.TypeFace + " Bold Italic";
+            }
+
+            if (font.Bold)
+            {
+                return font.TypeFace + " Bold";
+            }
+
+            if (font.Italic)
+            {
+                return font.TypeFace + " Italic";
+            }
+
+            return font.TypeFace;
+        }
+
+        /// <summary>STYLE ? and -TEXT/-MTEXT Style ?: each matching style as AutoCAD 2021 lists it, sorted by name.</summary>
+        private static void ListStyles(CadCommandContext c, string pattern, string current = null)
+        {
+            var matched = new List<DxfTextStyleTableRecord>();
 
             foreach (DxfTextStyleTableRecord style in CadTextStyleEditor.Styles(c.Database))
             {
-                if (!CadWildcard.IsMatch(style.Name, pattern, true))
+                if (CadWildcard.IsMatch(style.Name, pattern, true))
                 {
-                    continue;
+                    matched.Add(style);
                 }
+            }
 
-                any = true;
-                string files =
-                    style.Font.TypeFace.Length > 0
-                        ? style.Font.TypeFace
-                        : style.FileName
-                            + (style.BigFontFileName.Length > 0 ? ", " + style.BigFontFileName : string.Empty);
+            matched.Sort((a, b) => CompareRegAppNames(a.Name, b.Name));
+
+            c.Write("Text styles:");
+
+            foreach (DxfTextStyleTableRecord style in matched)
+            {
+                string fullFont = FullFontName(style.Font);
+                string fontPart =
+                    fullFont.Length > 0
+                        ? "Font typeface: " + fullFont
+                        : "Font files: "
+                            + style.FileName
+                            + (style.BigFontFileName.Length > 0 ? "," + style.BigFontFileName : string.Empty);
                 var generation = new List<string>();
 
                 if ((style.FlagBits & 2) != 0)
@@ -352,7 +616,8 @@ namespace OpenCAD2D
                     generation.Add("Vertical");
                 }
 
-                c.Write("Style name: \"" + style.Name + "\"  Font files: " + files);
+                string quotedName = ("\"" + style.Name + "\"").PadRight(12);
+                c.Write("Style name: " + quotedName + "  " + fontPart);
                 c.Write(
                     "   Height: "
                         + style.TextSize.ToString("0.0000", CultureInfo.InvariantCulture)
@@ -361,15 +626,15 @@ namespace OpenCAD2D
                         + "  Obliquing angle: "
                         + Number(style.ObliquingAngle * 180.0 / Math.PI)
                 );
-                c.Write("   Generation: " + (generation.Count == 0 ? "Normal" : string.Join(", ", generation)));
+                c.Write("   Generation: " + (generation.Count == 0 ? "Normal" : string.Join(" ", generation)));
             }
 
-            if (!any)
+            if (matched.Count == 0)
             {
                 c.Write("  No matching text styles found.");
             }
 
-            c.Write("Current text style:  \"" + CadTextStyleEditor.Current(c.Database) + "\"");
+            c.Write("Current text style: \"" + (current ?? CadTextStyleEditor.Current(c.Database)) + "\"");
         }
     }
 }

@@ -22,9 +22,11 @@ namespace OpenCAD2D.UnitTest
         public void Dispose() => _folder.Dispose();
 
         [Fact]
-        public void DashStyle_UnknownFontNameWithDot_StaysShxInsteadOfTrueType()
+        public void DashStyle_LocatedFontNameWithDot_StaysShxInsteadOfTrueType()
         {
+            _folder.Write("my.1.shx", ShxFiles.Unifont());
             CadDocument document = Blank();
+            document.Fonts = new CadFonts(new[] { _folder.FullPath }, string.Empty, null);
             CadCommandSession session = Session(document);
 
             Run(session, "-STYLE", "OC_DOT", "my.1", "0", "1", "0", "N", "N", "N");

@@ -140,13 +140,47 @@ namespace OpenCAD2D.UnitTest
             Assert.True(document.SetViewportView(handle, P(1000, 500), 800, "ZOOM", true).Succeeded);
             Assert.True(document.SetViewportView(handle, P(900, 500), 800, "PAN", true).Succeeded);
             Assert.True(document.SetViewportView(handle, P(900, 500), 600, "ZOOM", true).Succeeded);
+            CadUndoStep realTime = document.NextUndo;
+            Assert.Equal("ZOOM", realTime.Name);
+            Assert.Equal(3, realTime.Records.Count);
+
+            // Typed ZOOM is recorded as its own step, and a real-time zoom after it starts a new step,
+            // while UNDO Control Combine Yes undoes and redoes consecutive ZOOM/PAN steps together in one U/REDO.
+            Run(session, "ZOOM", "2X");
+            CadUndoStep typedZoom = document.NextUndo;
+            Assert.NotSame(realTime, typedZoom);
+            Assert.True(document.SetViewportView(handle, P(900, 500), 200, "ZOOM", true).Succeeded);
+            Assert.NotSame(typedZoom, document.NextUndo);
+
+            Assert.True(document.Undo());
+            Assert.Equal(1000, Viewport(document, handle).ViewHeight, 9);
+            Near(P(1000, 500), Viewport(document, handle).ViewCenter);
+            Assert.Same(start, document.NextUndo);
+
+            Assert.True(document.Redo());
+            Assert.Equal(200, Viewport(document, handle).ViewHeight, 9);
+            Near(P(900, 500), Viewport(document, handle).ViewCenter);
+        }
+
+        [Fact]
+        public void RealTimeZoomsAndPansInARow_WhenCombineTurnedOff_UndoTypedZoomSeparately()
+        {
+            CadDocument document = WithViewport(out CadCommandSession session, out string handle);
+            document.UndoCombine = true;
+            session.View = new CadView(800, 600);
+            document.EnterViewport(handle);
+            CadUndoStep start = document.NextUndo;
+
+            Assert.True(document.SetViewportView(handle, P(1000, 500), 800, "ZOOM", true).Succeeded);
+            Assert.True(document.SetViewportView(handle, P(900, 500), 800, "PAN", true).Succeeded);
+            Assert.True(document.SetViewportView(handle, P(900, 500), 600, "ZOOM", true).Succeeded);
             Assert.Equal("ZOOM", document.NextUndo.Name);
             Assert.Equal(3, document.NextUndo.Records.Count);
 
-            // ZOOM typed is a step of its own, as AutoCAD's console undoes ZOOM 2X, ZOOM 2X and -PAN one U each; a real-time
-            // zoom after it starts a step again.
+            // Turning UNDO Control Combine off splits typed ZOOM and subsequent real-time zooms into separate undo steps.
             Run(session, "ZOOM", "2X");
             Assert.True(document.SetViewportView(handle, P(900, 500), 200, "ZOOM", true).Succeeded);
+            document.UndoCombine = false;
             Assert.True(document.Undo());
             Assert.Equal(300, Viewport(document, handle).ViewHeight, 9);
             Assert.True(document.Undo());
@@ -156,7 +190,7 @@ namespace OpenCAD2D.UnitTest
             Near(P(1000, 500), Viewport(document, handle).ViewCenter);
             Assert.Same(start, document.NextUndo);
 
-            // Undone and redone, the step takes no more; a real-time change then is a step of its own.
+            // Undone and redone, the merged real-time step takes no more; with Combine off, a new zoom is its own undo step.
             Assert.True(document.Redo());
             Assert.True(document.SetViewportView(handle, P(900, 500), 100, "ZOOM", true).Succeeded);
             Assert.True(document.Undo());

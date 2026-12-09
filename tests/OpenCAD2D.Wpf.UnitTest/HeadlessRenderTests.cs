@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using SkiaSharp;
 using Xunit;
@@ -51,13 +52,22 @@ namespace OpenCAD2D.Wpf.UnitTest
             Shot shot = Screenshot(file, RenderDrawings.Space(number));
 
             CadDocument document = CadDocument.Open(file);
+            CadRender.Prepare(document);
+            string layout = RenderDrawings.Space(number);
+            CadSpace space =
+                layout == null
+                    ? document.ModelSpace
+                    : document.Spaces.First(s => string.Equals(s.Name, layout, StringComparison.OrdinalIgnoreCase));
+            var view = new CadView(shot.Canvas.Width, shot.Canvas.Height);
+            view.ZoomTo(CadZoom.Extents(document, space), CadZoom.ExtentsMarginFraction);
             CadRenderImage drawn = CadRender.Draw(
                 document,
                 new CadRenderOptions
                 {
-                    Layout = RenderDrawings.Space(number),
+                    Layout = layout,
                     Width = shot.Canvas.Width,
                     Height = shot.Canvas.Height,
+                    Box = view.VisibleBox,
                 }
             );
 

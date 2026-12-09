@@ -495,12 +495,13 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void RenameMaterial_AndTheViewStylesOfSheets_SayTheDrawingHoldsNone()
+        public void RenameMaterial_AndTheViewStylesOfSheets_PromptForOldNameAndExitOnEmptyEnter()
         {
             CadDocument document = Blank();
             CadCommandSession session = Start(document, "-RENAME", "M");
 
-            Assert.Contains("This drawing holds no materials.", session.History);
+            Assert.Equal("Enter old material name:", session.PromptText);
+            Run(session, Enter);
             Assert.False(session.IsRunning);
         }
     }

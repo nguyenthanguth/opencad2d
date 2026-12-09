@@ -1199,6 +1199,8 @@ namespace OpenCAD2D
                 database.Pucs = new GeoCoordinateSystem3(Paper.Origin, Paper.XAxis, Paper.YAxis);
                 database.Pucsname = Paper.Name != null && table.Has(Paper.Name) ? Paper.Name : null;
             }
+
+            CadNamedViews.SyncUcsHandles(database);
         }
 
         private void WriteIconTo(DxfDatabase database)

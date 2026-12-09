@@ -148,31 +148,33 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    break;
-                }
+                    if (c.Input.Kind != CadInputKind.Selection)
+                    {
+                        yield break;
+                    }
 
-                if (c.Input.Kind != CadInputKind.Selection)
-                {
-                    yield break;
+                    if (!Cornerable(c, c.Input.Handles[0], true))
+                    {
+                        continue;
+                    }
+
+                    break;
                 }
 
                 string second = c.Input.Handles[0];
                 GeoPoint2 secondPick = c.Input.Point;
 
-                if (Cornerable(c, second, true))
-                {
-                    Marked(c, marks, () =>
-                        Round(
-                            c,
-                            first,
-                            firstPick,
-                            second,
-                            secondPick,
-                            c.Input.Shift ? 0.0 : c.Database.Filletrad,
-                            c.Remembered("trimmode", 1.0) != 0.0
-                        )
-                    );
-                }
+                Marked(c, marks, () =>
+                    Round(
+                        c,
+                        first,
+                        firstPick,
+                        second,
+                        secondPick,
+                        c.Input.Shift ? 0.0 : c.Database.Filletrad,
+                        c.Remembered("trimmode", 1.0) != 0.0
+                    )
+                );
 
                 if (!multiple)
                 {
@@ -266,16 +268,16 @@ namespace OpenCAD2D
 
                     if (c.Input.Kind == CadInputKind.Selection)
                     {
-                        ChamferDistances(c, out double d1, out double d2, out double angle);
+                        ChamferDistances(c, out double pd1, out double pd2, out double pAngle);
                         Marked(c, marks, () =>
                             AllCorners(
                                 c,
                                 c.Input.Handles[0],
                                 false,
-                                d1,
-                                d2,
+                                pd1,
+                                pd2,
                                 c.Remembered("trimmode", 1.0) != 0.0,
-                                angle
+                                pAngle
                             )
                         );
                     }
@@ -342,42 +344,33 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    break;
-                }
+                    if (c.Input.Kind != CadInputKind.Selection)
+                    {
+                        yield break;
+                    }
 
-                if (c.Input.Kind != CadInputKind.Selection)
-                {
-                    yield break;
+                    if (!Cornerable(c, c.Input.Handles[0], false))
+                    {
+                        continue;
+                    }
+
+                    break;
                 }
 
                 string second = c.Input.Handles[0];
                 GeoPoint2 secondPick = c.Input.Point;
+                ChamferDistances(c, out double d1, out double d2, out double angle);
 
-                if (Cornerable(c, second, false))
+                if (c.Input.Shift)
                 {
-                    ChamferDistances(c, out double d1, out double d2, out double angle);
-
-                    if (c.Input.Shift)
-                    {
-                        d1 = 0.0;
-                        d2 = 0.0;
-                        angle = double.NaN;
-                    }
-
-                    Marked(c, marks, () =>
-                        Cut(
-                            c,
-                            first,
-                            firstPick,
-                            second,
-                            secondPick,
-                            d1,
-                            d2,
-                            angle,
-                            c.Remembered("trimmode", 1.0) != 0.0
-                        )
-                    );
+                    d1 = 0.0;
+                    d2 = 0.0;
+                    angle = double.NaN;
                 }
+
+                Marked(c, marks, () =>
+                    Cut(c, first, firstPick, second, secondPick, d1, d2, angle, c.Remembered("trimmode", 1.0) != 0.0)
+                );
 
                 if (!multiple)
                 {
@@ -552,12 +545,19 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Whether CHAMFER cuts by a length and an angle (CHAMMODE 1) rather than two distances.</summary>
-        private static bool ChamferByAngle(CadCommandContext c)
+        /// <summary>Reads CHAMMODE from the drawing header: 1 for Length/Angle, 0 for Distance.</summary>
+        private static int ReadChamferMode(DxfDatabase database)
         {
-            IReadOnlyList<DxfTypedValue> mode = c.Database.GetHeader("$CHAMMODE");
-            return mode != null && mode.Count > 0 && mode[0].Value != null && mode[0].Value.Trim() == "1";
+            IReadOnlyList<DxfTypedValue> mode = database.GetHeader("$CHAMMODE");
+            return mode != null && mode.Count > 0 && mode[0].Value != null && mode[0].Value.Trim() == "1" ? 1 : 0;
         }
+
+        /// <summary>Writes CHAMMODE (0 or 1) to the drawing header.</summary>
+        private static void WriteChamferMode(DxfDatabase database, int value) =>
+            database.SetHeader("$CHAMMODE", new DxfTypedValue(70, value == 0 ? "0" : "1"));
+
+        /// <summary>Whether CHAMFER cuts by a length and an angle (CHAMMODE 1) rather than two distances.</summary>
+        private static bool ChamferByAngle(CadCommandContext c) => ReadChamferMode(c.Database) != 0;
 
         private static void SetChamferMode(CadCommandContext c, bool byAngle)
         {
@@ -566,13 +566,14 @@ namespace OpenCAD2D
                 return;
             }
 
-            string value = byAngle ? "1" : "0";
+            int next = byAngle ? 1 : 0;
+            string value = next == 0 ? "0" : "1";
             c.Apply(
                 new[]
                 {
                     new CadEditRecord(CadEditRecordKind.SettingChanged, null, "$CHAMMODE", byAngle ? "0" : "1", value),
                 },
-                s => s.Database.SetHeader("$CHAMMODE", new DxfTypedValue(70, value))
+                s => WriteChamferMode(s.Database, next)
             );
         }
 
@@ -624,7 +625,17 @@ namespace OpenCAD2D
         {
             DxfEntity entity = c.Document.FindEntity(handle);
             bool kind =
-                entity is DxfLine || entity is DxfPolyline || (fillet && (entity is DxfArc || entity is DxfCircle));
+                entity is DxfLine
+                || entity is DxfPolyline
+                || entity is DxfPolyline2d
+                || (fillet && (entity is DxfArc || entity is DxfCircle || entity is DxfSpline));
+
+            if (!kind && !fillet && (entity is DxfArc || entity is DxfCircle))
+            {
+                // AutoCAD 2021's exact wording when picking an arc or circle in CHAMFER.
+                c.Write("Chamfer requires 2 lines (not arc segments).");
+                return false;
+            }
 
             if (!kind && CadMlineEdit.IsMline(entity))
             {
@@ -683,8 +694,42 @@ namespace OpenCAD2D
                     return Math.Abs(Math.Abs(polyline.Normal.Z) - 1.0) <= tolerance;
                 case DxfPolyline2d heavy:
                     return Math.Abs(Math.Abs(heavy.Normal.Z) - 1.0) <= tolerance;
+                case DxfSpline spline:
+                    return IsFlatSpline(spline);
                 default:
                     return false;
+            }
+        }
+
+        /// <summary>Whether a spline has valid curve data and lies in a horizontal plane (constant Z within point tolerance).</summary>
+        private static bool IsFlatSpline(DxfSpline spline)
+        {
+            try
+            {
+                double z = spline.StartPoint.Z;
+                double eps = Tolerance.Default.EqualPoint;
+
+                for (int i = 0; i < spline.NumControlPoints; i++)
+                {
+                    if (Math.Abs(spline.GetControlPointAt(i).Z - z) > eps)
+                    {
+                        return false;
+                    }
+                }
+
+                for (int i = 0; i < spline.NumFitPoints; i++)
+                {
+                    if (Math.Abs(spline.GetFitPointAt(i).Z - z) > eps)
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
             }
         }
 
@@ -703,7 +748,7 @@ namespace OpenCAD2D
             DxfEntity a = c.Document.FindEntity(first);
             DxfEntity b = c.Document.FindEntity(second);
 
-            if (a is DxfPolyline || b is DxfPolyline)
+            if (IsPolyline2d(a) || IsPolyline2d(b))
             {
                 return PolylineCorner(
                     c,
@@ -725,6 +770,11 @@ namespace OpenCAD2D
             {
                 c.Write("Cannot fillet an object to itself.");
                 return false;
+            }
+
+            if (a is DxfSpline || b is DxfSpline)
+            {
+                return FilletSpline(c, first, firstPick, second, secondPick, radius, trim, preview);
             }
 
             var ends = new List<Trimmed>();
@@ -860,7 +910,7 @@ namespace OpenCAD2D
             DxfEntity a = c.Document.FindEntity(first);
             DxfEntity b = c.Document.FindEntity(second);
 
-            if (a is DxfPolyline || b is DxfPolyline)
+            if (IsPolyline2d(a) || IsPolyline2d(b))
             {
                 return PolylineCorner(
                     c,
@@ -904,7 +954,7 @@ namespace OpenCAD2D
             {
                 if (parallel)
                 {
-                    c.Write("Lines are parallel.");
+                    WriteParallelChamferError(c, lineA, lineB);
                 }
 
                 return false;
@@ -1061,7 +1111,7 @@ namespace OpenCAD2D
 
             if (width <= c.Session.Tolerance.EqualPoint)
             {
-                c.Write("Cannot fillet lines that lie on one line.");
+                c.Write("Collinear lines connot be filleted.");
                 return false;
             }
 
@@ -1287,9 +1337,142 @@ namespace OpenCAD2D
             return true;
         }
 
+        /// <summary>Writes AutoCAD 2021's exact message when CHAMFER encounters collinear or parallel lines.</summary>
+        private static void WriteParallelChamferError(CadCommandContext c, DxfLine a, DxfLine b)
+        {
+            GeoPoint2 a0 = P2(a.StartPoint),
+                a1 = P2(a.EndPoint),
+                b0 = P2(b.StartPoint);
+            GeoVector2 da = a1 - a0;
+            double len = da.Length;
+
+            if (len > c.Session.Tolerance.EqualPoint)
+            {
+                da /= len;
+                double width = Math.Abs((b0 - a0).X * da.Y - (b0 - a0).Y * da.X);
+
+                if (width <= c.Session.Tolerance.EqualPoint)
+                {
+                    c.Write("Collinear lines connot be chamfered.");
+                    return;
+                }
+            }
+
+            c.Write("Lines are parallel");
+            c.Write("*Invalid*");
+        }
+
+        /// <summary>Whether an entity is a 2D lightweight or heavy polyline.</summary>
+        private static bool IsPolyline2d(DxfEntity entity) => entity is DxfPolyline || entity is DxfPolyline2d;
+
+        /// <summary>Whether an entity is a curve-fit or spline-fit old-style 2D polyline.</summary>
+        private static bool IsFittedHeavyPolyline(DxfEntity entity) =>
+            entity is DxfPolyline2d heavy && heavy.PolyType != DxfPoly2dType.SimplePoly;
+
+        /// <summary>Whether an entity is a quadratic or cubic spline-fit old-style 2D polyline.</summary>
+        private static bool IsSplineFitHeavyPolyline(DxfEntity entity) =>
+            entity is DxfPolyline2d heavy
+            && (heavy.PolyType == DxfPoly2dType.QuadSplinePoly || heavy.PolyType == DxfPoly2dType.CubicSplinePoly);
+
         /// <summary>
-        /// FILLET or CHAMFER of two straight segments of one polyline that meet at a vertex: the vertex cut back along both and an
-        /// arc segment or a straight one put between, or, with No trim, an arc or a line drawn apart from the polyline.
+        /// Converts a <see cref="DxfPolyline"/> (by cloning) or a <see cref="DxfPolyline2d"/> (directly for simple/curve-fit
+        /// polylines, or by copying the non-control drawn vertices 1-to-1 for spline-fit polylines) into an isolated working
+        /// <see cref="DxfPolyline"/>.
+        /// </summary>
+        private static bool TryAsLightweight(DxfEntity entity, out DxfPolyline light)
+        {
+            if (entity is DxfPolyline lw)
+            {
+                light = (DxfPolyline)lw.Clone();
+                return light.NumberOfVertices >= 2;
+            }
+
+            if (entity is DxfPolyline2d heavy)
+            {
+                if (IsSplineFitHeavyPolyline(heavy))
+                {
+                    var drawn = new DxfPolyline
+                    {
+                        Normal = heavy.Normal,
+                        Elevation = heavy.Elevation,
+                        Thickness = heavy.Thickness,
+                        Closed = heavy.Closed,
+                        Plinegen = heavy.LinetypeGenerationOn,
+                    };
+                    drawn.SetPropertiesFrom(heavy);
+                    int idx = 0;
+
+                    foreach (DxfVertex2d vertex in heavy)
+                    {
+                        if (vertex.VertexType == DxfVertex2dType.SplineControlVertex)
+                        {
+                            continue;
+                        }
+
+                        GeoPoint3 pos = vertex.Position;
+                        drawn.AddVertexAt(
+                            idx++,
+                            new GeoPoint2(pos.X, pos.Y),
+                            vertex.Bulge,
+                            vertex.StartWidth,
+                            vertex.EndWidth
+                        );
+                    }
+
+                    light = drawn;
+                    return light.NumberOfVertices >= 2;
+                }
+
+                var converted = new DxfPolyline();
+
+                try
+                {
+                    converted.ConvertFrom(heavy, false);
+                }
+                catch (Exception exception)
+                    when (exception is InvalidOperationException || exception is ArgumentException)
+                {
+                    light = null;
+                    return false;
+                }
+
+                light = converted;
+                return light.NumberOfVertices >= 2;
+            }
+
+            light = null;
+            return false;
+        }
+
+        /// <summary>Returns the updated polyline as a heavy <see cref="DxfPolyline2d"/> when requested, else lightweight.</summary>
+        private static DxfEntity ToPolylineKind(DxfPolyline updated, bool asHeavy) =>
+            asHeavy ? (DxfEntity)updated.ConvertTo(false) : updated;
+
+        /// <summary>
+        /// Rebuilds the target polyline entity for the given corners: updates a spline-fit <see cref="DxfPolyline2d"/> in
+        /// place so group 70 (<c>f70=4</c>) and <c>f16</c> control frame vertices stay intact, and converts simple polylines
+        /// back to their original heavy/lightweight kind.
+        /// </summary>
+        private static DxfEntity RebuildTargetPolyline(
+            DxfEntity original,
+            DxfPolyline working,
+            IReadOnlyList<PolyCorner> corners,
+            bool fillet
+        )
+        {
+            if (original is DxfPolyline2d splineHeavy && IsSplineFitHeavyPolyline(splineHeavy))
+            {
+                return RebuildSplineHeavyPolyline(splineHeavy, working, corners, fillet);
+            }
+
+            DxfPolyline rebuilt = RebuildPolyline(working, corners, fillet);
+            return ToPolylineKind(rebuilt, original is DxfPolyline2d);
+        }
+
+        /// <summary>
+        /// FILLET or CHAMFER where at least one picked object is a 2D polyline (lightweight or heavy): handles two segments
+        /// of the same polyline (adjacent straight/arc or non-adjacent straight) and a polyline paired with a line or a
+        /// second polyline (joining them into one polyline on Trim, or adding a separate arc/line on No trim).
         /// </summary>
         private static bool PolylineCorner(
             CadCommandContext c,
@@ -1306,16 +1489,35 @@ namespace OpenCAD2D
             List<DxfEntity> preview
         )
         {
-            if (
-                !string.Equals(first, second, StringComparison.OrdinalIgnoreCase)
-                || !(c.Document.FindEntity(first) is DxfPolyline polyline)
-            )
+            if (!string.Equals(first, second, StringComparison.OrdinalIgnoreCase))
             {
-                c.Write(
-                    "A polyline segment is "
-                        + (fillet ? "filleted" : "chamfered")
-                        + " here only with a segment of the same polyline next to it."
+                return PolylinePair(
+                    c,
+                    first,
+                    firstPick,
+                    second,
+                    secondPick,
+                    fillet,
+                    radius,
+                    d1,
+                    d2,
+                    angle,
+                    trim,
+                    preview
                 );
+            }
+
+            DxfEntity entity = c.Document.FindEntity(first);
+
+            if (entity is DxfPolyline2d fitHeavy && fitHeavy.PolyType == DxfPoly2dType.FitCurvePoly)
+            {
+                c.Write(fillet ? "Cannot fillet polyline arc segments." : "Cannot chamfer polyline arc segments.");
+                return false;
+            }
+
+            if (!TryAsLightweight(entity, out DxfPolyline polyline))
+            {
+                c.Write(fillet ? "Cannot fillet that object." : "Cannot chamfer that object.");
                 return false;
             }
 
@@ -1324,6 +1526,13 @@ namespace OpenCAD2D
             int segments = closed ? count : count - 1;
             int i = SegmentAt(polyline, firstPick, segments);
             int j = SegmentAt(polyline, secondPick, segments);
+
+            if (i == j)
+            {
+                c.Write(fillet ? "Cannot fillet an object to itself." : "Cannot chamfer an object to itself.");
+                return false;
+            }
+
             int vertex = -1;
             bool reversed = false;
 
@@ -1337,10 +1546,40 @@ namespace OpenCAD2D
                 reversed = true;
             }
 
+            if (vertex < 0)
+            {
+                return SamePolylineNonAdjacent(
+                    c,
+                    first,
+                    entity,
+                    polyline,
+                    i,
+                    firstPick,
+                    j,
+                    secondPick,
+                    fillet,
+                    radius,
+                    d1,
+                    d2,
+                    angle,
+                    trim,
+                    preview
+                );
+            }
+
             if (
-                vertex < 0
-                || !Corner(polyline, vertex, fillet, radius, d1, d2, angle, reversed, out PolyCorner corner)
-                || corner.Straight
+                !Corner(
+                    polyline,
+                    vertex,
+                    fillet,
+                    radius,
+                    d1,
+                    d2,
+                    angle,
+                    reversed,
+                    c.Session.Tolerance,
+                    out PolyCorner corner
+                ) || corner.Straight
             )
             {
                 c.Write(
@@ -1381,24 +1620,821 @@ namespace OpenCAD2D
                 return Write(c, new List<Trimmed>(), apart, preview);
             }
 
+            DxfEntity updated = RebuildTargetPolyline(entity, polyline, new[] { corner }, fillet);
+
             if (preview != null)
             {
-                var copy = (DxfPolyline)polyline.Clone();
-                corner.Apply(copy);
-                preview.Add(copy);
+                preview.Add(updated);
                 return true;
             }
 
             CadEditResult result = c.Apply(
                 new[] { new CadEditRecord(CadEditRecordKind.Reshaped, handle, c.Command.Name) },
-                s =>
-                {
-                    corner.Apply((DxfPolyline)s.Document.FindEntity(handle));
-                }
+                s => s.Document.FindEntity(handle).HandOverTo(updated, true, true)
             );
 
             return result.Succeeded;
         }
+
+        /// <summary>
+        /// FILLET or CHAMFER between two non-adjacent straight segments of the same open polyline: removes the segments
+        /// between them and connects them with the fillet arc or chamfer line (matching AutoCAD 2021).
+        /// </summary>
+        private static bool SamePolylineNonAdjacent(
+            CadCommandContext c,
+            string handle,
+            DxfEntity original,
+            DxfPolyline polyline,
+            int segFirst,
+            GeoPoint2 firstPick,
+            int segSecond,
+            GeoPoint2 secondPick,
+            bool fillet,
+            double radius,
+            double d1,
+            double d2,
+            double angle,
+            bool trim,
+            List<DxfEntity> preview
+        )
+        {
+            if (
+                IsFittedHeavyPolyline(original)
+                || polyline.Closed
+                || polyline.GetBulgeAt(segFirst) != 0.0
+                || polyline.GetBulgeAt(segSecond) != 0.0
+            )
+            {
+                c.Write(
+                    fillet ? "Cannot fillet between these two entities." : "Cannot chamfer between these two entities."
+                );
+                return false;
+            }
+
+            DxfLine lineFirst = SegmentLineWorld(polyline, segFirst);
+            DxfLine lineSecond = SegmentLineWorld(polyline, segSecond);
+
+            if (
+                !ComputeStraightPair(
+                    c,
+                    lineFirst,
+                    firstPick,
+                    lineSecond,
+                    secondPick,
+                    fillet,
+                    radius,
+                    d1,
+                    d2,
+                    angle,
+                    out GeoPoint2 corner,
+                    out GeoVector2 u1,
+                    out GeoVector2 u2,
+                    out GeoPoint2 from,
+                    out GeoPoint2 to,
+                    out GeoPoint2 centre,
+                    out double arcRadius,
+                    out bool isParallel
+                )
+            )
+            {
+                return false;
+            }
+
+            if (isParallel)
+            {
+                c.Write("Cannot fillet between these two entities.");
+                return false;
+            }
+
+            if (!trim)
+            {
+                DxfEntity apart = MakeConnectorEntity(c, original, original, fillet, from, to, centre, arcRadius);
+
+                if (apart == null)
+                {
+                    return false;
+                }
+
+                return Write(c, new List<Trimmed>(), apart, preview);
+            }
+
+            bool swapped = segFirst > segSecond;
+            int low = swapped ? segSecond : segFirst;
+            int high = swapped ? segFirst : segSecond;
+            GeoPoint2 lowPt = Local(polyline, swapped ? to : from);
+            GeoPoint2 highPt = Local(polyline, swapped ? from : to);
+            GeoPoint2 lowPrev = polyline.GetPoint2dAt(low);
+            GeoPoint2 highNext = polyline.GetPoint2dAt(high + 1);
+            var rebuilt = CloneEmptyPolyline(polyline, false);
+            int idx = 0;
+
+            for (int k = 0; k <= low; k++)
+            {
+                rebuilt.AddVertexAt(
+                    idx++,
+                    polyline.GetPoint2dAt(k),
+                    k < low ? polyline.GetBulgeAt(k) : 0.0,
+                    polyline.GetStartWidthAt(k),
+                    polyline.GetEndWidthAt(k)
+                );
+            }
+
+            double bulge = 0.0;
+
+            if (fillet && arcRadius > c.Session.Tolerance.EqualPoint)
+            {
+                bulge = ArcBulge(Local(polyline, centre), lowPt, highPt, lowPrev, highNext);
+            }
+
+            if ((highPt - lowPt).Length <= c.Session.Tolerance.EqualPoint)
+            {
+                rebuilt.AddVertexAt(idx++, lowPt, 0.0, polyline.GetStartWidthAt(high), polyline.GetEndWidthAt(high));
+            }
+            else
+            {
+                rebuilt.AddVertexAt(idx++, lowPt, bulge, polyline.GetStartWidthAt(low), polyline.GetEndWidthAt(low));
+                rebuilt.AddVertexAt(idx++, highPt, 0.0, polyline.GetStartWidthAt(high), polyline.GetEndWidthAt(high));
+            }
+
+            for (int k = high + 1; k < polyline.NumberOfVertices; k++)
+            {
+                rebuilt.AddVertexAt(
+                    idx++,
+                    polyline.GetPoint2dAt(k),
+                    polyline.GetBulgeAt(k),
+                    polyline.GetStartWidthAt(k),
+                    polyline.GetEndWidthAt(k)
+                );
+            }
+
+            DxfEntity updated = ToPolylineKind(rebuilt, original is DxfPolyline2d);
+
+            if (preview != null)
+            {
+                preview.Add(updated);
+                return true;
+            }
+
+            return c.Apply(new[] { new CadEditRecord(CadEditRecordKind.Reshaped, handle, c.Command.Name) }, s =>
+                s.Document.FindEntity(handle).HandOverTo(updated, true, true)
+            ).Succeeded;
+        }
+
+        /// <summary>
+        /// FILLET or CHAMFER between two distinct entities where at least one is a 2D polyline (lightweight or heavy):
+        /// supports polyline+line, line+polyline, and polyline+polyline, joining into the surviving polyline on Trim or
+        /// emitting a standalone arc/line on No trim.
+        /// </summary>
+        private static bool PolylinePair(
+            CadCommandContext c,
+            string first,
+            GeoPoint2 firstPick,
+            string second,
+            GeoPoint2 secondPick,
+            bool fillet,
+            double radius,
+            double d1,
+            double d2,
+            double angle,
+            bool trim,
+            List<DxfEntity> preview
+        )
+        {
+            DxfEntity a = c.Document.FindEntity(first);
+            DxfEntity b = c.Document.FindEntity(second);
+            bool aIsPoly = IsPolyline2d(a);
+            bool bIsPoly = IsPolyline2d(b);
+
+            if (!(aIsPoly || a is DxfLine) || !(bIsPoly || b is DxfLine))
+            {
+                c.Write(
+                    fillet ? "Cannot fillet between these two entities." : "Cannot chamfer between these two entities."
+                );
+                return false;
+            }
+
+            if (IsFittedHeavyPolyline(a) || IsFittedHeavyPolyline(b))
+            {
+                if (a is DxfLine || b is DxfLine)
+                {
+                    c.Write(
+                        fillet
+                            ? "Cannot fillet a line with a splined or curved polyline."
+                            : "Cannot chamfer a line with a splined or curved polyline."
+                    );
+                }
+                else
+                {
+                    c.Write(
+                        fillet
+                            ? "Cannot fillet between these two entities."
+                            : "Cannot chamfer between these two entities."
+                    );
+                }
+
+                return false;
+            }
+
+            DxfPolyline polyA = null;
+            DxfPolyline polyB = null;
+            int segA = -1;
+            int segB = -1;
+            DxfLine lineA;
+            DxfLine lineB;
+
+            if (aIsPoly)
+            {
+                if (!TryAsLightweight(a, out polyA))
+                {
+                    c.Write(fillet ? "Cannot fillet that object." : "Cannot chamfer that object.");
+                    return false;
+                }
+
+                segA = SegmentAt(polyA, firstPick, polyA.Closed ? polyA.NumberOfVertices : polyA.NumberOfVertices - 1);
+
+                if (polyA.GetBulgeAt(segA) != 0.0)
+                {
+                    c.Write(
+                        fillet
+                            ? "Cannot fillet between these two entities."
+                            : "Chamfer requires 2 lines (not arc segments)."
+                    );
+                    return false;
+                }
+
+                lineA = SegmentLineWorld(polyA, segA);
+            }
+            else
+            {
+                lineA = (DxfLine)a;
+            }
+
+            if (bIsPoly)
+            {
+                if (!TryAsLightweight(b, out polyB))
+                {
+                    c.Write(fillet ? "Cannot fillet that object." : "Cannot chamfer that object.");
+                    return false;
+                }
+
+                segB = SegmentAt(polyB, secondPick, polyB.Closed ? polyB.NumberOfVertices : polyB.NumberOfVertices - 1);
+
+                if (polyB.GetBulgeAt(segB) != 0.0)
+                {
+                    c.Write(
+                        fillet
+                            ? "Cannot fillet between these two entities."
+                            : "Chamfer requires 2 lines (not arc segments)."
+                    );
+                    return false;
+                }
+
+                lineB = SegmentLineWorld(polyB, segB);
+            }
+            else
+            {
+                lineB = (DxfLine)b;
+            }
+
+            if (
+                !ComputeStraightPair(
+                    c,
+                    lineA,
+                    firstPick,
+                    lineB,
+                    secondPick,
+                    fillet,
+                    radius,
+                    d1,
+                    d2,
+                    angle,
+                    out GeoPoint2 corner,
+                    out GeoVector2 u1,
+                    out GeoVector2 u2,
+                    out GeoPoint2 from,
+                    out GeoPoint2 to,
+                    out GeoPoint2 centre,
+                    out double arcRadius,
+                    out bool isParallel
+                )
+            )
+            {
+                return false;
+            }
+
+            if (!trim)
+            {
+                DxfEntity apart = MakeConnectorEntity(c, a, b, fillet, from, to, centre, arcRadius);
+
+                if (apart == null)
+                {
+                    return false;
+                }
+
+                return Write(c, new List<Trimmed>(), apart, preview);
+            }
+
+            // AutoCAD 2021 keeps the first picked polyline (or the second when a LINE was picked first).
+            bool keepFirst = aIsPoly;
+            string keepHandle = keepFirst ? first : second;
+            string eraseHandle = keepFirst ? second : first;
+            DxfEntity keeperEntity = keepFirst ? a : b;
+            DxfPolyline template = keepFirst ? polyA : polyB;
+            bool asHeavy = keeperEntity is DxfPolyline2d;
+
+            List<PolyVert> chainA = BuildTrimmedChain(
+                aIsPoly ? null : lineA,
+                polyA,
+                segA,
+                corner,
+                u1,
+                from,
+                endsAtTrim: true,
+                template
+            );
+            List<PolyVert> chainB = BuildTrimmedChain(
+                bIsPoly ? null : lineB,
+                polyB,
+                segB,
+                corner,
+                u2,
+                to,
+                endsAtTrim: false,
+                template
+            );
+
+            double connectorBulge = 0.0;
+
+            if (fillet && arcRadius > c.Session.Tolerance.EqualPoint)
+            {
+                GeoPoint2 localFrom = Local(template, from);
+                GeoPoint2 localTo = Local(template, to);
+                GeoPoint2 localCentre = Local(template, centre);
+                GeoPoint2 localPrev = chainA.Count >= 2 ? chainA[chainA.Count - 2].Point : localFrom;
+                GeoPoint2 localNext = chainB.Count >= 2 ? chainB[1].Point : localTo;
+                connectorBulge = isParallel
+                    ? ParallelBulge(localCentre, localFrom, localTo, localFrom - localPrev)
+                    : ArcBulge(localCentre, localFrom, localTo, localPrev, localNext);
+            }
+
+            List<PolyVert> combined = MergeChains(chainA, chainB, connectorBulge, c.Session.Tolerance.EqualPoint);
+
+            if (!keepFirst)
+            {
+                combined = ReverseChain(combined);
+            }
+
+            DxfPolyline merged = CloneEmptyPolyline(template, false);
+
+            for (int k = 0; k < combined.Count; k++)
+            {
+                PolyVert v = combined[k];
+                merged.AddVertexAt(k, v.Point, v.Bulge, v.StartWidth, v.EndWidth);
+            }
+
+            DxfEntity updated = ToPolylineKind(merged, asHeavy);
+
+            if (preview != null)
+            {
+                preview.Add(updated);
+                return true;
+            }
+
+            return c.Apply(
+                new[]
+                {
+                    new CadEditRecord(CadEditRecordKind.Reshaped, keepHandle, c.Command.Name),
+                    new CadEditRecord(CadEditRecordKind.Erased, eraseHandle, c.Command.Name),
+                },
+                s =>
+                {
+                    s.Document.FindEntity(keepHandle).HandOverTo(updated, true, true);
+                    s.Document.FindEntity(eraseHandle).Erase();
+                }
+            ).Succeeded;
+        }
+
+        private struct PolyVert
+        {
+            public GeoPoint2 Point;
+            public double Bulge;
+            public double StartWidth;
+            public double EndWidth;
+        }
+
+        private static bool ComputeStraightPair(
+            CadCommandContext c,
+            DxfLine lineA,
+            GeoPoint2 firstPick,
+            DxfLine lineB,
+            GeoPoint2 secondPick,
+            bool fillet,
+            double radius,
+            double d1,
+            double d2,
+            double angle,
+            out GeoPoint2 corner,
+            out GeoVector2 u1,
+            out GeoVector2 u2,
+            out GeoPoint2 from,
+            out GeoPoint2 to,
+            out GeoPoint2 centre,
+            out double arcRadius,
+            out bool isParallel
+        )
+        {
+            corner = default;
+            u1 = default;
+            u2 = default;
+            from = default;
+            to = default;
+            centre = default;
+            arcRadius = radius;
+            isParallel = false;
+
+            if (
+                !LineCorner(
+                    c,
+                    lineA,
+                    firstPick,
+                    lineB,
+                    secondPick,
+                    fillet ? radius : 0.0,
+                    out corner,
+                    out u1,
+                    out u2,
+                    out bool parallel
+                )
+            )
+            {
+                if (!parallel)
+                {
+                    return false;
+                }
+
+                if (!fillet)
+                {
+                    WriteParallelChamferError(c, lineA, lineB);
+                    return false;
+                }
+
+                GeoPoint2 a0 = P2(lineA.StartPoint),
+                    a1 = P2(lineA.EndPoint),
+                    b0 = P2(lineB.StartPoint),
+                    b1 = P2(lineB.EndPoint);
+                GeoVector2 da = (a1 - a0) / (a1 - a0).Length;
+                GeoVector2 db = (b1 - b0) / (b1 - b0).Length;
+                double width = Math.Abs((b0 - a0).X * da.Y - (b0 - a0).Y * da.X);
+
+                if (width <= c.Session.Tolerance.EqualPoint)
+                {
+                    c.Write("Collinear lines connot be filleted.");
+                    return false;
+                }
+
+                bool atEnd = (firstPick - a1).Length < (firstPick - a0).Length;
+                from = atEnd ? a1 : a0;
+                GeoVector2 outward = atEnd ? da : da * -1.0;
+                to = b0 + db * Dot(from - b0, db);
+                centre = new GeoPoint2((from.X + to.X) / 2.0, (from.Y + to.Y) / 2.0);
+                arcRadius = width / 2.0;
+                corner = from;
+                u1 = outward * -1.0;
+                u2 = Dot(b0 - from, outward) > Dot(b1 - from, outward) ? (b1 - to) : (b0 - to);
+                double u2Len = u2.Length;
+                u2 = u2Len > 1E-12 ? u2 / u2Len : outward * -1.0;
+                isParallel = true;
+                return true;
+            }
+
+            if (fillet)
+            {
+                double half = Math.Acos(Math.Max(-1.0, Math.Min(1.0, u1.X * u2.X + u1.Y * u2.Y))) / 2.0;
+                double along = radius > 0.0 ? radius / Math.Tan(half) : 0.0;
+                from = corner + u1 * along;
+                to = corner + u2 * along;
+
+                if (!KeepsRoom(lineA, corner, u1, along, c) || !KeepsRoom(lineB, corner, u2, along, c))
+                {
+                    c.Write("Fillet radius is too large");
+                    return false;
+                }
+
+                GeoVector2 bisector = u1 + u2;
+                centre = corner + bisector / bisector.Length * (radius / Math.Sin(half));
+                arcRadius = radius;
+                return true;
+            }
+
+            double along2 = d2;
+
+            if (!double.IsNaN(angle))
+            {
+                double between = Math.Acos(Math.Max(-1.0, Math.Min(1.0, u1.X * u2.X + u1.Y * u2.Y)));
+
+                if (!TryChamferSecondDistance(d1, angle, between, out along2))
+                {
+                    c.Write("Invalid chamfer angle.");
+                    return false;
+                }
+            }
+
+            from = corner + u1 * d1;
+            to = corner + u2 * along2;
+
+            if (!KeepsRoom(lineA, corner, u1, d1, c) || !KeepsRoom(lineB, corner, u2, along2, c))
+            {
+                c.Write("Distance is too large.");
+                return false;
+            }
+
+            return true;
+        }
+
+        private static DxfEntity MakeConnectorEntity(
+            CadCommandContext c,
+            DxfEntity a,
+            DxfEntity b,
+            bool fillet,
+            GeoPoint2 from,
+            GeoPoint2 to,
+            GeoPoint2 centre,
+            double arcRadius
+        )
+        {
+            if (fillet)
+            {
+                if (arcRadius <= c.Session.Tolerance.EqualPoint)
+                {
+                    return null;
+                }
+
+                double start = Math.Atan2(from.Y - centre.Y, from.X - centre.X);
+                double end = Math.Atan2(to.Y - centre.Y, to.X - centre.X);
+
+                if (Turn(end - start) > Math.PI)
+                {
+                    double swap = start;
+                    start = end;
+                    end = swap;
+                }
+
+                if (Turn(end - start) <= AngleEpsilon)
+                {
+                    return null;
+                }
+
+                DxfArc arc = Current(
+                    c,
+                    new DxfArc(new GeoPoint3(centre.X, centre.Y, Height(a)), arcRadius, Turn(start), Turn(end))
+                );
+                SameLayer(arc, a, b);
+                return arc;
+            }
+
+            if ((to - from).Length <= c.Session.Tolerance.EqualPoint)
+            {
+                return null;
+            }
+
+            DxfLine cut = Current(
+                c,
+                new DxfLine(new GeoPoint3(from.X, from.Y, Height(a)), new GeoPoint3(to.X, to.Y, Height(a)))
+            );
+            SameLayer(cut, a, b);
+            return cut;
+        }
+
+        private static List<PolyVert> BuildTrimmedChain(
+            DxfLine line,
+            DxfPolyline poly,
+            int seg,
+            GeoPoint2 corner,
+            GeoVector2 way,
+            GeoPoint2 trimWorld,
+            bool endsAtTrim,
+            DxfPolyline targetFrame
+        )
+        {
+            var chain = new List<PolyVert>();
+
+            if (line != null)
+            {
+                GeoPoint2 s = P2(line.StartPoint);
+                GeoPoint2 e = P2(line.EndPoint);
+                GeoPoint2 kept = Dot(s - corner, way) >= Dot(e - corner, way) ? s : e;
+                GeoPoint2 keptLocal = Local(targetFrame, kept);
+                GeoPoint2 trimLocal = Local(targetFrame, trimWorld);
+
+                if (endsAtTrim)
+                {
+                    chain.Add(new PolyVert { Point = keptLocal });
+                    chain.Add(new PolyVert { Point = trimLocal });
+                }
+                else
+                {
+                    chain.Add(new PolyVert { Point = trimLocal });
+                    chain.Add(new PolyVert { Point = keptLocal });
+                }
+
+                return chain;
+            }
+
+            int count = poly.NumberOfVertices;
+            int v0 = seg;
+            int v1 = (seg + 1) % count;
+            GeoPoint2 p0World = World(poly, poly.GetPoint2dAt(v0));
+            GeoPoint2 p1World = World(poly, poly.GetPoint2dAt(v1));
+            bool keepV0 = Dot(p0World - corner, way) >= Dot(p1World - corner, way);
+            GeoPoint2 trimLocalPt = Local(targetFrame, trimWorld);
+            double flipSign = (poly.Normal.Z < 0.0) != (targetFrame.Normal.Z < 0.0) ? -1.0 : 1.0;
+
+            if (keepV0)
+            {
+                // Keep vertices 0..v0 and end at trimLocalPt.
+                for (int k = 0; k <= v0; k++)
+                {
+                    chain.Add(
+                        new PolyVert
+                        {
+                            Point = Local(targetFrame, World(poly, poly.GetPoint2dAt(k))),
+                            Bulge = k < v0 ? poly.GetBulgeAt(k) * flipSign : 0.0,
+                            StartWidth = poly.GetStartWidthAt(k),
+                            EndWidth = poly.GetEndWidthAt(k),
+                        }
+                    );
+                }
+
+                chain.Add(
+                    new PolyVert
+                    {
+                        Point = trimLocalPt,
+                        StartWidth = poly.GetEndWidthAt(v0),
+                        EndWidth = poly.GetEndWidthAt(v0),
+                    }
+                );
+
+                return endsAtTrim ? chain : ReverseChain(chain);
+            }
+
+            // Keep from trimLocalPt forward through v1..end (and back to 0 when closed).
+            chain.Add(
+                new PolyVert
+                {
+                    Point = trimLocalPt,
+                    Bulge = 0.0,
+                    StartWidth = poly.GetStartWidthAt(v0),
+                    EndWidth = poly.GetEndWidthAt(v0),
+                }
+            );
+
+            if (poly.Closed)
+            {
+                for (int step = 0; step < count - 1; step++)
+                {
+                    int k = (v1 + step) % count;
+                    bool last = step == count - 2;
+                    chain.Add(
+                        new PolyVert
+                        {
+                            Point = Local(targetFrame, World(poly, poly.GetPoint2dAt(k))),
+                            Bulge = last ? 0.0 : poly.GetBulgeAt(k) * flipSign,
+                            StartWidth = poly.GetStartWidthAt(k),
+                            EndWidth = poly.GetEndWidthAt(k),
+                        }
+                    );
+                }
+            }
+            else
+            {
+                for (int k = v1; k < count; k++)
+                {
+                    chain.Add(
+                        new PolyVert
+                        {
+                            Point = Local(targetFrame, World(poly, poly.GetPoint2dAt(k))),
+                            Bulge = k < count - 1 ? poly.GetBulgeAt(k) * flipSign : 0.0,
+                            StartWidth = poly.GetStartWidthAt(k),
+                            EndWidth = poly.GetEndWidthAt(k),
+                        }
+                    );
+                }
+            }
+
+            return endsAtTrim ? ReverseChain(chain) : chain;
+        }
+
+        private static List<PolyVert> ReverseChain(List<PolyVert> chain)
+        {
+            int n = chain.Count;
+            var reversed = new List<PolyVert>(n);
+
+            for (int k = n - 1; k >= 0; k--)
+            {
+                reversed.Add(
+                    new PolyVert
+                    {
+                        Point = chain[k].Point,
+                        Bulge = k > 0 ? -chain[k - 1].Bulge : 0.0,
+                        StartWidth = k > 0 ? chain[k - 1].EndWidth : 0.0,
+                        EndWidth = k > 0 ? chain[k - 1].StartWidth : 0.0,
+                    }
+                );
+            }
+
+            return reversed;
+        }
+
+        private static List<PolyVert> MergeChains(
+            List<PolyVert> chainA,
+            List<PolyVert> chainB,
+            double connectorBulge,
+            double tol
+        )
+        {
+            var merged = new List<PolyVert>(chainA.Count + chainB.Count);
+            merged.AddRange(chainA);
+            PolyVert joinA = merged[merged.Count - 1];
+            PolyVert joinB = chainB[0];
+
+            if ((joinB.Point - joinA.Point).Length <= tol)
+            {
+                joinA.Bulge = joinB.Bulge;
+                joinA.StartWidth = joinB.StartWidth;
+                joinA.EndWidth = joinB.EndWidth;
+                merged[merged.Count - 1] = joinA;
+
+                for (int k = 1; k < chainB.Count; k++)
+                {
+                    merged.Add(chainB[k]);
+                }
+            }
+            else
+            {
+                joinA.Bulge = connectorBulge;
+                merged[merged.Count - 1] = joinA;
+                merged.AddRange(chainB);
+            }
+
+            return merged;
+        }
+
+        private static double ArcBulge(GeoPoint2 centre, GeoPoint2 from, GeoPoint2 to, GeoPoint2 prev, GeoPoint2 next)
+        {
+            double aFrom = Math.Atan2(from.Y - centre.Y, from.X - centre.X);
+            double aTo = Math.Atan2(to.Y - centre.Y, to.X - centre.X);
+            double ccw = Turn(aTo - aFrom);
+            double cw = Turn(aFrom - aTo);
+
+            if (Math.Abs(ccw - cw) > AngleEpsilon)
+            {
+                return ccw < cw ? Math.Tan(ccw / 4.0) : -Math.Tan(cw / 4.0);
+            }
+
+            GeoVector2 inDir = from - prev;
+            GeoVector2 outDir = next - to;
+            double turn = inDir.X * outDir.Y - inDir.Y * outDir.X;
+            return turn >= 0.0 ? 1.0 : -1.0;
+        }
+
+        private static double ParallelBulge(GeoPoint2 centre, GeoPoint2 from, GeoPoint2 to, GeoVector2 outward)
+        {
+            GeoVector2 radial = from - centre;
+            double ccwTanDot = (-radial.Y) * outward.X + radial.X * outward.Y;
+            return ccwTanDot >= 0.0 ? 1.0 : -1.0;
+        }
+
+        private static DxfLine SegmentLineWorld(DxfPolyline polyline, int seg)
+        {
+            int next = (seg + 1) % polyline.NumberOfVertices;
+            GeoPoint2 p0 = World(polyline, polyline.GetPoint2dAt(seg));
+            GeoPoint2 p1 = World(polyline, polyline.GetPoint2dAt(next));
+            double z = ElevationZ(polyline);
+            return new DxfLine(new GeoPoint3(p0.X, p0.Y, z), new GeoPoint3(p1.X, p1.Y, z));
+        }
+
+        private static DxfPolyline CloneEmptyPolyline(DxfPolyline template, bool closed)
+        {
+            var copy = new DxfPolyline
+            {
+                Normal = template.Normal,
+                Elevation = template.Elevation,
+                Thickness = template.Thickness,
+                Closed = closed,
+                Plinegen = template.Plinegen,
+            };
+            copy.SetPropertiesFrom(template);
+            return copy;
+        }
+
+        private static GeoPoint2 World(DxfPolyline polyline, GeoPoint2 point) =>
+            polyline.Normal.Z < 0.0 ? new GeoPoint2(-point.X, point.Y) : point;
+
+        private static GeoPoint2 Local(DxfPolyline polyline, GeoPoint2 world) =>
+            polyline.Normal.Z < 0.0 ? new GeoPoint2(-world.X, world.Y) : world;
+
+        private static double ElevationZ(DxfPolyline polyline) =>
+            polyline.Normal.Z < 0.0 ? -polyline.Elevation : polyline.Elevation;
 
         /// <summary>The segment of a polyline nearest a point picked on it.</summary>
         private static int SegmentAt(DxfPolyline polyline, GeoPoint2 pick, int segments)
@@ -1410,10 +2446,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Polyline of FILLET or CHAMFER: every corner of a polyline between two straight segments rounded or cut where both
-        /// segments have room for it, the corners taken in turn and one left where its neighbour took the room, with AutoCAD's
-        /// count of lines filleted and of those too short. For a chamfer by angle <paramref name="angle"/> is the angle from
-        /// the first line, or <see cref="double.NaN"/> for two distances.
+        /// Polyline of FILLET or CHAMFER: every corner of a lightweight or heavy 2D polyline rounded or cut where both
+        /// adjacent segments have room for it (including corners next to arc segments), the corners taken in turn and one
+        /// left where its neighbour took the room, with AutoCAD's count of lines filleted and of those too short.
         /// </summary>
         private static bool AllCorners(
             CadCommandContext c,
@@ -1425,7 +2460,9 @@ namespace OpenCAD2D
             double angle = double.NaN
         )
         {
-            if (!(c.Document.FindEntity(handle) is DxfPolyline polyline))
+            DxfEntity entity = c.Document.FindEntity(handle);
+
+            if (!IsPolyline2d(entity))
             {
                 c.Write("Object is not a polyline.");
                 return false;
@@ -1433,6 +2470,18 @@ namespace OpenCAD2D
 
             if (!Cornerable(c, handle, fillet))
             {
+                return false;
+            }
+
+            if (entity is DxfPolyline2d fitHeavy && fitHeavy.PolyType == DxfPoly2dType.FitCurvePoly)
+            {
+                c.Write("0 lines were " + (fillet ? "filleted" : "chamfered"));
+                return false;
+            }
+
+            if (!TryAsLightweight(entity, out DxfPolyline polyline))
+            {
+                c.Write("Object is not a polyline.");
                 return false;
             }
 
@@ -1450,16 +2499,32 @@ namespace OpenCAD2D
             var cutOut = new double[count];
             int done = 0;
             int tooShort = 0;
+            int parallel = 0;
             double slack = c.Session.Tolerance.EqualPoint;
 
             for (int k = closed ? 0 : 1; k < (closed ? count : count - 1); k++)
             {
                 if (
-                    !Corner(polyline, k, fillet, first, first, second, angle, false, out PolyCorner corner)
-                    || corner.Straight
-                    || corner.InvalidAngle
+                    !Corner(
+                        polyline,
+                        k,
+                        fillet,
+                        first,
+                        first,
+                        second,
+                        angle,
+                        false,
+                        c.Session.Tolerance,
+                        out PolyCorner corner
+                    ) || corner.InvalidAngle
                 )
                 {
+                    continue;
+                }
+
+                if (corner.Straight)
+                {
+                    parallel++;
                     continue;
                 }
 
@@ -1488,21 +2553,7 @@ namespace OpenCAD2D
 
             if (corners.Count == 0)
             {
-                c.Write(
-                    done.ToString(CultureInfo.InvariantCulture)
-                        + (done == 1 ? " line was " : " lines were ")
-                        + (fillet ? "filleted" : "chamfered")
-                );
-
-                if (tooShort > 0)
-                {
-                    c.Write(
-                        tooShort.ToString(CultureInfo.InvariantCulture)
-                            + (tooShort == 1 ? " was" : " were")
-                            + " too short"
-                    );
-                }
-
+                WritePolylineCounts(c, fillet, done, tooShort, parallel);
                 return false;
             }
 
@@ -1530,42 +2581,312 @@ namespace OpenCAD2D
             }
             else
             {
+                DxfEntity updated = RebuildTargetPolyline(entity, polyline, corners, fillet);
                 result = c.Apply(new[] { new CadEditRecord(CadEditRecordKind.Reshaped, handle, c.Command.Name) }, s =>
-                {
-                    var target = (DxfPolyline)s.Document.FindEntity(handle);
-
-                    // The corners from the last back, so that a vertex put in does not move the index of one still to do.
-                    for (int n = corners.Count - 1; n >= 0; n--)
-                    {
-                        corners[n].Apply(target);
-                    }
-                });
+                    s.Document.FindEntity(handle).HandOverTo(updated, true, true)
+                );
             }
 
             if (result.Succeeded)
             {
-                c.Write(
-                    done.ToString(CultureInfo.InvariantCulture)
-                        + (done == 1 ? " line was " : " lines were ")
-                        + (fillet ? "filleted" : "chamfered")
-                );
-
-                if (tooShort > 0)
-                {
-                    c.Write(
-                        tooShort.ToString(CultureInfo.InvariantCulture)
-                            + (tooShort == 1 ? " was" : " were")
-                            + " too short"
-                    );
-                }
+                WritePolylineCounts(c, fillet, done, tooShort, parallel);
             }
 
             return result.Succeeded;
         }
 
+        private static void WritePolylineCounts(CadCommandContext c, bool fillet, int done, int tooShort, int parallel)
+        {
+            c.Write(
+                done.ToString(CultureInfo.InvariantCulture)
+                    + (done == 1 ? " line was " : " lines were ")
+                    + (fillet ? "filleted" : "chamfered")
+            );
+
+            if (tooShort > 0)
+            {
+                c.Write(
+                    tooShort.ToString(CultureInfo.InvariantCulture) + (tooShort == 1 ? " was" : " were") + " too short"
+                );
+            }
+
+            if (parallel > 0)
+            {
+                c.Write(
+                    parallel.ToString(CultureInfo.InvariantCulture) + (parallel == 1 ? " was" : " were") + " parallel"
+                );
+            }
+        }
+
         /// <summary>
-        /// The corner of a polyline at a vertex between two straight segments, in the polyline's own plane: cut back along the
-        /// segment coming in and the one going out, by the fillet's tangent length or the chamfer's distances or angle.
+        /// Applies fillet/chamfer corners to a cloned spline-fit <see cref="DxfPolyline2d"/> in place so its spline-fit
+        /// flags (<c>f70=4</c>, group 75) and <c>f16</c> control frame vertices remain intact, matching AutoCAD 2021.
+        /// </summary>
+        private static DxfPolyline2d RebuildSplineHeavyPolyline(
+            DxfPolyline2d source,
+            DxfPolyline working,
+            IReadOnlyList<PolyCorner> corners,
+            bool fillet
+        )
+        {
+            var updated = (DxfPolyline2d)source.Clone();
+            var drawn = new List<DxfVertex2d>();
+
+            foreach (DxfVertex2d vertex in updated)
+            {
+                if (vertex.VertexType != DxfVertex2dType.SplineControlVertex)
+                {
+                    drawn.Add(vertex);
+                }
+            }
+
+            int count = drawn.Count;
+            var byVertex = new PolyCorner[count];
+
+            foreach (PolyCorner corner in corners)
+            {
+                if (corner.Vertex >= 0 && corner.Vertex < count)
+                {
+                    byVertex[corner.Vertex] = corner;
+                }
+            }
+
+            double elevation = updated.Elevation;
+
+            for (int k = 0; k < count; k++)
+            {
+                int next = (k + 1) % count;
+                double origBulge = working.GetBulgeAt(k);
+                GeoPoint2 segStart = byVertex[k] != null ? byVertex[k].To : working.GetPoint2dAt(k);
+                GeoPoint2 segEnd =
+                    (working.Closed || next > k) && byVertex[next] != null
+                        ? byVertex[next].From
+                        : working.GetPoint2dAt(next);
+
+                double segBulge = origBulge;
+
+                if (origBulge != 0.0 && (working.Closed || next > k))
+                {
+                    GeoPoint2 origP0 = working.GetPoint2dAt(k);
+                    GeoPoint2 origP1 = working.GetPoint2dAt(next);
+
+                    if (fillet)
+                    {
+                        if (
+                            DxfBulgeChain.TryArc(
+                                origP0.X,
+                                origP0.Y,
+                                origP1.X,
+                                origP1.Y,
+                                origBulge,
+                                out double cx,
+                                out double cy,
+                                out _,
+                                out _,
+                                out _
+                            )
+                        )
+                        {
+                            segBulge = RemainingArcBulge(new GeoPoint2(cx, cy), segStart, segEnd, origBulge > 0.0);
+                        }
+                    }
+                    else
+                    {
+                        segBulge = ShortenedBulge(origBulge, (origP1 - origP0).Length, (segEnd - segStart).Length);
+                    }
+                }
+
+                if (byVertex[k] != null)
+                {
+                    DxfVertex2d v = drawn[k];
+                    double sw = v.StartWidth;
+                    double ew = v.EndWidth;
+                    v.Position = new GeoPoint3(byVertex[k].From.X, byVertex[k].From.Y, elevation);
+                    v.Bulge = fillet ? byVertex[k].Bulge : 0.0;
+                    v.SetFlags(0);
+                    var after = new DxfVertex2d(
+                        new GeoPoint3(byVertex[k].To.X, byVertex[k].To.Y, elevation),
+                        segBulge,
+                        sw,
+                        ew,
+                        0.0
+                    );
+                    after.SetFlags(8);
+                    updated.InsertVertexAt(v, after);
+                }
+                else if (origBulge != 0.0 && segBulge != origBulge)
+                {
+                    drawn[k].Bulge = segBulge;
+                }
+            }
+
+            return updated;
+        }
+
+        /// <summary>
+        /// Rebuilds a polyline after applying one or more corners, updating the bulge of any shortened arc segment
+        /// (preserving original arc radius on chamfer, and exact circle endpoints on fillet).
+        /// </summary>
+        private static DxfPolyline RebuildPolyline(DxfPolyline source, IReadOnlyList<PolyCorner> corners, bool fillet)
+        {
+            int count = source.NumberOfVertices;
+            var byVertex = new PolyCorner[count];
+
+            foreach (PolyCorner corner in corners)
+            {
+                byVertex[corner.Vertex] = corner;
+            }
+
+            var updated = CloneEmptyPolyline(source, source.Closed);
+            var verts = new List<PolyVert>(count + corners.Count);
+
+            for (int k = 0; k < count; k++)
+            {
+                int next = (k + 1) % count;
+                double origBulge = source.GetBulgeAt(k);
+                double sw = source.GetStartWidthAt(k);
+                double ew = source.GetEndWidthAt(k);
+                GeoPoint2 segStart = byVertex[k] != null ? byVertex[k].To : source.GetPoint2dAt(k);
+                GeoPoint2 segEnd =
+                    (source.Closed || next > k) && byVertex[next] != null
+                        ? byVertex[next].From
+                        : source.GetPoint2dAt(next);
+
+                double segBulge = origBulge;
+
+                if (origBulge != 0.0 && (source.Closed || next > k))
+                {
+                    GeoPoint2 origP0 = source.GetPoint2dAt(k);
+                    GeoPoint2 origP1 = source.GetPoint2dAt(next);
+
+                    if (fillet)
+                    {
+                        if (
+                            DxfBulgeChain.TryArc(
+                                origP0.X,
+                                origP0.Y,
+                                origP1.X,
+                                origP1.Y,
+                                origBulge,
+                                out double cx,
+                                out double cy,
+                                out _,
+                                out _,
+                                out _
+                            )
+                        )
+                        {
+                            segBulge = RemainingArcBulge(new GeoPoint2(cx, cy), segStart, segEnd, origBulge > 0.0);
+                        }
+                    }
+                    else
+                    {
+                        segBulge = ShortenedBulge(origBulge, (origP1 - origP0).Length, (segEnd - segStart).Length);
+                    }
+                }
+
+                if (byVertex[k] != null)
+                {
+                    verts.Add(
+                        new PolyVert
+                        {
+                            Point = byVertex[k].From,
+                            Bulge = fillet ? byVertex[k].Bulge : 0.0,
+                            StartWidth = sw,
+                            EndWidth = ew,
+                        }
+                    );
+                    verts.Add(
+                        new PolyVert
+                        {
+                            Point = byVertex[k].To,
+                            Bulge = segBulge,
+                            StartWidth = sw,
+                            EndWidth = ew,
+                        }
+                    );
+                }
+                else
+                {
+                    verts.Add(
+                        new PolyVert
+                        {
+                            Point = source.GetPoint2dAt(k),
+                            Bulge = segBulge,
+                            StartWidth = sw,
+                            EndWidth = ew,
+                        }
+                    );
+                }
+            }
+
+            for (int k = 0; k < verts.Count; k++)
+            {
+                PolyVert v = verts[k];
+                updated.AddVertexAt(k, v.Point, v.Bulge, v.StartWidth, v.EndWidth);
+            }
+
+            return updated;
+        }
+
+        /// <summary>
+        /// Recomputes a polyline arc segment's bulge after CHAMFER shortens its chord from <paramref name="origChord"/> to
+        /// <paramref name="newChord"/>, preserving the original arc radius and sign as AutoCAD 2021 does.
+        /// </summary>
+        private static double ShortenedBulge(double origBulge, double origChord, double newChord)
+        {
+            double absB = Math.Abs(origBulge);
+
+            if (absB <= 1E-12 || !(origChord > 1E-12) || !(newChord > 1E-12))
+            {
+                return 0.0;
+            }
+
+            double radius = origChord * (1.0 + absB * absB) / (4.0 * absB);
+            double halfSin = (newChord / 2.0) / radius;
+
+            if (halfSin >= 1.0 - 1E-12)
+            {
+                return Math.Sign(origBulge);
+            }
+
+            double cosHalf = Math.Sqrt(Math.Max(0.0, 1.0 - halfSin * halfSin));
+            double newAbs = absB <= 1.0 ? (1.0 - cosHalf) / halfSin : (1.0 + cosHalf) / halfSin;
+            return Math.Sign(origBulge) * newAbs;
+        }
+
+        /// <summary>Recomputes a polyline arc segment's bulge on its original circle between trimmed endpoints.</summary>
+        private static double RemainingArcBulge(GeoPoint2 centre, GeoPoint2 start, GeoPoint2 end, bool ccw)
+        {
+            double a0 = Math.Atan2(start.Y - centre.Y, start.X - centre.X);
+            double a1 = Math.Atan2(end.Y - centre.Y, end.X - centre.X);
+            double sweep = ccw ? Turn(a1 - a0) : Turn(a0 - a1);
+
+            if (sweep <= AngleEpsilon || sweep >= 2.0 * Math.PI - AngleEpsilon)
+            {
+                return 0.0;
+            }
+
+            return (ccw ? 1.0 : -1.0) * Math.Tan(sweep / 4.0);
+        }
+
+        /// <summary>Deterministic coordinate tie-breaker banded by <paramref name="tol"/>.</summary>
+        private static bool TieBefore(GeoPoint2 a, GeoPoint2 b, Tolerance tol)
+        {
+            double dx = a.X - b.X;
+
+            if (Math.Abs(dx) > tol.EqualPoint)
+            {
+                return dx < 0.0;
+            }
+
+            return a.Y < b.Y - tol.EqualPoint;
+        }
+
+        /// <summary>
+        /// The corner of a polyline at a vertex, in the polyline's own plane: handles straight-straight corners, chamfer
+        /// adjacent to arc segments (along chords, preserving arc radius), and fillet adjacent to arc segments (exact
+        /// tangent arc via <see cref="Shape"/>).
         /// </summary>
         private static bool Corner(
             DxfPolyline polyline,
@@ -1576,6 +2897,7 @@ namespace OpenCAD2D
             double d2,
             double angle,
             bool reversed,
+            Tolerance tolerance,
             out PolyCorner corner
         )
         {
@@ -1583,10 +2905,12 @@ namespace OpenCAD2D
             int count = polyline.NumberOfVertices;
             int before = (vertex - 1 + count) % count;
             int after = (vertex + 1) % count;
+            double bIn = polyline.GetBulgeAt(before);
+            double bOut = polyline.GetBulgeAt(vertex);
 
-            if (polyline.GetBulgeAt(before) != 0.0 || polyline.GetBulgeAt(vertex) != 0.0)
+            if (fillet && (bIn != 0.0 || bOut != 0.0))
             {
-                return false;
+                return ArcCorner(polyline, before, vertex, after, bIn, bOut, radius, tolerance, out corner);
             }
 
             GeoPoint2 p = polyline.GetPoint2dAt(before);
@@ -1638,6 +2962,10 @@ namespace OpenCAD2D
                 made.Bulge = Math.Tan((Math.PI - between) / 4.0) * (turn >= 0.0 ? 1.0 : -1.0);
                 made.Radius = radius;
                 made.Half = between / 2.0;
+                made.FromPoint = v + u1 * along;
+                made.ToPoint = v + u2 * along;
+                GeoVector2 bisector = u1 + u2;
+                made.ArcCentre = v + bisector / bisector.Length * (radius / Math.Sin(made.Half));
             }
             else if (!double.IsNaN(angle))
             {
@@ -1655,19 +2983,312 @@ namespace OpenCAD2D
                     made.Along1 = d1;
                     made.Along2 = other;
                 }
+
+                made.FromPoint = v + u1 * made.Along1;
+                made.ToPoint = v + u2 * made.Along2;
             }
             else if (reversed)
             {
                 made.Along1 = d2;
                 made.Along2 = d1;
+                made.FromPoint = v + u1 * made.Along1;
+                made.ToPoint = v + u2 * made.Along2;
             }
             else
             {
                 made.Along1 = d1;
                 made.Along2 = d2;
+                made.FromPoint = v + u1 * made.Along1;
+                made.ToPoint = v + u2 * made.Along2;
             }
 
             corner = made;
+            return true;
+        }
+
+        /// <summary>
+        /// Computes an exact tangent fillet arc at a polyline vertex where at least one adjacent segment is an arc
+        /// (<c>bulge != 0</c>), reusing <see cref="Shape"/> offset crossings and checking forward tangent continuity.
+        /// </summary>
+        private static bool ArcCorner(
+            DxfPolyline polyline,
+            int before,
+            int vertex,
+            int after,
+            double bIn,
+            double bOut,
+            double radius,
+            Tolerance tolerance,
+            out PolyCorner corner
+        )
+        {
+            corner = null;
+
+            if (!(radius > tolerance.EqualPoint))
+            {
+                return false;
+            }
+
+            GeoPoint2 p = polyline.GetPoint2dAt(before);
+            GeoPoint2 v = polyline.GetPoint2dAt(vertex);
+            GeoPoint2 n = polyline.GetPoint2dAt(after);
+
+            if (
+                !TryBuildSegShape(p, v, bIn, out Shape s1, out GeoPoint2 c1, out double r1, out double len1)
+                || !TryBuildSegShape(v, n, bOut, out Shape s2, out GeoPoint2 c2, out double r2, out double len2)
+            )
+            {
+                return false;
+            }
+
+            double bestDist = double.PositiveInfinity;
+            PolyCorner best = null;
+            double[] sides = { radius, -radius };
+
+            foreach (double off1 in sides)
+            {
+                Shape m1 = s1.Moved(off1, tolerance);
+
+                if (m1 == null)
+                {
+                    continue;
+                }
+
+                foreach (double off2 in sides)
+                {
+                    Shape m2 = s2.Moved(off2, tolerance);
+
+                    if (m2 == null)
+                    {
+                        continue;
+                    }
+
+                    foreach (GeoPoint2 at in m1.Crossings(m2, tolerance))
+                    {
+                        if (
+                            !s1.TryFoot(at, tolerance, out GeoPoint2 f1) || !s2.TryFoot(at, tolerance, out GeoPoint2 f2)
+                        )
+                        {
+                            continue;
+                        }
+
+                        if (
+                            !TrySegmentPosition(
+                                p,
+                                v,
+                                bIn,
+                                c1,
+                                r1,
+                                f1,
+                                tolerance,
+                                out double distFromStart1,
+                                out GeoVector2 tan1
+                            )
+                            || !TrySegmentPosition(
+                                v,
+                                n,
+                                bOut,
+                                c2,
+                                r2,
+                                f2,
+                                tolerance,
+                                out double distFromStart2,
+                                out GeoVector2 tan2
+                            )
+                        )
+                        {
+                            continue;
+                        }
+
+                        double cut1 = len1 - distFromStart1;
+                        double cut2 = distFromStart2;
+
+                        if (cut1 <= tolerance.EqualPoint && cut2 <= tolerance.EqualPoint)
+                        {
+                            continue;
+                        }
+
+                        // Forward tangent of the fillet arc at f1 must match tan1, and at f2 must match tan2.
+                        GeoVector2 rad1 = (f1 - at) / radius;
+                        GeoVector2 rad2 = (f2 - at) / radius;
+                        GeoVector2 ccw1 = new GeoVector2(-rad1.Y, rad1.X);
+                        GeoVector2 ccw2 = new GeoVector2(-rad2.Y, rad2.X);
+                        bool ccwMatch = Dot(ccw1, tan1) > 0.999 && Dot(ccw2, tan2) > 0.999;
+                        bool cwMatch = Dot(ccw1, tan1) < -0.999 && Dot(ccw2, tan2) < -0.999;
+
+                        if (!ccwMatch && !cwMatch)
+                        {
+                            continue;
+                        }
+
+                        double a1 = Math.Atan2(f1.Y - at.Y, f1.X - at.X);
+                        double a2 = Math.Atan2(f2.Y - at.Y, f2.X - at.X);
+                        double sweep = ccwMatch ? Turn(a2 - a1) : Turn(a1 - a2);
+
+                        if (sweep <= AngleEpsilon || sweep >= Math.PI + AngleEpsilon)
+                        {
+                            continue;
+                        }
+
+                        double score = cut1 + cut2;
+
+                        if (
+                            score < bestDist - tolerance.EqualPoint
+                            || (
+                                Math.Abs(score - bestDist) <= tolerance.EqualPoint
+                                && (best == null || TieBefore(at, best.ArcCentre, tolerance))
+                            )
+                        )
+                        {
+                            bestDist = score;
+                            best = new PolyCorner
+                            {
+                                Vertex = vertex,
+                                Length1 = len1,
+                                Length2 = len2,
+                                Along1 = cut1,
+                                Along2 = cut2,
+                                Corner = v,
+                                FromPoint = f1,
+                                ToPoint = f2,
+                                ArcCentre = at,
+                                Radius = radius,
+                                Bulge = (ccwMatch ? 1.0 : -1.0) * Math.Tan(sweep / 4.0),
+                                Fillet = true,
+                            };
+                        }
+                    }
+                }
+            }
+
+            if (best == null)
+            {
+                return false;
+            }
+
+            corner = best;
+            return true;
+        }
+
+        private static bool TryBuildSegShape(
+            GeoPoint2 p0,
+            GeoPoint2 p1,
+            double bulge,
+            out Shape shape,
+            out GeoPoint2 centre,
+            out double radius,
+            out double segLength
+        )
+        {
+            shape = null;
+            centre = default;
+            radius = 0.0;
+            segLength = 0.0;
+
+            if (bulge == 0.0)
+            {
+                double len = (p1 - p0).Length;
+
+                if (!(len > 1E-12))
+                {
+                    return false;
+                }
+
+                shape = Shape.Line(p0, (p1 - p0) / len);
+                segLength = len;
+                return true;
+            }
+
+            if (
+                !DxfBulgeChain.TryArc(
+                    p0.X,
+                    p0.Y,
+                    p1.X,
+                    p1.Y,
+                    bulge,
+                    out double cx,
+                    out double cy,
+                    out radius,
+                    out _,
+                    out _
+                )
+            )
+            {
+                return false;
+            }
+
+            centre = new GeoPoint2(cx, cy);
+
+            double sweep = 4.0 * Math.Atan(Math.Abs(bulge));
+            segLength = radius * sweep;
+            shape = Shape.Circle(centre, radius);
+            return true;
+        }
+
+        /// <summary>
+        /// Checks whether <paramref name="pt"/> lies on the polyline segment from <paramref name="p0"/> to
+        /// <paramref name="p1"/> (straight or arc), returning its arc-length distance from <paramref name="p0"/> and
+        /// the unit forward tangent at <paramref name="pt"/>.
+        /// </summary>
+        private static bool TrySegmentPosition(
+            GeoPoint2 p0,
+            GeoPoint2 p1,
+            double bulge,
+            GeoPoint2 centre,
+            double radius,
+            GeoPoint2 pt,
+            Tolerance tolerance,
+            out double distFromStart,
+            out GeoVector2 tangent
+        )
+        {
+            distFromStart = 0.0;
+            tangent = default;
+
+            if (bulge == 0.0)
+            {
+                GeoVector2 d = p1 - p0;
+                double len = d.Length;
+
+                if (!(len > tolerance.EqualPoint))
+                {
+                    return false;
+                }
+
+                GeoVector2 u = d / len;
+                double t = Dot(pt - p0, u);
+
+                if (t < -tolerance.EqualPoint || t > len + tolerance.EqualPoint)
+                {
+                    return false;
+                }
+
+                distFromStart = Math.Max(0.0, Math.Min(len, t));
+                tangent = u;
+                return true;
+            }
+
+            bool ccw = bulge > 0.0;
+            double a0 = Math.Atan2(p0.Y - centre.Y, p0.X - centre.X);
+            double aPt = Math.Atan2(pt.Y - centre.Y, pt.X - centre.X);
+            double totalSweep = 4.0 * Math.Atan(Math.Abs(bulge));
+            double delta = ccw ? Turn(aPt - a0) : Turn(a0 - aPt);
+
+            if (delta > totalSweep + 1E-4)
+            {
+                if (2.0 * Math.PI - delta <= 1E-4)
+                {
+                    delta = 0.0;
+                }
+                else
+                {
+                    return false;
+                }
+            }
+
+            distFromStart = radius * Math.Min(delta, totalSweep);
+            GeoVector2 rad = (pt - centre) / radius;
+            tangent = ccw ? new GeoVector2(-rad.Y, rad.X) : new GeoVector2(rad.Y, -rad.X);
             return true;
         }
 
@@ -1682,6 +3303,9 @@ namespace OpenCAD2D
             public GeoPoint2 Corner;
             public GeoVector2 U1;
             public GeoVector2 U2;
+            public GeoPoint2 FromPoint;
+            public GeoPoint2 ToPoint;
+            public GeoPoint2 ArcCentre;
             public double Bulge;
             public double Radius;
             public double Half;
@@ -1689,27 +3313,15 @@ namespace OpenCAD2D
             public bool Straight;
             public bool InvalidAngle;
 
-            public GeoPoint2 From => Corner + U1 * Along1;
+            public GeoPoint2 From => FromPoint;
 
-            public GeoPoint2 To => Corner + U2 * Along2;
-
-            /// <summary>Moves the vertex back along the segment coming in and puts one in along the segment going out.</summary>
-            public void Apply(DxfPolyline polyline)
-            {
-                double startWidth = polyline.GetStartWidthAt(Vertex);
-                double endWidth = polyline.GetEndWidthAt(Vertex);
-                polyline.SetPointAt(Vertex, From);
-                polyline.SetBulgeAt(Vertex, Fillet ? Bulge : 0.0);
-                polyline.AddVertexAt(Vertex + 1, To, 0.0, startWidth, endWidth);
-            }
+            public GeoPoint2 To => ToPoint;
 
             public DxfArc ArcInWorld(DxfPolyline polyline)
             {
-                GeoVector2 bisector = U1 + U2;
-                GeoPoint2 centre = Corner + bisector / bisector.Length * (Radius / Math.Sin(Half));
                 GeoPoint2 a = World(polyline, From);
                 GeoPoint2 b = World(polyline, To);
-                GeoPoint2 c = World(polyline, centre);
+                GeoPoint2 c = World(polyline, ArcCentre);
                 double start = Math.Atan2(a.Y - c.Y, a.X - c.X);
                 double end = Math.Atan2(b.Y - c.Y, b.X - c.X);
 
@@ -1720,22 +3332,728 @@ namespace OpenCAD2D
                     end = swap;
                 }
 
-                return new DxfArc(new GeoPoint3(c.X, c.Y, Z(polyline)), Radius, Turn(start), Turn(end));
+                return new DxfArc(new GeoPoint3(c.X, c.Y, ElevationZ(polyline)), Radius, Turn(start), Turn(end));
             }
 
             public DxfLine LineInWorld(DxfPolyline polyline)
             {
                 GeoPoint2 a = World(polyline, From);
                 GeoPoint2 b = World(polyline, To);
-                return new DxfLine(new GeoPoint3(a.X, a.Y, Z(polyline)), new GeoPoint3(b.X, b.Y, Z(polyline)));
+                return new DxfLine(
+                    new GeoPoint3(a.X, a.Y, ElevationZ(polyline)),
+                    new GeoPoint3(b.X, b.Y, ElevationZ(polyline))
+                );
+            }
+        }
+
+        /// <summary>
+        /// FILLET between a planar <see cref="DxfSpline"/> and a <see cref="DxfLine"/>, <see cref="DxfArc"/> or
+        /// <see cref="DxfCircle"/>: supports R=0 (extend/trim to intersection) and R&gt;0 (tangent arc via offset curves
+        /// and spline extension paths from <see cref="DxfSpline.TryExtensionPath"/>), both TRIM and NOTRIM.
+        /// </summary>
+        private static bool FilletSpline(
+            CadCommandContext c,
+            string first,
+            GeoPoint2 firstPick,
+            string second,
+            GeoPoint2 secondPick,
+            double radius,
+            bool trim,
+            List<DxfEntity> preview
+        )
+        {
+            DxfEntity a = c.Document.FindEntity(first);
+            DxfEntity b = c.Document.FindEntity(second);
+            bool splineFirst = a is DxfSpline;
+            DxfSpline spline = splineFirst ? (DxfSpline)a : (DxfSpline)b;
+            DxfEntity other = splineFirst ? b : a;
+            string splineHandle = splineFirst ? first : second;
+            GeoPoint2 splinePick = splineFirst ? firstPick : secondPick;
+            GeoPoint2 otherPick = splineFirst ? secondPick : firstPick;
+
+            if (!(other is DxfLine || other is DxfArc || other is DxfCircle))
+            {
+                c.Write("Cannot fillet between these two entities.");
+                return false;
             }
 
-            /// <summary>A point of the plane of a polyline of the plan in the world: the plane's x is the world's -x where its normal points down.</summary>
-            private static GeoPoint2 World(DxfPolyline polyline, GeoPoint2 point) =>
-                polyline.Normal.Z < 0.0 ? new GeoPoint2(-point.X, point.Y) : point;
+            Shape otherShape = Shape.Of(other);
 
-            private static double Z(DxfPolyline polyline) =>
-                polyline.Normal.Z < 0.0 ? -polyline.Elevation : polyline.Elevation;
+            if (otherShape == null)
+            {
+                c.Write("A line of no length cannot be filleted.");
+                return false;
+            }
+
+            Tolerance tol = c.Session.Tolerance;
+            double z = spline.StartPoint.Z;
+            DisplayBox box = c
+                .Document.GetDisplay(c.Space)
+                .Bounds.Add(splinePick.X, splinePick.Y)
+                .Add(otherPick.X, otherPick.Y);
+            double diag = Math.Sqrt(box.Width * box.Width + box.Height * box.Height);
+            double reach = Math.Max(1000.0, 20.0 * diag);
+
+            // Build the spline itself plus its start/end AutoCAD extension pieces (curved transition + straight ray).
+            var pieces = new List<(DxfCurve curve, bool isExt, bool extStart)> { (spline, false, false) };
+
+            if (!spline.Closed)
+            {
+                foreach (bool atStart in new[] { true, false })
+                {
+                    if (
+                        spline.TryExtensionPath(
+                            atStart,
+                            reach,
+                            out DxfSpline curved,
+                            out _,
+                            out _,
+                            out DxfRay straight,
+                            out _
+                        )
+                    )
+                    {
+                        if (curved != null)
+                        {
+                            pieces.Add((curved, true, atStart));
+                        }
+
+                        if (straight != null)
+                        {
+                            pieces.Add((straight, true, atStart));
+                        }
+                    }
+                }
+            }
+
+            GeoPoint2 bestCentre = default;
+            GeoPoint2 bestF1 = default;
+            GeoPoint2 bestF2 = default;
+            bool bestIsExt = false;
+            bool bestExtStart = false;
+            double bestScore = double.PositiveInfinity;
+            bool found = false;
+
+            if (radius <= tol.EqualPoint)
+            {
+                DxfCurve otherInf = InfiniteCurveOf(other, z);
+
+                foreach ((DxfCurve piece, bool isExt, bool extStart) in pieces)
+                {
+                    IReadOnlyList<GeoPoint3> hits;
+
+                    try
+                    {
+                        hits = piece.IntersectWith(otherInf, DxfIntersect.OnBothOperands);
+                    }
+                    catch (Exception exception)
+                        when (exception is InvalidOperationException || exception is ArgumentException)
+                    {
+                        continue;
+                    }
+
+                    foreach (GeoPoint3 hit in hits)
+                    {
+                        GeoPoint2 pt = P2(hit);
+                        double score = (pt - splinePick).Length + (pt - otherPick).Length;
+
+                        if (
+                            score < bestScore - tol.EqualPoint
+                            || (Math.Abs(score - bestScore) <= tol.EqualPoint && (!found || TieBefore(pt, bestF1, tol)))
+                        )
+                        {
+                            bestScore = score;
+                            bestCentre = pt;
+                            bestF1 = pt;
+                            bestF2 = pt;
+                            bestIsExt = isExt;
+                            bestExtStart = extStart;
+                            found = true;
+                        }
+                    }
+                }
+
+                if (!found)
+                {
+                    c.Write("The objects do not meet.");
+                    return false;
+                }
+            }
+            else
+            {
+                double[] sides = { radius, -radius };
+
+                foreach (double s2 in sides)
+                {
+                    Shape movedOther = otherShape.Moved(s2, tol);
+
+                    if (movedOther == null)
+                    {
+                        continue;
+                    }
+
+                    DxfCurve otherOffsetCurve = movedOther.ToInfiniteCurve(z);
+
+                    foreach ((DxfCurve piece, bool isExt, bool extStart) in pieces)
+                    {
+                        if (piece is DxfRay ray)
+                        {
+                            GeoPoint2 rBase = P2(ray.BasePoint);
+                            GeoVector2 rDir = new GeoVector2(ray.UnitDir.X, ray.UnitDir.Y);
+                            double rLen = rDir.Length;
+
+                            if (!(rLen > tol.EqualVector))
+                            {
+                                continue;
+                            }
+
+                            rDir /= rLen;
+                            Shape rayShape = Shape.Line(rBase, rDir);
+
+                            foreach (double s1 in sides)
+                            {
+                                Shape movedRay = rayShape.Moved(s1, tol);
+
+                                foreach (GeoPoint2 cand in movedRay.Crossings(movedOther, tol))
+                                {
+                                    if (!rayShape.TryFoot(cand, tol, out GeoPoint2 f1))
+                                    {
+                                        continue;
+                                    }
+
+                                    if (Dot(f1 - rBase, rDir) < -tol.EqualPoint)
+                                    {
+                                        continue;
+                                    }
+
+                                    if (!otherShape.TryFoot(cand, tol, out GeoPoint2 f2))
+                                    {
+                                        continue;
+                                    }
+
+                                    ConsiderSplineCandidate(
+                                        c,
+                                        cand,
+                                        f1,
+                                        rDir,
+                                        f2,
+                                        other,
+                                        radius,
+                                        isExt,
+                                        extStart,
+                                        splinePick,
+                                        otherPick,
+                                        tol,
+                                        ref found,
+                                        ref bestScore,
+                                        ref bestCentre,
+                                        ref bestF1,
+                                        ref bestF2,
+                                        ref bestIsExt,
+                                        ref bestExtStart
+                                    );
+                                }
+                            }
+                        }
+                        else if (piece is DxfSpline sp)
+                        {
+                            foreach (double s1 in sides)
+                            {
+                                IReadOnlyList<DxfCurve> offsets;
+
+                                try
+                                {
+                                    offsets = sp.GetOffsetCurvesGivenPlaneNormal(new GeoVector3(0.0, 0.0, 1.0), s1);
+                                }
+                                catch (Exception exception)
+                                    when (exception is InvalidOperationException || exception is ArgumentException)
+                                {
+                                    continue;
+                                }
+
+                                foreach (DxfCurve offsetSp in offsets)
+                                {
+                                    IReadOnlyList<GeoPoint3> hits;
+
+                                    try
+                                    {
+                                        hits = offsetSp.IntersectWith(otherOffsetCurve, DxfIntersect.OnBothOperands);
+                                    }
+                                    catch (Exception exception)
+                                        when (exception is InvalidOperationException || exception is ArgumentException)
+                                    {
+                                        continue;
+                                    }
+
+                                    foreach (GeoPoint3 hit in hits)
+                                    {
+                                        GeoPoint2 cand = P2(hit);
+
+                                        if (
+                                            !TryRefineSplineFillet(
+                                                sp,
+                                                cand,
+                                                radius,
+                                                movedOther,
+                                                otherShape,
+                                                isExt,
+                                                extStart,
+                                                splinePick,
+                                                tol,
+                                                out GeoPoint2 refinedCentre,
+                                                out GeoPoint2 f1,
+                                                out GeoVector2 arr1,
+                                                out GeoPoint2 f2
+                                            )
+                                        )
+                                        {
+                                            continue;
+                                        }
+
+                                        ConsiderSplineCandidate(
+                                            c,
+                                            refinedCentre,
+                                            f1,
+                                            arr1,
+                                            f2,
+                                            other,
+                                            radius,
+                                            isExt,
+                                            extStart,
+                                            splinePick,
+                                            otherPick,
+                                            tol,
+                                            ref found,
+                                            ref bestScore,
+                                            ref bestCentre,
+                                            ref bestF1,
+                                            ref bestF2,
+                                            ref bestIsExt,
+                                            ref bestExtStart
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (!found)
+                {
+                    c.Write("Fillet radius is too large");
+                    return false;
+                }
+            }
+
+            DxfArc round = null;
+
+            if (radius > tol.EqualPoint)
+            {
+                double start = Math.Atan2(bestF1.Y - bestCentre.Y, bestF1.X - bestCentre.X);
+                double end = Math.Atan2(bestF2.Y - bestCentre.Y, bestF2.X - bestCentre.X);
+
+                if (Turn(end - start) > Math.PI)
+                {
+                    double swap = start;
+                    start = end;
+                    end = swap;
+                }
+
+                if (Turn(end - start) <= AngleEpsilon)
+                {
+                    return false;
+                }
+
+                round = Current(
+                    c,
+                    new DxfArc(new GeoPoint3(bestCentre.X, bestCentre.Y, z), radius, Turn(start), Turn(end))
+                );
+                SameLayer(round, a, b);
+            }
+            else if (!trim)
+            {
+                return false;
+            }
+
+            if (!trim)
+            {
+                return Write(c, new List<Trimmed>(), round, preview);
+            }
+
+            Trimmed endOther;
+
+            if (other is DxfLine otherLine && radius > tol.EqualPoint)
+            {
+                GeoVector2 lineVec = P2(otherLine.EndPoint) - P2(otherLine.StartPoint);
+                GeoVector2 lineDir = lineVec / lineVec.Length;
+                GeoVector2 keptWay = Dot(bestF2 - bestF1, lineDir) >= 0.0 ? lineDir : lineDir * -1.0;
+                endOther = KeepsRoom(otherLine, bestF2, keptWay, 0.0, c)
+                    ? Trimmed.Line(otherLine, bestF2, keptWay, bestF2)
+                    : null;
+            }
+            else
+            {
+                endOther = otherShape.TrimTo(other, bestF2, otherPick, tol);
+            }
+
+            if (endOther == null)
+            {
+                c.Write("Fillet radius is too large");
+                return false;
+            }
+
+            DxfSpline updatedSpline = BuildUpdatedSpline(spline, bestIsExt, bestExtStart, bestF1, splinePick, z, tol);
+
+            if (updatedSpline == null)
+            {
+                c.Write("Fillet radius is too large");
+                return false;
+            }
+
+            if (preview != null)
+            {
+                preview.Add(updatedSpline);
+
+                if (endOther != Trimmed.Whole)
+                {
+                    var otherCopy = (DxfEntity)other.Clone();
+                    endOther.Apply(otherCopy);
+                    preview.Add(otherCopy);
+                }
+
+                if (round != null)
+                {
+                    preview.Add(round);
+                }
+
+                return true;
+            }
+
+            var planned = new List<CadEditRecord>
+            {
+                new CadEditRecord(CadEditRecordKind.Reshaped, splineHandle, c.Command.Name),
+            };
+
+            if (endOther != Trimmed.Whole)
+            {
+                planned.Add(new CadEditRecord(CadEditRecordKind.Reshaped, endOther.Handle, c.Command.Name));
+            }
+
+            return c.Apply(planned, s =>
+            {
+                CadSpace space = s.Document.FindSpace(splineHandle) ?? s.Document.WorkingSpace;
+                s.Document.FindEntity(splineHandle).HandOverTo(updatedSpline, true, true);
+
+                if (endOther != Trimmed.Whole)
+                {
+                    endOther.Apply(s.Document.FindEntity(endOther.Handle));
+                }
+
+                if (round != null)
+                {
+                    s.Append(space, round);
+                }
+            }).Succeeded;
+        }
+
+        private static void ConsiderSplineCandidate(
+            CadCommandContext c,
+            GeoPoint2 centre,
+            GeoPoint2 f1,
+            GeoVector2 arr1,
+            GeoPoint2 f2,
+            DxfEntity other,
+            double radius,
+            bool isExt,
+            bool extStart,
+            GeoPoint2 splinePick,
+            GeoPoint2 otherPick,
+            Tolerance tol,
+            ref bool found,
+            ref double bestScore,
+            ref GeoPoint2 bestCentre,
+            ref GeoPoint2 bestF1,
+            ref GeoPoint2 bestF2,
+            ref bool bestIsExt,
+            ref bool bestExtStart
+        )
+        {
+            if ((f1 - f2).Length <= tol.EqualPoint)
+            {
+                return;
+            }
+
+            // Verify smooth tangent continuation from the kept part of the spline into a convex fillet arc (sweep <= pi).
+            GeoVector2 rad1 = (f1 - centre) / radius;
+            GeoVector2 ccw1 = new GeoVector2(-rad1.Y, rad1.X);
+            double tanDot = Dot(ccw1, arr1);
+
+            if (Math.Abs(tanDot) < 0.95)
+            {
+                return;
+            }
+
+            bool ccw = tanDot > 0.0;
+            double a1 = Math.Atan2(f1.Y - centre.Y, f1.X - centre.X);
+            double a2 = Math.Atan2(f2.Y - centre.Y, f2.X - centre.X);
+            double sweep = ccw ? Turn(a2 - a1) : Turn(a1 - a2);
+
+            if (sweep <= AngleEpsilon || sweep > Math.PI + AngleEpsilon)
+            {
+                return;
+            }
+
+            if (other is DxfLine otherLine)
+            {
+                GeoVector2 rad2 = (f2 - centre) / radius;
+                GeoVector2 dep2 = ccw ? new GeoVector2(-rad2.Y, rad2.X) : new GeoVector2(rad2.Y, -rad2.X);
+
+                if (!KeepsRoom(otherLine, f2, dep2, 0.0, c))
+                {
+                    return;
+                }
+
+                // AutoCAD places the fillet arc on the same side of the line as the picked point on the spline.
+                GeoPoint2 lp0 = P2(otherLine.StartPoint);
+                GeoVector2 ldir = P2(otherLine.EndPoint) - lp0;
+                double pickSide = (splinePick.X - lp0.X) * ldir.Y - (splinePick.Y - lp0.Y) * ldir.X;
+                double centreSide = (centre.X - lp0.X) * ldir.Y - (centre.Y - lp0.Y) * ldir.X;
+
+                if (Math.Abs(pickSide) > tol.EqualPoint * ldir.Length && pickSide * centreSide < 0.0)
+                {
+                    return;
+                }
+            }
+
+            double score = (f1 - splinePick).Length + (f2 - otherPick).Length;
+
+            if (
+                score < bestScore - tol.EqualPoint
+                || (Math.Abs(score - bestScore) <= tol.EqualPoint && (!found || TieBefore(centre, bestCentre, tol)))
+            )
+            {
+                found = true;
+                bestScore = score;
+                bestCentre = centre;
+                bestF1 = f1;
+                bestF2 = f2;
+                bestIsExt = isExt;
+                bestExtStart = extStart;
+            }
+        }
+
+        /// <summary>Refines a spline fillet centre from the offset intersection using 1D secant steps along the spline parameter.</summary>
+        private static bool TryRefineSplineFillet(
+            DxfSpline sp,
+            GeoPoint2 initialCentre,
+            double radius,
+            Shape movedOther,
+            Shape otherShape,
+            bool isExt,
+            bool extStart,
+            GeoPoint2 splinePick,
+            Tolerance tol,
+            out GeoPoint2 centre,
+            out GeoPoint2 f1,
+            out GeoVector2 arr1,
+            out GeoPoint2 f2
+        )
+        {
+            centre = initialCentre;
+            f1 = default;
+            arr1 = default;
+            f2 = default;
+            double z = sp.StartPoint.Z;
+            GeoPoint3 closest = sp.GetClosestPointTo(new GeoPoint3(initialCentre.X, initialCentre.Y, z), false);
+            double t = sp.GetParameterAtPoint(closest);
+            double tMin = sp.StartParam;
+            double tMax = sp.EndParam;
+            double normalSign = 1.0;
+
+            GeoPoint2 q0 = P2(closest);
+            GeoVector3 d0 = sp.GetFirstDerivative(t);
+            GeoVector2 tan0 = new GeoVector2(d0.X, d0.Y);
+
+            if (!(tan0.Length > 1E-12))
+            {
+                return false;
+            }
+
+            tan0 /= tan0.Length;
+            GeoVector2 n0 = new GeoVector2(-tan0.Y, tan0.X);
+
+            if (Dot(initialCentre - q0, n0) < 0.0)
+            {
+                normalSign = -1.0;
+            }
+
+            Func<double, double> eval = u =>
+            {
+                double clamped = Math.Max(tMin, Math.Min(tMax, u));
+                GeoPoint2 q = P2(sp.GetPointAtParameter(clamped));
+                GeoVector3 dv = sp.GetFirstDerivative(clamped);
+                GeoVector2 tan = new GeoVector2(dv.X, dv.Y);
+                double len = tan.Length;
+
+                if (!(len > 1E-12))
+                {
+                    return double.NaN;
+                }
+
+                tan /= len;
+                GeoPoint2 p = q + new GeoVector2(-tan.Y, tan.X) * (normalSign * radius);
+                return movedOther.SignedDistance(p);
+            };
+
+            double span = Math.Max(1E-6, (tMax - tMin) * 1E-5);
+            double tPrev = Math.Max(tMin, Math.Min(tMax, t - span));
+            double fPrev = eval(tPrev);
+            double fCur = eval(t);
+
+            for (int iter = 0; iter < 8 && !double.IsNaN(fCur) && Math.Abs(fCur) > 1E-9; iter++)
+            {
+                double df = fCur - fPrev;
+
+                if (Math.Abs(df) <= 1E-14)
+                {
+                    break;
+                }
+
+                double step = fCur * (t - tPrev) / df;
+                double tNext = Math.Max(tMin, Math.Min(tMax, t - step));
+                tPrev = t;
+                fPrev = fCur;
+                t = tNext;
+                fCur = eval(t);
+            }
+
+            if (double.IsNaN(fCur) || Math.Abs(fCur) > Math.Max(0.05, 50.0 * tol.EqualPoint))
+            {
+                return false;
+            }
+
+            f1 = P2(sp.GetPointAtParameter(t));
+            GeoVector3 finalDv = sp.GetFirstDerivative(t);
+            GeoVector2 finalTan = new GeoVector2(finalDv.X, finalDv.Y);
+
+            if (!(finalTan.Length > 1E-12))
+            {
+                return false;
+            }
+
+            finalTan /= finalTan.Length;
+
+            if (isExt)
+            {
+                // Extension curve runs outwards from the spline end.
+                arr1 = finalTan;
+            }
+            else
+            {
+                GeoPoint3 pickOnSp = sp.GetClosestPointTo(new GeoPoint3(splinePick.X, splinePick.Y, z), false);
+                double tPick = sp.GetParameterAtPoint(pickOnSp);
+                arr1 = tPick <= t ? finalTan : finalTan * -1.0;
+            }
+
+            centre = f1 + new GeoVector2(-finalTan.Y, finalTan.X) * (normalSign * radius);
+            return otherShape.TryFoot(centre, tol, out f2);
+        }
+
+        private static DxfSpline BuildUpdatedSpline(
+            DxfSpline spline,
+            bool isExt,
+            bool extStart,
+            GeoPoint2 foot,
+            GeoPoint2 splinePick,
+            double z,
+            Tolerance tol
+        )
+        {
+            if (isExt)
+            {
+                var extended = (DxfSpline)spline.Clone();
+
+                try
+                {
+                    extended.Extend(extStart, new GeoPoint3(foot.X, foot.Y, z));
+                    return extended;
+                }
+                catch (Exception exception)
+                    when (exception is InvalidOperationException || exception is ArgumentException)
+                {
+                    return null;
+                }
+            }
+
+            try
+            {
+                GeoPoint3 onCurve = spline.GetClosestPointTo(new GeoPoint3(foot.X, foot.Y, z), false);
+                double param = spline.GetParameterAtPoint(onCurve);
+
+                if (param <= spline.StartParam + 1E-9 || param >= spline.EndParam - 1E-9)
+                {
+                    return (DxfSpline)spline.Clone();
+                }
+
+                IReadOnlyList<DxfCurve> pieces = spline.GetSplitCurves(new[] { param });
+
+                if (pieces.Count < 2)
+                {
+                    return null;
+                }
+
+                GeoPoint3 pick3 = new GeoPoint3(splinePick.X, splinePick.Y, z);
+                DxfSpline best = null;
+                double bestDist = double.PositiveInfinity;
+
+                foreach (DxfCurve piece in pieces)
+                {
+                    if (!(piece is DxfSpline candidate))
+                    {
+                        continue;
+                    }
+
+                    double d = (candidate.GetClosestPointTo(pick3, false) - pick3).Length;
+
+                    if (d < bestDist - 1E-12)
+                    {
+                        bestDist = d;
+                        best = candidate;
+                    }
+                }
+
+                if (best != null)
+                {
+                    best.SetPropertiesFrom(spline);
+                }
+
+                return best;
+            }
+            catch (Exception exception) when (exception is InvalidOperationException || exception is ArgumentException)
+            {
+                return null;
+            }
+        }
+
+        private static DxfCurve InfiniteCurveOf(DxfEntity entity, double z)
+        {
+            var unitZ = new GeoVector3(0.0, 0.0, 1.0);
+
+            switch (entity)
+            {
+                case DxfLine line:
+                    GeoVector2 dir = P2(line.EndPoint) - P2(line.StartPoint);
+                    return new DxfXline
+                    {
+                        BasePoint = new GeoPoint3(line.StartPoint.X, line.StartPoint.Y, z),
+                        UnitDir = new GeoVector3(dir.X, dir.Y, 0.0),
+                    };
+                case DxfArc arc:
+                    return new DxfCircle(new GeoPoint3(arc.Center.X, arc.Center.Y, z), unitZ, arc.Radius);
+                default:
+                    var circle = (DxfCircle)entity;
+                    return new DxfCircle(new GeoPoint3(circle.Center.X, circle.Center.Y, z), unitZ, circle.Radius);
+            }
         }
 
         /// <summary>A change of one object a fillet or a chamfer trims: a line's end moved, or an arc's angles set.</summary>
@@ -1821,6 +4139,30 @@ namespace OpenCAD2D
             private bool _isArc;
             private double _start;
             private double _end;
+
+            public static Shape Line(GeoPoint2 point, GeoVector2 unitDir) =>
+                new Shape
+                {
+                    _isLine = true,
+                    _point = point,
+                    _way = unitDir,
+                };
+
+            public static Shape Circle(GeoPoint2 centre, double radius) =>
+                new Shape { _point = centre, _radius = radius };
+
+            public DxfCurve ToInfiniteCurve(double z) =>
+                _isLine
+                    ? (DxfCurve)
+                        new DxfXline
+                        {
+                            BasePoint = new GeoPoint3(_point.X, _point.Y, z),
+                            UnitDir = new GeoVector3(_way.X, _way.Y, 0.0),
+                        }
+                    : new DxfCircle(new GeoPoint3(_point.X, _point.Y, z), new GeoVector3(0.0, 0.0, 1.0), _radius);
+
+            public double SignedDistance(GeoPoint2 at) =>
+                _isLine ? (at.X - _point.X) * (-_way.Y) + (at.Y - _point.Y) * _way.X : (at - _point).Length - _radius;
 
             public static Shape Of(DxfEntity entity)
             {

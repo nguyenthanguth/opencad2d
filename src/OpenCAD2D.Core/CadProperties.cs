@@ -746,6 +746,15 @@ namespace OpenCAD2D
             CadSpace space,
             IReadOnlyCollection<string> handles,
             CadView view
+        ) => Describe(document, space, handles, view, null);
+
+        /// <summary>Describes the selected entities, expressing geometry coordinates, directions and planar angles in <paramref name="ucs"/> when non-null (as LIST does in the current UCS).</summary>
+        internal static CadSelectionInfo Describe(
+            CadDocument document,
+            CadSpace space,
+            IReadOnlyCollection<string> handles,
+            CadView view,
+            CadUcs ucs
         )
         {
             if (document == null)
@@ -761,7 +770,7 @@ namespace OpenCAD2D
                 return new CadSelectionInfo("No selection", Nothing(document, space, view));
             }
 
-            var format = new Formats(document.Database) { Vertex = document.Selection.CurrentVertex };
+            var format = new Formats(document.Database) { Vertex = document.Selection.CurrentVertex, Ucs = ucs };
             string kind = KindOf(entities[0]);
             bool oneKind = true;
 
@@ -1085,7 +1094,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>The named plot style of an entity (group 390) in a named-plot-style drawing, or ByLayer where none is set.</summary>
-        private static string EntityPlotStyleText(DxfDatabase database, DxfEntity entity)
+        internal static string EntityPlotStyleText(DxfDatabase database, DxfEntity entity)
         {
             string handle = entity.Item?.File?.CommonValueOf(entity.Item, 390);
 
@@ -1489,9 +1498,9 @@ namespace OpenCAD2D
                     groups.Add(new CadPropertyGroup("Text", words));
                     Group(
                         "Geometry",
-                        Row("Position X", () => Length(text.Position.X)),
-                        Row("Position Y", () => Length(text.Position.Y)),
-                        Row("Position Z", () => Length(text.Position.Z))
+                        Row("Position X", () => Length(f.Point(text.Position).X)),
+                        Row("Position Y", () => Length(f.Point(text.Position).Y)),
+                        Row("Position Z", () => Length(f.Point(text.Position).Z))
                     );
 
                     if (text is DxfAttributeDefinition mode)
@@ -1550,18 +1559,18 @@ namespace OpenCAD2D
                     groups.Add(new CadPropertyGroup("Text", words));
                     Group(
                         "Geometry",
-                        Row("Position X", () => Length(mtext.Location.X)),
-                        Row("Position Y", () => Length(mtext.Location.Y)),
-                        Row("Position Z", () => Length(mtext.Location.Z))
+                        Row("Position X", () => Length(f.Point(mtext.Location).X)),
+                        Row("Position Y", () => Length(f.Point(mtext.Location).Y)),
+                        Row("Position Z", () => Length(f.Point(mtext.Location).Z))
                     );
                     break;
                 }
                 case DxfBlockReference insert:
                     Group(
                         "Geometry",
-                        Row("Position X", () => Length(insert.Position.X)),
-                        Row("Position Y", () => Length(insert.Position.Y)),
-                        Row("Position Z", () => Length(insert.Position.Z)),
+                        Row("Position X", () => Length(f.Point(insert.Position).X)),
+                        Row("Position Y", () => Length(f.Point(insert.Position).Y)),
+                        Row("Position Z", () => Length(f.Point(insert.Position).Z)),
                         Row("Scale X", () => Length(insert.ScaleFactors.X)),
                         Row("Scale Y", () => Length(insert.ScaleFactors.Y)),
                         Row("Scale Z", () => Length(insert.ScaleFactors.Z))
@@ -1785,8 +1794,8 @@ namespace OpenCAD2D
                     // draws it, and the quality it plots in.
                     Group(
                         "OLE",
-                        Row("Position X", () => Length(ole.Location.X)),
-                        Row("Position Y", () => Length(ole.Location.Y)),
+                        Row("Position X", () => Length(f.Point(ole.Location).X)),
+                        Row("Position Y", () => Length(f.Point(ole.Location).Y)),
                         Row("Width", () => Length(ole.WcsWidth)),
                         Row("Height", () => Length(ole.WcsHeight)),
                         Row("Scale width", () => Percent(ole.ScaleWidth)),
@@ -1800,9 +1809,9 @@ namespace OpenCAD2D
                 case DxfViewport viewport:
                     Group(
                         "Geometry",
-                        Row("Center X", () => Length(viewport.CenterPoint.X)),
-                        Row("Center Y", () => Length(viewport.CenterPoint.Y)),
-                        Row("Center Z", () => Length(viewport.CenterPoint.Z)),
+                        Row("Center X", () => Length(f.Point(viewport.CenterPoint).X)),
+                        Row("Center Y", () => Length(f.Point(viewport.CenterPoint).Y)),
+                        Row("Center Z", () => Length(f.Point(viewport.CenterPoint).Z)),
                         Row("Height", () => Length(viewport.Height)),
                         Row("Width", () => Length(viewport.Width))
                     );
@@ -2748,6 +2757,22 @@ namespace OpenCAD2D
             /// <summary>The vertex of a polyline shown, from 1, as <see cref="CadSelection.CurrentVertex"/>.</summary>
             public int Vertex { get; set; } = 1;
 
+            /// <summary>The coordinate system geometry is shown in; null for WCS (Properties palette).</summary>
+            public CadUcs Ucs { get; set; }
+
+            /// <summary>Transforms a world point into <see cref="Ucs"/> when set, else returns it unchanged.</summary>
+            public GeoPoint3 Point(GeoPoint3 world) => Ucs == null ? world : Ucs.ToUcs(world);
+
+            /// <summary>Transforms a world vector into <see cref="Ucs"/> when set, else returns it unchanged.</summary>
+            public GeoVector3 Vector(GeoVector3 world) =>
+                Ucs == null
+                    ? world
+                    : new GeoVector3(
+                        world.DotProduct(Ucs.XAxis),
+                        world.DotProduct(Ucs.YAxis),
+                        world.DotProduct(Ucs.ZAxis)
+                    );
+
             /// <summary>
             /// A direction in radians from the X axis written in degrees from 0 up to 360, counted as the drawing counts
             /// angles: from ANGBASE, and clockwise with ANGDIR 1.
@@ -2755,7 +2780,7 @@ namespace OpenCAD2D
             public string Angle(double radians) =>
                 Plain(
                     CadUnits.FromDirection(
-                        radians,
+                        Ucs == null ? radians : Ucs.AngleToUcs(radians),
                         Read(() => Database.Angbase, 0.0),
                         Read(() => Database.Angdir, false)
                     )

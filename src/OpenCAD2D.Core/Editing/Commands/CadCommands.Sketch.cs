@@ -58,6 +58,16 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> Sketch(CadCommandContext c)
         {
+            if (c.Session.RunsForLisp)
+            {
+                foreach (CadPrompt prompt in SketchClassic(c))
+                {
+                    yield return prompt;
+                }
+
+                yield break;
+            }
+
             c.Write(
                 "Type = "
                     + SketchTypes[SketchType(c.Session)]
@@ -66,6 +76,9 @@ namespace OpenCAD2D
                     + "  Tolerance = "
                     + Length(SketchTolerance(c.Session))
             );
+
+            bool sketched = false;
+            int recorded = 0;
 
             while (true)
             {
@@ -154,8 +167,34 @@ namespace OpenCAD2D
 
                 if (!c.Input.IsPoint)
                 {
-                    yield break;
+                    if (!sketched && c.Input.IsNone)
+                    {
+                        yield return CadPrompt
+                            .ForPoint("Specify sketch")
+                            .Refusing("2D point or option keyword required.");
+
+                        if (!c.Input.IsPoint)
+                        {
+                            if (c.Input.IsNone && recorded == 0)
+                            {
+                                c.Write("Nothing recorded.");
+                            }
+
+                            yield break;
+                        }
+                    }
+                    else
+                    {
+                        if (c.Input.IsNone && recorded == 0)
+                        {
+                            c.Write("Nothing recorded.");
+                        }
+
+                        yield break;
+                    }
                 }
+
+                sketched = true;
 
                 // The pen is down at the point: the cursor records a point each time it has gone the increment from the last.
                 double increment = Math.Abs(c.Database.Sketchinc);
@@ -193,7 +232,189 @@ namespace OpenCAD2D
                     }
                 }
 
-                SketchStroke(c, stroke);
+                recorded += SketchStroke(c, stroke);
+            }
+        }
+
+        /// <summary>
+        /// Classic command-line SKETCH used when invoked from AutoLISP <c>(command "_.SKETCH" ...)</c>, matching AutoCAD 2021:
+        /// asks "Record increment &lt;0.1000&gt;:" and loops on "Sketch.  Pen eXit Quit Record Erase Connect .".
+        /// </summary>
+        private static IEnumerable<CadPrompt> SketchClassic(CadCommandContext c)
+        {
+            double was = c.Database.Sketchinc;
+
+            while (true)
+            {
+                yield return CadPrompt.ForDistance("Record increment", null, null, Length(was));
+
+                if (c.Input.Kind == CadInputKind.Number && !(c.Input.Number > 0.0))
+                {
+                    c.Write("Value must be positive.");
+                    continue;
+                }
+
+                break;
+            }
+
+            if (c.Input.Kind == CadInputKind.Number)
+            {
+                double typed = c.Input.Number;
+                SetHeader(c, "$SKETCHINC", was, typed, d => d.Sketchinc = typed);
+            }
+            else if (!c.Input.IsNone)
+            {
+                yield break;
+            }
+
+            double increment = Math.Abs(c.Database.Sketchinc);
+            var strokes = new List<List<GeoPoint3>>();
+            List<GeoPoint3> current = null;
+            bool penDown = false;
+            GeoPoint3? lastPoint = null;
+
+            int CommitBuffered()
+            {
+                int count = 0;
+
+                foreach (List<GeoPoint3> pending in strokes)
+                {
+                    count += SketchStroke(c, pending);
+                }
+
+                strokes.Clear();
+                current = null;
+                penDown = false;
+                return count;
+            }
+
+            while (true)
+            {
+                yield return CadPrompt
+                    .ForPoint("Sketch.  Pen eXit Quit Record Erase Connect .", null, null, null, true)
+                    .WithoutColon();
+
+                if (c.Input.IsNone)
+                {
+                    if (CommitBuffered() == 0)
+                    {
+                        c.Write("Nothing recorded.");
+                    }
+
+                    yield break;
+                }
+
+                if (c.Input.IsPoint)
+                {
+                    GeoPoint3 pt = InputPoint3(c);
+                    lastPoint = pt;
+
+                    if (penDown)
+                    {
+                        if (current == null)
+                        {
+                            current = new List<GeoPoint3> { pt };
+                            strokes.Add(current);
+                        }
+                        else if ((P2(pt) - P2(current[current.Count - 1])).Length >= increment)
+                        {
+                            current.Add(pt);
+                        }
+                    }
+
+                    continue;
+                }
+
+                if (c.Input.Kind != CadInputKind.Text)
+                {
+                    yield break;
+                }
+
+                string word = c.Input.Text.Trim();
+
+                if (
+                    string.Equals(word, "P", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(word, "Pen", StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    penDown = !penDown;
+                    c.Write(penDown ? "<Pen down>" : "<Pen up>");
+
+                    if (!penDown)
+                    {
+                        current = null;
+                    }
+
+                    continue;
+                }
+
+                if (
+                    string.Equals(word, "X", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(word, "eXit", StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    if (CommitBuffered() == 0)
+                    {
+                        c.Write("Nothing recorded.");
+                    }
+
+                    yield break;
+                }
+
+                if (
+                    string.Equals(word, "Q", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(word, "Quit", StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    strokes.Clear();
+                    yield break;
+                }
+
+                if (
+                    string.Equals(word, "R", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(word, "Record", StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    if (CommitBuffered() == 0)
+                    {
+                        c.Write("Nothing recorded.");
+                    }
+
+                    continue;
+                }
+
+                if (
+                    string.Equals(word, "E", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(word, "Erase", StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    strokes.Clear();
+                    current = null;
+                    penDown = false;
+                    continue;
+                }
+
+                if (
+                    string.Equals(word, "C", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(word, "Connect", StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    if (lastPoint.HasValue)
+                    {
+                        penDown = true;
+                        current = new List<GeoPoint3> { lastPoint.Value };
+                        strokes.Add(current);
+                    }
+
+                    continue;
+                }
+
+                if (string.Equals(word, ".", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                c.Write("2D point or option keyword required.");
             }
         }
 
@@ -215,12 +436,12 @@ namespace OpenCAD2D
             return polyline;
         }
 
-        /// <summary>Makes the stroke a pen drew as SKPOLY says: a line for each piece, one polyline, or one spline through the points.</summary>
-        private static void SketchStroke(CadCommandContext c, IReadOnlyList<GeoPoint3> stroke)
+        /// <summary>Makes the stroke a pen drew as SKPOLY says: a line for each piece, one polyline, or one spline through the points; returns the number of entities added.</summary>
+        private static int SketchStroke(CadCommandContext c, IReadOnlyList<GeoPoint3> stroke)
         {
             if (stroke.Count < 2)
             {
-                return;
+                return 0;
             }
 
             int type = SketchType(c.Session);
@@ -234,30 +455,34 @@ namespace OpenCAD2D
                         s.Append(c.Space, Current(c, new DxfLine(stroke[i - 1], stroke[i])));
                     }
                 });
+                return stroke.Count - 1;
             }
-            else if (type == 1)
+
+            if (type == 1)
             {
                 c.Apply(null, s => s.Append(c.Space, Current(c, SketchPolyline(stroke))));
+                return 1;
             }
-            else
+
+            DxfSpline spline;
+
+            try
             {
-                DxfSpline spline;
-
-                try
-                {
-                    spline = FitSpline(c, stroke, 0, SketchTolerance(c.Session), null, null, false);
-                }
-                catch (Exception e) when (e is ArgumentException || e is InvalidOperationException)
-                {
-                    c.Write("*Invalid* The spline cannot be made through those points.");
-                    return;
-                }
-
-                if (spline != null)
-                {
-                    c.Apply(null, s => s.Append(c.Space, spline));
-                }
+                spline = FitSpline(c, stroke, 0, SketchTolerance(c.Session), null, null, false);
             }
+            catch (Exception e) when (e is ArgumentException || e is InvalidOperationException)
+            {
+                c.Write("*Invalid* The spline cannot be made through those points.");
+                return 0;
+            }
+
+            if (spline != null)
+            {
+                c.Apply(null, s => s.Append(c.Space, spline));
+                return 1;
+            }
+
+            return 0;
         }
     }
 }

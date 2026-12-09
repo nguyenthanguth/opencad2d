@@ -145,10 +145,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Session(document);
 
             Run(session, "SETBYLAYER", "S");
-            Assert.Equal(
-                "Enter a property to toggle [Color/LType/LWeight/Transparency/Material] <done>:",
-                session.PromptText
-            );
+            Assert.Equal("Enter a property to toggle [Color/LType/LWeight/Transparency/Material]:", session.PromptText);
             Run(session, "C", "LW", Enter);
             Assert.Equal("Select objects or [Settings]:", session.PromptText);
             Assert.Contains("Current active settings: Linetype Transparency Material", session.History);
@@ -173,7 +170,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "SETBYLAYER", "S", "PStyle");
             Assert.Contains("Plot style cannot be changed when PSTYLEMODE is 1.", session.History);
 
-            Run(session, "C", "LT", "LW", "T", "M", Enter, new[] { red }, Enter, Enter, Enter);
+            Run(session, "C", "LT", "LW", "T", "M", Enter, new[] { red }, Enter);
             Assert.Contains("No properties selected to change.", session.History);
             Assert.Equal(1, Entity<DxfLine>(document, red).Color.ColorIndex);
         }

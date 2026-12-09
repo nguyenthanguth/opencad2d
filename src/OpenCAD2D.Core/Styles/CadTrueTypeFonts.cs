@@ -132,6 +132,88 @@ namespace OpenCAD2D
         internal static bool TryFaceOf(string fileName, out string family, out bool bold, out bool italic) =>
             TryFaceIn(Catalog.Value, fileName, out family, out bold, out italic);
 
+        /// <summary>
+        /// Resolves a TrueType font name typed to <c>-STYLE</c> (such as <c>Arial</c>, <c>Arial Bold</c>,
+        /// <c>Arial Italic</c> or <c>Arial Bold Italic</c>) to its canonical installed family, bold/italic flags and
+        /// matching face file name (such as <c>arialbi.ttf</c>); false where no installed family matches.
+        /// </summary>
+        internal static bool TryResolveName(
+            string typed,
+            out string family,
+            out bool bold,
+            out bool italic,
+            out string fileName
+        )
+        {
+            string name = (typed ?? string.Empty).Trim();
+
+            if (name.Length > 0)
+            {
+                FontCatalog catalog = Catalog.Value;
+
+                if (TryCanonicalFamily(catalog, name, out family))
+                {
+                    bold = false;
+                    italic = false;
+                    fileName = catalog.Files[family];
+                    return true;
+                }
+
+                (string suffix, bool b, bool i)[] suffixes =
+                {
+                    (" Bold Italic", true, true),
+                    (" Bold", true, false),
+                    (" Italic", false, true),
+                };
+
+                foreach ((string suffix, bool b, bool i) entry in suffixes)
+                {
+                    if (
+                        name.Length > entry.suffix.Length
+                        && name.EndsWith(entry.suffix, StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        string baseName = name.Substring(0, name.Length - entry.suffix.Length).TrimEnd();
+
+                        if (TryCanonicalFamily(catalog, baseName, out family))
+                        {
+                            bold = entry.b;
+                            italic = entry.i;
+                            string key = family + (bold ? "|1" : "|0") + (italic ? "1" : "0");
+                            fileName = catalog.Paths.TryGetValue(key, out string facePath)
+                                ? Path.GetFileName(facePath)
+                                : catalog.Files[family];
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            family = null;
+            bold = false;
+            italic = false;
+            fileName = null;
+            return false;
+        }
+
+        private static bool TryCanonicalFamily(FontCatalog catalog, string candidate, out string family)
+        {
+            if (catalog.Files.ContainsKey(candidate))
+            {
+                foreach (string key in catalog.Files.Keys)
+                {
+                    if (string.Equals(key, candidate, StringComparison.OrdinalIgnoreCase))
+                    {
+                        family = key;
+                        return true;
+                    }
+                }
+            }
+
+            family = null;
+            return false;
+        }
+
         private static bool TryFaceIn(
             FontCatalog catalog,
             string fileName,

@@ -348,14 +348,14 @@ namespace OpenCAD2D
                 bool about = c.Input.Is("Circumscribed about circle");
                 c.Remember("polygon.circumscribed", about ? 1.0 : 0.0);
 
-                // A radius picked points a corner, or the middle of a side, at the point; one typed lays the bottom side level in the UCS.
+                // A radius picked points a corner, or the middle of a side, at the point; one typed lays the bottom side level in the UCS,
+                // starting at the top vertex (+90 deg) for odd sides or top-left (+90 deg + step/2) for even sides, as AutoCAD 2021 does.
                 GeoPoint2[] Round(CadInput input)
                 {
                     var round = new GeoPoint2[sides];
-                    double toward = TypedLength(input, c.Database.Lunits)
-                        ? c.Session.Ucs.AngleToWorld(-Math.PI / 2.0 + (about ? 0.0 : step / 2.0))
-                        : Math.Atan2(input.Point.Y - center.Y, input.Point.X - center.X);
-                    double first = about ? toward - step / 2.0 : toward;
+                    double first = TypedLength(input, c.Database.Lunits)
+                        ? c.Session.Ucs.AngleToWorld(Math.PI / 2.0 + (sides % 2 == 0 ? step / 2.0 : 0.0))
+                        : Math.Atan2(input.Point.Y - center.Y, input.Point.X - center.X) - (about ? step / 2.0 : 0.0);
                     double reach = input.Number / (about ? Math.Cos(step / 2.0) : 1.0);
 
                     if (!Guard.IsFinite(reach) || !(reach > c.Session.Tolerance.EqualPoint))
@@ -471,11 +471,14 @@ namespace OpenCAD2D
             return Current(c, polygon);
         }
 
-        /// <summary>DONUT: the two diameters, AutoCAD's 0.5 and 1 until changed, then a donut at each centre given until Enter.</summary>
+        private const string DonutInsideKey = "donut.inside";
+        private const string DonutOutsideKey = "donut.outside";
+
+        /// <summary>DONUT: the two diameters (DONUTID/DONUTOD, AutoCAD's 0.5 and 1 until changed, swapped if inside exceeds outside), then a donut at each centre given until Enter.</summary>
         private static IEnumerable<CadPrompt> Donut(CadCommandContext c)
         {
-            double inside = c.Remembered("donut.inside", 0.5);
-            double outside = c.Remembered("donut.outside", 1.0);
+            double inside = c.Remembered(DonutInsideKey, 0.5);
+            double outside = c.Remembered(DonutOutsideKey, 1.0);
 
             // The inside may be nought and the outside may not; below nought either is refused and asked again, as AutoCAD
             // 2021 asks them ("Value must be positive." and "Value must be positive and nonzero.").
@@ -520,8 +523,15 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Remember("donut.inside", inside);
-            c.Remember("donut.outside", outside);
+            if (inside > outside)
+            {
+                double swap = inside;
+                inside = outside;
+                outside = swap;
+            }
+
+            c.Remember(DonutInsideKey, inside);
+            c.Remember(DonutOutsideKey, outside);
 
             // The ring's middle circle, drawn as two half circles as wide as the ring; an inside of nought fills it.
             double radius = inside / 4.0 + outside / 4.0;
@@ -553,6 +563,11 @@ namespace OpenCAD2D
                 if (elevation != 0.0)
                 {
                     donut.Elevation = elevation;
+                }
+
+                if (c.Database.Plinegen)
+                {
+                    donut.Plinegen = true;
                 }
 
                 return Current(c, donut);

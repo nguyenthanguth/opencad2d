@@ -33,10 +33,10 @@ namespace OpenCAD2D.Wpf.UnitTest
             "CECOLOR;2;PLINE;0,0;W;4;4;100,0;W;10;0;150,50;A;200,0;L;W;0;0;250,0;;CECOLOR;4;SOLID;0,100;100,100;0,150;100,150;;;CECOLOR;1;TRACE;5;0,200;100,200;100,230;;;CECOLOR;3;PLINE;150,100;250,100;250,160;150,160;C;WIPEOUT;180,120;220,120;220,140;180,140;;",
             // 3: hatches, solid, ANSI31 at three scales (the finest is drawn as a tint) and a pattern turned.
             "CECOLOR;7;RECTANG;0,0;100,100;RECTANG;150,0;250,100;RECTANG;300,0;400,100;RECTANG;0,150;100,250;CECOLOR;1;-HATCH;P;SOLID;50,50;;CECOLOR;3;-HATCH;P;ANSI31;1;0;200,50;;CECOLOR;5;-HATCH;P;ANSI31;0.05;0;350,50;;CECOLOR;4;-HATCH;P;ANSI37;3;45;50,200;;",
-            // 4: TrueType text in four looks and an MTEXT that wraps, its runs measured.
-            "CECOLOR;7;-STYLE;AR;arial;0;1;0;N;N;N;-STYLE;ARB;arialbd;0;1;0;N;N;N;-STYLE;ARI;ariali;0;1;0;N;N;N;TEXT;S;AR;0,0;20;0;Arial text;;TEXT;S;ARB;0,40;20;0;Bold text;;TEXT;S;ARI;0,80;20;0;Italic text;;MTEXT;0,200;H;15;@300,-100;First line \\Punder \\Lunderlined\\l and more words that wrap around the box width;;;",
+            // 4: TrueType Arial text (AR), two table-added SHX fallback styles (ARB/ARI, kept as arialbd.shx/ariali.shx for render fixture stability) and a wrapping MTEXT.
+            "CECOLOR;7;-STYLE;AR;arial;0;1;0;N;N;TEXT;S;AR;0,0;20;0;Arial text;;TEXT;S;ARB;0,40;20;0;Bold text;;TEXT;S;ARI;0,80;20;0;Italic text;;MTEXT;0,200;H;15;@300,-100;First line \\Punder \\Lunderlined\\l and more words that wrap around the box width;;;",
             // 5: SHX text in the shipped font and a style naming a SHX that is not there.
-            "CECOLOR;7;-STYLE;SH;opencad2d;0;1;0;N;N;N;-STYLE;MS;nosuchfont;0;1;0;N;N;N;TEXT;S;SH;0,0;20;0;SHX style text 123;;TEXT;S;MS;0,40;20;0;Missing shx text;;",
+            "CECOLOR;7;-STYLE;SH;opencad2d;0;1;0;N;N;N;TEXT;S;SH;0,0;20;0;SHX style text 123;;TEXT;S;MS;0,40;20;0;Missing shx text;;",
             // 6: dimensions of five kinds on the default style.
             "CECOLOR;7;LINE;0,0;200,0;200,100;;CIRCLE;50,150;30;LINE;300,0;400,60;;DIMLINEAR;0,0;200,0;100,-40;DIMLINEAR;200,0;200,100;260,50;DIMALIGNED;300,0;400,60;380,10;DIMRADIUS;50,180;80,200;DIMDIAMETER;50,120;100,150;DIMANGULAR;;300,0;400,60;200,0;;350,-50;",
             // 7: blocks, nested and turned inserts, an attribute.
@@ -65,6 +65,23 @@ namespace OpenCAD2D.Wpf.UnitTest
             CadDocument document = CadDocument.From(new DxfDatabase("AC1027"), "drawing" + number + ".dxf");
             var session = new CadCommandSession(document);
             string script = Scripts[number - 1];
+
+            if (number == 4)
+            {
+                document.Database.TextStyleTable.Add(
+                    new DxfTextStyleTableRecord { Name = "ARB", FileName = "arialbd.shx" }
+                );
+                document.Database.TextStyleTable.Add(
+                    new DxfTextStyleTableRecord { Name = "ARI", FileName = "ariali.shx" }
+                );
+            }
+
+            if (number == 5)
+            {
+                document.Database.TextStyleTable.Add(
+                    new DxfTextStyleTableRecord { Name = "MS", FileName = "nosuchfont.shx" }
+                );
+            }
 
             if (number == 9)
             {

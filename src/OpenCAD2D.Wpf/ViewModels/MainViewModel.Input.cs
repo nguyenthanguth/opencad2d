@@ -561,8 +561,10 @@ namespace OpenCAD2D.Wpf
 
             string whole = CommandText.Trim();
             string typed = Bare(whole);
+            bool absolute = _absolute || whole.StartsWith("#", StringComparison.Ordinal);
+            bool angleField = IsDynamicInputPolar && _secondActive && !absolute;
 
-            if (typed.Length > 0 && !IsNumber(typed))
+            if (typed.Length > 0 && !TryFieldSingle(typed, angleField, out _))
             {
                 // A coordinate typed whole or a keyword is left as the command line takes it.
                 return true;
@@ -599,17 +601,30 @@ namespace OpenCAD2D.Wpf
         /// <returns>The point held; null while no field holds a number, when the cursor is free.</returns>
         public GeoPoint2? HoldDynamicInput(GeoPoint2 cursor)
         {
-            string typed = Bare(CommandText.Trim());
+            string whole = CommandText.Trim();
+            string typed = Bare(whole);
             bool length = Alone(CadPromptKind.Distance);
 
             if (length || Alone(CadPromptKind.Angle))
             {
-                return IsNumber(typed)
-                    ? FieldPoint(length ? typed : null, length ? null : typed, true, false, cursor)
+                return
+                    (length ? TryFieldLength(typed, out _) : TryFieldAngle(typed, false, out _))
+                    && TryFieldPoint(
+                        length ? typed : null,
+                        length ? null : typed,
+                        true,
+                        false,
+                        cursor,
+                        out GeoPoint2 one
+                    )
+                    ? one
                     : (GeoPoint2?)null;
             }
 
-            if (!IsDynamicInputFields || (typed.Length > 0 && !IsNumber(typed)))
+            bool absolute = _absolute || whole.StartsWith("#", StringComparison.Ordinal);
+            bool angleField = IsDynamicInputPolar && _secondActive && !absolute;
+
+            if (!IsDynamicInputFields || (typed.Length > 0 && !TryFieldSingle(typed, angleField, out _)))
             {
                 return null;
             }
@@ -622,13 +637,9 @@ namespace OpenCAD2D.Wpf
                 return null;
             }
 
-            return FieldPoint(
-                first,
-                second,
-                IsDynamicInputPolar,
-                _absolute || CommandText.TrimStart().StartsWith("#", StringComparison.Ordinal),
-                cursor
-            );
+            return TryFieldPoint(first, second, IsDynamicInputPolar, absolute, cursor, out GeoPoint2 held)
+                ? held
+                : (GeoPoint2?)null;
         }
 
         /// <summary>
@@ -772,8 +783,10 @@ namespace OpenCAD2D.Wpf
             }
 
             GeoPoint2? basePoint = Session.Prompt.BasePoint;
+            bool typedAbsolute = absolute || text.StartsWith("#", StringComparison.Ordinal);
+            bool angleField = polar && secondActive && !typedAbsolute;
 
-            if (text.Length > 0 && !IsNumber(Bare(text)))
+            if (text.Length > 0 && !TryFieldSingle(Bare(text), angleField, out _))
             {
                 string whole = WholeCoordinate(text, basePoint.HasValue);
 
@@ -815,55 +828,133 @@ namespace OpenCAD2D.Wpf
                 return true;
             }
 
-            Session.Feed(FieldPoint(first, second, polar, absolute, _bandAt));
+            if (!TryFieldPoint(first, second, polar, absolute, _bandAt, out GeoPoint2 point))
+            {
+                return false;
+            }
+
+            Session.Feed(point);
             SyncHistory();
             RunAfterCommand();
             return true;
         }
 
-        /// <summary>The point the two fields give with the cursor at a place: a field with no number takes the cursor's value.</summary>
-        private GeoPoint2 FieldPoint(string first, string second, bool polar, bool absolute, GeoPoint2 at)
+        /// <summary>The point the two fields give with the cursor at a place: a field with no value takes the cursor's value, parsed through the Core unit parsers.</summary>
+        private bool TryFieldPoint(
+            string first,
+            string second,
+            bool polar,
+            bool absolute,
+            GeoPoint2 at,
+            out GeoPoint2 point
+        )
         {
             // The fields are in the current UCS, the point fed in the world's.
+            point = default;
             GeoPoint2? basePoint = Session.Prompt.BasePoint;
             CadUcs ucs = Ucs;
 
             if (polar && !absolute)
             {
                 GeoPoint2 from = basePoint.Value;
-                double length = first != null ? Number(first) : (at - from).Length;
+                double length;
+
+                if (first != null)
+                {
+                    if (!TryFieldLength(first, out length))
+                    {
+                        return false;
+                    }
+                }
+                else
+                {
+                    length = (at - from).Length;
+                }
 
                 if (second == null)
                 {
                     // The length alone: towards the cursor.
                     GeoVector2 towards = at - from;
                     double far = towards.Length;
-                    return far > 0.0 ? from + new GeoVector2(towards.X * length / far, towards.Y * length / far) : from;
+                    point =
+                        far > 0.0 ? from + new GeoVector2(towards.X * length / far, towards.Y * length / far) : from;
+                    return true;
                 }
 
-                // The angle box counts as the drawing does: from ANGBASE, clockwise with ANGDIR 1.
-                double angle = CadUnits.ToDirection(
-                    Number(second) * Math.PI / 180.0,
-                    Session.Document.Database.Angbase,
-                    Session.Document.Database.Angdir
-                );
-                return from + ucs.ToWorld(new GeoVector2(length * Math.Cos(angle), length * Math.Sin(angle)));
+                // The angle box parses via CadUnits.TryAngle and counts as the drawing does (AUNITS, ANGBASE, ANGDIR).
+                if (!TryFieldAngle(second, false, out double angle))
+                {
+                    return false;
+                }
+
+                point = from + ucs.ToWorld(new GeoVector2(length * Math.Cos(angle), length * Math.Sin(angle)));
+                return true;
             }
+
+            double x;
+            double y;
 
             if (basePoint.HasValue && !absolute)
             {
                 // Relative, as DYNPIFORMAT 0: the X and the Y from the base point, the one not typed the cursor's.
                 GeoVector2 way = ucs.ToUcs(at - basePoint.Value);
-                return basePoint.Value
-                    + ucs.ToWorld(
-                        new GeoVector2(first != null ? Number(first) : way.X, second != null ? Number(second) : way.Y)
-                    );
+
+                if (first != null)
+                {
+                    if (!TryFieldLength(first, out x))
+                    {
+                        return false;
+                    }
+                }
+                else
+                {
+                    x = way.X;
+                }
+
+                if (second != null)
+                {
+                    if (!TryFieldLength(second, out y))
+                    {
+                        return false;
+                    }
+                }
+                else
+                {
+                    y = way.Y;
+                }
+
+                point = basePoint.Value + ucs.ToWorld(new GeoVector2(x, y));
+                return true;
             }
 
             GeoPoint2 cursor = ucs.ToUcs(at);
-            return ucs.ToWorld(
-                new GeoPoint2(first != null ? Number(first) : cursor.X, second != null ? Number(second) : cursor.Y)
-            );
+
+            if (first != null)
+            {
+                if (!TryFieldLength(first, out x))
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                x = cursor.X;
+            }
+
+            if (second != null)
+            {
+                if (!TryFieldLength(second, out y))
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                y = cursor.Y;
+            }
+
+            point = ucs.ToWorld(new GeoPoint2(x, y));
+            return true;
         }
 
         /// <summary>
@@ -1064,31 +1155,84 @@ namespace OpenCAD2D.Wpf
             text.Length > 0 && (text[0] == '#' || text[0] == '@') ? text.Substring(1).Trim() : text;
 
         /// <summary>
-        /// A coordinate typed whole into the fields as the command line reads it: "#x,y" absolute as "x,y", "@x,y" as typed, and
-        /// with a base point "x,y" or "d&lt;a" made relative, "@x,y"; null where the text is not two numbers parted by a comma
-        /// or a &lt;, as a keyword is not.
+        /// A coordinate typed whole into the fields as the command line reads it: "#x,y" absolute as "x,y", "@x,y" as typed,
+        /// and with a base point "x,y" or "d&lt;a" made relative, "@x,y", with each component parsed through Core's
+        /// <see cref="CadUnits.TryLength"/> and <see cref="CadUnits.TryAngle"/> (including feet-inch, fractions, unit marks
+        /// and angle overrides); null where the text is not a coordinate, as a keyword is not.
         /// </summary>
-        private static string WholeCoordinate(string text, bool based)
+        private string WholeCoordinate(string text, bool based)
         {
-            int at = text.IndexOf('<');
-            at = at < 0 ? text.IndexOf(',') : at;
+            string body = Bare(text);
+            string coords = body.StartsWith("*", StringComparison.Ordinal) ? body.Substring(1).Trim() : body;
+            int polar = coords.IndexOf('<');
 
-            if (at < 0 || !IsNumber(Bare(text.Substring(0, at).Trim())) || !IsNumber(text.Substring(at + 1).Trim()))
+            if (polar > 0)
             {
-                return null;
+                if (
+                    !TryFieldLength(coords.Substring(0, polar), out _)
+                    || !TryFieldAngle(coords.Substring(polar + 1), true, out _)
+                )
+                {
+                    return null;
+                }
+            }
+            else
+            {
+                string[] parts = coords.Split(',');
+
+                if (parts.Length < 2 || parts.Length > 3)
+                {
+                    return null;
+                }
+
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    if (!TryFieldLength(parts[i], out _))
+                    {
+                        return null;
+                    }
+                }
             }
 
             return text[0] == '#' ? text.Substring(1).Trim()
-                : text[0] == '@' || !based ? text
+                : text[0] == '@' || text[0] == '*' || !based ? text
                 : "@" + text;
         }
 
-        private static bool IsNumber(string text) =>
-            double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
-            && !double.IsNaN(value)
-            && !double.IsInfinity(value);
+        private int CurrentLunits => Session?.Document?.Database?.Lunits ?? 2;
 
-        private static double Number(string text) =>
-            double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
+        private bool TryFieldLength(string text, out double value) =>
+            CadUnits.TryLength(text, CurrentLunits, out value);
+
+        private bool TryFieldAngle(string text, bool polarOverride, out double radians)
+        {
+            if (Session == null)
+            {
+                radians = 0.0;
+                return false;
+            }
+
+            return Session.TryAngle(text, polarOverride ? null : Session.Prompt, polarOverride, out radians);
+        }
+
+        private bool TryFieldSingle(string text, bool angleField, out double value)
+        {
+            if (angleField)
+            {
+                if (
+                    Session?.Prompt != null
+                    && Session.Prompt.Keywords.Count > 0
+                    && Session.Prompt.MatchKeyword(text) != null
+                )
+                {
+                    value = 0.0;
+                    return false;
+                }
+
+                return TryFieldAngle(text, false, out value);
+            }
+
+            return TryFieldLength(text, out value);
+        }
     }
 }

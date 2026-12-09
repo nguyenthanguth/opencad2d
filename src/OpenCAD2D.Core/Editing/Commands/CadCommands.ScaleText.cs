@@ -86,7 +86,7 @@ namespace OpenCAD2D
                                 "Specify new paper height",
                                 null,
                                 null,
-                                Length(c.Remembered("scaletext.paper", TextSize(c)))
+                                Length(c.Remembered("scaletext.height", TextSize(c)))
                             )
                             .Refusing("Requires numeric distance or two points.");
                     } while (NotPositive(c));
@@ -95,11 +95,11 @@ namespace OpenCAD2D
                     value =
                         c.Input.Kind == CadInputKind.Number
                             ? c.Input.Number
-                            : c.Remembered("scaletext.paper", TextSize(c));
+                            : c.Remembered("scaletext.height", TextSize(c));
 
                     if (value > 0.0)
                     {
-                        c.Remember("scaletext.paper", value);
+                        c.Remember("scaletext.height", value);
                         break;
                     }
                 }
@@ -116,8 +116,8 @@ namespace OpenCAD2D
 
                     if (!IsText(picked))
                     {
-                        c.Write("Selected object is not a text object.");
-                        continue;
+                        c.Write("*Invalid selection*");
+                        yield break;
                     }
 
                     how = 3;
@@ -125,6 +125,7 @@ namespace OpenCAD2D
 
                     if (value > 0.0)
                     {
+                        c.Write("Height=" + Length(value));
                         c.Remember("scaletext.height", value);
                         break;
                     }
@@ -245,7 +246,18 @@ namespace OpenCAD2D
                 {
                     if (!s.IsHandled(job.Handle))
                     {
-                        s.Document.FindEntity(job.Handle).TransformBy(GeoTransform3.Scaling(job.Base, job.Factor));
+                        DxfEntity target = s.Document.FindEntity(job.Handle);
+                        string contents = target is DxfMText mtext ? mtext.Contents : null;
+                        target.TransformBy(GeoTransform3.Scaling(job.Base, job.Factor));
+
+                        // AutoCAD 2021: SCALETEXT scales MTEXT height, box and location without altering inline \H codes.
+                        if (
+                            target is DxfMText scaled
+                            && !string.Equals(scaled.Contents, contents, StringComparison.Ordinal)
+                        )
+                        {
+                            scaled.Contents = contents;
+                        }
                     }
                 }
             });
@@ -273,7 +285,7 @@ namespace OpenCAD2D
                         "Specify scale factor",
                         null,
                         new[] { "Reference" },
-                        Length(c.Remembered("scaletext.factor", 1.0))
+                        Length(c.Remembered("scaletext.factor", 2.0))
                     )
                     .Refusing("Requires numeric distance, two points, or option keyword.");
 
@@ -282,7 +294,7 @@ namespace OpenCAD2D
                     do
                     {
                         yield return CadPrompt
-                            .ForDistance("Specify the reference length", null, null, Length(1.0))
+                            .ForDistance("Specify reference length", null, null, "1")
                             .Refusing("Requires numeric distance or two points.");
                     } while (NotPositive(c));
 
@@ -291,11 +303,11 @@ namespace OpenCAD2D
                     do
                     {
                         yield return CadPrompt
-                            .ForDistance("Specify new length", null, null, Length(1.0))
+                            .ForDistance("Specify new length", null, null, null)
                             .Refusing("Requires numeric distance or two points.");
-                    } while (NotPositive(c));
+                    } while (NotPositive(c, 0.0, "Requires numeric distance or two points."));
 
-                    double length = c.Input.Kind == CadInputKind.Number ? c.Input.Number : 1.0;
+                    double length = c.Input.Number;
                     factor.Value = reference > c.Session.Tolerance.EqualPoint ? length / reference : 0.0;
                     yield break;
                 }
@@ -306,7 +318,7 @@ namespace OpenCAD2D
                 }
 
                 factor.Value =
-                    c.Input.Kind == CadInputKind.Number ? c.Input.Number : c.Remembered("scaletext.factor", 1.0);
+                    c.Input.Kind == CadInputKind.Number ? c.Input.Number : c.Remembered("scaletext.factor", 2.0);
                 yield break;
             }
         }

@@ -22,6 +22,20 @@ namespace OpenCAD2D
         internal const double ConsoleHeight = 534.0;
 
         /// <summary>
+        /// Margin fraction AutoCAD 2021 applies on each side of <c>ZOOM Extents</c>, <c>ZOOM All</c> and <c>ZOOM Object</c>:
+        /// <c>1 / 180</c> leaves <c>89 / 90</c> of the canvas usable, matching AutoCAD 2021's <c>VIEWSIZE = height * 90 / 89</c>
+        /// (measured in <c>accoreconsole.exe</c>: <c>9.0 -&gt; 9.101124</c>, <c>510.0 -&gt; 515.730337</c>,
+        /// <c>1000.0 -&gt; 1011.235955</c>, <c>6.4 -&gt; 6.471910</c>).
+        /// </summary>
+        internal const double ExtentsMarginFraction = 1.0 / 180.0;
+
+        /// <summary>AutoCAD's sentinel lower-left corner when a space holds no finite extents.</summary>
+        internal static readonly GeoPoint3 EmptyExtentsMin = new GeoPoint3(1E+20, 1E+20, 1E+20);
+
+        /// <summary>AutoCAD's sentinel upper-right corner when a space holds no finite extents.</summary>
+        internal static readonly GeoPoint3 EmptyExtentsMax = new GeoPoint3(-1E+20, -1E+20, -1E+20);
+
+        /// <summary>
         /// Margin multiplier AutoCAD 2021 applies to a layout's full sheet size on first view when the layout is
         /// initialized in the session (unconfigured <c>PlotPaperSize = 0×0</c> at load, or configured in the session
         /// before its first visit; measured in <c>accoreconsole.exe</c>: 8.5 × 1.058 = 8.993 on Letter landscape,
@@ -435,15 +449,54 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>What a space draws and, in a layout, its sheet, as a double click of the middle button shows them: what ZOOM Extents fits.</summary>
-        internal static DisplayBox Extents(CadDocument document, CadSpace shown) =>
-            CadBlockAuthoring.WithGlyphs(document, shown, document.GetDisplay(shown).Bounds.Union(shown.PaperBounds));
+        /// <summary>The limits box of a space: model limits for model space, paper limits for a layout, empty for the Block Editor.</summary>
+        internal static DisplayBox SpaceLimits(CadDocument document, CadSpace space)
+        {
+            if (space == null || space.IsBlockEditor)
+            {
+                return DisplayBox.Empty;
+            }
 
-        /// <summary>What model space draws: what ZOOM Extents fits through a viewport.</summary>
-        internal static DisplayBox ModelExtents(CadDocument document) =>
-            document.GetDisplay(document.ModelSpace).Bounds;
+            if (space.IsModel)
+            {
+                return CadLimits.ModelBox(document);
+            }
 
-        /// <summary>The box of the objects as the space draws them, the box <see cref="DisplayBox.Empty"/> where none of them is drawn in it.</summary>
+            DisplayBox paper = CadLimits.PaperBox(document, space);
+            return !paper.IsEmpty ? paper : space.PaperBounds;
+        }
+
+        /// <summary>What finite objects in a space occupy (including entities on Off non-frozen layers, excluding Frozen layers, invisible entities, and XLINE/RAY).</summary>
+        internal static DisplayBox ObjectsExtents(CadDocument document, CadSpace shown)
+        {
+            DisplayList2 list = document.GetDisplay(shown);
+            OffLayerBounds offLayers = OffLayerExtents(document, shown, list);
+            return CadBlockAuthoring.WithGlyphs(document, shown, list.Bounds.Union(offLayers.Box));
+        }
+
+        /// <summary>What ZOOM Extents fits for a space: its objects' extents, falling back to its limits when empty.</summary>
+        internal static DisplayBox Extents(CadDocument document, CadSpace shown)
+        {
+            DisplayBox objects = ObjectsExtents(document, shown);
+            return !objects.IsEmpty ? objects : SpaceLimits(document, shown);
+        }
+
+        /// <summary>What ZOOM All fits for a space: the union of its limits and its objects' extents.</summary>
+        internal static DisplayBox AllBox(CadDocument document, CadSpace shown) =>
+            SpaceLimits(document, shown).Union(ObjectsExtents(document, shown));
+
+        /// <summary>What ZOOM Extents fits through a viewport: model space's objects' extents, falling back to model limits when empty.</summary>
+        internal static DisplayBox ModelExtents(CadDocument document)
+        {
+            DisplayBox objects = ObjectsExtents(document, document.ModelSpace);
+            return !objects.IsEmpty ? objects : CadLimits.ModelBox(document);
+        }
+
+        /// <summary>What ZOOM All fits through a viewport: model limits union model space's objects' extents.</summary>
+        internal static DisplayBox ModelAllBox(CadDocument document) =>
+            CadLimits.ModelBox(document).Union(ObjectsExtents(document, document.ModelSpace));
+
+        /// <summary>The box of the objects as the space draws them (plus Off non-frozen layer objects, excluding XLINE/RAY), empty where none contributes finite bounds.</summary>
         internal static DisplayBox ObjectsBox(CadDocument document, CadSpace shown, IEnumerable<string> handles)
         {
             PickIndex index = document.GetPickIndex(shown);
@@ -451,29 +504,1293 @@ namespace OpenCAD2D
 
             foreach (string handle in handles)
             {
+                DisplayBox entityBox = DisplayBox.Empty;
+
                 foreach (int i in index.IndicesOf(handle))
                 {
-                    box = box.Union(index.List.Items[i].Bounds);
+                    DisplayItem2 item = index.List.Items[i];
+
+                    if (item is DisplayRay2)
+                    {
+                        continue;
+                    }
+
+                    entityBox = entityBox.Union(item.VisibleBounds);
                 }
 
-                box = box.Union(index.List.HiddenBoundsOf(handle));
+                entityBox = entityBox.Union(index.List.HiddenBoundsOf(handle));
+
+                if (entityBox.IsEmpty)
+                {
+                    DxfEntity entity = document.FindEntity(handle);
+
+                    if (
+                        entity != null
+                        && document.FindSpace(handle) == shown
+                        && TryEntityBounds3(
+                            document.Database,
+                            entity,
+                            !shown.IsModel,
+                            out GeoPoint3 min,
+                            out GeoPoint3 max
+                        )
+                    )
+                    {
+                        entityBox = new DisplayBox(min.X, min.Y, max.X, max.Y);
+                    }
+                }
+
+                box = box.Union(entityBox);
             }
 
             return box;
         }
 
         /// <summary>
-        /// Scales the view: nX scales it as it is about its centre; n alone scales the view of the extents, as AutoCAD's n scales
-        /// that of the limits.
+        /// Recomputes and writes <c>EXTMIN</c>/<c>EXTMAX</c> (model space) or <c>PEXTMIN</c>/<c>PEXTMAX</c> and
+        /// <c>AcDbLayout</c> extents (paper space) for <paramref name="space"/> from the cached display list and
+        /// Off-layer bounds (no full entity walk per ZOOM), recorded through <see cref="CadDocument.ApplySetting"/>
+        /// so undo restores the exact prior extents without taking a drawing snapshot.
         /// </summary>
-        internal static void Scaled(CadView view, DisplayBox extents, double factor, bool relative)
+        internal static void UpdateSpaceExtents(CadDocument document, CadSpace space, bool joinsPrevious = true)
         {
-            if (!relative)
+            if (document == null || space == null || space.IsBlockEditor || space.Block == null)
             {
-                view.ZoomTo(extents);
+                return;
             }
 
-            view.ZoomAt(view.Width / 2.0, view.Height / 2.0, factor);
+            DxfDatabase database = document.Database;
+            bool isPaper = !space.IsModel;
+            DisplayList2 list = document.GetDisplay(space);
+            OffLayerBounds off = OffLayerExtents(document, space, list);
+            DisplayBox objects = list.Bounds.Union(off.Box);
+            GeoPoint3 extMin;
+            GeoPoint3 extMax;
+
+            if (objects.IsEmpty)
+            {
+                extMin = EmptyExtentsMin;
+                extMax = EmptyExtentsMax;
+            }
+            else
+            {
+                bool hasZ = list.TryGetZRange(out double minZ, out double maxZ);
+
+                if (off.HasZ)
+                {
+                    if (!hasZ)
+                    {
+                        minZ = off.MinZ;
+                        maxZ = off.MaxZ;
+                        hasZ = true;
+                    }
+                    else
+                    {
+                        if (off.MinZ < minZ)
+                        {
+                            minZ = off.MinZ;
+                        }
+
+                        if (off.MaxZ > maxZ)
+                        {
+                            maxZ = off.MaxZ;
+                        }
+                    }
+                }
+
+                extMin = new GeoPoint3(objects.MinX, objects.MinY, hasZ ? minZ : 0.0);
+                extMax = new GeoPoint3(objects.MaxX, objects.MaxY, hasZ ? maxZ : 0.0);
+            }
+
+            if (space == document.ModelSpace)
+            {
+                DxfTypedValue[] oldMinGroups = CopyHeaderGroups(database.File, "$EXTMIN");
+                DxfTypedValue[] oldMaxGroups = CopyHeaderGroups(database.File, "$EXTMAX");
+                bool hadMin = oldMinGroups != null;
+                bool hadMax = oldMaxGroups != null;
+                GeoPoint3 oldMin = database.Extmin;
+                GeoPoint3 oldMax = database.Extmax;
+
+                if (hadMin && hadMax && SamePoint3(oldMin, extMin) && SamePoint3(oldMax, extMax))
+                {
+                    return;
+                }
+
+                string state = (hadMin ? "1:" : "0:") + FormatExtentsPair(oldMin, oldMax);
+                document.ApplySetting(
+                    "ZOOM",
+                    "EXTENTS",
+                    () => state,
+                    () =>
+                    {
+                        database.Extmin = extMin;
+                        database.Extmax = extMax;
+                        state = "1:" + FormatExtentsPair(extMin, extMax);
+                    },
+                    (doc, redo) =>
+                    {
+                        if (redo)
+                        {
+                            doc.Database.Extmin = extMin;
+                            doc.Database.Extmax = extMax;
+                        }
+                        else
+                        {
+                            RestoreHeaderGroups(doc.Database, "$EXTMIN", oldMinGroups);
+                            RestoreHeaderGroups(doc.Database, "$EXTMAX", oldMaxGroups);
+                        }
+                    },
+                    joinsPrevious
+                );
+                return;
+            }
+
+            if (isPaper)
+            {
+                string spaceName = space.Name;
+                bool isPrimary = CadLimits.IsPrimaryPaperSpace(space.Layout);
+                DxfTypedValue[] oldPminGroups = isPrimary ? CopyHeaderGroups(database.File, "$PEXTMIN") : null;
+                DxfTypedValue[] oldPmaxGroups = isPrimary ? CopyHeaderGroups(database.File, "$PEXTMAX") : null;
+                GeoPoint3 oldPmin = isPrimary ? database.Pextmin : default;
+                GeoPoint3 oldPmax = isPrimary ? database.Pextmax : default;
+                bool hadPmin = oldPminGroups != null;
+                bool hadPmax = oldPmaxGroups != null;
+                GeoPoint3 oldLmin = ReadLayoutExtents(space.Layout, false);
+                GeoPoint3 oldLmax = ReadLayoutExtents(space.Layout, true);
+
+                if (
+                    (!isPrimary || (hadPmin && hadPmax && SamePoint3(oldPmin, extMin) && SamePoint3(oldPmax, extMax)))
+                    && SamePoint3(oldLmin, extMin)
+                    && SamePoint3(oldLmax, extMax)
+                )
+                {
+                    return;
+                }
+
+                DxfItem layoutItem = space.Layout?.Item;
+                DxfFile layoutFile = layoutItem?.File;
+                int tailStart = -1;
+                List<KeyValuePair<int, string>> tailBefore = null;
+
+                if (layoutFile != null)
+                {
+                    IReadOnlyList<DxfTypedValue> groups = layoutFile.GroupsOf(layoutItem);
+                    CadLayouts.SubclassGroups(groups, "AcDbLayout", out tailStart);
+
+                    if (tailStart >= 0)
+                    {
+                        List<DxfTypedValue> tail = layoutFile.TailOf(layoutItem, tailStart);
+                        tailBefore = new List<KeyValuePair<int, string>>(tail.Count);
+
+                        for (int i = 0; i < tail.Count; i++)
+                        {
+                            tailBefore.Add(new KeyValuePair<int, string>(tail[i].TypeCode, tail[i].Value));
+                        }
+                    }
+                }
+
+                string state = (hadPmin ? "1:" : "0:") + FormatExtentsPair(oldLmin, oldLmax);
+                document.ApplySetting(
+                    "ZOOM",
+                    "EXTENTS",
+                    () => state,
+                    () =>
+                    {
+                        ApplyPaperExtents(document, spaceName, isPrimary, extMin, extMax, -1, null);
+                        state = "1:" + FormatExtentsPair(extMin, extMax);
+                    },
+                    (doc, redo) =>
+                    {
+                        if (redo)
+                        {
+                            ApplyPaperExtents(doc, spaceName, isPrimary, extMin, extMax, -1, null);
+                        }
+                        else
+                        {
+                            if (isPrimary)
+                            {
+                                RestoreHeaderGroups(doc.Database, "$PEXTMIN", oldPminGroups);
+                                RestoreHeaderGroups(doc.Database, "$PEXTMAX", oldPmaxGroups);
+                            }
+
+                            ApplyPaperExtents(doc, spaceName, false, oldPmin, oldPmax, tailStart, tailBefore);
+                        }
+                    },
+                    joinsPrevious
+                );
+            }
+        }
+
+        private static readonly KeyValuePair<string, IReadOnlyList<DxfTypedValue>>[] EmptyHeaderRun = Array.Empty<
+            KeyValuePair<string, IReadOnlyList<DxfTypedValue>>
+        >();
+
+        private static DxfTypedValue[] CopyHeaderGroups(DxfFile file, string name)
+        {
+            IReadOnlyList<DxfTypedValue> groups = file?.HeaderOf(name);
+
+            if (groups == null)
+            {
+                return null;
+            }
+
+            var copy = new DxfTypedValue[groups.Count];
+
+            for (int i = 0; i < groups.Count; i++)
+            {
+                copy[i] = groups[i];
+            }
+
+            return copy;
+        }
+
+        private static void RestoreHeaderGroups(DxfDatabase database, string name, DxfTypedValue[] groups)
+        {
+            DxfFile file = database?.File;
+
+            if (file == null)
+            {
+                return;
+            }
+
+            if (groups != null)
+            {
+                file.SetHeader(name, groups);
+            }
+            else
+            {
+                file.SetHeaderRun(new[] { name }, EmptyHeaderRun, Array.Empty<string>());
+            }
+        }
+
+        private static void ApplyPaperExtents(
+            CadDocument document,
+            string spaceName,
+            bool isPrimary,
+            GeoPoint3 min,
+            GeoPoint3 max,
+            int restoreTailStart,
+            List<KeyValuePair<int, string>> restoreTail
+        )
+        {
+            if (isPrimary)
+            {
+                document.Database.Pextmin = min;
+                document.Database.Pextmax = max;
+            }
+
+            CadSpace target = document.Spaces.FirstOrDefault(s =>
+                string.Equals(s.Name, spaceName, StringComparison.OrdinalIgnoreCase)
+            );
+            DxfLayout layout = target?.Layout;
+
+            if (layout == null)
+            {
+                return;
+            }
+
+            if (restoreTailStart >= 0 && restoreTail != null && layout.Item?.File != null)
+            {
+                layout.Item.File.ReplaceTail(layout.Item, restoreTailStart, restoreTail);
+            }
+            else
+            {
+                WriteLayoutExtents(layout, min, max);
+            }
+        }
+
+        private static bool SamePoint3(GeoPoint3 a, GeoPoint3 b) => a.X == b.X && a.Y == b.Y && a.Z == b.Z;
+
+        private static string FormatExtentsPair(GeoPoint3 min, GeoPoint3 max) =>
+            string.Format(
+                System.Globalization.CultureInfo.InvariantCulture,
+                "{0:R},{1:R},{2:R};{3:R},{4:R},{5:R}",
+                min.X,
+                min.Y,
+                min.Z,
+                max.X,
+                max.Y,
+                max.Z
+            );
+
+        /// <summary>Reads <c>EXTMIN</c> or <c>EXTMAX</c> for the active working space (model space, primary paper space, or secondary layout).</summary>
+        internal static GeoPoint3 ReadSpaceExtents(CadDocument document, bool upper)
+        {
+            CadSpace space = document.WorkingSpace;
+
+            if (space == null || space.IsModel)
+            {
+                return upper ? document.Database.Extmax : document.Database.Extmin;
+            }
+
+            if (CadLimits.IsPrimaryPaperSpace(space.Layout))
+            {
+                string header = upper ? "$PEXTMAX" : "$PEXTMIN";
+
+                if (document.Database.GetHeader(header) != null)
+                {
+                    return upper ? document.Database.Pextmax : document.Database.Pextmin;
+                }
+            }
+
+            return ReadLayoutExtents(space.Layout, upper);
+        }
+
+        private static GeoPoint3 ReadLayoutExtents(DxfLayout layout, bool upper)
+        {
+            GeoPoint3 fallback = upper ? EmptyExtentsMax : EmptyExtentsMin;
+            DxfItem item = layout?.Item;
+
+            if (item?.File == null)
+            {
+                return fallback;
+            }
+
+            IReadOnlyList<DxfTypedValue> groups = item.File.GroupsOf(item);
+            List<int> indices = CadLayouts.SubclassGroups(groups, "AcDbLayout", out int markerIndex);
+
+            if (markerIndex < 0)
+            {
+                return fallback;
+            }
+
+            int cx = upper ? 15 : 14;
+            int cy = upper ? 25 : 24;
+            int cz = upper ? 35 : 34;
+            double x = fallback.X;
+            double y = fallback.Y;
+            double z = fallback.Z;
+            bool found = false;
+
+            foreach (int i in indices)
+            {
+                int code = groups[i].TypeCode;
+
+                if (
+                    code == cx
+                    && double.TryParse(
+                        groups[i].Value.Trim(),
+                        System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out double vx
+                    )
+                )
+                {
+                    x = vx;
+                    found = true;
+                }
+                else if (
+                    code == cy
+                    && double.TryParse(
+                        groups[i].Value.Trim(),
+                        System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out double vy
+                    )
+                )
+                {
+                    y = vy;
+                    found = true;
+                }
+                else if (
+                    code == cz
+                    && double.TryParse(
+                        groups[i].Value.Trim(),
+                        System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out double vz
+                    )
+                )
+                {
+                    z = vz;
+                    found = true;
+                }
+            }
+
+            return found ? new GeoPoint3(x, y, z) : fallback;
+        }
+
+        private static void WriteLayoutExtents(DxfLayout layout, GeoPoint3 min, GeoPoint3 max)
+        {
+            if (layout?.Item?.File == null)
+            {
+                return;
+            }
+
+            string Format(double value) =>
+                (value + 0.0).ToString("R", System.Globalization.CultureInfo.InvariantCulture);
+
+            var updates = new List<KeyValuePair<int, string>>(6)
+            {
+                new KeyValuePair<int, string>(14, Format(min.X)),
+                new KeyValuePair<int, string>(24, Format(min.Y)),
+                new KeyValuePair<int, string>(34, Format(min.Z)),
+                new KeyValuePair<int, string>(15, Format(max.X)),
+                new KeyValuePair<int, string>(25, Format(max.Y)),
+                new KeyValuePair<int, string>(35, Format(max.Z)),
+            };
+            CadLayouts.SetLayoutSubclassGroups(layout, updates, 1, 70, 71, 10, 20, 11, 21, 12, 22, 32);
+        }
+
+        private const byte BlockFlagHasOff = 1;
+        private const byte BlockFlagHasZero = 2;
+        private const byte BlockFlagHasOnNonZero = 4;
+        private const int MaxBlockDepth = 12;
+
+        private struct OffLayerBounds
+        {
+            public static readonly OffLayerBounds Empty = new OffLayerBounds { Box = DisplayBox.Empty };
+
+            public DisplayBox Box;
+            public bool HasZ;
+            public double MinZ;
+            public double MaxZ;
+
+            public void Union(DisplayBox box, double minZ, double maxZ)
+            {
+                Box = Box.Union(box);
+
+                if (!HasZ)
+                {
+                    HasZ = true;
+                    MinZ = minZ;
+                    MaxZ = maxZ;
+                }
+                else
+                {
+                    if (minZ < MinZ)
+                    {
+                        MinZ = minZ;
+                    }
+
+                    if (maxZ > MaxZ)
+                    {
+                        MaxZ = maxZ;
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// 3D bounds of visible finite entities on Off (non-frozen) layers in <paramref name="space"/>, cached on
+        /// <paramref name="list"/> per display build/regen under the exact sorted Off/Frozen layer names: O(layers)
+        /// fast path when no layer is Off, O(1) cache hit on repeat ZOOMs, and filtered via
+        /// <see cref="DisplayList2.Runs"/> layer bitmasks on first miss. For block references, follows AutoCAD 2021
+        /// (<c>probe3-blk</c>): excludes frozen-layer inserts and frozen nested entities, and only walks blocks that
+        /// hold Off-layer content (or layer 0 / non-frozen content when the insert itself sits on an Off layer).
+        /// </summary>
+        private static OffLayerBounds OffLayerExtents(CadDocument document, CadSpace space, DisplayList2 list)
+        {
+            if (document == null || space?.Block == null)
+            {
+                return OffLayerBounds.Empty;
+            }
+
+            DxfDatabase database = document.Database;
+            HashSet<string> offLayers = null;
+            HashSet<string> frozenLayers = null;
+            List<string> offNames = null;
+            List<string> frozenNames = null;
+
+            foreach (DxfLayerTableRecord layer in database.LayerTable)
+            {
+                if (layer.IsFrozen)
+                {
+                    if (frozenLayers == null)
+                    {
+                        frozenLayers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        frozenNames = new List<string>();
+                    }
+
+                    if (frozenLayers.Add(layer.Name))
+                    {
+                        frozenNames.Add(layer.Name.ToUpperInvariant());
+                    }
+                }
+                else if (layer.IsOff)
+                {
+                    if (offLayers == null)
+                    {
+                        offLayers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        offNames = new List<string>();
+                    }
+
+                    if (offLayers.Add(layer.Name))
+                    {
+                        offNames.Add(layer.Name.ToUpperInvariant());
+                    }
+                }
+            }
+
+            if (offLayers == null)
+            {
+                return OffLayerBounds.Empty;
+            }
+
+            offNames.Sort(StringComparer.Ordinal);
+            string key;
+
+            if (frozenNames == null)
+            {
+                key = string.Join("\0", offNames);
+            }
+            else
+            {
+                frozenNames.Sort(StringComparer.Ordinal);
+                key = string.Join("\0", offNames) + "\x01" + string.Join("\0", frozenNames);
+            }
+
+            if (
+                list != null
+                && list.TryGetOffLayerBounds(
+                    key,
+                    out DisplayBox cachedBox,
+                    out bool cachedHasZ,
+                    out double cachedMinZ,
+                    out double cachedMaxZ
+                )
+            )
+            {
+                return new OffLayerBounds
+                {
+                    Box = cachedBox,
+                    HasZ = cachedHasZ,
+                    MinZ = cachedMinZ,
+                    MaxZ = cachedMaxZ,
+                };
+            }
+
+            bool isPaper = !space.IsModel;
+            OffLayerBounds result = OffLayerBounds.Empty;
+            Dictionary<string, byte> blockFlags = null;
+
+            if (list != null && !list.HasUnnamedRuns)
+            {
+                ulong offMask = list.LayerMask(offLayers);
+
+                if (offMask == 0)
+                {
+                    list.SetOffLayerBounds(key, DisplayBox.Empty, false, 0.0, 0.0);
+                    return OffLayerBounds.Empty;
+                }
+
+                bool[] overflowOff = list.OverflowLayerSet(offLayers);
+                IReadOnlyList<DisplayRun> runs = list.Runs;
+                DxfSpace entities = space.Block.EntitySpace;
+                bool indexedByRun =
+                    entities != null
+                    && ReferenceEquals(list.SourceSpace, entities)
+                    && entities.Version == list.SourceVersion
+                    && entities.Count == runs.Count;
+
+                for (int i = 0; i < runs.Count; i++)
+                {
+                    if (!list.RunReadsLayer(i, offMask, overflowOff))
+                    {
+                        continue;
+                    }
+
+                    DxfEntity entity;
+
+                    if (indexedByRun)
+                    {
+                        entity = DxfEntity.Of(entities[i]);
+                    }
+                    else if (document.TryPeekKept(runs[i].Handle, out DxfItem peeked))
+                    {
+                        entity = peeked != null && !peeked.IsRemoved ? DxfEntity.Of(peeked) : null;
+                    }
+                    else
+                    {
+                        entity = document.FindEntity(runs[i].Handle);
+                    }
+
+                    if (entity != null)
+                    {
+                        AccumulateOffLayerEntity(entity, isPaper, offLayers, frozenLayers, ref blockFlags, ref result);
+                    }
+                }
+            }
+            else
+            {
+                foreach (DxfEntity entity in space.Block)
+                {
+                    AccumulateOffLayerEntity(entity, isPaper, offLayers, frozenLayers, ref blockFlags, ref result);
+                }
+            }
+
+            list?.SetOffLayerBounds(key, result.Box, result.HasZ, result.MinZ, result.MaxZ);
+            return result;
+        }
+
+        private static bool IsLayerZero(string layerName) =>
+            string.IsNullOrEmpty(layerName) || string.Equals(layerName, "0", StringComparison.OrdinalIgnoreCase);
+
+        private static void AccumulateOffLayerEntity(
+            DxfEntity entity,
+            bool isPaper,
+            HashSet<string> offLayers,
+            HashSet<string> frozenLayers,
+            ref Dictionary<string, byte> blockFlags,
+            ref OffLayerBounds result
+        )
+        {
+            if (
+                entity == null
+                || entity.IsErased
+                || !entity.Visible
+                || entity is DxfXline
+                || entity is DxfRay
+                || (isPaper && entity is DxfViewport vp && vp.Number <= 1)
+            )
+            {
+                return;
+            }
+
+            string layer = entity.Layer ?? "0";
+
+            if (frozenLayers != null && frozenLayers.Contains(layer))
+            {
+                return;
+            }
+
+            if (entity is DxfBlockReference insert)
+            {
+                bool insertIsOff = offLayers.Contains(layer);
+
+                // Attributes carry their own world coordinates and layers; DisplayBuilder skips them when the insert's layer is Off.
+                if (insert.HasFollowers)
+                {
+                    foreach (DxfAttributeReference attrib in insert.Attributes())
+                    {
+                        if (attrib == null || attrib.IsErased || !attrib.Visible)
+                        {
+                            continue;
+                        }
+
+                        string attribLayer = attrib.Layer ?? "0";
+
+                        if (frozenLayers != null && frozenLayers.Contains(attribLayer))
+                        {
+                            continue;
+                        }
+
+                        if (
+                            (insertIsOff || offLayers.Contains(attribLayer))
+                            && TryFastEntityBounds3(attrib, out DisplayBox ab, out double aminZ, out double amaxZ)
+                        )
+                        {
+                            result.Union(ab, aminZ, amaxZ);
+                        }
+                    }
+                }
+
+                DxfBlockTableRecord block = insert.BlockTableRecord;
+
+                if (block == null)
+                {
+                    return;
+                }
+
+                if (blockFlags == null)
+                {
+                    blockFlags = new Dictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
+                }
+
+                byte flags = GetBlockOffFlags(block, offLayers, frozenLayers, blockFlags, null);
+
+                // Only walk blocks that actually contain Off-layer content (or any non-frozen content when the insert itself is Off).
+                if (!insertIsOff ? (flags & BlockFlagHasOff) == 0 : flags == 0)
+                {
+                    return;
+                }
+
+                AccumulateInsertOffBounds(
+                    insert,
+                    GeoTransform3.Identity,
+                    layer,
+                    insertIsOff,
+                    offLayers,
+                    frozenLayers,
+                    blockFlags,
+                    0,
+                    ref result
+                );
+                return;
+            }
+
+            if (
+                offLayers.Contains(layer)
+                && TryFastEntityBounds3(entity, out DisplayBox eb, out double minZ, out double maxZ)
+            )
+            {
+                result.Union(eb, minZ, maxZ);
+            }
+        }
+
+        private static byte GetBlockOffFlags(
+            DxfBlockTableRecord block,
+            HashSet<string> offLayers,
+            HashSet<string> frozenLayers,
+            Dictionary<string, byte> cache,
+            HashSet<string> visiting
+        )
+        {
+            if (block == null)
+            {
+                return 0;
+            }
+
+            string key = block.Name ?? block.Handle ?? string.Empty;
+
+            if (key.Length > 0 && cache.TryGetValue(key, out byte cached))
+            {
+                return cached;
+            }
+
+            if (visiting != null && key.Length > 0 && visiting.Contains(key))
+            {
+                return 0;
+            }
+
+            if (key.Length > 0)
+            {
+                if (visiting == null)
+                {
+                    visiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                }
+
+                visiting.Add(key);
+            }
+
+            byte flags = 0;
+
+            foreach (DxfEntity child in block)
+            {
+                if (
+                    child == null
+                    || child.IsErased
+                    || !child.Visible
+                    || child is DxfXline
+                    || child is DxfRay
+                    || (child is DxfAttributeDefinition attdef && !attdef.Constant)
+                )
+                {
+                    continue;
+                }
+
+                string childLayer = child.Layer ?? "0";
+
+                if (frozenLayers != null && frozenLayers.Contains(childLayer))
+                {
+                    continue;
+                }
+
+                if (child is DxfBlockReference nested)
+                {
+                    byte nestedFlags = GetBlockOffFlags(
+                        nested.BlockTableRecord,
+                        offLayers,
+                        frozenLayers,
+                        cache,
+                        visiting
+                    );
+
+                    if (nestedFlags == 0)
+                    {
+                        continue;
+                    }
+
+                    flags |= (byte)(nestedFlags & BlockFlagHasOff);
+
+                    if (IsLayerZero(childLayer))
+                    {
+                        flags |= (byte)(nestedFlags & (BlockFlagHasZero | BlockFlagHasOnNonZero));
+                    }
+                    else if (offLayers.Contains(childLayer))
+                    {
+                        // A nested insert on an Off layer maps its layer-0 children to Off and hides its non-frozen children in DisplayBuilder.
+                        flags |= BlockFlagHasOff;
+                    }
+                    else
+                    {
+                        flags |= BlockFlagHasOnNonZero;
+                    }
+
+                    continue;
+                }
+
+                if (IsLayerZero(childLayer))
+                {
+                    flags |= BlockFlagHasZero;
+                }
+                else if (offLayers.Contains(childLayer))
+                {
+                    flags |= BlockFlagHasOff;
+                }
+                else
+                {
+                    flags |= BlockFlagHasOnNonZero;
+                }
+            }
+
+            if (visiting != null && key.Length > 0)
+            {
+                visiting.Remove(key);
+            }
+
+            if (key.Length > 0)
+            {
+                cache[key] = flags;
+            }
+
+            return flags;
+        }
+
+        private static void AccumulateInsertOffBounds(
+            DxfBlockReference insert,
+            GeoTransform3 parentTransform,
+            string effectiveLayer,
+            bool ancestorOff,
+            HashSet<string> offLayers,
+            HashSet<string> frozenLayers,
+            Dictionary<string, byte> blockFlags,
+            int depth,
+            ref OffLayerBounds result
+        )
+        {
+            DxfBlockTableRecord block = insert?.BlockTableRecord;
+
+            if (block == null || depth > MaxBlockDepth)
+            {
+                return;
+            }
+
+            GeoTransform3 own = insert.BlockTransform;
+
+            if (insert is DxfMInsertBlock array && (array.Rows > 1 || array.Columns > 1))
+            {
+                int rows = Math.Max(1, (int)array.Rows);
+                int cols = Math.Max(1, (int)array.Columns);
+                double cos = Math.Cos(array.Rotation);
+                double sin = Math.Sin(array.Rotation);
+
+                for (int r = 0; r < rows; r++)
+                {
+                    for (int c = 0; c < cols; c++)
+                    {
+                        double dx = c * array.ColumnSpacing;
+                        double dy = r * array.RowSpacing;
+                        double shiftX = dx * cos - dy * sin;
+                        double shiftY = dx * sin + dy * cos;
+                        GeoTransform3 cell = parentTransform.Multiply(
+                            GeoTransform3.Translation(new GeoVector3(shiftX, shiftY, 0.0)).Multiply(own)
+                        );
+                        AccumulateBlockEntitiesOffBounds(
+                            block,
+                            cell,
+                            effectiveLayer,
+                            ancestorOff,
+                            offLayers,
+                            frozenLayers,
+                            blockFlags,
+                            depth,
+                            ref result
+                        );
+                    }
+                }
+
+                return;
+            }
+
+            GeoTransform3 world = parentTransform.Multiply(own);
+            AccumulateBlockEntitiesOffBounds(
+                block,
+                world,
+                effectiveLayer,
+                ancestorOff,
+                offLayers,
+                frozenLayers,
+                blockFlags,
+                depth,
+                ref result
+            );
+        }
+
+        private static void AccumulateBlockEntitiesOffBounds(
+            DxfBlockTableRecord block,
+            GeoTransform3 worldTransform,
+            string insertLayer,
+            bool ancestorOff,
+            HashSet<string> offLayers,
+            HashSet<string> frozenLayers,
+            Dictionary<string, byte> blockFlags,
+            int depth,
+            ref OffLayerBounds result
+        )
+        {
+            foreach (DxfEntity child in block)
+            {
+                if (
+                    child == null
+                    || child.IsErased
+                    || !child.Visible
+                    || child is DxfXline
+                    || child is DxfRay
+                    || (child is DxfAttributeDefinition attdef && !attdef.Constant)
+                )
+                {
+                    continue;
+                }
+
+                string childLayer = IsLayerZero(child.Layer) ? insertLayer : child.Layer;
+
+                if (frozenLayers != null && frozenLayers.Contains(childLayer))
+                {
+                    continue;
+                }
+
+                bool childIsOff = ancestorOff || offLayers.Contains(childLayer);
+
+                if (child is DxfBlockReference nested)
+                {
+                    DxfBlockTableRecord nestedBlock = nested.BlockTableRecord;
+
+                    if (nestedBlock == null)
+                    {
+                        continue;
+                    }
+
+                    byte nestedFlags = GetBlockOffFlags(nestedBlock, offLayers, frozenLayers, blockFlags, null);
+
+                    if (!childIsOff ? (nestedFlags & BlockFlagHasOff) == 0 : nestedFlags == 0)
+                    {
+                        continue;
+                    }
+
+                    AccumulateInsertOffBounds(
+                        nested,
+                        worldTransform,
+                        childLayer,
+                        childIsOff,
+                        offLayers,
+                        frozenLayers,
+                        blockFlags,
+                        depth + 1,
+                        ref result
+                    );
+                    continue;
+                }
+
+                if (
+                    childIsOff
+                    && TryTransformedEntityBounds3(
+                        child,
+                        worldTransform,
+                        out DisplayBox tb,
+                        out double minZ,
+                        out double maxZ
+                    )
+                )
+                {
+                    result.Union(tb, minZ, maxZ);
+                }
+            }
+        }
+
+        private static bool TryFastEntityBounds3(DxfEntity entity, out DisplayBox box, out double minZ, out double maxZ)
+        {
+            if (entity is DxfLine line)
+            {
+                GeoPoint3 s = line.StartPoint;
+                GeoPoint3 e = line.EndPoint;
+
+                if (
+                    Guard.IsFinite(s.X)
+                    && Guard.IsFinite(s.Y)
+                    && Guard.IsFinite(s.Z)
+                    && Guard.IsFinite(e.X)
+                    && Guard.IsFinite(e.Y)
+                    && Guard.IsFinite(e.Z)
+                )
+                {
+                    box = new DisplayBox(
+                        Math.Min(s.X, e.X),
+                        Math.Min(s.Y, e.Y),
+                        Math.Max(s.X, e.X),
+                        Math.Max(s.Y, e.Y)
+                    );
+                    minZ = Math.Min(s.Z, e.Z);
+                    maxZ = Math.Max(s.Z, e.Z);
+                    return true;
+                }
+
+                box = DisplayBox.Empty;
+                minZ = 0.0;
+                maxZ = 0.0;
+                return false;
+            }
+
+            try
+            {
+                GeoAabb3 extents = entity.GeometricExtents;
+
+                if (
+                    !Guard.IsFinite(extents.Min.X)
+                    || !Guard.IsFinite(extents.Min.Y)
+                    || !Guard.IsFinite(extents.Min.Z)
+                    || !Guard.IsFinite(extents.Max.X)
+                    || !Guard.IsFinite(extents.Max.Y)
+                    || !Guard.IsFinite(extents.Max.Z)
+                    || extents.Min.X > extents.Max.X
+                    || extents.Min.Y > extents.Max.Y
+                    || extents.Min.Z > extents.Max.Z
+                )
+                {
+                    box = DisplayBox.Empty;
+                    minZ = 0.0;
+                    maxZ = 0.0;
+                    return false;
+                }
+
+                box = new DisplayBox(extents.Min.X, extents.Min.Y, extents.Max.X, extents.Max.Y);
+                minZ = extents.Min.Z;
+                maxZ = extents.Max.Z;
+                return true;
+            }
+            catch (InvalidOperationException)
+            {
+                box = DisplayBox.Empty;
+                minZ = 0.0;
+                maxZ = 0.0;
+                return false;
+            }
+        }
+
+        private static bool TryTransformedEntityBounds3(
+            DxfEntity entity,
+            GeoTransform3 transform,
+            out DisplayBox box,
+            out double minZ,
+            out double maxZ
+        )
+        {
+            if (entity is DxfLine line)
+            {
+                GeoPoint3 s = transform.Transform(line.StartPoint);
+                GeoPoint3 e = transform.Transform(line.EndPoint);
+
+                if (
+                    Guard.IsFinite(s.X)
+                    && Guard.IsFinite(s.Y)
+                    && Guard.IsFinite(s.Z)
+                    && Guard.IsFinite(e.X)
+                    && Guard.IsFinite(e.Y)
+                    && Guard.IsFinite(e.Z)
+                )
+                {
+                    box = new DisplayBox(
+                        Math.Min(s.X, e.X),
+                        Math.Min(s.Y, e.Y),
+                        Math.Max(s.X, e.X),
+                        Math.Max(s.Y, e.Y)
+                    );
+                    minZ = Math.Min(s.Z, e.Z);
+                    maxZ = Math.Max(s.Z, e.Z);
+                    return true;
+                }
+
+                box = DisplayBox.Empty;
+                minZ = 0.0;
+                maxZ = 0.0;
+                return false;
+            }
+
+            try
+            {
+                GeoAabb3 extents = entity.GeometricExtents;
+
+                if (
+                    !Guard.IsFinite(extents.Min.X)
+                    || !Guard.IsFinite(extents.Min.Y)
+                    || !Guard.IsFinite(extents.Min.Z)
+                    || !Guard.IsFinite(extents.Max.X)
+                    || !Guard.IsFinite(extents.Max.Y)
+                    || !Guard.IsFinite(extents.Max.Z)
+                    || extents.Min.X > extents.Max.X
+                    || extents.Min.Y > extents.Max.Y
+                    || extents.Min.Z > extents.Max.Z
+                )
+                {
+                    box = DisplayBox.Empty;
+                    minZ = 0.0;
+                    maxZ = 0.0;
+                    return false;
+                }
+
+                double minX = double.PositiveInfinity;
+                double minY = double.PositiveInfinity;
+                double loZ = double.PositiveInfinity;
+                double maxX = double.NegativeInfinity;
+                double maxY = double.NegativeInfinity;
+                double hiZ = double.NegativeInfinity;
+
+                for (int ix = 0; ix < 2; ix++)
+                {
+                    double x = ix == 0 ? extents.Min.X : extents.Max.X;
+
+                    for (int iy = 0; iy < 2; iy++)
+                    {
+                        double y = iy == 0 ? extents.Min.Y : extents.Max.Y;
+
+                        for (int iz = 0; iz < 2; iz++)
+                        {
+                            double z = iz == 0 ? extents.Min.Z : extents.Max.Z;
+                            GeoPoint3 p = transform.Transform(new GeoPoint3(x, y, z));
+
+                            if (!Guard.IsFinite(p.X) || !Guard.IsFinite(p.Y) || !Guard.IsFinite(p.Z))
+                            {
+                                box = DisplayBox.Empty;
+                                minZ = 0.0;
+                                maxZ = 0.0;
+                                return false;
+                            }
+
+                            if (p.X < minX)
+                            {
+                                minX = p.X;
+                            }
+
+                            if (p.Y < minY)
+                            {
+                                minY = p.Y;
+                            }
+
+                            if (p.Z < loZ)
+                            {
+                                loZ = p.Z;
+                            }
+
+                            if (p.X > maxX)
+                            {
+                                maxX = p.X;
+                            }
+
+                            if (p.Y > maxY)
+                            {
+                                maxY = p.Y;
+                            }
+
+                            if (p.Z > hiZ)
+                            {
+                                hiZ = p.Z;
+                            }
+                        }
+                    }
+                }
+
+                box = new DisplayBox(minX, minY, maxX, maxY);
+                minZ = loZ;
+                maxZ = hiZ;
+                return true;
+            }
+            catch (InvalidOperationException)
+            {
+                box = DisplayBox.Empty;
+                minZ = 0.0;
+                maxZ = 0.0;
+                return false;
+            }
+        }
+
+        /// <summary>Whether <paramref name="layerName"/> is frozen in <paramref name="database"/>.</summary>
+        private static bool IsLayerFrozen(DxfDatabase database, string layerName)
+        {
+            if (database == null || string.IsNullOrEmpty(layerName))
+            {
+                return false;
+            }
+
+            return database.LayerTable.Has(layerName) && database.LayerTable[layerName].IsFrozen;
+        }
+
+        /// <summary>Computes finite 3D extents for an entity as AutoCAD's ZOOM Extents / EXTMIN counts it.</summary>
+        private static bool TryEntityBounds3(
+            DxfDatabase database,
+            DxfEntity entity,
+            bool isPaper,
+            out GeoPoint3 min,
+            out GeoPoint3 max
+        )
+        {
+            min = default;
+            max = default;
+
+            if (
+                entity == null
+                || entity.IsErased
+                || !entity.Visible
+                || entity is DxfXline
+                || entity is DxfRay
+                || (isPaper && entity is DxfViewport vp && vp.Number == 1)
+                || IsLayerFrozen(database, entity.Layer)
+            )
+            {
+                return false;
+            }
+
+            try
+            {
+                GeoAabb3 extents = entity is DxfMInsertBlock array ? array.EveryCellExtents : entity.GeometricExtents;
+
+                if (
+                    !Guard.IsFinite(extents.Min.X)
+                    || !Guard.IsFinite(extents.Min.Y)
+                    || !Guard.IsFinite(extents.Min.Z)
+                    || !Guard.IsFinite(extents.Max.X)
+                    || !Guard.IsFinite(extents.Max.Y)
+                    || !Guard.IsFinite(extents.Max.Z)
+                    || extents.Min.X > extents.Max.X
+                    || extents.Min.Y > extents.Max.Y
+                    || extents.Min.Z > extents.Max.Z
+                )
+                {
+                    return false;
+                }
+
+                min = extents.Min;
+                max = extents.Max;
+                return true;
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Scales the view: nX scales it as it is about its centre; n alone keeps the current centre and sets
+        /// <c>VIEWSIZE</c> from the space's limits fitted to the view aspect divided by n, matching AutoCAD 2021.
+        /// </summary>
+        internal static void Scaled(CadView view, DisplayBox limits, DisplayBox extents, double factor, bool relative)
+        {
+            if (relative)
+            {
+                view.ZoomAt(view.Width / 2.0, view.Height / 2.0, factor);
+                return;
+            }
+
+            DisplayBox basis = !limits.IsEmpty ? limits : extents;
+
+            if (basis.IsEmpty)
+            {
+                view.ZoomAt(view.Width / 2.0, view.Height / 2.0, factor);
+                return;
+            }
+
+            double aspect = LayoutViewAspect(view);
+            double baseHeight = Math.Max(basis.Height, basis.Width / aspect);
+            view.ZoomToHeight(view.CenterX, view.CenterY, baseHeight / factor);
         }
 
         /// <summary>The box two corners make, whichever corner comes first.</summary>
@@ -540,10 +1857,11 @@ namespace OpenCAD2D
 
         /// <summary>
         /// ZOOM through a viewport by a scale factor: nXP sets the viewport's scale, n paper units to the model unit; nX scales
-        /// its view as it is; n alone scales the view of the extents.
+        /// its view as it is; n alone keeps the current centre and sets view height from model limits fitted to the viewport aspect divided by n.
         /// </summary>
         internal static void ScaleViewport(
             DxfViewport viewport,
+            DisplayBox limits,
             DisplayBox extents,
             double factor,
             bool paper,
@@ -556,14 +1874,24 @@ namespace OpenCAD2D
             {
                 height = viewport.Height / factor;
             }
+            else if (relative)
+            {
+                height /= factor;
+            }
             else
             {
-                if (!relative && !extents.IsEmpty)
-                {
-                    CadViewports.Fit(viewport, extents, out center, out height);
-                }
+                DisplayBox basis = !limits.IsEmpty ? limits : extents;
 
-                height /= factor;
+                if (!basis.IsEmpty && viewport.Width > 0.0 && viewport.Height > 0.0)
+                {
+                    double aspect = viewport.Width / viewport.Height;
+                    double baseHeight = Math.Max(basis.Height, basis.Width / aspect);
+                    height = baseHeight / factor;
+                }
+                else
+                {
+                    height /= factor;
+                }
             }
         }
 

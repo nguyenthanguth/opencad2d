@@ -66,7 +66,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "-STYLE", "?", Enter);
 
-            Assert.Contains("Style name: \"OC_NOTES\"  Font files: romans.shx", session.History);
+            Assert.Contains("Style name: \"OC_NOTES\"    Font files: romans.shx", session.History);
             Assert.Contains("   Height: 3.5000  Width factor: 1.0000  Obliquing angle: 0", session.History);
             Assert.Contains("   Generation: Backwards", session.History);
         }

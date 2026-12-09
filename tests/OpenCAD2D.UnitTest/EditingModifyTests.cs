@@ -206,7 +206,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Enter an implied edge extension mode [Extend/No extend] <No extend>:", session.PromptText);
             Run(session, "E", P(10, 0));
             NearLine(Entity<DxfLine>(document, h.Handle), 0, 0, 30, 0);
-            Assert.Contains("Object does not intersect an edge.", session.History);
+            Assert.Contains("Does not intersect with the cutting edge.", session.History);
             Run(session, Enter);
         }
 

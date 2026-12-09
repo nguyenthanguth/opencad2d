@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
@@ -335,6 +336,7 @@ namespace OpenCAD2D
         /// Curves drawn as chains (splines, ellipses) have no run and are left out.
         /// </summary>
         private void AddApparent(
+            DisplayList2 list,
             List<Curve> curves,
             GeoPoint2 cursor,
             double aperture,
@@ -344,6 +346,11 @@ namespace OpenCAD2D
         )
         {
             Curve offer = null;
+            Candidate bestNear = null;
+            Curve bestNearA = null;
+            Curve bestNearB = null;
+            Candidate bestOnObject = null;
+            Curve bestOnObjectCurve = null;
 
             for (int i = 0; i < curves.Count; i++)
             {
@@ -368,8 +375,27 @@ namespace OpenCAD2D
                     for (int k = 0; k < made; k++)
                     {
                         GeoPoint2 point = k == 0 ? first : second;
+                        double reach = (point - cursor).Length;
+
+                        if (!SnapOnHit && reach > aperture)
+                        {
+                            continue;
+                        }
+
+                        if (bestNear != null && reach > bestNear.Reach)
+                        {
+                            continue;
+                        }
+
                         string handle = string.CompareOrdinal(a.Handle, b.Handle) <= 0 ? a.Handle : b.Handle;
-                        Near(near, CadSnapKind.ApparentIntersection, point, handle, cursor, aperture);
+                        var candidate = new Candidate(CadSnapKind.ApparentIntersection, point, handle, reach);
+
+                        if (bestNear == null || Compare(candidate, bestNear) < 0)
+                        {
+                            bestNear = candidate;
+                            bestNearA = a;
+                            bestNearB = b;
+                        }
                     }
                 }
 
@@ -381,14 +407,20 @@ namespace OpenCAD2D
                     for (int k = 0; k < made; k++)
                     {
                         GeoPoint2 point = k == 0 ? first : second;
-                        onObject.Add(
-                            new Candidate(
-                                CadSnapKind.ApparentIntersection,
-                                point,
-                                a.Handle,
-                                a.Reach + (point - cursor).Length * 1E-9
-                            )
-                        );
+                        double reach = a.Reach + (point - cursor).Length * 1E-9;
+
+                        if (bestOnObject != null && reach > bestOnObject.Reach)
+                        {
+                            continue;
+                        }
+
+                        var candidate = new Candidate(CadSnapKind.ApparentIntersection, point, a.Handle, reach);
+
+                        if (bestOnObject == null || Compare(candidate, bestOnObject) < 0)
+                        {
+                            bestOnObject = candidate;
+                            bestOnObjectCurve = a;
+                        }
                     }
                 }
 
@@ -396,6 +428,33 @@ namespace OpenCAD2D
                 {
                     offer = a;
                 }
+            }
+
+            // Compute Z at most once for the winning candidate rather than for every crossing pair.
+            if (bestNear != null)
+            {
+                near.Add(
+                    new Candidate(
+                        bestNear.Kind,
+                        bestNear.Point,
+                        bestNear.Handle,
+                        bestNear.Reach,
+                        explicitZ: ApparentZ(list, bestNearA, bestNearB, bestNear.Point)
+                    )
+                );
+            }
+
+            if (bestOnObject != null)
+            {
+                onObject.Add(
+                    new Candidate(
+                        bestOnObject.Kind,
+                        bestOnObject.Point,
+                        bestOnObject.Handle,
+                        bestOnObject.Reach,
+                        explicitZ: ApparentZ(list, _firstObject, bestOnObjectCurve, bestOnObject.Point)
+                    )
+                );
             }
 
             if (offer != null)
@@ -410,6 +469,59 @@ namespace OpenCAD2D
                     )
                 );
             }
+        }
+
+        /// <summary>
+        /// World Z at an apparent intersection of two curves: AutoCAD 2021 takes the Z of the curve drawn later
+        /// (higher in draw order) when the two curves have different elevations.
+        /// </summary>
+        private double? ApparentZ(DisplayList2 list, Curve a, Curve b, GeoPoint2 point)
+        {
+            if (EntityOf == null || string.IsNullOrEmpty(a.Handle) || string.IsNullOrEmpty(b.Handle))
+            {
+                return null;
+            }
+
+            DxfEntity entityA = EntityOf(a.Handle);
+            DxfEntity entityB = EntityOf(b.Handle);
+
+            if (
+                entityA == null
+                || entityB == null
+                || !CadCommands.TryEntityZAt(entityA, point, out double za, list)
+                || !CadCommands.TryEntityZAt(entityB, point, out double zb, list)
+            )
+            {
+                return null;
+            }
+
+            if (Math.Abs(za - zb) <= Tolerance.EqualPoint)
+            {
+                return za;
+            }
+
+            // Pick the entity appearing later (on top) in draw order, matching AutoCAD 2021.
+            if (list != null)
+            {
+                IReadOnlyList<DisplayItem2> items = list.Items;
+
+                for (int i = items.Count - 1; i >= 0; i--)
+                {
+                    string h = items[i].Handle;
+
+                    if (string.Equals(h, a.Handle, StringComparison.Ordinal))
+                    {
+                        return za;
+                    }
+
+                    if (string.Equals(h, b.Handle, StringComparison.Ordinal))
+                    {
+                        return zb;
+                    }
+                }
+            }
+
+            return zb;
         }
 
         private static int CompareOffers(Curve a, Curve b)

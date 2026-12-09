@@ -114,7 +114,7 @@ namespace OpenCAD2D
                 case DxfDBPoint point:
                     yield return new CadPropertyGroup(
                         "Geometry",
-                        Coordinates("Position", () => point.Position, false).ToList()
+                        Coordinates("Position", () => f.Point(point.Position), false).ToList()
                     );
                     break;
                 case DxfSpline spline:
@@ -142,22 +142,28 @@ namespace OpenCAD2D
                     );
                     break;
                 case DxfXline xline:
-                    yield return LineGroup(() => xline.BasePoint, () => xline.UnitDir);
+                    yield return LineGroup(f, () => xline.BasePoint, () => xline.UnitDir);
                     break;
                 case DxfRay ray:
-                    yield return LineGroup(() => ray.BasePoint, () => ray.UnitDir);
+                    yield return LineGroup(f, () => ray.BasePoint, () => ray.UnitDir);
                     break;
                 case DxfSolid solid:
                 {
                     int at = VertexIndex(f.Vertex, 4);
-                    yield return new CadPropertyGroup("Geometry", VertexRows(at, () => solid.GetPointAt((short)at)));
+                    yield return new CadPropertyGroup(
+                        "Geometry",
+                        VertexRows(at, () => f.Point(solid.GetPointAt((short)at)))
+                    );
                     break;
                 }
 
                 case DxfFace face:
                 {
                     int at = VertexIndex(f.Vertex, 4);
-                    yield return new CadPropertyGroup("Geometry", VertexRows(at, () => face.GetVertexAt((short)at)));
+                    yield return new CadPropertyGroup(
+                        "Geometry",
+                        VertexRows(at, () => f.Point(face.GetVertexAt((short)at)))
+                    );
                     yield return new CadPropertyGroup(
                         "Misc",
                         new List<CadPropertyRow>
@@ -180,12 +186,32 @@ namespace OpenCAD2D
                         new List<CadPropertyRow>
                         {
                             Shown("Current vertex", () => (at + 1).ToString(CultureInfo.InvariantCulture)),
-                            Shown("Vertex X", () => Length(vertices[at].Position.X)),
-                            Shown("Vertex Y", () => Length(vertices[at].Position.Y)),
+                            Shown("Vertex X", () =>
+                                Length(
+                                    f.Point(
+                                        new GeoPoint3(
+                                            vertices[at].Position.X,
+                                            vertices[at].Position.Y,
+                                            poly2d.Elevation
+                                        )
+                                    ).X
+                                )
+                            ),
+                            Shown("Vertex Y", () =>
+                                Length(
+                                    f.Point(
+                                        new GeoPoint3(
+                                            vertices[at].Position.X,
+                                            vertices[at].Position.Y,
+                                            poly2d.Elevation
+                                        )
+                                    ).Y
+                                )
+                            ),
                             Shown("Start segment width", () => Length(vertices[at].StartWidth)),
                             Shown("End segment width", () => Length(vertices[at].EndWidth)),
                             Shown("Global width", () => Length(poly2d.ConstantWidth)),
-                            Shown("Elevation", () => Length(poly2d.Elevation)),
+                            Shown("Elevation", () => Length(f.Point(new GeoPoint3(0.0, 0.0, poly2d.Elevation)).Z)),
                             Shown("Vertices", () => vertices.Count.ToString(CultureInfo.InvariantCulture), true),
                             Shown("Length", () => Length(poly2d.Length), true),
                             Shown("Area", () => Length(poly2d.Area), true),
@@ -214,7 +240,7 @@ namespace OpenCAD2D
                         new List<DxfPolylineVertex3d>()
                     );
                     int at = VertexIndex(f.Vertex, vertices.Count);
-                    List<CadPropertyRow> rows = VertexRows(at, () => vertices[at].Position);
+                    List<CadPropertyRow> rows = VertexRows(at, () => f.Point(vertices[at].Position));
                     rows.Add(Shown("Vertices", () => vertices.Count.ToString(CultureInfo.InvariantCulture), true));
                     rows.Add(Shown("Length", () => Length(poly3d.Length), true));
                     yield return new CadPropertyGroup("Geometry", rows);
@@ -261,7 +287,7 @@ namespace OpenCAD2D
                             Shown("Fade", () => image.Fade.ToString(CultureInfo.InvariantCulture)),
                         }
                     );
-                    var geometry = Coordinates("Position", () => ImageOrigin(image), false).ToList();
+                    var geometry = Coordinates("Position", () => f.Point(ImageOrigin(image)), false).ToList();
                     geometry.Add(Shown("Rotation", () => f.Angle(image.Rotation)));
                     geometry.Add(Shown("Width", () => Length(image.Width)));
                     geometry.Add(Shown("Height", () => Length(image.Height)));
@@ -315,7 +341,7 @@ namespace OpenCAD2D
                             ),
                         }
                     );
-                    var geometry = Coordinates("Position", () => underlay.Position, false).ToList();
+                    var geometry = Coordinates("Position", () => f.Point(underlay.Position), false).ToList();
                     geometry.Add(Shown("Rotation", () => f.Angle(underlay.Rotation)));
                     geometry.Add(Shown("Scale", () => Length(underlay.ScaleFactors.X)));
                     geometry.Add(Shown("Width", () => Length(pdfWidth), true));
@@ -382,13 +408,21 @@ namespace OpenCAD2D
         }
 
         /// <summary>The Geometry group of an xline or a ray: its base point, its second point, one unit along it, and its direction.</summary>
-        private static CadPropertyGroup LineGroup(Func<GeoPoint3> basePoint, Func<GeoVector3> direction)
+        private static CadPropertyGroup LineGroup(Formats f, Func<GeoPoint3> basePoint, Func<GeoVector3> direction)
         {
             var rows = new List<CadPropertyRow>();
-            rows.AddRange(Coordinates("Basepoint", basePoint, false));
-            rows.AddRange(Coordinates("Second point", () => basePoint().Add(direction()), false));
+            rows.AddRange(Coordinates("Basepoint", () => f.Point(basePoint()), false));
+            rows.AddRange(Coordinates("Second point", () => f.Point(basePoint().Add(direction())), false));
             rows.AddRange(
-                Coordinates("Direction vector", () => new GeoPoint3(direction().X, direction().Y, direction().Z), false)
+                Coordinates(
+                    "Direction vector",
+                    () =>
+                    {
+                        GeoVector3 d = f.Vector(direction());
+                        return new GeoPoint3(d.X, d.Y, d.Z);
+                    },
+                    false
+                )
             );
             return new CadPropertyGroup("Geometry", rows);
         }

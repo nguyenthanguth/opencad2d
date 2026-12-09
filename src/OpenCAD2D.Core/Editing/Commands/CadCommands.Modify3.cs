@@ -12,6 +12,7 @@ namespace OpenCAD2D
         {
             registry.Add(new CadCommand("REVERSE", Reverse, true));
             registry.Add(new CadCommand("SETBYLAYER", SetByLayer, true));
+            registry.Add(new CadCommand("-SETBYLAYER", SetByLayer, true));
             registry.Add(new CadCommand("CHPROP", ChProp, true));
             registry.Add(new CadCommand("BURST", Burst, true));
             registry.Add(new CadCommand("TXTEXP", TextExplode, true));

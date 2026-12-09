@@ -53,8 +53,8 @@ namespace OpenCAD2D
             );
             CadLimits.Of(c.Document, out GeoPoint2 min, out GeoPoint2 max);
             string off = database.Limcheck ? string.Empty : "  (Off)";
-            lines.Add(kind + " space limits are " + StatusCorner(min) + off);
-            lines.Add(new string(' ', 23) + StatusCorner(max));
+            lines.Add(kind + " space limits are " + StatusCorner(c, min) + off);
+            lines.Add(new string(' ', 23) + StatusCorner(c, max));
 
             DisplayBox used = c.Document.GetDisplay(space).Bounds;
 
@@ -69,12 +69,12 @@ namespace OpenCAD2D
                 bool above = used.MaxX > max.X + slack || used.MaxY > max.Y + slack;
                 lines.Add(
                     (kind + " space uses").PadRight(23)
-                        + StatusCorner(new GeoPoint2(used.MinX, used.MinY))
+                        + StatusCorner(c, new GeoPoint2(used.MinX, used.MinY))
                         + (below ? " **Over" : string.Empty)
                 );
                 lines.Add(
                     new string(' ', 23)
-                        + StatusCorner(new GeoPoint2(used.MaxX, used.MaxY))
+                        + StatusCorner(c, new GeoPoint2(used.MaxX, used.MaxY))
                         + (above ? " **Over" : string.Empty)
                 );
             }
@@ -86,19 +86,19 @@ namespace OpenCAD2D
                 shown = used.IsEmpty ? new DisplayBox(min.X, min.Y, max.X, max.Y) : used;
             }
 
-            lines.Add("Display shows".PadRight(23) + StatusCorner(new GeoPoint2(shown.MinX, shown.MinY)));
-            lines.Add(new string(' ', 23) + StatusCorner(new GeoPoint2(shown.MaxX, shown.MaxY)));
+            lines.Add("Display shows".PadRight(23) + StatusCorner(c, new GeoPoint2(shown.MinX, shown.MinY)));
+            lines.Add(new string(' ', 23) + StatusCorner(c, new GeoPoint2(shown.MaxX, shown.MaxY)));
             GeoPoint3 insertion = database.Insbase;
             lines.Add(
                 "Insertion base is".PadRight(23)
-                    + StatusCorner(new GeoPoint2(insertion.X, insertion.Y))
+                    + StatusCorner(c, new GeoPoint2(insertion.X, insertion.Y))
                     + "   Z:"
-                    + StatusFour(insertion.Z)
+                    + StatusLength(c, insertion.Z)
             );
             double[] snap = StatusNumbers(c, "SNAPUNIT", 10.0, 10.0);
             double[] grid = StatusNumbers(c, "GRIDUNIT", 10.0, 10.0);
-            lines.Add("Snap resolution is".PadRight(23) + StatusCorner(new GeoPoint2(snap[0], snap[1])));
-            lines.Add("Grid spacing is".PadRight(23) + StatusCorner(new GeoPoint2(grid[0], grid[1])));
+            lines.Add("Snap resolution is".PadRight(23) + StatusCorner(c, new GeoPoint2(snap[0], snap[1])));
+            lines.Add("Grid spacing is".PadRight(23) + StatusCorner(c, new GeoPoint2(grid[0], grid[1])));
             lines.Add(string.Empty);
             lines.Add("Current space:".PadRight(22) + (space.IsModel ? "Model space" : "Paper space"));
             lines.Add("Current layout:".PadRight(22) + (space.IsModel ? "Model" : space.Name));
@@ -108,10 +108,10 @@ namespace OpenCAD2D
             lines.Add("Current material:".PadRight(22) + "BYLAYER -- \"Global\"");
             lines.Add("Current lineweight:".PadRight(22) + LineweightWords(database.Celweight));
             lines.Add(
-                "Current elevation:".PadRight(22)
-                    + Length(space.IsModel ? database.Elevation : database.Pelevation)
+                "Current elevation:"
+                    + StatusLength(c, space.IsModel ? database.Elevation : database.Pelevation)
                     + "  thickness:"
-                    + StatusFour(database.Thickness)
+                    + StatusLength(c, database.Thickness)
             );
             lines.Add(
                 "Fill "
@@ -126,7 +126,7 @@ namespace OpenCAD2D
                     + OnOff(StatusNumbers(c, "SNAPMODE", 0.0)[0] != 0.0)
                     + "  Tablet off"
             );
-            lines.Add("Object snap modes:".PadRight(22) + SnapModes((int)StatusNumbers(c, "OSMODE", 0.0)[0]));
+            lines.Add(SnapModesLine((int)StatusNumbers(c, "OSMODE", 0.0)[0]));
             string disk = DiskLine(c.Document.FileName);
 
             if (disk != null)
@@ -138,12 +138,11 @@ namespace OpenCAD2D
         }
 
         /// <summary>A corner as STATUS writes it: X: and Y: each in a field of ten, three spaces between.</summary>
-        private static string StatusCorner(GeoPoint2 point) =>
-            "X:" + StatusFour(point.X) + "   Y:" + StatusFour(point.Y);
+        private static string StatusCorner(CadCommandContext c, GeoPoint2 point) =>
+            "X:" + StatusLength(c, point.X) + "   Y:" + StatusLength(c, point.Y);
 
-        /// <summary>A number to four places in a field of ten, as STATUS writes coordinates.</summary>
-        private static string StatusFour(double value) =>
-            (Math.Abs(value) < 5E-5 ? 0.0 : value).ToString("0.0000", CultureInfo.InvariantCulture).PadLeft(10);
+        /// <summary>A length formatted in the drawing's units in a field of ten, as STATUS writes coordinates.</summary>
+        private static string StatusLength(CadCommandContext c, double value) => c.FormatLength(value).PadLeft(10);
 
         private static string OnOff(bool on) => on ? "on" : "off";
 
@@ -176,6 +175,12 @@ namespace OpenCAD2D
             return "BYLAYER -- " + IndexWords(layerColor);
         }
 
+        /// <summary>A colour as STATUS and LIST name it: BYLAYER, BYBLOCK, 7 (white) for 1..7, 30 for another index, 12,34,56 for a true colour.</summary>
+        private static string ListedColor(DxfColor color) =>
+            color.IsByLayer ? "BYLAYER"
+            : color.IsByBlock ? "BYBLOCK"
+            : IndexWords(color);
+
         /// <summary>A colour as STATUS names it: 7 (white) for an index of the first seven, 30 for another, 12,34,56 for a true colour.</summary>
         private static string IndexWords(DxfColor color)
         {
@@ -207,8 +212,12 @@ namespace OpenCAD2D
             : weight == DxfLineWeight.ByLineWeightDefault ? "DEFAULT"
             : (((int)weight) / 100.0).ToString("0.00", CultureInfo.InvariantCulture) + " mm";
 
-        /// <summary>The object snap modes of an OSMODE as STATUS lists them, in alphabetical order, "None" for none.</summary>
-        private static string SnapModes(int mode)
+        /// <summary>
+        /// The "Object snap modes:" line of STATUS for an OSMODE: active snap names in alphabetical order (including
+        /// Gcenter for bit 1024), "None" when zero; when bit 16384 (F3 running osnap off) is set, AutoCAD 2021 writes
+        /// "Object snap modes:" alone with no active bits and appends a trailing comma after the listed bits otherwise.
+        /// </summary>
+        private static string SnapModesLine(int mode)
         {
             var modes = new List<string>();
             var names = new SortedDictionary<string, int>(StringComparer.Ordinal)
@@ -217,6 +226,7 @@ namespace OpenCAD2D
                 ["Center"] = 4,
                 ["Endpoint"] = 1,
                 ["Extension"] = 4096,
+                ["Gcenter"] = 1024,
                 ["Insertion"] = 64,
                 ["Intersection"] = 32,
                 ["Midpoint"] = 2,
@@ -236,7 +246,14 @@ namespace OpenCAD2D
                 }
             }
 
-            return modes.Count == 0 ? "None" : string.Join(", ", modes);
+            if ((mode & 16384) != 0)
+            {
+                return modes.Count == 0
+                    ? "Object snap modes:"
+                    : "Object snap modes:".PadRight(22) + string.Join(", ", modes) + ",";
+            }
+
+            return "Object snap modes:".PadRight(22) + (modes.Count == 0 ? "None" : string.Join(", ", modes));
         }
 
         /// <summary>"Free dwg disk (D:) space: 1263438.1 MBytes" for the disk of the drawing's file; null where it is not known.</summary>

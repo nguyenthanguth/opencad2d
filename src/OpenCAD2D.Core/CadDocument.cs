@@ -1096,17 +1096,18 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Builds a display list of a space with per-entity, ByBlock, layer, xref and viewport transparency resolved for plotting
-        /// with plot transparency enabled, leaving the screen display cache untouched and free of per-entity transparency lookups.
+        /// Builds a display list of a space for plotting (honouring <c>SORTENTS</c> bit 32 and optionally resolving
+        /// per-entity, ByBlock, layer, xref and viewport transparency when plot transparency is enabled), leaving the
+        /// screen display cache untouched.
         /// </summary>
-        internal DisplayList2 GetPlotDisplay(CadSpace space)
+        internal DisplayList2 GetPlotDisplay(CadSpace space, bool resolveAlpha = true)
         {
             if (space == null)
             {
                 throw new ArgumentNullException(nameof(space));
             }
 
-            var builder = new DisplayBuilder(Database, this, resolveAlpha: true);
+            var builder = new DisplayBuilder(Database, this, resolveAlpha: resolveAlpha, isPlot: true);
 
             if (!space.IsModel)
             {

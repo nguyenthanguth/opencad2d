@@ -35,15 +35,6 @@ namespace OpenCAD2D
             "  5. Surveyor's units        N 45d0'0\" E",
         };
 
-        private static readonly string[] Directions =
-        {
-            "Direction for angle 0:",
-            "        East   3 o'clock  =    0",
-            "        North 12 o'clock  =   90",
-            "        West   9 o'clock  =  180",
-            "        South  6 o'clock  =  270",
-        };
-
         /// <summary>SELECTALL (Ctrl+A): every object of the space shown selected, those on frozen or active-viewport-frozen layers left out.</summary>
         private static IEnumerable<CadPrompt> SelectAll(CadCommandContext c)
         {
@@ -59,15 +50,16 @@ namespace OpenCAD2D
             "Radius",
             "Angle",
             "ARea",
+            "Volume",
             "Quick",
             "Mode",
             "eXit",
         };
 
         /// <summary>
-        /// MEASUREGEOM: one measure after another, as DIST, AREA and the radius or angle of what is picked, until eXit. Quick
-        /// measures under the cursor (<see cref="MeasureQuick"/>); Mode says whether MEASUREGEOM starts there. The Volume option
-        /// of AutoCAD's 3D measuring is not offered.
+        /// MEASUREGEOM: one measure after another, as DIST, AREA, Volume and the radius or angle of what is picked, until
+        /// eXit, remembering the option last used as the default as AutoCAD 2021 does. Quick measures under the cursor
+        /// (<see cref="MeasureQuick"/>); Mode says whether MEASUREGEOM starts there.
         /// </summary>
         private static IEnumerable<CadPrompt> MeasureGeom(CadCommandContext c)
         {
@@ -85,6 +77,7 @@ namespace OpenCAD2D
                 string chosen = choice;
                 choice = null;
                 IEnumerable<CadPrompt> measure;
+                string canonical;
 
                 if (string.Equals(chosen, "Quick", StringComparison.OrdinalIgnoreCase))
                 {
@@ -101,7 +94,6 @@ namespace OpenCAD2D
                     }
 
                     choice = next.Value;
-                    offered = "eXit";
                     continue;
                 }
 
@@ -125,18 +117,27 @@ namespace OpenCAD2D
                 if (string.Equals(chosen, "Distance", StringComparison.OrdinalIgnoreCase))
                 {
                     measure = Dist(c);
+                    canonical = "Distance";
                 }
                 else if (string.Equals(chosen, "Radius", StringComparison.OrdinalIgnoreCase))
                 {
                     measure = MeasureRadius(c);
+                    canonical = "Radius";
                 }
                 else if (string.Equals(chosen, "Angle", StringComparison.OrdinalIgnoreCase))
                 {
                     measure = MeasureAngle(c);
+                    canonical = "Angle";
                 }
                 else if (string.Equals(chosen, "ARea", StringComparison.OrdinalIgnoreCase))
                 {
-                    measure = Area(c);
+                    measure = AreaBody(c, true);
+                    canonical = "ARea";
+                }
+                else if (string.Equals(chosen, "Volume", StringComparison.OrdinalIgnoreCase))
+                {
+                    measure = MeasureVolume(c);
+                    canonical = "Volume";
                 }
                 else
                 {
@@ -148,7 +149,7 @@ namespace OpenCAD2D
                     yield return prompt;
                 }
 
-                offered = "eXit";
+                offered = canonical;
             }
         }
 
@@ -156,7 +157,7 @@ namespace OpenCAD2D
         private const string QuickFirstKey = "measuregeom.quick";
 
         /// <summary>
-        /// MEASUREGEOM Quick: "Move cursor or [Distance/Radius/Angle/ARea/Quick/Mode/eXit] &lt;eXit&gt;:", the dimensions of what the
+        /// MEASUREGEOM Quick: "Move cursor or [Distance/Radius/Angle/ARea/Volume/Quick/Mode/eXit] &lt;eXit&gt;:", the dimensions of what the
         /// cursor is over drawn beside it (<see cref="CadQuickMeasure"/>) and, at a click, written on the command line: the
         /// length and angle of a line, the radius of a circle, the distance to a parallel line near, the area and perimeter of the
         /// boundary the cursor is in. Enter or eXit ends MEASUREGEOM; another option goes on with that measure, named in
@@ -164,7 +165,9 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> MeasureQuick(CadCommandContext c, Ref<string> next)
         {
-            Func<double, string> angle = a => Degrees(c, c.Session.CountAngle(a)) + "°";
+            Func<double, string> angle = a => c.FormatMeasureAngle(c.Session.CountAngle(a));
+            Func<double, string> length = c.FormatLength;
+            Func<double, string> area = a => c.FormatArea(a);
 
             while (true)
             {
@@ -177,7 +180,9 @@ namespace OpenCAD2D
                                 c.Document,
                                 input.Point,
                                 pixel,
-                                angle
+                                angle,
+                                length,
+                                area
                             );
                             return CadQuickMeasure.Entities(reading, 12.0 * pixel);
                         }));
@@ -185,7 +190,14 @@ namespace OpenCAD2D
 
                 if (c.Input.IsPoint)
                 {
-                    CadQuickMeasure.Reading reading = CadQuickMeasure.Read(c.Document, c.Input.Point, pixel, angle);
+                    CadQuickMeasure.Reading reading = CadQuickMeasure.Read(
+                        c.Document,
+                        c.Input.Point,
+                        pixel,
+                        angle,
+                        length,
+                        area
+                    );
 
                     foreach (string line in reading.Report)
                     {
@@ -210,30 +222,180 @@ namespace OpenCAD2D
             }
         }
 
-        private static IEnumerable<CadPrompt> MeasureRadius(CadCommandContext c)
+        private static IEnumerable<CadPrompt> MeasureVolume(CadCommandContext c)
         {
-            yield return CadPrompt.ForEntity("Select arc or circle");
-            DxfEntity picked =
-                c.Input.Kind == CadInputKind.Selection ? c.Document.FindEntity(c.Input.Handles[0]) : null;
-            double radius =
-                picked is DxfCircle circle ? circle.Radius
-                : picked is DxfArc arc ? arc.Radius
-                : double.NaN;
+            yield return CadPrompt.ForPoint(
+                "Specify first corner point",
+                null,
+                new[] { "Object", "Add volume", "Subtract volume", "eXit" },
+                "Object"
+            );
 
-            if (double.IsNaN(radius))
+            if (c.Input.Is("eXit"))
             {
-                c.Write(picked == null ? "Nothing selected." : "Object selected is not an arc or a circle.");
                 yield break;
             }
 
-            c.Write("Radius = " + Length(radius));
-            c.Write("Diameter = " + Length(2.0 * radius));
+            if (!c.Input.Is("Add volume") && !c.Input.Is("Subtract volume"))
+            {
+                foreach (CadPrompt prompt in VolumeOf(c, null, null))
+                {
+                    yield return prompt;
+                }
+
+                yield break;
+            }
+
+            double sum = 0.0;
+            bool adding = c.Input.Is("Add volume");
+
+            while (true)
+            {
+                yield return CadPrompt.ForPoint(
+                    "Specify first corner point",
+                    null,
+                    new[] { "Object", adding ? "Subtract volume" : "Add volume", "eXit" }
+                );
+
+                if (c.Input.Is("Add volume") || c.Input.Is("Subtract volume"))
+                {
+                    adding = c.Input.Is("Add volume");
+                    continue;
+                }
+
+                if (c.Input.Is("eXit"))
+                {
+                    // AutoCAD 2021 writes the running total again when eXit leaves Add or Subtract volume.
+                    c.Write("Total Volume = " + c.FormatVolume(sum));
+                    yield break;
+                }
+
+                if (!c.Input.IsPoint && !c.Input.Is("Object"))
+                {
+                    c.Write("Total Volume = " + c.FormatVolume(sum));
+                    yield break;
+                }
+
+                foreach (CadPrompt prompt in VolumeOf(c, adding ? "ADD" : "SUBTRACT", volume =>
+                    {
+                        sum += adding ? volume : -volume;
+                        c.Write("Total Volume = " + c.FormatVolume(sum));
+                    }))
+                {
+                    yield return prompt;
+                }
+            }
+        }
+
+        private static IEnumerable<CadPrompt> VolumeOf(CadCommandContext c, string mode, Action<double> measured)
+        {
+            string before = mode == null ? string.Empty : "(" + mode + " mode) ";
+
+            if (c.Input.Is("Object"))
+            {
+                while (true)
+                {
+                    yield return CadPrompt.ForEntity(before + "Select objects");
+
+                    if (c.Input.Kind != CadInputKind.Selection)
+                    {
+                        yield break;
+                    }
+
+                    DxfEntity picked = c.Document.FindEntity(c.Input.Handles[0]);
+
+                    if (!TryMeasureObjectArea(picked, out double objectArea))
+                    {
+                        c.Write("Selected object does not have an area");
+                        continue;
+                    }
+
+                    yield return CadPrompt.ForDistance("Specify height");
+
+                    if (c.Input.Kind != CadInputKind.Number)
+                    {
+                        yield break;
+                    }
+
+                    double objectVolume = objectArea * c.Input.Number;
+                    c.Write("Volume = " + c.FormatVolume(objectVolume));
+                    measured?.Invoke(objectVolume);
+
+                    if (mode == null)
+                    {
+                        yield break;
+                    }
+                }
+            }
+
+            if (!c.Input.IsPoint)
+            {
+                yield break;
+            }
+
+            var points = new List<GeoPoint2>();
+            var bulges = new List<double>();
+            var closed = new Ref<bool>();
+            var ignored = new Ref<double>();
+
+            foreach (
+                CadPrompt prompt in TraceMeasurePath(c, c.Input.Point, before, false, points, bulges, closed, ignored)
+            )
+            {
+                yield return prompt;
+            }
+
+            if (points.Count < 2)
+            {
+                yield break;
+            }
+
+            MeasureClosedPath(points, bulges, out double area, out _);
+            yield return CadPrompt.ForDistance("Specify height");
+
+            if (c.Input.Kind != CadInputKind.Number)
+            {
+                yield break;
+            }
+
+            double volume = area * c.Input.Number;
+            c.Write("Volume = " + c.FormatVolume(volume));
+            measured?.Invoke(volume);
+        }
+
+        private static IEnumerable<CadPrompt> MeasureRadius(CadCommandContext c)
+        {
+            while (true)
+            {
+                yield return CadPrompt.ForEntity("Select arc or circle");
+
+                if (c.Input.Kind != CadInputKind.Selection)
+                {
+                    yield break;
+                }
+
+                DxfEntity picked = c.Document.FindEntity(c.Input.Handles[0]);
+                double radius =
+                    picked is DxfCircle circle ? circle.Radius
+                    : picked is DxfArc arc ? arc.Radius
+                    : double.NaN;
+
+                if (double.IsNaN(radius))
+                {
+                    c.Write("Object selected is not a circle or arc.");
+                    continue;
+                }
+
+                c.Write("Radius = " + c.FormatLength(radius));
+                c.Write("Diameter = " + c.FormatLength(2.0 * radius));
+                yield break;
+            }
         }
 
         /// <summary>The angle an arc spans, two lines make where they meet (towards their far ends), or three points make at the first.</summary>
         private static IEnumerable<CadPrompt> MeasureAngle(CadCommandContext c)
         {
-            yield return CadPrompt.ForEntity("Select arc, circle, line, or", null, "specify vertex");
+            yield return CadPrompt.ForEntity("Select arc, circle, line, or", null, "Specify vertex");
             double angle;
 
             if (c.Input.Kind == CadInputKind.Selection)
@@ -321,8 +483,8 @@ namespace OpenCAD2D
             }
 
             // Written as a direction of that many degrees is, counted by ANGBASE and ANGDIR, as AutoCAD 2021 writes it: 30
-            // degrees as 60 where angles are counted from north, clockwise.
-            c.Write("Angle = " + Degrees(c, c.Session.CountAngle(angle)) + "°");
+            // degrees as 60 where angles are counted from north, clockwise; degree sign only in decimal degrees (AUNITS 0).
+            c.Write("Angle = " + c.FormatMeasureAngle(c.Session.CountAngle(angle)));
         }
 
         private static GeoPoint2 FarEnd(DxfLine line, GeoPoint2 from)
@@ -466,7 +628,7 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    c.Write("Requires 1, 2, 4, 8, 16, 32, 64, 128, or 256.");
+                    c.Write("Invalid choice.");
                 }
 
                 luprec = (int)Math.Round(Math.Log(answer.Value, 2.0));
@@ -520,17 +682,24 @@ namespace OpenCAD2D
 
             int auprec = answer.Value;
 
-            foreach (string line in Directions)
-            {
-                c.Write(line);
-            }
+            bool clockwise = database.Angdir;
+            string DirectionText(double ccwRadians, int dimzin = 0) =>
+                CadUnits.Angle(CadUnits.FromDirection(ccwRadians, 0.0, clockwise), aunits, auprec, dimzin);
+
+            string zero = DirectionText(0.0);
+            c.Write("Direction for angle " + zero + ":");
+            c.Write("   East    3 o'clock  =  " + zero);
+            c.Write("   North  12 o'clock  =  " + DirectionText(Math.PI / 2.0));
+            c.Write("   West    9 o'clock  =  " + DirectionText(Math.PI));
+            c.Write("   South   6 o'clock  =  " + DirectionText(1.5 * Math.PI));
 
             double angbase = database.Angbase;
-            string shown = CadUnits.Angle(angbase, aunits, auprec);
+            string promptZero = DirectionText(0.0, database.Dimzin);
+            string shown = DirectionText(angbase, database.Dimzin);
 
             while (true)
             {
-                yield return CadPrompt.ForPoint("Enter direction for angle 0", null, null, shown, true);
+                yield return CadPrompt.ForPoint("Enter direction for angle " + promptZero, null, null, shown, true);
 
                 if (c.Input.IsNone)
                 {
@@ -554,7 +723,7 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    angbase = c.Session.Ucs.AngleToUcs(Math.Atan2(dir.Y, dir.X));
+                    angbase = CadUnits.NormalizeAngle(c.Session.Ucs.AngleToUcs(Math.Atan2(dir.Y, dir.X)));
                     break;
                 }
 
@@ -565,7 +734,7 @@ namespace OpenCAD2D
                     && !double.IsInfinity(parsedAngle)
                 )
                 {
-                    angbase = parsedAngle;
+                    angbase = CadUnits.NormalizeAngle(CadUnits.ToDirection(parsedAngle, 0.0, clockwise));
                     break;
                 }
 

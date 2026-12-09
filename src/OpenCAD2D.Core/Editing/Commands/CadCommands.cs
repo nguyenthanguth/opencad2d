@@ -20,6 +20,7 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("ZOOM", Zoom));
             registry.Add(new CadCommand("PAN", Pan));
             registry.Add(new CadCommand("REGEN", Regen));
+            registry.Add(new CadCommand("VIEWRES", Viewres));
             registry.Add(new CadCommand("PROPERTIES", c => Ask(c, "PROPERTIES")));
             registry.Add(new CadCommand("OPTIONS", c => Ask(c, "OPTIONS")));
             registry.Add(new CadCommand("QSAVE", QuickSave));
@@ -40,16 +41,18 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("MIRROR3D", Mirror3D, true));
             registry.Add(new CadCommand("EXPLODE", Explode, true));
             registry.Add(new CadCommand("XPLODE", XPlode, true));
-            registry.Add(new CadCommand("MATCHPROP", MatchProperties));
+            registry.Add(new CadCommand("MATCHPROP", MatchProperties, true));
             registry.Add(new CadCommand("LAYER", Layer));
             registry.Add(new CadCommand("-LAYER", LayerTyped));
             registry.Add(new CadCommand("LAYERCLOSE", LayerClose));
             registry.Add(new CadCommand("LAYERSTATE", LayerStateManager));
             registry.Add(new CadCommand("VIEW", ViewManager));
             registry.Add(new CadCommand("-VIEW", ViewTyped));
+            registry.Add(new CadCommand("-OSNAP", OsnapTyped));
             registry.Add(new CadCommand("UNDO", Undo));
             registry.Add(new CadCommand("U", UndoOne));
             registry.Add(new CadCommand("REDO", Redo));
+            registry.Add(new CadCommand("MREDO", MultiRedo));
 
             registry.Add(new CadCommand("LINE", Line));
             registry.Add(new CadCommand("PLINE", Polyline));
@@ -98,6 +101,7 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("AREA", Area));
             registry.Add(new CadCommand("ID", Id));
             registry.Add(new CadCommand("LIST", ListObjects, true));
+            registry.Add(new CadCommand("DBLIST", DbList));
 
             registry.Add(new CadCommand("XLINE", XLine));
             registry.Add(new CadCommand("RAY", Ray));
@@ -344,9 +348,86 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> Regen(CadCommandContext c)
         {
+            c.Write(c.Document.WorkingSpace.IsModel ? "Regenerating model." : "Regenerating layout.");
+            CadZoom.Regen(c.Session);
+            yield break;
+        }
+
+        private static IEnumerable<CadPrompt> RegenAll(CadCommandContext c)
+        {
+            if (!c.Document.CurrentSpace.IsModel)
+            {
+                c.Write("Regenerating layout.");
+            }
+
             c.Write("Regenerating model.");
             CadZoom.Regen(c.Session);
             yield break;
+        }
+
+        private const string ViewresFastZoomKey = "viewres.fast";
+        private const string ViewresPercentKey = "viewres.percent";
+
+        /// <summary>VIEWRES: asks fast zooms and circle zoom percent (1-20000), remembering the last setting and regenerating when changed.</summary>
+        private static IEnumerable<CadPrompt> Viewres(CadCommandContext c)
+        {
+            bool fastBefore = c.Remembered(ViewresFastZoomKey, 1.0) != 0.0;
+            yield return CadPrompt
+                .ForKeyword("Do you want fast zooms?", new[] { "Yes", "No" }, fastBefore ? "Y" : "N")
+                .Refusing("Yes or No, please.");
+
+            if (c.Input.Kind != CadInputKind.Keyword)
+            {
+                yield break;
+            }
+
+            bool fast = c.Input.Is("Yes");
+            int current = (int)Math.Round(c.Remembered(ViewresPercentKey, 100.0));
+            int next = current;
+
+            while (true)
+            {
+                yield return CadPrompt.ForString(
+                    "Enter circle zoom percent (1-20000)",
+                    current.ToString(CultureInfo.InvariantCulture)
+                );
+
+                if (c.Input.IsNone)
+                {
+                    break;
+                }
+
+                if (c.Input.Kind != CadInputKind.Text)
+                {
+                    yield break;
+                }
+
+                if (
+                    int.TryParse(
+                        c.Input.Text.Trim(),
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out int parsed
+                    )
+                    && parsed >= 1
+                    && parsed <= 20000
+                )
+                {
+                    next = parsed;
+                    break;
+                }
+
+                c.Write("Requires an integer between 1 and 20000.");
+            }
+
+            c.Remember(ViewresFastZoomKey, fast ? 1.0 : 0.0);
+            c.Remember(ViewresPercentKey, next);
+
+            if (next != current || fast != fastBefore)
+            {
+                c.Write(c.Document.WorkingSpace.IsModel ? "Regenerating model." : "Regenerating layout.");
+                CadZoom.Regen(c.Session);
+            }
         }
 
         /// <summary>The options of ZOOM, in the order AutoCAD 2021 lists them.</summary>
@@ -510,24 +591,28 @@ namespace OpenCAD2D
             double wasHeight = intoViewport ? viewport.ViewHeight : 0.0;
             GeoPoint2 center = wasCenter;
             double height = wasHeight;
-
-            // What the space draws and, in a layout, its sheet; through a viewport, model space's extents.
-            DisplayBox extents = intoViewport ? CadZoom.ModelExtents(c.Document) : CadZoom.Extents(c.Document, shown);
+            CadSpace extentsSpace = null;
 
             if (c.Input.Is("All") || c.Input.Is("Extents"))
             {
+                bool all = c.Input.Is("All");
+                extentsSpace = intoViewport ? c.Document.ModelSpace : shown;
+                DisplayBox targetBox = intoViewport
+                    ? (all ? CadZoom.ModelAllBox(c.Document) : CadZoom.ModelExtents(c.Document))
+                    : (all ? CadZoom.AllBox(c.Document, shown) : CadZoom.Extents(c.Document, shown));
+
                 if (intoViewport)
                 {
-                    CadZoom.FitViewport(viewport, extents, ref center, ref height);
+                    CadZoom.FitViewport(viewport, targetBox, ref center, ref height);
                 }
                 else
                 {
-                    view.ZoomTo(extents);
+                    view.ZoomTo(targetBox, CadZoom.ExtentsMarginFraction);
                 }
             }
             else if (c.Input.Is("Object"))
             {
-                foreach (CadPrompt prompt in c.SelectObjects())
+                foreach (CadPrompt prompt in c.SelectObjectsIncludingLocked(true))
                 {
                     yield return prompt;
                 }
@@ -541,6 +626,8 @@ namespace OpenCAD2D
                     yield break;
                 }
 
+                extentsSpace = through != null ? c.Document.ModelSpace : shown;
+
                 // The box of what is selected, as the objects draw it; nothing selected leaves the view as it was.
                 DisplayBox box = CadZoom.ObjectsBox(
                     c.Document,
@@ -550,6 +637,7 @@ namespace OpenCAD2D
 
                 if (box.IsEmpty)
                 {
+                    CadZoom.UpdateSpaceExtents(c.Document, extentsSpace, joinsPrevious: false);
                     yield break;
                 }
 
@@ -578,7 +666,7 @@ namespace OpenCAD2D
                         );
                     }
 
-                    view.ZoomTo(box);
+                    view.ZoomTo(box, CadZoom.ExtentsMarginFraction);
                 }
             }
             else if (c.Input.Is("Center"))
@@ -718,9 +806,16 @@ namespace OpenCAD2D
                     c.Write(nonPositive ? PositiveNonZero : ZoomSubRefusal);
                 }
 
+                DisplayBox limits = intoViewport
+                    ? CadLimits.ModelBox(c.Document)
+                    : CadZoom.SpaceLimits(c.Document, shown);
+                DisplayBox extents = intoViewport
+                    ? CadZoom.ModelExtents(c.Document)
+                    : CadZoom.Extents(c.Document, shown);
+
                 if (intoViewport)
                 {
-                    CadZoom.ScaleViewport(viewport, extents, factor, paper, relative, ref center, ref height);
+                    CadZoom.ScaleViewport(viewport, limits, extents, factor, paper, relative, ref center, ref height);
 
                     if (!(height > c.Session.Tolerance.EqualPoint) || double.IsNaN(height) || double.IsInfinity(height))
                     {
@@ -730,15 +825,23 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    CadZoom.Scaled(view, extents, factor, relative || paper);
+                    CadZoom.Scaled(view, limits, extents, factor, relative || paper);
                 }
             }
             else if (c.Input.Kind == CadInputKind.Text)
             {
+                DisplayBox limits = intoViewport
+                    ? CadLimits.ModelBox(c.Document)
+                    : CadZoom.SpaceLimits(c.Document, shown);
+                DisplayBox extents = intoViewport
+                    ? CadZoom.ModelExtents(c.Document)
+                    : CadZoom.Extents(c.Document, shown);
+
                 if (intoViewport)
                 {
                     CadZoom.ScaleViewport(
                         viewport,
+                        limits,
                         extents,
                         typedFactor,
                         typedPaper,
@@ -755,7 +858,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    CadZoom.Scaled(view, extents, typedFactor, typedRelative || typedPaper);
+                    CadZoom.Scaled(view, limits, extents, typedFactor, typedRelative || typedPaper);
                 }
             }
             else if (c.Input.Is("Previous"))
@@ -811,7 +914,7 @@ namespace OpenCAD2D
 
                 if (CadZoom.IsFlat(box))
                 {
-                    c.Write("*Invalid window*");
+                    c.Write("*Invalid*");
                     yield break;
                 }
 
@@ -834,13 +937,30 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            bool viewRecorded;
+
             if (intoViewport)
             {
-                CadZoom.SetViewport(c.Session, c.Command.Name, viewportHandle, center, height, wasCenter, wasHeight);
+                CadEditResult moved = CadZoom.SetViewport(
+                    c.Session,
+                    c.Command.Name,
+                    viewportHandle,
+                    center,
+                    height,
+                    wasCenter,
+                    wasHeight
+                );
+                viewRecorded = moved.Succeeded && moved.Records.Count > 0;
             }
             else
             {
-                c.Session.RecordSpaceView(shown, view, before, "ZOOM", false);
+                CadEditResult moved = c.Session.RecordSpaceView(shown, view, before, "ZOOM", false);
+                viewRecorded = moved.Succeeded && moved.Records.Count > 0;
+            }
+
+            if (extentsSpace != null)
+            {
+                CadZoom.UpdateSpaceExtents(c.Document, extentsSpace, joinsPrevious: viewRecorded);
             }
         }
 
@@ -989,11 +1109,48 @@ namespace OpenCAD2D
             c.Session.RecordSpaceView(c.Document.CurrentSpace, view, was, "PAN", false);
         }
 
+        /// <summary>
+        /// -OSNAP: prints "Current osnap modes: ..." when any running mode bit (1..8192) is active, prompts for a
+        /// comma-separated list of object snap modes (including NONE/OFF, or empty Enter to clear OSMODE to 0),
+        /// re-prompts on invalid mode names, and clears bit 16384 when setting modes (matching AutoCAD 2021).
+        /// </summary>
+        private static IEnumerable<CadPrompt> OsnapTyped(CadCommandContext c)
+        {
+            CadSystemVariable osmodeVar = c.Session.Registry.FindVariable("OSMODE");
+            double[] currentVals = osmodeVar?.GetNumbers(c.Session);
+            int currentMode = currentVals != null && currentVals.Length > 0 ? (int)currentVals[0] : 0;
+            string current = CadCommandSession.FormatShortSnapModeList((CadSnapModes)(currentMode & 16383));
+
+            if (current.Length > 0)
+            {
+                c.Write("Current osnap modes: " + current);
+            }
+
+            while (true)
+            {
+                yield return CadPrompt.ForString("Enter list of object snap modes");
+
+                if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Trim().Length == 0)
+                {
+                    osmodeVar?.SetFromLisp(c.Session, 0);
+                    yield break;
+                }
+
+                if (!CadCommandSession.TryParseSnapModeList(c.Input.Text, out CadSnapModes modes))
+                {
+                    c.Write("Invalid object snap modes.");
+                    continue;
+                }
+
+                osmodeVar?.SetFromLisp(c.Session, (int)modes);
+                yield break;
+            }
+        }
+
         private static string Number(double value) => value.ToString("0.####", CultureInfo.InvariantCulture);
 
-        /// <summary>A length formatted in the drawing's LUNITS and LUPREC, as AutoCAD offers length defaults.</summary>
-        private static string Length(CadCommandContext c, double value) =>
-            CadUnits.Length(value, c.Database.Lunits, c.Database.Luprec);
+        /// <summary>A length formatted in the drawing's LUNITS, LUPREC and UNITMODE, as AutoCAD offers length defaults.</summary>
+        private static string Length(CadCommandContext c, double value) => c.FormatLength(value);
 
         /// <summary>
         /// A direction as the default of a prompt for one, counted as the drawing counts angles and formatted in its AUNITS and

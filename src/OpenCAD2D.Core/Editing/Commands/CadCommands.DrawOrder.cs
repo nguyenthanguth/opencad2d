@@ -18,7 +18,7 @@ namespace OpenCAD2D
         /// <summary>DRAWORDER: "Enter object ordering option [Above objects/Under objects/Front/Back] &lt;Back&gt;:", then for Above and Under the objects to order against.</summary>
         private static IEnumerable<CadPrompt> DrawOrder(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectObjectsWithEcho(false))
+            foreach (CadPrompt prompt in c.SelectObjectsIncludingLocked(false))
             {
                 yield return prompt;
             }
@@ -42,8 +42,6 @@ namespace OpenCAD2D
 
             if (option == "Above objects" || option == "Under objects")
             {
-                yield return CadPrompt.ForSelection("Select reference objects");
-
                 var picked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
                 foreach (DxfEntity entity in moving)
@@ -51,23 +49,49 @@ namespace OpenCAD2D
                     picked.Add(entity.Handle);
                 }
 
-                var references = new List<string>();
-
-                foreach (string handle in c.Input.Handles ?? Array.Empty<string>())
+                while (true)
                 {
-                    if (!picked.Contains(handle))
+                    yield return CadPrompt.ForSelection("Select reference objects");
+
+                    if (c.Input.Kind != CadInputKind.Selection && !c.Input.IsNone)
                     {
-                        references.Add(handle);
+                        yield break;
                     }
-                }
 
-                // Above the topmost of the objects given, or under the lowest, as AutoCAD orders against several.
-                target = Extreme(c.Space.Block, InSpace(c, references), option == "Above objects");
+                    IReadOnlyList<string> rawRefs = c.Input.Handles ?? Array.Empty<string>();
 
-                if (target == null)
-                {
-                    c.Write("No reference objects selected.");
-                    yield break;
+                    if (rawRefs.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    var references = new List<string>();
+                    bool anySame = false;
+
+                    foreach (string handle in rawRefs)
+                    {
+                        if (picked.Contains(handle))
+                        {
+                            anySame = true;
+                        }
+                        else
+                        {
+                            references.Add(handle);
+                        }
+                    }
+
+                    // Above the topmost of the objects given, or under the lowest, as AutoCAD orders against several.
+                    target = Extreme(c.Space.Block, InSpace(c, references), option == "Above objects");
+
+                    if (target != null)
+                    {
+                        break;
+                    }
+
+                    if (anySame)
+                    {
+                        c.Write("Cannot use same object.");
+                    }
                 }
             }
 
@@ -93,7 +117,7 @@ namespace OpenCAD2D
             });
         }
 
-        /// <summary>TEXTTOFRONT: "Bring to front [Text/Dimensions/Leaders/All] &lt;All&gt;:", every one of the kind in every space brought to the front.</summary>
+        /// <summary>TEXTTOFRONT: "Bring to front [Text/Dimensions/Leaders/All] &lt;All&gt;:", every one of the kind in the current space brought to the front.</summary>
         private static IEnumerable<CadPrompt> TextToFront(CadCommandContext c)
         {
             yield return CadPrompt.ForKeyword(
@@ -108,57 +132,42 @@ namespace OpenCAD2D
             }
 
             string option = c.Input.Text;
-            var spaces = new List<KeyValuePair<DxfBlockTableRecord, List<DxfEntity>>>();
-            int count = 0;
+            var found = new List<DxfEntity>();
 
-            foreach (CadSpace space in c.Document.Spaces)
+            foreach (DxfEntity entity in c.Space.Block)
             {
-                var found = new List<DxfEntity>();
+                bool text = entity is DxfDBText || entity is DxfMText;
+                bool dimension = entity is DxfDimension;
+                bool leader = entity is DxfLeader || entity is DxfMLeader;
 
-                foreach (DxfEntity entity in space.Block)
+                if (
+                    (option == "Text" && text)
+                    || (option == "Dimensions" && dimension)
+                    || (option == "Leaders" && leader)
+                    || (option == "All" && (text || dimension || leader))
+                )
                 {
-                    bool text = entity is DxfDBText || entity is DxfMText;
-                    bool dimension = entity is DxfDimension;
-                    bool leader = entity is DxfLeader || entity is DxfMLeader;
-
-                    if (
-                        (option == "Text" && text)
-                        || (option == "Dimensions" && dimension)
-                        || (option == "Leaders" && leader)
-                        || (option == "All" && (text || dimension || leader))
-                    )
-                    {
-                        found.Add(entity);
-                    }
-                }
-
-                if (found.Count > 0)
-                {
-                    spaces.Add(new KeyValuePair<DxfBlockTableRecord, List<DxfEntity>>(space.Block, found));
-                    count += found.Count;
+                    found.Add(entity);
                 }
             }
 
-            if (count > 0)
+            if (found.Count == 0)
             {
-                CadEditResult result = c.Apply(
-                    new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Draw order", null, "Front") },
-                    s =>
-                    {
-                        foreach (KeyValuePair<DxfBlockTableRecord, List<DxfEntity>> pair in spaces)
-                        {
-                            pair.Key.CreateDrawOrderTable().MoveToTop(pair.Value);
-                        }
-                    }
-                );
-
-                if (!result.Succeeded)
-                {
-                    yield break;
-                }
+                c.Write("No objects found.");
+                yield break;
             }
 
-            c.Write(count.ToString(CultureInfo.InvariantCulture) + " object(s) brought to front.");
+            CadEditResult result = c.Apply(
+                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Draw order", null, "Front") },
+                s => c.Space.Block.CreateDrawOrderTable().MoveToTop(found)
+            );
+
+            if (!result.Succeeded)
+            {
+                yield break;
+            }
+
+            c.Write(found.Count.ToString(CultureInfo.InvariantCulture) + " object(s) brought to front.");
         }
 
         /// <summary>The entities of handles that are in the current space, in the order of the handles.</summary>

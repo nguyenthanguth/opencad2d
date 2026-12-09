@@ -214,7 +214,7 @@ namespace OpenCAD2D.UnitTest
 
             CadCommandSession session = Start(document, "AREA", "O", new[] { handle });
 
-            Assert.Contains("Area = 78.5398, Perimeter = 31.4159", session.History);
+            Assert.Contains("Area = 78.5398, Trimmed area = 0.0000 , Perimeter = 31.4159", session.History);
         }
 
         [Fact]

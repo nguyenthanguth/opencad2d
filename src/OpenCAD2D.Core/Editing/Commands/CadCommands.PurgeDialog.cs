@@ -22,6 +22,7 @@ namespace OpenCAD2D
             new KeyValuePair<string, string>("Groups", "Groups"),
             new KeyValuePair<string, string>("LAyers", "Layers"),
             new KeyValuePair<string, string>("LTypes", "Linetypes"),
+            new KeyValuePair<string, string>("Mlinestyles", "Multiline Styles"),
             new KeyValuePair<string, string>("MUltileaderstyles", "Multileader Styles"),
             new KeyValuePair<string, string>("Plotstyles", "Plot Styles"),
             new KeyValuePair<string, string>("Regapps", "Registered Applications"),
@@ -36,8 +37,9 @@ namespace OpenCAD2D
             StringComparer.Ordinal
         )
         {
-            ["LAyers"] = new[] { "0", "Defpoints" },
+            ["LAyers"] = new[] { "0" },
             ["LTypes"] = new[] { "ByLayer", "ByBlock", "Continuous" },
+            ["Mlinestyles"] = new[] { "Standard" },
             ["textSTyles"] = new[] { "Standard" },
             ["Dimstyles"] = new[] { "Standard" },
             ["MUltileaderstyles"] = new[] { "Standard" },
@@ -85,7 +87,12 @@ namespace OpenCAD2D
 
             foreach (KeyValuePair<string, string> kind in PurgeTree)
             {
-                List<KeyValuePair<string, DxfDBObject>> unused = Unused(c, kind.Key, "*");
+                List<KeyValuePair<string, DxfDBObject>> unused = Unused(
+                    c,
+                    kind.Key,
+                    "*",
+                    includeAnonymousBlocks: false
+                );
                 purgeable.Add(
                     new CadPurgeCategory(
                         kind.Value,
@@ -204,7 +211,9 @@ namespace OpenCAD2D
 
                 foreach (string[] kind in PurgeKinds)
                 {
-                    foreach (KeyValuePair<string, DxfDBObject> item in Unused(c, kind[0], "*"))
+                    foreach (
+                        KeyValuePair<string, DxfDBObject> item in Unused(c, kind[0], "*", includeAnonymousBlocks: false)
+                    )
                     {
                         string key = kind[0] + "|" + item.Key;
 
@@ -258,6 +267,9 @@ namespace OpenCAD2D
                     break;
                 case "LTypes":
                     names.AddRange(db.LinetypeTable.Select(l => l.Name));
+                    break;
+                case "Mlinestyles":
+                    Dictionary(db.MLStyleDictionary);
                     break;
                 case "textSTyles":
                     names.AddRange(
@@ -388,6 +400,15 @@ namespace OpenCAD2D
                         case DxfTable table:
                             names.Add(new KeyValuePair<string, string>("Tablestyles", table.TableStyleName));
                             break;
+                        case DxfUnknownEntity mline when mline.DxfName == "MLINE":
+                            DxfMline ml = DxfMline.Read(mline.MlineGroups());
+
+                            if (!string.IsNullOrEmpty(ml.StyleName))
+                            {
+                                names.Add(new KeyValuePair<string, string>("Mlinestyles", ml.StyleName));
+                            }
+
+                            break;
                     }
 
                     var entityApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -479,6 +500,7 @@ namespace OpenCAD2D
             string current =
                 kind == "LAyers" ? db.Clayer
                 : kind == "LTypes" ? db.Celtype
+                : kind == "Mlinestyles" ? CurrentMlineStyleName(db)
                 : kind == "textSTyles" ? db.Textstyle
                 : kind == "Dimstyles" ? db.Dimstyle
                 : kind == "MUltileaderstyles" ? db.MLeaderstyle

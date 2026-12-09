@@ -40,6 +40,7 @@
 -REFEDIT editing.html#the-commands
 -RENAME editing.html#the-commands
 -SCALELISTEDIT editing.html#the-commands
+-SETBYLAYER editing.html#the-commands
 -TABLE editing.html#the-commands
 -TEXT editing.html#the-commands
 -UNITS editing.html#the-commands
@@ -114,6 +115,7 @@ CUTCLIP editing.html#the-commands
 DATAEXTRACTION editing.html#the-commands
 DATALINK editing.html#the-commands
 DATALINKUPDATE editing.html#the-commands
+DBLIST editing.html#the-commands
 DCALIGNED editing.html#the-commands
 DCANGULAR editing.html#the-commands
 DCCONVERT editing.html#the-commands
@@ -355,6 +357,7 @@ UNISOLATEOBJECTS editing.html#the-commands
 UNITS editing.html#the-commands
 UPDATEFIELD editing.html#the-commands
 VIEW editing.html#the-commands
+VIEWRES editing.html#the-commands
 VPCLIP editing.html#the-commands
 VPLAYER editing.html#the-commands
 VPMAX editing.html#the-commands

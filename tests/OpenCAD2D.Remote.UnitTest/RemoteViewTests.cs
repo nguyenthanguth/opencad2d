@@ -80,8 +80,8 @@ namespace OpenCAD2D.Remote.UnitTest
                 scene.Drawing.ZoomExtents();
                 scene.Twin.Editor.ZoomExtents();
                 AssertSameView(scene);
-                Assert.Equal(-23.50187, scene.Drawing.CurrentView.Min.X, 4);
-                Assert.Equal(79.16667, scene.Drawing.CurrentView.Max.Y, 4);
+                Assert.Equal(-16.89496276, scene.Drawing.CurrentView.Min.X, 4);
+                Assert.Equal(75.42134831, scene.Drawing.CurrentView.Max.Y, 4);
 
                 scene.Drawing.ZoomWindow(P(0, 0), P(10, 10));
                 scene.Twin.Editor.ZoomWindow(P(0, 0), P(10, 10));

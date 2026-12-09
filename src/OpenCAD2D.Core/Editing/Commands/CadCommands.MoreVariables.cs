@@ -26,6 +26,20 @@ namespace OpenCAD2D
     /// </summary>
     internal static partial class CadCommands
     {
+        internal const string TextEvalKey = "text.eval";
+
+        private const string TextFillKey = "text.fill";
+
+        private const string TSpaceFacKey = "mtext.spacing";
+
+        private const string TSpaceTypeKey = "mtext.tspaceType";
+
+        private const string MTextColumnKey = "mtext.column";
+
+        private const string MTextFixedKey = "mtext.fixed";
+
+        private const string TextEditModeKey = "textedit.single";
+
         private static void AddMoreVariablesTo(CadCommandRegistry registry)
         {
             // The units of the drawing: how lengths and angles are shown, the direction of angle nought and the unit it is in.
@@ -219,6 +233,28 @@ namespace OpenCAD2D
                 )
             );
             registry.AddVariable(
+                CadSystemVariable.Number(
+                    "DONUTID",
+                    false,
+                    CadSystemVariable.RealBound.Finite,
+                    false,
+                    s => Kept(s, DonutInsideKey, 0.5),
+                    (c, v) => c.Remember(DonutInsideKey, v),
+                    check: v => v < 0.0 ? "Cannot set DONUTID to that value." : null
+                )
+            );
+            registry.AddVariable(
+                CadSystemVariable.Number(
+                    "DONUTOD",
+                    false,
+                    CadSystemVariable.RealBound.Finite,
+                    false,
+                    s => Kept(s, DonutOutsideKey, 1.0),
+                    (c, v) => c.Remember(DonutOutsideKey, v),
+                    check: v => v <= 0.0 ? "Cannot set DONUTOD to that value." : null
+                )
+            );
+            registry.AddVariable(
                 CadSystemVariable
                     .Whole(
                         "TRIMEXTENDMODE",
@@ -230,6 +266,8 @@ namespace OpenCAD2D
                     )
                     .KeptIn(CadVariableStorage.App)
             );
+            registry.AddVariable(KeptWhole("EDGEMODE", 0, 1, EdgeKey, 0).KeptIn(CadVariableStorage.App));
+            registry.AddVariable(KeptWhole("PROJMODE", 0, 2, ProjectionKey, 1).KeptIn(CadVariableStorage.App));
             registry.AddVariable(
                 KeptWhole("ARRAYASSOCIATIVITY", 0, 1, ArrayAssociativityKey, 1).KeptIn(CadVariableStorage.App)
             );
@@ -245,6 +283,19 @@ namespace OpenCAD2D
             registry.AddVariable(KeptWhole("OSNAPZ", 0, 1, "osnapz", 0));
             registry.AddVariable(KeptWhole("XREFTYPE", 0, 1, XrefTypeKey, 0).KeptIn(CadVariableStorage.App));
             registry.AddVariable(KeptWhole("XLOADCTL", 0, 2, "xloadctl", 2).KeptIn(CadVariableStorage.App));
+            registry.AddVariable(KeptWhole("OSNAPCOORD", 0, 2, "osnapcoord", 2).KeptIn(CadVariableStorage.App));
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "OSOPTIONS",
+                        false,
+                        0,
+                        7,
+                        s => s.Document.OsnapOptions,
+                        (c, v) => c.Document.OsnapOptions = v
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
 
             // How HATCH shows its settings: the command line alone (0), the Hatch dialog (1) or the Hatch Creation tab (2).
             registry.AddVariable(KeptWhole("HPDLGMODE", 0, 2, HatchDialogModeKey, 2).KeptIn(CadVariableStorage.App));
@@ -587,19 +638,37 @@ namespace OpenCAD2D
                     .AllowingSpaces()
             );
 
+            // Text display, evaluation, MTEXT line spacing/columns/editor and TEXTEDIT repeat mode, as AutoCAD 2021 keeps them.
+            registry.AddVariable(KeptWhole("TEXTFILL", 0, 1, TextFillKey, 1).KeptIn(CadVariableStorage.App));
+            registry.AddVariable(KeptWhole("TEXTEVAL", 0, 1, TextEvalKey, 0));
+            registry.AddVariable(
+                CadSystemVariable.Number(
+                    "TSPACEFAC",
+                    false,
+                    CadSystemVariable.RealBound.Finite,
+                    false,
+                    s => Kept(s, TSpaceFacKey, 1.0),
+                    (c, v) => c.Remember(TSpaceFacKey, v),
+                    check: v => v < 0.25 || v > 4.0 ? "Cannot set TSPACEFAC to that value.\n*Invalid*" : null
+                )
+            );
+            registry.AddVariable(KeptWhole("TSPACETYPE", 1, 2, TSpaceTypeKey, 1));
+            registry.AddVariable(KeptWhole("MTEXTCOLUMN", 0, 2, MTextColumnKey, 2));
+            registry.AddVariable(KeptWhole("MTEXTFIXED", 0, 2, MTextFixedKey, 2).KeptIn(CadVariableStorage.App));
+            registry.AddVariable(KeptWhole("TEXTEDITMODE", 0, 1, TextEditModeKey, 0).KeptIn(CadVariableStorage.App));
+
             // What the commands measured and the last point, for the user to read.
             registry.AddVariable(MeasuredVariable("DISTANCE", DistanceKey));
             registry.AddVariable(MeasuredVariable("AREA", AreaKey));
             registry.AddVariable(MeasuredVariable("PERIMETER", PerimeterKey));
             registry.AddVariable(
                 CadSystemVariable
-                    .Point(
+                    .Point3(
                         "LASTPOINT",
                         false,
-                        true,
-                        s => P3(s.Ucs.ToUcs(s.LastPoint)),
-                        (c, v) => c.Session.LastPoint = c.Session.Ucs.ToWorld(v),
-                        null
+                        s => s.Ucs.ToUcs(s.LastPoint3),
+                        (c, v) => c.Session.SetLastPoint(c.Session.Ucs.ToWorld(v)),
+                        inUcs: true
                     )
                     .KeptIn(CadVariableStorage.NotSaved)
             );
@@ -663,11 +732,88 @@ namespace OpenCAD2D
                     .KeptIn(CadVariableStorage.Drawing)
             );
             registry.AddVariable(
+                CadSystemVariable
+                    .ReadOnly(
+                        "VIEWTWIST",
+                        CadVariableKind.Real,
+                        s => CadUnits.Angle(ViewTwist(s), s.Document.Database.Aunits, s.Document.Database.Auprec),
+                        s => new[] { ViewTwist(s) }
+                    )
+                    .KeptIn(CadVariableStorage.Drawing)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .ReadOnly(
+                        "VIEWDIR",
+                        CadVariableKind.Point,
+                        s => CadSystemVariable.Show(ViewDirectionInUcs(s), true),
+                        s => CoordinatesOf(ViewDirectionInUcs(s))
+                    )
+                    .KeptIn(CadVariableStorage.Drawing)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .ReadOnly(
+                        "SCREENSIZE",
+                        CadVariableKind.Point,
+                        s =>
+                        {
+                            CadView view = ActiveView(s);
+                            return CadSystemVariable.Show(new GeoPoint3(view.Width, view.Height, 0.0), false);
+                        },
+                        s =>
+                        {
+                            CadView view = ActiveView(s);
+                            return new[] { view.Width, view.Height };
+                        }
+                    )
+                    .KeptIn(CadVariableStorage.NotSaved)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .ReadOnly(
+                        "VSMIN",
+                        CadVariableKind.Point,
+                        s => CadSystemVariable.Show(VirtualScreenCorner(s, max: false), true),
+                        s => CoordinatesOf(VirtualScreenCorner(s, max: false))
+                    )
+                    .KeptIn(CadVariableStorage.Drawing)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .ReadOnly(
+                        "VSMAX",
+                        CadVariableKind.Point,
+                        s => CadSystemVariable.Show(VirtualScreenCorner(s, max: true), true),
+                        s => CoordinatesOf(VirtualScreenCorner(s, max: true))
+                    )
+                    .KeptIn(CadVariableStorage.Drawing)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .ReadOnly(
+                        "WORLDUCS",
+                        CadVariableKind.Integer,
+                        s => s.Ucs.IsWorld ? "1" : "0",
+                        s => new double[] { s.Ucs.IsWorld ? 1 : 0 }
+                    )
+                    .KeptIn(CadVariableStorage.NotSaved)
+            );
+            registry.AddVariable(KeptWhole("UCSVIEW", 0, 1, UcsViewKey, 1).KeptIn(CadVariableStorage.App));
+            registry.AddVariable(
                 CadSystemVariable.ReadOnly(
                     "UNDOCTL",
                     CadVariableKind.Integer,
                     s => UndoBits(s.Document).ToString(CultureInfo.InvariantCulture),
                     s => new double[] { UndoBits(s.Document) }
+                )
+            );
+            registry.AddVariable(
+                CadSystemVariable.ReadOnly(
+                    "UNDOMARKS",
+                    CadVariableKind.Integer,
+                    s => s.Document.UndoMarkCount.ToString(CultureInfo.InvariantCulture),
+                    s => new double[] { s.Document.UndoMarkCount }
                 )
             );
             registry.AddVariable(KeptWhole("LISPINIT", 0, 1, "lispinit", 1).KeptIn(CadVariableStorage.App));
@@ -686,6 +832,7 @@ namespace OpenCAD2D
             );
             registry.AddVariable(KeptWhole("BLIPMODE", 0, 1, "blipmode", 0).KeptIn(CadVariableStorage.App));
             registry.AddVariable(KeptWhole("MENUECHO", 0, 15, "menuecho", 0));
+            registry.AddVariable(KeptWhole("DRAWORDERCTL", 0, 3, "draworderctl", 3).KeptIn(CadVariableStorage.Drawing));
 
             // The axes of the user coordinate system, in the world's.
             registry.AddVariable(
@@ -755,16 +902,71 @@ namespace OpenCAD2D
             return view.Height / view.PixelsPerUnit;
         }
 
-        /// <summary>UNDOCTL: the bits of UNDO's state, 0 where Control is None.</summary>
+        /// <summary>VIEWTWIST: the view twist angle of the current viewport, in radians.</summary>
+        private static double ViewTwist(CadCommandSession session)
+        {
+            if (session.Document.ActiveViewport is DxfViewport viewport)
+            {
+                return viewport.TwistAngle;
+            }
+
+            return ActiveView(session).Twist;
+        }
+
+        /// <summary>VIEWDIR: the view direction vector in the current UCS.</summary>
+        private static GeoPoint3 ViewDirectionInUcs(CadCommandSession session)
+        {
+            GeoVector3 world =
+                session.Document.ActiveViewport is DxfViewport viewport && viewport.ViewDirection.Length > 1E-12
+                    ? viewport.ViewDirection
+                    : GeoVector3.ZAxis;
+            CadUcs ucs = session.Ucs;
+            return new GeoPoint3(world.DotProduct(ucs.XAxis), world.DotProduct(ucs.YAxis), world.DotProduct(ucs.ZAxis));
+        }
+
+        /// <summary>VSMIN / VSMAX: the lower-left or upper-right corner of the visible area of the current view in the current UCS (the presenter has no separate virtual screen).</summary>
+        private static GeoPoint3 VirtualScreenCorner(CadCommandSession session, bool max)
+        {
+            DisplayBox box;
+
+            if (
+                session.Document.ActiveViewport is DxfViewport viewport
+                && viewport.ViewHeight > 0.0
+                && viewport.Height > 0.0
+                && viewport.Width > 0.0
+            )
+            {
+                GeoPoint2 center = CadViewports.FromView(viewport, viewport.ViewCenter);
+                double halfH = viewport.ViewHeight / 2.0;
+                double halfW = halfH * viewport.Width / viewport.Height;
+                box = new DisplayBox(center.X - halfW, center.Y - halfH, center.X + halfW, center.Y + halfH);
+            }
+            else
+            {
+                box = ActiveView(session).VisibleBox;
+            }
+
+            return session.Ucs.ToUcs(new GeoPoint3(max ? box.MaxX : box.MinX, max ? box.MaxY : box.MinY, 0.0));
+        }
+
+        /// <summary>The key of UCSVIEW in <see cref="CadCommandSession.Remembered"/>: 1 saves current UCS with named views, 0 does not.</summary>
+        internal const string UcsViewKey = "ucsview";
+
+        /// <summary>Whether UCSVIEW is currently enabled (1 by default).</summary>
+        internal static bool UcsViewEnabled(CadCommandSession session) => Kept(session, UcsViewKey, 1.0) != 0.0;
+
+        /// <summary>UNDOCTL: the bits of UNDO's state, preserving Combine (16) and Layer (32) when Control is None.</summary>
         private static int UndoBits(CadDocument document) =>
-            document.UndoControl == CadUndoControl.None
-                ? 0
-                : 1
-                    | (document.UndoControl == CadUndoControl.One ? 2 : 0)
-                    | (document.UndoAuto ? 4 : 0)
-                    | (document.IsUndoGroupOpen ? 8 : 0)
-                    | (document.UndoCombine ? 16 : 0)
-                    | (document.UndoLayer ? 32 : 0);
+            (
+                document.UndoControl == CadUndoControl.None
+                    ? 0
+                    : 1
+                        | (document.UndoControl == CadUndoControl.One ? 2 : 0)
+                        | (document.UndoAuto ? 4 : 0)
+                        | (document.IsUndoGroupOpen ? 8 : 0)
+            )
+            | (document.UndoCombine ? 16 : 0)
+            | (document.UndoLayer ? 32 : 0);
 
         private static GeoPoint3 P3(GeoVector3 vector) => new GeoPoint3(vector.X, vector.Y, vector.Z);
 

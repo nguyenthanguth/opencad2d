@@ -75,7 +75,7 @@ namespace OpenCAD2D.UnitTest
 
             session.Editor.ZoomExtents();
 
-            AssertBox(-23.50187, -4.16667, 123.50187, 79.16667, session.CommandView.VisibleBox);
+            AssertBox(-16.89496, -0.42135, 116.89496, 75.42135, session.CommandView.VisibleBox);
             AssertSame(twin.CommandView.VisibleBox, session.CommandView.VisibleBox);
             Assert.Equal("ZOOM", document.NextUndo.Name);
             Assert.Equal(twinDocument.NextUndo.Name, document.NextUndo.Name);
@@ -398,7 +398,7 @@ namespace OpenCAD2D.UnitTest
 
             session.Editor.ZoomExtents();
             Assert.Null(session.View);
-            AssertBox(-23.50187, -4.16667, 123.50187, 79.16667, session.Editor.GetCurrentView());
+            AssertBox(-16.89496, -0.42135, 116.89496, 75.42135, session.Editor.GetCurrentView());
 
             session.View = new CadView(400, 300);
             Assert.True(session.Editor.HasWindow);

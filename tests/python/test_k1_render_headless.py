@@ -337,7 +337,7 @@ def test_the_picture_is_the_canvas_of_the_app_byte_for_byte_on_this_runtime(tmp_
             "640",
             "400",
             "--run",
-            "UCSICON;OFF;GRIDMODE;0;ZOOM;E",
+            "UCSICON;OFF;GRIDMODE;0;ZOOM;W;-20,-15;420,315",
             "--canvas",
             str(canvas),
         ],
@@ -349,7 +349,8 @@ def test_the_picture_is_the_canvas_of_the_app_byte_for_byte_on_this_runtime(tmp_
     assert process.returncode == 0, process.stdout + process.stderr
     pixels = _decode_png(canvas.read_bytes())
     height, width = pixels.shape[:2]
-    mine = open_file(str(drawing_file)).render_image(width=width, height=height)
+    # Both fit the same window with no margin: ZOOM Extents keeps AutoCAD's 1/180 margin, a picture of no box 5 %.
+    mine = open_file(str(drawing_file)).render_image(box=(-20, -15, 420, 315), width=width, height=height)
     assert np.array_equal(pixels[:, :, :3], mine), f"{int(np.count_nonzero(pixels[:, :, :3] != mine))} bytes differ"
 
 

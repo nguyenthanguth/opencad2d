@@ -662,12 +662,67 @@ namespace OpenCAD2D
         /// <summary>Whether EXPLMODE is 0, refusing non-uniformly or negatively scaled block references.</summary>
         private static bool IsExplodeModeOff(CadCommandContext c) => c.Remembered("explmode", 1.0) < 0.5;
 
-        /// <summary>Whether a block reference has positive and equal X, Y and Z scale factors within tolerance.</summary>
+        /// <summary>
+        /// Whether a block reference has equal absolute scale factors and a positive product (|sx| == |sy| == |sz| &gt; 0
+        /// and sx*sy*sz &gt; 0, so (-2,-2,2) explodes while reflections and non-uniform scales do not), as AutoCAD 2021 checks
+        /// under EXPLMODE=0.
+        /// </summary>
         private static bool IsUniformPositiveScale(DxfBlockReference insert, Tolerance tolerance)
         {
             GeoVector3 s = insert.ScaleFactors;
+            double ax = Math.Abs(s.X);
+            double ay = Math.Abs(s.Y);
+            double az = Math.Abs(s.Z);
             double tol = tolerance.EqualPoint;
-            return s.X > 0.0 && s.Y > 0.0 && s.Z > 0.0 && Math.Abs(s.X - s.Y) <= tol && Math.Abs(s.X - s.Z) <= tol;
+            return ax > tol
+                && Math.Abs(ax - ay) <= tol * Math.Max(1.0, Math.Max(ax, ay))
+                && Math.Abs(ax - az) <= tol * Math.Max(1.0, Math.Max(ax, az))
+                && s.X * s.Y * s.Z > 0.0;
+        }
+
+        private static bool HasPolylineWidth(DxfEntity entity)
+        {
+            if (entity is DxfPolyline lw)
+            {
+                return lw.HasWidth;
+            }
+
+            if (entity is DxfPolyline2d heavy)
+            {
+                if (heavy.DefaultStartWidth > 0.0 || heavy.DefaultEndWidth > 0.0)
+                {
+                    return true;
+                }
+
+                foreach (DxfVertex2d vertex in heavy)
+                {
+                    if (vertex.StartWidth > 0.0 || vertex.EndWidth > 0.0)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private static string CannotExplodeTypeName(DxfEntity entity)
+        {
+            switch (entity)
+            {
+                case DxfTolerance _:
+                    return "TOLERANCE";
+                case DxfEllipse _:
+                    return "ELLIPSE";
+                case DxfSpline _:
+                    return "SPLINE";
+                case DxfRay _:
+                    return "RAY";
+                case DxfXline _:
+                    return "XLINE";
+                default:
+                    return null;
+            }
         }
 
         /// <summary>Whether EXPLMODE=0 refuses exploding <paramref name="entity"/> (a non-uniform or negatively scaled INSERT).</summary>
@@ -720,12 +775,13 @@ namespace OpenCAD2D
             return pieces;
         }
 
-        /// <summary>Commits exploded entities, adds any SHX text styles, redraws exploded dimensions and reports disassociated hatches.</summary>
+        /// <summary>Commits exploded entities, adds any SHX text styles, redraws exploded dimensions and reports warnings.</summary>
         private static CadEditResult ApplyExplodedParts(
             CadCommandContext c,
             List<KeyValuePair<string, IReadOnlyList<DxfEntity>>> parts,
             Dictionary<string, string> styles,
-            int disassociatedHatches
+            int disassociatedHatches,
+            int widePolylines = 0
         )
         {
             var planned = new List<CadEditRecord>(parts.Count);
@@ -766,6 +822,12 @@ namespace OpenCAD2D
 
             if (applied.Succeeded)
             {
+                for (int i = 0; i < widePolylines; i++)
+                {
+                    c.Write("Exploding this polyline has lost width information.");
+                    c.Write("The UNDO command will restore it.");
+                }
+
                 for (int i = 0; i < disassociatedHatches; i++)
                 {
                     c.Write("Hatch boundary associativity removed.");
@@ -829,10 +891,10 @@ namespace OpenCAD2D
                                 continue;
                             }
 
-                            // Keep TOLERANCE, HATCH and owner-restricted objects in the selection so the body writes
-                            // their dedicated messages after Enter.
+                            // Keep TOLERANCE, ELLIPSE, SPLINE, RAY, XLINE, HATCH and owner-restricted objects in the
+                            // selection so the body writes their dedicated messages after Enter.
                             if (
-                                entity is DxfTolerance
+                                CannotExplodeTypeName(entity) != null
                                 || entity is DxfHatch
                                 || c.Document.Owners.GetEditRule(entity) != CadEditRule.Free
                             )
@@ -933,6 +995,7 @@ namespace OpenCAD2D
             int couldNotExplode = 0;
             int minserted = 0;
             int nonUniform = 0;
+            int widePolylines = 0;
             int disassociatedHatches = 0;
 
             foreach (string handle in chosen)
@@ -980,10 +1043,12 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                // A feature control frame is refused by name, as AutoCAD 2021's EXPLODE refuses it (probe GHTQ1).
-                if (entity is DxfTolerance)
+                // Entities refused by DXF type name after Enter (ELLIPSE, SPLINE, RAY, XLINE, TOLERANCE).
+                string cannotName = CannotExplodeTypeName(entity);
+
+                if (cannotName != null)
                 {
-                    c.Write("Cannot explode TOLERANCE");
+                    c.Write("Cannot explode " + cannotName);
                     continue;
                 }
 
@@ -1008,6 +1073,11 @@ namespace OpenCAD2D
                     }
 
                     continue;
+                }
+
+                if (HasPolylineWidth(entity))
+                {
+                    widePolylines++;
                 }
 
                 parts.Add(new KeyValuePair<string, IReadOnlyList<DxfEntity>>(handle, pieces));
@@ -1050,7 +1120,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            ApplyExplodedParts(c, parts, styles, disassociatedHatches);
+            ApplyExplodedParts(c, parts, styles, disassociatedHatches, widePolylines);
         }
 
         private static readonly string[] XPlodeOptions =
@@ -1613,23 +1683,40 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> MatchProperties(CadCommandContext c)
         {
-            yield return CadPrompt.ForEntity("Select source object");
+            string source;
 
-            if (c.Input.Kind != CadInputKind.Selection)
+            if (c.PreSelected.Count == 1)
             {
-                yield break;
+                source = c.PreSelected[0];
+                c.ClearsSelection = true;
+            }
+            else
+            {
+                c.ClearsSelection = c.PreSelected.Count > 0;
+                yield return CadPrompt.ForEntity("Select source object");
+
+                if (c.Input.Kind != CadInputKind.Selection)
+                {
+                    yield break;
+                }
+
+                source = c.Input.Handles[0];
             }
 
-            string source = c.Input.Handles[0];
-            c.Write("Current active settings: " + CadPropertyMatcher.Describe(c.Session.MatchProperties));
+            bool namedPlotStyles = !c.Database.PlotStyleMode;
+            c.Write(
+                "Current active settings: " + CadPropertyMatcher.Describe(c.Session.MatchProperties, namedPlotStyles)
+            );
 
             while (true)
             {
-                yield return CadPrompt.ForSelection("Select destination object(s)", new[] { "Settings" });
+                yield return CadPrompt
+                    .ForSelection("Select destination object(s)", new[] { "Settings" })
+                    .WhenFound(found => ApplyMatchTargets(c, source, found));
 
                 if (!c.Input.Is("Settings"))
                 {
-                    break;
+                    yield break;
                 }
 
                 // The window's Property Settings dialog, given the source's handle to show its values, sets the session's
@@ -1639,25 +1726,26 @@ namespace OpenCAD2D
                     c.Write("The Property Settings dialog is shown by the window.");
                 }
 
-                c.Write("Current active settings: " + CadPropertyMatcher.Describe(c.Session.MatchProperties));
+                c.Write(
+                    "Current active settings: "
+                        + CadPropertyMatcher.Describe(c.Session.MatchProperties, namedPlotStyles)
+                );
             }
+        }
 
-            if (c.Input.Kind != CadInputKind.Selection)
-            {
-                yield break;
-            }
-
+        private static void ApplyMatchTargets(CadCommandContext c, string source, IReadOnlyList<string> found)
+        {
             List<string> targets = c.Unlocked(
-                    c.Input.Handles.Where(h => !string.Equals(h, source, StringComparison.OrdinalIgnoreCase)).ToList()
+                    found.Where(h => !string.Equals(h, source, StringComparison.OrdinalIgnoreCase)).ToList()
                 )
                 .ToList();
 
             if (targets.Count == 0)
             {
-                yield break;
+                return;
             }
 
-            var planned = new List<CadEditRecord>();
+            var planned = new List<CadEditRecord>(targets.Count);
 
             foreach (string handle in targets)
             {
@@ -2282,7 +2370,7 @@ namespace OpenCAD2D
 
             if (c.Input.Is("Back"))
             {
-                bool marked = c.Document.TakeUndoMark(out int mark);
+                bool marked = c.Document.PeekUndoMark(out int mark);
 
                 if (!marked)
                 {
@@ -2306,6 +2394,7 @@ namespace OpenCAD2D
         {
             c.Session.CancelGroup();
             var names = new List<string>();
+            int ops = 0;
 
             while (c.Document.UndoPosition > mark)
             {
@@ -2317,6 +2406,17 @@ namespace OpenCAD2D
                 }
 
                 names.Add(name);
+                ops++;
+            }
+
+            if (marked && c.Document.UndoMarkAtPosition())
+            {
+                ops++;
+            }
+
+            if (ops > 0)
+            {
+                c.Document.LastUndoBatch = ops;
             }
 
             // The names of the steps taken back stand on one line, as AutoCAD 2021 writes them: "LINE LINE", "Mark encountered".
@@ -2355,17 +2455,27 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Takes back a number of steps and writes their names on one line, as AutoCAD 2021 writes them ("LINE LINE"; a group is
-        /// "GROUP LINE CIRCLE LINE", and counts as one), and "Everything has been undone" where it ran out of steps, or, under
-        /// UNDO Control One, where the one it keeps is taken back; "Nothing to undo" where it ran out of steps a U had told were gone.
+        /// "GROUP ARC CIRCLE LINE", and counts as one), stopping at an UNDO Mark with "Mark encountered", and writing
+        /// "Everything has been undone" where it ran out of steps, or, under UNDO Control One, where the one it keeps is taken
+        /// back; "Nothing to undo" where it ran out of steps a U had told were gone.
         /// </summary>
         private static void UndoSteps(CadCommandContext c, int count)
         {
             c.Session.CancelGroup();
             var names = new List<string>();
+            int ops = 0;
             bool ranOut = false;
+            bool hitMark = false;
 
             for (int i = 0; i < count; i++)
             {
+                if (c.Document.UndoMarkAtPosition())
+                {
+                    ops++;
+                    hitMark = true;
+                    break;
+                }
+
                 string name = c.Document.NextUndoLabel;
 
                 if (name == null || !c.Document.Undo())
@@ -2375,11 +2485,30 @@ namespace OpenCAD2D
                 }
 
                 names.Add(name);
+                ops++;
+            }
+
+            if (ops > 0)
+            {
+                c.Document.LastUndoBatch = ops;
             }
 
             if (names.Count > 0)
             {
                 c.Session.WriteOnEchoLine(string.Join(" ", names));
+            }
+
+            if (hitMark)
+            {
+                c.Write("Mark encountered");
+
+                if (!c.Document.CanUndo && !c.Document.HasUndoMarkAtPosition && !c.Document.UndoListEnded)
+                {
+                    c.Write("Everything has been undone");
+                    c.Document.UndoListEnded = true;
+                }
+
+                return;
             }
 
             // The beginning of the list is told once: after it, U finds nothing to undo until REDO puts a step again. Told with the
@@ -2402,6 +2531,52 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Redoes up to <paramref name="count"/> undone operations (steps and marks) and writes their names on one line.</summary>
+        private static void RedoSteps(CadCommandContext c, int count)
+        {
+            c.Session.CancelGroup();
+            c.Document.LastUndoBatch = 0;
+
+            if (!c.Document.HasAnythingToRedo)
+            {
+                c.Write("Nothing to redo");
+                return;
+            }
+
+            var names = new List<string>();
+            int done = 0;
+
+            while (done < count)
+            {
+                if (c.Document.RedoMarkAtPosition())
+                {
+                    done++;
+                    continue;
+                }
+
+                string name = c.Document.NextRedoLabel;
+
+                if (name == null || !c.Document.Redo())
+                {
+                    break;
+                }
+
+                names.Add(name);
+                done++;
+            }
+
+            if (names.Count > 0)
+            {
+                c.Write(string.Join(" ", names));
+            }
+
+            // The last step put again is the end of the list, as AutoCAD 2021 says after a REDO/MREDO that brings the drawing back.
+            if (!c.Document.HasAnythingToRedo)
+            {
+                c.Write("Everything has been redone");
+            }
+        }
+
         private static IEnumerable<CadPrompt> Redo(CadCommandContext c)
         {
             // UNDO Control None turns REDO off as it does U; under One the step just undone is put again, and "Nothing to redo" says a list made before One was set.
@@ -2412,21 +2587,68 @@ namespace OpenCAD2D
             }
 
             c.Session.CancelGroup();
-            string name = c.Document.NextRedoLabel;
 
-            if (name == null || !c.Document.Redo())
+            if (!c.Document.HasAnythingToRedo)
             {
                 c.Write("Nothing to redo");
                 yield break;
             }
 
-            c.Write(name);
+            int batch = c.Document.LastUndoBatch;
 
-            // The last step put again is the end of the list, as AutoCAD 2021 says after a REDO that brings the drawing back.
-            if (!c.Document.CanRedo)
+            if (batch <= 0)
             {
-                c.Write("Everything has been redone");
+                c.Write("REDO must immediately follow the U or UNDO command.");
+                yield break;
             }
+
+            RedoSteps(c, batch);
+        }
+
+        private static IEnumerable<CadPrompt> MultiRedo(CadCommandContext c)
+        {
+            const string refused = "Requires an integer between 1 and 32767, or option keyword.";
+
+            if (c.Document.UndoControl == CadUndoControl.None)
+            {
+                c.Write("REDO and MREDO commands disabled. Use UNDO C to turn it on.");
+                yield break;
+            }
+
+            while (true)
+            {
+                yield return CadPrompt.ForInteger("Enter number of actions", new[] { "All", "Last" }).Refusing(refused);
+
+                if (c.Input.Kind != CadInputKind.Number || (c.Input.Number >= 1.0 && c.Input.Number <= 32767.0))
+                {
+                    break;
+                }
+
+                c.Write(refused);
+            }
+
+            if (c.Input.Is("All"))
+            {
+                RedoSteps(c, int.MaxValue);
+                yield break;
+            }
+
+            if (c.Input.Is("Last"))
+            {
+                c.Session.CancelGroup();
+                int batch = c.Document.LastUndoBatch;
+
+                if (batch <= 0)
+                {
+                    c.Write("The last UNDO operation has been already redone.");
+                    yield break;
+                }
+
+                RedoSteps(c, batch);
+                yield break;
+            }
+
+            RedoSteps(c, c.Input.Kind == CadInputKind.Number ? (int)c.Input.Number : 1);
         }
 
         /// <summary>

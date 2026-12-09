@@ -251,13 +251,19 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(2, model.History.Count(l => l == "Invalid object snap modes."));
             Assert.Equal(Running, model.SnapModes);
 
-            model.Execute(string.Empty);
+            model.Escape();
             Assert.False(model.IsCommandRunning);
             Assert.Equal(Running, model.SnapModes);
+
+            // Empty Enter at -OSNAP clears OSMODE to 0 (matching AutoCAD 2021).
+            model.Execute("-OSNAP");
+            model.Execute(string.Empty);
+            Assert.False(model.IsCommandRunning);
+            Assert.Equal(CadSnapModes.None, model.SnapModes);
         }
 
         [Fact]
-        public void MinusOsnap_LeavesTheOsnapToggleAsItWas_AndHasItsAlias()
+        public void MinusOsnap_ClearsOsnapOffBit16384_AndHasItsAlias()
         {
             MainViewModel model = Open();
             model.SnapModes = Running;
@@ -268,7 +274,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.Execute("CEN");
 
             Assert.Equal(CadSnapModes.Center, model.SnapModes);
-            Assert.False(model.Toggles.First(t => t.Name == "OSNAP").IsOn);
+            Assert.True(model.Toggles.First(t => t.Name == "OSNAP").IsOn);
             Assert.Equal("-OSNAP", CadShortcuts.Default.Aliases["-OS"]);
             Assert.Equal("OSNAP", model.Session.Registry.Find("OS").Name);
             Assert.Equal("DSETTINGS", model.Session.Registry.Find("DS").Name);

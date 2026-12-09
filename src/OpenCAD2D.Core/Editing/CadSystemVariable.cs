@@ -474,8 +474,11 @@ namespace OpenCAD2D
                     normalizeShortFromLisp
                 );
             variable._rule =
-                least == 0 && most == 1
-                    ? "0 or 1."
+                most == least + 1
+                    ? least.ToString(CultureInfo.InvariantCulture)
+                        + " or "
+                        + most.ToString(CultureInfo.InvariantCulture)
+                        + "."
                     : "A whole number from "
                         + least.ToString(CultureInfo.InvariantCulture)
                         + " to "
@@ -635,6 +638,31 @@ namespace OpenCAD2D
             return variable;
         }
 
+        /// <summary>A 3D point variable that preserves Z in both SETVAR and AutoLISP <c>setvar</c>; set <paramref name="inUcs"/> when <paramref name="get"/> and <paramref name="set"/> speak in the current UCS (as LASTPOINT does).</summary>
+        internal static CadSystemVariable Point3(
+            string name,
+            bool inDrawing,
+            Func<CadCommandSession, GeoPoint3> get,
+            Action<CadCommandContext, GeoPoint3> set,
+            string record = null,
+            Func<CadCommandContext, string> readOnly = null,
+            bool inUcs = false
+        )
+        {
+            var variable = new CadSystemVariable(name, CadVariableKind.Point, inDrawing, s => Show(get(s), true));
+            variable._edit = s => EditPoint(get(s), true);
+            variable._ask = c => AskPoint3(c, variable, get, set, record, readOnly, inUcs);
+            variable._numbers = s =>
+            {
+                GeoPoint3 point = get(s);
+                return new[] { point.X, point.Y, point.Z };
+            };
+            variable._planar = false;
+            variable._rule = "A point: x,y,z.";
+            variable._setFromLisp = (c, v) => SetPoint3(c, variable, get, set, record, readOnly, v);
+            return variable;
+        }
+
         /// <summary>A variable that can only be read; its numbers are those CAL's getvar gives, where it has any.</summary>
         internal static CadSystemVariable ReadOnly(
             string name,
@@ -643,6 +671,14 @@ namespace OpenCAD2D
             Func<CadCommandSession, double[]> numbers = null
         ) => new CadSystemVariable(name, kind, false, show) { _numbers = numbers };
 
+        /// <summary>Reuses <see cref="SetWhole"/> for a custom AutoLISP setter that wraps the normal whole-number write.</summary>
+        internal Func<CadCommandContext, object, bool> SetWholeFromLisp(
+            int least,
+            int most,
+            Func<CadCommandSession, int> get,
+            Action<CadCommandContext, int> set
+        ) => (c, v) => SetWhole(c, this, least, most, get, (ctx, _, n) => set(ctx, n), null, null, v);
+
         /// <summary>
         /// Allows AutoLISP <c>setvar</c> to write a variable that remains read-only in SETVAR and the System Variables
         /// window, as AutoCAD 2021 allows <c>(setvar "TEXTJUSTIFY" "MC")</c> while reporting <c>TEXTJUSTIFY</c> read-only.
@@ -650,6 +686,22 @@ namespace OpenCAD2D
         internal CadSystemVariable AllowingLispSet(Func<CadCommandContext, object, bool> setter)
         {
             _setFromLisp = setter;
+            return this;
+        }
+
+        /// <summary>
+        /// For a 0/1 switch whose AutoLISP <c>(setvar)</c> maps any whole number outside 0..1 to 0 while command-line
+        /// prompts still refuse it with "Requires 0 or 1 only." (AutoCAD 2021's PSLTSCALE and MSLTSCALE).
+        /// </summary>
+        internal CadSystemVariable CoercingLispToBit()
+        {
+            Func<CadCommandContext, object, bool> inner = _setFromLisp;
+
+            if (inner != null)
+            {
+                _setFromLisp = (c, v) => TryWhole(v, out int whole) && inner(c, whole == 1 ? 1 : 0);
+            }
+
             return this;
         }
 
@@ -961,6 +1013,47 @@ namespace OpenCAD2D
                     record,
                     old ? "1" : "0",
                     value ? "1" : "0",
+                    () => set(c, value),
+                    () => set(c, old)
+                );
+            }
+
+            return true;
+        }
+
+        private static bool SetPoint3(
+            CadCommandContext c,
+            CadSystemVariable variable,
+            Func<CadCommandSession, GeoPoint3> get,
+            Action<CadCommandContext, GeoPoint3> set,
+            string record,
+            Func<CadCommandContext, string> readOnly,
+            object given
+        )
+        {
+            if (
+                readOnly?.Invoke(c) != null
+                || !(given is double[] p)
+                || p.Length < 2
+                || p.Length > 3
+                || !Guard.IsFinite(p[0])
+                || !Guard.IsFinite(p[1])
+                || (p.Length == 3 && !Guard.IsFinite(p[2]))
+            )
+            {
+                return false;
+            }
+
+            var value = new GeoPoint3(p[0], p[1], p.Length == 3 ? p[2] : 0.0);
+            GeoPoint3 old = get(c.Session);
+
+            if ((value - old).Length > c.Session.Tolerance.EqualPoint)
+            {
+                return variable.Store(
+                    c,
+                    record,
+                    CadCommands.Values(old.X, old.Y, old.Z),
+                    CadCommands.Values(value.X, value.Y, value.Z),
                     () => set(c, value),
                     () => set(c, old)
                 );
@@ -1367,8 +1460,12 @@ namespace OpenCAD2D
             // A switch of 0 and 1 is refused as AutoCAD refuses ORTHOMODE 2; text, or a number not whole, as AutoCAD refuses
             // GRIDSTYLE abc and GRIDDISPLAY 2.5, in the same words.
             string range =
-                least == 0 && most == 1
-                    ? "Requires 0 or 1 only."
+                most == least + 1
+                    ? "Requires "
+                        + least.ToString(CultureInfo.InvariantCulture)
+                        + " or "
+                        + most.ToString(CultureInfo.InvariantCulture)
+                        + " only."
                     : "Requires an integer between "
                         + least.ToString(CultureInfo.InvariantCulture)
                         + " and "
@@ -1785,6 +1882,56 @@ namespace OpenCAD2D
             }
         }
 
+        private static IEnumerable<CadPrompt> AskPoint3(
+            CadCommandContext c,
+            CadSystemVariable variable,
+            Func<CadCommandSession, GeoPoint3> get,
+            Action<CadCommandContext, GeoPoint3> set,
+            string record,
+            Func<CadCommandContext, string> readOnly,
+            bool inUcs
+        )
+        {
+            string refused = readOnly?.Invoke(c);
+
+            if (refused != null)
+            {
+                c.Write(variable.Name + " = " + variable.GetValue(c.Session) + " (read only)");
+                c.Write(refused);
+                yield break;
+            }
+
+            GeoPoint3 old = get(c.Session);
+            GeoPoint3 last = c.Session.LastPoint3;
+            CadPrompt prompt = CadPrompt
+                .ForPoint(variable.Message, null, null, Show(old, true))
+                .MeasuringFromLastPoint();
+            yield return prompt;
+
+            // The point typed is the variable's value, not a point given: AutoCAD 2021 leaves LASTPOINT where it was.
+            c.Session.SetLastPoint(last);
+
+            if (!c.Input.IsPoint)
+            {
+                yield break;
+            }
+
+            GeoPoint3 world = CadCommands.InputPoint3(c);
+            GeoPoint3 value = inUcs ? c.Session.Ucs.ToUcs(world) : world;
+
+            if ((value - old).Length > c.Session.Tolerance.EqualPoint)
+            {
+                variable.Store(
+                    c,
+                    record,
+                    CadCommands.Values(old.X, old.Y, old.Z),
+                    CadCommands.Values(value.X, value.Y, value.Z),
+                    () => set(c, value),
+                    () => set(c, old)
+                );
+            }
+        }
+
         private static IEnumerable<CadPrompt> AskPoint(
             CadCommandContext c,
             CadSystemVariable variable,
@@ -1805,7 +1952,7 @@ namespace OpenCAD2D
             }
 
             GeoPoint3 old = get(c.Session);
-            GeoPoint2 last = c.Session.LastPoint;
+            GeoPoint3 last = c.Session.LastPoint3;
             CadPrompt prompt = CadPrompt
                 .ForPoint(variable.Message, null, null, Show(old, withZ))
                 .MeasuringFromLastPoint();
@@ -1814,7 +1961,7 @@ namespace OpenCAD2D
             yield return withZ ? prompt : prompt.Planar().Refusing("Invalid 2D point.");
 
             // The point typed is the variable's value, not a point given: AutoCAD 2021 leaves LASTPOINT where it was.
-            c.Session.LastPoint = last;
+            c.Session.SetLastPoint(last);
 
             if (!c.Input.IsPoint)
             {

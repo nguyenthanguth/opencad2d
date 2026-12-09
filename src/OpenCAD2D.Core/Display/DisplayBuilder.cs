@@ -89,6 +89,7 @@ namespace OpenCAD2D
             StringComparer.OrdinalIgnoreCase
         );
         private readonly double _ltScale;
+        private readonly bool _msLtScale = true;
         private readonly int _pdmode;
         private readonly int _attmode;
         private readonly double _pdsize;
@@ -125,6 +126,9 @@ namespace OpenCAD2D
         private ulong _runLayers;
         private int _runOverflowSingle = -1;
         private List<int> _runOverflowMany;
+        private bool _runHasZ;
+        private double _runMinZ;
+        private double _runMaxZ;
 
         /// <summary>The handles of the anonymous blocks and other entities the entity being drawn has read; null for none yet. The first <see cref="_runOwnReads"/> are the entity's own depth-0 pictures.</summary>
         private List<string> _runReads;
@@ -166,9 +170,14 @@ namespace OpenCAD2D
         /// <summary>The name of the space being built; null outside <see cref="Patch"/> (for example in <see cref="BuildLoose(IEnumerable{DxfEntity})"/>).</summary>
         private string _spaceName;
         private bool _psltscale;
+        private double _msLtFactor = 1.0;
 
         /// <summary>The name of the space being drawn, carried through external references from the host builder.</summary>
         private string SpaceName => _host != null ? _host.SpaceName : _spaceName;
+
+        /// <summary>The model-space linetype scale factor (from MSLTSCALE and CANNOSCALE) for the space being built.</summary>
+        private double ActiveModelSpaceLinetypeScale =>
+            _host != null ? _host.ActiveModelSpaceLinetypeScale : _msLtFactor;
 
         /// <summary>The folder references are found from: of the drawing referenced, or of the document's own as it stands now (saved since this builder was made, or not).</summary>
         private string Folder => _host == null ? _document?.DrawingFolder : _folder;
@@ -197,8 +206,19 @@ namespace OpenCAD2D
         /// <summary>Whether entity, ByBlock, layer, xref and viewport transparency is resolved onto styles (true only for plots with plot transparency enabled; false on screen builds so entity.Transparency is never read).</summary>
         private readonly bool _resolveAlpha;
 
-        public DisplayBuilder(DxfDatabase database, CadDocument document = null, bool resolveAlpha = false)
-            : this(database, document, null, null, null, resolveAlpha) { }
+        /// <summary>Whether this builder is producing a plot display list rather than a screen display list.</summary>
+        private readonly bool _isPlot;
+
+        /// <summary>Whether this build follows <see cref="DxfDrawOrderTable"/> according to AutoCAD's <c>SORTENTS</c> bits (16 for REGENs, 32 for plotting).</summary>
+        private bool UsesDrawOrder => _database == null || (_database.SortEnts & (_isPlot ? 32 : 16)) != 0;
+
+        public DisplayBuilder(
+            DxfDatabase database,
+            CadDocument document = null,
+            bool resolveAlpha = false,
+            bool isPlot = false
+        )
+            : this(database, document, null, null, null, resolveAlpha, isPlot) { }
 
         /// <summary>Makes the builder of a drawing an external reference shows, its layers named after the reference.</summary>
         private DisplayBuilder(
@@ -207,7 +227,8 @@ namespace OpenCAD2D
             DisplayBuilder host,
             string prefix,
             string folder,
-            bool resolveAlpha
+            bool resolveAlpha,
+            bool isPlot
         )
         {
             _database = database;
@@ -216,6 +237,7 @@ namespace OpenCAD2D
             _prefix = prefix;
             _folder = folder;
             _resolveAlpha = resolveAlpha;
+            _isPlot = isPlot;
             _defaultWeight = document?.DefaultLineWeight ?? 0.25;
             double scale = 1.0;
 
@@ -239,6 +261,15 @@ namespace OpenCAD2D
             }
 
             _ltScale = scale > 0.0 && !double.IsInfinity(scale) ? scale : 1.0;
+
+            try
+            {
+                _msLtScale = host == null ? database.MsLtScale : host._msLtScale;
+            }
+            catch (Exception)
+            {
+                _msLtScale = true;
+            }
 
             // How points are drawn and whether fills are, read once as LTSCALE is: a change of PDMODE, PDSIZE or FILLMODE makes a new builder.
             try
@@ -493,6 +524,47 @@ namespace OpenCAD2D
             return _annotationScale == null ? null : _annotationScale.Name + (_allVisible ? "|all" : "|only");
         }
 
+        private static double ScaleRatioOf(DxfAnnotationScale scale)
+        {
+            if (scale == null || !(scale.PaperUnits > 0.0) || !(scale.DrawingUnits > 0.0))
+            {
+                return 1.0;
+            }
+
+            double factor = scale.DrawingUnits / scale.PaperUnits;
+            return factor > 0.0 && !double.IsInfinity(factor) && !double.IsNaN(factor) ? factor : 1.0;
+        }
+
+        /// <summary>
+        /// The model-space linetype scale multiplier (1 / CANNOSCALEVALUE = DrawingUnits / PaperUnits) when building Model
+        /// Space with MSLTSCALE enabled; 1.0 in Paper Space, viewports, or when MSLTSCALE is off.
+        /// </summary>
+        private double ModelSpaceLinetypeScaleFactor(bool isModel) =>
+            isModel && _msLtScale ? ScaleRatioOf(_annotationScale) : 1.0;
+
+        /// <summary>
+        /// The model-space linetype scale multiplier for loose/preview builds (<see cref="BuildLoose(IEnumerable{DxfEntity}, Affine2)"/>
+        /// and <see cref="BuildTable"/>), using <c>CANNOSCALE</c> when the document's active space is Model Space and <c>MSLTSCALE</c> is on.
+        /// </summary>
+        private double LooseModelSpaceLinetypeScale()
+        {
+            bool inModel = _document == null || _document.CurrentSpace == null || _document.CurrentSpace.IsModel;
+
+            if (!inModel || !_msLtScale)
+            {
+                return 1.0;
+            }
+
+            try
+            {
+                return ScaleRatioOf(DxfObjectContextCollection.Find(_database, _database.Cannoscale));
+            }
+            catch (Exception)
+            {
+                return 1.0;
+            }
+        }
+
         /// <summary>
         /// Whether an annotative object of a space is drawn, and the number its sizes are multiplied by to be those at the scale
         /// of the space (<see cref="DxfDBObject.TryFactorAt"/>); an object of a block, which AutoCAD draws at its INSERT's scale,
@@ -625,25 +697,35 @@ namespace OpenCAD2D
                 _pointViewHeight = ViewHeightOf(_database, _document);
             }
 
-            var list = new DisplayList2 { PointViewHeight = _pointViewHeight, FontFolder = _document?.FontFolder };
-            var root = new Frame(Affine2.Identity, _defaultWeight);
-            string layerName = LayerOf(table, root);
-            LayerState layerState = LayerNamed(layerName);
-            DisplayStyle style = StyleOf(table, root, layerState);
-            GeoPoint3 at = table.Position;
-            Frame inner = ChildFrame(
-                root,
-                Affine2.Translation(at.X, at.Y).Then(root.Matrix),
-                table,
-                table.Handle,
-                layerName,
-                layerState,
-                style
-            );
+            double previousMsLtFactor = _msLtFactor;
+            _msLtFactor = LooseModelSpaceLinetypeScale();
 
-            DrawEach(picture, inner, list);
+            try
+            {
+                var list = new DisplayList2 { PointViewHeight = _pointViewHeight, FontFolder = _document?.FontFolder };
+                var root = new Frame(Affine2.Identity, _defaultWeight);
+                string layerName = LayerOf(table, root);
+                LayerState layerState = LayerNamed(layerName);
+                DisplayStyle style = StyleOf(table, root, layerState);
+                GeoPoint3 at = table.Position;
+                Frame inner = ChildFrame(
+                    root,
+                    Affine2.Translation(at.X, at.Y).Then(root.Matrix),
+                    table,
+                    table.Handle,
+                    layerName,
+                    layerState,
+                    style
+                );
 
-            return list.Items;
+                DrawEach(picture, inner, list);
+
+                return list.Items;
+            }
+            finally
+            {
+                _msLtFactor = previousMsLtFactor;
+            }
         }
 
         /// <summary>Draws entities as <see cref="BuildLoose(IEnumerable{DxfEntity})"/> does, each moved by a transformation, as the objects of a paste are drawn where the cursor would put them.</summary>
@@ -654,12 +736,22 @@ namespace OpenCAD2D
                 _pointViewHeight = ViewHeightOf(_database, _document);
             }
 
-            var list = new DisplayList2 { PointViewHeight = _pointViewHeight, FontFolder = _document?.FontFolder };
-            var root = new Frame(under, _defaultWeight);
+            double previousMsLtFactor = _msLtFactor;
+            _msLtFactor = LooseModelSpaceLinetypeScale();
 
-            DrawEach(entities, root, list);
+            try
+            {
+                var list = new DisplayList2 { PointViewHeight = _pointViewHeight, FontFolder = _document?.FontFolder };
+                var root = new Frame(under, _defaultWeight);
 
-            return list.Items;
+                DrawEach(entities, root, list);
+
+                return list.Items;
+            }
+            finally
+            {
+                _msLtFactor = previousMsLtFactor;
+            }
         }
 
         /// <summary>
@@ -689,6 +781,7 @@ namespace OpenCAD2D
 
             string fontFolder = _document?.FontFolder;
             string annotation = AnnotationScaleOf(space);
+            double msLtFactor = ModelSpaceLinetypeScaleFactor(isModel);
 
             if (
                 older != null
@@ -696,6 +789,7 @@ namespace OpenCAD2D
                     older.PointViewHeight != _pointViewHeight
                     || !string.Equals(older.FontFolder, fontFolder, StringComparison.Ordinal)
                     || !string.Equals(older.AnnotationKey, annotation, StringComparison.Ordinal)
+                    || older.ModelSpaceLinetypeScale != msLtFactor
                 )
             )
             {
@@ -712,14 +806,17 @@ namespace OpenCAD2D
                 PointViewHeight = _pointViewHeight,
                 FontFolder = fontFolder,
                 AnnotationKey = annotation,
+                ModelSpaceLinetypeScale = msLtFactor,
             };
             var root = new Frame(_rootMatrix, _defaultWeight);
             string previousSpace = _spaceName;
             HashSet<string> previousMaximizedOff = _maximizedOff;
             bool previousPsltscale = _psltscale;
+            double previousMsLtFactor = _msLtFactor;
             _spaceName = space?.Name;
             _maximizedOff = MaximizedTurnedOff(space);
             _psltscale = !isModel && LayoutPsltscaleOf(space);
+            _msLtFactor = msLtFactor;
 
             // The per-build caches are kept for this build only: an edit between two builds may have changed a hatch or a block.
             ClearBuildCaches();
@@ -749,13 +846,16 @@ namespace OpenCAD2D
 
                 if (hidden == null && shown == null)
                 {
-                    try
+                    if (UsesDrawOrder)
                     {
-                        content = space.DrawOrderTable?.GetFullDrawOrder();
-                    }
-                    catch (Exception)
-                    {
-                        // A draw order that cannot be read leaves the block in its own order.
+                        try
+                        {
+                            content = space.DrawOrderTable?.GetFullDrawOrder();
+                        }
+                        catch (Exception)
+                        {
+                            // A draw order that cannot be read leaves the block in its own order.
+                        }
                     }
                 }
                 else
@@ -924,6 +1024,7 @@ namespace OpenCAD2D
                 _spaceName = previousSpace;
                 _maximizedOff = previousMaximizedOff;
                 _psltscale = previousPsltscale;
+                _msLtFactor = previousMsLtFactor;
                 _building = null;
                 _refHidden = null;
                 ClearBuildCaches();
@@ -1369,6 +1470,9 @@ namespace OpenCAD2D
             _runReads = null;
             _runReadsIndex = null;
             _runOwnReads = 0;
+            _runHasZ = false;
+            _runMinZ = 0.0;
+            _runMaxZ = 0.0;
 
             try
             {
@@ -1377,6 +1481,11 @@ namespace OpenCAD2D
             catch (Exception exception) when (!IsBuildCancellation(exception))
             {
                 // One entity that cannot be drawn never stops the others.
+            }
+
+            if (_runHasZ && (_runMinZ != 0.0 || _runMaxZ != 0.0))
+            {
+                list.AddRunZ(handle, _runMinZ, _runMaxZ);
             }
 
             int[] overflowMany =
@@ -1390,6 +1499,48 @@ namespace OpenCAD2D
                 _runOverflowSingle,
                 overflowMany
             );
+        }
+
+        private void NoteRunZ(double z, Frame frame)
+        {
+            if (double.IsNaN(z) || double.IsInfinity(z))
+            {
+                return;
+            }
+
+            double worldZ = frame.ZOffset + z * frame.ZScale;
+            DisplayBuilder target = _host;
+
+            if (target == null)
+            {
+                target = this;
+            }
+            else
+            {
+                while (target._host != null)
+                {
+                    target = target._host;
+                }
+            }
+
+            if (!target._runHasZ)
+            {
+                target._runHasZ = true;
+                target._runMinZ = worldZ;
+                target._runMaxZ = worldZ;
+            }
+            else
+            {
+                if (worldZ < target._runMinZ)
+                {
+                    target._runMinZ = worldZ;
+                }
+
+                if (worldZ > target._runMaxZ)
+                {
+                    target._runMaxZ = worldZ;
+                }
+            }
         }
 
         private void NoteRunOverflowLayer(int index)
@@ -1822,13 +1973,16 @@ namespace OpenCAD2D
 
             IReadOnlyList<DxfEntity> ordered = null;
 
-            try
+            if (UsesDrawOrder)
             {
-                ordered = block.DrawOrderTable?.GetFullDrawOrder();
-            }
-            catch (Exception)
-            {
-                // A draw order that cannot be read leaves the block in its own order.
+                try
+                {
+                    ordered = block.DrawOrderTable?.GetFullDrawOrder();
+                }
+                catch (Exception)
+                {
+                    // A draw order that cannot be read leaves the block in its own order.
+                }
             }
 
             if (ordered == null)
@@ -2086,6 +2240,12 @@ namespace OpenCAD2D
 
             public int Depth { get; set; }
 
+            /// <summary>Cumulative Z translation of enclosing blocks into world space.</summary>
+            public double ZOffset { get; set; }
+
+            /// <summary>Cumulative Z scale of enclosing blocks into world space.</summary>
+            public double ZScale { get; set; } = 1.0;
+
             /// <summary>
             /// The clipping planes (XCLIP Clipdepth) of the references this block stands in, in the coordinates of its own
             /// entities; null where none has any.
@@ -2104,6 +2264,8 @@ namespace OpenCAD2D
                     BlockLinetype = BlockLinetype,
                     BlockLinetypeSource = BlockLinetypeSource,
                     Depth = Depth + 1,
+                    ZOffset = ZOffset,
+                    ZScale = ZScale,
                 };
         }
 
@@ -2299,7 +2461,9 @@ namespace OpenCAD2D
             {
                 double entityScale = entity.LinetypeScale;
                 double resolvedScale =
-                    (entityScale > 0.0 && !double.IsInfinity(entityScale) ? entityScale : 1.0) * frame.Matrix.Scale;
+                    (entityScale > 0.0 && !double.IsInfinity(entityScale) ? entityScale : 1.0)
+                    * frame.Matrix.Scale
+                    * ActiveModelSpaceLinetypeScale;
                 dashes = (linetypeSource ?? this).DashesOf(linetype, resolvedScale, out reusedDashes);
             }
 
@@ -2882,6 +3046,7 @@ namespace OpenCAD2D
                     )
                 )
                 {
+                    NoteRunZ(polyline.Elevation, frame);
                     return;
                 }
 
@@ -2940,6 +3105,22 @@ namespace OpenCAD2D
                             style,
                             frame.Slabs
                         );
+                    }
+
+                    // AutoCAD 2021: INS snaps to the dimension's single text position (DXF group 11).
+                    if (frame.RootHandle == null && forcedHandle == null)
+                    {
+                        GeoPoint3 tp = dimension.TextPosition;
+
+                        if (frame.Depth == 0 && _projection != null)
+                        {
+                            tp = _projection.Transform(tp);
+                            list.AddInsertionPoint(handle, tp.X, tp.Y);
+                        }
+                        else
+                        {
+                            list.AddInsertionPoint(handle, frame.Matrix.X(tp.X, tp.Y), frame.Matrix.Y(tp.X, tp.Y));
+                        }
                     }
 
                     return;
@@ -3128,7 +3309,10 @@ namespace OpenCAD2D
                         handle,
                         layerName,
                         style,
-                        ShiftedSlabs(frame.Slabs, at.X, at.Y, at.Z)
+                        ShiftedSlabs(frame.Slabs, at.X, at.Y, at.Z),
+                        null,
+                        at.Z,
+                        1.0
                     );
                     return;
                 }
@@ -3161,6 +3345,7 @@ namespace OpenCAD2D
                         handle,
                         layerName
                     );
+                    NoteRunZ(point.Position.Z, frame);
                     return;
                 case DxfRasterImage picture when !(picture is DxfWipeout):
                     DrawImage(picture, frame, list, style, handle, layerName);
@@ -3190,16 +3375,38 @@ namespace OpenCAD2D
                 under = Affine2.Identity;
             }
 
+            int beforeShapes = list.Count;
+
             // The one shape most entities have is taken bare, and a list is walked by place: neither makes an enumerator.
             if (shapes == null)
             {
+                NoteShapeZ(one, frame);
                 AddShape(Projected(one, projection), under, list, style, handle, layerName, fill, mask);
             }
             else
             {
                 for (int i = 0; i < shapes.Count; i++)
                 {
+                    NoteShapeZ(shapes[i], frame);
                     AddShape(Projected(shapes[i], projection), under, list, style, handle, layerName, fill, mask);
+                }
+            }
+
+            // Attach the parametric ellipse snap metadata without changing the base display vertices (including elliptical arcs,
+            // which GeometryOrOne represents as a GeoSpline3).
+            if (entity is DxfEllipse ellipseEntity && !ellipseEntity.IsNull && list.Count > beforeShapes)
+            {
+                DisplaySnapMeta meta = new DisplaySnapMeta
+                {
+                    Ellipse = BuildSnapEllipse(ellipseEntity, under, projection),
+                };
+
+                for (int i = beforeShapes; i < list.Count; i++)
+                {
+                    if (list.Items[i] is DisplayPolyline2 poly)
+                    {
+                        poly.SnapMeta = meta;
+                    }
                 }
             }
 
@@ -3257,10 +3464,20 @@ namespace OpenCAD2D
             }
 
             Affine2 own;
+            double insertZOffset;
+            double insertZScale;
 
             if (read)
             {
                 own = new Affine2(placing.A, placing.B, placing.C, placing.D, placing.Tx, placing.Ty);
+                insertZOffset = placing.Position.Z;
+                insertZScale = 1.0;
+
+                if (insertZOffset != 0.0 || block.Origin.Z != 0.0)
+                {
+                    insertZScale = reference.ScaleFactors.Z;
+                    insertZOffset = placing.Position.Z - block.Origin.Z * insertZScale;
+                }
             }
             else
             {
@@ -3273,6 +3490,8 @@ namespace OpenCAD2D
                     transform[0, 3],
                     transform[1, 3]
                 );
+                insertZOffset = transform[2, 3];
+                insertZScale = transform[2, 2];
             }
 
             if (block.IsFromExternalReference)
@@ -3411,7 +3630,9 @@ namespace OpenCAD2D
                                 layerName,
                                 style,
                                 PlacedSlabs(held, carried, slab, shiftX, shiftY, shiftZ),
-                                levels
+                                levels,
+                                insertZOffset + shiftZ,
+                                insertZScale
                             );
                         }
                     }
@@ -3578,7 +3799,8 @@ namespace OpenCAD2D
                         this,
                         block.Name + "|",
                         System.IO.Path.GetDirectoryName(content.FullPath),
-                        _resolveAlpha
+                        _resolveAlpha,
+                        _isPlot
                     );
                     _referenced[key] = builder;
                 }
@@ -3875,6 +4097,10 @@ namespace OpenCAD2D
         )
         {
             image.GetOrientation(out GeoPoint3 origin, out GeoVector3 u, out GeoVector3 v);
+            NoteRunZ(origin.Z, frame);
+            NoteRunZ(origin.Z + u.Z, frame);
+            NoteRunZ(origin.Z + v.Z, frame);
+            NoteRunZ(origin.Z + u.Z + v.Z, frame);
             Affine2 m = frame.Matrix;
             double x = m.X(origin.X, origin.Y);
             double y = m.Y(origin.X, origin.Y);
@@ -4122,7 +4348,9 @@ namespace OpenCAD2D
             string layerName,
             DisplayStyle style,
             IReadOnlyList<DxfSpatialFilter.Slab> slabs = null,
-            SectionLevels levels = null
+            SectionLevels levels = null,
+            double zOffset = 0.0,
+            double zScale = 1.0
         )
         {
             if (block == null)
@@ -4140,6 +4368,8 @@ namespace OpenCAD2D
                 style
             );
             inner.Slabs = slabs;
+            inner.ZOffset = frame.ZOffset + zOffset * frame.ZScale;
+            inner.ZScale = frame.ZScale * zScale;
 
             BlockContent content = ContentOf(block);
 
@@ -4204,6 +4434,7 @@ namespace OpenCAD2D
 
             double scale = viewport.Height / viewport.ViewHeight;
             GeoPoint3 center = viewport.CenterPoint;
+            NoteRunZ(center.Z, frame);
             GeoPoint2 view = CadViewports.FromView(viewport, viewport.ViewCenter);
             double twist = viewport.TwistAngle;
             GeoTransform3 projection = viewport.On ? CadViewports.ProjectionOf(viewport) : null;
@@ -4323,7 +4554,7 @@ namespace OpenCAD2D
                 return cached;
             }
 
-            DisplayBuilder inner = new DisplayBuilder(_database, _document, _resolveAlpha)
+            DisplayBuilder inner = new DisplayBuilder(_database, _document, _resolveAlpha, _isPlot)
             {
                 _scaleOverride = scaleName,
                 Cancellation = Cancellation,
@@ -4395,7 +4626,7 @@ namespace OpenCAD2D
                 return scaled;
             }
 
-            var inner = new DisplayBuilder(_database, _document, _resolveAlpha)
+            var inner = new DisplayBuilder(_database, _document, _resolveAlpha, _isPlot)
             {
                 _scaleOverride = scaleName,
                 Cancellation = Cancellation,
@@ -4503,7 +4734,7 @@ namespace OpenCAD2D
             GeoPoint3 origin = projection.Transform(new GeoPoint3(0.0, 0.0, 0.0));
             GeoPoint3 along = projection.Transform(new GeoPoint3(1.0, 0.0, 0.0));
             GeoPoint3 up = projection.Transform(new GeoPoint3(0.0, 1.0, 0.0));
-            var inner = new DisplayBuilder(_database, _document, _resolveAlpha)
+            var inner = new DisplayBuilder(_database, _document, _resolveAlpha, _isPlot)
             {
                 _scaleOverride = scaleName,
                 _projection = projection,
@@ -4603,7 +4834,7 @@ namespace OpenCAD2D
             // right of its baseline a space further left than "ABC".
             // Its properties read in one pass of its groups, where each read alone looks for its own through them.
             DxfDBText.DisplayRead read = text.ReadForDisplay();
-            string value = TextMarks(Trimmed(CleanText(read.TextString, false), '\n', '\n'), out byte[] marks);
+            string value = DecodeDbText(Trimmed(read.TextString ?? string.Empty, '\n', '\n'), out byte[] marks);
 
             if (string.IsNullOrWhiteSpace(value) || !(read.Height > 0.0) || double.IsInfinity(read.Height))
             {
@@ -4615,6 +4846,7 @@ namespace OpenCAD2D
                 || read.HorizontalMode == DxfTextHorizontalMode.TextFit
                     ? text.Position
                     : read.At;
+            NoteRunZ(at.Z, frame);
             int horizontal;
 
             switch (read.HorizontalMode)
@@ -4755,16 +4987,21 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The words of a TEXT without its codes that line letters, <c>%%U</c> under, <c>%%K</c> through and <c>%%O</c> over
-        /// them, each turning its line on or off for the letters after it, of any case; <paramref name="marks"/> says of each
-        /// letter left which lines it has (1 under, 2 through, 4 over), null where the words have no such code. "%%uAB%%uC" is
-        /// "ABC", A and B lined under.
+        /// Decodes a single-line TEXT string in one left-to-right pass, as AutoCAD 2021 draws it: <c>%%U</c>, <c>%%K</c> and
+        /// <c>%%O</c> toggle underline (1), strikeout (2) and overline (4) in <paramref name="marks"/>; <c>%%d</c>/<c>%%p</c>/
+        /// <c>%%c</c> decode to <c>°</c>, <c>±</c>, <c>∅</c> (U+2205); <c>%%%</c> decodes to <c>%</c>; and <c>%%n</c>..
+        /// <c>%%nnn</c> (1 to 3 digits) decodes to the character of that code.
         /// </summary>
-        private static string TextMarks(string value, out byte[] marks)
+        private static string DecodeDbText(string value, out byte[] marks)
         {
             marks = null;
 
-            if (value.IndexOf("%%", StringComparison.Ordinal) < 0)
+            if (string.IsNullOrEmpty(value))
+            {
+                return string.Empty;
+            }
+
+            if (value.IndexOf("%%", StringComparison.Ordinal) < 0 && value.IndexOf('\r') < 0)
             {
                 return value;
             }
@@ -4772,11 +5009,18 @@ namespace OpenCAD2D
             var words = new StringBuilder(value.Length);
             var lined = new List<byte>(value.Length);
             byte now = 0;
-            bool any = false;
+            bool anyMark = false;
 
             for (int i = 0; i < value.Length; i++)
             {
-                if (value[i] == '%' && i + 2 < value.Length && value[i + 1] == '%')
+                char ch = value[i];
+
+                if (ch == '\r')
+                {
+                    continue;
+                }
+
+                if (ch == '%' && i + 2 < value.Length && value[i + 1] == '%')
                 {
                     char code = char.ToLowerInvariant(value[i + 2]);
                     byte mark = (byte)(
@@ -4789,22 +5033,45 @@ namespace OpenCAD2D
                     if (mark != 0)
                     {
                         now ^= mark;
-                        any = true;
+                        anyMark = true;
                         i += 2;
+                        continue;
+                    }
+
+                    if (code == 'd' || code == 'p' || code == 'c')
+                    {
+                        words.Append(
+                            code == 'd' ? '°'
+                            : code == 'p' ? '±'
+                            : '\u2205'
+                        );
+                        lined.Add(now);
+                        i += 2;
+                        continue;
+                    }
+
+                    if (CadMTextContent.TryReadTextPercentCode(value, i, out char decoded, out int consumed))
+                    {
+                        if (decoded != '\0')
+                        {
+                            words.Append(decoded);
+                            lined.Add(now);
+                        }
+
+                        i += consumed - 1;
                         continue;
                     }
                 }
 
-                words.Append(value[i]);
+                words.Append(ch);
                 lined.Add(now);
             }
 
-            if (!any)
+            if (anyMark)
             {
-                return value;
+                marks = lined.ToArray();
             }
 
-            marks = lined.ToArray();
             return words.ToString();
         }
 
@@ -4832,7 +5099,7 @@ namespace OpenCAD2D
         /// </summary>
         internal double WidthOf(DxfDBText text)
         {
-            string value = TextMarks(CleanText(text.TextString), out _);
+            string value = Trimmed(DecodeDbText(text.TextString, out _), '\n', ' ');
 
             if (value.Length == 0 || !(text.Height > 0.0))
             {
@@ -4880,7 +5147,7 @@ namespace OpenCAD2D
             right = 0.0;
 
             // The spaces before and after the words kept, which AutoCAD justifies by and the display leaves out.
-            string value = TextMarks(CleanText(text.TextString, false), out _);
+            string value = DecodeDbText(text.TextString, out _);
 
             if (value.Trim().Length == 0 || !(text.Height > 0.0))
             {
@@ -5010,7 +5277,7 @@ namespace OpenCAD2D
         {
             bottom = double.MaxValue;
             top = double.MinValue;
-            string value = TextMarks(CleanText(text.TextString, false), out _);
+            string value = DecodeDbText(text.TextString, out _);
 
             if (value.Trim().Length == 0 || !(text.Height > 0.0))
             {
@@ -5535,6 +5802,7 @@ namespace OpenCAD2D
             }
 
             GeoPoint3 at = text.Location;
+            NoteRunZ(at.Z, frame);
             int attach = (int)text.Attachment;
             int horizontal =
                 attach == 2 || attach == 5 || attach == 8 ? 1
@@ -5704,6 +5972,11 @@ namespace OpenCAD2D
             var rings = new List<double[]>();
             int loops = hatch.NumberOfLoops;
 
+            if (loops > 0)
+            {
+                NoteRunZ(hatch.Elevation, frame);
+            }
+
             for (int i = 0; i < loops; i++)
             {
                 DxfHatchLoop loop = hatch.GetLoopAt(i);
@@ -5829,6 +6102,7 @@ namespace OpenCAD2D
                     )
                     {
                         IsReflected = reflected,
+                        IsHatchFill = true,
                     }
                 );
                 return;
@@ -5836,7 +6110,7 @@ namespace OpenCAD2D
 
             if (hatch.IsSolidFill)
             {
-                AddFilled(list, rings, style, handle, layerName);
+                AddFilled(list, rings, style, handle, layerName, hatchFill: true);
                 return;
             }
 
@@ -5846,7 +6120,7 @@ namespace OpenCAD2D
             {
                 // Past MaxHatchLines (ours; AutoCAD's HPMAXLINES is 100 000), a pattern is drawn as AutoCAD 2021 draws one past
                 // its limit: a solid fill when FILLMODE is 1 (FILLMODE 0 already returned above with extents only).
-                AddFilled(list, rings, style, handle, layerName);
+                AddFilled(list, rings, style, handle, layerName, hatchFill: true);
                 return;
             }
 
@@ -5858,7 +6132,14 @@ namespace OpenCAD2D
             if (hasBackground)
             {
                 ResolveColor(background, frame, layer, out int bgRgb, out int bgIndex);
-                AddFilled(list, rings, PlainStyleOf(bgRgb, style.LineWeight, bgIndex, style.Alpha), handle, layerName);
+                AddFilled(
+                    list,
+                    rings,
+                    PlainStyleOf(bgRgb, style.LineWeight, bgIndex, style.Alpha),
+                    handle,
+                    layerName,
+                    hatchFill: true
+                );
             }
 
             if (pattern.Kind == HatchPatternKind.Empty)
@@ -6254,7 +6535,7 @@ namespace OpenCAD2D
 
                     if (code == 'c')
                     {
-                        builder.Append('Ø');
+                        builder.Append('\u2205');
                         i += 2;
                         continue;
                     }

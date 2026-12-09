@@ -412,7 +412,8 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "REDO");
             Assert.Null(document.FindEntity("A2"));
-            Run(session, "U", "U", "U");
+            Assert.Null(document.FindEntity("A3"));
+            Run(session, "U", "U", "U", "U");
             Assert.Equal("Everything has been undone", session.History.Last());
             Assert.Equal(start, document.Database.ToText());
         }
@@ -488,7 +489,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ZoomScaleFactors_nXScaleTheViewAsItIs_AndNAloneThatOfTheExtents()
+        public void ZoomScaleFactors_nXScaleTheViewAsItIs_AndNAloneScalesLimitsKeepingCenter()
         {
             CadDocument document = Plan();
             CadCommandSession session = Session(document);
@@ -501,11 +502,13 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(2 * extents, view.PixelsPerUnit, 9);
             Run(session, "Z", "2X");
             Assert.Equal(4 * extents, view.PixelsPerUnit, 9);
+            // AutoCAD 2021: plain n scales LIMITS height (297 / 0.5 = 594 -> ppu = 500 / 594) and keeps VIEWCTR.
+            double limitsPpu = view.Height / 297.0;
             Run(session, "Z", "0.5");
-            Assert.Equal(0.5 * extents, view.PixelsPerUnit, 9);
+            Assert.Equal(0.5 * limitsPpu, view.PixelsPerUnit, 9);
             Assert.Equal(255, view.CenterX, 6);
             Run(session, "Z", "2xp");
-            Assert.Equal(extents, view.PixelsPerUnit, 9);
+            Assert.Equal(limitsPpu, view.PixelsPerUnit, 9);
         }
 
         [Fact]

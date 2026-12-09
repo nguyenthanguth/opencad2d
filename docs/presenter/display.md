@@ -479,12 +479,13 @@ How each entity is drawn:
 | LEADER, MLEADER | exploded, as AutoCAD breaks them: the arrowhead, then the line or spline |
 | VIEWPORT | a `DisplayViewport2` |
 | IMAGE | a `DisplayImage2` (drawing the raster pixels with clipping, transparency, bitonal tint, brightness, contrast and fade), plus its frame when `IMAGEFRAME` is non-zero; falls back to the frame outline alone when unloaded, missing (with its file name in the corner) or `ShowImage` is off, and hides the frame when `IMAGEFRAME` is 0 |
-| RAY, XLINE | a `DisplayRay2`, across every view it crosses; its box reaches without end the ways it runs, so a pick anywhere along it finds it, while the box of the list holds its base point alone, as AutoCAD's ZOOM Extents does: a line 100 by 50 from the origin and an XLINE through (200, 300) zoom to the box from (0, 0) to (200, 300). A crossing box or lasso it runs through takes it; a window never does |
+| RAY, XLINE | a `DisplayRay2`, across every view it crosses; its box reaches without end the ways it runs, so a pick anywhere along it finds it, while `DisplayList2.Bounds` and AutoCAD 2021's `ZOOM Extents` leave out `XLINE` and `RAY` completely (a line 100 by 50 from the origin and an `XLINE` through (200, 300) zoom to (0, 0)..(100, 50), and a drawing with only `XLINE`/`RAY` falls back to `LIMITS`). A crossing box or lasso it runs through takes it; a window never does |
 
 An entity that is not visible, or lies on a layer that is off or frozen, is left out. ByLayer and ByBlock colour, line weight
 and linetype are resolved here, a line weight left at the default being 0.25 mm, and dashes are the linetype's pattern
 (adjacent on-segments and adjacent gaps merged so complex linetypes such as `GAS_LINE` keep their on/off polarity)
-times LTSCALE, the entity's own scale and the enclosing block's scale. One entity that cannot be drawn never stops the others: it is passed over.
+times LTSCALE, the entity's own scale, the enclosing block's scale, and in Model Space `1 / CANNOSCALEVALUE` when `MSLTSCALE` is 1
+(without affecting Paper Space entities or layout viewports, which follow `PSLTSCALE` alone). One entity that cannot be drawn never stops the others: it is passed over.
 
 ### MTEXT
 

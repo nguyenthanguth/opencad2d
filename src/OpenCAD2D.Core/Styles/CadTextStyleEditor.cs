@@ -52,6 +52,13 @@ namespace OpenCAD2D
         /// </summary>
         public bool Annotative { get; set; }
 
+        /// <summary>
+        /// Gets or sets whether an annotative style matches text orientation to layout (the style's extended data
+        /// <c>AcadAnnoPO</c>, group 1070 = 1). Effective only when <see cref="Annotative"/> is true in a drawing of
+        /// AutoCAD 2007 or later.
+        /// </summary>
+        public bool MatchOrientation { get; set; }
+
         /// <summary>Reads the settings of a style.</summary>
         /// <param name="style">The style.</param>
         /// <returns>Its settings.</returns>
@@ -75,6 +82,7 @@ namespace OpenCAD2D
                 UpsideDown = (style.FlagBits & 4) != 0,
                 Vertical = style.IsVertical,
                 Annotative = style.Annotative == DxfAnnotativeStates.True,
+                MatchOrientation = style.PaperOrientation == DxfPaperOrientationStates.True,
             };
         }
 
@@ -100,7 +108,8 @@ namespace OpenCAD2D
             && Backwards == other.Backwards
             && UpsideDown == other.UpsideDown
             && Vertical == other.Vertical
-            && Annotative == other.Annotative;
+            && Annotative == other.Annotative
+            && MatchOrientation == other.MatchOrientation;
     }
 
     /// <summary>
@@ -541,13 +550,22 @@ namespace OpenCAD2D
             style.IsVertical = settings.Vertical;
             style.Font = settings.Font;
 
-            if (
-                style.Item != null
-                && style.Item.File.Supports(1021)
-                && settings.Annotative != (style.Annotative == DxfAnnotativeStates.True)
-            )
+            if (style.Item != null && style.Item.File.Supports(1021))
             {
-                style.Annotative = settings.Annotative ? DxfAnnotativeStates.True : DxfAnnotativeStates.False;
+                if (settings.Annotative != (style.Annotative == DxfAnnotativeStates.True))
+                {
+                    style.Annotative = settings.Annotative ? DxfAnnotativeStates.True : DxfAnnotativeStates.False;
+                }
+
+                bool match = settings.Annotative && settings.MatchOrientation;
+                bool hasMatch = style.GetXDataForApplication("AcadAnnoPO") != null;
+
+                if (match != hasMatch)
+                {
+                    style.XData = match
+                        ? new[] { new DxfTypedValue(1001, "AcadAnnoPO"), new DxfTypedValue(1070, "1") }
+                        : new[] { new DxfTypedValue(1001, "AcadAnnoPO") };
+                }
             }
         }
 

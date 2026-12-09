@@ -38,7 +38,7 @@ namespace OpenCAD2D.UnitTest
 
             CadCommandSession session = Start(document, "TRIM", "O", "S", "E", "E", P(8, 0), Enter);
 
-            Assert.DoesNotContain("Object does not intersect an edge.", session.History);
+            Assert.DoesNotContain("Does not intersect with the cutting edge.", session.History);
             var trimmed = Entity<DxfLine>(document, "B1");
             Near(new GeoPoint3(0, 0, 0), trimmed.StartPoint);
             Near(new GeoPoint3(5, 0, 0), trimmed.EndPoint);

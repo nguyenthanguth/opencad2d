@@ -303,13 +303,18 @@ namespace OpenCAD2D.UnitTest
             Run(session, "LA", Enter);
             Assert.Equal("Verify each name to be purged? [Yes/No] <Y>:", session.PromptText);
             Run(session, Enter);
+            Assert.Equal("Purge layer \"Defpoints\"? <N>", session.PromptText);
+            Run(session, Enter);
             Assert.Equal("Purge layer \"EMPTY1\"? <N>", session.PromptText);
             Run(session, "Y");
             Assert.Equal("Purge layer \"EMPTY2\"? <N>", session.PromptText);
             Run(session, Enter);
 
             Assert.False(session.IsRunning);
-            Assert.Equal("1 layer deleted.", session.History.Last());
+            Assert.DoesNotContain(session.History, l => l.StartsWith("Deleting ", StringComparison.Ordinal));
+            Assert.DoesNotContain(session.History, l => l.EndsWith(" deleted.", StringComparison.Ordinal));
+            Assert.DoesNotContain(session.History, l => l.Contains("Deleting layer"));
+            Assert.DoesNotContain(session.History, l => l.Contains("layer deleted."));
             string[] layers = document.Database.LayerTable.Select(l => l.Name).ToArray();
             Assert.DoesNotContain("EMPTY1", layers);
             Assert.Contains("EMPTY2", layers);

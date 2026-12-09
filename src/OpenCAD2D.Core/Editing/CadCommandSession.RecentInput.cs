@@ -401,7 +401,12 @@ namespace OpenCAD2D
                 return null;
             }
 
-            return new PendingRecent(kind, InDrawingUnits(input.Text.Trim(), kind), Current?.Name, null);
+            return new PendingRecent(
+                kind,
+                InDrawingUnits(input.Text.Trim(), kind, Prompt.AsksTurn),
+                Current?.Name,
+                null
+            );
         }
 
         private PendingRecent PreparePoint(GeoPoint2 point)
@@ -504,10 +509,11 @@ namespace OpenCAD2D
 
         /// <summary>
         /// An answer written in the drawing's units, as Recent Input shows it: a distance as the drawing writes a length (LUNITS
-        /// and LUPREC), an angle as it writes an angle (AUNITS and AUPREC); a whole number, and an answer that does not read as
+        /// and LUPREC), an angle as it writes an angle (AUNITS and AUPREC, keeping its sign and magnitude at a turning prompt
+        /// so negative deltas and 360-degree fills are not wrapped); a whole number, and an answer that does not read as
         /// a number of the units, as it was typed.
         /// </summary>
-        private string InDrawingUnits(string text, CadPromptKind kind)
+        private string InDrawingUnits(string text, CadPromptKind kind, bool asksTurn)
         {
             if (kind == CadPromptKind.Integer)
             {
@@ -518,9 +524,14 @@ namespace OpenCAD2D
 
             if (kind == CadPromptKind.Angle)
             {
-                return CadUnits.TryAngle(text, database.Aunits, out double angle)
-                    ? CadUnits.Angle(angle, database.Aunits, database.Auprec)
-                    : text;
+                if (!CadUnits.TryAngle(text, database.Aunits, out double angle))
+                {
+                    return text;
+                }
+
+                return asksTurn
+                    ? CadUnits.SignedAngle(angle, database.Aunits, database.Auprec)
+                    : CadUnits.Angle(angle, database.Aunits, database.Auprec);
             }
 
             return CadUnits.TryLength(text, database.Lunits, out double length)

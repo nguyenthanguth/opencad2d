@@ -407,7 +407,7 @@ namespace OpenCAD2D.UnitTest
             );
 
             Assert.False(session.IsRunning);
-            Assert.Contains("Linetype DASHEDX2 loaded.", session.History);
+            Assert.Contains("Linetype \"DASHEDX2\" loaded.", session.History);
             string text = Text(document.Database);
             Assert.Contains("  2\nDASHEDX2\n 70\n0\n  3\nDashed, double size\n 72\n65\n 73\n2\n 40\n", text);
             Assert.Contains(" 49\n25.4\n 74\n0\n 49\n-12.7\n 74\n0\n", text);
@@ -437,6 +437,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "LTSCALE", "-1");
             Assert.Equal("Value must be positive and nonzero.", session.History.Last());
             Assert.Equal(2.0, document.Database.Ltscale);
+            Run(session, Esc);
 
             Run(session, "CELTSCALE");
             Assert.Equal("Enter new value for CELTSCALE <1.0000>:", session.PromptText);
@@ -473,8 +474,8 @@ namespace OpenCAD2D.UnitTest
                 Run(session, "L", "my*");
                 Assert.Equal("Enter name of linetype file to search <OpenCAD2D.lin>:", session.PromptText);
                 Run(session, "mine");
-                Assert.Contains("Linetype MYDASH loaded.", session.History);
-                Assert.Contains("Linetype MYGAS loaded.", session.History);
+                Assert.Contains("Linetype \"MYDASH\" loaded.", session.History);
+                Assert.Contains("Linetype \"MYGAS\" loaded.", session.History);
                 Assert.Equal(-4.0, document.Database.LinetypeTable["MYGAS"].DashLengthAt(1));
                 Assert.Equal("GAS", document.Database.LinetypeTable["MYGAS"].TextAt(1));
 

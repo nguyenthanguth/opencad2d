@@ -21,7 +21,7 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> Editing(CadCommandContext c, bool mtextOnly)
         {
-            bool single = mtextOnly || c.Remembered("textedit.single", 0.0) != 0.0;
+            bool single = mtextOnly || c.Remembered(TextEditModeKey, 0.0) != 0.0;
 
             if (!mtextOnly)
             {
@@ -45,7 +45,7 @@ namespace OpenCAD2D
                                     "Select an annotation object",
                                     single ? new[] { "Mode" } : new[] { "Undo", "Mode" }
                                 )
-                                .Expecting("Last/Undo")
+                                .Expecting(single ? "Last/Mode]:" : "Last/Undo")
                         )
                     )
                     {
@@ -80,7 +80,7 @@ namespace OpenCAD2D
                     if (c.Input.Is("Single") || c.Input.Is("Multiple"))
                     {
                         single = c.Input.Is("Single");
-                        c.Remember("textedit.single", single ? 1.0 : 0.0);
+                        c.Remember(TextEditModeKey, single ? 1.0 : 0.0);
                         c.Write("Current settings: Edit mode = " + (single ? "Single" : "Multiple"));
                     }
 

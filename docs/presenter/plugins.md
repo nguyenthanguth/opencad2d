@@ -731,7 +731,7 @@ public IEnumerable<CadPrompt> ZoomToPlan(CadCommandContext c)
   does, 20 deep, and says false, writing nothing, where there is none.
 - **Through a viewport** (MSPACE on a layout) `ZoomExtents`, `ZoomWindow`, `ZoomScaled`, `ZoomPrevious` and `Pan` change the
   viewport's view, as ZOOM and -PAN do there; `ZoomCenter` and `ZoomObjects` throw `InvalidOperationException`, as ZOOM does
-  not offer them there. `ZoomObjects` is ZOOM Object (a margin of 5 %, the space shown only), not the Find dialog's zoom.
+  not offer them there. `ZoomObjects` is ZOOM Object (a margin of 1/180 on each side, the space shown only), not the Find dialog's zoom.
 - **Selection** gives handles in the order the space lists its objects and leaves the pickfirst selection as it was:
   `c.Document.Selection.Set(handles)` makes the result the selection. `SelectAll` takes every object of the working space
   (frozen and locked layers included, unlike `ALL` at `Select objects:` which leaves frozen layers out), the first viewport

@@ -44,6 +44,7 @@ namespace OpenCAD2D
             c.OpenUndoStep();
             var edges = new Ref<IReadOnlyList<string>>();
             var undo = new List<CadGroupMark>();
+            var meetCache = new EdgeMeetCache();
 
             if (!startQuick)
             {
@@ -106,7 +107,7 @@ namespace OpenCAD2D
                     var preview = new List<DxfEntity>();
                     return
                         input.Kind == CadInputKind.Selection
-                        && CutOne(c, input.Handles[0], input.Point, extend != input.Shift, cutting, preview)
+                        && CutOne(c, input.Handles[0], input.Point, extend != input.Shift, cutting, preview, meetCache)
                         ? preview
                         : null;
                 };
@@ -117,14 +118,16 @@ namespace OpenCAD2D
                 {
                     CadGroupMark mark = c.Document.MarkGroup();
 
-                    if (Cut(c, c.Input.Handles[0], c.Input.Point, extend != c.Input.Shift, edges.Value))
+                    if (Cut(c, c.Input.Handles[0], c.Input.Point, extend != c.Input.Shift, edges.Value, meetCache))
                     {
+                        meetCache.Invalidate(c.Input.Handles[0]);
                         undo.Add(mark);
                     }
                 }
                 else if (c.Input.Is("Undo"))
                 {
                     TakeBackModify(c, undo);
+                    meetCache.Clear();
                 }
                 else if (c.Input.Is("Fence") || c.Input.Is("Crossing"))
                 {
@@ -169,7 +172,11 @@ namespace OpenCAD2D
                             continue;
                         }
 
-                        any |= Cut(c, handle, pick.Value, extend, edges.Value);
+                        if (Cut(c, handle, pick.Value, extend, edges.Value, meetCache))
+                        {
+                            meetCache.Invalidate(handle);
+                            any = true;
+                        }
                     }
 
                     if (locked.Count > 0)
@@ -257,6 +264,7 @@ namespace OpenCAD2D
 
                         if (EraseAll(c, erased))
                         {
+                            meetCache.Clear();
                             undo.Add(mark);
                         }
                     }
@@ -667,8 +675,9 @@ namespace OpenCAD2D
             string handle,
             GeoPoint2 at,
             bool extend,
-            IReadOnlyList<string> edges
-        ) => Splits(c, extend ? "extended" : "trimmed", () => CutOne(c, handle, at, extend, edges));
+            IReadOnlyList<string> edges,
+            EdgeMeetCache meetCache = null
+        ) => Splits(c, extend ? "extended" : "trimmed", () => CutOne(c, handle, at, extend, edges, null, meetCache));
 
         /// <summary>
         /// Trims or extends one object picked at a point. Given a list to preview into, it adds to it what the preview
@@ -681,7 +690,8 @@ namespace OpenCAD2D
             GeoPoint2 at,
             bool extend,
             IReadOnlyList<string> edges,
-            List<DxfEntity> preview = null
+            List<DxfEntity> preview = null,
+            EdgeMeetCache meetCache = null
         )
         {
             if (!CanChange(c, handle, extend ? "extended" : "trimmed"))
@@ -709,7 +719,7 @@ namespace OpenCAD2D
 
             if (extend)
             {
-                if (!TryExtension(c, curve, at, edges, extendEdges, out bool atStart, out GeoPoint3 to))
+                if (!TryExtension(c, curve, at, edges, extendEdges, out bool atStart, out GeoPoint3 to, meetCache))
                 {
                     return false;
                 }
@@ -729,10 +739,12 @@ namespace OpenCAD2D
 
             DisplayBox box = BoxOf(c, curve);
             List<GeoPoint3> meetings = new List<GeoPoint3>();
+            bool project = c.Remembered(ProjectionKey, 1.0) != 0.0;
+            double? curveZ = project ? ConstantZOf(curve, meetCache) : null;
 
             foreach (DxfEntity edge in Near(c, box, handle, edges, extendEdges))
             {
-                meetings.AddRange(Meet(curve, edge, extendEdges));
+                meetings.AddRange(Meet(curve, edge, extendEdges, project, meetCache, curveZ));
             }
 
             List<DxfCurve> kept = TrimmedPieces(c, curve, P3(at), meetings, out DxfCurve gone);
@@ -751,7 +763,7 @@ namespace OpenCAD2D
                     return EraseAll(c, new[] { handle });
                 }
 
-                c.Write("Object does not intersect an edge.");
+                c.Write("Does not intersect with the cutting edge.");
                 return false;
             }
 
@@ -886,7 +898,8 @@ namespace OpenCAD2D
             IReadOnlyList<string> edges,
             bool extendEdges,
             out bool atStart,
-            out GeoPoint3 to
+            out GeoPoint3 to,
+            EdgeMeetCache meetCache = null
         )
         {
             atStart = false;
@@ -925,7 +938,7 @@ namespace OpenCAD2D
 
             if (curve is DxfSpline openSpline)
             {
-                found = TrySplineExtension(c, openSpline, atStart, end, edges, extendEdges, eps, out to);
+                found = TrySplineExtension(c, openSpline, atStart, end, edges, extendEdges, eps, out to, meetCache);
             }
             else
             {
@@ -940,10 +953,12 @@ namespace OpenCAD2D
                 DisplayBox box = BoxOf(c, run);
                 double best = double.PositiveInfinity;
                 found = false;
+                bool project = c.Remembered(ProjectionKey, 1.0) != 0.0;
+                double? runZ = project ? ConstantZOf(run, null) : null;
 
                 foreach (DxfEntity edge in Near(c, box, curve.Handle, edges, extendEdges))
                 {
-                    foreach (GeoPoint3 point in Meet(run, edge, extendEdges))
+                    foreach (GeoPoint3 point in Meet(run, edge, extendEdges, project, meetCache, runZ))
                     {
                         double travel = Travel(curve, run, end, way, sweep, atStart, point);
 
@@ -1001,7 +1016,8 @@ namespace OpenCAD2D
             IReadOnlyList<string> edges,
             bool extendEdges,
             double eps,
-            out GeoPoint3 to
+            out GeoPoint3 to,
+            EdgeMeetCache meetCache = null
         )
         {
             to = default;
@@ -1026,14 +1042,16 @@ namespace OpenCAD2D
 
             double bestT = double.PositiveInfinity;
             bool found = false;
+            bool project = c.Remembered(ProjectionKey, 1.0) != 0.0;
 
             if (curved != null)
             {
                 DisplayBox box = BoxOf(c, curved);
+                double? curvedZ = project ? ConstantZOf(curved, null) : null;
 
                 foreach (DxfEntity edge in Near(c, box, spline.Handle, edges, extendEdges))
                 {
-                    foreach (GeoPoint3 point in Meet(curved, edge, extendEdges))
+                    foreach (GeoPoint3 point in Meet(curved, edge, extendEdges, project, meetCache, curvedZ))
                     {
                         double t;
 
@@ -1059,10 +1077,11 @@ namespace OpenCAD2D
             if (straight != null && straightSpeed > 0.0)
             {
                 DisplayBox box = BoxOf(c, straight);
+                double? straightZ = project ? ConstantZOf(straight, null) : null;
 
                 foreach (DxfEntity edge in Near(c, box, spline.Handle, edges, extendEdges))
                 {
-                    foreach (GeoPoint3 point in Meet(straight, edge, extendEdges))
+                    foreach (GeoPoint3 point in Meet(straight, edge, extendEdges, project, meetCache, straightZ))
                     {
                         double along = straight.BasePoint.GetVectorTo(point).DotProduct(straight.UnitDir);
 
@@ -1558,25 +1577,47 @@ namespace OpenCAD2D
 
                 if (Math.Abs(a - b) <= eps)
                 {
-                    c.Write(
-                        curve is DxfCircle || curve is DxfEllipse
-                            ? "Arc cannot be full 360 degrees."
-                            : "A closed object is not broken at one point."
-                    );
-                    return false;
+                    // AutoCAD 2021 splits a closed LWPOLYLINE or 2D POLYLINE at the break point and its start vertex
+                    // into two open polylines (leaving it unchanged silently when broken at vertex 0).
+                    if (curve is DxfPolyline || curve is DxfPolyline2d)
+                    {
+                        if (a <= eps)
+                        {
+                            return false;
+                        }
+
+                        kept.AddRange(
+                            curve.GetSplitCurves(new[] { curve.StartParam, curve.GetParameterAtDistance(a) })
+                        );
+                    }
+                    else
+                    {
+                        if (gone == null)
+                        {
+                            c.Write(
+                                curve is DxfCircle || curve is DxfEllipse ? "Arc cannot be full 360 degrees."
+                                : curve is DxfSpline ? "Cannot break a closed, periodic curve at only one point."
+                                : "A closed object is not broken at one point."
+                            );
+                        }
+
+                        return false;
+                    }
                 }
-
-                pieces = curve.GetSplitCurves(
-                    new[] { curve.GetParameterAtDistance(a), curve.GetParameterAtDistance(b) }
-                );
-
-                // The piece that runs from the first point to the second goes.
-                GeoPoint3 from = curve.GetPointAtDist(a);
-                kept.AddRange(pieces.Where(p => !p.StartPoint.IsEqualTo(from, c.Session.Tolerance)));
-
-                if (kept.Count != 1)
+                else
                 {
-                    return false;
+                    pieces = curve.GetSplitCurves(
+                        new[] { curve.GetParameterAtDistance(a), curve.GetParameterAtDistance(b) }
+                    );
+
+                    // The piece that runs from the first point to the second goes.
+                    GeoPoint3 from = curve.GetPointAtDist(a);
+                    kept.AddRange(pieces.Where(p => !p.StartPoint.IsEqualTo(from, c.Session.Tolerance)));
+
+                    if (kept.Count != 1)
+                    {
+                        return false;
+                    }
                 }
             }
             else
@@ -1680,6 +1721,12 @@ namespace OpenCAD2D
                         picked.Add(handle);
                     }
                 }
+
+                // AutoCAD 2021 writes nothing when a source object is picked alone and Enter ends the second prompt.
+                if (picked.Count == 1)
+                {
+                    yield break;
+                }
             }
 
             int discarded = 0;
@@ -1702,24 +1749,73 @@ namespace OpenCAD2D
                 || (source != null && !string.Equals(usable[0], source, StringComparison.OrdinalIgnoreCase))
             )
             {
-                c.Write(
-                    discarded.ToString(CultureInfo.InvariantCulture)
-                        + (discarded == 1 ? " object" : " objects")
-                        + " discarded from the operation"
-                );
+                discarded += usable.Count;
+                c.Write("0 objects joined, " + DiscardedObjectsLine(discarded));
                 yield break;
             }
 
-            List<CadEditRecord> planned = PlanJoinEdits(c, usable, source);
+            // Concentric coplanar arcs whose combined sweep covers 360 degrees prompt to convert to a CIRCLE,
+            // as AutoCAD 2021 asks before modifying the drawing.
+            List<List<string>> fullCircleArcs = FindFullCircleArcGroups(c, usable, source);
+            var circleGroups = new List<List<string>>();
+            var handledArcs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool declinedAnyCircle = false;
+
+            foreach (List<string> group in fullCircleArcs)
+            {
+                yield return CadPrompt.ForKeyword(
+                    "Combined arc segments form a circle.  Convert to circle?",
+                    new[] { "Yes", "No" },
+                    "Yes"
+                );
+
+                if (c.Input.Is("Yes"))
+                {
+                    circleGroups.Add(group);
+                    handledArcs.UnionWith(group);
+                }
+                else if (c.Input.Is("No"))
+                {
+                    declinedAnyCircle = true;
+                    handledArcs.UnionWith(group);
+                }
+                else
+                {
+                    yield break;
+                }
+            }
+
+            var remainingUsable = usable.Where(h => !handledArcs.Contains(h)).ToList();
+            string remainingSource =
+                source != null
+                && remainingUsable.Count > 0
+                && string.Equals(remainingUsable[0], source, StringComparison.OrdinalIgnoreCase)
+                    ? source
+                    : null;
+
+            List<CadEditRecord> planned =
+                remainingUsable.Count >= 2 && (source == null || remainingSource != null)
+                    ? PlanJoinEdits(c, remainingUsable, remainingSource)
+                    : new List<CadEditRecord>();
+
+            foreach (List<string> group in circleGroups)
+            {
+                foreach (string h in group)
+                {
+                    planned.Add(new CadEditRecord(CadEditRecordKind.Erased, h));
+                }
+            }
 
             if (planned.Count == 0)
             {
-                discarded += usable.Count;
-                c.Write(
-                    discarded.ToString(CultureInfo.InvariantCulture)
-                        + (discarded == 1 ? " object" : " objects")
-                        + " discarded from the operation"
-                );
+                discarded += remainingUsable.Count;
+
+                if (declinedAnyCircle && discarded == 0)
+                {
+                    yield break;
+                }
+
+                c.Write("0 objects joined, " + DiscardedObjectsLine(discarded));
                 yield break;
             }
 
@@ -1728,12 +1824,48 @@ namespace OpenCAD2D
             CadEditResult result = c.Apply(planned, s =>
             {
                 CadSpace space = s.Document.FindSpace(usable[0]);
-                var alive = new List<DxfCurve>(usable.Select(h => (DxfCurve)s.Document.FindEntity(h)));
+                var alive = new List<DxfCurve>(remainingUsable.Select(h => (DxfCurve)s.Document.FindEntity(h)));
+
+                foreach (List<string> group in circleGroups)
+                {
+                    var arcs = group
+                        .Select(h => s.Document.FindEntity(h) as DxfArc)
+                        .Where(a => a != null && !a.IsErased)
+                        .ToList();
+
+                    if (arcs.Count < 2)
+                    {
+                        continue;
+                    }
+
+                    DxfArc seed = arcs[0];
+                    var circle = new DxfCircle(seed.Center, seed.Normal, seed.Radius);
+                    circle.SetPropertiesFrom(seed);
+                    s.Append(space, circle);
+
+                    foreach (DxfArc arc in arcs)
+                    {
+                        Gone(s, arc, alive, joinedAll);
+                    }
+
+                    said.Add(
+                        arcs.Count.ToString(CultureInfo.InvariantCulture) + " arcs joined and converted to circle"
+                    );
+                }
+
+                if (alive.Count < 2)
+                {
+                    return;
+                }
 
                 if (source != null)
                 {
-                    JoinInto(s, space, alive[0], alive, null, said, joinedAll);
-                    PolylinesLightweight(c, s, space, joinedAll, false);
+                    if (remainingSource != null)
+                    {
+                        JoinInto(s, space, alive[0], alive, null, said, joinedAll);
+                        PolylinesLightweight(c, s, space, joinedAll, false);
+                    }
+
                     return;
                 }
 
@@ -1824,16 +1956,180 @@ namespace OpenCAD2D
                 c.Write(line);
             }
 
-            discarded += usable.Count(h => !joinedAll.Contains(h));
+            discarded += remainingUsable.Count(h => !joinedAll.Contains(h));
 
-            if (said.Count == 0 || discarded > 0)
+            if (said.Count == 0)
             {
-                c.Write(
-                    discarded.ToString(CultureInfo.InvariantCulture)
-                        + (discarded == 1 ? " object" : " objects")
-                        + " discarded from the operation"
-                );
+                if (!declinedAnyCircle || discarded > 0)
+                {
+                    c.Write("0 objects joined, " + DiscardedObjectsLine(discarded));
+                }
             }
+            else if (discarded > 0)
+            {
+                c.Write(DiscardedObjectsLine(discarded));
+            }
+        }
+
+        private static string DiscardedObjectsLine(int discarded) =>
+            discarded.ToString(CultureInfo.InvariantCulture)
+            + (discarded == 1 ? " object" : " objects")
+            + " discarded from the operation";
+
+        /// <summary>
+        /// Finds groups of two or more coplanar, concentric, equal-radius arcs in <paramref name="usable"/> whose union
+        /// covers a full 360-degree circle within the session's tolerance.
+        /// </summary>
+        private static List<List<string>> FindFullCircleArcGroups(
+            CadCommandContext c,
+            List<string> usable,
+            string source
+        )
+        {
+            var groups = new List<List<string>>();
+            Tolerance tol = c.Session.Tolerance;
+            var arcs = new List<KeyValuePair<string, DxfArc>>();
+
+            foreach (string handle in usable)
+            {
+                if (c.Document.FindEntity(handle) is DxfArc arc && arc.Radius > tol.EqualPoint)
+                {
+                    arcs.Add(new KeyValuePair<string, DxfArc>(handle, arc));
+                }
+            }
+
+            if (arcs.Count < 2)
+            {
+                return groups;
+            }
+
+            if (source != null && !string.Equals(arcs[0].Key, source, StringComparison.OrdinalIgnoreCase))
+            {
+                return groups;
+            }
+
+            var grouped = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int limit = source != null ? 1 : arcs.Count;
+
+            for (int i = 0; i < limit; i++)
+            {
+                string seedHandle = arcs[i].Key;
+
+                if (!grouped.Add(seedHandle))
+                {
+                    continue;
+                }
+
+                DxfArc seed = arcs[i].Value;
+                var cluster = new List<KeyValuePair<string, DxfArc>> { arcs[i] };
+
+                for (int j = i + 1; j < arcs.Count; j++)
+                {
+                    if (grouped.Contains(arcs[j].Key))
+                    {
+                        continue;
+                    }
+
+                    DxfArc other = arcs[j].Value;
+
+                    if (
+                        Math.Abs(other.Radius - seed.Radius) <= tol.EqualPoint
+                        && other.Center.IsEqualTo(seed.Center, tol)
+                        && other.Normal.IsParallelTo(seed.Normal, tol)
+                    )
+                    {
+                        cluster.Add(arcs[j]);
+                        grouped.Add(arcs[j].Key);
+                    }
+                }
+
+                if (cluster.Count >= 2 && ArcsCoverFullCircle(seed, cluster, tol))
+                {
+                    groups.Add(cluster.Select(p => p.Key).ToList());
+                }
+            }
+
+            return groups;
+        }
+
+        private static bool ArcsCoverFullCircle(DxfArc seed, List<KeyValuePair<string, DxfArc>> cluster, Tolerance tol)
+        {
+            const double fullTurn = 2.0 * Math.PI;
+            GeoVector3 normal = seed.Normal.Normalize();
+            GeoVector3 u = seed.Center.GetVectorTo(seed.StartPoint);
+            u = u.Subtract(normal.Multiply(u.DotProduct(normal)));
+
+            if (u.Length <= tol.EqualPoint)
+            {
+                return false;
+            }
+
+            u = u.Normalize();
+            GeoVector3 v = normal.CrossProduct(u);
+            double angTol = Math.Max(tol.EqualPoint / seed.Radius, 1E-9);
+            var intervals = new List<KeyValuePair<double, double>>();
+
+            foreach (KeyValuePair<string, DxfArc> entry in cluster)
+            {
+                DxfArc arc = entry.Value;
+                double sweep = arc.TotalAngle;
+
+                if (!(sweep > angTol))
+                {
+                    continue;
+                }
+
+                bool sameSense = arc.Normal.DotProduct(normal) >= 0.0;
+                GeoPoint3 fromPoint = sameSense ? arc.StartPoint : arc.EndPoint;
+                GeoVector3 radial = seed.Center.GetVectorTo(fromPoint);
+                double start = Math.Atan2(radial.DotProduct(v), radial.DotProduct(u));
+
+                if (start < 0.0)
+                {
+                    start += fullTurn;
+                }
+
+                double end = start + sweep;
+
+                if (end <= fullTurn)
+                {
+                    intervals.Add(new KeyValuePair<double, double>(start, end));
+                }
+                else
+                {
+                    intervals.Add(new KeyValuePair<double, double>(start, fullTurn));
+                    intervals.Add(new KeyValuePair<double, double>(0.0, Math.Min(fullTurn, end - fullTurn)));
+                }
+            }
+
+            if (intervals.Count == 0)
+            {
+                return false;
+            }
+
+            intervals.Sort((a, b) => a.Key != b.Key ? a.Key.CompareTo(b.Key) : a.Value.CompareTo(b.Value));
+
+            if (intervals[0].Key > angTol)
+            {
+                return false;
+            }
+
+            double covered = intervals[0].Value;
+
+            for (int i = 1; i < intervals.Count; i++)
+            {
+                if (intervals[i].Key > covered + angTol)
+                {
+                    return false;
+                }
+
+                if (intervals[i].Value > covered)
+                {
+                    covered = intervals[i].Value;
+                }
+            }
+
+            return covered >= fullTurn - angTol;
         }
 
         /// <summary>
@@ -1918,8 +2214,9 @@ namespace OpenCAD2D
             }
 
             string name = KindWord(seed);
+            string into = seed is DxfEllipse ? "arc" : name;
             string count = (taken.Count + 1).ToString(CultureInfo.InvariantCulture);
-            said.Add(same ? count + " " + name + "s joined into 1 " + name : count + " objects joined into 1 " + name);
+            said.Add(same ? count + " " + name + "s joined into 1 " + into : count + " objects joined into 1 " + into);
 
             // The seed stays to join again end to end, as a line joined to a collinear one may still meet an arc.
             if (!(seed is DxfSpline))
@@ -2195,9 +2492,9 @@ namespace OpenCAD2D
                                 "Enter delta angle",
                                 null,
                                 null,
-                                CadUnits.Angle(
+                                CadUnits.SignedAngle(
                                     c.Remembered("lengthen.deltaAngle", 0.0),
-                                    c.Database.Aunits == 4 ? 1 : c.Database.Aunits,
+                                    c.Database.Aunits,
                                     c.Database.Auprec
                                 )
                             )
@@ -2773,9 +3070,9 @@ namespace OpenCAD2D
             )
             {
                 c.Write(
-                    done == "extended"
-                        ? "Cannot EXTEND this object."
-                        : "This " + CadOwnerEditGate.Describe(entity) + " cannot be " + done + "."
+                    done == "extended" ? "Cannot EXTEND this object."
+                    : done == "trimmed" ? "Cannot TRIM this object."
+                    : "This " + CadOwnerEditGate.Describe(entity) + " cannot be " + done + "."
                 );
                 return false;
             }
@@ -2790,9 +3087,9 @@ namespace OpenCAD2D
             )
             {
                 c.Write(
-                    done == "extended"
-                        ? "Cannot EXTEND this object."
-                        : "This " + CadOwnerEditGate.Describe(entity) + " cannot be " + done + "."
+                    done == "extended" ? "Cannot EXTEND this object."
+                    : done == "trimmed" ? "Cannot TRIM this object."
+                    : "This " + CadOwnerEditGate.Describe(entity) + " cannot be " + done + "."
                 );
                 return false;
             }
@@ -3442,24 +3739,243 @@ namespace OpenCAD2D
             return found;
         }
 
-        /// <summary>The points where a curve meets an object, the object run on past its ends where asked; none for an object the library meets nothing of.</summary>
-        private static IReadOnlyList<GeoPoint3> Meet(DxfEntity curve, DxfEntity other, bool extendOther)
+        /// <summary>
+        /// Per-command cache for TRIM and EXTEND edge checks: holds each edge's constant world Z (null if non-planar or
+        /// sloped) and the flattened boundary curves of MLINE and REGION edges so neither is recomputed across edges or picks.
+        /// </summary>
+        private sealed class EdgeMeetCache
         {
-            // A multiline is an edge by its lines and arcs, as AutoCAD 2021 trims a line at each element it crosses.
-            if (CadMlineEdit.IsMline(other))
-            {
-                var points = new List<GeoPoint3>();
+            private readonly Dictionary<string, double?> _constantZ = new Dictionary<string, double?>(
+                StringComparer.OrdinalIgnoreCase
+            );
+            private readonly Dictionary<string, IReadOnlyList<DxfEntity>> _exploded = new Dictionary<
+                string,
+                IReadOnlyList<DxfEntity>
+            >(StringComparer.OrdinalIgnoreCase);
 
-                try
+            public bool TryGetZ(string handle, out double? z) => _constantZ.TryGetValue(handle, out z);
+
+            public void SetZ(string handle, double? z) => _constantZ[handle] = z;
+
+            public bool TryGetExploded(string handle, out IReadOnlyList<DxfEntity> parts) =>
+                _exploded.TryGetValue(handle, out parts);
+
+            public void SetExploded(string handle, IReadOnlyList<DxfEntity> parts) => _exploded[handle] = parts;
+
+            public void Invalidate(string handle)
+            {
+                if (!string.IsNullOrEmpty(handle))
                 {
-                    foreach (DxfEntity part in ((DxfUnknownEntity)other).Explode())
+                    _constantZ.Remove(handle);
+                    _exploded.Remove(handle);
+                }
+            }
+
+            public void Clear()
+            {
+                _constantZ.Clear();
+                _exploded.Clear();
+            }
+        }
+
+        private static bool IsRegion(DxfEntity entity) =>
+            entity is DxfUnknownEntity unknown
+            && string.Equals(unknown.DxfName, "REGION", StringComparison.OrdinalIgnoreCase);
+
+        private static double? ConstantZOf(DxfEntity entity, EdgeMeetCache cache)
+        {
+            string handle = entity.Handle;
+
+            if (cache != null && !string.IsNullOrEmpty(handle) && cache.TryGetZ(handle, out double? hit))
+            {
+                return hit;
+            }
+
+            double? computed = TryConstantZ(entity, out double z) ? z : (double?)null;
+
+            if (cache != null && !string.IsNullOrEmpty(handle))
+            {
+                cache.SetZ(handle, computed);
+            }
+
+            return computed;
+        }
+
+        private static IReadOnlyList<DxfEntity> ExplodedEdgeParts(DxfUnknownEntity entity, EdgeMeetCache cache)
+        {
+            string handle = entity.Handle;
+
+            if (
+                cache != null
+                && !string.IsNullOrEmpty(handle)
+                && cache.TryGetExploded(handle, out IReadOnlyList<DxfEntity> hit)
+            )
+            {
+                return hit;
+            }
+
+            var flat = new List<DxfEntity>();
+            CollectExplodedEdgeParts(entity, flat);
+
+            if (cache != null && !string.IsNullOrEmpty(handle))
+            {
+                cache.SetExploded(handle, flat);
+            }
+
+            return flat;
+        }
+
+        private static void CollectExplodedEdgeParts(DxfUnknownEntity entity, List<DxfEntity> flat)
+        {
+            try
+            {
+                foreach (DxfEntity part in entity.Explode())
+                {
+                    if (CadMlineEdit.IsMline(part) || IsRegion(part))
                     {
-                        points.AddRange(Meet(curve, part, false));
+                        CollectExplodedEdgeParts((DxfUnknownEntity)part, flat);
+                    }
+                    else
+                    {
+                        flat.Add(part);
                     }
                 }
-                catch (InvalidOperationException) { }
+            }
+            catch (Exception exception)
+                when (exception is InvalidOperationException || exception is NotSupportedException) { }
+        }
+
+        private static bool TryConstantZ(DxfEntity entity, out double z)
+        {
+            double eps = Tolerance.Default.EqualPoint;
+
+            switch (entity)
+            {
+                case DxfLine line:
+                    if (Math.Abs(line.StartPoint.Z - line.EndPoint.Z) <= eps)
+                    {
+                        z = 0.5 * (line.StartPoint.Z + line.EndPoint.Z);
+                        return true;
+                    }
+
+                    z = 0.0;
+                    return false;
+                case DxfCircle circle:
+                    if (circle.Normal.IsParallelTo(GeoVector3.ZAxis, Tolerance.Default))
+                    {
+                        z = circle.Center.Z;
+                        return true;
+                    }
+
+                    z = 0.0;
+                    return false;
+                case DxfArc arc:
+                    if (arc.Normal.IsParallelTo(GeoVector3.ZAxis, Tolerance.Default))
+                    {
+                        z = arc.Center.Z;
+                        return true;
+                    }
+
+                    z = 0.0;
+                    return false;
+                case DxfEllipse ellipse:
+                    if (ellipse.Normal.IsParallelTo(GeoVector3.ZAxis, Tolerance.Default))
+                    {
+                        z = ellipse.Center.Z;
+                        return true;
+                    }
+
+                    z = 0.0;
+                    return false;
+                case DxfPolyline lw:
+                    if (lw.Normal.IsParallelTo(GeoVector3.ZAxis, Tolerance.Default))
+                    {
+                        z = lw.Normal.Z < 0.0 ? -lw.Elevation : lw.Elevation;
+                        return true;
+                    }
+
+                    z = 0.0;
+                    return false;
+                case DxfPolyline2d heavy:
+                    if (heavy.Normal.IsParallelTo(GeoVector3.ZAxis, Tolerance.Default))
+                    {
+                        z = heavy.Normal.Z < 0.0 ? -heavy.Elevation : heavy.Elevation;
+                        return true;
+                    }
+
+                    z = 0.0;
+                    return false;
+                case DxfRay ray:
+                    z = ray.BasePoint.Z;
+                    return Math.Abs(ray.UnitDir.Z) <= eps;
+                case DxfXline xline:
+                    z = xline.BasePoint.Z;
+                    return Math.Abs(xline.UnitDir.Z) <= eps;
+            }
+
+            try
+            {
+                GeoAabb3 box = entity.GeometricExtents;
+
+                if (!box.IsEmpty && Math.Abs(box.Max.Z - box.Min.Z) <= eps)
+                {
+                    z = 0.5 * (box.Min.Z + box.Max.Z);
+                    return true;
+                }
+            }
+            catch (Exception exception)
+                when (exception is InvalidOperationException || exception is NotSupportedException) { }
+
+            z = 0.0;
+            return false;
+        }
+
+        /// <summary>The points where a curve meets an object, the object run on past its ends where asked; none for an object the library meets nothing of.</summary>
+        private static IReadOnlyList<GeoPoint3> Meet(
+            DxfEntity curve,
+            DxfEntity other,
+            bool extendOther,
+            bool project = false,
+            EdgeMeetCache cache = null,
+            double? knownCurveZ = null
+        )
+        {
+            // A multiline or region is an edge by its exploded boundary curves (never extended even at EDGEMODE=1, as AutoCAD 2021 does).
+            if (CadMlineEdit.IsMline(other) || IsRegion(other))
+            {
+                var points = new List<GeoPoint3>();
+                IReadOnlyList<DxfEntity> parts = ExplodedEdgeParts((DxfUnknownEntity)other, cache);
+
+                foreach (DxfEntity part in parts)
+                {
+                    points.AddRange(Meet(curve, part, false, project, null, knownCurveZ));
+                }
 
                 return points;
+            }
+
+            if (project)
+            {
+                double? curveZ = knownCurveZ ?? ConstantZOf(curve, cache);
+
+                if (curveZ.HasValue)
+                {
+                    double? otherZ = ConstantZOf(other, cache);
+
+                    if (otherZ.HasValue && Math.Abs(curveZ.Value - otherZ.Value) > Tolerance.Default.EqualPoint)
+                    {
+                        try
+                        {
+                            var shifted = (DxfEntity)other.Clone();
+                            shifted.TransformBy(
+                                GeoTransform3.Translation(new GeoVector3(0.0, 0.0, curveZ.Value - otherZ.Value))
+                            );
+                            return Meet(curve, shifted, extendOther, false);
+                        }
+                        catch (Exception exception)
+                            when (exception is NotSupportedException || exception is InvalidOperationException) { }
+                    }
+                }
             }
 
             try

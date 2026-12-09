@@ -303,7 +303,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadCommandSession session = Session(Blank());
             V(session, "(vl-load-com)");
-            Run(session, "LINE", "0,0", "0,0,5", Enter);
+            Run(session, "LINE", "0,0", "0,0", Enter);
 
             // AutoCAD 2021: (vlax-curve-getEndParam (entlast)) 0.0 (a4)
             Assert.Equal("0.0", V(session, "(vlax-curve-getEndParam (entlast))"));

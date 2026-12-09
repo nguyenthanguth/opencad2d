@@ -69,7 +69,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            foreach (string line in found.Lines())
+            foreach (string line in found.Lines(c.Database.Lunits, c.Database.Luprec))
             {
                 c.Write(line);
             }
@@ -126,7 +126,11 @@ namespace OpenCAD2D
 
             try
             {
-                CadSettingsFile.ReplacingText(path, found.FileText(), new UTF8Encoding(false));
+                CadSettingsFile.ReplacingText(
+                    path,
+                    found.FileText(c.Database.Lunits, c.Database.Luprec),
+                    new UTF8Encoding(false)
+                );
             }
             catch (Exception e)
                 when (e is IOException

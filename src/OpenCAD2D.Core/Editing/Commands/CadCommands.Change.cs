@@ -495,8 +495,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The Properties option: asks a property, then its value, until Enter. Each prompt offers the value of the run before it,
-        /// else the drawing's own (CECOLOR, CLAYER and the like), and Enter on it applies that. A name the drawing lacks is said so.
+        /// The Properties option: asks a property, then its value, until Enter. Each prompt offers the value shared by
+        /// every selected object (or &lt;varies&gt; where they differ), and Enter leaves every object unchanged.
         /// </summary>
         private static IEnumerable<CadPrompt> ChangeProperty(CadCommandContext c, bool withElevation = true)
         {
@@ -514,16 +514,6 @@ namespace OpenCAD2D
                 keywords.Insert(keywords.IndexOf("Annotative"), "PLotstyle");
             }
 
-            string plotStyle = "ByLayer";
-            DxfColor colour = db.Cecolor;
-            string layer = db.Clayer;
-            string linetype = db.Celtype;
-            double elevation = db.Elevation;
-            double ltscale = db.Celtscale;
-            DxfLineWeight weight = db.Celweight;
-            double thickness = db.Thickness;
-            DxfTransparency transparency = db.Cetransparency;
-
             while (true)
             {
                 yield return CadPrompt.ForKeyword("Enter property to change", keywords).Hiding("LTScale");
@@ -535,13 +525,20 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Color"))
                 {
+                    string offered = CommonEntityText(c, e => ColorOffered(e.Color));
+
                     while (true)
                     {
                         yield return CadPrompt.ForKeywordOrText(
                             "New color",
                             new[] { "Truecolor", "COlorbook" },
-                            ColorOffered(colour)
+                            offered
                         );
+
+                        if (c.Input.IsNone)
+                        {
+                            break;
+                        }
 
                         if (c.Input.Is("COlorbook"))
                         {
@@ -549,38 +546,50 @@ namespace OpenCAD2D
                             break;
                         }
 
-                        string typed;
+                        DxfColor parsed;
 
                         if (c.Input.Is("Truecolor"))
                         {
-                            yield return CadPrompt.ForString("Red,Green,Blue");
-                            typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : null;
+                            var rgb = new Ref<DxfColor>();
+
+                            foreach (CadPrompt prompt in AskTrueColor(c, rgb))
+                            {
+                                yield return prompt;
+                            }
+
+                            if (rgb.Value == null)
+                            {
+                                break;
+                            }
+
+                            parsed = rgb.Value;
                         }
                         else
                         {
-                            typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : ChangeColourText(colour);
-                        }
+                            string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : null;
 
-                        if (typed == null || typed.Length == 0)
-                        {
-                            break;
-                        }
+                            if (typed == null || typed.Length == 0)
+                            {
+                                break;
+                            }
 
-                        DxfColor parsed;
-
-                        if (
-                            (
-                                int.TryParse(typed, NumberStyles.Integer, CultureInfo.InvariantCulture, out int index)
-                                && (index < 1 || index > 255)
+                            if (
+                                (
+                                    int.TryParse(
+                                        typed,
+                                        NumberStyles.Integer,
+                                        CultureInfo.InvariantCulture,
+                                        out int index
+                                    ) && (index < 1 || index > 255)
+                                )
+                                || CadPropertyEditor.ParseColor(typed, out parsed) != null
                             )
-                            || CadPropertyEditor.ParseColor(typed, out parsed) != null
-                        )
-                        {
-                            c.Write("Invalid color number.");
-                            continue;
+                            {
+                                c.Write("Invalid color number.");
+                                continue;
+                            }
                         }
 
-                        colour = parsed;
                         DxfColor chosen = parsed;
                         ChangeEach(
                             c,
@@ -594,26 +603,33 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Elev"))
                 {
-                    yield return CadPrompt.ForDistance("Specify new elevation", null, null, Length(elevation));
+                    yield return CadPrompt.ForDistance("Specify new elevation", null, null, CommonElevation(c));
 
                     if (c.Input.Kind == CadInputKind.Number)
                     {
-                        elevation = c.Input.Number;
+                        double level = c.Input.Number;
+                        ChangeEach(c, "Elevation", e => null, Length(level), e => SetElevation(e, level));
                     }
-                    else if (c.Input.Kind != CadInputKind.None)
-                    {
-                        continue;
-                    }
-
-                    double level = elevation;
-                    ChangeEach(c, "Elevation", e => null, Length(level), e => SetElevation(e, level));
                 }
                 else if (c.Input.Is("LAyer"))
                 {
+                    string offered = CommonEntityText(c, e => e.Layer, StringComparer.OrdinalIgnoreCase);
+
                     while (true)
                     {
-                        yield return CadPrompt.ForString("Enter new layer name", layer);
-                        string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : layer;
+                        yield return CadPrompt.ForString("Enter new layer name", offered);
+
+                        if (c.Input.IsNone)
+                        {
+                            break;
+                        }
+
+                        string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : null;
+
+                        if (typed == null || typed.Length == 0)
+                        {
+                            break;
+                        }
 
                         if (!db.LayerTable.Has(typed))
                         {
@@ -629,16 +645,32 @@ namespace OpenCAD2D
                             continue;
                         }
 
-                        layer = targetLayer.Name;
-                        string name = layer;
+                        string name = targetLayer.Name;
                         ChangeEach(c, "Layer", e => e.Layer, name, e => e.Layer = name);
                         break;
                     }
                 }
                 else if (c.Input.Is("LType"))
                 {
-                    yield return CadPrompt.ForString("Enter new linetype name", linetype);
-                    string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : linetype;
+                    string offered = CommonEntityText(
+                        c,
+                        e => string.IsNullOrEmpty(e.Linetype) ? "ByLayer" : e.Linetype,
+                        StringComparer.OrdinalIgnoreCase
+                    );
+                    yield return CadPrompt.ForString("Enter new linetype name", offered);
+
+                    if (c.Input.IsNone || c.Input.Kind != CadInputKind.Text)
+                    {
+                        continue;
+                    }
+
+                    string typed = c.Input.Text.Trim();
+
+                    if (typed.Length == 0)
+                    {
+                        continue;
+                    }
+
                     string name;
 
                     if (string.Equals(typed, "ByLayer", StringComparison.OrdinalIgnoreCase))
@@ -649,7 +681,7 @@ namespace OpenCAD2D
                     {
                         name = "ByBlock";
                     }
-                    else if (typed.Length > 0 && db.LinetypeTable.Has(typed))
+                    else if (db.LinetypeTable.Has(typed))
                     {
                         name = db.LinetypeTable[typed].Name;
                     }
@@ -659,31 +691,28 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    linetype = name;
                     ChangeEach(c, "Linetype", e => e.Linetype, name, e => e.Linetype = name);
                 }
                 else if (c.Input.Is("ltScale"))
                 {
+                    string offered = CommonEntityReal(c, e => e.LinetypeScale);
+
                     while (true)
                     {
-                        yield return CadPrompt.ForDistance("Specify new linetype scale", null, null, Length(ltscale));
+                        yield return CadPrompt.ForDistance("Specify new linetype scale", null, null, offered);
 
-                        if (c.Input.Kind == CadInputKind.Number)
-                        {
-                            if (c.Input.Number == 0.0 || !Guard.IsFinite(c.Input.Number))
-                            {
-                                c.Write("Value must be nonzero.");
-                                continue;
-                            }
-
-                            ltscale = Math.Abs(c.Input.Number);
-                        }
-                        else if (c.Input.Kind != CadInputKind.None)
+                        if (c.Input.IsNone || c.Input.Kind != CadInputKind.Number)
                         {
                             break;
                         }
 
-                        double scale = ltscale;
+                        if (c.Input.Number == 0.0 || !Guard.IsFinite(c.Input.Number))
+                        {
+                            c.Write("Value must be nonzero.");
+                            continue;
+                        }
+
+                        double scale = Math.Abs(c.Input.Number);
                         ChangeEach(
                             c,
                             "Linetype scale",
@@ -696,27 +725,36 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("LWeight"))
                 {
+                    bool inches = LineweightsInInches(c.Session);
+                    string offered = CommonEntityText(c, e => LineweightShown(e.LineWeight, inches, titleBy: true));
+
                     while (true)
                     {
-                        yield return CadPrompt.ForString("Enter new lineweight", ChangeWeightText(weight));
-                        string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().TrimStart('_') : null;
+                        yield return CadPrompt.ForString("Enter new lineweight", offered);
 
-                        if (typed != null && typed.Length > 0)
+                        if (c.Input.IsNone || c.Input.Kind != CadInputKind.Text)
                         {
-                            if (!ChangeWeight(c, typed, out DxfLineWeight parsed))
-                            {
-                                continue;
-                            }
-
-                            weight = parsed;
+                            break;
                         }
 
-                        DxfLineWeight chosen = weight;
+                        string typed = c.Input.Text.Trim().TrimStart('_');
+
+                        if (typed.Length == 0)
+                        {
+                            break;
+                        }
+
+                        if (!ChangeWeight(c, typed, out DxfLineWeight parsed))
+                        {
+                            continue;
+                        }
+
+                        DxfLineWeight chosen = parsed;
                         ChangeEach(
                             c,
                             "Lineweight",
-                            e => LineweightShown(e.LineWeight),
-                            LineweightShown(chosen),
+                            e => LineweightShown(e.LineWeight, inches),
+                            LineweightShown(chosen, inches),
                             e => e.LineWeight = chosen
                         );
                         break;
@@ -724,56 +762,63 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Thickness"))
                 {
-                    yield return CadPrompt.ForDistance("Specify new thickness", null, null, Length(thickness));
+                    yield return CadPrompt.ForDistance(
+                        "Specify new thickness",
+                        null,
+                        null,
+                        CommonEntityReal(c, e => CadPropertyEditor.TryGetThickness(e, out double t) ? t : 0.0)
+                    );
 
                     if (c.Input.Kind == CadInputKind.Number)
                     {
-                        thickness = c.Input.Number;
+                        double depth = c.Input.Number;
+                        ChangeEach(c, "Thickness", e => null, Length(depth), e => SetThickness(e, depth));
                     }
-                    else if (c.Input.Kind != CadInputKind.None)
-                    {
-                        continue;
-                    }
-
-                    double depth = thickness;
-                    ChangeEach(c, "Thickness", e => null, Length(depth), e => SetThickness(e, depth));
                 }
                 else if (c.Input.Is("TRansparency"))
                 {
+                    string offered = CommonEntityText(c, e => ChangeTransparencyText(e.Transparency));
+
                     while (true)
                     {
-                        yield return CadPrompt.ForString(
-                            "Specify transparency value",
-                            ChangeTransparencyText(transparency)
-                        );
-                        string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : null;
+                        yield return CadPrompt.ForString("Specify transparency value", offered);
 
-                        if (typed != null && typed.Length > 0)
+                        if (c.Input.IsNone || c.Input.Kind != CadInputKind.Text)
                         {
-                            if (string.Equals(typed, "ByLayer", StringComparison.OrdinalIgnoreCase))
-                            {
-                                transparency = DxfTransparency.ByLayer;
-                            }
-                            else if (string.Equals(typed, "ByBlock", StringComparison.OrdinalIgnoreCase))
-                            {
-                                transparency = DxfTransparency.ByBlock;
-                            }
-                            else if (
-                                int.TryParse(typed, NumberStyles.Integer, CultureInfo.InvariantCulture, out int percent)
-                                && percent >= 0
-                                && percent <= 90
-                            )
-                            {
-                                transparency = new DxfTransparency((byte)Math.Floor(255.0 * (100 - percent) / 100.0));
-                            }
-                            else
-                            {
-                                c.Write("Requires an integer between 0 and 90.");
-                                continue;
-                            }
+                            break;
                         }
 
-                        DxfTransparency chosen = transparency;
+                        string typed = c.Input.Text.Trim();
+
+                        if (typed.Length == 0)
+                        {
+                            break;
+                        }
+
+                        DxfTransparency chosen;
+
+                        if (string.Equals(typed, "ByLayer", StringComparison.OrdinalIgnoreCase))
+                        {
+                            chosen = DxfTransparency.ByLayer;
+                        }
+                        else if (string.Equals(typed, "ByBlock", StringComparison.OrdinalIgnoreCase))
+                        {
+                            chosen = DxfTransparency.ByBlock;
+                        }
+                        else if (
+                            int.TryParse(typed, NumberStyles.Integer, CultureInfo.InvariantCulture, out int percent)
+                            && percent >= 0
+                            && percent <= 90
+                        )
+                        {
+                            chosen = new DxfTransparency((byte)Math.Floor(255.0 * (100 - percent) / 100.0));
+                        }
+                        else
+                        {
+                            c.Write("Requires an integer between 0 and 90.");
+                            continue;
+                        }
+
                         ChangeEach(
                             c,
                             "Transparency",
@@ -791,10 +836,28 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("PLotstyle"))
                 {
+                    string offered = CommonEntityText(
+                        c,
+                        e => CadProperties.EntityPlotStyleText(db, e),
+                        StringComparer.OrdinalIgnoreCase
+                    );
+
                     while (true)
                     {
-                        yield return CadPrompt.ForString("Enter new plot style name or [?]", plotStyle);
-                        string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : plotStyle;
+                        yield return CadPrompt.ForString("Enter new plot style name or [?]", offered);
+
+                        if (c.Input.IsNone || c.Input.Kind != CadInputKind.Text)
+                        {
+                            break;
+                        }
+
+                        string typed = c.Input.Text.Trim();
+
+                        if (typed.Length == 0)
+                        {
+                            break;
+                        }
+
                         DxfDBDictionary names = db.PlotStyleNameDictionary;
 
                         if (typed == "?")
@@ -820,7 +883,6 @@ namespace OpenCAD2D
                             continue;
                         }
 
-                        plotStyle = shown;
                         ChangeEach(
                             c,
                             "Plot style",
@@ -839,23 +901,274 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The colour a Color prompt offers back as typed: its number or name.</summary>
-        private static string ChangeColourText(DxfColor colour) => CadPropertyEditor.ColorName(colour);
-
-        /// <summary>A lineweight as the prompt offers it: ByLayer, ByBlock, Default or the width in millimetres.</summary>
-        private static string ChangeWeightText(DxfLineWeight weight)
+        /// <summary>The shared text across selected entities, or "varies" when any two disagree.</summary>
+        private static string CommonEntityText(
+            CadCommandContext c,
+            Func<DxfEntity, string> read,
+            StringComparer comparer = null
+        )
         {
-            switch (weight)
+            StringComparer eq = comparer ?? StringComparer.Ordinal;
+            string shared = null;
+            bool first = true;
+
+            foreach (string handle in c.Selected)
             {
-                case DxfLineWeight.ByLayer:
-                    return "ByLayer";
-                case DxfLineWeight.ByBlock:
-                    return "ByBlock";
-                case DxfLineWeight.ByLineWeightDefault:
-                    return "Default";
-                default:
-                    return ((int)weight / 100.0).ToString("0.##", CultureInfo.InvariantCulture);
+                DxfEntity entity = c.Document.FindEntity(handle);
+
+                if (entity == null)
+                {
+                    continue;
+                }
+
+                string value = read(entity) ?? string.Empty;
+
+                if (first)
+                {
+                    shared = value;
+                    first = false;
+                }
+                else if (!eq.Equals(shared, value))
+                {
+                    return "varies";
+                }
             }
+
+            return shared ?? "varies";
+        }
+
+        /// <summary>The shared numeric value across selected entities formatted with <see cref="Length(double)"/>, or "varies".</summary>
+        private static string CommonEntityReal(CadCommandContext c, Func<DxfEntity, double> read)
+        {
+            double shared = 0.0;
+            bool first = true;
+
+            foreach (string handle in c.Selected)
+            {
+                DxfEntity entity = c.Document.FindEntity(handle);
+
+                if (entity == null)
+                {
+                    continue;
+                }
+
+                double value = read(entity);
+
+                if (first)
+                {
+                    shared = value;
+                    first = false;
+                }
+                else if (Math.Abs(shared - value) > 1E-9)
+                {
+                    return "varies";
+                }
+            }
+
+            return first ? "varies" : Length(shared);
+        }
+
+        /// <summary>The shared elevation across selected entities formatted with <see cref="Length(double)"/>, or "varies".</summary>
+        private static string CommonElevation(CadCommandContext c)
+        {
+            double shared = 0.0;
+            bool first = true;
+
+            foreach (string handle in c.Selected)
+            {
+                DxfEntity entity = c.Document.FindEntity(handle);
+
+                if (entity == null)
+                {
+                    continue;
+                }
+
+                if (!TryGetElevation(entity, out double z))
+                {
+                    return "varies";
+                }
+
+                if (first)
+                {
+                    shared = z;
+                    first = false;
+                }
+                else if (Math.Abs(shared - z) > 1E-9)
+                {
+                    return "varies";
+                }
+            }
+
+            return first ? "varies" : Length(shared);
+        }
+
+        private static bool TryGetElevation(DxfEntity entity, out double z)
+        {
+            switch (entity)
+            {
+                case DxfLine line:
+                    if (Math.Abs(line.StartPoint.Z - line.EndPoint.Z) > 1E-9)
+                    {
+                        z = 0.0;
+                        return false;
+                    }
+
+                    z = line.StartPoint.Z;
+                    return true;
+                case DxfCircle circle:
+                    z = circle.Center.Z;
+                    return true;
+                case DxfArc arc:
+                    z = arc.Center.Z;
+                    return true;
+                case DxfDBText text:
+                    z = text.Position.Z;
+                    return true;
+                case DxfMText mtext:
+                    z = mtext.Location.Z;
+                    return true;
+                case DxfEllipse ellipse:
+                    if (
+                        Math.Abs(ellipse.MajorAxis.Z) > 1E-9
+                        || Math.Abs(ellipse.Normal.X) > 1E-9
+                        || Math.Abs(ellipse.Normal.Y) > 1E-9
+                    )
+                    {
+                        z = 0.0;
+                        return false;
+                    }
+
+                    z = ellipse.Center.Z;
+                    return true;
+                case DxfSpline spline:
+                    return TryUniformSplineZ(spline, out z);
+                case DxfBlockReference block:
+                    z = block.Position.Z;
+                    return true;
+                case DxfDBPoint point:
+                    z = point.Position.Z;
+                    return true;
+                case DxfPolyline polyline:
+                    z = polyline.Elevation;
+                    return true;
+                case DxfPolyline2d polyline2d:
+                    z = polyline2d.Elevation;
+                    return true;
+                case DxfHatch hatch:
+                    z = hatch.Normal.Z < 0.0 ? -hatch.Elevation : hatch.Elevation;
+                    return true;
+                case DxfSolid solid:
+                {
+                    double first = solid.GetPointAt(0).Z;
+
+                    for (short i = 1; i < 4; i++)
+                    {
+                        if (Math.Abs(solid.GetPointAt(i).Z - first) > 1E-9)
+                        {
+                            z = 0.0;
+                            return false;
+                        }
+                    }
+
+                    z = first;
+                    return true;
+                }
+                case DxfRay ray:
+                    if (Math.Abs(ray.UnitDir.Z) > 1E-9)
+                    {
+                        z = 0.0;
+                        return false;
+                    }
+
+                    z = ray.BasePoint.Z;
+                    return true;
+                case DxfXline xline:
+                    if (Math.Abs(xline.UnitDir.Z) > 1E-9)
+                    {
+                        z = 0.0;
+                        return false;
+                    }
+
+                    z = xline.BasePoint.Z;
+                    return true;
+                case DxfLeader leader when leader.NumVertices > 0:
+                {
+                    double first = leader.VertexAt(0).Z;
+
+                    for (int i = 1; i < leader.NumVertices; i++)
+                    {
+                        if (Math.Abs(leader.VertexAt(i).Z - first) > 1E-9)
+                        {
+                            z = 0.0;
+                            return false;
+                        }
+                    }
+
+                    z = first;
+                    return true;
+                }
+                case DxfTolerance tolerance:
+                    z = tolerance.Location.Z;
+                    return true;
+                case DxfWipeout wipeout:
+                    wipeout.GetOrientation(out GeoPoint3 origin, out GeoVector3 u, out GeoVector3 v);
+
+                    if (Math.Abs(u.Z) > 1E-9 || Math.Abs(v.Z) > 1E-9)
+                    {
+                        z = 0.0;
+                        return false;
+                    }
+
+                    z = origin.Z;
+                    return true;
+                default:
+                    z = 0.0;
+                    return false;
+            }
+        }
+
+        private static bool TryUniformSplineZ(DxfSpline spline, out double z)
+        {
+            int count = spline.NumControlPoints;
+
+            if (count > 0)
+            {
+                double first = spline.GetControlPointAt(0).Z;
+
+                for (int i = 1; i < count; i++)
+                {
+                    if (Math.Abs(spline.GetControlPointAt(i).Z - first) > 1E-9)
+                    {
+                        z = 0.0;
+                        return false;
+                    }
+                }
+
+                z = first;
+                return true;
+            }
+
+            count = spline.NumFitPoints;
+
+            if (count > 0)
+            {
+                double first = spline.GetFitPointAt(0).Z;
+
+                for (int i = 1; i < count; i++)
+                {
+                    if (Math.Abs(spline.GetFitPointAt(i).Z - first) > 1E-9)
+                    {
+                        z = 0.0;
+                        return false;
+                    }
+                }
+
+                z = first;
+                return true;
+            }
+
+            z = 0.0;
+            return false;
         }
 
         /// <summary>A transparency as the prompt offers it: ByLayer, ByBlock, or a per cent from 0 to 90.</summary>
@@ -877,8 +1190,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// A lineweight typed at CHANGE: ByLayer, ByBlock, Default or a width in millimetres, rounded to AutoCAD's nearest with
-        /// a word where it is not one; false, with the line AutoCAD writes, where it is not a lineweight.
+        /// A lineweight typed at -LWEIGHT, -LAYER, VPLAYER, CHPROP or CHANGE: ByLayer, ByBlock, Default or a width in
+        /// millimetres (LWUNITS = 1) or inches (LWUNITS = 0), rounded to AutoCAD's nearest with a word where it is not
+        /// one; false, with the line AutoCAD writes, where it is not a lineweight.
         /// </summary>
         private static bool ChangeWeight(CadCommandContext c, string typed, out DxfLineWeight weight)
         {
@@ -902,28 +1216,33 @@ namespace OpenCAD2D
             }
 
             if (
-                !double.TryParse(typed, NumberStyles.Float, CultureInfo.InvariantCulture, out double millimetres)
-                || double.IsNaN(millimetres)
-                || double.IsInfinity(millimetres)
+                !double.TryParse(typed, NumberStyles.Float, CultureInfo.InvariantCulture, out double width)
+                || double.IsNaN(width)
+                || double.IsInfinity(width)
             )
             {
                 c.Write("A weight in lineweight units is required.");
                 return false;
             }
 
-            if (millimetres < 0.0)
+            if (width < 0.0)
             {
                 c.Write("Invalid lweight number.");
                 return false;
             }
 
-            int nearest = NearestLineweight(millimetres * 100.0);
+            bool inches = LineweightsInInches(c.Session);
+            double hundredths = inches ? width * 2540.0 : width * 100.0;
+            int nearest = NearestLineweight(hundredths);
+            bool rounded = inches
+                ? Math.Abs(LineweightInches(nearest) - width) > 1E-9
+                : Math.Abs(nearest - hundredths) > 1E-9;
 
-            if (Math.Abs(nearest - millimetres * 100.0) > 1E-9)
+            if (rounded)
             {
                 c.Write(
                     "Lineweight rounded to nearest valid value of "
-                        + LineweightShown((DxfLineWeight)nearest).Replace("None", "0.00 mm")
+                        + LineweightRoundedText((DxfLineWeight)nearest, inches)
                 );
             }
 
@@ -998,6 +1317,12 @@ namespace OpenCAD2D
                 case DxfDBText text:
                     text.TransformBy(GeoTransform3.Translation(new GeoVector3(0.0, 0.0, level - text.Position.Z)));
                     break;
+                case DxfMText mtext:
+                    mtext.Location = new GeoPoint3(mtext.Location.X, mtext.Location.Y, level);
+                    break;
+                case DxfEllipse ellipse:
+                    ellipse.Center = new GeoPoint3(ellipse.Center.X, ellipse.Center.Y, level);
+                    break;
                 case DxfBlockReference block:
                     block.Position = new GeoPoint3(block.Position.X, block.Position.Y, level);
                     break;
@@ -1009,6 +1334,12 @@ namespace OpenCAD2D
                     break;
                 case DxfPolyline2d polyline2d:
                     polyline2d.Elevation = level;
+                    break;
+                case DxfHatch hatch:
+                    hatch.Elevation = hatch.Normal.Z < 0.0 ? -level : level;
+                    break;
+                case DxfTolerance tolerance:
+                    tolerance.Location = new GeoPoint3(tolerance.Location.X, tolerance.Location.Y, level);
                     break;
             }
         }

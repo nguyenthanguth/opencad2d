@@ -158,7 +158,9 @@ namespace OpenCAD2D
                 made.Normal = normal;
                 made.Position = At(piece.X, piece.Y);
                 made.Height = piece.Height;
-                made.TextString = marks + piece.Text;
+                // AutoCAD 2021: every literal % of the exploded MTEXT becomes %%% in the TEXT so TEXT does not re-decode %% codes.
+                string escaped = piece.Text.IndexOf('%') >= 0 ? piece.Text.Replace("%", "%%%") : piece.Text;
+                made.TextString = marks + escaped;
                 made.Rotation = turn;
 
                 if (Math.Abs(piece.WidthFactor - 1.0) > 1E-9)

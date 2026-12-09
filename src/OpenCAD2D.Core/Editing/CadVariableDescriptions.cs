@@ -49,6 +49,7 @@ namespace OpenCAD2D
                 "1 lets a routine be found in the old way, by the folder you are in; 0 searches only the trusted ones.",
             ["UNDOCTL"] =
                 "The state of Undo, as a sum: 1 on, 2 one step only, 4 automatic, 8 a group open, 16 combine, 32 layer.",
+            ["UNDOMARKS"] = "The number of marks currently placed in the Undo control stream by UNDO Mark.",
             ["DATE"] =
                 "The date and time now, as a Julian date with the time as a fraction of a day, such as 2461374.9263.",
             ["CDATE"] = "The date and time now, as a number: 20261130.101349 is the 30th of November 2026 at 10:13:49.",
@@ -166,6 +167,10 @@ namespace OpenCAD2D
                 "The running object snaps, as a sum of bits: 1 end, 2 mid, 4 centre, 8 node, 16 quadrant, 32 intersection, 64 insertion, 128 perpendicular, 256 tangent, 512 nearest. 16384 keeps them ticked but off.",
             ["OSNAPZ"] =
                 "Whether object snaps work at the elevation of the drawing (1) or at the height of the object (0).",
+            ["OSNAPCOORD"] =
+                "Whether coordinates typed on the command line override running object snaps: 0 snaps override, 1 keyboard overrides, 2 keyboard overrides except scripts.",
+            ["OSOPTIONS"] =
+                "Object snap options, as a sum of bits: 1 ignores hatch objects, 2 ignores negative Z with Dynamic UCS, 4 ignores dimension extension line endpoints.",
             ["QPMODE"] =
                 "Quick Properties: 1 shows the panel for any objects selected, 2 only for kinds with their own quick-property list; 0 and below keep it off.",
             ["QPLOCATION"] = "Where the Quick Properties panel goes: 0 by the cursor, 1 where it was left.",
@@ -243,15 +248,27 @@ namespace OpenCAD2D
                 "Which kind of polyline PLINE makes: 0 the old kind, 1 the lightweight kind; 2 also converts an old one when it is opened.",
             ["PEDITACCEPT"] = "1 turns an object into a polyline when PEDIT is told to without asking, 0 asks first.",
             ["POLYSIDES"] = "The number of sides POLYGON starts with, 3 to 1024.",
+            ["DONUTID"] = "The default inside diameter DONUT starts with, 0 or above.",
+            ["DONUTOD"] = "The default outside diameter DONUT starts with, above 0.",
             ["CIRCLERAD"] = "The radius CIRCLE offers as its default, in drawing units. 0 offers none.",
             ["CHAMFERA"] = "The first distance CHAMFER cuts back each line, in drawing units.",
             ["CHAMFERB"] = "The second distance CHAMFER cuts back, in drawing units.",
+            ["CHAMFERC"] = "The chamfer length on the first line when CHAMFER uses the Angle method, in drawing units.",
+            ["CHAMFERD"] =
+                "The chamfer angle from the first line when CHAMFER uses the Angle method, in the drawing's angle units.",
+            ["CHAMMODE"] =
+                "How CHAMFER sizes a bevel: 0 two distances (CHAMFERA, CHAMFERB), 1 length and angle (CHAMFERC, CHAMFERD).",
             ["FILLETRAD"] =
                 "The radius FILLET rounds a corner with, in drawing units: 10 rounds a corner with a 10 mm arc.",
+            ["TRIMMODE"] = "1 trims the selected edges to the fillet arc or chamfer line, 0 leaves them as they are.",
             ["OFFSETDIST"] =
                 "The distance OFFSET offers as its default, in drawing units. A negative value makes it ask for a through point.",
             ["TRIMEXTENDMODE"] =
                 "How TRIM and EXTEND start: 1 Quick, where every object is an edge and you just pick what to cut or lengthen; 0 Standard, where you choose the edges first.",
+            ["EDGEMODE"] =
+                "Whether TRIM and EXTEND in Standard mode extend cutting and boundary edges past their ends: 0 only the edge itself, 1 along its imaginary extension.",
+            ["PROJMODE"] =
+                "How TRIM and EXTEND project objects to find intersections: 0 None (true 3D), 1 UCS XY plane, 2 current view plane.",
             ["COPYMODE"] = "0 lets COPY repeat until you stop it, 1 copies once.",
             ["MIRRTEXT"] = "1 mirrors a text with the objects, so it reads backwards; 0 leaves it readable.",
             ["MIRRHATCH"] = "1 mirrors the pattern of a hatch with MIRROR, 0 keeps the pattern as it was.",
@@ -270,6 +287,8 @@ namespace OpenCAD2D
             ["SPLMETHOD"] = "Whether SPLINE makes its curve from fit points (0) or control vertices (1).",
             ["SORTENTS"] =
                 "Which operations draw objects in the order they were made, as a sum of bits. 127 sorts for all of them.",
+            ["DRAWORDERCTL"] =
+                "Controls draw order display and inheritance for edited objects (0 to 3; 3 enables full draw order). OpenCAD2D keeps the value but does not act on it.",
             ["IMAGEFRAME"] = "Whether the frames of attached images are shown (1) or hidden (0).",
             ["WIPEOUTFRAME"] = "Whether the frame of a wipeout is shown (1), hidden (0) or shown but not plotted (2).",
             ["XCLIPFRAME"] = "Whether the boundary of a clipped reference is shown (1) or hidden (0).",
@@ -308,6 +327,20 @@ namespace OpenCAD2D
             ["TEXTSTYLE"] = "The text style new text takes.",
             ["TEXTJUSTIFY"] =
                 "The default justification new single-line text uses; updated by Justify in TEXT and -TEXT (\".\" until set).",
+            ["TEXTFILL"] =
+                "1 fills TrueType fonts when plotting and rendering, 0 draws their outlines. OpenCAD2D keeps the value but does not act on it.",
+            ["TEXTEVAL"] =
+                "1 evaluates text starting with ( or ! as AutoLISP at command-line text prompts; 0 takes all text literally.",
+            ["TSPACEFAC"] =
+                "The line-spacing distance factor for multiline text (0.25 to 4.0, default 1.0), updated by -MTEXT Line spacing.",
+            ["TSPACETYPE"] =
+                "The line-spacing type for multiline text: 1 At least, 2 Exactly; updated by -MTEXT Line spacing.",
+            ["MTEXTCOLUMN"] =
+                "The default column mode for new multiline text: 0 no columns, 1 dynamic manual height, 2 dynamic auto height. OpenCAD2D keeps the value but does not act on it.",
+            ["MTEXTFIXED"] =
+                "How the in-place multiline text editor displays text: 0 or 1 sized to the object, 2 scaled/rotated to stay readable. OpenCAD2D keeps the value but does not act on it.",
+            ["TEXTEDITMODE"] =
+                "0 lets TEXTEDIT repeat for multiple annotation objects until Enter, 1 ends after editing a single object.",
             ["TEXTLAYER"] = "The layer new text goes on; \"use current\" takes the current layer.",
             ["DIMLAYER"] = "The layer new dimensions go on; \"use current\" takes the current layer.",
             ["CANNOSCALE"] = "The current annotation scale, such as 1:50, which annotative objects take when made.",
@@ -523,6 +556,15 @@ namespace OpenCAD2D
                 "How a new dimension is tied to what it dimensions: 0 exploded into pieces, 1 not associative, 2 associative.",
             ["DIMCONTINUEMODE"] =
                 "What a row of continued or baseline dimensions is drawn in: 1 the style and layer of the dimension it goes on from, 0 the current style and layer.",
+            ["WORLDUCS"] = "1 when the current UCS is the world coordinate system, 0 otherwise.",
+            ["UCSVIEW"] = "1 saves the current UCS with a named view saved by -VIEW Save, 0 does not.",
+            ["VIEWTWIST"] = "The view twist angle of the current viewport, in radians.",
+            ["VIEWDIR"] = "The viewing direction of the current viewport in the current UCS.",
+            ["SCREENSIZE"] = "The width and height of the current viewport, in pixels.",
+            ["VSMIN"] =
+                "The lower-left corner of the visible area of the current view in the current UCS (the presenter has no separate virtual screen).",
+            ["VSMAX"] =
+                "The upper-right corner of the visible area of the current view in the current UCS (the presenter has no separate virtual screen).",
         };
 
         /// <summary>The line for a variable; empty for one that has none.</summary>

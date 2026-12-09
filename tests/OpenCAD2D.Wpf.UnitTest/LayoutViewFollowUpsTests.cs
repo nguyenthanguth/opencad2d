@@ -192,7 +192,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 // does (view-restore-redo-l2.out), so ZOOM P prints "No previous view saved." and stays at 200 @ (100,50).
                 Run(model, "REDO");
                 Assert.True(model.Space.IsModel);
-                Run(model, "REDO");
+                Run(model, "MREDO", "1");
                 Assert.Equal("Layout1", model.Space.Name);
                 Assert.Equal(200.0, ViewSize(model), 6);
                 Assert.Equal(100.0, model.View.CenterX, 6);

@@ -155,8 +155,8 @@ namespace OpenCAD2D.UnitTest
             Run(session, "POLYGON", "4", P(0, 0), "I", "10");
 
             DxfPolyline square = Assert.Single(All<DxfPolyline>(document.ModelSpace));
-            GeoPoint2 first = square.GetPoint2dAt(3);
-            GeoPoint2 second = square.GetPoint2dAt(0);
+            GeoPoint2 first = square.GetPoint2dAt(1);
+            GeoPoint2 second = square.GetPoint2dAt(2);
             Assert.Equal(Math.PI / 6.0, Math.Atan2(second.Y - first.Y, second.X - first.X), 9);
         }
 

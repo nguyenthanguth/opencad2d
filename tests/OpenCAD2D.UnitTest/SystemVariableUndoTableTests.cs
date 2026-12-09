@@ -35,7 +35,11 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "SETBYLAYERMODE", "0", 0, true };
             yield return new object[] { "CIRCLERAD", "5", 5.0, true };
             yield return new object[] { "POLYSIDES", "6", 6, true };
+            yield return new object[] { "DONUTID", "2.5", 2.5, true };
+            yield return new object[] { "DONUTOD", "5", 5.0, true };
             yield return new object[] { "TRIMEXTENDMODE", "0", 0, true };
+            yield return new object[] { "EDGEMODE", "1", 1, true };
+            yield return new object[] { "PROJMODE", "0", 0, true };
             yield return new object[] { "INSUNITSDEFSOURCE", "4", 4, true };
             yield return new object[] { "INSUNITSDEFTARGET", "4", 4, true };
             yield return new object[] { "ARRAYASSOCIATIVITY", "0", 0, true };
@@ -46,9 +50,11 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "HIGHLIGHT", "0", 0, true };
             yield return new object[] { "PICKAUTO", "0", 0, true };
             yield return new object[] { "PICKDRAG", "0", 0, true };
+            yield return new object[] { "OSNAPCOORD", "1", 1, true };
             yield return new object[] { "OSNAPZ", "1", 1, true };
             yield return new object[] { "XREFTYPE", "1", 1, true };
             yield return new object[] { "XLOADCTL", "0", 0, true };
+            yield return new object[] { "OSOPTIONS", "0", 0, true };
             yield return new object[] { "HPDLGMODE", "0", 0, true };
             yield return new object[] { "HPBOUND", "0", 0, true };
             yield return new object[] { "HPBOUNDRETAIN", "1", 1, true };
@@ -79,8 +85,16 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "GFSHIFT", "1", 1, true };
             yield return new object[] { "DIMLAYER", "0", "0", true };
             yield return new object[] { "TEXTLAYER", "0", "0", true };
+            yield return new object[] { "TEXTFILL", "0", 0, true };
+            yield return new object[] { "TEXTEVAL", "1", 1, true };
+            yield return new object[] { "TSPACEFAC", "1.5", 1.5, true };
+            yield return new object[] { "TSPACETYPE", "2", 2, true };
+            yield return new object[] { "MTEXTCOLUMN", "0", 0, true };
+            yield return new object[] { "MTEXTFIXED", "0", 0, true };
+            yield return new object[] { "TEXTEDITMODE", "1", 1, true };
             yield return new object[] { "ERRNO", "7", 7, false };
             yield return new object[] { "BLIPMODE", "1", 1, true };
+            yield return new object[] { "DRAWORDERCTL", "0", 0, true };
             yield return new object[] { "MENUECHO", "1", 1, true };
             yield return new object[] { "LASTPOINT", "1,2,0", new[] { 1.0, 2.0, 0.0 }, true };
             yield return new object[] { "OLEFRAME", "0", 0, true };
@@ -136,10 +150,13 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "TILEMODE", "0", 0, true };
             // UCSMAN's three settings, undone by U in AutoCAD 2021 (probeB in ReviewU4ViewTests).
             yield return new object[] { "UCSSELECTMODE", "0", 0, true };
+            yield return new object[] { "UCSVIEW", "0", 0, true };
             yield return new object[] { "UCSVP", "0", 0, true };
             yield return new object[] { "UCSFOLLOW", "1", 1, true };
             yield return new object[] { "CTAB", "Layout1", "Layout1", true };
             yield return new object[] { "LAYOUTREGENCTL", "0", 0, true };
+            yield return new object[] { "TRIMMODE", "0", 0, true };
+            yield return new object[] { "CHAMMODE", "1", 1, true };
         }
 
         [Theory]

@@ -125,7 +125,13 @@ namespace OpenCAD2D.UnitTest
             Run(session, "CHAMFER?");
 
             Assert.Equal(
-                new[] { "CHAMFERA          0.0000", "CHAMFERB          0.0000" },
+                new[]
+                {
+                    "CHAMFERA          0.0000",
+                    "CHAMFERB          0.0000",
+                    "CHAMFERC          0.0000",
+                    "CHAMFERD          0",
+                },
                 session.History.Skip(before + 1)
             );
 
@@ -260,6 +266,9 @@ namespace OpenCAD2D.UnitTest
                     "CETRANSPARENCY",
                     "CHAMFERA",
                     "CHAMFERB",
+                    "CHAMFERC",
+                    "CHAMFERD",
+                    "CHAMMODE",
                     "CIRCLERAD",
                     "CLAYER",
                     "CMDACTIVE",
@@ -361,9 +370,13 @@ namespace OpenCAD2D.UnitTest
                     "DIMUPT",
                     "DIMZIN",
                     "DISTANCE",
+                    "DONUTID",
+                    "DONUTOD",
+                    "DRAWORDERCTL",
                     "DWGNAME",
                     "DWGPREFIX",
                     "DYNCONSTRAINTMODE",
+                    "EDGEMODE",
                     "ELEVATION",
                     "ERRNO",
                     "EXPERT",
@@ -433,6 +446,8 @@ namespace OpenCAD2D.UnitTest
                     "MIRRTEXT",
                     "MLEADERSCALE",
                     "MSLTSCALE",
+                    "MTEXTCOLUMN",
+                    "MTEXTFIXED",
                     "NOMUTT",
                     "OBJECTISOLATIONMODE",
                     "OFFSETDIST",
@@ -440,7 +455,9 @@ namespace OpenCAD2D.UnitTest
                     "OLEHIDE",
                     "OLEQUALITY",
                     "ORTHOMODE",
+                    "OSNAPCOORD",
                     "OSNAPZ",
+                    "OSOPTIONS",
                     "PARAMETERCOPYMODE",
                     "PARAMETERSSTATUS",
                     "PDFFRAME",
@@ -464,6 +481,7 @@ namespace OpenCAD2D.UnitTest
                     "POLYSIDES",
                     "PRODUCT",
                     "PROGRAM",
+                    "PROJMODE",
                     "PSLTSCALE",
                     "QTEXTMODE",
                     "REFEDITNAME",
@@ -474,6 +492,7 @@ namespace OpenCAD2D.UnitTest
                     "REVCLOUDGRIPS",
                     "REVCLOUDMAXARCLENGTH",
                     "REVCLOUDMINARCLENGTH",
+                    "SCREENSIZE",
                     "SECURELOAD",
                     "SELECTIONCYCLING",
                     "SELECTSIMILARMODE",
@@ -501,6 +520,9 @@ namespace OpenCAD2D.UnitTest
                     "TDUPDATE",
                     "TDUSRTIMER",
                     "TDUUPDATE",
+                    "TEXTEDITMODE",
+                    "TEXTEVAL",
+                    "TEXTFILL",
                     "TEXTJUSTIFY",
                     "TEXTLAYER",
                     "TEXTSIZE",
@@ -508,16 +530,21 @@ namespace OpenCAD2D.UnitTest
                     "THICKNESS",
                     "TILEMODE",
                     "TRIMEXTENDMODE",
+                    "TRIMMODE",
                     "TRUSTEDPATHS",
+                    "TSPACEFAC",
+                    "TSPACETYPE",
                     "UCSFOLLOW",
                     "UCSICON",
                     "UCSNAME",
                     "UCSORG",
                     "UCSSELECTMODE",
+                    "UCSVIEW",
                     "UCSVP",
                     "UCSXDIR",
                     "UCSYDIR",
                     "UNDOCTL",
+                    "UNDOMARKS",
                     "UNITMODE",
                     "USERI1",
                     "USERI2",
@@ -530,11 +557,16 @@ namespace OpenCAD2D.UnitTest
                     "USERR4",
                     "USERR5",
                     "VIEWCTR",
+                    "VIEWDIR",
                     "VIEWSIZE",
+                    "VIEWTWIST",
                     "VISRETAIN",
+                    "VSMAX",
+                    "VSMIN",
                     "WIPEOUTFRAME",
                     "WMFBKGND",
                     "WMFFOREGND",
+                    "WORLDUCS",
                     "XCLIPFRAME",
                     "XEDIT",
                     "XFADECTL",
@@ -548,8 +580,8 @@ namespace OpenCAD2D.UnitTest
             // 1, 2, 3, 5, 4b, 4a and 1b, MLINE, MLEDIT and MLSTYLE, IMAGEADJUST, -IMAGEADJUST, ATTEXT and -ATTEXT, INSERTOBJ, and
             // -OBJECTSCALE, AIOBJECTSCALEADD and AIOBJECTSCALEREMOVE, OBJECTSCALE, REFEDIT, -REFEDIT, REFSET and REFCLOSE, and
             // HATCHSETORIGIN, TABLEEXPORT, VPMAX, VPMIN and REVCLOUDPROPERTIES, CENTERMARK and CENTERLINE, WMFIN, MIRROR3D, SPLINE and BLEND, OOPS and WIPEOUT, SELECTSIMILAR, ADDSELECTED and TEXTSCR,
-            // and LAYMRG, -LAYMRG, LAYDEL, -LAYDEL, LAYCUR, LAYMCUR, LAYMCH, -LAYMCH, COPYTOLAYER, -COPYTOLAYER, -DIMSTYLE and DIMUPDATE, SCALETEXT, JUSTIFYTEXT, TXT2MTXT and ATTDISP, ARRAYPATH, OVERKILL and -OVERKILL, PUBLISH and -PUBLISH, STYLESMANAGER, REVERSE, SETBYLAYER, CHPROP, BURST, TXTEXP and CHSPACE, ARRAYEDIT, FIELD and UPDATEFIELD, DWGPROPS, HYPERLINK, -HYPERLINK, GROUPEDIT, ATTREDEF, HATCHGENERATEBOUNDARY, HATCHSETBOUNDARY, -HATCHEDIT, MATCHCELL, EDITTABLECELL, IMAGEQUALITY, and the block authoring BPARAMETER, BACTION, BVSTATE, -BVSTATE, BVHIDE, BVSHOW, BTESTBLOCK and BAUTHORPALETTECLOSE, LAYWALK, LAYTRANS, ADCENTER and ADCCLOSE, FILL, QTEXT, LIMITS, TIME, STATUS, MULTIPLE, TRACE, SKETCH, MASSPROP, MINSERT, DIMINSPECT, -DIMINSPECT, PDFATTACH, -PDFATTACH, PDFADJUST, -PDFADJUST, PDFCLIP, PDFLAYERS, -PDFUNDERLAY, WMFOUT, PSOUT, STLOUT, SVGOUT, TOOLPALETTES, TOOLPALETTESCLOSE the 31 parametric constraint commands, and DATALINK, DATALINKUPDATE, DATAEXTRACTION and -DATAEXTRACTION, SELECT (L8), 3DPOLY and DTEXT, and -PAGESETUP, and SYSVDLG, and CLIP and ADJUST, and HELP, and -TEXT, and LAYERCLOSE, and XPLODE, and AIMLEADEREDITADD and AIMLEADEREDITREMOVE.
-            Assert.Equal(405, registry.Commands.Count);
+            // and LAYMRG, -LAYMRG, LAYDEL, -LAYDEL, LAYCUR, LAYMCUR, LAYMCH, -LAYMCH, COPYTOLAYER, -COPYTOLAYER, -DIMSTYLE and DIMUPDATE, SCALETEXT, JUSTIFYTEXT, TXT2MTXT and ATTDISP, ARRAYPATH, OVERKILL and -OVERKILL, PUBLISH and -PUBLISH, STYLESMANAGER, REVERSE, SETBYLAYER, -SETBYLAYER, CHPROP, BURST, TXTEXP and CHSPACE, ARRAYEDIT, FIELD and UPDATEFIELD, DWGPROPS, HYPERLINK, -HYPERLINK, GROUPEDIT, ATTREDEF, HATCHGENERATEBOUNDARY, HATCHSETBOUNDARY, -HATCHEDIT, MATCHCELL, EDITTABLECELL, IMAGEQUALITY, and the block authoring BPARAMETER, BACTION, BVSTATE, -BVSTATE, BVHIDE, BVSHOW, BTESTBLOCK and BAUTHORPALETTECLOSE, LAYWALK, LAYTRANS, ADCENTER and ADCCLOSE, FILL, QTEXT, LIMITS, TIME, STATUS, MULTIPLE, TRACE, SKETCH, MASSPROP, MINSERT, DIMINSPECT, -DIMINSPECT, PDFATTACH, -PDFATTACH, PDFADJUST, -PDFADJUST, PDFCLIP, PDFLAYERS, -PDFUNDERLAY, WMFOUT, PSOUT, STLOUT, SVGOUT, TOOLPALETTES, TOOLPALETTESCLOSE the 31 parametric constraint commands, and DATALINK, DATALINKUPDATE, DATAEXTRACTION and -DATAEXTRACTION, SELECT (L8), 3DPOLY and DTEXT, and -PAGESETUP, and SYSVDLG, and CLIP and ADJUST, and HELP, and -TEXT, and LAYERCLOSE, and XPLODE, and AIMLEADEREDITADD and AIMLEADEREDITREMOVE, and -OSNAP, and DBLIST, and MREDO, and VIEWRES.
+            Assert.Equal(410, registry.Commands.Count);
             Assert.NotNull(registry.Find("SETVAR"));
             Assert.Null(registry.Find("PDMODE"));
             Assert.True(registry.FindVariable("PDMODE").IsInDrawing);

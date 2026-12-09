@@ -92,7 +92,7 @@ namespace OpenCAD2D.UnitTest
 
             // The world point (100, 60) is 10 along the X axis of the UCS, which points up the world's Y.
             Run(session, "ID", P(100, 60));
-            Assert.Equal("X = 10.0000     Y = 0.0000     Z = 0.0000", session.History.Last());
+            Assert.Equal(" X = 10.0000     Y = 0.0000     Z = 0.0000", session.History.Last());
             Run(session, "DIST", P(100, 50), P(100, 60));
             Assert.Contains(session.History, l =>
                 l.StartsWith("Delta X = 10.0000,  Delta Y = 0.0000", StringComparison.Ordinal)
@@ -170,11 +170,11 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "UCS", "W", "UCS", "NA", "R", "tilted30");
             Assert.Equal("Tilted30", systems.Current.Name);
-            Run(session, "UCS", "NA", "R", "Nothing");
-            Assert.Equal("Cannot find UCS Nothing.", session.History.Last());
+            Run(session, "UCS", "NA", "R", "Nothing", Enter);
+            Assert.Contains("Cannot find UCS \"Nothing\".", session.History);
 
             Run(session, "UCS", "NA", "D", "T*");
-            Assert.Equal("1 UCS deleted.", session.History.Last());
+            Assert.Equal("Deleted 1 UCS name.", session.History.Last());
             Assert.Empty(systems.Named);
             Assert.Null(systems.Current.Name);
             Assert.Equal(Math.PI / 6.0, systems.Current.Angle, 12);
@@ -381,11 +381,11 @@ namespace OpenCAD2D.UnitTest
             Assert.Empty(All<DxfLine>(document.ModelSpace));
             Assert.True(document.Ucs.Current.IsWorld);
 
-            Run(session, "REDO", "REDO");
+            Run(session, "MREDO", "2");
             Assert.Equal(Math.PI / 6.0, document.Ucs.Current.Angle, 12);
             Assert.Single(All<DxfLine>(document.ModelSpace));
 
-            Run(session, "REDO");
+            Run(session, "MREDO", "1");
             Assert.Equal(2, All<DxfLine>(document.ModelSpace).Count);
             Assert.Equal(Math.PI / 6.0, document.Ucs.Current.Angle, 12);
         }

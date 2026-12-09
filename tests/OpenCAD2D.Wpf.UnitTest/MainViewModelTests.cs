@@ -149,7 +149,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                 CadView view = model.View;
                 Assert.Same(view, model.Session.View);
 
-                // The room, 4 000 by 3 000, fills 90 per cent of the canvas's height: 540 / 3 000.
+                // Initial open fits the room (4 000 by 3 000) with 5% breathing room (0.18); explicit Z E uses AutoCAD 2021's 1/180 margin.
+                double expectedPpu = 600.0 * (1.0 - 2.0 * CadZoom.ExtentsMarginFraction) / 3000.0;
                 Assert.Equal(2000.0, view.CenterX, 6);
                 Assert.Equal(1500.0, view.CenterY, 6);
                 Assert.Equal(0.18, view.PixelsPerUnit, 9);
@@ -167,7 +168,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 Assert.Equal(string.Empty, model.Prompt);
                 Assert.Equal(2000.0, view.CenterX, 6);
-                Assert.Equal(0.18, view.PixelsPerUnit, 12);
+                Assert.Equal(expectedPpu, view.PixelsPerUnit, 12);
                 Assert.True(model.Revision > revision);
 
                 // A window from (1 000, 500) to (2 000, 1 500) by two clicks fills the canvas's height: 600 / 1 000.
@@ -180,7 +181,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 model.Execute("ZOOM P");
 
-                Assert.Equal(0.18, view.PixelsPerUnit, 6);
+                Assert.Equal(expectedPpu, view.PixelsPerUnit, 6);
             }
         }
 
