@@ -4,6 +4,9 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `DIMEDIT` `Oblique` on mirrored (flipped `-Z`) linear and aligned dimensions now applies the typed angle around the flipped normal and clears perpendicular or parallel obliquing angles to `0`, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+- **FIXED.** `DIMJOGLINE` on mirrored (flipped `-Z`) rotated dimensions with oblique extension lines now lands picked and default jogs on the mirrored dimension line, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+- **FIXED.** `TRIM` and `EXTEND` now trim and extend mirrored (flipped `-Z`) linear and aligned dimensions along their mirrored dimension line and oblique extension lines, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** Redrawing plan dimensions with `Normal.Z < 0` (via `DIMOVERRIDE`, `-DIMSTYLE`, annotative scale or grip drag) now places the block in the dimension's OCS and computes aligned/rotated oblique extension lines along `LineAngle - Oblique`, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** Associative path-array row grips now survive row-major item order in Divide arrays and preserve row count and negative row spacing when dragged while row spacing is negative (`docs/presenter/editing.md`).
 - **FIXED.** The Properties list of `QSELECT` for `Leader` now includes `Annotative scale` when a drawing holds both plain and annotative `LEADER` entities (`docs/presenter/editing.md`).

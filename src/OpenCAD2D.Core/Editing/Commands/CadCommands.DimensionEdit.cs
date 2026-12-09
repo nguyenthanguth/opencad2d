@@ -41,6 +41,7 @@ namespace OpenCAD2D
 
             string text = null;
             double angle = 0.0;
+            double typedAngle = 0.0;
             double? textAngle = null;
 
             if (kind == "New")
@@ -79,7 +80,8 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                angle = Turned(c.Session.Ucs.AngleToWorld(c.Input.Number));
+                typedAngle = c.Input.Number;
+                angle = Turned(c.Session.Ucs.AngleToWorld(typedAngle));
             }
 
             string property =
@@ -133,7 +135,16 @@ namespace OpenCAD2D
                         d.TextRotation = StoredTextRotation(d, textAngle);
                         break;
                     default:
-                        double oblique = Turned(d.Normal.Z < 0.0 ? LineAngleOf(d) - angle : angle - LineAngleOf(d));
+                        // AutoCAD 2021 rotates the UCS X-axis by the typed angle around the dimension's normal:
+                        // +Z gives world angle ucs + typed, while -Z rotates clockwise in world XY to ucs - typed
+                        // (storing LineAngle + typed - ucs, and clearing perpendicular or parallel to 0).
+                        double world = d.Normal.Z < 0.0 ? Turned(c.Session.Ucs.AngleToWorld(-typedAngle)) : angle;
+                        double oblique = Turned(d.Normal.Z < 0.0 ? LineAngleOf(d) - world : world - LineAngleOf(d));
+
+                        if (Math.Abs(Math.Cos(oblique)) <= 1E-9 || Math.Abs(Math.Sin(oblique)) <= 1E-9)
+                        {
+                            oblique = 0.0;
+                        }
 
                         if (d is DxfRotatedDimension rotated)
                         {
