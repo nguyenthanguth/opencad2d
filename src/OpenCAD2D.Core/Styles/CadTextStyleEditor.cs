@@ -295,7 +295,7 @@ namespace OpenCAD2D
             string set = style.Name;
             string old = Current(document.Database);
 
-            if (string.Equals(set, old, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(set, old, StringComparison.Ordinal))
             {
                 return CadEditResult.Done(Array.Empty<CadEditRecord>());
             }

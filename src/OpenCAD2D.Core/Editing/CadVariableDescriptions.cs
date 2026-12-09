@@ -197,6 +197,8 @@ namespace OpenCAD2D
                 "0 and negative off (negative keeps the list-box choice), 1 cycles through overlapping objects with Shift+Space, 2 also shows the selection list box.",
             ["SELECTIONPREVIEW"] =
                 "When objects highlight under the cursor or a selection box, as a sum: 1 when no command is active, 2 when a command asks for objects, 3 both, 0 off.",
+            ["MATCHMODE"] =
+                "The properties copied by MATCHPROP, as a sum of bits from 0 to 262143 (default 262143, all on).",
             ["SELECTSIMILARMODE"] =
                 "The properties an object must share to be selected by SELECTSIMILAR, as a sum of bits.",
             ["SETBYLAYERMODE"] =
@@ -244,6 +246,8 @@ namespace OpenCAD2D
             ["PLINEGEN"] = "1 runs the linetype along the whole polyline, 0 restarts it at each vertex.",
             ["PELLIPSE"] =
                 "0 makes ELLIPSE draw a true ellipse (and offers Arc); 1 draws a closed 16-vertex heavy 2D polyline of circular arcs.",
+            ["PLINECONVERTMODE"] =
+                "How PEDIT and SPLINEDIT convert a spline to a polyline: 0 linear segments, 1 arc segments.",
             ["PLINETYPE"] =
                 "Which kind of polyline PLINE makes: 0 the old kind, 1 the lightweight kind; 2 also converts an old one when it is opened.",
             ["PEDITACCEPT"] = "1 turns an object into a polyline when PEDIT is told to without asking, 0 asks first.",

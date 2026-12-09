@@ -547,6 +547,7 @@ namespace OpenCAD2D.UnitTest
                 "PICKDRAG",
                 "PICKFIRST",
                 "PICKSTYLE",
+                "PLINECONVERTMODE",
                 "PLINETYPE",
                 "REVCLOUDARCVARIANCE",
                 "REVCLOUDCREATEMODE",

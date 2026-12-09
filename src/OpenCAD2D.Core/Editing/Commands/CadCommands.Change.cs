@@ -844,7 +844,7 @@ namespace OpenCAD2D
 
                     while (true)
                     {
-                        yield return CadPrompt.ForString("Enter new plot style name or [?]", offered);
+                        yield return CadPrompt.ForString("Enter Plot Style or [?]", offered);
 
                         if (c.Input.IsNone || c.Input.Kind != CadInputKind.Text)
                         {
@@ -858,22 +858,24 @@ namespace OpenCAD2D
                             break;
                         }
 
-                        DxfDBDictionary names = db.PlotStyleNameDictionary;
-
                         if (typed == "?")
                         {
-                            c.Write(
-                                "Plot styles: ByLayer"
-                                    + (names == null ? string.Empty : " " + string.Join(" ", names.Select(e => e.Key)))
-                            );
+                            c.Write("Plot Styles:");
+                            c.Write("-----------------");
+
+                            foreach (string style in CadProperties.PlotStyleChoices(db))
+                            {
+                                c.Write(style);
+                            }
+
                             continue;
                         }
 
-                        // ByLayer is no entry of the drawing: the object names none.
                         string error = CadPropertyEditor.ResolvePlotStyle(
                             db,
                             typed,
                             out string shown,
+                            out string styleType,
                             out string chosen
                         );
 
@@ -886,17 +888,110 @@ namespace OpenCAD2D
                         ChangeEach(
                             c,
                             "Plot style",
-                            e => e.Item.File.CommonValueOf(e.Item, 390),
+                            e => CadProperties.EntityPlotStyleText(db, e),
                             shown,
-                            e => e.Item.File.SetCommon(e.Item, 390, chosen)
+                            e => CadPropertyEditor.WritePlotStyle(e, styleType, chosen)
                         );
                         break;
                     }
                 }
                 else
                 {
-                    yield return CadPrompt.ForKeyword("Make Annotative?", new[] { "Yes", "No" }, "No");
-                    c.Write("Annotative objects are not changed by CHANGE here.");
+                    bool anyAnnotative = false;
+
+                    foreach (string handle in c.Selected)
+                    {
+                        DxfEntity entity = c.Document.FindEntity(handle);
+
+                        if (entity != null && entity.Annotative == DxfAnnotativeStates.True)
+                        {
+                            anyAnnotative = true;
+                            break;
+                        }
+                    }
+
+                    yield return CadPrompt.ForKeyword(
+                        "Make Annotative?",
+                        new[] { "Yes", "No" },
+                        anyAnnotative ? "Yes" : "No"
+                    );
+
+                    if (c.Input.IsNone)
+                    {
+                        continue;
+                    }
+
+                    bool yes = c.Input.Is("Yes");
+                    string target = yes ? "Yes" : "No";
+                    var handles = new List<string>();
+                    var records = new List<CadEditRecord>();
+                    bool unsupportedAnnotative = false;
+
+                    foreach (string handle in c.Selected)
+                    {
+                        DxfEntity entity = c.Document.FindEntity(handle);
+
+                        if (entity is DxfLeader || entity is DxfTolerance)
+                        {
+                            unsupportedAnnotative = true;
+                            continue;
+                        }
+
+                        if (entity == null || !CanMakeAnnotative(entity))
+                        {
+                            continue;
+                        }
+
+                        bool was = entity.Annotative == DxfAnnotativeStates.True;
+
+                        if (was == yes)
+                        {
+                            continue;
+                        }
+
+                        handles.Add(handle);
+                        records.Add(
+                            new CadEditRecord(
+                                CadEditRecordKind.PropertyChanged,
+                                handle,
+                                "Annotative",
+                                was ? "Yes" : "No",
+                                target
+                            )
+                        );
+                    }
+
+                    if (handles.Count > 0)
+                    {
+                        string refusal = null;
+                        c.Apply(records, s =>
+                        {
+                            foreach (string handle in handles)
+                            {
+                                if (s.IsHandled(handle))
+                                {
+                                    continue;
+                                }
+
+                                DxfEntity entity = s.Document.FindEntity(handle);
+
+                                if (entity != null)
+                                {
+                                    refusal = refusal ?? SetAnnotative(s.Database, entity, yes);
+                                }
+                            }
+                        });
+
+                        if (refusal != null)
+                        {
+                            c.Write(refusal);
+                        }
+                    }
+
+                    if (unsupportedAnnotative)
+                    {
+                        c.Write("Annotative LEADER/TOLERANCE are not supported yet.");
+                    }
                 }
             }
         }

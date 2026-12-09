@@ -1706,13 +1706,98 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            var picked = new List<string>(c.Input.Handles);
+            var picked = new List<string>(
+                c.Input.PickOrder.Count == c.Input.Handles.Count && c.Input.PickOrder.Count > 0
+                    ? c.Input.PickOrder
+                    : c.Input.Handles
+            );
             string source = null;
+            DxfEntity sourceEntity = null;
 
             if (picked.Count == 1)
             {
                 source = picked[0];
-                yield return CadPrompt.ForSelection("Select objects to join");
+                sourceEntity = c.Document.FindEntity(source);
+
+                while (!Joinable(sourceEntity))
+                {
+                    yield return CadPrompt.ForEntity(
+                        "Line, open polyline, arc, elliptical arc, or open spline expected.  Select a supported object"
+                    );
+
+                    if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)
+                    {
+                        yield break;
+                    }
+
+                    source = c.Input.Handles[0];
+                    sourceEntity = c.Document.FindEntity(source);
+                }
+
+                if (!CanChange(c, source, "joined"))
+                {
+                    yield break;
+                }
+
+                if (sourceEntity is DxfArc)
+                {
+                    yield return CadPrompt
+                        .ForSelection("Select arcs to join to source", new[] { "cLose" })
+                        .Filtering(e => e is DxfArc);
+
+                    if (c.Input.Is("cLose"))
+                    {
+                        c.Apply(new[] { new CadEditRecord(CadEditRecordKind.Erased, source) }, s =>
+                        {
+                            var arc = (DxfArc)s.Document.FindEntity(source);
+                            CadSpace space = s.Document.FindSpace(source);
+                            var circle = new DxfCircle(arc.Center, arc.Normal, arc.Radius);
+                            circle.SetPropertiesFrom(arc);
+                            arc.Erase();
+                            s.Append(space, circle);
+                        });
+                        c.Write("Arc converted to a circle.");
+                        yield break;
+                    }
+                }
+                else if (sourceEntity is DxfEllipse)
+                {
+                    yield return CadPrompt
+                        .ForSelection("Select elliptical arcs to join to source", new[] { "cLose" })
+                        .Filtering(e => e is DxfEllipse);
+
+                    if (c.Input.Is("cLose"))
+                    {
+                        c.Apply(new[] { new CadEditRecord(CadEditRecordKind.Reshaped, source, "Close") }, s =>
+                        {
+                            var ellipse = (DxfEllipse)s.Document.FindEntity(source);
+                            ellipse.EndParam = ellipse.StartParam + 2.0 * Math.PI;
+                        });
+                        c.Write("Ellipse successfully closed.");
+                        yield break;
+                    }
+                }
+                else if (sourceEntity is DxfLine)
+                {
+                    yield return CadPrompt.ForSelection("Select lines to join to source");
+                }
+                else if (sourceEntity is DxfSpline)
+                {
+                    yield return CadPrompt.ForSelection("Select any open curves to join to source");
+                }
+                else
+                {
+                    yield return CadPrompt.ForSelection("Select objects to join to source");
+                }
+
+                // AutoCAD 2021 exits quietly when Enter ends the single-source prompt with nothing selected.
+                if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)
+                {
+                    yield break;
+                }
+
+                picked.Clear();
+                picked.Add(source);
 
                 foreach (string handle in c.Input.Handles)
                 {
@@ -1721,20 +1806,21 @@ namespace OpenCAD2D
                         picked.Add(handle);
                     }
                 }
-
-                // AutoCAD 2021 writes nothing when a source object is picked alone and Enter ends the second prompt.
-                if (picked.Count == 1)
-                {
-                    yield break;
-                }
             }
 
             int discarded = 0;
             var usable = new List<string>();
+            Type sourceOnlyKind =
+                sourceEntity is DxfLine || sourceEntity is DxfArc || sourceEntity is DxfEllipse
+                    ? sourceEntity.GetType()
+                    : null;
 
             foreach (string handle in picked)
             {
-                if (CanChange(c, handle, "joined") && Joinable(c.Document.FindEntity(handle)))
+                DxfEntity entity = c.Document.FindEntity(handle);
+                bool matchesKind = sourceOnlyKind == null || (entity != null && entity.GetType() == sourceOnlyKind);
+
+                if (CanChange(c, handle, "joined") && Joinable(entity) && matchesKind)
                 {
                     usable.Add(handle);
                 }
@@ -1749,8 +1835,16 @@ namespace OpenCAD2D
                 || (source != null && !string.Equals(usable[0], source, StringComparison.OrdinalIgnoreCase))
             )
             {
-                discarded += usable.Count;
-                c.Write("0 objects joined, " + DiscardedObjectsLine(discarded));
+                if (source != null)
+                {
+                    c.Write(SingleSourceJoinSummary(sourceEntity, 0, discarded));
+                }
+                else
+                {
+                    discarded += usable.Count;
+                    c.Write("0 objects joined, " + DiscardedObjectsLine(discarded));
+                }
+
                 yield break;
             }
 
@@ -1808,6 +1902,20 @@ namespace OpenCAD2D
 
             if (planned.Count == 0)
             {
+                if (source != null)
+                {
+                    int targetDiscard =
+                        discarded + Math.Max(0, remainingUsable.Count - (remainingSource != null ? 1 : 0));
+
+                    if (declinedAnyCircle && targetDiscard == 0)
+                    {
+                        yield break;
+                    }
+
+                    c.Write(SingleSourceJoinSummary(sourceEntity, 0, targetDiscard));
+                    yield break;
+                }
+
                 discarded += remainingUsable.Count;
 
                 if (declinedAnyCircle && discarded == 0)
@@ -1862,7 +1970,7 @@ namespace OpenCAD2D
                 {
                     if (remainingSource != null)
                     {
-                        JoinInto(s, space, alive[0], alive, null, said, joinedAll);
+                        JoinInto(s, space, alive[0], alive, sourceOnlyKind, said, joinedAll);
                         PolylinesLightweight(c, s, space, joinedAll, false);
                     }
 
@@ -1951,9 +2059,14 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            foreach (string line in said)
+            if (source != null && circleGroups.Count == 0)
             {
-                c.Write(line);
+                int joinedTargets = Math.Max(0, joinedAll.Count - 1);
+                int notJoinedTargets = remainingUsable.Count(h =>
+                    !string.Equals(h, source, StringComparison.OrdinalIgnoreCase) && !joinedAll.Contains(h)
+                );
+                c.Write(SingleSourceJoinSummary(sourceEntity, joinedTargets, discarded + notJoinedTargets));
+                yield break;
             }
 
             discarded += remainingUsable.Count(h => !joinedAll.Contains(h));
@@ -1965,10 +2078,48 @@ namespace OpenCAD2D
                     c.Write("0 objects joined, " + DiscardedObjectsLine(discarded));
                 }
             }
-            else if (discarded > 0)
+            else
             {
-                c.Write(DiscardedObjectsLine(discarded));
+                if (discarded > 0)
+                {
+                    said[said.Count - 1] += ", " + DiscardedObjectsLine(discarded);
+                }
+
+                foreach (string line in said)
+                {
+                    c.Write(line);
+                }
             }
+        }
+
+        private static string SingleSourceJoinSummary(DxfEntity sourceEntity, int joined, int discarded)
+        {
+            if (sourceEntity is DxfPolyline || sourceEntity is DxfPolyline2d)
+            {
+                return joined.ToString(CultureInfo.InvariantCulture) + " segments added to polyline";
+            }
+
+            string noun;
+
+            if (sourceEntity is DxfLine)
+            {
+                noun = joined == 1 ? "line" : "lines";
+            }
+            else if (sourceEntity is DxfArc)
+            {
+                noun = joined == 1 ? "arc" : "arcs";
+            }
+            else if (sourceEntity is DxfEllipse)
+            {
+                noun = joined == 1 ? "elliptical arc" : "elliptical arcs";
+            }
+            else
+            {
+                noun = joined == 1 ? "object" : "objects";
+            }
+
+            string summary = joined.ToString(CultureInfo.InvariantCulture) + " " + noun + " joined to source";
+            return discarded > 0 ? summary + ", " + DiscardedObjectsLine(discarded) : summary;
         }
 
         private static string DiscardedObjectsLine(int discarded) =>
@@ -2290,7 +2441,11 @@ namespace OpenCAD2D
 
             if (source != null)
             {
-                DryJoin(clones[0], null);
+                Type onlyKind =
+                    clones[0].Item2 is DxfLine || clones[0].Item2 is DxfArc || clones[0].Item2 is DxfEllipse
+                        ? clones[0].Item2.GetType()
+                        : null;
+                DryJoin(clones[0], onlyKind);
                 return records;
             }
 

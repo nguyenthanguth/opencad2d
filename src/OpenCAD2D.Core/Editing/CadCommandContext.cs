@@ -554,10 +554,10 @@ namespace OpenCAD2D
         internal IReadOnlyList<string> Unlocked(IReadOnlyList<string> handles) => Unlocked(handles, out _);
 
         /// <summary>
-        /// The handles of entities not on a locked layer, saying how many were unless the selection said them as it took them,
-        /// and reporting the count of skipped locked-layer entities.
+        /// The handles of entities not on a locked layer, saying how many were unless the selection said them as it took them
+        /// or <paramref name="quiet"/> is true, and reporting the count of skipped locked-layer entities.
         /// </summary>
-        internal IReadOnlyList<string> Unlocked(IReadOnlyList<string> handles, out int locked)
+        internal IReadOnlyList<string> Unlocked(IReadOnlyList<string> handles, out int locked, bool quiet = false)
         {
             var kept = new List<string>();
             locked = 0;
@@ -585,7 +585,7 @@ namespace OpenCAD2D
                 kept.Add(handle);
             }
 
-            if (locked > 0 && !said)
+            if (locked > 0 && !said && !quiet)
             {
                 Write(LockedLine(locked));
             }
