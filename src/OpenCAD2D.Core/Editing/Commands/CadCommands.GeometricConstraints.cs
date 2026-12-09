@@ -217,6 +217,7 @@ namespace OpenCAD2D
                 work.Shapes[r.Handle].Kind == CadShapeKind.Spline
                 || work.Shapes[r.Handle].Kind == CadShapeKind.Line
                 || work.Shapes[r.Handle].Kind == CadShapeKind.Polyline
+                || work.Shapes[r.Handle].Kind == CadShapeKind.Arc
             );
 
         private static readonly string[] LineWords = { "Select a line segment or polyline segment." };
@@ -787,7 +788,7 @@ namespace OpenCAD2D
 
                 if (!IsSmoothCurve(work, picked) || picked.SameObject(first))
                 {
-                    c.Write("Invalid selection for Smooth. Select a spline, line or polyline segment.");
+                    c.Write("Invalid selection for Smooth. Select a spline, arc, line or polyline segment.");
                     continue;
                 }
 
@@ -828,7 +829,14 @@ namespace OpenCAD2D
                 }
             }
 
-            ApplyGeometric(c, work, new CadGeoConstraint(CadGeoKind.Smooth, new[] { bestA, bestB }));
+            // When smoothing a spline to a rigid curve (arc, line or polyline), keep the rigid curve anchored so the spline adapts.
+            string anchorOverride = work.Shapes[second.Handle].Kind != CadShapeKind.Spline ? second.Handle : null;
+            ApplyGeometric(
+                c,
+                work,
+                new CadGeoConstraint(CadGeoKind.Smooth, new[] { bestA, bestB }),
+                anchorOverride: anchorOverride
+            );
         }
 
         private static IEnumerable<CadPrompt> GcCollinear(CadCommandContext c) =>

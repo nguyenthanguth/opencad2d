@@ -57,6 +57,20 @@ namespace OpenCAD2D
 
         /// <summary>The number of segments of a polyline.</summary>
         internal int Segments => Closed ? Vertices : Vertices - 1;
+
+        /// <summary>For a spline, the degree/knot multiplier in the start-endpoint curvature formula.</summary>
+        internal double StartCurvatureFactor { get; set; } = 2.0 / 3.0;
+
+        /// <summary>For a spline, the degree/knot multiplier in the end-endpoint curvature formula.</summary>
+        internal double EndCurvatureFactor { get; set; } = 2.0 / 3.0;
+
+        /// <summary>Returns a copy of this shape with updated coordinate values, keeping metadata such as spline curvature factors.</summary>
+        internal CadShape WithValues(double[] values) =>
+            new CadShape(Handle, Kind, values, Closed)
+            {
+                StartCurvatureFactor = StartCurvatureFactor,
+                EndCurvatureFactor = EndCurvatureFactor,
+            };
     }
 
     /// <summary>What a solve came to.</summary>
@@ -1125,78 +1139,190 @@ namespace OpenCAD2D
             });
         }
 
+        private struct SmoothEnd
+        {
+            internal Pt End;
+            internal Pt Tan;
+            internal Pt Third;
+            internal Pt Center;
+            internal int RadiusVar;
+            internal double CurvFactor;
+            internal bool IsArc;
+            internal bool IsSpline;
+            internal bool Ccw;
+            internal bool Leaving;
+
+            internal void Tangent(double[] v, out double tx, out double ty)
+            {
+                if (IsArc)
+                {
+                    double rx = End.X(v) - Center.X(v);
+                    double ry = End.Y(v) - Center.Y(v);
+                    tx = Ccw ? -ry : ry;
+                    ty = Ccw ? rx : -rx;
+                    return;
+                }
+
+                if (Leaving)
+                {
+                    tx = End.X(v) - Tan.X(v);
+                    ty = End.Y(v) - Tan.Y(v);
+                }
+                else
+                {
+                    tx = Tan.X(v) - End.X(v);
+                    ty = Tan.Y(v) - End.Y(v);
+                }
+            }
+
+            internal double Curvature(double[] v)
+            {
+                if (IsArc)
+                {
+                    double r = v[RadiusVar];
+                    return r < 1E-12 ? 0.0 : (Ccw ? 1.0 / r : -1.0 / r);
+                }
+
+                if (!IsSpline || CurvFactor <= 0.0)
+                {
+                    return 0.0;
+                }
+
+                Tangent(v, out double tx, out double ty);
+                double len = Math.Sqrt(tx * tx + ty * ty);
+
+                if (len < 1E-12)
+                {
+                    return 0.0;
+                }
+
+                double sx = Third.X(v) - Tan.X(v);
+                double sy = Third.Y(v) - Tan.Y(v);
+                return CurvFactor * (tx * sy - ty * sx) / (len * len * len);
+            }
+
+            internal int[] Vars()
+            {
+                if (IsArc)
+                {
+                    var list = new List<int>(5) { End.A, End.A + 1, Center.A, Center.A + 1, RadiusVar };
+                    return list.ToArray();
+                }
+
+                if (IsSpline)
+                {
+                    return VarsOf(End, Tan, Third);
+                }
+
+                return VarsOf(End, Tan);
+            }
+        }
+
         private static bool AddSmooth(Problem problem, CadGeoConstraint c, string bad)
         {
             if (
                 c.Refs.Count != 2
-                || !TryPoint(problem, c.Refs[0], out Pt endA)
-                || !TryPoint(problem, c.Refs[1], out Pt endB)
-                || !TryEndTangent(problem, c.Refs[0], out Pt tanA)
-                || !TryEndTangent(problem, c.Refs[1], out Pt tanB)
+                || !TrySmoothEnd(problem, c.Refs[0], leaving: true, out SmoothEnd a)
+                || !TrySmoothEnd(problem, c.Refs[1], leaving: false, out SmoothEnd b)
             )
             {
                 return Fail(problem, bad);
             }
 
             // G0 position continuity: the two joined endpoints coincide.
-            PointsEqual(problem, endA, endB);
+            PointsEqual(problem, a.End, b.End);
 
-            // G1 tangent continuity: the leaving tangent of curve 1 and entering tangent of curve 2 are collinear.
-            AddRow(problem, VarsOf(endA, tanA, endB, tanB), v =>
+            var tanVars = new SortedSet<int>();
+
+            foreach (int i in a.Vars())
             {
-                double ux = endA.X(v) - tanA.X(v);
-                double uy = endA.Y(v) - tanA.Y(v);
-                double wx = tanB.X(v) - endB.X(v);
-                double wy = tanB.Y(v) - endB.Y(v);
+                tanVars.Add(i);
+            }
+
+            foreach (int i in b.Vars())
+            {
+                tanVars.Add(i);
+            }
+
+            int[] allVars = new int[tanVars.Count];
+            tanVars.CopyTo(allVars);
+
+            // G1 tangent continuity: leaving unit tangent of curve 1 matches entering unit tangent of curve 2.
+            AddRow(problem, allVars, v =>
+            {
+                a.Tangent(v, out double ux, out double uy);
+                b.Tangent(v, out double wx, out double wy);
                 double n = Math.Sqrt((ux * ux + uy * uy) * (wx * wx + wy * wy));
                 return n < 1E-14 ? 0.0 : (ux * wy - uy * wx) / n;
             });
+
+            // G2 curvature continuity: signed curvatures match at the join (AcG2SmoothConstraint).
+            AddRow(problem, allVars, v => a.Curvature(v) - b.Curvature(v));
             return true;
         }
 
-        /// <summary>The adjacent point defining the end tangent of a spline, line or polyline segment at Start or End.</summary>
-        private static bool TryEndTangent(Problem problem, CadRef r, out Pt adjacent)
+        private static bool TrySmoothEnd(Problem problem, CadRef r, bool leaving, out SmoothEnd end)
         {
-            adjacent = default;
+            end = default;
+            end.Leaving = leaving;
 
-            if (!problem.At.TryGetValue(r.Handle, out int a))
+            if (!problem.At.TryGetValue(r.Handle, out int a) || !TryPoint(problem, r, out Pt pt))
             {
                 return false;
             }
 
+            end.End = pt;
             CadShape shape = problem.Shapes[r.Handle];
 
             switch (shape.Kind)
             {
                 case CadShapeKind.Spline:
-                    if (shape.Values.Length < 4)
+                    if (shape.Values.Length < 6)
                     {
                         return false;
                     }
 
+                    end.IsSpline = true;
+
                     if (r.Part == CadPart.Start)
                     {
-                        adjacent = new Pt { A = a + 2, B = -1 };
+                        end.Tan = new Pt { A = a + 2, B = -1 };
+                        end.Third = new Pt { A = a + 4, B = -1 };
+                        end.CurvFactor = shape.StartCurvatureFactor;
                         return true;
                     }
 
                     if (r.Part == CadPart.End)
                     {
-                        adjacent = new Pt { A = a + shape.Values.Length - 4, B = -1 };
+                        end.Tan = new Pt { A = a + shape.Values.Length - 4, B = -1 };
+                        end.Third = new Pt { A = a + shape.Values.Length - 6, B = -1 };
+                        end.CurvFactor = shape.EndCurvatureFactor;
                         return true;
                     }
 
                     return false;
+                case CadShapeKind.Arc:
+                    if (r.Part != CadPart.Start && r.Part != CadPart.End)
+                    {
+                        return false;
+                    }
+
+                    end.IsArc = true;
+                    end.Center = new Pt { A = a, B = -1 };
+                    end.RadiusVar = a + 2;
+                    // Arc runs CCW from Start to End: leaving End or entering Start travels CCW (+1/R).
+                    end.Ccw = (leaving && r.Part == CadPart.End) || (!leaving && r.Part == CadPart.Start);
+                    return true;
                 case CadShapeKind.Line:
                     if (r.Part == CadPart.Start)
                     {
-                        adjacent = new Pt { A = a + 2, B = -1 };
+                        end.Tan = new Pt { A = a + 2, B = -1 };
                         return true;
                     }
 
                     if (r.Part == CadPart.End)
                     {
-                        adjacent = new Pt { A = a, B = -1 };
+                        end.Tan = new Pt { A = a, B = -1 };
                         return true;
                     }
 
@@ -1212,13 +1338,13 @@ namespace OpenCAD2D
 
                     if (r.Part == CadPart.Start)
                     {
-                        adjacent = new Pt { A = second, B = -1 };
+                        end.Tan = new Pt { A = second, B = -1 };
                         return true;
                     }
 
                     if (r.Part == CadPart.End)
                     {
-                        adjacent = new Pt { A = first, B = -1 };
+                        end.Tan = new Pt { A = first, B = -1 };
                         return true;
                     }
 

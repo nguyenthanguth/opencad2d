@@ -209,8 +209,8 @@ namespace OpenCAD2D
         /// <summary>Whether this builder is producing a plot display list rather than a screen display list.</summary>
         private readonly bool _isPlot;
 
-        /// <summary>Whether dynamic dimensional constraints on <c>*ADSK_CONSTRAINTS</c> are drawn (DYNCONSTRAINTMODE != 0).</summary>
-        private readonly bool _showDynamicConstraints;
+        /// <summary>Handles of hidden dynamic constraint dimensions shown temporarily because their constrained objects are selected (DYNCONSTRAINTMODE = 1).</summary>
+        private HashSet<string> _shownHiddenDynamic;
 
         /// <summary>Whether this build follows <see cref="DxfDrawOrderTable"/> according to AutoCAD's <c>SORTENTS</c> bits (16 for REGENs, 32 for plotting).</summary>
         private bool UsesDrawOrder => _database == null || (_database.SortEnts & (_isPlot ? 32 : 16)) != 0;
@@ -241,8 +241,6 @@ namespace OpenCAD2D
             _folder = folder;
             _resolveAlpha = resolveAlpha;
             _isPlot = isPlot;
-            _showDynamicConstraints =
-                host == null ? (document?.ShowDynamicConstraints ?? true) : host._showDynamicConstraints;
             _defaultWeight = document?.DefaultLineWeight ?? 0.25;
             double scale = 1.0;
 
@@ -787,6 +785,10 @@ namespace OpenCAD2D
             string fontFolder = _document?.FontFolder;
             string annotation = AnnotationScaleOf(space);
             double msLtFactor = ModelSpaceLinetypeScaleFactor(isModel);
+            _shownHiddenDynamic =
+                !_isPlot && _host == null && _document != null && _document.ConstraintSettings.DynamicMode != 0
+                    ? CadConstraints.HiddenDynamicForSelection(_document, space)
+                    : null;
 
             if (
                 older != null
@@ -3139,12 +3141,12 @@ namespace OpenCAD2D
             // The layer first: an entity's own visibility is read from its groups, near a microsecond each, which an entity on a layer
             // switched off or frozen never needs.
             LayerState layerState = slot.State;
+            bool hiddenDynamicSelected =
+                _shownHiddenDynamic != null
+                && !string.IsNullOrEmpty(entity.Handle)
+                && _shownHiddenDynamic.Contains(entity.Handle);
 
-            if (
-                (layerState != null && !layerState.Visible)
-                || (!_showDynamicConstraints && IsConstraintLayer(layerName))
-                || (!shown && !entity.Visible)
-            )
+            if ((layerState != null && !layerState.Visible) || (!shown && !entity.Visible && !hiddenDynamicSelected))
             {
                 return;
             }

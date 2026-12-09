@@ -1112,8 +1112,7 @@ namespace OpenCAD2D
                     break;
             }
 
-            bool isReference =
-                (Flag(node, 1, out int activeFlag) && activeFlag == 0) || IsWriteValueDependency(file, handles[0]);
+            bool isReference = IsWriteValueDependency(file, handles[0]);
             DxfEntity shown = dimension == null ? null : entityOf(dimension);
             set.Dimensional.Add(
                 new CadDimConstraint(dimKind, refs, parameter.Name)

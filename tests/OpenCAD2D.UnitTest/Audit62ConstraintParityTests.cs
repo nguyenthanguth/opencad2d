@@ -61,57 +61,24 @@ namespace OpenCAD2D.UnitTest
         #region H8: CONSTRAINTINFER, DYNCONSTRAINTMODE, *ADSK_CONSTRAINTS plotting, PARAMETERCOPYMODE, CONSTRAINTRELAX
 
         [Fact]
-        public void H8a_ConstraintInfer_InfersGeometricConstraintsWhenDrawing()
+        public void H8a_ConstraintInfer_TogglesSetting_AndTypedInputLeavesNoConstraints()
         {
             CadDocument document = Blank();
             CadCommandSession session = Start(document, "CONSTRAINTINFER", "1");
+            Assert.True(session.Constraints.Infer);
+
+            // AutoCAD 2021 (measured in accoreconsole): typed LINE and RECTANG leave no constraints under CONSTRAINTINFER=1.
             Run(session, "LINE", P(0, 0), P(10, 0), Enter);
             Run(session, "LINE", P(10, 0), P(10, 10), Enter);
+            Run(session, "RECTANG", P(20, 0), P(30, 10));
 
-            CadConstraintSet set = SetOf(document);
-            Assert.Contains(set.Geometric, c => c.Kind == CadGeoKind.Horizontal);
-            Assert.Contains(set.Geometric, c => c.Kind == CadGeoKind.Vertical);
-            Assert.Contains(set.Geometric, c => c.Kind == CadGeoKind.Coincident);
+            Assert.Empty(SetOf(document).Geometric);
+            Run(session, "CONSTRAINTINFER", "0");
+            Assert.False(session.Constraints.Infer);
         }
 
         [Fact]
-        public void H8b_DynConstraintModeZero_HidesDynamicConstraints_AndConstraintLayerNeverPlots()
-        {
-            CadDocument document = Blank();
-            CadCommandSession session = Start(
-                document,
-                "LINE",
-                P(0, 0),
-                P(10, 0),
-                Enter,
-                "DCHORIZONTAL",
-                P(0, 0),
-                P(10, 0),
-                P(5, 3),
-                Enter
-            );
-            string dimHandle = SetOf(document).Dimensional.Single().DimensionHandle;
-
-            // Even when DYNCONSTRAINTMODE = 1, items on *ADSK_CONSTRAINTS must be marked IsNotPlotted.
-            DisplayList2 visibleList = new DisplayBuilder(document.Database, document).Build(
-                document.ModelSpace.Block,
-                true
-            );
-            List<DisplayItem2> dimItems = visibleList.Items.Where(i => i.Handle == dimHandle).ToList();
-            Assert.NotEmpty(dimItems);
-            Assert.All(dimItems, i => Assert.True(i.IsNotPlotted));
-
-            // When DYNCONSTRAINTMODE = 0, dynamic constraints are hidden on screen.
-            Run(session, "DYNCONSTRAINTMODE", "0");
-            DisplayList2 hiddenList = new DisplayBuilder(document.Database, document).Build(
-                document.ModelSpace.Block,
-                true
-            );
-            Assert.DoesNotContain(hiddenList.Items, i => i.Handle == dimHandle);
-        }
-
-        [Fact]
-        public void H8c_ParameterCopyMode_ControlsWhetherCopyDuplicatesConstraintsAndParameters()
+        public void H8b_DynConstraintMode_ControlsHiddenSelectionDisplay_AndConstraintLayerNeverPlots()
         {
             CadDocument document = Blank();
             CadCommandSession session = Start(
@@ -127,18 +94,123 @@ namespace OpenCAD2D.UnitTest
                 Enter
             );
             string lineHandle = All<DxfLine>(document.ModelSpace).Single().Handle;
+            string dimHandle = SetOf(document).Dimensional.Single().DimensionHandle;
 
-            // PARAMETERCOPYMODE = 0: COPY does not duplicate d1.
+            // Shown dynamic constraints stay visible under both DYNCONSTRAINTMODE=1 and 0, and never plot.
+            DisplayList2 visible1 = new DisplayBuilder(document.Database, document).Build(
+                document.ModelSpace.Block,
+                true
+            );
+            List<DisplayItem2> dimItems = visible1.Items.Where(i => i.Handle == dimHandle).ToList();
+            Assert.NotEmpty(dimItems);
+            Assert.All(dimItems, i => Assert.True(i.IsNotPlotted));
+
+            Run(session, "DYNCONSTRAINTMODE", "0");
+            DisplayList2 visible0 = new DisplayBuilder(document.Database, document).Build(
+                document.ModelSpace.Block,
+                true
+            );
+            Assert.Contains(visible0.Items, i => i.Handle == dimHandle);
+
+            // Hide via DCDISPLAY: hidden dynamic constraints appear only when their object is selected and DYNCONSTRAINTMODE=1.
+            Run(session, "DCDISPLAY", new[] { lineHandle }, Enter, "Hide");
+            Run(session, "DYNCONSTRAINTMODE", "1");
+            document.Selection.Clear();
+            DisplayList2 hiddenUnselected = new DisplayBuilder(document.Database, document).Build(
+                document.ModelSpace.Block,
+                true
+            );
+            Assert.DoesNotContain(hiddenUnselected.Items, i => i.Handle == dimHandle);
+
+            document.Selection.Set(new[] { lineHandle });
+            DisplayList2 hiddenSelectedOn = new DisplayBuilder(document.Database, document).Build(
+                document.ModelSpace.Block,
+                true
+            );
+            List<DisplayItem2> shownOnSelect = hiddenSelectedOn.Items.Where(i => i.Handle == dimHandle).ToList();
+            Assert.NotEmpty(shownOnSelect);
+            Assert.All(shownOnSelect, i => Assert.True(i.IsNotPlotted));
+
+            // Plot never includes hidden dynamic constraints even when selected.
+            DisplayList2 plotList = new DisplayBuilder(document.Database, document, isPlot: true).Build(
+                document.ModelSpace.Block,
+                true
+            );
+            Assert.DoesNotContain(plotList.Items, i => i.Handle == dimHandle);
+
+            // DYNCONSTRAINTMODE = 0 keeps hidden dynamic constraints hidden even while selected.
+            Run(session, "DYNCONSTRAINTMODE", "0");
+            DisplayList2 hiddenSelectedOff = new DisplayBuilder(document.Database, document).Build(
+                document.ModelSpace.Block,
+                true
+            );
+            Assert.DoesNotContain(hiddenSelectedOff.Items, i => i.Handle == dimHandle);
+        }
+
+        [Fact]
+        public void H8c_ParameterCopyMode_MatchesAutoCadNaming_Expressions_Mirror_AndReplacedSettings()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Start(
+                document,
+                "LINE",
+                P(100, 0),
+                P(110, 0),
+                Enter,
+                "LINE",
+                P(100, 10),
+                P(120, 10),
+                Enter,
+                "-PARAMETERS",
+                "New",
+                "ucp",
+                "5",
+                "DCHORIZONTAL",
+                "Object",
+                P(105, 0),
+                P(105, -3),
+                Enter,
+                "DCHORIZONTAL",
+                "Object",
+                P(110, 10),
+                P(110, 13),
+                "d1+ucp"
+            );
+            List<DxfLine> lines = All<DxfLine>(document.ModelSpace);
+            string[] both = new[] { lines[0].Handle, lines[1].Handle };
+
+            // PARAMETERCOPYMODE = 0: neither COPY nor MIRROR duplicates dimensional constraints.
             Run(session, "PARAMETERCOPYMODE", "0");
-            Run(session, "COPY", new[] { lineHandle }, Enter, P(0, 0), P(0, 20), Enter);
-            Assert.Single(SetOf(document).Dimensional);
+            Run(session, "COPY", both, Enter, P(0, 0), P(0, 30), Enter);
+            Run(session, "MIRROR", new[] { lines[0].Handle }, Enter, P(150, 0), P(150, 20), "No");
+            Assert.Equal(2, SetOf(document).Dimensional.Count);
 
-            // PARAMETERCOPYMODE = 1: COPY duplicates constraint as d2.
+            // PARAMETERCOPYMODE = 1: COPY names copies d4=10 and d3=d4+ucp, matching AutoCAD 2021.
             Run(session, "PARAMETERCOPYMODE", "1");
-            Run(session, "COPY", new[] { lineHandle }, Enter, P(0, 0), P(0, 40), Enter);
-            CadConstraintSet after = SetOf(document);
-            Assert.Equal(2, after.Dimensional.Count);
-            Assert.Contains(after.Parameters, p => p.Name == "d2");
+            Run(session, "COPY", both, Enter, P(0, 0), P(0, 60), Enter);
+            CadConstraintSet afterCopy = SetOf(document);
+            Assert.Equal(4, afterCopy.Dimensional.Count);
+            CadParameter d4 = afterCopy.Parameter("d4");
+            CadParameter d3 = afterCopy.Parameter("d3");
+            Assert.NotNull(d4);
+            Assert.NotNull(d3);
+            Assert.Equal("10", d4.Expression);
+            Assert.Equal(10.0, d4.Value, 6);
+            Assert.Equal("d4+ucp", d3.Expression);
+            Assert.Equal(15.0, d3.Value, 6);
+
+            // PARAMETERCOPYMODE = 1: MIRROR also duplicates dimensional constraint as d5=10.
+            Run(session, "MIRROR", new[] { lines[0].Handle }, Enter, P(150, 0), P(150, 20), "No");
+            CadConstraintSet afterMirror = SetOf(document);
+            Assert.Equal(5, afterMirror.Dimensional.Count);
+            CadParameter d5 = afterMirror.Parameter("d5");
+            Assert.NotNull(d5);
+            Assert.Equal(10.0, d5.Value, 6);
+
+            // Replacing session.Constraints directly (single source of truth) takes effect immediately.
+            session.Constraints = new CadConstraintSettings { CopyMode = 0 };
+            Run(session, "COPY", new[] { lines[0].Handle }, Enter, P(0, 0), P(0, 90), Enter);
+            Assert.Equal(5, SetOf(document).Dimensional.Count);
         }
 
         [Fact]
@@ -274,11 +346,11 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void H9c_ReadDimension_PreservesIsReferenceFlagFromDxf()
+        public void H9c_ReadDimension_PreservesIsReferenceFlagFromDxf_AndDoesNotConfuseInactive()
         {
             CadDocument document = Blank();
             Start(document, "LINE", P(0, 0), P(10, 0), Enter, "DCHORIZONTAL", P(0, 0), P(10, 0), P(5, 3), Enter);
-            // Flip the constraint's second group 290 (active flag) from 1 to 0 in DXF to simulate an AutoCAD Reference constraint.
+            // Round-trip a reference dimensional constraint (write value dependency).
             CadConstraints.Work work = CadConstraints.Open(document, document.ModelSpace);
             work.Set.Dimensional[0].IsReference = true;
             CadConstraints.Write(work);
@@ -287,6 +359,21 @@ namespace OpenCAD2D.UnitTest
             CadConstraintSet readBack = SetOf(again);
             Assert.Null(readBack.Refusal);
             Assert.True(Assert.Single(readBack.Dimensional).IsReference);
+
+            // A non-reference constraint whose active flag (290) is 0 must NOT be misread as a reference.
+            CadDocument inactiveDoc = Blank();
+            Start(inactiveDoc, "LINE", P(0, 0), P(10, 0), Enter, "DCHORIZONTAL", P(0, 0), P(10, 0), P(5, 3), Enter);
+            string dxf = inactiveDoc.Database.ToText();
+            int idx = dxf.IndexOf("AcDistanceConstraint", StringComparison.Ordinal);
+            Assert.True(idx > 0);
+            int group290 = dxf.IndexOf("290\n     1\n290\n     1", idx, StringComparison.Ordinal);
+            if (group290 > 0)
+            {
+                dxf = dxf.Substring(0, group290) + "290\n     1\n290\n     0" + dxf.Substring(group290 + 21);
+            }
+
+            CadDocument parsedInactive = CadDocument.From(DxfDatabase.Parse(dxf), "inactive.dxf");
+            Assert.False(Assert.Single(SetOf(parsedInactive).Dimensional).IsReference);
         }
 
         #endregion
@@ -348,12 +435,21 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("d1", dims[0].DimensionText);
             Assert.Equal("d2", dims[1].DimensionText);
 
+            // Changing CONSTRAINTNAMEFORMAT is one undo step inside an edit (restores both setting and dimension text).
+            Assert.True(document.Undo());
+            Assert.Equal(2, session.Constraints.NameFormat);
+            Assert.Equal("d2=d1*2", All<DxfDimension>(document.ModelSpace)[1].DimensionText);
+            Assert.True(document.Redo());
+            Assert.Equal(0, session.Constraints.NameFormat);
+            Assert.Equal("d2", All<DxfDimension>(document.ModelSpace)[1].DimensionText);
+
             Run(session, "CONSTRAINTNAMEFORMAT", "1");
+            dims = All<DxfDimension>(document.ModelSpace);
             Assert.Equal("10.00", dims[0].DimensionText);
             Assert.Equal("20.00", dims[1].DimensionText);
 
             Run(session, "CONSTRAINTNAMEFORMAT", "2");
-            Assert.Equal("d2=d1*2", dims[1].DimensionText);
+            Assert.Equal("d2=d1*2", All<DxfDimension>(document.ModelSpace)[1].DimensionText);
         }
 
         #endregion
@@ -471,9 +567,59 @@ namespace OpenCAD2D.UnitTest
             DxfDBText text = All<DxfDBText>(document.ModelSpace).Single();
             Assert.Equal(0.0, text.Rotation, 4);
 
-            // GCSMOOTH on two SPLINEs
+            // GCSMOOTH on two SPLINEs: anchored first spline keeps its fit data; second satisfies G0+G1+G2.
             Run(session, "GCSMOOTH", P(5, 45), P(15, 35));
             Assert.Contains(SetOf(document).Geometric, c => c.Label == "Smooth");
+            List<DxfSpline> splines = All<DxfSpline>(document.ModelSpace);
+            Assert.True(splines[0].HasFitData);
+        }
+
+        [Fact]
+        public void M7_GcSmooth_MatchesG2CurvatureBetweenSplineAndArc()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Start(
+                document,
+                "ARC",
+                "Center",
+                P(0, 50),
+                P(10, 50),
+                P(0, 60),
+                "SPLINE",
+                P(0, 60),
+                P(-5, 65),
+                P(-10, 60),
+                Enter,
+                Enter,
+                Enter
+            );
+
+            // Pick the spline first and the arc second (AutoCAD 2021 order); the arc stays anchored and the spline adapts to G0+G1+G2.
+            Run(session, "GCSMOOTH", P(-5, 65), P(7.071, 57.071));
+            Assert.Contains(SetOf(document).Geometric, c => c.Kind == CadGeoKind.Smooth);
+
+            DxfArc arc = All<DxfArc>(document.ModelSpace).Single();
+            DxfSpline spline = All<DxfSpline>(document.ModelSpace).Single();
+            CadShape shape = CadConstraintShapes.Of(spline);
+            Assert.NotNull(shape);
+
+            // G0: spline start meets arc end at (0, 60).
+            GeoPoint3 arcEnd = arc.EndPoint;
+            Assert.Equal(arcEnd.X, shape.Values[0], 5);
+            Assert.Equal(arcEnd.Y, shape.Values[1], 5);
+
+            // G1: spline start tangent is collinear with arc CCW tangent at (0, 60), i.e. (-1, 0).
+            double tx = shape.Values[2] - shape.Values[0];
+            double ty = shape.Values[3] - shape.Values[1];
+            double tLen = Math.Sqrt(tx * tx + ty * ty);
+            Assert.True(tLen > 1E-6);
+            Assert.Equal(0.0, ty / tLen, 5);
+
+            // G2: spline start curvature equals arc curvature (+1/R = +0.1).
+            double sx = shape.Values[4] - shape.Values[2];
+            double sy = shape.Values[5] - shape.Values[3];
+            double kappa = shape.StartCurvatureFactor * (tx * sy - ty * sx) / (tLen * tLen * tLen);
+            Assert.Equal(1.0 / arc.Radius, kappa, 5);
         }
 
         #endregion

@@ -64,11 +64,7 @@ namespace OpenCAD2D
                         0,
                         1,
                         s => s.Constraints.Infer ? 1 : 0,
-                        (c, v) =>
-                        {
-                            c.Session.Constraints.Infer = v != 0;
-                            c.Document.InferConstraints = v != 0;
-                        }
+                        (c, v) => c.Session.Constraints.Infer = v != 0
                     )
                     .KeptIn(CadVariableStorage.App)
             );
@@ -80,13 +76,10 @@ namespace OpenCAD2D
                         0,
                         2,
                         s => s.Constraints.NameFormat,
-                        (c, v) =>
-                        {
-                            c.Session.Constraints.NameFormat = v;
-                            CadConstraints.RefreshNameFormat(c.Document, v);
-                        }
+                        (c, v) => CadConstraints.SetNameFormat(c.Document, v, c)
                     )
                     .KeptIn(CadVariableStorage.App)
+                    .WithoutUndo()
             );
             registry.AddVariable(
                 CadSystemVariable
@@ -111,7 +104,6 @@ namespace OpenCAD2D
                         (c, v) =>
                         {
                             c.Session.Constraints.DynamicMode = v;
-                            c.Document.ShowDynamicConstraints = v != 0;
                             c.Document.Regen();
                         }
                     )
@@ -138,11 +130,7 @@ namespace OpenCAD2D
                         0,
                         4,
                         s => s.Constraints.CopyMode,
-                        (c, v) =>
-                        {
-                            c.Session.Constraints.CopyMode = v;
-                            c.Document.ParameterCopyMode = v;
-                        }
+                        (c, v) => c.Session.Constraints.CopyMode = v
                     )
                     .KeptIn(CadVariableStorage.App)
             );
@@ -174,17 +162,18 @@ namespace OpenCAD2D
             );
         }
 
-        private static void SyncConstraintSettings(CadCommandContext c, CadConstraintSettings previous)
+        private static void ApplyConstraintSettings(CadCommandContext c, CadConstraintSettings updated)
         {
-            CadConstraintSettings now = c.Session.Constraints;
-            c.Document.InferConstraints = now.Infer;
-            c.Document.ParameterCopyMode = now.CopyMode;
-            bool dynChanged = c.Document.ShowDynamicConstraints != (now.DynamicMode != 0);
-            c.Document.ShowDynamicConstraints = now.DynamicMode != 0;
+            CadConstraintSettings previous = c.Session.Constraints;
+            int oldFormat = previous.NameFormat;
+            int newFormat = updated.NameFormat;
+            bool dynChanged = previous.DynamicMode != updated.DynamicMode;
+            updated.NameFormat = oldFormat;
+            c.Session.Constraints = updated;
 
-            if (previous == null || previous.NameFormat != now.NameFormat)
+            if (oldFormat != newFormat)
             {
-                CadConstraints.RefreshNameFormat(c.Document, now.NameFormat);
+                CadConstraints.SetNameFormat(c.Document, newFormat, c);
             }
             else if (dynChanged)
             {
@@ -234,9 +223,7 @@ namespace OpenCAD2D
                         && request.Action == CadDialogAction.Ok
                     )
                     {
-                        CadConstraintSettings previous = c.Session.Constraints;
-                        c.Session.Constraints = request.Settings;
-                        SyncConstraintSettings(c, previous);
+                        ApplyConstraintSettings(c, request.Settings);
                     }
 
                     continue;
@@ -341,7 +328,7 @@ namespace OpenCAD2D
                     foreach (KeyValuePair<string, double[]> pair in result.Values)
                     {
                         CadShape shape = work.Shapes[pair.Key];
-                        work.Shapes[pair.Key] = new CadShape(pair.Key, shape.Kind, pair.Value, shape.Closed);
+                        work.Shapes[pair.Key] = shape.WithValues(pair.Value);
                     }
 
                     last = result;
@@ -994,9 +981,7 @@ namespace OpenCAD2D
             {
                 if (request.Action == CadDialogAction.Ok)
                 {
-                    CadConstraintSettings previous = c.Session.Constraints;
-                    c.Session.Constraints = request.Settings;
-                    SyncConstraintSettings(c, previous);
+                    ApplyConstraintSettings(c, request.Settings);
                 }
             }
             else

@@ -378,7 +378,7 @@ namespace OpenCAD2D
                     if (CadConstraintShapes.Differ(before.Values, pair.Value))
                     {
                         CadConstraintShapes.Apply(work.Entity(pair.Key), before, pair.Value);
-                        work.Shapes[pair.Key] = new CadShape(pair.Key, before.Kind, pair.Value, before.Closed);
+                        work.Shapes[pair.Key] = before.WithValues(pair.Value);
                     }
                 }
             }
@@ -423,9 +423,147 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Returns handles of hidden dynamic dimensional constraints in <paramref name="block"/> whose constrained
+        /// objects are currently selected in <paramref name="document"/>, for temporary selection-time display when
+        /// DYNCONSTRAINTMODE is 1. Returns null when there are none.
+        /// </summary>
+        internal static HashSet<string> HiddenDynamicForSelection(CadDocument document, DxfBlockTableRecord block)
+        {
+            if (
+                document == null
+                || block == null
+                || document.Selection.Count == 0
+                || !HoldsAny(document.Database)
+                || CadConstraintStore.NetworkOf(block) == null
+            )
+            {
+                return null;
+            }
+
+            CadSpace space = null;
+
+            foreach (CadSpace candidate in document.Spaces)
+            {
+                if (ReferenceEquals(candidate.Block, block))
+                {
+                    space = candidate;
+                    break;
+                }
+            }
+
+            if (space == null)
+            {
+                return null;
+            }
+
+            Work work = Open(document, space);
+
+            if (work.Set.Dimensional.Count == 0)
+            {
+                return null;
+            }
+
+            HashSet<string> result = null;
+
+            foreach (CadDimConstraint dim in work.Set.Dimensional)
+            {
+                if (!dim.Dynamic || string.IsNullOrEmpty(dim.DimensionHandle))
+                {
+                    continue;
+                }
+
+                if (!(work.Entity(dim.DimensionHandle) is DxfEntity entity) || entity.Visible)
+                {
+                    continue;
+                }
+
+                bool selected = false;
+
+                foreach (CadRef r in dim.Refs)
+                {
+                    if (document.Selection.Contains(r.Handle))
+                    {
+                        selected = true;
+                        break;
+                    }
+                }
+
+                if (selected)
+                {
+                    if (result == null)
+                    {
+                        result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    }
+
+                    result.Add(dim.DimensionHandle);
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Changes CONSTRAINTNAMEFORMAT and refreshes every existing dimensional constraint in one undo step,
+        /// marking the document modified when any constraint dimension changes.
+        /// </summary>
+        internal static void SetNameFormat(CadDocument document, int value, CadCommandContext context = null)
+        {
+            if (document == null)
+            {
+                return;
+            }
+
+            int old = document.ConstraintSettings.NameFormat;
+            bool useCommandGroup = context != null && context.Session.IsRunning;
+
+            if (useCommandGroup)
+            {
+                context.OpenUndoStep();
+            }
+            else
+            {
+                document.BeginGroup("CONSTRAINTNAMEFORMAT");
+            }
+
+            try
+            {
+                if (old != value)
+                {
+                    string oldText = old.ToString(CultureInfo.InvariantCulture);
+                    string newText = value.ToString(CultureInfo.InvariantCulture);
+                    bool applied = false;
+                    document.RecordSetting(
+                        context?.Command?.Name ?? "CONSTRAINTNAMEFORMAT",
+                        "CONSTRAINTNAMEFORMAT",
+                        () => applied ? newText : oldText,
+                        () =>
+                        {
+                            applied = true;
+                            document.ConstraintSettings.NameFormat = value;
+                        },
+                        (doc, forward) => doc.ConstraintSettings.NameFormat = forward ? value : old,
+                        false,
+                        true,
+                        true,
+                        false
+                    );
+                }
+
+                RefreshNameFormat(document, value);
+            }
+            finally
+            {
+                if (!useCommandGroup)
+                {
+                    document.EndGroup();
+                }
+            }
+        }
+
+        /// <summary>
         /// Updates every existing dimensional constraint in the drawing to display using <paramref name="format"/>
-        /// (AutoCAD's CONSTRAINTNAMEFORMAT: 0 name, 1 value, 2 name and expression), immediately refreshing each
-        /// dimension's text and block.
+        /// (AutoCAD's CONSTRAINTNAMEFORMAT: 0 name, 1 value, 2 name and expression) inside an edit so it is recorded
+        /// for undo and marks the drawing modified.
         /// </summary>
         internal static void RefreshNameFormat(CadDocument document, int format)
         {
@@ -434,7 +572,8 @@ namespace OpenCAD2D
                 return;
             }
 
-            bool changed = false;
+            var works = new List<Work>();
+            var planned = new List<CadEditRecord>();
 
             foreach (CadSpace space in document.Spaces)
             {
@@ -444,31 +583,74 @@ namespace OpenCAD2D
                 }
 
                 Work work = Open(document, space);
-
-                if (work.Set.Dimensional.Count == 0)
-                {
-                    continue;
-                }
+                bool anyInSpace = false;
 
                 foreach (CadDimConstraint constraint in work.Set.Dimensional)
                 {
-                    constraint.NameFormat = format;
+                    if (constraint.NameFormat == format)
+                    {
+                        continue;
+                    }
+
+                    anyInSpace = true;
+
+                    if (constraint.DimensionHandle != null && work.Entity(constraint.DimensionHandle) != null)
+                    {
+                        planned.Add(
+                            new CadEditRecord(
+                                CadEditRecordKind.PropertyChanged,
+                                constraint.DimensionHandle,
+                                OwnProperty
+                            )
+                            {
+                                Space = space.Name,
+                            }
+                        );
+                    }
                 }
 
-                RefreshDimensions(work);
-                Write(work);
-                changed = true;
+                if (anyInSpace)
+                {
+                    works.Add(work);
+                }
             }
 
-            if (changed)
+            if (works.Count == 0)
             {
-                document.Regen();
+                return;
             }
+
+            if (planned.Count == 0)
+            {
+                planned.Add(
+                    new CadEditRecord(
+                        CadEditRecordKind.SettingChanged,
+                        null,
+                        "CONSTRAINTNAMEFORMAT",
+                        null,
+                        format.ToString(CultureInfo.InvariantCulture)
+                    )
+                );
+            }
+
+            document.ApplyEdit("CONSTRAINTNAMEFORMAT", planned, s =>
+            {
+                foreach (Work work in works)
+                {
+                    foreach (CadDimConstraint constraint in work.Set.Dimensional)
+                    {
+                        constraint.NameFormat = format;
+                    }
+
+                    RefreshDimensions(work);
+                    Write(work);
+                }
+            });
         }
 
         /// <summary>
         /// Duplicates geometric and dimensional constraints onto entities produced by COPY or MIRROR according to
-        /// <see cref="CadDocument.ParameterCopyMode"/> (AutoCAD's PARAMETERCOPYMODE: 0 none, 1..4 copy dimensional
+        /// <see cref="CadConstraintSettings.CopyMode"/> (AutoCAD's PARAMETERCOPYMODE: 0 none, 1..4 copy dimensional
         /// constraints with fresh parameter names and remapped references).
         /// </summary>
         internal static void TieCopies(CadEditScope s, Dictionary<string, DxfEntity> copies, GeoTransform3 transform)
@@ -477,7 +659,7 @@ namespace OpenCAD2D
                 s == null
                 || copies == null
                 || copies.Count == 0
-                || s.Document.ParameterCopyMode == 0
+                || s.Document.ConstraintSettings.CopyMode == 0
                 || !HoldsAny(s.Database)
             )
             {
@@ -523,9 +705,7 @@ namespace OpenCAD2D
                     newGeometric.Add(clone);
                 }
 
-                var sourceDims = new List<CadDimConstraint>();
-                var renamed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                var newParams = new List<(CadDimConstraint Source, CadParameter OldParam, CadParameter NewParam)>();
+                var matched = new List<(CadDimConstraint Source, CadParameter OldParam)>();
 
                 foreach (CadDimConstraint dim in work.Set.Dimensional)
                 {
@@ -536,17 +716,32 @@ namespace OpenCAD2D
 
                     CadParameter oldParam = work.Set.Parameter(dim.Name);
 
-                    if (oldParam == null)
+                    if (oldParam != null)
                     {
-                        continue;
+                        matched.Add((dim, oldParam));
                     }
+                }
 
+                // AutoCAD 2021 allocates copied parameter names in reverse order (copying d1=10 and d2=d1+ucp gives
+                // d4=10 and d3=d4+ucp) while listing the new parameters in the source constraints' order.
+                var allocated = new CadParameter[matched.Count];
+                var renamed = new List<KeyValuePair<string, string>>(matched.Count);
+                int beforeCount = work.Set.Parameters.Count;
+
+                for (int i = matched.Count - 1; i >= 0; i--)
+                {
+                    (CadDimConstraint dim, CadParameter oldParam) = matched[i];
                     string newName = work.Set.NextName(CadDimConstraint.PrefixOf(dim.Kind));
                     var newParam = new CadParameter(newName, oldParam.Expression, oldParam.Value, false);
                     work.Set.Parameters.Add(newParam);
-                    renamed[oldParam.Name] = newName;
-                    sourceDims.Add(dim);
-                    newParams.Add((dim, oldParam, newParam));
+                    allocated[i] = newParam;
+                    renamed.Add(new KeyValuePair<string, string>(oldParam.Name, newName));
+                }
+
+                if (matched.Count > 1)
+                {
+                    work.Set.Parameters.RemoveRange(beforeCount, matched.Count);
+                    work.Set.Parameters.AddRange(allocated);
                 }
 
                 foreach (CadGeoConstraint geo in newGeometric)
@@ -556,8 +751,11 @@ namespace OpenCAD2D
                     copiedAny = true;
                 }
 
-                foreach ((CadDimConstraint source, CadParameter oldParam, CadParameter newParam) in newParams)
+                for (int i = 0; i < matched.Count; i++)
                 {
+                    (CadDimConstraint source, CadParameter oldParam) = matched[i];
+                    CadParameter newParam = allocated[i];
+
                     if (!string.IsNullOrEmpty(oldParam.Expression))
                     {
                         string rewritten = oldParam.Expression;
@@ -724,300 +922,6 @@ namespace OpenCAD2D
 
             GeoPoint3 moved = transform.Transform(anchor);
             return new GeoPoint2(moved.X, moved.Y);
-        }
-
-        /// <summary>
-        /// Automatically infers geometric constraints (Horizontal, Vertical, Coincident, Concentric) on entities just
-        /// created by drawing commands when <see cref="CadDocument.InferConstraints"/> (CONSTRAINTINFER) is enabled.
-        /// </summary>
-        internal static void Infer(CadDocument document, string commandName, IReadOnlyList<CadEditRecord> made)
-        {
-            if (
-                document == null
-                || !document.InferConstraints
-                || made == null
-                || made.Count == 0
-                || !CanHold(document.Database)
-                || !IsInferCommand(commandName)
-            )
-            {
-                return;
-            }
-
-            var addedBySpace = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (CadEditRecord record in made)
-            {
-                if (record.Kind != CadEditRecordKind.Added || string.IsNullOrEmpty(record.Handle))
-                {
-                    continue;
-                }
-
-                string spaceName = record.Space ?? document.WorkingSpace?.Name;
-
-                if (string.IsNullOrEmpty(spaceName))
-                {
-                    continue;
-                }
-
-                if (!addedBySpace.TryGetValue(spaceName, out List<string> list))
-                {
-                    list = new List<string>();
-                    addedBySpace[spaceName] = list;
-                }
-
-                list.Add(record.Handle);
-            }
-
-            const double Tol = 1E-6;
-
-            foreach (KeyValuePair<string, List<string>> pair in addedBySpace)
-            {
-                CadSpace space = FindSpaceByName(document, pair.Key);
-
-                if (space == null)
-                {
-                    continue;
-                }
-
-                Work work = Open(document, space);
-                var newHandles = new List<string>();
-
-                foreach (string handle in pair.Value)
-                {
-                    if (work.Take(handle))
-                    {
-                        newHandles.Add(handle);
-                    }
-                }
-
-                if (newHandles.Count == 0)
-                {
-                    continue;
-                }
-
-                var newSet = new HashSet<string>(newHandles, StringComparer.OrdinalIgnoreCase);
-                var existingHandles = new List<string>();
-                int scanned = 0;
-
-                foreach (DxfEntity entity in space.Block)
-                {
-                    if (++scanned > 2000)
-                    {
-                        existingHandles.Clear();
-                        break;
-                    }
-
-                    if (
-                        !string.IsNullOrEmpty(entity.Handle)
-                        && !newSet.Contains(entity.Handle)
-                        && work.Take(entity.Handle)
-                    )
-                    {
-                        existingHandles.Add(entity.Handle);
-                    }
-                }
-
-                var candidates = new List<CadGeoConstraint>();
-
-                foreach (string handle in newHandles)
-                {
-                    CadShape shape = work.Shapes[handle];
-
-                    if (shape.Kind == CadShapeKind.Line || shape.Kind == CadShapeKind.Polyline)
-                    {
-                        int segments = shape.Kind == CadShapeKind.Polyline ? shape.Segments : 1;
-
-                        for (int seg = 0; seg < segments; seg++)
-                        {
-                            var unit = new CadRef(
-                                handle,
-                                shape.Kind == CadShapeKind.Polyline ? seg : -1,
-                                CadPart.Whole
-                            );
-                            GeoPoint2? p0 = CadConstraintShapes.PointOf(shape, unit.Of(CadPart.Start));
-                            GeoPoint2? p1 = CadConstraintShapes.PointOf(shape, unit.Of(CadPart.End));
-
-                            if (!p0.HasValue || !p1.HasValue)
-                            {
-                                continue;
-                            }
-
-                            GeoVector2 d = p1.Value - p0.Value;
-                            double len = d.Length;
-
-                            if (len <= Tol)
-                            {
-                                continue;
-                            }
-
-                            if (Math.Abs(d.Y) <= Tol * Math.Max(1.0, len))
-                            {
-                                candidates.Add(new CadGeoConstraint(CadGeoKind.Horizontal, new[] { unit }));
-                            }
-                            else if (Math.Abs(d.X) <= Tol * Math.Max(1.0, len))
-                            {
-                                candidates.Add(new CadGeoConstraint(CadGeoKind.Vertical, new[] { unit }));
-                            }
-                        }
-                    }
-
-                    if (shape.Kind == CadShapeKind.Circle || shape.Kind == CadShapeKind.Arc)
-                    {
-                        var unit = new CadRef(handle, -1, CadPart.Whole);
-                        var center = new GeoPoint2(shape.Values[0], shape.Values[1]);
-
-                        foreach (string otherHandle in existingHandles)
-                        {
-                            CadShape other = work.Shapes[otherHandle];
-
-                            if (
-                                other.Kind != CadShapeKind.Circle
-                                && other.Kind != CadShapeKind.Arc
-                                && other.Kind != CadShapeKind.Ellipse
-                            )
-                            {
-                                continue;
-                            }
-
-                            var otherCenter = new GeoPoint2(other.Values[0], other.Values[1]);
-
-                            if ((center - otherCenter).Length <= Tol)
-                            {
-                                candidates.Add(
-                                    new CadGeoConstraint(
-                                        CadGeoKind.Concentric,
-                                        new[] { unit, new CadRef(otherHandle, -1, CadPart.Whole) }
-                                    )
-                                );
-                                break;
-                            }
-                        }
-                    }
-
-                    if (shape.Kind == CadShapeKind.Line || shape.Kind == CadShapeKind.Arc)
-                    {
-                        foreach (CadPart part in new[] { CadPart.Start, CadPart.End })
-                        {
-                            var r = new CadRef(handle, -1, part);
-                            GeoPoint2? pt = CadConstraintShapes.PointOf(shape, r);
-
-                            if (!pt.HasValue)
-                            {
-                                continue;
-                            }
-
-                            CadRef match = FindCoincidentEndpoint(work, existingHandles, pt.Value, Tol);
-
-                            if (match != null)
-                            {
-                                candidates.Add(new CadGeoConstraint(CadGeoKind.Coincident, new[] { r, match }));
-                            }
-                        }
-                    }
-                }
-
-                bool appliedAny = false;
-
-                foreach (CadGeoConstraint candidate in candidates)
-                {
-                    if (CadCommands.ConstraintExists(work.Set, candidate))
-                    {
-                        continue;
-                    }
-
-                    CadSolveResult before = Solve(work, null, candidate.Refs[0].Handle);
-                    work.Set.Geometric.Add(candidate);
-                    CadSolveResult after = Solve(work, null, candidate.Refs[0].Handle);
-
-                    if (
-                        !after.Succeeded
-                        || !before.Succeeded
-                        || after.Equations - after.Rank > before.Equations - before.Rank
-                    )
-                    {
-                        work.Set.Geometric.Remove(candidate);
-                        continue;
-                    }
-
-                    document.ConstraintBars.Added(candidate);
-                    appliedAny = true;
-                }
-
-                if (appliedAny)
-                {
-                    Write(work);
-                }
-            }
-        }
-
-        private static bool IsInferCommand(string name)
-        {
-            if (string.IsNullOrEmpty(name))
-            {
-                return false;
-            }
-
-            return string.Equals(name, "LINE", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(name, "PLINE", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(name, "POLYLINE", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(name, "RECTANG", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(name, "RECTANGLE", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(name, "CIRCLE", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(name, "ARC", StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static CadSpace FindSpaceByName(CadDocument document, string name)
-        {
-            foreach (CadSpace space in document.Spaces)
-            {
-                if (string.Equals(space.Name, name, StringComparison.OrdinalIgnoreCase))
-                {
-                    return space;
-                }
-            }
-
-            return null;
-        }
-
-        private static CadRef FindCoincidentEndpoint(Work work, List<string> handles, GeoPoint2 point, double tol)
-        {
-            foreach (string handle in handles)
-            {
-                CadShape other = work.Shapes[handle];
-
-                if (other.Kind == CadShapeKind.Line || other.Kind == CadShapeKind.Arc)
-                {
-                    foreach (CadPart part in new[] { CadPart.Start, CadPart.End })
-                    {
-                        var r = new CadRef(handle, -1, part);
-                        GeoPoint2? p = CadConstraintShapes.PointOf(other, r);
-
-                        if (p.HasValue && (p.Value - point).Length <= tol)
-                        {
-                            return r;
-                        }
-                    }
-                }
-                else if (other.Kind == CadShapeKind.Polyline)
-                {
-                    for (int seg = 0; seg < other.Segments; seg++)
-                    {
-                        foreach (CadPart part in new[] { CadPart.Start, CadPart.End })
-                        {
-                            var r = new CadRef(handle, seg, part);
-                            GeoPoint2? p = CadConstraintShapes.PointOf(other, r);
-
-                            if (p.HasValue && (p.Value - point).Length <= tol)
-                            {
-                                return r;
-                            }
-                        }
-                    }
-                }
-            }
-
-            return null;
         }
 
         #endregion

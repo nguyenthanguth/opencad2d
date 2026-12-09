@@ -180,10 +180,64 @@ namespace OpenCAD2D
                         ctrl[2 * i + 1] = p.Y;
                     }
 
-                    return new CadShape(handle, CadShapeKind.Spline, ctrl, spline.Closed);
+                    SplineCurvatureFactors(spline, out double startCurv, out double endCurv);
+                    return new CadShape(handle, CadShapeKind.Spline, ctrl, spline.Closed)
+                    {
+                        StartCurvatureFactor = startCurv,
+                        EndCurvatureFactor = endCurv,
+                    };
             }
 
             return null;
+        }
+
+        private static void SplineCurvatureFactors(DxfSpline spline, out double startFactor, out double endFactor)
+        {
+            startFactor = 0.0;
+            endFactor = 0.0;
+
+            try
+            {
+                DxfNurbsData data = spline.NurbsData;
+                int p = data.Degree;
+
+                if (p < 2 || spline.NumControlPoints < 3)
+                {
+                    return;
+                }
+
+                double baseFactor = (p - 1.0) / p;
+                IReadOnlyList<double> knots = data.GetKnots();
+
+                if (knots != null && knots.Count > p + 2)
+                {
+                    double du1 = knots[p + 1] - knots[p];
+                    double du2 = knots[p + 2] - knots[p];
+                    startFactor = du1 > 1E-12 && du2 > 1E-12 ? baseFactor * (du1 / du2) : baseFactor;
+                    int endIdx = knots.Count - 1 - p;
+
+                    if (endIdx >= 2)
+                    {
+                        double eu1 = knots[endIdx] - knots[endIdx - 1];
+                        double eu2 = knots[endIdx] - knots[endIdx - 2];
+                        endFactor = eu1 > 1E-12 && eu2 > 1E-12 ? baseFactor * (eu1 / eu2) : baseFactor;
+                    }
+                    else
+                    {
+                        endFactor = baseFactor;
+                    }
+                }
+                else
+                {
+                    startFactor = baseFactor;
+                    endFactor = baseFactor;
+                }
+            }
+            catch (Exception)
+            {
+                startFactor = 2.0 / 3.0;
+                endFactor = 2.0 / 3.0;
+            }
         }
 
         private static bool Flat3(GeoVector3 normal) =>
@@ -257,6 +311,11 @@ namespace OpenCAD2D
                     mtext.Rotation = Normalised(Math.Atan2(values[3] - values[1], values[2] - values[0]));
                     break;
                 case DxfSpline spline:
+                    if (shape != null && !Differ(shape.Values, values))
+                    {
+                        break;
+                    }
+
                     if (spline.HasFitData)
                     {
                         spline.PurgeFitData();

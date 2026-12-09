@@ -433,27 +433,20 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 atPl = c.Input.Point;
-                var refsPl = new List<CadRef> { pt, line };
-                double measuredPl = Measured(work, CadDimKind.Aligned, refsPl, out _);
-                c.Write("Dimension text = " + FormatMeasuredText(c, CadDimKind.Aligned, measuredPl));
-                yield return NamePrompt(work, CadDimKind.Aligned, measuredPl);
-                string typedPl = c.Input.Kind == CadInputKind.Text ? c.Input.Text : null;
-                ReadNameAnswer(
-                    typedPl,
-                    work.Set.NextName("d"),
-                    PlainNumber(measuredPl),
-                    out string namePl,
-                    out string exprPl
-                );
-                ApplyDimensional(
-                    c,
-                    work,
-                    CadDimKind.Aligned,
-                    refsPl,
-                    atPl,
-                    namePl,
-                    exprPl == PlainNumber(measuredPl) ? null : exprPl
-                );
+
+                foreach (
+                    CadPrompt prompt in FinishDimensional(
+                        c,
+                        work,
+                        CadDimKind.Aligned,
+                        new List<CadRef> { pt, line },
+                        atPl
+                    )
+                )
+                {
+                    yield return prompt;
+                }
+
                 yield break;
             }
 
@@ -515,27 +508,20 @@ namespace OpenCAD2D
                 }
 
                 GeoPoint2 at2 = c.Input.Point;
-                var refs2 = new List<CadRef> { line1, line2 };
-                double measured2 = Measured(work, CadDimKind.Aligned, refs2, out _);
-                c.Write("Dimension text = " + FormatMeasuredText(c, CadDimKind.Aligned, measured2));
-                yield return NamePrompt(work, CadDimKind.Aligned, measured2);
-                string typed2 = c.Input.Kind == CadInputKind.Text ? c.Input.Text : null;
-                ReadNameAnswer(
-                    typed2,
-                    work.Set.NextName("d"),
-                    PlainNumber(measured2),
-                    out string name2,
-                    out string expr2
-                );
-                ApplyDimensional(
-                    c,
-                    work,
-                    CadDimKind.Aligned,
-                    refs2,
-                    at2,
-                    name2,
-                    expr2 == PlainNumber(measured2) ? null : expr2
-                );
+
+                foreach (
+                    CadPrompt prompt in FinishDimensional(
+                        c,
+                        work,
+                        CadDimKind.Aligned,
+                        new List<CadRef> { line1, line2 },
+                        at2
+                    )
+                )
+                {
+                    yield return prompt;
+                }
+
                 yield break;
             }
 
@@ -618,21 +604,11 @@ namespace OpenCAD2D
                 : mode == 'H' ? CadDimKind.Horizontal
                 : mode == 'V' ? CadDimKind.Vertical
                 : LinearKind(p, q, at);
-            double measured = Measured(work, kind, new List<CadRef> { first, second }, out _);
-            c.Write("Dimension text = " + FormatMeasuredText(c, kind, measured));
-            yield return NamePrompt(work, kind, measured);
-            string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text : null;
-            string defaultName = work.Set.NextName(CadDimConstraint.PrefixOf(kind));
-            ReadNameAnswer(typed, defaultName, PlainNumber(measured), out string name, out string expression);
-            ApplyDimensional(
-                c,
-                work,
-                kind,
-                new List<CadRef> { first, second },
-                at,
-                name,
-                expression == PlainNumber(measured) ? null : expression
-            );
+
+            foreach (CadPrompt p2 in FinishDimensional(c, work, kind, new List<CadRef> { first, second }, at))
+            {
+                yield return p2;
+            }
         }
 
         /// <summary>
@@ -724,26 +700,12 @@ namespace OpenCAD2D
 
                 GeoPoint2 at3 = c.Input.Point;
                 List<CadRef> refs3 = ThreePointAngularRefsFor(work, vertex, p1, p2, at3);
-                double measured3 = Measured(work, CadDimKind.Angular, refs3, out _);
-                c.Write("Dimension text = " + FormatMeasuredText(c, CadDimKind.Angular, measured3));
-                yield return NamePrompt(work, CadDimKind.Angular, Math.Round(measured3, 10));
-                string typed3 = c.Input.Kind == CadInputKind.Text ? c.Input.Text : null;
-                ReadNameAnswer(
-                    typed3,
-                    work.Set.NextName("ang"),
-                    PlainNumber(measured3),
-                    out string name3,
-                    out string expression3
-                );
-                ApplyDimensional(
-                    c,
-                    work,
-                    CadDimKind.Angular,
-                    refs3,
-                    at3,
-                    name3,
-                    expression3 == PlainNumber(measured3) ? null : expression3
-                );
+
+                foreach (CadPrompt p in FinishDimensional(c, work, CadDimKind.Angular, refs3, at3))
+                {
+                    yield return p;
+                }
+
                 yield break;
             }
 
@@ -773,26 +735,12 @@ namespace OpenCAD2D
                     first.Of(CadPart.Start),
                     first.Of(CadPart.End),
                 };
-                double measuredArc = Measured(work, CadDimKind.Angular, refsArc, out _);
-                c.Write("Dimension text = " + FormatMeasuredText(c, CadDimKind.Angular, measuredArc));
-                yield return NamePrompt(work, CadDimKind.Angular, Math.Round(measuredArc, 10));
-                string typedArc = c.Input.Kind == CadInputKind.Text ? c.Input.Text : null;
-                ReadNameAnswer(
-                    typedArc,
-                    work.Set.NextName("ang"),
-                    PlainNumber(measuredArc),
-                    out string nameArc,
-                    out string expressionArc
-                );
-                ApplyDimensional(
-                    c,
-                    work,
-                    CadDimKind.Angular,
-                    refsArc,
-                    atArc,
-                    nameArc,
-                    expressionArc == PlainNumber(measuredArc) ? null : expressionArc
-                );
+
+                foreach (CadPrompt p in FinishDimensional(c, work, CadDimKind.Angular, refsArc, atArc))
+                {
+                    yield return p;
+                }
+
                 yield break;
             }
 
@@ -834,26 +782,11 @@ namespace OpenCAD2D
 
             GeoPoint2 at = c.Input.Point;
             List<CadRef> refs = AngularRefsFor(work, first, second, at, c.Session.Tolerance);
-            double measured = Measured(work, CadDimKind.Angular, refs, out _);
-            c.Write("Dimension text = " + FormatMeasuredText(c, CadDimKind.Angular, measured));
-            yield return NamePrompt(work, CadDimKind.Angular, Math.Round(measured, 10));
-            string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text : null;
-            ReadNameAnswer(
-                typed,
-                work.Set.NextName("ang"),
-                PlainNumber(measured),
-                out string name,
-                out string expression
-            );
-            ApplyDimensional(
-                c,
-                work,
-                CadDimKind.Angular,
-                refs,
-                at,
-                name,
-                expression == PlainNumber(measured) ? null : expression
-            );
+
+            foreach (CadPrompt p in FinishDimensional(c, work, CadDimKind.Angular, refs, at))
+            {
+                yield return p;
+            }
         }
 
         private static List<CadRef> ThreePointAngularRefsFor(
@@ -976,16 +909,45 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 at = c.Input.Point;
-            yield return NamePrompt(work, kind, measured);
+
+            foreach (CadPrompt p in FinishDimensional(c, work, kind, refs, at, writeMeasured: false))
+            {
+                yield return p;
+            }
+        }
+
+        /// <summary>
+        /// Measures the pending dimensional constraint, optionally prints AutoCAD's <c>Dimension text = ...</c>,
+        /// prompts for value/name/expression, and applies the constraint.
+        /// </summary>
+        private static IEnumerable<CadPrompt> FinishDimensional(
+            CadCommandContext c,
+            CadConstraints.Work work,
+            CadDimKind kind,
+            List<CadRef> refs,
+            GeoPoint2 at,
+            bool writeMeasured = true
+        )
+        {
+            double measured = Measured(work, kind, refs, out _);
+
+            if (writeMeasured)
+            {
+                c.Write("Dimension text = " + FormatMeasuredText(c, kind, measured));
+            }
+
+            double shown = kind == CadDimKind.Angular ? Math.Round(measured, 10) : measured;
+            yield return NamePrompt(work, kind, shown);
             string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text : null;
+            string plain = PlainNumber(measured);
             ReadNameAnswer(
                 typed,
                 work.Set.NextName(CadDimConstraint.PrefixOf(kind)),
-                PlainNumber(measured),
+                plain,
                 out string name,
                 out string expression
             );
-            ApplyDimensional(c, work, kind, refs, at, name, expression == PlainNumber(measured) ? null : expression);
+            ApplyDimensional(c, work, kind, refs, at, name, expression == plain ? null : expression);
         }
 
         private static IEnumerable<CadPrompt> DimConstraintCommand(CadCommandContext c)

@@ -1039,23 +1039,6 @@ namespace OpenCAD2D
         public int OleQuality { get; set; } = 3;
 
         /// <summary>
-        /// Gets or sets whether dynamic dimensional constraints (on <c>*ADSK_CONSTRAINTS</c>) are drawn on screen, synced from
-        /// DYNCONSTRAINTMODE (1 shown, 0 hidden).
-        /// </summary>
-        internal bool ShowDynamicConstraints { get; set; } = true;
-
-        /// <summary>
-        /// Gets or sets how copying or mirroring constrained objects copies dimensional constraints, synced from
-        /// PARAMETERCOPYMODE (0 none, 1..4 copy with fresh names).
-        /// </summary>
-        internal int ParameterCopyMode { get; set; } = 1;
-
-        /// <summary>
-        /// Gets or sets whether drawing commands automatically infer geometric constraints, synced from CONSTRAINTINFER.
-        /// </summary>
-        internal bool InferConstraints { get; set; }
-
-        /// <summary>
         /// Gets the display list of a space, made on the first call and kept. After an edit, an undo or a redo the list is made
         /// again from the one before: the entities the edit's records name, and those that read a layer it switched or
         /// recoloured, are drawn anew and every other entity keeps its items, so that moving one line of a drawing of a million
