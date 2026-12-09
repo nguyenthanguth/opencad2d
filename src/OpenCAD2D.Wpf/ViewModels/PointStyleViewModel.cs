@@ -32,8 +32,8 @@ namespace OpenCAD2D.Wpf
         public string Label { get; }
 
         /// <summary>
-        /// Gets the lines and circles of the symbol as path data on a 32 by 32 grid, the point at (16, 16) and the symbol 16
-        /// across, y down: "M8,16 L24,16 M16,24 L16,8" for the plus of PDMODE 2. Null where the symbol has none (0 and 1).
+        /// Gets the lines and circles of the symbol as path data on a 32 by 32 grid, the point at (16, 16) drawn at PDSIZE 12,
+        /// y down: "M4,16 L28,16 M16,28 L16,4" for the plus of PDMODE 2. Null where the symbol has none (0 and 1).
         /// </summary>
         public string Symbol { get; }
 
@@ -64,8 +64,8 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     public sealed class PointStyleViewModel : ObservableObject
     {
-        /// <summary>The size of a symbol on the grid of a tile, the point in its middle.</summary>
-        private const double SymbolSize = 16.0;
+        /// <summary>The PDSIZE used on the 32 by 32 grid of a tile, the point in its middle (plus 24 across, circle/square 12).</summary>
+        private const double SymbolSize = 12.0;
 
         private static readonly int[] Modes =
         {
@@ -291,7 +291,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// The symbols of the tiles, made once: a point at the origin drawn by the presenter's display builder at each mode and
-        /// a PDSIZE of 16 units, so that a tile shows what the canvas draws. Each is its path data and whether it has the dot.
+        /// a PDSIZE of 12 units, so that a tile shows what the canvas draws. Each is its path data and whether it has the dot.
         /// </summary>
         private static IReadOnlyList<KeyValuePair<string, bool>> Symbols()
         {

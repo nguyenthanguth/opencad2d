@@ -2202,7 +2202,9 @@ it what they do alone, Width and Ltype gen ask their questions and leave it as i
 fuzz distance and adds no segment to it (`0 segments added to polyline`).
 
 REVCLOUD draws a cloud round a rectangle (Rectangular, the type it starts with), a polygon (Polygonal), the cursor's path
-(Freehand), or an object picked, which it replaces (Object: a line, arc, circle, ellipse, polyline or spline). The cloud is
+(Freehand), or an object picked (Object: a line, arc, circle, ellipse, polyline or spline), placing the new cloud on the
+current layer with current properties, erasing the source object when `DELOBJ` is non-zero (and refusing objects on locked
+layers with `Object on locked layer.`) or keeping the source object when `DELOBJ` is 0 (allowing locked-layer sources). The cloud is
 a LWPOLYLINE of arcs of 110 degrees (bulge 0.52056705) bulging out, their vertices an arc length apart along the path, the
 corners not kept; a last arc shorter than half an arc length is taken into the one before. A circle of radius 20 at an arc
 length of 5 is the 25 vertices AutoCAD 2021 makes, to 8 places, and the outline 60 by 40 at 7 is 29, from (0, 0) to
@@ -3293,10 +3295,10 @@ default shown, and Enter takes the factor used last (1 at first).
 
 DIVIDE and MEASURE put points, or a block with Block (refusing empty Enter and layout or anonymous block names such as `*Model_Space`
 with `Invalid block name.` and asking again; turned along the curve unless `Align block with object? [Yes/No]
-<Y>:` is answered No), at equal lengths along a line, arc, circle, ellipse, polyline or spline, as AutoCAD 2021 does (and refuse unsupported objects such as rays or xlines with `Cannot divide that object.*Invalid*` / `Cannot measure that object.*Invalid*`):
-DIVIDE asks for 2 to 32767 segments and puts one between each, and on a closed curve one at its start too, so a circle
+<Y>:` is answered No), at equal lengths along a line, arc, circle, ellipse, polyline or spline, as AutoCAD 2021 does (refusing objects on locked layers with `The object is on a locked layer.` / `*Invalid*` before checking entity type, refusing unsupported objects such as rays, xlines, texts or points with `Cannot divide that object.*Invalid*` / `Cannot measure that object.*Invalid*`, and re-prompting with the required integer/distance refusal message on empty Enter at segment count or length prompts):
+DIVIDE asks for 2 to 32767 segments and puts one between each, and on a closed curve (polylines follow their `Closed` flag so an open polyline whose last vertex coincides with its first stays open and gets `N - 1` points, while splines with coincident endpoints stay closed even when parsed without the closed flag) one at its start too, so a circle
 of 50 about (400, 0) divided in 4 has points at (450, 0), (400, 50), (350, 0) and (400, -50); MEASURE steps the length
-given from the end nearest the pick (including the final endpoint when the step divides the curve length evenly), a closed curve from its start, says `Object isn't that long.` for a length past
+given from the end nearest the pick along the curve's arc length (including the final endpoint when the step divides the curve length evenly), a closed curve from its start, says `Object isn't that long.` for a length past
 the curve and `Object is too long.` when the curve would require more than 32 767 segments: a line from (0, 0) to (100, 0) measured by 30 from its far end has points at 70, 40 and 10, and a line of length 20 measured by 5 has 4 points at 5, 10, 15 and 20. Both DIVIDE and MEASURE place the newly created points or block references into the `Previous` selection set (`ssget "_P"`). DIMCENTER draws
 the centre mark of DIMCEN on a circle or an arc as lines of the current layer, colour, linetype and lineweight (AutoCAD
 2021 gave its lines those of the drawing, and none of DIMCLRD, DIMLTYPE or DIMLWD): a cross DIMCEN long each way, and below
