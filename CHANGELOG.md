@@ -5,8 +5,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 ## Unreleased
 
 - **FIXED.** `CAL` now accepts polar `[r<ang]`, cylindrical `[r<ang,z]` (`ANGBASE`/`ANGDIR`), spherical `[r<ang1<ang2]`, relative `[@...]`, WCS `[*...]`, relative WCS `[@*...]` vectors and bare `@` (`docs/presenter/editing.md`).
-- **FIXED.** `CAL` now accepts feet-inches (with spaces around `-` subtracting), DMS/rad/grad/surveyor/cardinal angles and cross-product `&` (`docs/presenter/editing.md`).
-- **FIXED.** `CAL` preserves small values below `1e-12` while zeroing exact quadrant `tang` and `+`/`-` cancellation, and matches AutoCAD 2021 `^`, integer overflow, unary sign, `asin`/`acos`, `sqr`/`abs`, `trunc` and error wording (`docs/presenter/editing.md`).
+- **FIXED.** `CAL` now accepts feet-inches (with spaces around `-` subtracting and multiple spaces such as `1'  6"` refused), DMS/rad/grad/surveyor/cardinal angles and cross-product `&` (`docs/presenter/editing.md`).
+- **FIXED.** `CAL` preserves small values below `1e-12` (including `0.3-0.1-0.2` and `0.1+0.2-0.3`), zeroes exact quadrant `tang` and approximates AutoCAD 2021's `+`/`-` cancellation rounding (e.g. `1-0.9-0.1` -> `0`), and matches AutoCAD 2021 `^`, integer overflow, unary sign, `asin`/`acos`, `sqr`/`abs`, `trunc` and error wording (`docs/presenter/editing.md`).
 - **FIXED.** `CAL` fixes 3-arg and 4-arg `ang`, adds interactive `nor`/`nor()` and `xzof`/`yzof`, handles coincident points in `vec1`/`plt`/`pld`/`vee1`, matches `nor`/`ilp`/`dpl` errors, and converts scalars and vectors in `cvunit` (`docs/presenter/editing.md`).
 - **FIXED.** AutoLISP `(cvunit)` now follows AutoCAD's `acad.unt` unit names: adds `sq_`/`cu_`/`square_`/`cubic_` forms (such as `sq_ft`, `sq_inch`, `cu_in`, `square_feet`), `acre`, `hectare`, `liter`, `gallon`, `oz`, `week`, `'` and `"`, and drops non-`acad.unt` names (`lbs`, `deg`, `rad`, `gradian`, `s`, `h`, `d`) (`docs/presenter/lisp.md`).
 - **FIXED.** `CAL` now reads and assigns AutoLISP variables (`x=expr`), AutoLISP adds `(cal "expr")`, and `QuickCalc` evaluates against the active drawing session (`docs/presenter/editing.md`, `docs/presenter/lisp.md`).

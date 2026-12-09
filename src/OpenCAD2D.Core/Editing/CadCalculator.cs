@@ -453,7 +453,7 @@ namespace OpenCAD2D
 
         private static GeoPoint3 CleanCoordinateNoise(GeoPoint3 point, double scale)
         {
-            double snap = 1E-14 * Math.Max(1.0, scale);
+            double snap = 1E-14 * scale;
             return new GeoPoint3(
                 Math.Abs(point.X) < snap ? 0.0 : point.X,
                 Math.Abs(point.Y) < snap ? 0.0 : point.Y,
@@ -1114,28 +1114,15 @@ namespace OpenCAD2D
                 inches = 0.0;
                 int mark = _at;
 
-                if (!AtEnd && Current == '-')
+                if (!AtEnd && (Current == '-' || Current == ' '))
                 {
                     _at++;
-
-                    if (AtEnd || Current == ' ' || Current == '\t')
-                    {
-                        _at = mark;
-                        return false;
-                    }
                 }
-                else
-                {
-                    while (!AtEnd && (Current == ' ' || Current == '\t'))
-                    {
-                        _at++;
-                    }
 
-                    if (AtEnd || Current == '-')
-                    {
-                        _at = mark;
-                        return false;
-                    }
+                if (AtEnd || Current == ' ' || Current == '\t' || Current == '-')
+                {
+                    _at = mark;
+                    return false;
                 }
 
                 int bodyStart = _at;
@@ -2393,7 +2380,42 @@ namespace OpenCAD2D
             {
                 double sum = a + sign * b;
                 double scale = Math.Max(Math.Abs(a), Math.Abs(b));
-                return scale > 0.0 && Math.Abs(sum) < 1E-15 * scale ? 0.0 : sum;
+                double mag = Math.Abs(sum);
+
+                if (scale == 0.0 || double.IsNaN(sum) || double.IsInfinity(sum) || mag <= 1E-16 || mag > 0.5 * scale)
+                {
+                    return sum;
+                }
+
+                if (mag < 1E-15 * scale)
+                {
+                    return 0.0;
+                }
+
+                int power = 14 - (int)Math.Floor(Math.Log10(scale));
+
+                if (power >= -308 && power <= 308)
+                {
+                    double rounded;
+
+                    if (power >= 0)
+                    {
+                        double factor = Math.Pow(10.0, power);
+                        rounded = Math.Round(sum * factor, MidpointRounding.AwayFromZero) / factor;
+                    }
+                    else
+                    {
+                        double step = Math.Pow(10.0, -power);
+                        rounded = Math.Round(sum / step, MidpointRounding.AwayFromZero) * step;
+                    }
+
+                    if (Math.Abs(rounded - sum) <= 1E-15 * scale)
+                    {
+                        return rounded;
+                    }
+                }
+
+                return sum;
             }
 
             private static CadCalcValue Add(CadCalcValue a, CadCalcValue b, double sign)

@@ -1376,8 +1376,9 @@ Points, Intersection of Two Lines Defined by Four Points, each asking `>> Enter 
 into the input (refused while a command runs, `Acquiring points from the drawing area is not possible during a command`).
 CAL asks `>> Expression:` (empty Enter re-prompts; Esc cancels) and writes the value as AutoCAD 2021's command line does,
 whatever the units: a whole number as it is, a real number to nine significant digits (preserving genuine small values
-below `1e-12` such as `1e-16`, while exact quadrant `tang(180)`/`tang(360)` and `+`/`-` floating-point cancellation
-such as `1-0.9-0.1` and `0.3-0.1-0.2` give `0`), and a point as `x,y,z`. `1+2*3` is 7, `sqrt(16)+2` 6, `dist([0,0],[300,400])` 500, `1/3`
+below `1e-12` such as `1e-16` and residuals AutoCAD prints such as `0.3-0.1-0.2` = `-2.77555756e-17` and `0.1+0.2-0.3` =
+`5.55111512e-17`, while exact quadrant `tang(180)`/`tang(360)` and cancelling differences such as `1-0.9-0.1` and
+`10-9.9-0.1` give `0`), and a point as `x,y,z`. `1+2*3` is 7, `sqrt(16)+2` 6, `dist([0,0],[300,400])` 500, `1/3`
 0.333333333, `ang([0,0],[300,400])` 53.1301024, `[100,50]+[20,30]` 120,80,0, `[1,0,0]&[0,1,0]` 0,0,1 (cross product `&`
 at `*`/`/` precedence); `2^3^2` is 64 (the powers are taken from the left; `(-2)^2.0` is 4, `0^0` and `0^-1` are 0; 32-bit
 integer overflow in `+`, `-`, `*` or literals reports `Integer numbers must be between 2147483647 and -2147483648`;
@@ -1385,7 +1386,7 @@ consecutive unary signs like `--5` are refused). Vectors accept Cartesian `[x,y,
 `[r<ang,z]` (polar and cylindrical obey `ANGBASE`/`ANGDIR`), spherical `[r<ang1<ang2]`, relative `[@...]`, WCS `[*...]`,
 relative WCS `[@*...]`, and bare `@` (`LASTPOINT` in the current UCS). Numbers accept feet-inches (`1'`, `1'6"`,
 `1'-6"`, `1' 6"`, `1'-6-1/2"`, `1/2"`; a space before or after the dash such as `1' - 6"`, `1' -6"` or `1'- 6"` subtracts,
-giving `6`), DMS (`45d30'15"`), radians (`1r`), grads (`100g`), surveyor bearings (`N45d30'E`, `S30dW`) and
+giving `6`, and two spaces such as `1'  6"` are refused), DMS (`45d30'15"`), radians (`1r`), grads (`100g`), surveyor bearings (`N45d30'E`, `S30dW`) and
 cardinal directions `E`/`N`/`W`/`S` (0/90/180/270, always taking precedence over AutoLISP variables). Expressions read
 AutoLISP integer, real and 2D/3D point variables (refusing other types with `Value of AutoLISP variable <NAME> must be a
 point, real or integer`) and support top-level assignment `x=expr` into the document's AutoLISP symbol table; AutoLISP

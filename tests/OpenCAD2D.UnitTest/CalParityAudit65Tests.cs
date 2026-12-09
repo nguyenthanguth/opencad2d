@@ -209,6 +209,8 @@ namespace OpenCAD2D.UnitTest
         [Theory]
         [InlineData("1 1/2\"", "Wrong syntax of expression")]
         [InlineData("1'6", "Wrong syntax of expression")]
+        [InlineData("1'  6\"", "Wrong syntax of expression")]
+        [InlineData("1'\t6\"", "Wrong syntax of expression")]
         [InlineData("N-10dE", "Wrong syntax of expression")]
         [InlineData("NE", "AutoLISP variable NE has no value")]
         [InlineData("E(1)", "Wrong syntax of expression")]
@@ -267,8 +269,12 @@ namespace OpenCAD2D.UnitTest
                     "tang(-180)",
                     "tang(540)",
                     "1-0.9-0.1",
-                    "0.3-0.1-0.2",
-                    "0.1+0.2-0.3",
+                    "0.3-0.2-0.1",
+                    "0.7-0.6-0.1",
+                    "2-1.9-0.1",
+                    "10-9.9-0.1",
+                    "1-0.9999999999999999",
+                    "0.5-0.4999999999999999",
                 }
             )
             {
@@ -278,9 +284,34 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal(0.0, val.Number);
             }
 
+            Assert.Equal("1", Eval("tang(45)"));
+
+            // Cancellation differences that AutoCAD 2021 rounds to exact 0.1 (q.out, r.out).
+            foreach (string tenthExpr in new[] { "1-0.9", "0.3-0.2", "0.7-0.6", "2-1.9", "10-9.9" })
+            {
+                Assert.Equal(0.1, CadCalculator.Evaluate(tenthExpr).Number);
+            }
+
+            // Non-cancelling sums/differences stay unrounded IEEE doubles, so subtracting the literal keeps
+            // AutoCAD 2021's residual (p.out, q.out, r.out).
+            Assert.Equal(0.3 - 0.1, CadCalculator.Evaluate("0.3-0.1").Number);
+            Assert.Equal(0.1 + 0.2, CadCalculator.Evaluate("0.1+0.2").Number);
+            Assert.Equal(0.4 - 0.1, CadCalculator.Evaluate("0.4-0.1").Number);
+            Assert.Equal("-2.77555756e-17", Eval("0.3-0.1-0.2"));
+            Assert.Equal("5.55111512e-17", Eval("0.1+0.2-0.3"));
+            Assert.Equal("-2.77555756e-17", Eval("0.09999999999999998-0.1"));
+            Assert.Equal("-2.77555756e-17", Eval("0.19999999999999998-0.2"));
+            Assert.Equal("0,-2.77555756e-17,0", Eval("[1,0.3,0]-[1,0.1,0]-[0,0.2,0]"));
+
             Assert.Equal("0,0,0", Eval("[1,0,0]-[0.9,0,0]-[0.1,0,0]"));
             Assert.Equal("1e-16", Eval("1e-16+0"));
+            Assert.Equal("1e-16", Eval("1e-16-0"));
+            Assert.Equal("2e-17", Eval("1e-17+1e-17"));
             Assert.Equal("1.11022302e-15", Eval("1+1e-15-1"));
+            Assert.Equal("3.99680289e-15", Eval("1+4e-15-1"));
+
+            // Note on extra probed edge quirks outside the compact Sum rule: AutoCAD 2021 gives 0 for
+            // 0.1-0.0999999999999999 and 1.0061396e-16 for 0.01-0.0099999999999999; neither is pinned here.
 
             // Polar [10<0] under ANGBASE=90 keeps cosine's ~6.123e-16 rounding (not a +/- cancellation).
             CadCommandSession session = SessionWithUcsAndAngles(
@@ -294,6 +325,36 @@ namespace OpenCAD2D.UnitTest
             Assert.InRange(polar.X, 6.0E-16, 6.2E-16);
             Assert.StartsWith("6.123", polar.ToString(), StringComparison.Ordinal);
             Assert.EndsWith("e-16,10,0", polar.ToString(), StringComparison.Ordinal);
+        }
+
+        [Fact]
+        public void Row02_TurnedUcs_PreservesTinyCoordinatesInU2wW2uAndRelativeWcs()
+        {
+            CadCommandSession session = SessionWithUcsAndAngles(
+                GeoPoint3.Origin,
+                Math.PI / 2.0,
+                GeoPoint3.Origin,
+                0.0,
+                angdirCw: false
+            );
+
+            CadCalcValue u2w = CadCalculator.Evaluate("u2w([1e-15,0,0])", Array.Empty<CadCalcValue>(), session);
+            Assert.Equal(0.0, u2w.X);
+            Assert.InRange(u2w.Y, 0.999999E-15, 1.000001E-15);
+            Assert.Equal(0.0, u2w.Z);
+            Assert.Equal("0,1e-15,0", u2w.ToString());
+
+            CadCalcValue w2u = CadCalculator.Evaluate("w2u([1e-15,0,0])", Array.Empty<CadCalcValue>(), session);
+            Assert.Equal(0.0, w2u.X);
+            Assert.InRange(w2u.Y, -1.000001E-15, -0.999999E-15);
+            Assert.Equal(0.0, w2u.Z);
+            Assert.Equal("0,-1e-15,0", w2u.ToString());
+
+            CadCalcValue relWcs = CadCalculator.Evaluate("[@*1e-15,0,0]", Array.Empty<CadCalcValue>(), session);
+            Assert.Equal(0.0, relWcs.X);
+            Assert.InRange(relWcs.Y, -1.000001E-15, -0.999999E-15);
+            Assert.Equal(0.0, relWcs.Z);
+            Assert.Equal("0,-1e-15,0", relWcs.ToString());
         }
 
         // Row 14: Power '^' accepts real-typed integral exponents on negative bases and returns 0 for 0^0 and 0^-1.
