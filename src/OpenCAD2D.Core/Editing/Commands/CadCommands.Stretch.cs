@@ -507,7 +507,7 @@ namespace OpenCAD2D
                 }
 
                 case DxfSpline spline:
-                    StretchSpline(spline, held, by);
+                    StretchSpline(spline, held, new GeoVector2(by.X, by.Y));
                     break;
 
                 case DxfRotatedDimension rotated:
