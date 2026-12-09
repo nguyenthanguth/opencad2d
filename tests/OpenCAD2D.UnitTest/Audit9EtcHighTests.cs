@@ -217,7 +217,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(DxfColorMethod.ByLayer, doc.Database.Cecolor.ColorMethod);
         }
 
-        // #33: GCFIX Object on an Arc fixes the arc without an over-constrained error
+        // #33: GCFIX Object on an Arc fixes the arc as one object (audit62 H5) without an over-constrained error
         [Fact]
         public void GcFix_ObjectOnArc_SucceedsWithoutOverConstrainedError()
         {
@@ -230,7 +230,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.DoesNotContain(session.History, line => line.Contains("over-constrain"));
             Assert.Equal(
-                3,
+                1,
                 CadConstraintStore.Read(doc.Database, doc.ModelSpace.Block, doc.FindEntity).Geometric.Count
             );
         }

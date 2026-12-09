@@ -142,7 +142,20 @@ namespace OpenCAD2D
                 return CadPart.Start;
             }
 
-            return (end.Value - at.Value).Length < (start.Value - at.Value).Length - 1E-9 ? CadPart.End : CadPart.Start;
+            // A pick at the middle is a tie that keeps Start; the doubles of a coordinate far from the origin are coarser than
+            // 1E-9, so the margin grows with the largest coordinate, as the 1E-10 write-back test of the solver does.
+            double scale = Math.Max(
+                Math.Max(Math.Abs(start.Value.X), Math.Abs(start.Value.Y)),
+                Math.Max(
+                    Math.Max(Math.Abs(end.Value.X), Math.Abs(end.Value.Y)),
+                    Math.Max(Math.Abs(at.Value.X), Math.Abs(at.Value.Y))
+                )
+            );
+            double margin = 1E-9 + 1E-14 * scale;
+
+            return (end.Value - at.Value).Length < (start.Value - at.Value).Length - margin
+                ? CadPart.End
+                : CadPart.Start;
         }
 
         /// <summary>The segment of a polyline nearest a point; the first where none is given.</summary>
