@@ -5107,7 +5107,7 @@ alone is not asked for its second, as it is on the paper. Object snap tracking a
 paper: the cursor rested on a model endpoint shown in the viewport acquires it, the cross drawn where the viewport shows it
 and the tracking lines run on the paper from it (Extension and Parallel are not acquired through a viewport).
 
-A dimension (`DIMLINEAR`, `DIMALIGNED`, `DIMCONTINUE`, `DIMBASELINE`, `DIMORDINATE`, `DIMRADIUS`, `DIMDIAMETER`, `DIMJOGGED`,
+A dimension (`DIMLINEAR`, `DIMALIGNED`, `DIMCONTINUE`, `DIMORDINATE`, `DIMRADIUS`, `DIMDIAMETER`, `DIMJOGGED`,
 `DIMARC`, `DIMANGULAR`) on a layout whose points were snapped or whose model objects were picked through a viewport, at
 DIMASSOC 2, is tied to the model objects as AutoCAD 2021 ties it, a trans-spatial association:
 a DIMASSOC of group 70 = 1 whose references name the viewport (a group 331 before the object's, a 332 before an
@@ -5122,12 +5122,13 @@ up, its dimension's first origin goes from (95, 57.5) to (95, 62.5) and its line
 (ZOOM, PAN, the wheel) changes nothing until DIMREGEN, which takes each such dimension of the drawing to where its viewport
 shows its objects now, its line at the same distance on the paper and its DIMLFAC the viewport's scale now (the viewport
 shown 1:1 about (0, 0): the origin at (0, 10) goes to (120, 80) and the DIMLFAC to -1); one step of undo, and nothing said.
-Property edits on the dimension itself (`CHPROP`, `-DIMSTYLE Apply`, `DIMUPDATE`, `DIMOVERRIDE Clear`) preserve trans-spatial
-associativity and the negative `DIMLFAC` override even before `DIMREGEN`. The viewport erased unties the dimension, which
+Property edits on the dimension itself (such as `CHPROP`) keep trans-spatial associativity and the prior `DIMLFAC` until
+`DIMREGEN`, while `-DIMSTYLE Apply`, `DIMUPDATE` and `DIMOVERRIDE Clear` update `DIMLFAC` from the viewport's current scale
+and re-place the dimension against the viewport's current view. The viewport erased unties the dimension, which
 keeps its points and its size. A dimension of one point of the paper and one through a viewport is tied to nothing, as
 AutoCAD 2021 leaves it (and measures it on the paper); so is a perpendicular or a tangent through a viewport. AutoCAD 2021
-read the DXF of such a dimension this presenter wrote, AUDIT found 0 errors and a model line moved, the viewport zoomed and
-DIMREGEN put the dimensions where this presenter puts them.
+read the DXF of a trans-spatial linear dimension this presenter wrote, AUDIT found 0 errors and a model line moved, the
+viewport zoomed and DIMREGEN put the dimensions where this presenter puts them.
 
 The wheel, the middle button and ZOOM and PAN change the viewport's view, not the paper. ZOOM and PAN typed are one undo
 step each, as AutoCAD 2021's console undoes ZOOM 2X, ZOOM 2X and -PAN one U each. The wheel's rolls and the middle

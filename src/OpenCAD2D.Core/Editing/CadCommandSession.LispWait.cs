@@ -126,6 +126,39 @@ namespace OpenCAD2D
             }
         }
 
+        private readonly List<string> _deferredLispNotices = new List<string>();
+
+        /// <summary>
+        /// Holds edit notices produced inside an AutoLISP call (such as <c>entmod</c>) so they are written to the command
+        /// history once the LISP evaluation prints its return value, matching AutoCAD 2021.
+        /// </summary>
+        internal void DeferLispNotices(IReadOnlyList<string> notices)
+        {
+            if (notices == null || notices.Count == 0)
+            {
+                return;
+            }
+
+            _deferredLispNotices.AddRange(notices);
+        }
+
+        /// <summary>Writes and clears any notices held by <see cref="DeferLispNotices"/>.</summary>
+        private void FlushDeferredLispNotices()
+        {
+            if (_deferredLispNotices.Count == 0)
+            {
+                return;
+            }
+
+            string[] held = _deferredLispNotices.ToArray();
+            _deferredLispNotices.Clear();
+
+            foreach (string notice in held)
+            {
+                Write(notice);
+            }
+        }
+
         /// <summary>
         /// Opens the undo step of the evaluation before a change made outside any command (entmake, entmod, entdel, setvar of
         /// a drawing variable), once: named after the <c>c:</c> command, or <c>(Lisp Expression)</c> for a form typed. Inside a
@@ -294,6 +327,7 @@ namespace OpenCAD2D
                 Write(held);
             }
 
+            FlushDeferredLispNotices();
             finished?.Invoke(result);
             CloseLispStep();
         }
@@ -385,6 +419,7 @@ namespace OpenCAD2D
 
                 ended = true;
                 _lispValue = !_lispAnswers || result.Failed ? null : result.Value;
+                FlushDeferredLispNotices();
                 finished?.Invoke(result);
             }
             finally
@@ -398,6 +433,7 @@ namespace OpenCAD2D
                     if (!ended)
                     {
                         SetLastPoint(lastPoint);
+                        FlushDeferredLispNotices();
                     }
 
                     // The wait ended before the routine did: it is told Function cancelled by RunLispCancel, once this command is

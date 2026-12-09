@@ -682,8 +682,10 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row4_PropertyChangedOnTransSpatialDimBeforeDimRegen_DoesNotDisassociate()
         {
-            // AutoCAD 2021 (probe-trans3.utf8.txt:291-376): zooming a viewport and changing a trans-spatial dimension's
-            // color (CHPROP) or style (-DIMSTYLE Apply) before DIMREGEN must not disassociate it.
+            // AutoCAD 2021 (probe-trans3.utf8.txt:291-409): after zooming a viewport 1:2 -> 1:1 without DIMREGEN:
+            // - CHPROP (S5_CHPROP_PRE) keeps DimAssoc, old paper points and DIMLFAC=-2.0.
+            // - -DIMSTYLE Apply (S5_APPLY_PRE), DIMUPDATE and DIMOVERRIDE Clear re-evaluate DIMLFAC to -1.0 (and
+            //   ACAD_DIMASSOC_* XDATA) and re-place the dimension against the viewport's current scale and view.
             CadDocument document = TransSpaceSheet(
                 out CadCommandSession session,
                 out DxfViewport viewport,
@@ -699,36 +701,124 @@ namespace OpenCAD2D.UnitTest
             Run(session, P(60, 30));
             string linHandle = Assert.Single(All<DxfRotatedDimension>(document.CurrentSpace)).Handle;
 
+            Run(session, "DIMLINEAR");
+            ClickThrough(session, P(35.1, 45.1));
+            ClickThrough(session, P(85.1, 45.1));
+            Run(session, P(60, 35));
+            string ovrHandle = All<DxfRotatedDimension>(document.CurrentSpace).Last().Handle;
+
+            Run(session, "DIMRADIUS", P(67.5, 60), P(80, 75));
+            string radHandle = Assert.Single(All<DxfRadialDimension>(document.CurrentSpace)).Handle;
+
             // Zoom viewport 1:2 -> 1:1 without running DIMREGEN yet.
             Assert.True(document.SetViewportView(viewport.Handle, P(50, 30), 100.0, "ZOOM").Succeeded);
 
-            // CHPROP color must keep DimAssoc, position and DIMLFAC=-2.0.
+            // CHPROP color must keep DimAssoc, old position and DIMLFAC=-2.0 (AutoCAD S5_CHPROP_PRE).
             Run(session, "CHPROP", new[] { linHandle }, Enter, "C", "1", Enter);
             var afterChprop = Entity<DxfRotatedDimension>(document, linHandle);
             Assert.NotNull(afterChprop.DimAssoc);
             Assert.True(afterChprop.DimAssoc.IsTransSpace);
             Assert.Equal(3, afterChprop.DimAssoc.AssociativityFlags);
             Near(new GeoPoint3(35, 45, 0), afterChprop.XLine1Point, 1E-6);
+            Near(new GeoPoint3(85, 45, 0), afterChprop.XLine2Point, 1E-6);
+            Near(new GeoPoint3(85, 30, 0), afterChprop.DimLinePoint, 1E-6);
             Assert.Equal(-2.0, afterChprop.Dimlfac, 6);
 
-            // -DIMSTYLE Apply before DIMREGEN must also keep DimAssoc and valid measurement.
+            // -DIMSTYLE Apply before DIMREGEN updates DIMLFAC to -1.0 and re-places the dimension (AutoCAD S5_APPLY_PRE).
             Run(session, "DIMTXT", "5", "-DIMSTYLE", "S", "BIG3");
             Run(session, "-DIMSTYLE", "A", new[] { linHandle }, Enter);
             var afterApply = Entity<DxfRotatedDimension>(document, linHandle);
             Assert.NotNull(afterApply.DimAssoc);
             Assert.True(afterApply.DimAssoc.IsTransSpace);
             Assert.Equal(3, afterApply.DimAssoc.AssociativityFlags);
-            Assert.Equal(-2.0, afterApply.Dimlfac, 6);
+            Assert.Equal("BIG3", afterApply.DimensionStyleName);
+            Assert.Equal(5.0, afterApply.Dimtxt, 6);
+            Near(new GeoPoint3(10, 30, 0), afterApply.XLine1Point, 1E-6);
+            Near(new GeoPoint3(110, 30, 0), afterApply.XLine2Point, 1E-6);
+            Near(new GeoPoint3(110, 15, 0), afterApply.DimLinePoint, 1E-6);
+            Assert.Equal(-1.0, afterApply.Dimlfac, 6);
+            IReadOnlyList<DxfTypedValue> calcXData = afterApply.GetXDataForApplication("ACAD_DIMASSOC_CALC_DIMLFAC");
+            IReadOnlyList<DxfTypedValue> dimlfacXData = afterApply.GetXDataForApplication("ACAD_DIMASSOC_DIMLFAC");
+            Assert.NotNull(calcXData);
+            Assert.NotNull(dimlfacXData);
+            Assert.Equal(-1.0, double.Parse(calcXData[1].Value, System.Globalization.CultureInfo.InvariantCulture), 6);
+            Assert.Equal(
+                -1.0,
+                double.Parse(dimlfacXData[1].Value, System.Globalization.CultureInfo.InvariantCulture),
+                6
+            );
             Assert.StartsWith("100", Words(afterApply));
 
-            // Subsequent DIMREGEN updates points and DIMLFAC to 1:1 cleanly.
-            Run(session, "DIMREGEN");
-            var afterRegen = Entity<DxfRotatedDimension>(document, linHandle);
-            Assert.NotNull(afterRegen.DimAssoc);
-            Near(new GeoPoint3(10, 30, 0), afterRegen.XLine1Point, 1E-6);
-            Near(new GeoPoint3(110, 30, 0), afterRegen.XLine2Point, 1E-6);
-            Assert.Equal(-1.0, afterRegen.Dimlfac, 6);
-            Assert.StartsWith("100", Words(afterRegen));
+            // DIMUPDATE before DIMREGEN updates DIMRADIUS chord radius and DIMLFAC to 1:1.
+            Run(session, "DIMUPDATE", new[] { radHandle }, Enter);
+            var afterUpdate = Entity<DxfRadialDimension>(document, radHandle);
+            Assert.NotNull(afterUpdate.DimAssoc);
+            Assert.True(afterUpdate.DimAssoc.IsTransSpace);
+            Assert.Equal("BIG3", afterUpdate.DimensionStyleName);
+            Assert.Equal(-1.0, afterUpdate.Dimlfac, 6);
+            Assert.Equal(15.0, (afterUpdate.ChordPoint - afterUpdate.Center).Length, 6);
+            Assert.Contains("15", Words(afterUpdate), StringComparison.Ordinal);
+
+            // DIMOVERRIDE Clear before DIMREGEN updates DIMLFAC to -1.0 and re-places the dimension to 1:1.
+            Run(session, "DIMOVERRIDE", "C", new[] { ovrHandle }, Enter);
+            var afterClear = Entity<DxfRotatedDimension>(document, ovrHandle);
+            Assert.NotNull(afterClear.DimAssoc);
+            Assert.True(afterClear.DimAssoc.IsTransSpace);
+            Near(new GeoPoint3(10, 30, 0), afterClear.XLine1Point, 1E-6);
+            Near(new GeoPoint3(110, 30, 0), afterClear.XLine2Point, 1E-6);
+            Near(new GeoPoint3(110, 20, 0), afterClear.DimLinePoint, 1E-6);
+            Assert.Equal(-1.0, afterClear.Dimlfac, 6);
+            Assert.StartsWith("100", Words(afterClear));
+        }
+
+        [Fact]
+        public void Row8_EntmodDisassociatingDimensionOrHatch_WritesNoticeAfterReturnValue()
+        {
+            // AutoCAD 2021 (probe-entmod.utf8.txt:68-72): (entmod ...) returns its modified DXF list first and then
+            // writes "Dimension disassociated." once after returning; hatch boundary disassociation notices must also
+            // be written after entmod returns rather than dropped.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            // 1. Dimension disassociated by entmod
+            Run(session, "CIRCLE", P(10, 20), "15");
+            Run(session, "DIMDIAMETER", P(10, 35), P(10, 45));
+            string dimHandle = Assert.Single(All<DxfDiametricDimension>(document.ModelSpace)).Handle;
+            Assert.NotNull(Entity<DxfDiametricDimension>(document, dimHandle).DimAssoc);
+            Run(session, "(setq dd (entlast) dld (entget dd))");
+
+            List<string> dimLines = CaptureOutput(session, () =>
+                Run(session, "(entmod (subst (cons 15 (cdr (assoc 10 dld))) (assoc 15 dld) dld))")
+            );
+            Assert.Null(Entity<DxfDiametricDimension>(document, dimHandle).DimAssoc);
+            int dimListIndex = dimLines.FindIndex(l => l.StartsWith("((-1 .", StringComparison.Ordinal));
+            int dimNoticeIndex = dimLines.FindIndex(l => l == "Dimension disassociated.");
+            Assert.True(dimListIndex >= 0, "Expected entmod return list in history.");
+            Assert.True(dimNoticeIndex > dimListIndex, "Expected 'Dimension disassociated.' after entmod return list.");
+            Assert.Single(dimLines, l => l == "Dimension disassociated.");
+
+            // 2. Associative hatch boundary opened by entmod on one boundary line
+            Run(session, "LINE", P(100, 0), P(120, 0), Enter);
+            Run(session, "LINE", P(120, 0), P(120, 20), Enter);
+            Run(session, "LINE", P(120, 20), P(100, 20), Enter);
+            Run(session, "LINE", P(100, 20), P(100, 0), Enter);
+            Run(session, "-HATCH", "P", "SOLID", "A", "A", "Y", Enter, P(110, 10), Enter);
+            DxfHatch hatch = Assert.Single(All<DxfHatch>(document.ModelSpace));
+            Assert.True(hatch.Associative);
+            string edgeHandle = All<DxfLine>(document.ModelSpace).First().Handle;
+            Run(session, $"(setq el (entget (handent \"{edgeHandle}\")))");
+
+            List<string> hatchLines = CaptureOutput(session, () =>
+                Run(session, "(entmod (subst '(11 150.0 50.0 0.0) (assoc 11 el) el))")
+            );
+            int hatchListIndex = hatchLines.FindIndex(l => l.StartsWith("((-1 .", StringComparison.Ordinal));
+            int hatchNoticeIndex = hatchLines.FindIndex(l => l == "Hatch boundary associativity removed.");
+            Assert.True(hatchListIndex >= 0, "Expected entmod return list in history.");
+            Assert.True(
+                hatchNoticeIndex > hatchListIndex,
+                "Expected 'Hatch boundary associativity removed.' after entmod return list."
+            );
+            Assert.Single(hatchLines, l => l == "Hatch boundary associativity removed.");
         }
     }
 }

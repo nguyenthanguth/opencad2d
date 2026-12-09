@@ -301,39 +301,31 @@ namespace OpenCAD2D
             // Tied to the arc, the ends of its length and its centre, as AutoCAD 2021 ties an arc length dimension.
             if (handle != null && c.Document.FindEntity(handle) is DxfArcDimension made)
             {
-                DxfOsnapPointRef[] ties =
-                    throughVp != null
-                        ? CadDimAssociation.WithViewport(
-                            CadDimAssociation.ArcLengthEnds(
-                                picked,
-                                marker,
-                                modelCenter,
-                                modelStart,
-                                arcSweep,
-                                partial ? null : null
-                            ),
-                            throughVp
-                        )
-                        : CadDimAssociation.ArcLengthEnds(picked, marker, center, arcStart, arcSweep, made);
+                DxfOsnapPointRef[] ties;
 
-                if (throughVp != null && partial)
+                if (throughVp != null)
                 {
-                    // Convert partial paper endpoints back to model space so ArcLengthEnds records model angles.
-                    var modelMade = new DxfArcDimension(
-                        P3(CadViewports.ToModel(throughVp, P2(made.CenterPoint))),
-                        P3(CadViewports.ToModel(throughVp, P2(made.XLine1Point))),
-                        P3(CadViewports.ToModel(throughVp, P2(made.XLine2Point))),
-                        P3(CadViewports.ToModel(throughVp, P2(made.ArcPoint))),
-                        string.Empty,
-                        null
-                    )
-                    {
-                        IsPartial = true,
-                    };
+                    DxfArcDimension arcDim = partial
+                        ? new DxfArcDimension(
+                            P3(CadViewports.ToModel(throughVp, P2(made.CenterPoint))),
+                            P3(CadViewports.ToModel(throughVp, P2(made.XLine1Point))),
+                            P3(CadViewports.ToModel(throughVp, P2(made.XLine2Point))),
+                            P3(CadViewports.ToModel(throughVp, P2(made.ArcPoint))),
+                            string.Empty,
+                            null
+                        )
+                        {
+                            IsPartial = true,
+                        }
+                        : null;
                     ties = CadDimAssociation.WithViewport(
-                        CadDimAssociation.ArcLengthEnds(picked, marker, modelCenter, modelStart, arcSweep, modelMade),
+                        CadDimAssociation.ArcLengthEnds(picked, marker, modelCenter, modelStart, arcSweep, arcDim),
                         throughVp
                     );
+                }
+                else
+                {
+                    ties = CadDimAssociation.ArcLengthEnds(picked, marker, center, arcStart, arcSweep, made);
                 }
 
                 CadDimAssociation.Tie(c, handle, ties);

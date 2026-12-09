@@ -1345,8 +1345,19 @@ namespace OpenCAD2D
 
             double factor = computed.Value;
             bool sameFactor = Math.Abs(dimension.Dimlfac - factor) <= Math.Abs(factor) * Tolerance.Default.EqualVector;
+            IReadOnlyList<DxfTypedValue> existing = dimension.GetXDataForApplication("ACAD_DIMASSOC_DIMLFAC");
+            bool sameXData =
+                existing != null
+                && existing.Count >= 2
+                && double.TryParse(
+                    existing[1].Value,
+                    NumberStyles.Float,
+                    CultureInfo.InvariantCulture,
+                    out double stored
+                )
+                && Math.Abs(stored - factor) <= Math.Abs(factor) * Tolerance.Default.EqualVector;
 
-            if (sameFactor && dimension.GetXDataForApplication("ACAD_DIMASSOC_DIMLFAC") != null)
+            if (sameFactor && sameXData)
             {
                 return false;
             }
@@ -1366,23 +1377,27 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Runs <paramref name="change"/> (such as <c>-DIMSTYLE Apply</c>, <c>DIMUPDATE</c> or <c>DIMOVERRIDE Clear</c>) while
-        /// preserving the negative trans-spatial <see cref="DxfDimension.Dimlfac"/> override on a non-angular trans-spatial
-        /// associative dimension, matching AutoCAD 2021.
+        /// Runs <paramref name="change"/> (such as <c>-DIMSTYLE Apply</c>, <c>DIMUPDATE</c> or <c>DIMOVERRIDE Clear</c>) and,
+        /// when <paramref name="dimension"/> is a trans-spatial associative dimension, updates its viewport
+        /// <see cref="DxfDimension.Dimlfac"/> (<see cref="ScaleThrough"/>) and re-places it against the viewport's current
+        /// scale and view, as AutoCAD 2021 does (matching <c>DIMREGEN</c> for that dimension).
         /// </summary>
-        internal static void PreserveTransSpaceScale(DxfDimension dimension, Action change)
+        internal static void RefreshTransSpace(CadDocument document, DxfDimension dimension, Action change)
         {
-            double? kept =
-                dimension?.DimAssoc?.IsTransSpace == true
-                && !(dimension is DxfPoint3AngularDimension || dimension is DxfLineAngularDimension2)
-                && dimension.Dimlfac < 0.0
+            double? oldDimlfac =
+                dimension?.DimAssoc?.IsTransSpace == true && dimension.Dimlfac < 0.0
                     ? dimension.Dimlfac
                     : (double?)null;
             change();
 
-            if (kept.HasValue)
+            if (dimension?.DimAssoc?.IsTransSpace == true)
             {
-                dimension.Dimlfac = kept.Value;
+                FollowOne(
+                    document,
+                    dimension,
+                    new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+                    previousDimlfac: oldDimlfac
+                );
             }
         }
 
@@ -1900,7 +1915,8 @@ namespace OpenCAD2D
             DxfDimension dimension,
             ISet<string> edited,
             List<string> notices = null,
-            ISet<string> mirrored = null
+            ISet<string> mirrored = null,
+            double? previousDimlfac = null
         )
         {
             IReadOnlyList<DxfOsnapPointRef> references = dimension.DimAssoc.PointReferences;
@@ -2076,7 +2092,7 @@ namespace OpenCAD2D
             }
 
             // A dimension tied through a viewport shows the size of the model at the scale the viewport has now.
-            double oldDimlfac = dimension.Dimlfac;
+            double oldDimlfac = previousDimlfac ?? dimension.Dimlfac;
             bool scaled = through != null && ScaleThrough(dimension, through);
             bool placed = Place(document, dimension, points, objects, through, oldDimlfac);
 
@@ -2996,15 +3012,6 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Where the arc of an angle of three points goes when its points move, as AutoCAD 2021 puts it: as far from the vertex,
-        /// in the angle between the legs where it measured less than half a turn and outside it where it measured more, at the
-        /// same share of the angle (a third, as AutoCAD makes it) counted round from the leg it starts at. AutoCAD 2021 moved the
-        /// arc of the angle of a circle of 25 about (200, 0) from (225, 0) round to (222.36, 11.18), drawn the long way 100 out,
-        /// to (151.573, 77.492) when the circle moved 10 down: a third of 226.55 degrees on from the second leg; and an arc of
-        /// 18 degrees from the second leg to the first stayed inside, now from the first, when the second leg crossed the first.
-        /// An arc on a leg, or of an angle that measured nothing, takes a third of the angle it measures now.
-        /// </summary>
-        /// <summary>
         /// When a <see cref="DxfArc"/> is mirrored in place (keeping normal +Z and swapping its start and end angles), swaps
         /// <see cref="DxfOsnapType.StartPoint"/> and <see cref="DxfOsnapType.Endpoint"/> on references targeting that arc so
         /// each tied point follows its mirrored geometric end (matching AutoCAD 2021).
@@ -3100,6 +3107,15 @@ namespace OpenCAD2D
             return r0?.OsnapType == DxfOsnapType.Endpoint && r1?.OsnapType == DxfOsnapType.StartPoint;
         }
 
+        /// <summary>
+        /// Where the arc of an angle of three points goes when its points move, as AutoCAD 2021 puts it: as far from the vertex,
+        /// in the angle between the legs where it measured less than half a turn and outside it where it measured more, at the
+        /// same share of the angle (a third, as AutoCAD makes it) counted round from the leg it starts at. AutoCAD 2021 moved the
+        /// arc of the angle of a circle of 25 about (200, 0) from (225, 0) round to (222.36, 11.18), drawn the long way 100 out,
+        /// to (151.573, 77.492) when the circle moved 10 down: a third of 226.55 degrees on from the second leg; and an arc of
+        /// 18 degrees from the second leg to the first stayed inside, now from the first, when the second leg crossed the first.
+        /// An arc on a leg, or of an angle that measured nothing, takes a third of the angle it measures now.
+        /// </summary>
         private static GeoPoint3 ArcKept(
             GeoPoint3 vertex,
             GeoPoint3 first,

@@ -195,15 +195,16 @@ namespace OpenCAD2D
             ChangeStyled(
                 c,
                 "Apply",
-                (entity, database) =>
+                (entity, document) =>
                 {
+                    DxfDatabase database = document.Database;
                     string style = CadDimStyleEditor.Current(database);
                     DxfDimStyleTableRecord data = database.GetDimstyleData();
 
                     switch (entity)
                     {
                         case DxfDimension dimension:
-                            CadDimAssociation.PreserveTransSpaceScale(dimension, () =>
+                            CadDimAssociation.RefreshTransSpace(document, dimension, () =>
                             {
                                 dimension.DimensionStyleName = style ?? dimension.DimensionStyleName;
                                 dimension.SetFromStyle();

@@ -821,11 +821,6 @@ namespace OpenCAD2D
             return picture;
         }
 
-        /// <summary>
-        /// Prompts for an arc or circle until a valid one is selected or the prompt ends (Enter/Esc), writing
-        /// <c>Object selected is not a circle or arc.</c> on any other entity. Reused by DIMRADIUS, DIMDIAMETER,
-        /// DIMJOGGED and DIMCENTER.
-        /// </summary>
         /// <summary>Applies a viewport's trans-spatial linear scale (<c>-ViewHeight / Height</c>) to a local dimension style copy.</summary>
         private static void ApplyViewportScale(DxfDimStyleTableRecord style, DxfViewport viewport)
         {
@@ -837,6 +832,11 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Prompts for an arc or circle until a valid one is selected or the prompt ends (Enter/Esc), writing
+        /// <c>Object selected is not a circle or arc.</c> on any other entity. Reused by DIMRADIUS, DIMDIAMETER,
+        /// DIMJOGGED and DIMCENTER.
+        /// </summary>
         private static IEnumerable<CadPrompt> PickArcOrCircle(
             CadCommandContext c,
             string missText,

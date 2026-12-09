@@ -1851,6 +1851,8 @@ namespace OpenCAD2D.Lisp
 
             if (result.Succeeded && failure == null)
             {
+                session.DeferLispNotices(result.Notices);
+
                 if (movedHandle != null)
                 {
                     state.Rename(handle, movedHandle);
