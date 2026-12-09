@@ -619,6 +619,22 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void DivideOfANearlyClosedArc_StaysOpen_AndAddsNoPointAtTheStart()
+        {
+            // An arc is never closed: an arc of radius 100 sweeping 359.95 degrees (ends 0.0873 mm apart) divided in 4
+            // gives 3 points, not 4 with one at the start.
+            var db = new DxfDatabase("AC1027");
+            db.ModelSpace.AppendEntity(new DxfArc(GeoPoint3.Origin, 100.0, 0.0, 359.95 * Math.PI / 180.0));
+            CadDocument document = CadDocument.From(db, "near-closed-arc.dxf");
+            DxfArc arc = Assert.Single(All<DxfArc>(document.ModelSpace));
+
+            CadCommandSession session = Start(document, "DIVIDE", new[] { arc.Handle }, "4");
+
+            Assert.False(session.IsRunning);
+            Assert.Equal(3, PointPositions(document).Count);
+        }
+
+        [Fact]
         public void H8_RevcloudObject_UsesCurrentLayerAndColor_ForAllDelobjValues_WhileModifyKeepsCloudProperties()
         {
             // AutoCAD 2021 (REVIEW.md Should-fix 2, p4/p5; probe3.utf8.txt:74, 112, 148, 169):
