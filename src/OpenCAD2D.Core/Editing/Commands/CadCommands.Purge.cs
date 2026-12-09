@@ -486,8 +486,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Purges every unreferenced named symbol and empty group from <paramref name="db"/> in nested passes
-        /// (excluding Regapps, as <c>-PURGE All</c> and <c>-WBLOCK *</c> do) until a pass removes nothing.
+        /// Purges unreferenced named symbols, empty groups, mline/table/multileader/plot styles and registered
+        /// applications from <paramref name="db"/> in nested passes while keeping unused dimension styles, matching
+        /// AutoCAD 2021's <c>-WBLOCK *</c>.
         /// </summary>
         private static void PurgeAllUnusedSymbols(DxfDatabase db)
         {
@@ -497,7 +498,7 @@ namespace OpenCAD2D
 
                 foreach (string[] kind in PurgeKinds)
                 {
-                    if (kind[0] == "Regapps")
+                    if (kind[0] == "Dimstyles")
                     {
                         continue;
                     }

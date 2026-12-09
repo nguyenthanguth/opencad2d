@@ -4,10 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** `WBLOCK` and `-WBLOCK` now default to `.dwg`, `-WBLOCK` asks `<path> already exists, do you want to replace it? [Yes/No] <N>:` before overwriting (suppressed when `EXPERT >= 2`), and `-WBLOCK *` preserves Paper Space layouts and header settings while purging unreferenced symbols (`docs/presenter/editing.md`).
-- **FIXED.** `-WBLOCK` now re-prompts `Enter name of existing block or ...` after `Block "<name>" not found.` (including `=`) or `Cannot WBLOCK externally referenced block.` instead of ending the command (`docs/presenter/editing.md`).
-- **FIXED.** `-INSERT` of a drawing file now reuses an existing local block when no `=` is given, defaults extensionless paths to `.dwg`, refuses Xref redefinition (`** Error: Cannot redefine Xrefs or their dependents.`), refuses `*name=file` (`** Error: You may not explode blocks using the` / `"block name=file name" syntax.`), and refuses self-referencing files (`Block <name> references itself` / `*Invalid*`) (`docs/presenter/editing.md`).
-- **FIXED.** `-INSERT` of a drawing file now prints `Duplicate definition of block <name>  ignored.` for each duplicate named block in the source file (`docs/presenter/editing.md`).
+- **FIXED.** `WBLOCK` and `-WBLOCK` now default to `.dwg`, `-WBLOCK` asks before overwriting (honouring `EXPERT >= 2`), and `-WBLOCK *` keeps Paper Space, header settings and unused dimension styles while dropping other unused symbols and regapps (`docs/presenter/editing.md`).
+- **FIXED.** `-WBLOCK` now re-prompts on missing block names (including `=`) and externally referenced blocks (`docs/presenter/editing.md`).
+- **FIXED.** `-INSERT` of a drawing file now reuses an existing local block without `=`, defaults extensionless paths to `.dwg`, and refuses Xref redefinition, `*name=file` and self-referencing files as AutoCAD 2021 does (`docs/presenter/editing.md`).
+- **FIXED.** `-INSERT` of a drawing file now writes `Duplicate definition of block <name>  ignored.` for duplicate named blocks (`docs/presenter/editing.md`).
 - **FIXED.** `-ATTDEF` `Multiple lines` now works on R2000 (`AC1015`) through R2018 (`AC1032`) drawings (including R2013 templates) and refuses up front on R12/R14 drawings with GeometryHelper's R2000 message (`docs/presenter/editing.md`).
 - **FIXED.** `MTEXT` and `-MTEXT` `Style` now apply `TEXTSTYLE` after `TEXTSIZE` on commit so choosing a variable-height style resets height to the current `TEXTSIZE` before switching styles, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** `STYLE`, `-STYLE`, the Text Style dialog, `TEXTSTYLE` and `TEXT`/`MTEXT` `Style` skip the `Textstyle` setter when the style is already current (including headerless drawings with `STANDARD`), and `CadTemplate.CreateImperial` keeps `Standard`'s `PriorSize` at `0.2` (`docs/presenter/editing.md`).
