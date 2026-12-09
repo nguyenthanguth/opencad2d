@@ -77,7 +77,7 @@ namespace OpenCAD2D
 
             if (unique.Count == 1)
             {
-                return Drag(document, handle, unique[0], grips[unique[0]].Point + offset);
+                return DragAt(document, handle, unique[0], grips[unique[0]].Point + offset, unitsPerPixel);
             }
 
             int primary = unique[0];
@@ -100,7 +100,7 @@ namespace OpenCAD2D
                 if (translates)
                 {
                     int centerIndex = grips.First(g => g.Kind == CadGripKind.Center).Index;
-                    return Drag(document, handle, centerIndex, grips[centerIndex].Point + offset);
+                    return DragAt(document, handle, centerIndex, grips[centerIndex].Point + offset, unitsPerPixel);
                 }
 
                 if (
@@ -485,7 +485,7 @@ namespace OpenCAD2D
                 default:
                     // Other multi-grip combinations (e.g. MTEXT corners/columns, table grips, custom block grips,
                     // ellipse/circle quadrants without centre) drag every hot grip in order so no grip is dropped.
-                    return DragEachInOrder(document, handle, grips, unique, offset);
+                    return DragEachInOrder(document, handle, grips, unique, offset, unitsPerPixel);
             }
         }
 
@@ -495,7 +495,8 @@ namespace OpenCAD2D
             string handle,
             IReadOnlyList<CadGrip> originalGrips,
             IReadOnlyList<int> unique,
-            GeoVector2 offset
+            GeoVector2 offset,
+            double unitsPerPixel = 0.0
         )
         {
             document.BeginGroup("GRIP");
@@ -508,7 +509,13 @@ namespace OpenCAD2D
                 for (int i = 0; i < unique.Count; i++)
                 {
                     int idx = unique[i];
-                    CadEditResult result = Drag(document, handle, idx, originalGrips[idx].Point + offset);
+                    CadEditResult result = DragAt(
+                        document,
+                        handle,
+                        idx,
+                        originalGrips[idx].Point + offset,
+                        unitsPerPixel
+                    );
 
                     if (result.Succeeded)
                     {

@@ -4874,11 +4874,11 @@ toggles hover grip tips.
 | angular and arc-length DIMENSION | the vertex/centre and the two line/arc points (an angle between two lines: the ends of both lines), the arc point, the words | a point measures anew; the arc runs through the point |
 | ordinate DIMENSION | the feature, the leader's end, the datum origin, the words | moves that point (dragging the origin re-measures the ordinate; dragging the words moves the leader end with them when `DIMTMOVE` is not `2`) |
 | dynamic INSERT | its custom grips, then the insertion point (and clip boundary grips when clipped with `XCLIP`) | a linear arrow sets the distance along its parameter, a rotation circle the angle about its base, a point, polar or XY square its values (an XY corner the one of its axes the end gives); a flip arrow clicked flips; a visibility, lookup or block table triangle clicked lists its values |
-| SPLINE | each fit point where it has fit data, else each control point | moves the point and refits or bends the spline (hover menu stretches, adds or removes a point) |
-| HATCH | the centre of its loops' box, plus the vertices and segment midpoints (or circle quadrants) of non-associative boundaries | the centre moves the hatch (hover menu changes scale, angle or origin); a boundary grip reshapes the loop |
+| SPLINE | each fit point where it has fit data, else each control point, plus a method-switch triangle at 4 grip sizes right of and below the first point | moves the point and refits or bends the spline (hover menu stretches, adds, removes, sets start/end fit tangent direction, or refines control vertices; clicking or hovering the method triangle switches between fit points and control vertices) |
+| HATCH | the centre of its loops' box, plus the vertices and segment midpoint bars (`SegmentMiddle`) (or circle/ellipse quadrants or spline control points) of non-associative boundaries | the centre moves the hatch (hover menu changes scale/spacing, angle or origin); a boundary grip reshapes the loop (polyline/edge boundaries offer polyline hover menus) |
 | TOLERANCE | its location | moves it |
 | TABLE | the move grip at the top left, column boundary grips on the top edge, stretch grips at top right (width), bottom left (height) and bottom right (both), and the table-breaking grip at bottom middle | moves the table, adjusts a column width or stretches the table width, height or both |
-| OLE2FRAME | its four corners (lower left, upper left, upper right, lower right) | scales the frame about the opposite corner (keeping aspect ratio when Lock aspect is on) |
+| OLE2FRAME | its four corners (lower left, upper left, upper right, lower right) and its centre | a corner scales the frame about the opposite corner (keeping aspect ratio when Lock aspect is on); the centre moves it |
 | MLINE | each vertex of its centerline | moves the vertex and rebuilds the multiline |
 | ELLIPSE | the centre, then the ends of the major axis, the minor axis, the major axis opposite and the minor axis opposite (a circle's quadrants in turn); an elliptical arc also its start and its end | the centre moves it; an axis end sets that axis's length to the distance of the point from the centre, its way and the other axis kept, as a circle's quadrant sets its radius (one stretched past the other becomes the major axis, an arc keeping its ends' eccentric angles); an end of an arc takes the angle of the point from the centre |
 | POINT | its place | moves it |
@@ -4886,7 +4886,7 @@ toggles hover grip tips.
 | RAY | the start, then one grip along it, 60 pixels from it | the start moves it; the other turns it about the start |
 | 2D SOLID, 3DFACE | each corner (three for a triangle) | a corner moves, its height kept; a triangle's third corner takes the fourth with it |
 | LEADER | each vertex | a vertex moves, the others and the annotation staying |
-| MULTILEADER | for each leader the own vertices of its lines (the arrowhead first), the landing (where its lines end), the far end of the landing where a straight dogleg with horizontal landing is drawn; then the words' location or the block's position | a vertex or the landing moves, the library carrying the lines' ends, the words and the other landings as AutoCAD 2021 does (`DxfMLeader.SetVertex`); the far end of a landing and the words move the content and the landings by the way dragged, the leader lines' own vertices staying |
+| MULTILEADER | for each leader the own vertices of its lines (the arrowhead first), the landing (where its lines end), the far end of the landing where a straight dogleg with horizontal landing is drawn; then the words' location (plus a text-width triangle when MText has a defined width) or the block's position | a vertex or the landing moves, the library carrying the lines' ends, the words and the other landings as AutoCAD 2021 does (`DxfMLeader.SetVertex`); the far end of a landing and the words move the content and the landings by the way dragged, the leader lines' own vertices staying; the text-width triangle sets MText wrapping width |
 | WIPEOUT | each corner of its polygon | a corner moves, the polygon written anew in the frame; a rectangular boundary becomes a polygon of four corners |
 | IMAGE, PDFUNDERLAY | four frame corners when unclipped, or the clip boundary's invert arrow and corners/vertices when clipped | an unclipped corner scales uniformly about the opposite corner; a clip corner/vertex reshapes the boundary and clicking the invert arrow toggles inside/outside |
 | anything else | none | |
@@ -5434,10 +5434,11 @@ canvas): a light popup, rows of 22 pixels, the row under the cursor highlighted,
 | middle of an arc segment | Stretch, Add Vertex, Convert to Line |
 | end of a line or an arc | Stretch, Lengthen |
 | middle of an arc | Stretch, Radius |
-| point of a spline | Stretch Fit Point, Add Fit Point, Remove Fit Point (fit data), or Stretch Vertex, Add Vertex, Remove Vertex (control points) |
-| grip of a hatch | Stretch, Hatch Scale, Hatch Angle, Origin Point |
-| extension line origin of a linear dimension | Stretch, Continue Dimension, Baseline Dimension |
-| arrowhead (end of the dimension line) of a linear dimension | Stretch, Continue Dimension, Baseline Dimension, Flip Arrow |
+| point of a spline | Stretch Fit Point, Add Fit Point, Remove Fit Point, plus Tangent Direction on the start and end fit points (fit data); or Stretch Vertex, Add Vertex, Refine Vertices, Remove Vertex (control points) |
+| method-switch triangle of a spline | Show Fit Points, Show Control Vertices (clicking the triangle also opens this menu) |
+| grip of a hatch | Stretch, Hatch Scale (or Hatch Spacing for user-defined), Hatch Angle (also on gradients), Origin Point; non-associative polyline/edge boundary grips and polygonal `REVCLOUD` (`REVCLOUDGRIPS` 1) grips offer the polyline vertex and segment items |
+| extension line origin of a linear or ordinate dimension | Stretch, Continue Dimension, Baseline Dimension |
+| arrowhead / arc grip of a dimension | Stretch, Continue Dimension, Baseline Dimension (linear, angular, arc), Flip Arrow (linear, radial, diametric, jogged, angular, arc) |
 | words of a dimension | Stretch, Move Text Only, Move with Leader, Move with Dim Line, Above Dim Line, Center Vertically, Reset Text Position |
 | landing grip of a multileader | Stretch, Lengthen Landing, Add Leader, Remove Leader |
 | arrowhead (leader end) of a multileader | Stretch, Add Vertex, Remove Vertex, Add Leader, Remove Leader |
@@ -5496,51 +5497,62 @@ undo step named GRIP, and Esc at its prompt changes nothing:
   this presenter's reading, not checked in the GUI.
 - A spline's menu works on its fit points where it has fit data, else on its control points. Stretch moves the point (a fit
   point moved makes the spline fit through it, a control point moved bends the curve); Add puts a fit point after the grip's
-  (after the last it extends the end), or a control point where the nearest point of the curve is, saying `** ADD FIT POINT **`
+  (after the last it extends the end), or a control vertex relative to the grip's control point, saying `** ADD FIT POINT **`
   and `Specify new fit point` or `** ADD CONTROL VERTEX **` and `Specify new vertex point`; Remove takes the point out at once,
-  grey on a spline of two fit points or of a degree and one control points. The small grip AutoCAD puts beside the first
-  point to switch between fit points and control vertices (at 4 grip sizes right of and below it, probed) is not given.
+  grey on a spline of two fit points or of a degree and one control points. The start and end fit points also offer Tangent
+  Direction (`** TANGENT DIRECTION **`, `Specify tangent direction:`), and control vertices offer Refine Vertices (inserting a
+  knot at once from the hover menu, or `** REFINE CONTROL VERTICES **` / `Pick to refine vertices:` when Ctrl-cycled). The
+  method-switch triangle beside the first point (at 4 grip sizes right of and below it, probed) lists Show Fit Points and Show
+  Control Vertices when hovered or clicked; refitting a CV spline into fit points is the presenter's reading, not checked in
+  AutoCAD's console.
 - A hatch has a grip at the middle of the box its loops fill; a hatch that follows no objects (not associative) has the grips
   of its boundary after it, as AutoCAD 2021's `GetGripPoints` gives them (probed on a rectangle 100 by 60, with an arc
-  segment, with edges and with a circle): for each loop a vertex and the middle of the segment leaving it, so that the
-  rectangle has (50, 30), then (0, 0), (50, 0), (100, 0), (100, 30), (100, 60), (50, 60), (0, 60) and (0, 30); a loop that is
-  one circle has its east, west, north and south quadrants. They have no menu, and dragging one is the stretch of a polyline
-  of the same loop: a vertex moves alone, the middle of a straight segment takes both its ends along, that of an arc segment
-  bends the arc through the point (the arc of bulge 0.5 from (100, 0) to (100, 60) dragged to (122, 35) has its middle at
-  (122.4, 30), as AutoCAD gives it), a quadrant sets the radius to the point's distance from the centre; the loop stays a loop of
-  a polyline or of edges. A hatch that follows an object, a loop with an ellipse, a spline or an open polyline among its
-  edges, and a hatch not seen from above have no boundary grips. Stretch moves the hatch; Hatch Scale says
-  `** HATCH SCALE **` and asks `Specify hatch scale:` (a number, or a point whose distance from the base is the scale),
-  Hatch Angle `** HATCH ANGLE **` and `Specify hatch angle:` (an angle, or a point whose direction from the base is the
-  angle), Origin Point `** ORIGIN POINT **` and `Specify origin point:`, which lays the pattern from the point as
+  segment, with edges and with a circle): for each loop a vertex and a `SegmentMiddle` bar along the chord at the middle of
+  the segment leaving it, so that the rectangle has (50, 30), then (0, 0), (50, 0), (100, 0), (100, 30), (100, 60), (50, 60),
+  (0, 60) and (0, 30); a loop that is one circle has its east, west, north and south quadrants. Dragging a boundary grip is
+  the stretch of a polyline of the same loop: a vertex moves alone, the middle of a straight segment takes both its ends along,
+  that of an arc segment bends the arc through the point (the arc of bulge 0.5 from (100, 0) to (100, 60) dragged to (122, 35)
+  has its middle at (122.4, 30), as AutoCAD gives it), a quadrant sets the radius to the point's distance from the centre; the
+  loop stays a loop of a polyline or of edges. Polyline and edge boundary grips (and polygonal `REVCLOUD` grips when
+  `REVCLOUDGRIPS` is 1) also offer Stretch, Add Vertex, Remove Vertex (refusing to leave fewer than three vertices), Convert to
+  Arc and Convert to Line. Hatches with `Normal.Z < 0` and single-ellipse or single-spline loops also show boundary grips
+  (the ellipse quadrant and spline control-point grip order is the presenter's reading, not measured in AutoCAD's console);
+  associative hatches and non-plan hatches still have no boundary grips. Stretch moves the hatch; Hatch Scale says
+  `** HATCH SCALE **` and asks `Specify hatch scale:` (a number, or a point whose distance from the base is the scale), Hatch
+  Spacing for user-defined patterns says `** HATCH SPACING **` and asks `Specify hatch spacing:`, Hatch Angle (also offered on
+  gradients) says `** HATCH ANGLE **` and asks `Specify hatch angle:` (an angle, or a point whose direction from the base is
+  the angle), Origin Point says `** HATCH ORIGIN **` and asks `Specify origin point:`, which lays the pattern from the point as
   HATCHSETORIGIN does. Each accepts `Base point`, `Copy`, `Undo`, `eXit` and the mode words
   (`STretch`/`MOve`/`ROtate`/`SCale`/`MIrror`) as hidden keywords without brackets (the hatch `Base point`/`Copy`/`Undo`
-  behaviour is not measured against AutoCAD). Scale and angle keep the origin. A solid fill or a
-  gradient has Stretch alone, so no menu; a pattern made by the user has no scale or origin. How AutoCAD turns the cursor into
-  a scale or an angle is not in its strings: this is the presenter's reading, not checked in the GUI.
+  behaviour is not measured against AutoCAD). Scale, spacing and angle keep the origin. A solid fill has Stretch alone, so no
+  menu. How AutoCAD turns the cursor into a scale, spacing or angle is not in its strings: this is the presenter's reading, not
+  checked in the GUI.
 
-- A linear dimension's origins and arrowheads offer Continue Dimension and Baseline Dimension (`** CONTINUE DIMENSION **` or
+- A dimension's origins and arrowheads (linear, aligned, angular, arc and ordinate) offer Continue Dimension and Baseline Dimension (`** CONTINUE DIMENSION **` or
   `** BASELINE DIMENSION **`, then `Specify endpoint of dimension line:`): the row DIMCONTINUE or DIMBASELINE makes, from the
   extension line origin beside the grip (the first for the first origin and the first arrowhead), in the style and overrides of
   the dimension; each point picked makes the next dimension, Undo takes the last back, Enter or Esc ends, and the whole run is
   one undo step. A level dimension of 100 from (0, 0) to (100, 0) with its line 30 below, continued from the second origin to
   (300, 0), gets a dimension of 200 from (100, 0) on the same line; based on its first origin, one of 300 from (0, 0) a DIMDLI
-  further out. Flip Arrow says `** FLIP ARROW**` (the string has no space) and asks `Pick to flip arrowhead:`; a point picked
-  flips that arrowhead (a second time puts it back), writing the flag AutoCAD 2021 keeps in groups 74 and 75 of the dimension,
-  and the dimension is drawn as AutoCAD draws it (probed in its console by reading a DXF with the flags set): an arrowhead
-  inside the extension lines stands outside, with a line an arrowhead long beyond it and the dimension line drawn from its tip
-  to where it began; one outside (a dimension of 3 with arrowheads of 2.5) stands inside, with a line an arrowhead long on
-  inward from its back and the short line it stood on taken away. Ticks, and the arrowheads that take no room, do not move.
-- The words of a dimension offer Move Text Only, Move with Leader and Move with Dim Line (`** MOVE TEXT ONLY **`, `** MOVE WITH
+  further out. Flip Arrow (also on radial, diametric, jogged, angular and arc dimensions; diametric flips group 75 on both
+  chord grips, as probed in `accoreconsole`) flips that arrowhead at once when chosen from the hover menu (or says
+  `** FLIP ARROW**` and asks `Pick to flip arrowhead:` when Ctrl-cycled; a second time puts it back), writing the flag AutoCAD
+  2021 keeps in groups 74 and 75 of the dimension, and the dimension is drawn as AutoCAD draws it (probed in its console by
+  reading a DXF with the flags set): an arrowhead inside the extension lines stands outside, with a line an arrowhead long
+  beyond it and the dimension line drawn from its tip to where it began; one outside (a dimension of 3 with arrowheads of 2.5)
+  stands inside, with a line an arrowhead long on inward from its back and the short line it stood on taken away. Ticks, and
+  the arrowheads that take no room, do not move.
+- The words of a dimension (linear, aligned, radial, diametric, jogged, angular, arc and ordinate) offer Move Text Only, Move with Leader and Move with Dim Line (`** MOVE TEXT ONLY **`, `** MOVE WITH
   LEADER **`, `** MOVE WITH DIM LINE **`, each asking `Specify destination point:`), which put the words at the point as
   DIMTEDIT does under DIMTMOVE 2, 1 and 0 (the dimension line staying, a leader drawn to them, the line moving with them),
   keeping the DIMTMOVE as an override on the dimension where the style's is another; Above Dim Line
-  (`** ABOVE DIMENSION LINE **`, `Pick to place text above dimension line:`) and Center Vertically (`** CENTER VERTICALLY **`,
-  `Pick to center text vertically with dimension line:`), which write DIMTAD 1 or 0 as an override and bring words put by hand
+  (`** ABOVE DIMENSION LINE **`, `Pick to place text above dimension line:` on Ctrl cycling) and Center Vertically (`** CENTER VERTICALLY **`,
+  `Pick to center text vertically with dimension line:` on Ctrl cycling), which write DIMTAD 1 or 0 as an override and bring words put by hand
   along a linear dimension back onto its line; and Reset Text Position (`** RESET TEXT POSITION **`, `Pick to reset text to
-  default location:`), which puts them where the style does. AutoCAD's menu is not in the console, so what each item writes
-  into the dimension is the presenter's reading of the words, not checked in the GUI.
-- A multileader's landing grips (dogleg start and end) offer Stretch, Lengthen Landing (`** LENGTHEN LEADER LANDING **`, `Specify leader landing endpoint or [Base point/eXit]:`), Add Leader (`** ADD LEADER **`, `Specify leader arrowhead location:`) and Remove Leader (`** REMOVE LEADER **`, `Pick to remove leader:`); its leader arrowhead grips offer Stretch, Add Vertex (`** ADD VERTEX **`, `Specify new vertex point or [Base point/eXit]:`), Remove Vertex (`** REMOVE VERTEX **`, `Pick to remove vertex:` on Ctrl cycling, immediate removal from the hover menu, grey on a two-vertex leader line), Add Leader and Remove Leader; and intermediate leader vertex grips offer Stretch, Add Vertex and Remove Vertex. Lengthen Landing projects the picked point along the dogleg direction (keeping the words in place from the landing start and keeping the landing start in place from the landing end) and is grey when the multileader has no dogleg or uses splined leaders; Add Vertex inserts a vertex after the grip's vertex (with live preview, leaving the landing untouched) and Remove Vertex takes that vertex out (grey when the line has only two vertices); Add Leader adds leader lines until Enter or Esc and Remove Leader removes a picked leader line (reusing `MLEADEREDIT`'s helpers, grey when only one leader line remains). All support Ctrl cycling and commit as one undo step named GRIP. AutoCAD's grip menu is not in the console, so the order of Add Vertex and Remove Vertex and where the new vertex goes are the presenter's reading, not checked in the GUI.
+  default location:` on Ctrl cycling), which puts them where the style does. Executing Flip Arrow, Above Dim Line, Center
+  Vertically and Reset Text Position at once from the hover menu (while keeping pick prompts on Ctrl cycling) is the
+  presenter's reading, as AutoCAD's `MultiModesGripPE` is not loaded in the console.
+- A multileader's landing grips (dogleg start and end) offer Stretch, Lengthen Landing (`** LENGTHEN LEADER LANDING **`, `Specify leader landing endpoint or [Base point/eXit]:`), Add Leader (`** ADD LEADER **`, `Specify leader arrowhead location:`) and Remove Leader (`** REMOVE LEADER **`, `Pick to remove leader:`); its leader arrowhead grips offer Stretch, Add Vertex (`** ADD VERTEX **`, `Specify new vertex point or [Base point/eXit]:`), Remove Vertex (`** REMOVE VERTEX **`, `Pick to remove vertex:` on Ctrl cycling, immediate removal from the hover menu, grey on a two-vertex leader line), Add Leader and Remove Leader (removing that leader at once from an arrowhead hover menu, or prompting `Pick to remove leader:` on Ctrl cycling and landing grips — the presenter's reading); and intermediate leader vertex grips offer Stretch, Add Vertex and Remove Vertex. Lengthen Landing projects the picked point along the dogleg direction (keeping the words in place from the landing start and keeping the landing start in place from the landing end) and is grey when the multileader has no dogleg or uses splined leaders; Add Vertex inserts a vertex after the grip's vertex (with live preview, leaving the landing untouched) and Remove Vertex takes that vertex out (grey when the line has only two vertices); Add Leader adds leader lines until Enter or Esc and Remove Leader removes a picked leader line (reusing `MLEADEREDIT`'s helpers, grey when only one leader line remains). Multileaders whose MText content has a defined width (> 0) also show a directional text-width triangle grip (`MLeaderTextWidth`) to adjust wrapping width. All support Ctrl cycling and commit as one undo step named GRIP. AutoCAD's grip menu is not in the console, so the order of Add Vertex and Remove Vertex and where the new vertex goes are the presenter's reading, not checked in the GUI.
 - A 2D POLYLINE fitted with a curve or a spline has a grip on each vertex of its frame alone, as AutoCAD 2021's `GetGripPoints`
   gives them (four for the frame (0, 0), (100, 0), (100, 60), (0, 60), whatever the curve has added), and no menu. Dragging
   one straightens the polyline, moves the vertex and fits it again as AutoCAD does (a curve as before, a spline by SPLINETYPE
@@ -5567,7 +5579,7 @@ the command line texts and the pick prompts of Remove Vertex and Convert to Line
 cycles Remove Vertex as a pick, are not checked in its window.
 
 The static members are `CadGrips.AddVertex`, `RemoveVertex`, `ConvertToArc`, `ConvertToLine`, `Lengthen`, `ChangeRadius`,
-`ChangeHatchScale`, `ChangeHatchAngle` and `SetHatchOrigin`, each one undo step. A spline's fit/control switch has no menu yet.
+`ChangeHatchScale`, `ChangeHatchSpacing`, `ChangeHatchAngle` and `SetHatchOrigin`, each one undo step.
 
 ## Properties
 

@@ -877,6 +877,7 @@ namespace OpenCAD2D.Wpf
                 {
                     _gripSize = value;
                     CloseGripMenu();
+                    FindGrips();
                     InvalidateVisual();
                 }
             }
@@ -2262,6 +2263,13 @@ namespace OpenCAD2D.Wpf
                         _hot.Clear();
                         _swallowUp = true;
                         CustomGripClicked?.Invoke(this, new CadGripEventArgs(grip.Key, grip.Value));
+                    }
+                    else if ((Modifiers & ModifierKeys.Shift) == 0 && kind == CadGripKind.SplineMethod)
+                    {
+                        // A spline's method-switch triangle lists its method menu when clicked rather than starting a STRETCH.
+                        _hot.Clear();
+                        _swallowUp = true;
+                        OpenGripMenuNow(onClick: true);
                     }
                     else if ((Modifiers & ModifierKeys.Shift) != 0)
                     {
@@ -6446,7 +6454,8 @@ namespace OpenCAD2D.Wpf
         internal static List<KeyValuePair<string, CadGrip>> ShownGrips(
             CadDocument document,
             IReadOnlyList<string> handles,
-            double unitsPerPixel = 0.0
+            double unitsPerPixel = 0.0,
+            int gripSize = 5
         )
         {
             var grips = new List<KeyValuePair<string, CadGrip>>();
@@ -6472,7 +6481,7 @@ namespace OpenCAD2D.Wpf
                     continue;
                 }
 
-                foreach (CadGrip grip in CadGrips.ShownAt(document, entity, unitsPerPixel))
+                foreach (CadGrip grip in CadGrips.ShownAt(document, entity, unitsPerPixel, gripSize))
                 {
                     grips.Add(new KeyValuePair<string, CadGrip>(handles[i], grip));
                 }
@@ -6629,6 +6638,7 @@ namespace OpenCAD2D.Wpf
             if (Session != null)
             {
                 Session.GripUnitsPerPixel = unit;
+                Session.GripSize = _gripSize;
             }
 
             // AutoCAD 2021: GRIPS = 0 hides all grips; GRIPOBJLIMIT > 0 suppresses all grips when selection count exceeds it;
@@ -6639,7 +6649,7 @@ namespace OpenCAD2D.Wpf
             {
                 IReadOnlyList<string> handles = FirstHandles(document.Selection.Handles, document.Selection.Count);
 
-                foreach (KeyValuePair<string, CadGrip> grip in ShownGrips(document, handles, unit))
+                foreach (KeyValuePair<string, CadGrip> grip in ShownGrips(document, handles, unit, _gripSize))
                 {
                     _grips.Add(new GripAt(grip.Key, grip.Value));
                 }

@@ -71,13 +71,15 @@ namespace OpenCAD2D.UnitTest
             string control = ControlSpline(document);
 
             IReadOnlyList<CadGrip> onFit = CadGrips.Of(document.FindEntity(fit));
-            Assert.Equal(4, onFit.Count);
-            Assert.All(onFit, g => Assert.Equal(CadGripKind.Vertex, g.Kind));
+            Assert.Equal(5, onFit.Count);
+            Assert.All(onFit.Take(4), g => Assert.Equal(CadGripKind.Vertex, g.Kind));
+            Assert.Equal(CadGripKind.SplineMethod, onFit[4].Kind);
             Near(P(100, 50), onFit[1].Point);
             Near(P(300, 80), onFit[3].Point);
 
             IReadOnlyList<CadGrip> onControl = CadGrips.Of(document.FindEntity(control));
-            Assert.Equal(5, onControl.Count);
+            Assert.Equal(6, onControl.Count);
+            Assert.Equal(CadGripKind.SplineMethod, onControl[5].Kind);
             Near(P(50, 100), onControl[1].Point);
             Near(P(200, 0), onControl[4].Point);
         }
@@ -90,9 +92,18 @@ namespace OpenCAD2D.UnitTest
             string control = ControlSpline(document);
 
             Assert.Equal(new[] { "Stretch Fit Point", "Add Fit Point", "Remove Fit Point" }, Texts(document, fit, 1));
-            Assert.Equal(new[] { "Stretch Vertex", "Add Vertex", "Remove Vertex" }, Texts(document, control, 2));
             Assert.Equal(
-                new[] { CadGripAction.StretchVertex, CadGripAction.AddVertex, CadGripAction.RemoveVertex },
+                new[] { "Stretch Vertex", "Add Vertex", "Refine Vertices", "Remove Vertex" },
+                Texts(document, control, 2)
+            );
+            Assert.Equal(
+                new[]
+                {
+                    CadGripAction.StretchVertex,
+                    CadGripAction.AddVertex,
+                    CadGripAction.RefineVertices,
+                    CadGripAction.RemoveVertex,
+                },
                 CadGripMenus.Of(document, control, 2).Select(i => i.Action)
             );
             Assert.Empty(CadGripMenus.Of(document, fit, 9));

@@ -284,7 +284,7 @@ namespace OpenCAD2D.Wpf
 
             if (grip.Kind == CadGripKind.TableBreak)
             {
-                // As large at the default size as it was before the grips followed the size: 8 under the edge, 14 across.
+                // Drawn grey under the bottom edge, never hot: table breaking is not offered.
                 double j = square / 15.0;
                 var below = new Point(at.X + 8.0 * j * Math.Cos(angle), at.Y + 8.0 * j * Math.Sin(angle));
                 dc.DrawGeometry(NotOfferedBrush, null, Polygon(Shape(below, angle, j, -4, -7, 4, 0, -4, 7)));
@@ -318,7 +318,9 @@ namespace OpenCAD2D.Wpf
                 || grip.Kind == CadGripKind.MTextGutter
                 || grip.Kind == CadGripKind.MTextHeight
                 || grip.Kind == CadGripKind.MTextColumnHeight
-                || grip.Kind == CadGripKind.ClipFlip;
+                || grip.Kind == CadGripKind.ClipFlip
+                || grip.Kind == CadGripKind.MLeaderTextWidth
+                || grip.Kind == CadGripKind.SplineMethod;
             bool corner = grip.Kind == CadGripKind.MTextSize;
 
             // A corner of an MTEXT's box of no columns: its way along, down or both, the two at once as long as a diagonal.

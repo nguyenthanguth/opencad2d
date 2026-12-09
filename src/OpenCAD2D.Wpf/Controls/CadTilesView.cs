@@ -509,7 +509,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>The grips of what is highlighted (the selection), honouring GRIPS, GRIPOBJLIMIT and locked layers as the canvas does.</summary>
         private List<KeyValuePair<string, CadGrip>> Grips(double unitsPerPixel) =>
-            CadCanvas.ShownGrips(_model.Document, FirstSelectedHandles(), unitsPerPixel);
+            CadCanvas.ShownGrips(_model.Document, FirstSelectedHandles(), unitsPerPixel, _gripSize);
 
         /// <summary>The selected handles eligible for grip display (empty when GRIPS is 0 or GRIPOBJLIMIT is exceeded), computed once per selection change.</summary>
         private IReadOnlyList<string> FirstSelectedHandles()

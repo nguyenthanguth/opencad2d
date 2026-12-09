@@ -75,6 +75,21 @@ namespace OpenCAD2D
 
         /// <summary>A multileader's landing or leader-end grip: asks for a pick and removes a leader line.</summary>
         RemoveLeader,
+
+        /// <summary>A spline's method grip: shows the spline's fit points.</summary>
+        ShowFitPoints,
+
+        /// <summary>A spline's method grip: shows the spline's control vertices.</summary>
+        ShowControlVertices,
+
+        /// <summary>A fit spline's start or end grip: asks for a tangent direction and updates the end tangent.</summary>
+        TangentDirection,
+
+        /// <summary>A control-vertex spline's grip: refines control vertices while retaining the curve's shape.</summary>
+        RefineVertices,
+
+        /// <summary>A user-defined hatch's grip: asks for the spacing between its lines.</summary>
+        HatchSpacing,
     }
 
     /// <summary>One item of a multi-functional grip's hover menu.</summary>
@@ -161,23 +176,39 @@ namespace OpenCAD2D
                 }
 
                 bool linear = dimension is DxfRotatedDimension || dimension is DxfAlignedDimension;
+                bool angular = dimension is DxfPoint3AngularDimension || dimension is DxfLineAngularDimension2;
+                bool ordinate = dimension is DxfOrdinateDimension;
+                bool radialOrDiam = dimension is DxfRadialDimension || dimension is DxfDiametricDimension;
+                bool joggedChord = dimension is DxfRadialDimensionLarge && gripIndex == 0;
+                bool angularOrigin =
+                    (dimension is DxfPoint3AngularDimension && (gripIndex == 1 || gripIndex == 2))
+                    || dimension is DxfLineAngularDimension2;
+                CadGripKind kind = own[gripIndex].Kind;
 
-                // A linear dimension's extension line origins and arrowheads offer Continue and Baseline, its arrowheads Flip Arrow
-                // too; the grip of the words offers the ways to move them.
-                if (linear && own[gripIndex].Kind == CadGripKind.DefinitionPoint)
+                if ((linear || ordinate || angularOrigin) && kind == CadGripKind.DefinitionPoint)
                 {
                     items.Add(new CadGripMenuItem(CadGripAction.Stretch, "Stretch", true));
                     items.Add(new CadGripMenuItem(CadGripAction.ContinueDimension, "Continue Dimension", true));
                     items.Add(new CadGripMenuItem(CadGripAction.BaselineDimension, "Baseline Dimension", true));
                 }
-                else if (linear && own[gripIndex].Kind == CadGripKind.DimensionLine)
+                else if ((radialOrDiam || joggedChord) && kind == CadGripKind.DefinitionPoint)
+                {
+                    items.Add(new CadGripMenuItem(CadGripAction.Stretch, "Stretch", true));
+                    items.Add(new CadGripMenuItem(CadGripAction.FlipArrow, "Flip Arrow", true));
+                }
+                else if ((linear || angular) && kind == CadGripKind.DimensionLine)
                 {
                     items.Add(new CadGripMenuItem(CadGripAction.Stretch, "Stretch", true));
                     items.Add(new CadGripMenuItem(CadGripAction.ContinueDimension, "Continue Dimension", true));
                     items.Add(new CadGripMenuItem(CadGripAction.BaselineDimension, "Baseline Dimension", true));
                     items.Add(new CadGripMenuItem(CadGripAction.FlipArrow, "Flip Arrow", true));
                 }
-                else if (own[gripIndex].Kind == CadGripKind.Text)
+                else if (dimension is DxfArcDimension && kind == CadGripKind.DimensionLine)
+                {
+                    items.Add(new CadGripMenuItem(CadGripAction.Stretch, "Stretch", true));
+                    items.Add(new CadGripMenuItem(CadGripAction.FlipArrow, "Flip Arrow", true));
+                }
+                else if (kind == CadGripKind.Text)
                 {
                     items.Add(new CadGripMenuItem(CadGripAction.Stretch, "Stretch", true));
                     items.Add(new CadGripMenuItem(CadGripAction.MoveTextOnly, "Move Text Only", true));
@@ -193,8 +224,17 @@ namespace OpenCAD2D
 
             if (entity is DxfSpline spline)
             {
-                if (gripIndex < 0 || gripIndex >= CadGrips.Of(spline).Count)
+                IReadOnlyList<CadGrip> own = CadGrips.Of(spline);
+
+                if (gripIndex < 0 || gripIndex >= own.Count)
                 {
+                    return items;
+                }
+
+                if (own[gripIndex].Kind == CadGripKind.SplineMethod)
+                {
+                    items.Add(new CadGripMenuItem(CadGripAction.ShowFitPoints, "Show Fit Points", true));
+                    items.Add(new CadGripMenuItem(CadGripAction.ShowControlVertices, "Show Control Vertices", true));
                     return items;
                 }
 
@@ -204,6 +244,12 @@ namespace OpenCAD2D
                     new CadGripMenuItem(CadGripAction.StretchVertex, fit ? "Stretch Fit Point" : "Stretch Vertex", true)
                 );
                 items.Add(new CadGripMenuItem(CadGripAction.AddVertex, fit ? "Add Fit Point" : "Add Vertex", true));
+
+                if (!fit)
+                {
+                    items.Add(new CadGripMenuItem(CadGripAction.RefineVertices, "Refine Vertices", true));
+                }
+
                 items.Add(
                     new CadGripMenuItem(
                         CadGripAction.RemoveVertex,
@@ -211,6 +257,12 @@ namespace OpenCAD2D
                         CadGrips.SplineCanLoseAPoint(spline)
                     )
                 );
+
+                if (fit && !spline.Closed && (gripIndex == 0 || gripIndex == spline.NumFitPoints - 1))
+                {
+                    items.Add(new CadGripMenuItem(CadGripAction.TangentDirection, "Tangent Direction", true));
+                }
+
                 return items;
             }
 
@@ -257,41 +309,117 @@ namespace OpenCAD2D
             {
                 IReadOnlyList<CadGrip> own = CadGrips.Of(hatch);
 
-                if (gripIndex != 0 || own.Count == 0)
+                if (gripIndex < 0 || gripIndex >= own.Count)
                 {
                     return items;
                 }
 
-                // Stretch, then what the pattern lets change; a solid fill has Stretch alone, which is no menu.
-                CadGrips.HatchMenuAllows(hatch, out bool scale, out bool angle, out bool origin);
-
-                if (scale || angle || origin)
+                if (gripIndex == 0)
                 {
-                    items.Add(new CadGripMenuItem(CadGripAction.Stretch, "Stretch", true));
+                    // Stretch, then what the pattern lets change; a solid fill has Stretch alone, which is no menu.
+                    CadGrips.HatchMenuAllows(hatch, out bool scale, out bool spacing, out bool angle, out bool origin);
+
+                    if (scale || spacing || angle || origin)
+                    {
+                        items.Add(new CadGripMenuItem(CadGripAction.Stretch, "Stretch", true));
+                    }
+
+                    if (scale)
+                    {
+                        items.Add(new CadGripMenuItem(CadGripAction.HatchScale, "Hatch Scale", true));
+                    }
+
+                    if (spacing)
+                    {
+                        items.Add(new CadGripMenuItem(CadGripAction.HatchSpacing, "Hatch Spacing", true));
+                    }
+
+                    if (angle)
+                    {
+                        items.Add(new CadGripMenuItem(CadGripAction.HatchAngle, "Hatch Angle", true));
+                    }
+
+                    if (origin)
+                    {
+                        items.Add(new CadGripMenuItem(CadGripAction.HatchOrigin, "Origin Point", true));
+                    }
+
+                    return items;
                 }
 
-                if (scale)
+                // Non-associative polyline/edge boundary grip hover menu (same options as a polyline).
+                if (
+                    CadGrips.TryHatchBoundaryGrip(hatch, gripIndex, out CadGrips.HatchBoundary boundary, out int local)
+                    && !boundary.IsCircle
+                    && !boundary.IsEllipse
+                    && !boundary.IsSpline
+                )
                 {
-                    items.Add(new CadGripMenuItem(CadGripAction.HatchScale, "Hatch Scale", true));
-                }
-
-                if (angle)
-                {
-                    items.Add(new CadGripMenuItem(CadGripAction.HatchAngle, "Hatch Angle", true));
-                }
-
-                if (origin)
-                {
-                    items.Add(new CadGripMenuItem(CadGripAction.HatchOrigin, "Origin Point", true));
+                    if (local % 2 == 0)
+                    {
+                        items.Add(new CadGripMenuItem(CadGripAction.StretchVertex, "Stretch Vertex", true));
+                        items.Add(new CadGripMenuItem(CadGripAction.AddVertex, "Add Vertex", true));
+                        items.Add(
+                            new CadGripMenuItem(
+                                CadGripAction.RemoveVertex,
+                                "Remove Vertex",
+                                CadGrips.HatchBoundaryCanRemoveVertex(boundary)
+                            )
+                        );
+                    }
+                    else
+                    {
+                        bool arc = Math.Abs(boundary.Bulges[local / 2]) >= 1E-12;
+                        items.Add(new CadGripMenuItem(CadGripAction.Stretch, "Stretch", true));
+                        items.Add(new CadGripMenuItem(CadGripAction.AddVertex, "Add Vertex", true));
+                        items.Add(
+                            arc
+                                ? new CadGripMenuItem(CadGripAction.ConvertToLine, "Convert to Line", true)
+                                : new CadGripMenuItem(CadGripAction.ConvertToArc, "Convert to Arc", true)
+                        );
+                    }
                 }
 
                 return items;
             }
 
-            // The grips of a cloud with few grips are those of its shape, which have no menu.
+            if (entity is DxfPolyline cloud && CadCommands.RevCloudHasFewGrips(document, cloud))
+            {
+                CadCommands.RevCloudShape shape = CadCommands.RevCloudShapeOf(cloud);
+
+                if (shape == null || shape.IsCircle)
+                {
+                    return items;
+                }
+
+                IReadOnlyList<CadGrip> cloudGrips = CadGrips.Shown(document, cloud);
+
+                if (gripIndex < 0 || gripIndex >= cloudGrips.Count)
+                {
+                    return items;
+                }
+
+                switch (cloudGrips[gripIndex].Kind)
+                {
+                    case CadGripKind.Vertex:
+                        items.Add(new CadGripMenuItem(CadGripAction.StretchVertex, "Stretch Vertex", true));
+                        items.Add(new CadGripMenuItem(CadGripAction.AddVertex, "Add Vertex", true));
+                        items.Add(
+                            new CadGripMenuItem(CadGripAction.RemoveVertex, "Remove Vertex", shape.Corners.Count > 3)
+                        );
+                        break;
+                    case CadGripKind.SegmentMiddle:
+                        items.Add(new CadGripMenuItem(CadGripAction.Stretch, "Stretch", true));
+                        items.Add(new CadGripMenuItem(CadGripAction.AddVertex, "Add Vertex", true));
+                        items.Add(new CadGripMenuItem(CadGripAction.ConvertToArc, "Convert to Arc", true));
+                        break;
+                }
+
+                return items;
+            }
+
             if (
                 !(entity is DxfPolyline || entity is DxfPolyline2d)
-                || (entity is DxfPolyline cloud && CadCommands.RevCloudHasFewGrips(document, cloud))
                 || (entity is DxfPolyline2d fitted && fitted.PolyType != DxfPoly2dType.SimplePoly)
             )
             {
