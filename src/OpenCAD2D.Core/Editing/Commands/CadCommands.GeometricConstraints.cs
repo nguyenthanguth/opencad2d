@@ -65,9 +65,23 @@ namespace OpenCAD2D
         /// The reference the object picked gives: the object whole, or the point of it nearest where it was picked; false, with
         /// the reason written, for an object constraints cannot be tied to.
         /// </summary>
-        private static bool PickedRef(CadCommandContext c, CadConstraints.Work work, bool point, out CadRef reference)
+        private static bool PickedRef(
+            CadCommandContext c,
+            CadConstraints.Work work,
+            bool point,
+            out CadRef reference
+        ) => PickedRef(c, work, point, out reference, out _);
+
+        private static bool PickedRef(
+            CadCommandContext c,
+            CadConstraints.Work work,
+            bool point,
+            out CadRef reference,
+            out CadPart pickedEnd
+        )
         {
             reference = null;
+            pickedEnd = CadPart.Start;
             string handle = c.Input.Handles[0];
             DxfEntity entity = c.Document.FindEntity(handle);
 
@@ -100,6 +114,7 @@ namespace OpenCAD2D
             if (!point)
             {
                 reference = new CadRef(entity.Handle, segment, CadPart.Whole);
+                pickedEnd = NearestEnd(shape, segment, at);
                 return true;
             }
 
@@ -109,6 +124,25 @@ namespace OpenCAD2D
                 : parts[0];
             reference = new CadRef(entity.Handle, segment, best.Key);
             return true;
+        }
+
+        /// <summary>Which end of a line or polyline segment is nearer to <paramref name="at"/>; ties and unpicked inputs keep Start.</summary>
+        private static CadPart NearestEnd(CadShape shape, int segment, GeoPoint2? at)
+        {
+            if (!at.HasValue || (shape.Kind != CadShapeKind.Line && shape.Kind != CadShapeKind.Polyline))
+            {
+                return CadPart.Start;
+            }
+
+            GeoPoint2? start = CadConstraintShapes.PointOf(shape, new CadRef(shape.Handle, segment, CadPart.Start));
+            GeoPoint2? end = CadConstraintShapes.PointOf(shape, new CadRef(shape.Handle, segment, CadPart.End));
+
+            if (!start.HasValue || !end.HasValue)
+            {
+                return CadPart.Start;
+            }
+
+            return (end.Value - at.Value).Length < (start.Value - at.Value).Length - 1E-9 ? CadPart.End : CadPart.Start;
         }
 
         /// <summary>The segment of a polyline nearest a point; the first where none is given.</summary>
@@ -196,6 +230,7 @@ namespace OpenCAD2D
             CadConstraints.Work work,
             CadGeoConstraint constraint,
             bool allowPartialRank = false,
+            IReadOnlyDictionary<string, HashSet<int>> pivotVars = null,
             string anchorOverride = null
         )
         {
@@ -204,7 +239,7 @@ namespace OpenCAD2D
                 constraint.Kind == CadGeoKind.Symmetric
                     ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) { constraint.Refs[2].Handle }
                     : null;
-            CadSolveResult before = CadConstraints.Solve(work, held, anchor);
+            CadSolveResult before = CadConstraints.Solve(work, held, anchor, pivotVars: pivotVars);
 
             if (!before.Succeeded)
             {
@@ -214,7 +249,7 @@ namespace OpenCAD2D
 
             ShapeSide(work, constraint);
             work.Set.Geometric.Add(constraint);
-            CadSolveResult result = CadConstraints.Solve(work, held, anchor);
+            CadSolveResult result = CadConstraints.Solve(work, held, anchor, pivotVars: pivotVars);
 
             if (!result.Succeeded)
             {
@@ -233,6 +268,10 @@ namespace OpenCAD2D
                 c.Write("The constraint would over-constrain the objects: the others already hold them so.");
                 return false;
             }
+
+            // Preserve original line segment length(s) when orienting/aligning lines (AutoCAD 2021 rotates rigidly
+            // rather than projecting endpoints), falling back cleanly if another constraint forces a length change.
+            result = PreserveLineLengths(work, constraint, held, anchor, pivotVars, result);
 
             List<CadEditRecord> planned = CadConstraints.Moves(work, result);
 
@@ -259,18 +298,149 @@ namespace OpenCAD2D
             return true;
         }
 
+        private static Dictionary<string, HashSet<int>> PivotMap(
+            CadConstraints.Work work,
+            params KeyValuePair<CadRef, CadPart>[] picks
+        )
+        {
+            var map = new Dictionary<string, HashSet<int>>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (KeyValuePair<CadRef, CadPart> pick in picks)
+            {
+                if (pick.Key == null || !work.Shapes.TryGetValue(pick.Key.Handle, out CadShape shape))
+                {
+                    continue;
+                }
+
+                int at = CadConstraints.EndIndex(shape, pick.Key.Segment, pick.Value);
+
+                if (at < 0)
+                {
+                    continue;
+                }
+
+                if (!map.TryGetValue(pick.Key.Handle, out HashSet<int> indices))
+                {
+                    map[pick.Key.Handle] = indices = new HashSet<int>();
+                }
+
+                indices.Add(at);
+                indices.Add(at + 1);
+            }
+
+            return map.Count == 0 ? null : map;
+        }
+
+        private static CadSolveResult PreserveLineLengths(
+            CadConstraints.Work work,
+            CadGeoConstraint constraint,
+            ISet<string> held,
+            string anchor,
+            IReadOnlyDictionary<string, HashSet<int>> pivotVars,
+            CadSolveResult fallback
+        )
+        {
+            var lines = new List<KeyValuePair<CadRef, double>>();
+
+            void AddLine(CadRef r)
+            {
+                if (!IsLine(work, r))
+                {
+                    return;
+                }
+
+                CadShape shape = work.Shapes[r.Handle];
+                GeoPoint2? p = CadConstraintShapes.PointOf(shape, r.Of(CadPart.Start));
+                GeoPoint2? q = CadConstraintShapes.PointOf(shape, r.Of(CadPart.End));
+
+                if (p.HasValue && q.HasValue)
+                {
+                    double len = (q.Value - p.Value).Length;
+
+                    if (len > 1E-7)
+                    {
+                        lines.Add(new KeyValuePair<CadRef, double>(r, len));
+                    }
+                }
+            }
+
+            switch (constraint.Kind)
+            {
+                case CadGeoKind.Horizontal:
+                case CadGeoKind.Vertical:
+                    if (constraint.Refs.Count == 1)
+                    {
+                        AddLine(constraint.Refs[0]);
+                    }
+
+                    break;
+                case CadGeoKind.Parallel:
+                case CadGeoKind.Perpendicular:
+                case CadGeoKind.Collinear:
+                case CadGeoKind.Symmetric:
+                    if (
+                        constraint.Refs.Count >= 2
+                        && IsLine(work, constraint.Refs[0])
+                        && IsLine(work, constraint.Refs[1])
+                    )
+                    {
+                        AddLine(constraint.Refs[0]);
+                        AddLine(constraint.Refs[1]);
+                    }
+
+                    break;
+            }
+
+            if (lines.Count == 0)
+            {
+                return fallback;
+            }
+
+            CadSolveResult attempt = CadConstraints.Solve(work, held, anchor, pivotVars: pivotVars, keepLengths: lines);
+
+            if (attempt.Succeeded)
+            {
+                return attempt;
+            }
+
+            if (lines.Count == 2)
+            {
+                attempt = CadConstraints.Solve(
+                    work,
+                    held,
+                    anchor,
+                    pivotVars: pivotVars,
+                    keepLengths: new[] { lines[1] }
+                );
+
+                if (attempt.Succeeded)
+                {
+                    return attempt;
+                }
+
+                attempt = CadConstraints.Solve(
+                    work,
+                    held,
+                    anchor,
+                    pivotVars: pivotVars,
+                    keepLengths: new[] { lines[0] }
+                );
+
+                if (attempt.Succeeded)
+                {
+                    return attempt;
+                }
+            }
+
+            return fallback;
+        }
+
         /// <summary>Makes a tangent remember the side it was made on, and a fix the place it holds, from where the objects stand.</summary>
         private static void ShapeSide(CadConstraints.Work work, CadGeoConstraint constraint)
         {
             if (constraint.Kind == CadGeoKind.Fix)
             {
-                GeoPoint2? p = CadConstraintShapes.PointOf(work.Shapes[constraint.Refs[0].Handle], constraint.Refs[0]);
-
-                if (p.HasValue)
-                {
-                    constraint.Place = new[] { p.Value.X, p.Value.Y };
-                }
-
+                constraint.Place = CadConstraints.FixPlace(work.Shapes[constraint.Refs[0].Handle], constraint.Refs[0]);
                 return;
             }
 
@@ -463,6 +633,7 @@ namespace OpenCAD2D
             }
 
             CadRef first;
+            CadPart firstEnd;
 
             while (true)
             {
@@ -473,7 +644,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                if (!PickedRef(c, work, false, out first))
+                if (!PickedRef(c, work, false, out first, out firstEnd))
                 {
                     continue;
                 }
@@ -495,7 +666,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                if (!PickedRef(c, work, false, out CadRef second))
+                if (!PickedRef(c, work, false, out CadRef second, out CadPart secondEnd))
                 {
                     continue;
                 }
@@ -520,7 +691,15 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                ApplyGeometric(c, work, new CadGeoConstraint(kind, new[] { first, second }));
+                Dictionary<string, HashSet<int>> pivots =
+                    kind == CadGeoKind.Parallel || kind == CadGeoKind.Perpendicular
+                        ? PivotMap(
+                            work,
+                            new KeyValuePair<CadRef, CadPart>(first, firstEnd),
+                            new KeyValuePair<CadRef, CadPart>(second, secondEnd)
+                        )
+                        : null;
+                ApplyGeometric(c, work, new CadGeoConstraint(kind, new[] { first, second }), pivotVars: pivots);
                 yield break;
             }
         }
@@ -850,46 +1029,21 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    // An object is held by its defining points: the ends of a line, a segment or an arc, the centre of a circle.
-                    CadShape shape = work.Shapes[whole.Handle];
-                    var parts = new List<CadPart>();
-
-                    switch (shape.Kind)
-                    {
-                        case CadShapeKind.Circle:
-                            parts.Add(CadPart.Center);
-                            break;
-                        case CadShapeKind.Arc:
-                            parts.AddRange(new[] { CadPart.Center, CadPart.Start, CadPart.End });
-                            break;
-                        default:
-                            parts.AddRange(new[] { CadPart.Start, CadPart.End });
-                            break;
-                    }
-
-                    foreach (CadPart part in parts)
-                    {
-                        ApplyGeometric(
-                            c,
-                            work,
-                            new CadGeoConstraint(CadGeoKind.Fix, new[] { whole.Of(part) }),
-                            allowPartialRank: true
-                        );
-                        work = ConstraintWork(c, beginCommand: false);
-
-                        if (work == null || !work.Take(whole.Handle))
-                        {
-                            yield break;
-                        }
-                    }
-
+                    // Fixing an object holds its underlying infinite curve (line for a line/polyline segment, centre and
+                    // radius for a circle or arc) as one constraint and one undo step, matching AutoCAD 2021.
+                    ApplyGeometric(
+                        c,
+                        work,
+                        new CadGeoConstraint(CadGeoKind.Fix, new[] { whole }),
+                        allowPartialRank: true
+                    );
                     yield break;
                 }
             }
 
             if (c.Input.Kind == CadInputKind.Selection && PickedRef(c, work, true, out CadRef point))
             {
-                ApplyGeometric(c, work, new CadGeoConstraint(CadGeoKind.Fix, new[] { point }));
+                ApplyGeometric(c, work, new CadGeoConstraint(CadGeoKind.Fix, new[] { point }), allowPartialRank: true);
             }
         }
 
@@ -911,7 +1065,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Kind == CadInputKind.Selection)
                 {
-                    if (!PickedRef(c, work, false, out CadRef line))
+                    if (!PickedRef(c, work, false, out CadRef line, out CadPart pickedEnd))
                     {
                         continue;
                     }
@@ -926,7 +1080,11 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    ApplyGeometric(c, work, new CadGeoConstraint(kind, new[] { line }));
+                    Dictionary<string, HashSet<int>> pivots = PivotMap(
+                        work,
+                        new KeyValuePair<CadRef, CadPart>(line, pickedEnd)
+                    );
+                    ApplyGeometric(c, work, new CadGeoConstraint(kind, new[] { line }), pivotVars: pivots);
                     yield break;
                 }
 

@@ -199,7 +199,7 @@ namespace OpenCAD2D
         {
             for (int i = 0; i < a.Length; i++)
             {
-                if (Math.Abs(a[i] - b[i]) > 1E-10 * Math.Max(1.0, Math.Min(Math.Abs(a[i]), 1E6)))
+                if (Differs(a[i], b[i]))
                 {
                     return true;
                 }
@@ -207,6 +207,10 @@ namespace OpenCAD2D
 
             return false;
         }
+
+        /// <summary>Whether two coordinates differ past the solver's write-back tolerance.</summary>
+        internal static bool Differs(double a, double b) =>
+            Math.Abs(a - b) > 1E-10 * Math.Max(1.0, Math.Min(Math.Abs(a), 1E6));
 
         /// <summary>Writes the numbers of a shape solved back into its object.</summary>
         internal static void Apply(DxfEntity entity, CadShape shape, double[] values)

@@ -181,12 +181,14 @@ namespace OpenCAD2D
         /// <param name="shapes">Every object a constraint is tied to, by handle, where it stands now.</param>
         /// <param name="parameter">The value of a parameter by name, a length or an angle in degrees; null for none.</param>
         /// <param name="weight">The weight of each number of each object; null for 1 everywhere.</param>
+        /// <param name="keepLengths">Optional temporary segment lengths to preserve while positioning a newly applied constraint.</param>
         /// <returns>The result: the numbers solved, or why there are none.</returns>
         internal static CadSolveResult Solve(
             CadConstraintSet set,
             IReadOnlyDictionary<string, CadShape> shapes,
             Func<string, double?> parameter,
-            Weighter weight
+            Weighter weight,
+            IReadOnlyList<KeyValuePair<CadRef, double>> keepLengths = null
         )
         {
             var result = new CadSolveResult();
@@ -262,6 +264,20 @@ namespace OpenCAD2D
                 {
                     result.Message = problem.Failure ?? "A constraint is tied to an object it does not fit.";
                     return result;
+                }
+            }
+
+            if (keepLengths != null)
+            {
+                foreach (KeyValuePair<CadRef, double> keep in keepLengths)
+                {
+                    if (TrySeg(problem, keep.Key, out Seg seg))
+                    {
+                        double targetLength = keep.Value;
+                        AddRow(problem, VarsOf(seg.P, seg.Q), v =>
+                            Math.Sqrt(Sq(seg.Q.X(v) - seg.P.X(v)) + Sq(seg.Q.Y(v) - seg.P.Y(v))) - targetLength
+                        );
+                    }
                 }
             }
 
@@ -833,21 +849,58 @@ namespace OpenCAD2D
 
                 case CadGeoKind.Fix:
                 {
-                    if (
-                        refs.Count != 1
-                        || c.Place == null
-                        || c.Place.Length < 2
-                        || !TryPoint(problem, refs[0], out Pt p)
-                    )
+                    if (refs.Count != 1 || c.Place == null)
                     {
                         return Fail(problem, bad);
                     }
 
-                    double fx = c.Place[0] - problem.ShiftX;
-                    double fy = c.Place[1] - problem.ShiftY;
-                    AddRow(problem, VarsOf(p), v => p.X(v) - fx);
-                    AddRow(problem, VarsOf(p), v => p.Y(v) - fy);
-                    return true;
+                    if (refs[0].IsPoint)
+                    {
+                        if (c.Place.Length < 2 || !TryPoint(problem, refs[0], out Pt p))
+                        {
+                            return Fail(problem, bad);
+                        }
+
+                        double fx = c.Place[0] - problem.ShiftX;
+                        double fy = c.Place[1] - problem.ShiftY;
+                        AddRow(problem, VarsOf(p), v => p.X(v) - fx);
+                        AddRow(problem, VarsOf(p), v => p.Y(v) - fy);
+                        return true;
+                    }
+
+                    if (TrySeg(problem, refs[0], out Seg s))
+                    {
+                        if (c.Place.Length < 4)
+                        {
+                            return Fail(problem, bad);
+                        }
+
+                        double px = c.Place[0] - problem.ShiftX;
+                        double py = c.Place[1] - problem.ShiftY;
+                        double dx = c.Place[2];
+                        double dy = c.Place[3];
+                        AddRow(problem, VarsOf(s.P), v => dx * (s.P.Y(v) - py) - dy * (s.P.X(v) - px));
+                        AddRow(problem, VarsOf(s.Q), v => dx * (s.Q.Y(v) - py) - dy * (s.Q.X(v) - px));
+                        return true;
+                    }
+
+                    if (TryRound(problem, refs[0], out Round r))
+                    {
+                        if (c.Place.Length < 3)
+                        {
+                            return Fail(problem, bad);
+                        }
+
+                        double cx = c.Place[0] - problem.ShiftX;
+                        double cy = c.Place[1] - problem.ShiftY;
+                        double rad = c.Place[2];
+                        AddRow(problem, VarsOf(r.C), v => r.C.X(v) - cx);
+                        AddRow(problem, VarsOf(r.C), v => r.C.Y(v) - cy);
+                        AddRow(problem, new[] { r.R }, v => v[r.R] - rad);
+                        return true;
+                    }
+
+                    return Fail(problem, bad);
                 }
 
                 case CadGeoKind.Parallel:
@@ -1029,8 +1082,7 @@ namespace OpenCAD2D
 
             if (TrySeg(problem, c.Refs[0], out Seg a) && TrySeg(problem, c.Refs[1], out Seg b))
             {
-                Mirror(problem, a.P, b.P, axis);
-                Mirror(problem, a.Q, b.Q, axis);
+                MirrorLine(problem, a, b, axis);
                 return true;
             }
 
@@ -1174,6 +1226,57 @@ namespace OpenCAD2D
                 default:
                     return false;
             }
+        }
+
+        private static void MirrorLine(Problem problem, Seg a, Seg b, Seg axis)
+        {
+            // Symmetry between two lines is symmetry of the infinite lines (2 equations), not of each endpoint pair:
+            // both endpoints of b lie on the reflection of the infinite line of a across axis.
+            AddRow(problem, VarsOf(new[] { a.P, a.Q, b.P, axis.P, axis.Q }), v =>
+                DistanceToReflectedLine(v, a, axis, b.P)
+            );
+            AddRow(problem, VarsOf(new[] { a.P, a.Q, b.Q, axis.P, axis.Q }), v =>
+                DistanceToReflectedLine(v, a, axis, b.Q)
+            );
+        }
+
+        private static double DistanceToReflectedLine(double[] v, Seg a, Seg axis, Pt point)
+        {
+            double ax = axis.Q.X(v) - axis.P.X(v);
+            double ay = axis.Q.Y(v) - axis.P.Y(v);
+            double aLen2 = ax * ax + ay * ay;
+
+            if (aLen2 < 1E-28)
+            {
+                return 0.0;
+            }
+
+            double ox = axis.P.X(v);
+            double oy = axis.P.Y(v);
+            ReflectPoint(a.P.X(v), a.P.Y(v), ox, oy, ax, ay, aLen2, out double rx1, out double ry1);
+            ReflectPoint(a.Q.X(v), a.Q.Y(v), ox, oy, ax, ay, aLen2, out double rx2, out double ry2);
+
+            double dx = rx2 - rx1;
+            double dy = ry2 - ry1;
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            return len < 1E-14 ? 0.0 : (dx * (point.Y(v) - ry1) - dy * (point.X(v) - rx1)) / len;
+        }
+
+        private static void ReflectPoint(
+            double x,
+            double y,
+            double ox,
+            double oy,
+            double ax,
+            double ay,
+            double aLen2,
+            out double rx,
+            out double ry
+        )
+        {
+            double scale = 2.0 * (ax * (y - oy) - ay * (x - ox)) / aLen2;
+            rx = x + scale * ay;
+            ry = y - scale * ax;
         }
 
         private static bool AddDimensional(Problem problem, CadDimConstraint c, double target)
@@ -1511,39 +1614,12 @@ namespace OpenCAD2D
                 double reach = Math.Max(baseReach, maxResidual);
                 double[,] j = Jacobian(rows, r, x, local, n);
 
-                // The least change of the numbers (by weight) that meets the equations as they are linear here:
-                // (J W^-1 J^T) lambda = r, and x_new = x - W^-1 J^T lambda.
-                var a = new double[m, m];
-                var rhs = new double[m];
+                // The least change of the numbers (by weight) that meets the linearised equations:
+                // min ||W^(1/2) dx||_2 s.t. J dx = r, solved via pivoted Gram-Schmidt QR on B = J W^(-1/2)
+                // so that large weight ratios never square the condition number or lose precision.
+                double[] stepDx = SolveWeightedStep(j, r, w, vars, m, n);
 
-                for (int p = 0; p < m; p++)
-                {
-                    rhs[p] = r[p];
-
-                    for (int q = p; q < m; q++)
-                    {
-                        double sum = 0.0;
-
-                        for (int k = 0; k < n; k++)
-                        {
-                            sum += j[p, k] * j[q, k] / w[vars[k]];
-                        }
-
-                        a[p, q] = sum;
-                        a[q, p] = sum;
-                    }
-                }
-
-                // A speck of each row's own size is added to its diagonal, so that rows that repeat one another can be solved and
-                // a row that only heavy numbers can meet is not drowned by the lighter rows.
-                for (int p = 0; p < m; p++)
-                {
-                    a[p, p] += 1E-11 * Math.Max(a[p, p], 1E-300);
-                }
-
-                double[] lambda = SolveLinear(a, rhs, m);
-
-                if (lambda == null)
+                if (stepDx == null)
                 {
                     return false;
                 }
@@ -1552,14 +1628,7 @@ namespace OpenCAD2D
 
                 for (int k = 0; k < n; k++)
                 {
-                    double back = 0.0;
-
-                    for (int p = 0; p < m; p++)
-                    {
-                        back += j[p, k] * lambda[p];
-                    }
-
-                    next[k] = x[vars[k]] - back / w[vars[k]];
+                    next[k] = x[vars[k]] - stepDx[k];
                 }
 
                 // A step is kept short of the size of what it moves, so that the objects are brought to the equations by the
@@ -1757,77 +1826,156 @@ namespace OpenCAD2D
                 }
             }
 
+            // A difference of a few ULPs when a coordinate does not affect f would be amplified by 1/(2h)
+            // and could rival heavily weighted real derivatives in the QR step; treat ULP noise as zero.
+            if (Math.Abs(delta) <= 1E-14 * Math.Max(1.0, Math.Abs(up) + Math.Abs(down)))
+            {
+                return 0.0;
+            }
+
             return delta / (2.0 * h);
         }
 
-        /// <summary>Solves a x = b by Gaussian elimination with the largest pivot of each column; null where it is singular.</summary>
-        private static double[] SolveLinear(double[,] a, double[] b, int m)
+        /// <summary>
+        /// Computes the minimum-weighted-norm step <c>dx</c> solving <c>J dx = r</c> (minimising <c>||W^(1/2) dx||_2</c>)
+        /// via row-pivoted re-orthogonalised Modified Gram-Schmidt QR on <c>B = J W^(-1/2)</c>. Dependent rows are skipped
+        /// without diagonal perturbation so heavy variables are never drowned when a lighter variable is fixed.
+        /// </summary>
+        private static double[] SolveWeightedStep(double[,] j, double[] r, double[] w, List<int> vars, int m, int n)
         {
-            var x = new double[m];
-            var rhs = (double[])b.Clone();
+            var invSqrtW = new double[n];
 
-            for (int c = 0; c < m; c++)
+            for (int k = 0; k < n; k++)
             {
-                int best = c;
+                invSqrtW[k] = 1.0 / Math.Sqrt(w[vars[k]]);
+            }
 
-                for (int r = c + 1; r < m; r++)
+            var v = new double[m][];
+            var origNorm = new double[m];
+
+            for (int p = 0; p < m; p++)
+            {
+                var row = new double[n];
+                double sumSq = 0.0;
+
+                for (int k = 0; k < n; k++)
                 {
-                    if (Math.Abs(a[r, c]) > Math.Abs(a[best, c]))
-                    {
-                        best = r;
-                    }
+                    double val = j[p, k] * invSqrtW[k];
+                    row[k] = val;
+                    sumSq += val * val;
                 }
 
-                if (!(Math.Abs(a[best, c]) >= 1E-300))
+                v[p] = row;
+                origNorm[p] = Math.Sqrt(sumSq);
+            }
+
+            var used = new bool[m];
+            var qBasis = new List<double[]>();
+            var rFactors = new double[m, m];
+            var y = new double[m];
+
+            for (int step = 0; step < m; step++)
+            {
+                int best = -1;
+                double bestNorm = 0.0;
+
+                for (int p = 0; p < m; p++)
                 {
-                    return null;
-                }
-
-                if (best != c)
-                {
-                    for (int k = 0; k < m; k++)
-                    {
-                        double t = a[c, k];
-                        a[c, k] = a[best, k];
-                        a[best, k] = t;
-                    }
-
-                    double s = rhs[c];
-                    rhs[c] = rhs[best];
-                    rhs[best] = s;
-                }
-
-                for (int r = c + 1; r < m; r++)
-                {
-                    double f = a[r, c] / a[c, c];
-
-                    if (f == 0.0)
+                    if (used[p] || origNorm[p] <= 1E-300)
                     {
                         continue;
                     }
 
-                    for (int k = c; k < m; k++)
+                    double norm = Norm(v[p]);
+
+                    if (norm > bestNorm && norm > 1E-13 * origNorm[p])
                     {
-                        a[r, k] -= f * a[c, k];
+                        bestNorm = norm;
+                        best = p;
+                    }
+                }
+
+                if (best < 0)
+                {
+                    break;
+                }
+
+                used[best] = true;
+                int rankIndex = qBasis.Count;
+                double[] vec = v[best];
+                var q = new double[n];
+
+                for (int k = 0; k < n; k++)
+                {
+                    q[k] = vec[k] / bestNorm;
+                }
+
+                qBasis.Add(q);
+                double rhs = r[best];
+
+                for (int prev = 0; prev < rankIndex; prev++)
+                {
+                    rhs -= rFactors[prev, best] * y[prev];
+                }
+
+                y[rankIndex] = rhs / bestNorm;
+
+                // Two-pass Modified Gram-Schmidt orthogonalisation of all remaining rows against q.
+                for (int p = 0; p < m; p++)
+                {
+                    if (used[p])
+                    {
+                        continue;
                     }
 
-                    rhs[r] -= f * rhs[c];
+                    double[] rem = v[p];
+                    double totalDot = 0.0;
+
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        double dot = 0.0;
+
+                        for (int k = 0; k < n; k++)
+                        {
+                            dot += rem[k] * q[k];
+                        }
+
+                        totalDot += dot;
+
+                        for (int k = 0; k < n; k++)
+                        {
+                            rem[k] -= dot * q[k];
+                        }
+                    }
+
+                    rFactors[rankIndex, p] = totalDot;
                 }
             }
 
-            for (int r = m - 1; r >= 0; r--)
+            if (qBasis.Count == 0)
             {
-                double sum = rhs[r];
-
-                for (int k = r + 1; k < m; k++)
-                {
-                    sum -= a[r, k] * x[k];
-                }
-
-                x[r] = sum / a[r, r];
+                return null;
             }
 
-            return x;
+            var dx = new double[n];
+
+            for (int i = 0; i < qBasis.Count; i++)
+            {
+                double yi = y[i];
+                double[] qi = qBasis[i];
+
+                for (int k = 0; k < n; k++)
+                {
+                    dx[k] += yi * qi[k];
+                }
+            }
+
+            for (int k = 0; k < n; k++)
+            {
+                dx[k] *= invSqrtW[k];
+            }
+
+            return dx;
         }
 
         /// <summary>
