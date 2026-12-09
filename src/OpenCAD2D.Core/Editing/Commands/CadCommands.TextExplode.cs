@@ -136,6 +136,7 @@ namespace OpenCAD2D
                 target.Font = style.Font;
                 target.ObliquingAngle = style.ObliquingAngle;
                 target.XScale = style.XScale;
+                target.IsVertical = style.IsVertical;
 
                 if (!scratch.TextStyleTable.Has(style.Name))
                 {

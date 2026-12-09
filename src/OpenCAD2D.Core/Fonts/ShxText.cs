@@ -47,9 +47,84 @@ namespace OpenCAD2D
             bool backward,
             double descent,
             out double width,
-            byte[] marks = null
+            byte[] marks = null,
+            bool verticalStyle = false
+        ) =>
+            Strokes(
+                face,
+                text,
+                x,
+                y,
+                height,
+                rotation,
+                widthFactor,
+                horizontal,
+                vertical,
+                oblique,
+                backward,
+                descent,
+                out width,
+                out _,
+                out _,
+                out _,
+                out _,
+                out _,
+                marks,
+                verticalStyle
+            );
+
+        /// <summary>
+        /// The strokes of a text in the drawing's coordinates, the width of its widest line, and for vertical SHX styles the
+        /// exact local ink box (<paramref name="frameX0"/>..<paramref name="frameY1"/>) in the text's own unrotated frame.
+        /// </summary>
+        internal static List<double[]> Strokes(
+            CadFontFace face,
+            string text,
+            double x,
+            double y,
+            double height,
+            double rotation,
+            double widthFactor,
+            int horizontal,
+            int vertical,
+            double oblique,
+            bool backward,
+            double descent,
+            out double width,
+            out bool hasFrame,
+            out double frameX0,
+            out double frameY0,
+            out double frameX1,
+            out double frameY1,
+            byte[] marks = null,
+            bool verticalStyle = false
         )
         {
+            hasFrame = false;
+            frameX0 = frameY0 = frameX1 = frameY1 = 0.0;
+
+            if (verticalStyle)
+            {
+                return VerticalStrokes(
+                    face,
+                    text,
+                    x,
+                    y,
+                    height,
+                    rotation,
+                    widthFactor,
+                    horizontal,
+                    oblique,
+                    backward,
+                    out width,
+                    out hasFrame,
+                    out frameX0,
+                    out frameY0,
+                    out frameX1,
+                    out frameY1
+                );
+            }
+
             string[] lines = text.Split('\n');
             double step = 1.25 * height;
             double top = height;
@@ -239,11 +314,190 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// How far to the right AutoCAD 2021 steps each column of a vertical SHX text: the vertical LF (shape 10) advance
+        /// scaled by height and width factor (15.0 for txt.shx and 14.2857 for romans.shx at height 10), or 1.5 heights at the
+        /// width factor where the font defines no LF advance.
+        /// </summary>
+        internal static double ColumnStep(ShxFont font, double height, double widthFactor)
+        {
+            ShxGlyph lf = font?.GlyphOf('\n', true);
+            return lf != null && lf.Advance > 0.0
+                ? lf.Advance * (height / font.Above) * widthFactor
+                : 1.5 * height * widthFactor;
+        }
+
+        /// <summary>
+        /// Lays a vertical SHX text out as AutoCAD 2021 draws it: opcode 14 applied, letters stacked top to bottom along local
+        /// Y, each newline-separated line in a column to the right, width factor scaling X only, slant leaning each point by
+        /// <c>y * tan(oblique)</c> relative to the column origin, vertical justification mode ignored, horizontal justification
+        /// shifting along local Y (<c>0</c> top, <c>1</c> centred on <c>-(bottom + top) / 2</c>, <c>2</c> bottom at
+        /// <c>-bottom</c>), and <c>%%u</c>/<c>%%o</c>/<c>%%k</c> lines omitted.
+        /// </summary>
+        private static List<double[]> VerticalStrokes(
+            CadFontFace face,
+            string text,
+            double x,
+            double y,
+            double height,
+            double rotation,
+            double widthFactor,
+            int horizontal,
+            double oblique,
+            bool backward,
+            out double width,
+            out bool hasFrame,
+            out double frameX0,
+            out double frameY0,
+            out double frameX1,
+            out double frameY1
+        )
+        {
+            string[] lines = text.Split('\n');
+            double columnStep = ColumnStep(face.Shx, height, widthFactor);
+            double slant = Math.Tan(oblique);
+            double cos = Math.Cos(rotation);
+            double sin = Math.Sin(rotation);
+            var strokes = new List<double[]>();
+            var placed = new List<KeyValuePair<ShxGlyph, double>>();
+            var xs = new List<double>();
+            var ys = new List<double>();
+            double minLx = double.MaxValue;
+            double maxLx = double.MinValue;
+            double minLy = double.MaxValue;
+            double maxLy = double.MinValue;
+
+            for (int l = 0; l < lines.Length; l++)
+            {
+                string line = lines[l];
+                placed.Clear();
+                xs.Clear();
+                ys.Clear();
+                double penX = 0.0;
+                double penY = 0.0;
+                int i = 0;
+
+                while (i < line.Length)
+                {
+                    ShxGlyph glyph = Pick(face, line, ref i, out ShxFont from, vertical: true);
+
+                    if (glyph == null)
+                    {
+                        continue;
+                    }
+
+                    double scale = height / from.Above;
+                    placed.Add(new KeyValuePair<ShxGlyph, double>(glyph, scale));
+                    xs.Add(penX);
+                    ys.Add(penY);
+                    penX += glyph.Advance * scale * widthFactor;
+                    penY += glyph.AdvanceY * scale;
+                }
+
+                double inkLeft = double.MaxValue;
+                double inkRight = double.MinValue;
+                double inkBottom = double.MaxValue;
+                double inkTop = double.MinValue;
+
+                for (int k = 0; k < placed.Count; k++)
+                {
+                    bool glyphInked = false;
+                    double scale = placed[k].Value;
+                    double across = scale * widthFactor;
+
+                    foreach (double[] stroke in placed[k].Key.Strokes)
+                    {
+                        for (int p = 0; p + 1 < stroke.Length; p += 2)
+                        {
+                            double py = ys[k] + (stroke[p + 1] * scale);
+                            double px = xs[k] + (stroke[p] * across) + (py * slant);
+                            inkLeft = Math.Min(inkLeft, px);
+                            inkRight = Math.Max(inkRight, px);
+                            inkBottom = Math.Min(inkBottom, py);
+                            inkTop = Math.Max(inkTop, py);
+                            glyphInked = true;
+                        }
+                    }
+
+                    IReadOnlyList<double> reach = placed[k].Key.Reach;
+
+                    for (int p = 0; glyphInked && p + 1 < reach.Count; p += 2)
+                    {
+                        double py = ys[k] + (reach[p + 1] * scale);
+                        double px = xs[k] + (reach[p] * across) + (py * slant);
+                        inkLeft = Math.Min(inkLeft, px);
+                        inkRight = Math.Max(inkRight, px);
+                        inkBottom = Math.Min(inkBottom, py);
+                        inkTop = Math.Max(inkTop, py);
+                    }
+                }
+
+                bool inked = inkLeft <= inkRight;
+                bool spaced = line.Length > 0 && line[line.Length - 1] == ' ';
+                double boxBottom =
+                    spaced ? (inked ? Math.Min(0.0, Math.Min(penY, inkBottom)) : Math.Min(0.0, penY))
+                    : inked ? inkBottom
+                    : 0.0;
+                double boxTop =
+                    spaced ? (inked ? Math.Max(0.0, Math.Max(penY, inkTop)) : Math.Max(0.0, penY))
+                    : inked ? inkTop
+                    : 0.0;
+                double shiftY =
+                    horizontal == 0 ? 0.0
+                    : horizontal == 1 ? -(boxBottom + boxTop) / 2.0
+                    : -boxBottom;
+                double colX = l * columnStep;
+
+                if (inked)
+                {
+                    double c0 = colX + inkLeft;
+                    double c1 = colX + inkRight;
+                    double lx0 = backward ? -c1 : c0;
+                    double lx1 = backward ? -c0 : c1;
+                    minLx = Math.Min(minLx, lx0);
+                    maxLx = Math.Max(maxLx, lx1);
+                    minLy = Math.Min(minLy, shiftY + inkBottom);
+                    maxLy = Math.Max(maxLy, shiftY + inkTop);
+                }
+
+                for (int k = 0; k < placed.Count; k++)
+                {
+                    double scale = placed[k].Value;
+                    double across = scale * widthFactor;
+
+                    foreach (double[] stroke in placed[k].Key.Strokes)
+                    {
+                        var drawn = new double[stroke.Length];
+
+                        for (int p = 0; p + 1 < stroke.Length; p += 2)
+                        {
+                            double py = ys[k] + (stroke[p + 1] * scale);
+                            double along = colX + xs[k] + (stroke[p] * across) + (py * slant);
+                            double ly = shiftY + py;
+                            double lx = backward ? -along : along;
+                            drawn[p] = x + (lx * cos) - (ly * sin);
+                            drawn[p + 1] = y + (lx * sin) + (ly * cos);
+                        }
+
+                        strokes.Add(drawn);
+                    }
+                }
+            }
+
+            hasFrame = minLx <= maxLx && minLy <= maxLy;
+            frameX0 = hasFrame ? minLx : 0.0;
+            frameY0 = hasFrame ? minLy : 0.0;
+            frameX1 = hasFrame ? maxLx : 0.0;
+            frameY1 = hasFrame ? maxLy : 0.0;
+            width = hasFrame ? maxLx - minLx : 0.0;
+            return strokes;
+        }
+
+        /// <summary>
         /// The letter at a place of a line, read on past it, and the font it is drawn from: the font's own letter; beside a big
         /// font the big font's letter of the text's bytes in its code page, a byte that opens a pair taken with the next; else
         /// the question mark of the font, or of the big font. A space the font has not moves the pen by its A or its height.
         /// </summary>
-        internal static ShxGlyph Pick(CadFontFace face, string line, ref int i, out ShxFont from)
+        internal static ShxGlyph Pick(CadFontFace face, string line, ref int i, out ShxFont from, bool vertical = false)
         {
             int c = line[i];
 
@@ -256,29 +510,37 @@ namespace OpenCAD2D
             i++;
             c = c == '\t' ? ' ' : c;
             ShxFont font = face.Shx;
-            ShxGlyph glyph = Own(font, c);
+            ShxGlyph glyph = Own(font, c, vertical);
             from = font;
 
             if (glyph == null && face.Big != null)
             {
-                glyph = Big(face, c, line, ref i);
+                glyph = Big(face, c, line, ref i, vertical);
                 from = face.Big;
             }
 
             if (glyph == null && c == ' ')
             {
                 from = font;
-                return new ShxGlyph(font.GlyphOf('A')?.Advance ?? font.Above, Array.Empty<double[]>());
+                ShxGlyph a = font.GlyphOf('A', vertical);
+                return vertical
+                    ? new ShxGlyph(
+                        a?.Advance ?? 0.0,
+                        Array.Empty<double[]>(),
+                        Array.Empty<double>(),
+                        a?.AdvanceY ?? -font.Above
+                    )
+                    : new ShxGlyph(a?.Advance ?? font.Above, Array.Empty<double[]>());
             }
 
             if (glyph == null)
             {
-                glyph = font.GlyphOf('?');
+                glyph = font.GlyphOf('?', vertical);
                 from = font;
 
                 if (glyph == null && face.Big != null)
                 {
-                    glyph = face.Big.GlyphOf('?');
+                    glyph = face.Big.GlyphOf('?', vertical);
                     from = face.Big;
                 }
             }
@@ -287,10 +549,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>Whether the SHX font itself defines a glyph for a code point, without falling back to '?'.</summary>
-        internal static bool HasOwnGlyph(ShxFont font, int c) => font != null && Own(font, c) != null;
+        internal static bool HasOwnGlyph(ShxFont font, int c) => font != null && Own(font, c, false) != null;
 
         /// <summary>A letter of the font: by its byte in a font of shapes, °, ± and Ø as 127, 128 and 129; by its Unicode number in a unifont, Ø as ∅ first.</summary>
-        private static ShxGlyph Own(ShxFont font, int c)
+        private static ShxGlyph Own(ShxFont font, int c, bool vertical)
         {
             int sign =
                 c == 0xB0 ? 127
@@ -300,18 +562,18 @@ namespace OpenCAD2D
 
             if (font.Kind == ShxFontKind.Shapes)
             {
-                return sign != 0 ? font.GlyphOf(sign) ?? font.GlyphOf(c)
-                    : c < 256 ? font.GlyphOf(c)
+                return sign != 0 ? font.GlyphOf(sign, vertical) ?? font.GlyphOf(c, vertical)
+                    : c < 256 ? font.GlyphOf(c, vertical)
                     : null;
             }
 
-            return (c == 0xD8 ? font.GlyphOf(0x2205) : null)
-                ?? font.GlyphOf(c)
-                ?? (sign != 0 ? font.GlyphOf(sign) : null);
+            return (c == 0xD8 ? font.GlyphOf(0x2205, vertical) : null)
+                ?? font.GlyphOf(c, vertical)
+                ?? (sign != 0 ? font.GlyphOf(sign, vertical) : null);
         }
 
         /// <summary>A letter of the big font: the text's letter as bytes of the big font's code page, ASCII as itself; one of two bytes, or a byte that opens a pair with the next letter's byte, or a byte alone.</summary>
-        private static ShxGlyph Big(CadFontFace face, int c, string line, ref int i)
+        private static ShxGlyph Big(CadFontFace face, int c, string line, ref int i, bool vertical)
         {
             byte[] bytes = BytesOf(face, c);
 
@@ -322,7 +584,7 @@ namespace OpenCAD2D
 
             if (bytes.Length == 2)
             {
-                return face.Big.GlyphOf((bytes[0] << 8) | bytes[1]);
+                return face.Big.GlyphOf((bytes[0] << 8) | bytes[1], vertical);
             }
 
             if (bytes.Length == 1 && face.Big.Opens(bytes[0]) && i < line.Length)
@@ -332,11 +594,11 @@ namespace OpenCAD2D
                 if (next != null && next.Length == 1)
                 {
                     i++;
-                    return face.Big.GlyphOf((bytes[0] << 8) | next[0]);
+                    return face.Big.GlyphOf((bytes[0] << 8) | next[0], vertical);
                 }
             }
 
-            return bytes.Length == 1 ? face.Big.GlyphOf(bytes[0]) : null;
+            return bytes.Length == 1 ? face.Big.GlyphOf(bytes[0], vertical) : null;
         }
 
         private static byte[] BytesOf(CadFontFace face, int c)

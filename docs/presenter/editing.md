@@ -263,7 +263,10 @@ words, as AutoCAD mirrors it: "ABC" of txt.shx 2.5 high at the origin, inked to 
 193.333; one on the right of its baseline by the box from where its words start to its point, and one in the middle about
 its point. Where they are not read, the box of the words is the display's estimate. Turned over across its baseline, a
 text is turned about the middle of the ink of its words: "Q1" of arial.ttf 1.5 high, whose Q reaches below the baseline,
-about a line 0.705 above it rather than 0.75. At 1 a TEXT, an attribute definition and the attributes of an INSERT are
+about a line 0.705 above it rather than 0.75. A vertical SHX text keeps its column axis across an upright flip without
+shifting by horizontal ink asymmetry (`romans.shx` `"1"` at `(20, 40)` mirrored across `x = 40` stands at `(60, 40)`) and
+flips across its baseline about the vertical ink midpoint (`txt.shx` `"AB1"` height `10` at `(20, 40)` mirrored across
+`y = 30` stands at `(20, 60)`). At 1 a TEXT, an attribute definition and the attributes of an INSERT are
 mirrored in the drawing's plane: their normal stays (0, 0, 1) and they are written backwards (flag 2 of group 71), "ABC"
 at the origin mirrored across x = 100 standing at (200, 0) and across y = 100 at (0, 200) turned 180 degrees, never upside
 down. The attributes of an INSERT already mirrored, whose normal is (0, 0, -1), keep it and are written backwards too.
@@ -4326,7 +4329,10 @@ gives every text that justification without moving it on the page: the text keep
 of its box the option names, Right by the end of its baseline (33.33, 10) for the "HELLO" above, TL by its top left; Align
 and Fit by the end of the baseline too. An MTEXT is attached by the matching corner of its words (Left, Align and Fit the
 bottom left, Center the bottom middle, Middle the centre, Right the bottom right), its location moved to that corner. A text
-justified Middle (BaseMid) is drawn about the middle of its height, as AutoCAD draws it.
+justified Middle (BaseMid) is drawn about the middle of its height, as AutoCAD draws it. For a vertical SHX text, SCALETEXT,
+JUSTIFYTEXT and the Properties Justify row set the point along the vertical column axis (for `txt.shx` `"AB1"` height `10` at
+the origin, `C` and `MC` place the alignment point at `(0, -20)`, `TL` at `(0, 0)`, `R` and `BR` at `(0, -40)`), keeping the
+requested vertical alignment mode stored while the vertical part changes nothing on the page and the letters stay in place.
 
 TXT2MTXT combines the TEXT and MTEXT selected ("Select objects or [Settings]:") into one MTEXT at the top left of the top
 text, as high, in the style, on the layer and turned as the first, each text a paragraph of its own from the top down (a

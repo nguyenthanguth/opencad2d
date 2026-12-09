@@ -2943,7 +2943,8 @@ namespace OpenCAD2D
                                 descriptor.Italic
                             ),
                             record.ObliquingAngle,
-                            record.XScale
+                            record.XScale,
+                            record.IsVertical
                         );
                     }
                 }
@@ -3001,11 +3002,12 @@ namespace OpenCAD2D
 
         private sealed class TextFont
         {
-            public TextFont(CadFontFace face, double oblique, double widthFactor)
+            public TextFont(CadFontFace face, double oblique, double widthFactor, bool isVertical = false)
             {
                 Face = face ?? new CadFontFace(null, null, null, null);
                 Oblique = oblique;
                 WidthFactor = widthFactor > 0.0 && !double.IsInfinity(widthFactor) ? widthFactor : 1.0;
+                IsVertical = isVertical;
             }
 
             public CadFontFace Face { get; }
@@ -3013,7 +3015,15 @@ namespace OpenCAD2D
             public double Oblique { get; }
 
             public double WidthFactor { get; }
+
+            public bool IsVertical { get; }
         }
+
+        /// <summary>Whether a text style is drawn vertically in an SHX font (consistent across display, picking, extents and MIRROR).</summary>
+        private static bool IsVerticalShx(TextFont style) => style.IsVertical && style.Face.Shx != null;
+
+        /// <summary>Whether the display lays a text out vertically in an SHX font.</summary>
+        internal bool IsVerticalShx(DxfDBText text) => IsVerticalShx(Style(text.TextStyleName));
 
         /// <summary>Whether a layer's name is Defpoints, or that of a reference's (<c>GRID|Defpoints</c>).</summary>
         private static bool IsDefpoints(string name) =>
@@ -5124,7 +5134,8 @@ namespace OpenCAD2D
 
             Affine2 m = frame.Matrix;
             double turn = Orient(m, read.Rotation, read.IsMirroredInX, read.IsMirroredInY, out bool backward);
-            CadFontFace face = FaceOf(read.TextStyleName);
+            TextFont textStyle = Style(read.TextStyleName);
+            CadFontFace face = textStyle.Face;
             DisplayText2 shown = Text(
                 face,
                 value,
@@ -5140,7 +5151,8 @@ namespace OpenCAD2D
                 layerName,
                 read.Oblique,
                 backward,
-                marks
+                marks,
+                IsVerticalShx(textStyle)
             );
 
             if (shown.Parts == null)
@@ -5345,7 +5357,8 @@ namespace OpenCAD2D
                 return 0.0;
             }
 
-            CadFontFace face = FaceOf(text.TextStyleName);
+            TextFont textStyle = Style(text.TextStyleName);
+            CadFontFace face = textStyle.Face;
             DisplayText2 shown = Text(
                 face,
                 value,
@@ -5360,7 +5373,9 @@ namespace OpenCAD2D
                 null,
                 null,
                 text.Oblique,
-                false
+                false,
+                null,
+                IsVerticalShx(textStyle)
             );
             MeasureTrueType(shown, face);
             return shown.EstimatedWidth;
@@ -5393,7 +5408,9 @@ namespace OpenCAD2D
                 return false;
             }
 
-            CadFontFace face = FaceOf(text.TextStyleName);
+            TextFont textStyle = Style(text.TextStyleName);
+            CadFontFace face = textStyle.Face;
+            bool verticalStyle = IsVerticalShx(textStyle);
             double factor = text.WidthFactor <= 0.0 ? 1.0 : text.WidthFactor;
             int horizontal =
                 text.HorizontalMode == DxfTextHorizontalMode.TextCenter
@@ -5404,6 +5421,18 @@ namespace OpenCAD2D
 
             if (face.Shx != null)
             {
+                if (verticalStyle)
+                {
+                    start = 0.0;
+
+                    if (ShxBox(text, out left, out right, out _, out _))
+                    {
+                        return true;
+                    }
+
+                    return ShxInk(face, value, text.Height, factor, 0, true, out left, out right, out _, out _);
+                }
+
                 if (ShxBox(text, out double boxLeft, out double boxRight, out _, out _))
                 {
                     // The words are justified by that box, or from their start to their last pen where they end in a space.
@@ -5443,8 +5472,8 @@ namespace OpenCAD2D
                 // The font the display draws in is not one the drawing's fonts find: by the strokes the display draws. The ink
                 // from where the words start, then from the point they are justified at: the difference is their start.
                 if (
-                    !ShxInk(face, value, text.Height, factor, 0, out double from, out _)
-                    || !ShxInk(face, value, text.Height, factor, horizontal, out left, out right)
+                    !ShxInk(face, value, text.Height, factor, 0, false, out double from, out _, out _, out _)
+                    || !ShxInk(face, value, text.Height, factor, horizontal, false, out left, out right, out _, out _)
                 )
                 {
                     return false;
@@ -5523,7 +5552,8 @@ namespace OpenCAD2D
                 return false;
             }
 
-            CadFontFace face = FaceOf(text.TextStyleName);
+            TextFont textStyle = Style(text.TextStyleName);
+            CadFontFace face = textStyle.Face;
 
             if (face.Shx == null)
             {
@@ -5558,36 +5588,19 @@ namespace OpenCAD2D
             }
 
             // The font the display draws in is not one the drawing's fonts find: by the strokes the display draws.
-            bottom = double.MaxValue;
-            top = double.MinValue;
             double factor = text.WidthFactor <= 0.0 ? 1.0 : text.WidthFactor;
-
-            foreach (
-                double[] stroke in ShxText.Strokes(
-                    face,
-                    value,
-                    0.0,
-                    0.0,
-                    text.Height,
-                    0.0,
-                    factor,
-                    0,
-                    0,
-                    0.0,
-                    false,
-                    0.0,
-                    out _
-                )
-            )
-            {
-                for (int p = 1; p < stroke.Length; p += 2)
-                {
-                    bottom = Math.Min(bottom, stroke[p]);
-                    top = Math.Max(top, stroke[p]);
-                }
-            }
-
-            return bottom <= top;
+            return ShxInk(
+                face,
+                value,
+                text.Height,
+                factor,
+                0,
+                IsVerticalShx(textStyle),
+                out _,
+                out _,
+                out bottom,
+                out top
+            );
         }
 
         /// <summary>Whether a text style names a TrueType font: a file of .ttf, .ttc or .otf, or a typeface; false for one not found.</summary>
@@ -5656,46 +5669,120 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The left and right of the strokes of some words in an SHX font, upright, from the point they are justified at; false where they have none.</summary>
+        /// <summary>
+        /// The unrotated local ink box of a vertical SHX text relative to its anchor point, preserving
+        /// <see cref="DxfDBText.Oblique"/>, <see cref="DxfDBText.WidthFactor"/> and <see cref="DxfDBText.HorizontalMode"/>;
+        /// false where the text is not vertical SHX or has no ink.
+        /// </summary>
+        internal bool VerticalShxLocalBox(
+            DxfDBText text,
+            out double left,
+            out double right,
+            out double bottom,
+            out double top
+        )
+        {
+            left = right = bottom = top = 0.0;
+            string value = DecodeDbText(text.TextString, out _);
+
+            if (value.Trim().Length == 0 || !(text.Height > 0.0))
+            {
+                return false;
+            }
+
+            TextFont textStyle = Style(text.TextStyleName);
+
+            if (!IsVerticalShx(textStyle))
+            {
+                return false;
+            }
+
+            double factor = text.WidthFactor <= 0.0 ? 1.0 : text.WidthFactor;
+            int horizontal =
+                text.HorizontalMode == DxfTextHorizontalMode.TextCenter
+                || text.HorizontalMode == DxfTextHorizontalMode.TextMid
+                    ? 1
+                : text.HorizontalMode == DxfTextHorizontalMode.TextRight ? 2
+                : 0;
+            return ShxInk(
+                textStyle.Face,
+                value,
+                text.Height,
+                factor,
+                horizontal,
+                true,
+                out left,
+                out right,
+                out bottom,
+                out top,
+                text.Oblique
+            );
+        }
+
+        /// <summary>The ink box of some words in an SHX font, upright, from the point they are justified at; false where they have none.</summary>
         private static bool ShxInk(
             CadFontFace face,
             string value,
             double height,
             double factor,
             int horizontal,
+            bool verticalStyle,
             out double left,
-            out double right
+            out double right,
+            out double bottom,
+            out double top,
+            double oblique = 0.0
         )
         {
+            List<double[]> strokes = ShxText.Strokes(
+                face,
+                value,
+                0.0,
+                0.0,
+                height,
+                0.0,
+                factor,
+                horizontal,
+                0,
+                oblique,
+                false,
+                0.0,
+                out _,
+                out bool hasFrame,
+                out double frameX0,
+                out double frameY0,
+                out double frameX1,
+                out double frameY1,
+                null,
+                verticalStyle
+            );
+
+            if (verticalStyle)
+            {
+                left = frameX0;
+                right = frameX1;
+                bottom = frameY0;
+                top = frameY1;
+                return hasFrame;
+            }
+
             left = double.MaxValue;
             right = double.MinValue;
+            bottom = double.MaxValue;
+            top = double.MinValue;
 
-            foreach (
-                double[] stroke in ShxText.Strokes(
-                    face,
-                    value,
-                    0.0,
-                    0.0,
-                    height,
-                    0.0,
-                    factor,
-                    horizontal,
-                    0,
-                    0.0,
-                    false,
-                    0.0,
-                    out _
-                )
-            )
+            foreach (double[] stroke in strokes)
             {
                 for (int p = 0; p + 1 < stroke.Length; p += 2)
                 {
                     left = Math.Min(left, stroke[p]);
                     right = Math.Max(right, stroke[p]);
+                    bottom = Math.Min(bottom, stroke[p + 1]);
+                    top = Math.Max(top, stroke[p + 1]);
                 }
             }
 
-            return left <= right;
+            return left <= right && bottom <= top;
         }
 
         /// <summary>
@@ -5718,7 +5805,8 @@ namespace OpenCAD2D
             string layerName,
             double oblique,
             bool backward,
-            byte[] marks = null
+            byte[] marks = null,
+            bool verticalStyle = false
         )
         {
             if (face.Shx == null)
@@ -5785,7 +5873,13 @@ namespace OpenCAD2D
                 backward,
                 descent,
                 out double width,
-                marks
+                out bool hasFrame,
+                out double frameX0,
+                out double frameY0,
+                out double frameX1,
+                out double frameY1,
+                marks,
+                verticalStyle
             );
             return new DisplayText2(
                 value,
@@ -5804,7 +5898,13 @@ namespace OpenCAD2D
                 backward,
                 strokes,
                 width,
-                descent
+                descent,
+                verticalStyle,
+                verticalStyle && hasFrame,
+                frameX0,
+                frameY0,
+                frameX1,
+                frameY1
             );
         }
 
