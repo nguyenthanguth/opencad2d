@@ -10,9 +10,13 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** Registered `PLINECONVERTMODE` (`0` lines, `1` arcs) and wired it into `PEDIT` and `SPLINEDIT -> convert to Polyline`; `SPLINEDIT -> convert to Polyline` now shares remembered precision with `PEDIT`, re-prompts on out-of-range values, and honours `PLINETYPE = 0` (`docs/presenter/editing.md`).
 - **FIXED.** `JOIN` now supports single-source mode prompts (`Select arcs / elliptical arcs to join to source or [cLose]:`, `Select lines to join to source:`, `Select objects to join to source:`, `Select any open curves to join to source:`) and re-prompts on unsupported sources (`docs/presenter/editing.md`).
 - **FIXED.** `JOIN` `cLose` on an elliptical arc now preserves its start parameter (`EndParam = StartParam + 2π`) (`docs/presenter/editing.md`).
-- **FIXED.** `JOIN` now discards an elliptical arc touching a `LINE` (`0 objects joined, 2 objects discarded from the operation`) instead of converting it to a `SPLINE`, and combines joined and discarded counts on one line (`docs/presenter/editing.md`).
+- **FIXED.** `JOIN` now combines joined and discarded counts on one line (`docs/presenter/editing.md`).
+- **FIXED.** `JOIN` now follows selection pick order so an elliptical arc picked first with a touching `SPLINE` writes `2 objects converted to 1 spline` (`docs/presenter/editing.md`).
 - **FIXED.** `PEDIT` `Edit vertex -> Break` now splits open and closed polylines at a single interior vertex (`docs/presenter/editing.md`).
-- **FIXED.** `PEDIT` now retains `LWPOLYLINE` vertex tangents during a session to apply on `Fit`, returns to `Select polyline or [Multiple]:` when `Multiple` leaves no polylines, loops on negative `Edit vertex -> Width`, and leaves 2-vertex open polylines unchanged on `Spline` (`docs/presenter/editing.md`).
+- **FIXED.** `PEDIT` now retains `LWPOLYLINE` vertex tangents during a session to apply on `Fit` (`docs/presenter/editing.md`).
+- **FIXED.** `PEDIT` `Multiple` now returns to `Select polyline or [Multiple]:` when no polylines remain (`docs/presenter/editing.md`).
+- **FIXED.** `PEDIT` `Edit vertex -> Width` now re-prompts immediately on negative widths (`docs/presenter/editing.md`).
+- **FIXED.** `PEDIT` `Spline` now leaves 2-vertex open polylines unchanged (`docs/presenter/editing.md`).
 - **FIXED.** `LIST` now omits width lines on the last vertex of an open variable-width `LWPOLYLINE` and formats `SPLINE` `Fit point tolerance` without scientific notation on `0.0`; new fit splines from `SPLINE` default to `1.0000E-10` (`docs/presenter/editing.md`).
 - **FIXED.** `-BOUNDARY -> Advanced -> Island detection` (and `BOUNDARY`) now synchronize with `HPISLANDDETECTIONMODE` and reject invalid input with `Yes or No, please.` (`docs/presenter/editing.md`).
 - **FIXED.** `FILLET` and `CHAMFER` `Polyline` now report `N was/were parallel` for collinear vertices, and `CHAMFER` on two segments of one curve-fit polyline writes `Cannot chamfer polyline arc segments.` (`docs/presenter/editing.md`).

@@ -1685,7 +1685,7 @@ namespace OpenCAD2D
         /// JOIN: a source object picked alone takes the objects joined to it by its own rules (a line collinear lines, an arc arcs
         /// of its circle, a polyline lines, arcs and polylines end to end); objects picked at once are joined as AutoCAD joins
         /// them: collinear lines into a line, arcs of one circle into an arc, and what meets end to end into a polyline, or into
-        /// a spline where a spline is among them (an elliptical arc touching a line/arc/polyline is discarded). A POLYLINE (the old-style one PLINETYPE 0 makes) is taken
+        /// a spline where a spline or an elliptical arc is among them. A POLYLINE (the old-style one PLINETYPE 0 makes) is taken
         /// as a LWPOLYLINE is: joined into a source object it is a LWPOLYLINE again at PLINETYPE 1 and 2 and stays a POLYLINE at
         /// 0, as AutoCAD 2021 leaves it; joined with objects picked at once, and the polyline made of lines and arcs, it is a
         /// LWPOLYLINE at every PLINETYPE, as AutoCAD 2021's console made them.
@@ -1706,7 +1706,11 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            var picked = new List<string>(c.Input.Handles);
+            var picked = new List<string>(
+                c.Input.PickOrder.Count == c.Input.Handles.Count && c.Input.PickOrder.Count > 0
+                    ? c.Input.PickOrder
+                    : c.Input.Handles
+            );
             string source = null;
             DxfEntity sourceEntity = null;
 
@@ -1984,11 +1988,10 @@ namespace OpenCAD2D
                     }
                 }
 
-                // What is left joins end to end: into a spline where a spline is among it, else a polyline.
-                // AutoCAD 2021 discards an elliptical arc touching a line/arc/polyline rather than converting it to a spline.
+                // What is left joins end to end: into a spline where a spline or an elliptical arc is among it, else a polyline.
                 foreach (
                     DxfCurve seed in alive
-                        .Where(e => e is DxfSpline)
+                        .Where(e => e is DxfSpline || e is DxfEllipse)
                         .Concat(alive.Where(e => e is DxfPolyline || e is DxfPolyline2d))
                         .Concat(alive.Where(e => e is DxfLine || e is DxfArc))
                         .ToList()
@@ -1998,6 +2001,8 @@ namespace OpenCAD2D
                     {
                         continue;
                     }
+
+                    bool spline = seed is DxfEllipse;
 
                     if (seed is DxfSpline || seed is DxfPolyline || seed is DxfPolyline2d)
                     {
@@ -2014,7 +2019,7 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        DxfCurve made = PolylineOf(seed);
+                        DxfCurve made = spline ? seed.Spline : PolylineOf(seed);
 
                         if (made == null)
                         {
@@ -2040,7 +2045,8 @@ namespace OpenCAD2D
 
                         said.Add(
                             (taken.Count + 1).ToString(CultureInfo.InvariantCulture)
-                                + " objects converted to 1 polyline"
+                                + " objects converted to 1 "
+                                + (spline ? "spline" : "polyline")
                         );
                     }
                 }
@@ -2456,7 +2462,7 @@ namespace OpenCAD2D
 
             foreach (
                 Tuple<string, DxfCurve> seed in clones
-                    .Where(e => e.Item2 is DxfSpline)
+                    .Where(e => e.Item2 is DxfSpline || e.Item2 is DxfEllipse)
                     .Concat(clones.Where(e => e.Item2 is DxfPolyline || e.Item2 is DxfPolyline2d))
                     .Concat(clones.Where(e => e.Item2 is DxfLine || e.Item2 is DxfArc))
                     .ToList()
@@ -2467,13 +2473,15 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                bool spline = seed.Item2 is DxfEllipse;
+
                 if (seed.Item2 is DxfSpline || seed.Item2 is DxfPolyline || seed.Item2 is DxfPolyline2d)
                 {
                     DryJoin(seed, null);
                 }
                 else
                 {
-                    DxfCurve made = PolylineOf(seed.Item2);
+                    DxfCurve made = spline ? seed.Item2.Spline : PolylineOf(seed.Item2);
 
                     if (made == null)
                     {

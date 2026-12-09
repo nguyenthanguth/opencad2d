@@ -182,10 +182,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Specify a precision <3>:", session.PromptText);
         }
 
-        // ==================== H3: JOIN single-source prompts (cLose, LINE, POLYLINE, SPLINE, unsupported) & multi-pick ====================
+        // ==================== H3: JOIN single-source prompts (cLose, LINE, POLYLINE, SPLINE, unsupported) ====================
 
         [Fact]
-        public void H3_Join_SingleSourceCloseArcAndEllipse_LinesAndUnsupportedSource_AndMultiPickWithInvalidFirst()
+        public void H3_Join_SingleSourceCloseArcAndEllipse_LinesAndUnsupportedSource()
         {
             // (a) Single-source ARC -> cLose -> CIRCLE.
             CadDocument arcDoc = Blank();
@@ -293,26 +293,207 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("1 object joined to source, 1 object discarded from the operation", spSession.History);
         }
 
-        // ==================== H4 (input 2): JOIN elliptical arc touching a LINE discards both (no SPLINE) ====================
+        // ==================== JOIN elliptical arc end-to-end cases vs 10 mm gap (rv2-pe58a/probe.utf8.txt) ====================
 
         [Fact]
-        public void H4Input2_Join_EllipticalArcTouchingLine_DiscardsBothAndCreatesNoSpline()
+        public void Join_EllipticalArcTouchingOpenCurves_ConvertsToSpline_AndGapCaseDiscardsBoth()
         {
-            // AutoCAD 2021 (04-join.utf8.txt:528-571): elliptical arc (0..90 deg ending at (80,90)) + LINE (80,90)-(90,90)
-            // -> "0 objects joined, 2 objects discarded from the operation", leaving both untouched.
-            CadDocument doc = Blank();
-            var ell = new DxfEllipse(P3(70, 90), GeoVector3.ZAxis, new GeoVector3(10, 0, 0), 0.5, 0.0, Math.PI / 2.0);
-            GeoPoint3 ellStart = ell.StartPoint;
-            var line = new DxfLine(ellStart, new GeoPoint3(ellStart.X + 10.0, ellStart.Y, 0.0));
-            doc.Database.ModelSpace.AppendEntity(ell);
-            doc.Database.ModelSpace.AppendEntity(line);
+            // AutoCAD 2021 (rv2-pe58a/probe.utf8.txt): ELLIPSE _A (x0,y) (x0+20,y) 5 0 90 runs (x0,y)->(x0+10,y-5).
+            // (a) Elliptical arc touching LINE -> "2 objects converted to 1 spline".
+            {
+                CadDocument doc = Blank();
+                var ell = new DxfEllipse(
+                    P3(70, 120),
+                    GeoVector3.ZAxis,
+                    new GeoVector3(-10, 0, 0),
+                    0.5,
+                    0.0,
+                    Math.PI / 2.0
+                );
+                Near(P3(60, 120), ell.StartPoint, 1E-6);
+                Near(P3(70, 115), ell.EndPoint, 1E-6);
+                var line = new DxfLine(P3(60, 120), P3(50, 120));
+                doc.Database.ModelSpace.AppendEntity(ell);
+                doc.Database.ModelSpace.AppendEntity(line);
 
-            CadCommandSession session = Start(doc, "JOIN", new[] { ell.Handle, line.Handle }, Enter);
-            Assert.False(session.IsRunning);
-            Assert.Contains("0 objects joined, 2 objects discarded from the operation", session.History);
-            Assert.Single(All<DxfEllipse>(doc.ModelSpace));
-            Assert.Single(All<DxfLine>(doc.ModelSpace));
-            Assert.Empty(All<DxfSpline>(doc.ModelSpace));
+                CadCommandSession session = Start(doc, "JOIN", new[] { ell.Handle }, new[] { line.Handle }, Enter);
+                Assert.False(session.IsRunning);
+                Assert.Contains("2 objects converted to 1 spline", session.History);
+                Assert.Single(All<DxfSpline>(doc.ModelSpace));
+                Assert.Empty(All<DxfEllipse>(doc.ModelSpace));
+                Assert.Empty(All<DxfLine>(doc.ModelSpace));
+            }
+
+            // (b) Elliptical arc touching LWPOLYLINE -> "2 objects converted to 1 spline".
+            {
+                CadDocument doc = Blank();
+                var ell = new DxfEllipse(
+                    P3(70, 150),
+                    GeoVector3.ZAxis,
+                    new GeoVector3(-10, 0, 0),
+                    0.5,
+                    0.0,
+                    Math.PI / 2.0
+                );
+                var poly = new DxfPolyline();
+                poly.AddVertexAt(0, P(60, 150), 0, 0, 0);
+                poly.AddVertexAt(1, P(50, 150), 0, 0, 0);
+                poly.AddVertexAt(2, P(50, 140), 0, 0, 0);
+                doc.Database.ModelSpace.AppendEntity(ell);
+                doc.Database.ModelSpace.AppendEntity(poly);
+
+                CadCommandSession session = Start(doc, "JOIN", new[] { ell.Handle }, new[] { poly.Handle }, Enter);
+                Assert.False(session.IsRunning);
+                Assert.Contains("2 objects converted to 1 spline", session.History);
+                Assert.Single(All<DxfSpline>(doc.ModelSpace));
+                Assert.Empty(All<DxfEllipse>(doc.ModelSpace));
+                Assert.Empty(All<DxfPolyline>(doc.ModelSpace));
+            }
+
+            // (c) Elliptical arc touching a non-coaxial elliptical arc -> "2 objects converted to 1 spline".
+            {
+                CadDocument doc = Blank();
+                var ed = new DxfEllipse(
+                    P3(70, 180),
+                    GeoVector3.ZAxis,
+                    new GeoVector3(-10, 0, 0),
+                    0.5,
+                    0.0,
+                    Math.PI / 2.0
+                );
+                var ee = new DxfEllipse(
+                    P3(50, 180),
+                    GeoVector3.ZAxis,
+                    new GeoVector3(-10, 0, 0),
+                    0.8,
+                    Math.PI,
+                    1.5 * Math.PI
+                );
+                Near(P3(60, 180), ed.StartPoint, 1E-6);
+                Near(P3(60, 180), ee.StartPoint, 1E-6);
+                Near(P3(50, 188), ee.EndPoint, 1E-6);
+                doc.Database.ModelSpace.AppendEntity(ed);
+                doc.Database.ModelSpace.AppendEntity(ee);
+
+                CadCommandSession session = Start(doc, "JOIN", new[] { ed.Handle }, new[] { ee.Handle }, Enter);
+                Assert.False(session.IsRunning);
+                Assert.Contains("2 objects converted to 1 spline", session.History);
+                Assert.Single(All<DxfSpline>(doc.ModelSpace));
+                Assert.Empty(All<DxfEllipse>(doc.ModelSpace));
+            }
+
+            // (d) LINE picked first, then touching elliptical arc -> "2 objects converted to 1 spline".
+            {
+                CadDocument doc = Blank();
+                var ell = new DxfEllipse(
+                    P3(70, 240),
+                    GeoVector3.ZAxis,
+                    new GeoVector3(-10, 0, 0),
+                    0.5,
+                    0.0,
+                    Math.PI / 2.0
+                );
+                var line = new DxfLine(P3(60, 240), P3(50, 240));
+                doc.Database.ModelSpace.AppendEntity(ell);
+                doc.Database.ModelSpace.AppendEntity(line);
+
+                CadCommandSession session = Start(doc, "JOIN", new[] { line.Handle }, new[] { ell.Handle }, Enter);
+                Assert.False(session.IsRunning);
+                Assert.Contains("2 objects converted to 1 spline", session.History);
+                Assert.Single(All<DxfSpline>(doc.ModelSpace));
+                Assert.Empty(All<DxfEllipse>(doc.ModelSpace));
+                Assert.Empty(All<DxfLine>(doc.ModelSpace));
+            }
+
+            // (e) Audit57 H4 input 2 real geometry (10 mm gap: arc (60,90)-(70,85), LINE (80,90)-(90,90)) -> both discarded.
+            {
+                CadDocument doc = Blank();
+                var ell = new DxfEllipse(
+                    P3(70, 90),
+                    GeoVector3.ZAxis,
+                    new GeoVector3(-10, 0, 0),
+                    0.5,
+                    0.0,
+                    Math.PI / 2.0
+                );
+                Near(P3(60, 90), ell.StartPoint, 1E-6);
+                Near(P3(70, 85), ell.EndPoint, 1E-6);
+                var line = new DxfLine(P3(80, 90), P3(90, 90));
+                doc.Database.ModelSpace.AppendEntity(ell);
+                doc.Database.ModelSpace.AppendEntity(line);
+
+                CadCommandSession session = Start(doc, "JOIN", new[] { ell.Handle }, new[] { line.Handle }, Enter);
+                Assert.False(session.IsRunning);
+                Assert.Contains("0 objects joined, 2 objects discarded from the operation", session.History);
+                Assert.Single(All<DxfEllipse>(doc.ModelSpace));
+                Assert.Single(All<DxfLine>(doc.ModelSpace));
+                Assert.Empty(All<DxfSpline>(doc.ModelSpace));
+            }
+        }
+
+        [Fact]
+        public void Join_EllipticalArcPickedFirstWithTouchingSpline_WritesConvertedTo1Spline()
+        {
+            // AutoCAD 2021 (rv2-pe58a/probe.utf8.txt:262-306): elliptical arc picked first + touching fit SPLINE
+            // -> "2 objects converted to 1 spline" (even if the spline was created before the elliptical arc).
+            foreach (bool splineCreatedFirst in new[] { false, true })
+            {
+                CadDocument doc = Blank();
+                DxfEllipse ef = null;
+                DxfSpline sf = null;
+
+                if (splineCreatedFirst)
+                {
+                    Start(doc, "SPLINE", P(60, 210), P(50, 215), P(40, 210), P(30, 215), Enter);
+                    sf = Assert.Single(All<DxfSpline>(doc.ModelSpace));
+                    ef = new DxfEllipse(
+                        P3(70, 210),
+                        GeoVector3.ZAxis,
+                        new GeoVector3(-10, 0, 0),
+                        0.5,
+                        0.0,
+                        Math.PI / 2.0
+                    );
+                    doc.Database.ModelSpace.AppendEntity(ef);
+                    doc.Regen();
+                }
+                else
+                {
+                    ef = new DxfEllipse(
+                        P3(70, 210),
+                        GeoVector3.ZAxis,
+                        new GeoVector3(-10, 0, 0),
+                        0.5,
+                        0.0,
+                        Math.PI / 2.0
+                    );
+                    doc.Database.ModelSpace.AppendEntity(ef);
+                    Start(doc, "SPLINE", P(60, 210), P(50, 215), P(40, 210), P(30, 215), Enter);
+                    sf = Assert.Single(All<DxfSpline>(doc.ModelSpace));
+                }
+
+                CadCommandSession session = Start(doc, "JOIN", new[] { ef.Handle }, new[] { sf.Handle }, Enter);
+                Assert.False(session.IsRunning);
+                Assert.Contains("2 objects converted to 1 spline", session.History);
+                Assert.Single(All<DxfSpline>(doc.ModelSpace));
+                Assert.Empty(All<DxfEllipse>(doc.ModelSpace));
+            }
+
+            // AutoCAD 2021 (04-join.utf8.txt:613): SPLINE picked first + touching LINE still writes "2 objects joined into 1 spline".
+            {
+                CadDocument doc = Blank();
+                CadCommandSession session = Start(doc, "SPLINE", P(0, 120), P(5, 125), P(10, 120), Enter);
+                DxfSpline sp = Assert.Single(All<DxfSpline>(doc.ModelSpace));
+                var line = new DxfLine(P3(10, 120), P3(20, 120));
+                doc.Database.ModelSpace.AppendEntity(line);
+                doc.Regen();
+
+                Run(session, "JOIN", new[] { sp.Handle }, new[] { line.Handle }, Enter);
+                Assert.False(session.IsRunning);
+                Assert.Contains("2 objects joined into 1 spline", session.History);
+                Assert.Single(All<DxfSpline>(doc.ModelSpace));
+                Assert.Empty(All<DxfLine>(doc.ModelSpace));
+            }
         }
 
         // ==================== H7: PEDIT Edit vertex Break same interior vertex & Tangent on LWPOLYLINE ====================
