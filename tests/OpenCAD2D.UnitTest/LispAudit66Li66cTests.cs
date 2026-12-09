@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using GeometryHelper;
+using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
@@ -311,6 +314,156 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession bit128Amb = Typed("(progn (initget 128 \"10 12\") (getpoint \"P: \"))", "1");
             Assert.True(bit128Amb.IsRunning);
             Assert.Equal("10 or 12? ", bit128Amb.PromptText);
+        }
+
+        [Fact]
+        public void Row7_DirectDistanceAtGetpointAndLine_WithNonZeroLastPointZ_StepsIn3DTowardCursorElevation()
+        {
+            // AutoCAD 2021 (nit40-acad/probe-gp-z, probe-gp-z2, probe-gp-z3): direct distance steps along the 3D ray
+            // from the origin (LASTPOINT or explicit base point) toward (cursor.X, cursor.Y, ELEVATION) in UCS,
+            // leaving LASTPOINT unchanged for getpoint; when ORTHOMODE=1 with a base point (or no cursor), Z stays at origin Z.
+            CadCommandSession session = Session(Blank());
+
+            // Exact AutoCAD accoreconsole cursor (~(-4.9896, -4.9896)): Q1/Q2/Q3/Q4/Q7/Q9.
+            var acadCursor = new GeoPoint2(-4.9896, -4.9896);
+            session.Cursor = acadCursor;
+
+            // Q1: LASTPOINT=(10,20,5), ELEVATION=0, type 5 -> (7.46504 15.774 4.15448), LASTPOINT unchanged.
+            Run(session, "(setvar \"ELEVATION\" 0.0)");
+            Run(session, "(setvar \"LASTPOINT\" '(10.0 20.0 5.0))");
+            Run(session, "(setq p1 (getpoint \"Q1: \"))", "5");
+            AssertPointNear(session, "p1", 7.46504, 15.774, 4.15448, 1E-3);
+            Assert.Equal(new GeoPoint3(10.0, 20.0, 5.0), session.LastPoint3);
+
+            // Q2: negative distance -5 steps opposite along the same 3D ray -> (12.535 24.226 5.84552).
+            Run(session, "(setq p2 (getpoint \"Q2: \"))", "-5");
+            AssertPointNear(session, "p2", 12.535, 24.226, 5.84552, 1E-3);
+
+            // Q3: explicit 3D base point '(10 20 7), ELEVATION=0, type 5 -> (7.49913 15.8308 5.8322).
+            Run(session, "(setq p3 (getpoint '(10.0 20.0 7.0) \"Q3: \"))", "5");
+            AssertPointNear(session, "p3", 7.49913, 15.8308, 5.8322, 1E-3);
+
+            // Q4: ELEVATION=3.0, LASTPOINT=(10,20,5), type 5 -> (7.43403 15.7223 4.65766).
+            Run(session, "(setvar \"ELEVATION\" 3.0)");
+            Run(session, "(setq p4 (getpoint \"Q4: \"))", "5");
+            AssertPointNear(session, "p4", 7.43403, 15.7223, 4.65766, 1E-3);
+
+            // O5: ELEVATION=5.0 == LASTPOINT.Z=5.0 -> planar step keeping Z=5.0.
+            Run(session, "(setvar \"ELEVATION\" 5.0)");
+            Run(session, "(setq p5 (getpoint \"O5: \"))", "5");
+            AssertPointNear(session, "p5", 7.42799, 15.7123, 5.0, 1E-3);
+
+            // Q7: LINE from 10,20,5 with ELEVATION=0 and direct distance 5 matches getpoint Q1 identically.
+            Run(session, "(setvar \"ELEVATION\" 0.0)");
+            Run(session, "LINE", "10,20,5", "5", Enter);
+            DxfLine line = Assert.Single(All<DxfLine>(session.Document.ModelSpace));
+            Near(new GeoPoint3(10.0, 20.0, 5.0), line.StartPoint, 1E-6);
+            Near(new GeoPoint3(7.46504, 15.774, 4.15448), line.EndPoint, 1E-3);
+
+            // A3: cursor XY directly under LASTPOINT (10,20,5) with ELEVATION=0 -> steps straight down in Z to (10,20,0).
+            session.Cursor = new GeoPoint2(10.0, 20.0);
+            Run(session, "(setvar \"LASTPOINT\" '(10.0 20.0 5.0))");
+            Run(session, "(setq pa3 (getpoint \"A3: \"))", "5");
+            AssertPointNear(session, "pa3", 10.0, 20.0, 0.0, 1E-6);
+
+            // Q9: UCS origin (0,0,2), ELEVATION=0, LASTPOINT=(10,20,5) in UCS -> same UCS result as WCS Q1.
+            session.Cursor = acadCursor;
+            session.Document.Ucs.SetCurrent(
+                new CadUcs(new GeoPoint3(0.0, 0.0, 2.0), GeoVector3.XAxis, GeoVector3.YAxis)
+            );
+            Run(session, "(setvar \"LASTPOINT\" '(10.0 20.0 5.0))");
+            Run(session, "(setq pq9 (getpoint \"Q9: \"))", "5");
+            AssertPointNear(session, "pq9", 7.46504, 15.774, 4.15448, 1E-3);
+            session.Document.Ucs.SetCurrent(CadUcs.World);
+
+            // O3: ORTHOMODE=1 with explicit base point keeps Z at base point Z (planar).
+            session.Document.Database.Orthomode = true;
+            session.Cursor = new GeoPoint2(10.0, 10.0);
+            Run(session, "(setq po3 (getpoint '(10.0 20.0 7.0) \"O3: \"))", "5");
+            AssertPointNear(session, "po3", 10.0, 15.0, 7.0, 1E-6);
+            session.Document.Database.Orthomode = false;
+
+            // No cursor yet: steps east horizontally at LASTPOINT.Z=5.0 -> (15, 20, 5).
+            session.Cursor = null;
+            Run(session, "(setvar \"LASTPOINT\" '(10.0 20.0 5.0))");
+            Run(session, "(setq pnull (getpoint \"N: \"))", "5");
+            AssertPointNear(session, "pnull", 15.0, 20.0, 5.0, 1E-6);
+
+            // Nit 6: tiny cursor offsets below ~1e-146 must not underflow to zero and fall back to east.
+            Run(session, "(setvar \"ELEVATION\" 0.0)");
+            Run(session, "(setvar \"LASTPOINT\" '(0.0 0.0 0.0))");
+            session.Cursor = new GeoPoint2(0.0, 1E-200);
+            Run(session, "(setq ptiny2 (getpoint \"T2: \"))", "5");
+            AssertPointNear(session, "ptiny2", 0.0, 5.0, 0.0, 1E-6);
+
+            session.SetLastPoint(new GeoPoint3(0.0, 0.0, 4E-200));
+            session.Cursor = new GeoPoint2(0.0, 3E-200);
+            Run(session, "(setq ptiny3 (getpoint \"T3: \"))", "5");
+            AssertPointNear(session, "ptiny3", 0.0, 3.0, -4.0, 1E-6);
+        }
+
+        [Fact]
+        public void Row7_DirectDistanceAtCommandPrompt_WhenBasePointDiffersFromLastPoint_UsesBasePointZ()
+        {
+            // AutoCAD 2021 (nit40-acad/probe-basez.utf8.txt):
+            // C1: COPY base 10,20,7 -> 1st copy 50,60,2 -> 2nd copy direct distance 5 -> (-2.50087 -4.16916 -1.1678).
+            // C2: LINE from 10,20,7 -> LASTPOINT moved elsewhere -> direct distance 5 -> (7.49913 15.8308 5.8322).
+            CadCommandSession session = Session(Blank());
+            var acadCursor = new GeoPoint2(-4.9896, -4.9896);
+            session.Cursor = acadCursor;
+
+            // C1: COPY second copy has BasePoint (10,20) at Z=7 while LASTPOINT moved to (50,60,2).
+            Run(session, "POINT", "0,0,0");
+            DxfDBPoint original = Assert.Single(All<DxfDBPoint>(session.Document.ModelSpace));
+            Run(session, "COPY", new[] { original.Handle }, Enter, "10,20,7", "50,60,2", "5", Enter);
+            List<DxfDBPoint> points = All<DxfDBPoint>(session.Document.ModelSpace);
+            Assert.Equal(3, points.Count);
+            Near(new GeoPoint3(-2.50087, -4.16916, -1.1678), points[2].Position, 1E-3);
+
+            // LINE + TT point modifier changes LASTPOINT to (50,60,2) while LINE's prompt keeps base (10,20) at Z=7.
+            Run(session, "LINE", "10,20,7", "TT", "50,60,2", "5", Enter);
+            DxfLine line = Assert.Single(All<DxfLine>(session.Document.ModelSpace));
+            Near(new GeoPoint3(10.0, 20.0, 7.0), line.StartPoint, 1E-6);
+            Near(new GeoPoint3(7.49913, 15.8308, 5.8322), line.EndPoint, 1E-3);
+
+            // Nit 2: session.Tolerance (not Tolerance.Default) decides whether a prompt base point matches LASTPOINT.
+            var loose = new CadCommandSession(Blank()) { Tolerance = new Tolerance(1E-2, 1E-6), Cursor = acadCursor };
+            GeoPoint3? captured = null;
+            loose.Registry.Add(new CadCommand("TESTBASEZ", c =>
+                {
+                    IEnumerable<CadPrompt> Body()
+                    {
+                        yield return CadPrompt.ForPoint("Pick", new GeoPoint2(10.001, 20.0));
+                        captured = new GeoPoint3(
+                            c.Input.Point.X,
+                            c.Input.Point.Y,
+                            CadCommands.PointElevation(c.Session, c.Input)
+                        );
+                    }
+
+                    return Body();
+                }));
+            Run(loose, "(setvar \"LASTPOINT\" '(10.0 20.0 5.0))");
+            Run(loose, "TESTBASEZ", "5");
+            Assert.True(captured.HasValue);
+            Near(new GeoPoint3(7.46504, 15.774, 4.15448), captured.Value, 1E-2);
+        }
+
+        private static void AssertPointNear(
+            CadCommandSession session,
+            string symbol,
+            double x,
+            double y,
+            double z,
+            double tol
+        )
+        {
+            double px = Convert.ToDouble(session.Lisp.Run($"(car {symbol})").Value);
+            double py = Convert.ToDouble(session.Lisp.Run($"(cadr {symbol})").Value);
+            double pz = Convert.ToDouble(session.Lisp.Run($"(caddr {symbol})").Value);
+            Assert.True(Math.Abs(px - x) <= tol, $"{symbol}.X expected {x}, got {px}");
+            Assert.True(Math.Abs(py - y) <= tol, $"{symbol}.Y expected {y}, got {py}");
+            Assert.True(Math.Abs(pz - z) <= tol, $"{symbol}.Z expected {z}, got {pz}");
         }
 
         #endregion

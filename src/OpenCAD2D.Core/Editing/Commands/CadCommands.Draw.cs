@@ -108,7 +108,10 @@ namespace OpenCAD2D
 
                 GeoPoint3 last = points[points.Count - 1];
                 string[] keywords = made.Count >= 2 ? new[] { "Close", "Undo" } : new[] { "Undo" };
-                yield return CadPrompt.ForPoint("Specify next point", P2(last), keywords).WithDeferredFrom(deferred);
+                yield return CadPrompt
+                    .ForPoint("Specify next point", P2(last), keywords)
+                    .FromZ(last.Z)
+                    .WithDeferredFrom(deferred);
 
                 if (c.Input.IsPoint)
                 {

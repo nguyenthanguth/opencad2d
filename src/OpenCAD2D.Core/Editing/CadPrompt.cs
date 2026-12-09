@@ -199,8 +199,15 @@ namespace OpenCAD2D
         /// <summary>Gets whether a distance prompt measures 3D Euclidean distance rather than 2D plan distance (as AutoLISP <c>getdist</c> does without <c>initget</c> bit 64).</summary>
         internal bool Measures3D { get; private set; }
 
-        /// <summary>Gets the world Z coordinate of <see cref="BasePoint"/> for a 3D distance prompt; null when no base point was given.</summary>
+        /// <summary>Gets the world Z coordinate of <see cref="BasePoint"/> for 3D point or distance prompts; null when unset.</summary>
         internal double? BasePointZ { get; private set; }
+
+        /// <summary>Sets the world Z coordinate of <see cref="BasePoint"/> (<see cref="BasePointZ"/>).</summary>
+        internal CadPrompt FromZ(double? basePointZ)
+        {
+            BasePointZ = basePointZ;
+            return this;
+        }
 
         /// <summary>Enables 3D distance measurement on a distance prompt (<see cref="Measures3D"/>), optionally from <paramref name="basePointZ"/>.</summary>
         internal CadPrompt In3D(double? basePointZ = null)

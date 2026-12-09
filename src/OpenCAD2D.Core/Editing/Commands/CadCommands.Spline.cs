@@ -156,6 +156,7 @@ namespace OpenCAD2D
                     );
                 CadPrompt nextPrompt = CadPrompt
                     .ForPoint("Enter next point", P2(points[count - 1]), words)
+                    .FromZ(points[count - 1].Z)
                     .Previewing(
                         CadPreview.MakingOne(c, input =>
                             Made(points.Concat(new[] { P3(input.Point, PointElevation(c, input)) }).ToList(), false)
@@ -217,7 +218,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("start Tangency"))
                 {
-                    yield return CadPrompt.ForPoint("Specify start tangent", P2(points[0]));
+                    yield return CadPrompt.ForPoint("Specify start tangent", P2(points[0])).FromZ(points[0].Z);
 
                     if (c.Input.IsPoint)
                     {
@@ -242,6 +243,7 @@ namespace OpenCAD2D
 
                     yield return CadPrompt
                         .ForPoint("Specify tangent", seam)
+                        .FromZ(points[0].Z)
                         .Refusing("Invalid point.")
                         .Previewing(CadPreview.MakingOne(c, input => Made(points, true, CloseTangentOf(input.Point))));
 
@@ -252,7 +254,9 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("end Tangency"))
                 {
-                    yield return CadPrompt.ForPoint("Specify end tangent", P2(points[count - 1]));
+                    yield return CadPrompt
+                        .ForPoint("Specify end tangent", P2(points[count - 1]))
+                        .FromZ(points[count - 1].Z);
 
                     if (
                         c.Input.IsPoint

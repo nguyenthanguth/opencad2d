@@ -307,7 +307,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForPoint(xMessage, origin2, null, xDefault);
+                yield return CadPrompt.ForPoint(xMessage, origin2, null, xDefault).FromZ(origin.Z);
 
                 if (c.Input.IsNone)
                 {
@@ -339,7 +339,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForPoint(yMessage, origin2, null, yDefault);
+                yield return CadPrompt.ForPoint(yMessage, origin2, null, yDefault).FromZ(origin.Z);
 
                 if (c.Input.IsNone)
                 {
