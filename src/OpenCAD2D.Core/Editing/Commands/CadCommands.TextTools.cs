@@ -122,8 +122,6 @@ namespace OpenCAD2D
 
             public double Descent { get; set; }
 
-            public bool IsVertical { get; set; }
-
             /// <summary>The point of the box an option holds: across 0, 1, 2 of its width, level 0 the baseline, 1 the bottom, 2 the middle, 3 the top.</summary>
             public GeoPoint2 At(int across, int level)
             {
@@ -225,7 +223,6 @@ namespace OpenCAD2D
                     Width = y1 - y0,
                     Height = 0.0,
                     Descent = 0.0,
-                    IsVertical = true,
                 };
             }
 
@@ -274,11 +271,6 @@ namespace OpenCAD2D
                 return;
             }
 
-            if (frame.IsVertical)
-            {
-                target = BaseJustifyOf(target);
-            }
-
             GeoPoint2 held = frame.At(across, level);
             GeoPoint2 start = frame.At(0, 0);
             double z = dbText.Position.Z;
@@ -286,40 +278,6 @@ namespace OpenCAD2D
             dbText.Position = new GeoPoint3(start.X, start.Y, z);
             dbText.AlignmentPoint =
                 target == DxfAttachmentPoint.BaseLeft ? GeoPoint3.Origin : new GeoPoint3(held.X, held.Y, z);
-        }
-
-        /// <summary>Drops any vertical alignment mode from a text justification (MC -> C, TL -> L) for vertical SHX text.</summary>
-        private static DxfAttachmentPoint BaseJustifyOf(DxfAttachmentPoint target)
-        {
-            switch (target)
-            {
-                case DxfAttachmentPoint.TopLeft:
-                case DxfAttachmentPoint.MiddleLeft:
-                case DxfAttachmentPoint.BottomLeft:
-                    return DxfAttachmentPoint.BaseLeft;
-                case DxfAttachmentPoint.TopCenter:
-                case DxfAttachmentPoint.MiddleCenter:
-                case DxfAttachmentPoint.BottomCenter:
-                    return DxfAttachmentPoint.BaseCenter;
-                case DxfAttachmentPoint.TopRight:
-                case DxfAttachmentPoint.MiddleRight:
-                case DxfAttachmentPoint.BottomRight:
-                    return DxfAttachmentPoint.BaseRight;
-                case DxfAttachmentPoint.TopAlign:
-                case DxfAttachmentPoint.MiddleAlign:
-                case DxfAttachmentPoint.BottomAlign:
-                    return DxfAttachmentPoint.BaseAlign;
-                case DxfAttachmentPoint.TopMid:
-                case DxfAttachmentPoint.MiddleMid:
-                case DxfAttachmentPoint.BottomMid:
-                    return DxfAttachmentPoint.BaseMid;
-                case DxfAttachmentPoint.TopFit:
-                case DxfAttachmentPoint.MiddleFit:
-                case DxfAttachmentPoint.BottomFit:
-                    return DxfAttachmentPoint.BaseFit;
-                default:
-                    return target;
-            }
         }
 
         /// <summary>
@@ -368,15 +326,12 @@ namespace OpenCAD2D
             int level
         )
         {
-            TextFrame frame = FrameOf(document, dbText);
-            DxfAttachmentPoint effective = frame != null && frame.IsVertical ? BaseJustifyOf(target) : target;
-
-            if (dbText.Justify == effective)
+            if (dbText.Justify == target)
             {
                 return;
             }
 
-            ApplyDbTextJustify(dbText, effective, frame, across, level);
+            ApplyDbTextJustify(dbText, target, FrameOf(document, dbText), across, level);
         }
     }
 }

@@ -887,8 +887,9 @@ namespace OpenCAD2D.UnitTest
         [Theory]
         [InlineData("Center", DxfTextHorizontalMode.TextCenter, DxfTextVerticalMode.TextBase, 0.0, -20.0)]
         [InlineData("Right", DxfTextHorizontalMode.TextRight, DxfTextVerticalMode.TextBase, 0.0, -40.0)]
-        [InlineData("MC", DxfTextHorizontalMode.TextCenter, DxfTextVerticalMode.TextBase, 0.0, -20.0)]
-        [InlineData("TL", DxfTextHorizontalMode.TextLeft, DxfTextVerticalMode.TextBase, 0.0, 0.0)]
+        [InlineData("MC", DxfTextHorizontalMode.TextCenter, DxfTextVerticalMode.TextVerticalMid, 0.0, -20.0)]
+        [InlineData("TL", DxfTextHorizontalMode.TextLeft, DxfTextVerticalMode.TextTop, 0.0, 0.0)]
+        [InlineData("BR", DxfTextHorizontalMode.TextRight, DxfTextVerticalMode.TextBottom, 0.0, -40.0)]
         public void JustifyText_VerticalShxText_KeepsLettersInPlace_AndMatchesAutoCad2021(
             string option,
             DxfTextHorizontalMode expectedHorizontal,
@@ -941,27 +942,47 @@ namespace OpenCAD2D.UnitTest
                 .Single(i => i.Handle == rom1.Handle)
                 .Bounds;
 
-            // Properties Justify row: Center -> Middle center -> Top left -> Right, never moving letters.
+            // Properties Justify row: Center -> Middle center -> Top left -> Bottom right -> Right, keeping 72/73 and never moving letters.
             Assert.True(CadPropertyEditor.Set(document, new[] { text.Handle }, "Justify", "Center").Succeeded);
             Assert.Equal(DxfAttachmentPoint.BaseCenter, text.Justify);
+            Assert.Equal(DxfTextHorizontalMode.TextCenter, text.HorizontalMode);
+            Assert.Equal(DxfTextVerticalMode.TextBase, text.VerticalMode);
             Assert.Equal(0.0, text.Position.X, 5);
             Assert.Equal(0.0, text.Position.Y, 5);
             Assert.Equal(0.0, text.AlignmentPoint.X, 5);
             Assert.Equal(-20.0, text.AlignmentPoint.Y, 5);
 
             Assert.True(CadPropertyEditor.Set(document, new[] { text.Handle }, "Justify", "Middle center").Succeeded);
-            Assert.Equal(DxfAttachmentPoint.BaseCenter, text.Justify);
+            Assert.Equal(DxfAttachmentPoint.MiddleCenter, text.Justify);
+            Assert.Equal(DxfTextHorizontalMode.TextCenter, text.HorizontalMode);
+            Assert.Equal(DxfTextVerticalMode.TextVerticalMid, text.VerticalMode);
+            Assert.Equal(0.0, text.Position.X, 5);
+            Assert.Equal(0.0, text.Position.Y, 5);
+            Assert.Equal(0.0, text.AlignmentPoint.X, 5);
             Assert.Equal(-20.0, text.AlignmentPoint.Y, 5);
 
             Assert.True(CadPropertyEditor.Set(document, new[] { text.Handle }, "Justify", "Top left").Succeeded);
-            Assert.Equal(DxfAttachmentPoint.BaseLeft, text.Justify);
+            Assert.Equal(DxfAttachmentPoint.TopLeft, text.Justify);
+            Assert.Equal(DxfTextHorizontalMode.TextLeft, text.HorizontalMode);
+            Assert.Equal(DxfTextVerticalMode.TextTop, text.VerticalMode);
             Assert.Equal(0.0, text.Position.X, 5);
             Assert.Equal(0.0, text.Position.Y, 5);
             Assert.Equal(0.0, text.AlignmentPoint.X, 5);
             Assert.Equal(0.0, text.AlignmentPoint.Y, 5);
 
+            Assert.True(CadPropertyEditor.Set(document, new[] { text.Handle }, "Justify", "Bottom right").Succeeded);
+            Assert.Equal(DxfAttachmentPoint.BottomRight, text.Justify);
+            Assert.Equal(DxfTextHorizontalMode.TextRight, text.HorizontalMode);
+            Assert.Equal(DxfTextVerticalMode.TextBottom, text.VerticalMode);
+            Assert.Equal(0.0, text.Position.X, 5);
+            Assert.Equal(0.0, text.Position.Y, 5);
+            Assert.Equal(0.0, text.AlignmentPoint.X, 5);
+            Assert.Equal(-40.0, text.AlignmentPoint.Y, 5);
+
             Assert.True(CadPropertyEditor.Set(document, new[] { text.Handle }, "Justify", "Right").Succeeded);
             Assert.Equal(DxfAttachmentPoint.BaseRight, text.Justify);
+            Assert.Equal(DxfTextHorizontalMode.TextRight, text.HorizontalMode);
+            Assert.Equal(DxfTextVerticalMode.TextBase, text.VerticalMode);
             Assert.Equal(0.0, text.Position.X, 5);
             Assert.Equal(0.0, text.Position.Y, 5);
             Assert.Equal(0.0, text.AlignmentPoint.X, 5);

@@ -4282,9 +4282,9 @@ of its box the option names, Right by the end of its baseline (33.33, 10) for th
 and Fit by the end of the baseline too. An MTEXT is attached by the matching corner of its words (Left, Align and Fit the
 bottom left, Center the bottom middle, Middle the centre, Right the bottom right), its location moved to that corner. A text
 justified Middle (BaseMid) is drawn about the middle of its height, as AutoCAD draws it. For a vertical SHX text, SCALETEXT,
-JUSTIFYTEXT and the Properties Justify row work along the vertical column axis (ignoring vertical alignment modes, e.g. `MC`
-becomes `Center` at `(0, -20)` and `TL` becomes `Left` at `(0, 0)` for `txt.shx` `"AB1"` height `10` at the origin) without
-moving its letters.
+JUSTIFYTEXT and the Properties Justify row set the point along the vertical column axis (for `txt.shx` `"AB1"` height `10` at
+the origin, `C` and `MC` place the alignment point at `(0, -20)`, `TL` at `(0, 0)`, `R` and `BR` at `(0, -40)`), keeping the
+requested vertical alignment mode stored while the vertical part changes nothing on the page and the letters stay in place.
 
 TXT2MTXT combines the TEXT and MTEXT selected ("Select objects or [Settings]:") into one MTEXT at the top left of the top
 text, as high, in the style, on the layer and turned as the first, each text a paragraph of its own from the top down (a
