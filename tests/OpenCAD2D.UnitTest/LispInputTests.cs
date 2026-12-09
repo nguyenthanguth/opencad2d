@@ -550,8 +550,8 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void InitgetOnALineOfItsOwn_AppliesToTheGetFunctionOfTheNextLine()
         {
-            // AutoCAD 2021 (q3): (initget 1) gives nil; then (getpoint "Need: ") refuses Enter with Point or option keyword
-            // required. and takes 1,1
+            // AutoCAD 2021 (audit66/04 L124-136): (initget 1) with no keywords refuses Enter on (getpoint "Need: ") with
+            // "Invalid point." and takes 1,1.
             CadCommandSession session = Typed("(initget 1)", "(getpoint \"Need: \")", Enter, "1,1");
 
             Assert.Equal(
@@ -561,7 +561,7 @@ namespace OpenCAD2D.UnitTest
                     "nil",
                     "Command: (getpoint \"Need: \")",
                     "Need:",
-                    "Point or option keyword required.",
+                    "Invalid point.",
                     "Need: 1,1",
                     "(1.0 1.0 0.0)",
                 },

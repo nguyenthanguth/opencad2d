@@ -131,8 +131,10 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>Takes an argument that has to be a string.</summary>
         /// <param name="value">The argument.</param>
+        /// <param name="colon">True for the callers where AutoCAD writes <c>stringp: value</c> with a colon (as <c>initget</c>).</param>
         /// <returns>The string.</returns>
-        internal static string Str(object value) => value as string ?? throw TypeError("stringp", value);
+        internal static string Str(object value, bool colon = false) =>
+            value as string ?? throw TypeError("stringp", value, colon);
 
         /// <summary>Takes an argument that has to be an integer.</summary>
         /// <param name="value">The argument.</param>

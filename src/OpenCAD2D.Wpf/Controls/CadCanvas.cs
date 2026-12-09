@@ -326,6 +326,15 @@ namespace OpenCAD2D.Wpf
                 DashCap = PenLineCap.Flat,
             }
         );
+
+        // The dashed rubber band requested by AutoLISP (initget 32), shorter amber dashes 4 on 4 off so it stands out from RubberPen.
+        private static readonly Pen DashedRubberPen = Frozen(
+            new Pen(Solid(0xD39E1A), 1.0)
+            {
+                DashStyle = new DashStyle(new[] { 4.0, 4.0 }, 0.0),
+                DashCap = PenLineCap.Flat,
+            }
+        );
         private static readonly Pen DarkMarkerPen = Frozen(new Pen(Solid(0xFFFF00), CadSnapMarker.LineWidth));
         private static readonly Pen LightMarkerPen = Frozen(new Pen(Solid(0x1A1A1A), CadSnapMarker.LineWidth));
         private static readonly Pen DarkDottedPen = Frozen(
@@ -7409,14 +7418,16 @@ namespace OpenCAD2D.Wpf
             // does: SCALE's factor shows the band alone from it.
             if (basePoint.HasValue && session.Prompt.Band == null && band)
             {
+                Pen pen = session.Prompt.DashedBand ? DashedRubberPen : RubberPen;
+
                 // A prompt for the opposite corner of a box draws the rectangle the corners make, as AutoCAD's ZOOM Window does.
                 if (session.Prompt.AsksCorner)
                 {
-                    dc.DrawRectangle(null, RubberPen, new Rect(ToScreen(view, basePoint.Value, scale), to));
+                    dc.DrawRectangle(null, pen, new Rect(ToScreen(view, basePoint.Value, scale), to));
                 }
                 else
                 {
-                    dc.DrawLine(RubberPen, ToScreen(view, basePoint.Value, scale), to);
+                    dc.DrawLine(pen, ToScreen(view, basePoint.Value, scale), to);
                 }
             }
 

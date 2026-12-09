@@ -352,7 +352,9 @@ namespace OpenCAD2D
 
                     while (ask.Kind != LispAskKind.Pause)
                     {
-                        CadPrompt prompt = LispPrompt(ask, first).Abbreviating(ask.Keywords, ask.Abbreviations);
+                        CadPrompt prompt = LispPrompt(ask, first)
+                            .Abbreviating(ask.Keywords, ask.Abbreviations)
+                            .WithInitgetKeywords();
                         first = false;
                         _lispAsk = ask;
                         _lispAskPrompt = prompt;
@@ -494,6 +496,7 @@ namespace OpenCAD2D
 
             string[] hiddenGlobal = global.Count > 0 ? global.ToArray() : null;
             bool anyText = (ask.Flags & 128) != 0;
+            bool dashedBand = (ask.Flags & 32) != 0;
             GeoPoint2? basePoint = null;
 
             if (ask.BasePoint.HasValue)
@@ -512,18 +515,41 @@ namespace OpenCAD2D
                 case LispAskKind.Point:
                 case LispAskKind.Corner:
                     built = CadPrompt.ForPoint(text, basePoint, shown, null, anyText).AsRaw();
+
+                    if (ask.Kind == LispAskKind.Corner)
+                    {
+                        built = built.AsCorner();
+                    }
+
+                    if (dashedBand)
+                    {
+                        built = built.WithDashedBand();
+                    }
+
                     break;
                 case LispAskKind.Distance:
                     CadPrompt distance = CadPrompt
                         .ForDistance(text, basePoint, shown)
                         .AsRaw()
                         .RefusingNumbers(ask.Flags);
+
+                    if (dashedBand)
+                    {
+                        distance = distance.WithDashedBand();
+                    }
+
                     built = anyText ? distance.AcceptingText() : distance;
                     break;
                 case LispAskKind.Angle:
                 case LispAskKind.Orient:
                     CadPrompt angle = CadPrompt.ForAngle(text, basePoint, shown).AsRaw().RefusingNumbers(ask.Flags);
                     angle = ask.Kind == LispAskKind.Orient ? angle.Plain() : angle;
+
+                    if (dashedBand)
+                    {
+                        angle = angle.WithDashedBand();
+                    }
+
                     built = anyText ? angle.AcceptingText() : angle;
                     break;
                 case LispAskKind.Integer:
@@ -605,7 +631,13 @@ namespace OpenCAD2D
 
                     if (input.IsNone && (flags & 1) != 0)
                     {
-                        return Refuse("Point or option keyword required.");
+                        if ((flags & 128) != 0)
+                        {
+                            answer = string.Empty;
+                            return true;
+                        }
+
+                        return Refuse(ask.Keywords.Count > 0 ? "Point or option keyword required." : "Invalid point.");
                     }
 
                     answer = input.Kind == CadInputKind.Text ? input.Text : null;
@@ -623,11 +655,13 @@ namespace OpenCAD2D
 
                     if (input.IsNone && (flags & 1) != 0)
                     {
-                        return Refuse(
-                            ask.Kind == LispAskKind.Distance
-                                ? Refused(prompt)
-                                : "Requires valid numeric angle or two points."
-                        );
+                        if ((flags & 128) != 0)
+                        {
+                            answer = string.Empty;
+                            return true;
+                        }
+
+                        return Refuse(Refused(prompt));
                     }
 
                     answer = input.Kind == CadInputKind.Text ? input.Text : null;
@@ -642,6 +676,12 @@ namespace OpenCAD2D
                 case LispAskKind.Keyword:
                     if (input.IsNone && (flags & 1) != 0)
                     {
+                        if ((flags & 128) != 0)
+                        {
+                            answer = string.Empty;
+                            return true;
+                        }
+
                         return Refuse("Invalid option keyword.");
                     }
 
@@ -738,11 +778,22 @@ namespace OpenCAD2D
             answer = null;
             string typed = (input.Text ?? string.Empty).Trim();
             bool integer = ask.Kind == LispAskKind.Integer;
+            bool hasKeywords = ask.Keywords.Count > 0;
 
             if (input.IsNone || typed.Length == 0)
             {
-                return (ask.Flags & 1) == 0
-                    || Refuse(integer ? "Requires an integer value." : "Requires numeric value.");
+                if ((ask.Flags & 1) == 0)
+                {
+                    return true;
+                }
+
+                if ((ask.Flags & 128) != 0)
+                {
+                    answer = string.Empty;
+                    return true;
+                }
+
+                return Refuse(NumberValueRefusal(integer, hasKeywords));
             }
 
             string keyword = prompt.MatchKeyword(typed);
@@ -757,7 +808,7 @@ namespace OpenCAD2D
             {
                 if (!IsWholeToken(typed))
                 {
-                    return AnyTextOr(ask, typed, "Requires an integer value.", out answer);
+                    return AnyTextOr(ask, typed, NumberValueRefusal(integer: true, hasKeywords), out answer);
                 }
 
                 if (
@@ -766,7 +817,14 @@ namespace OpenCAD2D
                     || whole > 32767
                 )
                 {
-                    return AnyTextOr(ask, typed, "Requires an integer between -32768 and 32767.", out answer);
+                    return AnyTextOr(
+                        ask,
+                        typed,
+                        hasKeywords
+                            ? "Requires an integer between -32768 and 32767, or option keyword."
+                            : "Requires an integer between -32768 and 32767.",
+                        out answer
+                    );
                 }
 
                 answer = whole;
@@ -779,12 +837,17 @@ namespace OpenCAD2D
                 || double.IsInfinity(real)
             )
             {
-                return AnyTextOr(ask, typed, "Requires numeric value.", out answer);
+                return AnyTextOr(ask, typed, NumberValueRefusal(integer: false, hasKeywords), out answer);
             }
 
             answer = real;
             return !NumberRefused(ask.Flags, real);
         }
+
+        private static string NumberValueRefusal(bool integer, bool hasKeywords) =>
+            integer
+                ? (hasKeywords ? "Requires an integer value or option keyword." : "Requires an integer value.")
+                : (hasKeywords ? "Requires numeric value or option keyword." : "Requires numeric value.");
 
         /// <summary>Whether <paramref name="text"/> is an optional sign followed by one or more ASCII digits (even if it overflows 32-bit int).</summary>
         private static bool IsWholeToken(string text)
@@ -950,10 +1013,14 @@ namespace OpenCAD2D
             }
 
             string start = text.TrimStart();
+            bool isStringPrompt = Prompt.Kind == CadPromptKind.String;
 
-            if (start.StartsWith("(", StringComparison.Ordinal) || start.StartsWith("!", StringComparison.Ordinal))
+            if (
+                (start.StartsWith("(", StringComparison.Ordinal) || start.StartsWith("!", StringComparison.Ordinal))
+                && (!isStringPrompt || !Prompt.TakesSpaces || IsTextEvalEnabled)
+            )
             {
-                Write(Prompt.Echo(Prompt.Kind == CadPromptKind.String ? text : text.Trim()));
+                Write(Prompt.Echo(isStringPrompt ? text : text.Trim()));
                 Write("Can't reenter LISP.");
                 taken = Refeed(text);
                 return true;

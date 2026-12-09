@@ -30,8 +30,8 @@ namespace OpenCAD2D.Lisp
 
         private void RegisterErrors()
         {
-            Define("EXIT", 0, 0, a => throw new LispException("quit / exit abort"));
-            Define("QUIT", 0, 0, a => throw new LispException("quit / exit abort"));
+            Define("EXIT", 0, -1, a => throw new LispException("quit / exit abort"));
+            Define("QUIT", 0, -1, a => throw new LispException("quit / exit abort"));
             Define("VL-EXIT-WITH-ERROR", 1, 1, a => throw QuietExit());
             Define("VL-EXIT-WITH-VALUE", 1, 1, a => throw QuietExit());
             _defaultHandler = Define("*ERROR*", 1, 1, a => null);

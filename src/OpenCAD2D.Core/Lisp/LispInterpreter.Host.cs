@@ -495,5 +495,9 @@ namespace OpenCAD2D.Lisp
             _initgetKeywords = keywords ?? Array.Empty<string>();
             _initgetAbbreviations = abbreviations ?? Array.Empty<string>();
         }
+
+        /// <summary>Replaces the pending <c>initget</c> bits while keeping any keywords from an earlier <c>initget</c>.</summary>
+        /// <param name="bits">The bits.</param>
+        internal void SetInitgetBits(int bits) => _initgetBits = bits;
     }
 }

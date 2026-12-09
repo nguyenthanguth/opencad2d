@@ -241,11 +241,13 @@ namespace OpenCAD2D
         /// </summary>
         public CadSelectionBand Band { get; internal set; }
 
+        private bool _asksCorner;
+
         /// <summary>
-        /// Gets whether the prompt asks the opposite corner of a box from its base point ("Specify opposite corner"), drawing
-        /// nothing of its own: the canvas then shows the rectangle the corners make, as AutoCAD does for ZOOM Window and the
-        /// windows of PLOT, and not a rubber band from the first corner. A prompt with a band, a preview or a dragged block draws
-        /// its own.
+        /// Gets whether the prompt asks the opposite corner of a box from its base point ("Specify opposite corner" or
+        /// AutoLISP <c>getcorner</c>), drawing nothing of its own: the canvas then shows the rectangle the corners make, as
+        /// AutoCAD does for ZOOM Window, <c>getcorner</c> and the windows of PLOT, and not a rubber band from the first corner.
+        /// A prompt with a band, a preview or a dragged block draws its own.
         /// </summary>
         internal bool AsksCorner =>
             Kind == CadPromptKind.Point
@@ -253,7 +255,27 @@ namespace OpenCAD2D
             && Band == null
             && Preview == null
             && Drag == null
-            && Message.IndexOf("corner", StringComparison.OrdinalIgnoreCase) >= 0;
+            && (_asksCorner || Message.IndexOf("corner", StringComparison.OrdinalIgnoreCase) >= 0);
+
+        /// <summary>Marks a point prompt with a base point as asking the opposite corner of a rectangle (<see cref="AsksCorner"/>).</summary>
+        internal CadPrompt AsCorner()
+        {
+            _asksCorner = true;
+            return this;
+        }
+
+        /// <summary>
+        /// Gets whether <c>initget</c> bit 32 requested a dashed rubber-band line or box for this prompt
+        /// (<c>getpoint</c>, <c>getcorner</c>, <c>getdist</c>, <c>getangle</c>, <c>getorient</c>).
+        /// </summary>
+        internal bool DashedBand { get; private set; }
+
+        /// <summary>Requests a dashed rubber-band line or box for this prompt (<see cref="DashedBand"/>).</summary>
+        internal CadPrompt WithDashedBand()
+        {
+            DashedBand = true;
+            return this;
+        }
 
         /// <summary>Gives the prompt the band of a selection drawn through the points given so far (<see cref="Band"/>).</summary>
         internal CadPrompt Banding(CadSelectionBandKind kind, IEnumerable<GeoPoint2> points)
@@ -502,6 +524,9 @@ namespace OpenCAD2D
 
         // Keywords taken but not shown, as a grip edit takes MOVE or MO at its STRETCH prompt.
         private IReadOnlyList<string> _hidden = Array.Empty<string>();
+
+        /// <summary>Gets whether the prompt has any shown or hidden keywords.</summary>
+        internal bool HasAnyKeywords => Keywords.Count > 0 || _hidden.Count > 0;
 
         /// <summary>Gives the prompt keywords it takes without showing them in its brackets, as AutoCAD's grip modes take MOVE or MO.</summary>
         internal CadPrompt Hiding(params string[] keywords)
@@ -961,11 +986,27 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="typed">The answer typed.</param>
         /// <returns>The keyword as the prompt writes it, or null.</returns>
-        public string MatchKeyword(string typed)
+        public string MatchKeyword(string typed) => MatchKeyword(typed, out _);
+
+        /// <summary>
+        /// Finds the keyword a typed answer names, or reports the ambiguous <c>initget</c> candidates when more than one
+        /// keyword shares the typed prefix without an exact shortcut or full-word match.
+        /// </summary>
+        /// <param name="typed">The answer typed.</param>
+        /// <param name="ambiguous">When null is returned due to an ambiguous <c>initget</c> prefix, the matching keywords in order; else null.</param>
+        /// <returns>The keyword as the prompt writes it, or null.</returns>
+        internal string MatchKeyword(string typed, out IReadOnlyList<string> ambiguous)
         {
+            ambiguous = null;
+
             if (string.IsNullOrWhiteSpace(typed))
             {
                 return null;
+            }
+
+            if (_initgetKeywords)
+            {
+                return MatchInitget(typed, out ambiguous);
             }
 
             // The underscore AutoCAD takes in front of an option whatever the language, as a routine types "_A" and "_O".
@@ -988,6 +1029,165 @@ namespace OpenCAD2D
             }
 
             return found ?? MatchAbbreviated(answer);
+        }
+
+        private bool _initgetKeywords;
+
+        /// <summary>Enables AutoCAD 2021 <c>initget</c> keyword matching rules (unambiguous short prefixes, ambiguity reporting and comma abbreviations).</summary>
+        internal CadPrompt WithInitgetKeywords()
+        {
+            _initgetKeywords = true;
+            return this;
+        }
+
+        private string MatchInitget(string typed, out IReadOnlyList<string> ambiguous)
+        {
+            ambiguous = null;
+
+            if (_abbreviated.Count == 0)
+            {
+                return null;
+            }
+
+            string raw = typed.Trim();
+            bool explicitGlobal = raw.Length > 1 && raw[0] == '_';
+            bool hasGlobal = HasPrefixed(_abbreviated);
+            string answer = explicitGlobal ? raw.Substring(1) : raw;
+
+            var entries = new List<(string Raw, string Word, int CapStart, int CapEnd, string Shortcut)>(
+                _abbreviated.Count
+            );
+
+            for (int i = 0; i < _abbreviated.Count; i++)
+            {
+                string rawWord = _abbreviated[i];
+                bool isGlobal = rawWord.Length > 1 && rawWord[0] == '_';
+
+                if (hasGlobal && isGlobal != explicitGlobal)
+                {
+                    continue;
+                }
+
+                string word = isGlobal ? rawWord.Substring(1) : rawWord;
+                string rawAbbr = i < _abbreviations.Count ? _abbreviations[i] : null;
+                string abbr =
+                    isGlobal && rawAbbr != null && rawAbbr.Length > 1 && rawAbbr[0] == '_'
+                        ? rawAbbr.Substring(1)
+                        : rawAbbr;
+
+                int capStart;
+                int capEnd;
+                string shortcut;
+
+                if (!string.IsNullOrEmpty(abbr))
+                {
+                    capStart = 0;
+                    capEnd = abbr.Length;
+                    shortcut = abbr;
+                }
+                else
+                {
+                    FirstCapitalRun(word, out capStart, out capEnd);
+                    shortcut =
+                        capStart < 0 ? word
+                        : capStart == 0 || AllLower(word, capStart) ? word.Substring(capStart, capEnd - capStart)
+                        : word.Substring(0, capEnd);
+                }
+
+                entries.Add((rawWord, word, capStart, capEnd, shortcut));
+            }
+
+            // Pass 1: exact match on the keyword's required capital run / comma abbreviation (first wins, as "Line Layer" + "l" -> "Line").
+            for (int i = 0; i < entries.Count; i++)
+            {
+                if (string.Equals(entries[i].Shortcut, answer, StringComparison.OrdinalIgnoreCase))
+                {
+                    return entries[i].Raw;
+                }
+            }
+
+            // Pass 2: exact match on the full keyword (first wins, as "A AB" + "ab" -> "AB").
+            for (int i = 0; i < entries.Count; i++)
+            {
+                if (string.Equals(entries[i].Word, answer, StringComparison.OrdinalIgnoreCase))
+                {
+                    return entries[i].Raw;
+                }
+            }
+
+            // Pass 3: prefix matches (including unambiguous prefixes shorter than the capital run, and prefixes starting at
+            // the first uppercase letter when preceded only by lowercase letters, as "aBCdE" taking "b" or "bcd").
+            var matches = new List<string>();
+
+            for (int i = 0; i < entries.Count; i++)
+            {
+                (string rawWord, string word, int capStart, int capEnd, _) = entries[i];
+
+                if (capStart < 0)
+                {
+                    continue;
+                }
+
+                bool prefixMatch =
+                    capStart == 0
+                        ? word.StartsWith(answer, StringComparison.OrdinalIgnoreCase)
+                        : (
+                            AllLower(word, capStart)
+                            && word.Substring(capStart).StartsWith(answer, StringComparison.OrdinalIgnoreCase)
+                        ) || (answer.Length >= capEnd && word.StartsWith(answer, StringComparison.OrdinalIgnoreCase));
+
+                if (prefixMatch)
+                {
+                    matches.Add(rawWord);
+                }
+            }
+
+            if (matches.Count == 1)
+            {
+                return matches[0];
+            }
+
+            if (matches.Count > 1)
+            {
+                ambiguous = matches;
+            }
+
+            return null;
+        }
+
+        private static bool AllLower(string word, int length)
+        {
+            for (int i = 0; i < length; i++)
+            {
+                if (!char.IsLower(word[i]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static void FirstCapitalRun(string keyword, out int start, out int end)
+        {
+            start = -1;
+            end = -1;
+
+            for (int i = 0; i < keyword.Length; i++)
+            {
+                if (char.IsUpper(keyword[i]) || char.IsDigit(keyword[i]))
+                {
+                    start = i;
+                    end = i + 1;
+
+                    while (end < keyword.Length && (char.IsUpper(keyword[end]) || char.IsDigit(keyword[end])))
+                    {
+                        end++;
+                    }
+
+                    return;
+                }
+            }
         }
 
         private bool HasGlobalKeywords() => HasPrefixed(Keywords) || HasPrefixed(_hidden) || HasPrefixed(_abbreviated);
