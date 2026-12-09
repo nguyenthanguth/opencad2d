@@ -14,18 +14,74 @@ namespace OpenCAD2D
     internal static partial class CadCommands
     {
         /// <summary>
-        /// RECOVER: asks for the file, the drawing's own offered, and opens what could be recovered of it as a new document
-        /// "plan.dxf (recovered)", which the window shows; the report is told on the command line.
+        /// RECOVER: with FILEDIA 1 asks the window's Select File dialog (GETFILED); with FILEDIA 0 or no dialog handler,
+        /// prompts "Enter name of drawing to open &lt;file&gt;:", appends .dwg when no extension is given, prints
+        /// "Cannot find the specified drawing file." and re-prompts until an existing file is named or Esc cancels. Opens
+        /// what could be recovered as a new document "plan.dxf (recovered)" and writes the presenter's audit summary.
         /// </summary>
         private static IEnumerable<CadPrompt> Recover(CadCommandContext c)
         {
             string offered = c.Document.HasFile ? c.Document.FileName : null;
-            yield return CadPrompt.ForString("Enter file name to recover", offered);
-            string name = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : offered;
+            string name = null;
 
-            if (string.IsNullOrEmpty(name))
+            if (c.Session.FileDialogs)
             {
-                yield break;
+                CadUiRequestEventArgs asked = c.Session.Ask(
+                    "GETFILED",
+                    c.Document,
+                    new CadGetFileRequest("Select File", offered ?? string.Empty, "dwg;dxf", 4)
+                );
+
+                if (asked.Handled)
+                {
+                    if (string.IsNullOrWhiteSpace(asked.Answer))
+                    {
+                        yield break;
+                    }
+
+                    name = asked.Answer.Trim().Trim('"');
+
+                    if (!File.Exists(CadSettingsFile.LongIfNeeded(name)))
+                    {
+                        c.Write("Cannot find the specified drawing file.");
+                        yield break;
+                    }
+                }
+            }
+
+            if (name == null)
+            {
+                while (true)
+                {
+                    yield return CadPrompt.ForString("Enter name of drawing to open", offered);
+                    string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
+
+                    if (typed.Length == 0)
+                    {
+                        if (string.IsNullOrEmpty(offered))
+                        {
+                            yield break;
+                        }
+
+                        typed = offered;
+                    }
+
+                    string resolved = CadDataSource.Resolve(typed, c.Document.DrawingFolder) ?? typed;
+
+                    if (string.IsNullOrEmpty(Path.GetExtension(resolved)))
+                    {
+                        resolved += ".dwg";
+                    }
+
+                    if (!File.Exists(CadSettingsFile.LongIfNeeded(resolved)))
+                    {
+                        c.Write("Cannot find the specified drawing file.");
+                        continue;
+                    }
+
+                    name = resolved;
+                    break;
+                }
             }
 
             CadDocument recovered;
@@ -33,11 +89,6 @@ namespace OpenCAD2D
 
             try
             {
-                if (!Path.IsPathRooted(name) && c.Document.HasFile)
-                {
-                    name = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(c.Document.FileName)), name);
-                }
-
                 recovered = CadRecovery.Open(name, out report);
             }
             catch (Exception exception)
@@ -52,10 +103,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            foreach (string line in CadRecovery.Lines(report))
-            {
-                c.Write(line);
-            }
+            WriteAuditReport(c, recovered.Database, report);
 
             if (CadRecovery.NothingRecovered(report))
             {
@@ -69,6 +117,50 @@ namespace OpenCAD2D
             {
                 c.Write("The recovered drawing " + recovered.Title + " is shown by the window.");
             }
+        }
+
+        /// <summary>
+        /// Writes the audit summary (Auditing Header, Tables, Entities Pass 1/2, Blocks, AcDsRecords, repair lines up to
+        /// <see cref="CadRecovery.Shown"/>, total errors/fixed and erased count) matching AUDIT and reused by RECOVER.
+        /// </summary>
+        private static void WriteAuditReport(CadCommandContext c, DxfDatabase database, DxfRepairReport report)
+        {
+            // AutoCAD counts the objects a hundred at a time: 100 on a blank drawing, 200 with 150 lines more (the count here is the
+            // presenter's own, which is not AutoCAD's).
+            string counted = (Math.Max(1, (database.ApproxNumObjects + 99) / 100) * 100)
+                .ToString(CultureInfo.InvariantCulture)
+                .PadRight(8);
+            int blocks = database.BlockTable.Count(b => !b.IsLayout);
+            c.Write("Auditing Header");
+            c.Write("Auditing Tables");
+            c.Write("Auditing Entities Pass 1");
+            c.Write("Pass 1 " + counted + "objects audited");
+            c.Write("Auditing Entities Pass 2");
+            c.Write("Pass 2 " + counted + "objects audited");
+            c.Write("Auditing Blocks");
+            c.Write(" " + blocks.ToString(CultureInfo.InvariantCulture).PadRight(8) + "Blocks audited");
+            c.Write("Auditing AcDsRecords");
+
+            for (int i = 0; i < report.Count && i < CadRecovery.Shown; i++)
+            {
+                c.Write(report.Repairs[i].Message);
+            }
+
+            if (report.Count > CadRecovery.Shown)
+            {
+                c.Write(
+                    (report.Count - CadRecovery.Shown).ToString(CultureInfo.InvariantCulture) + " more in the log."
+                );
+            }
+
+            c.Write(
+                "Total errors found "
+                    + report.Count.ToString(CultureInfo.InvariantCulture)
+                    + " fixed "
+                    + report.FixedCount.ToString(CultureInfo.InvariantCulture)
+            );
+            int erased = report.Repairs.Count(r => r.Kind == DxfRepairKind.NonFiniteNumber && r.IsFixed);
+            c.Write("Erased " + erased.ToString(CultureInfo.InvariantCulture) + " objects");
         }
 
         /// <summary>
@@ -113,42 +205,7 @@ namespace OpenCAD2D
                 }
             }
 
-            // AutoCAD counts the objects a hundred at a time: 100 on a blank drawing, 200 with 150 lines more (the count here is the
-            // presenter's own, which is not AutoCAD's).
-            string counted = (Math.Max(1, (c.Database.ApproxNumObjects + 99) / 100) * 100)
-                .ToString(CultureInfo.InvariantCulture)
-                .PadRight(8);
-            int blocks = c.Database.BlockTable.Count(b => !b.IsLayout);
-            c.Write("Auditing Header");
-            c.Write("Auditing Tables");
-            c.Write("Auditing Entities Pass 1");
-            c.Write("Pass 1 " + counted + "objects audited");
-            c.Write("Auditing Entities Pass 2");
-            c.Write("Pass 2 " + counted + "objects audited");
-            c.Write("Auditing Blocks");
-            c.Write(" " + blocks.ToString(CultureInfo.InvariantCulture).PadRight(8) + "Blocks audited");
-            c.Write("Auditing AcDsRecords");
-
-            for (int i = 0; i < report.Count && i < CadRecovery.Shown; i++)
-            {
-                c.Write(report.Repairs[i].Message);
-            }
-
-            if (report.Count > CadRecovery.Shown)
-            {
-                c.Write(
-                    (report.Count - CadRecovery.Shown).ToString(CultureInfo.InvariantCulture) + " more in the log."
-                );
-            }
-
-            c.Write(
-                "Total errors found "
-                    + report.Count.ToString(CultureInfo.InvariantCulture)
-                    + " fixed "
-                    + report.FixedCount.ToString(CultureInfo.InvariantCulture)
-            );
-            int erased = report.Repairs.Count(r => r.Kind == DxfRepairKind.NonFiniteNumber && r.IsFixed);
-            c.Write("Erased " + erased.ToString(CultureInfo.InvariantCulture) + " objects");
+            WriteAuditReport(c, c.Database, report);
         }
     }
 }

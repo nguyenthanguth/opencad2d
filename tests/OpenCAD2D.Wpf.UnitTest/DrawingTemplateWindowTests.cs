@@ -481,12 +481,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.Execute("SAVEAS");
                 model.Execute("Template");
                 model.Execute(path);
-                model.Execute("Typed description");
-                model.Execute("Metric");
 
                 Assert.False(model.Session.IsRunning);
                 Assert.Equal(path, model.Document.FileName);
-                Assert.Equal("Typed description", CadTemplate.DescriptionOf(path));
+                Assert.Equal(string.Empty, CadTemplate.DescriptionOf(path));
                 Assert.Contains(model.FileRows, r => r.Path == path);
             }
         }

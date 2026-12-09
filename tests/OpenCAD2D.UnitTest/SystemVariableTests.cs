@@ -384,6 +384,7 @@ namespace OpenCAD2D.UnitTest
                     "ERRNO",
                     "EXPERT",
                     "EXPLMODE",
+                    "EXPORTEPLOTFORMAT",
                     "EXPORTMODELSPACE",
                     "EXPORTPAPERSPACE",
                     "EXTMAX",

@@ -2041,7 +2041,12 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Saves the drawing to a file, as a template where <paramref name="template"/> gives its options.</summary>
-        private bool SaveAs(string path, string fileType, CadTemplateOptionsRequest template)
+        private bool SaveAs(
+            string path,
+            string fileType,
+            CadTemplateOptionsRequest template,
+            CadDxfSaveOptions dxfOptions = null
+        )
         {
             // The drawing asked to be saved, kept from here to the end: the meter's repaint lets the window's thread run what is
             // queued on it, which may show another drawing or close this one before the file is written.
@@ -2134,7 +2139,14 @@ namespace OpenCAD2D.Wpf
                                 );
                             }
 
-                            document.SaveAs(path, dwg == "AC1032" ? null : dwg ?? dxf, meter, _settings.SaveBackup);
+                            document.SaveAs(
+                                path,
+                                dwg == "AC1032" ? null : dwg ?? dxf,
+                                meter,
+                                _settings.SaveBackup,
+                                null,
+                                dxfOptions
+                            );
                         }
                     }
                 }
@@ -2884,7 +2896,7 @@ namespace OpenCAD2D.Wpf
                     if (e.Payload is CadExportJob typed)
                     {
                         // FILEDIA 0: the file and type typed at SAVEAS's questions, saved once the command has ended.
-                        _afterCommand = () => SaveAs(typed.FileName, typed.FileType);
+                        _afterCommand = () => SaveAs(typed.FileName, typed.FileType, null, typed.DxfOptions);
                         e.Handled = true;
                     }
                     else if (e.Payload is CadTemplateOptionsRequest asTemplate)

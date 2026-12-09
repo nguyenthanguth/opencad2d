@@ -1513,7 +1513,8 @@ namespace OpenCAD2D
             string version,
             IProgress<double> progress,
             bool keepBackup,
-            Func<string, string> fieldVariable = null
+            Func<string, string> fieldVariable = null,
+            CadDxfSaveOptions dxfOptions = null
         )
         {
             if (path == null)
@@ -1558,7 +1559,8 @@ namespace OpenCAD2D
                         said,
                         progress,
                         CadDrawingFile.IsTemplateName(full) ? TemplateDescription : null,
-                        keepBackup
+                        keepBackup,
+                        dxfOptions
                     );
                 }
             }
@@ -1680,7 +1682,10 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentException">Thrown when the version is none of those of a DXF.</exception>
         /// <exception cref="NotSupportedException">Thrown when the drawing is of R14 and the version is not its own.</exception>
         /// <exception cref="InvalidOperationException">Thrown when a group of edits is open.</exception>
-        public IReadOnlyList<string> SaveCopy(string path, string version)
+        public IReadOnlyList<string> SaveCopy(string path, string version) => SaveCopy(path, version, null);
+
+        /// <summary>Writes a DXF copy as <see cref="SaveCopy(string, string)"/> does, applying command-line DXF options.</summary>
+        internal IReadOnlyList<string> SaveCopy(string path, string version, CadDxfSaveOptions dxfOptions)
         {
             if (path == null)
             {
@@ -1704,7 +1709,7 @@ namespace OpenCAD2D
             {
                 using (MinimizedForOutput())
                 {
-                    IReadOnlyList<string> said = CadDrawingFile.WriteDxf(Database, path, version, false);
+                    IReadOnlyList<string> said = CadDrawingFile.WriteDxf(Database, path, version, false, dxfOptions);
                     GeometryHelperLog.Info("CadDocument: wrote a DXF copy " + path + ".");
                     return said;
                 }
