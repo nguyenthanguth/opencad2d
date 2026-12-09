@@ -2110,7 +2110,7 @@ namespace OpenCAD2D
                     }
                 }
 
-                request = new CadAttachRequest(c.Document, CadAttachKind.Image)
+                request = new CadAttachRequest(c.Document, CadAttachKind.Image, c.Session)
                 {
                     SpecifyScaleOnScreen = true,
                     SpecifyRotationOnScreen = true,
@@ -2967,13 +2967,22 @@ namespace OpenCAD2D
         }
 
         /// <summary>Clips a polygon in image pixel coordinates to [-0.5, width - 0.5] x [-0.5, height - 0.5] via Sutherland-Hodgman.</summary>
-        private static List<GeoPoint2> ClipPolygonToImage(IReadOnlyList<GeoPoint2> polygon, double width, double height)
-        {
-            double minX = -0.5;
-            double maxX = Math.Max(-0.5, width - 0.5);
-            double minY = -0.5;
-            double maxY = Math.Max(-0.5, height - 0.5);
+        private static List<GeoPoint2> ClipPolygonToImage(
+            IReadOnlyList<GeoPoint2> polygon,
+            double width,
+            double height
+        ) => ClipPolygonToRect(polygon, -0.5, -0.5, Math.Max(-0.5, width - 0.5), Math.Max(-0.5, height - 0.5));
 
+        /// <summary>Clips a polygon to the axis-aligned rectangle [minX, maxX] x [minY, maxY] via Sutherland-Hodgman (used by IMAGECLIP and PDFCLIP Select polyline).</summary>
+        internal static List<GeoPoint2> ClipPolygonToRect(
+            IReadOnlyList<GeoPoint2> polygon,
+            double minX,
+            double minY,
+            double maxX,
+            double maxY,
+            double pointTolerance = 1E-9
+        )
+        {
             var current = new List<GeoPoint2>(polygon);
             current = ClipHalfPlane(current, p => p.X >= minX, (a, b) => IntersectVertical(a, b, minX));
             current = ClipHalfPlane(current, p => p.X <= maxX, (a, b) => IntersectVertical(a, b, maxX));
@@ -2984,13 +2993,13 @@ namespace OpenCAD2D
 
             foreach (GeoPoint2 pt in current)
             {
-                if (cleaned.Count == 0 || (pt - cleaned[cleaned.Count - 1]).Length > 1E-9)
+                if (cleaned.Count == 0 || (pt - cleaned[cleaned.Count - 1]).Length > pointTolerance)
                 {
                     cleaned.Add(pt);
                 }
             }
 
-            if (cleaned.Count > 1 && (cleaned[cleaned.Count - 1] - cleaned[0]).Length <= 1E-9)
+            if (cleaned.Count > 1 && (cleaned[cleaned.Count - 1] - cleaned[0]).Length <= pointTolerance)
             {
                 cleaned.RemoveAt(cleaned.Count - 1);
             }
@@ -3011,30 +3020,22 @@ namespace OpenCAD2D
                 return output;
             }
 
-            GeoPoint2 prev = input[input.Count - 1];
-            bool prevIn = inside(prev);
-
             for (int i = 0; i < input.Count; i++)
             {
                 GeoPoint2 curr = input[i];
+                GeoPoint2 next = input[(i + 1) % input.Count];
                 bool currIn = inside(curr);
+                bool nextIn = inside(next);
 
                 if (currIn)
                 {
-                    if (!prevIn)
-                    {
-                        output.Add(intersect(prev, curr));
-                    }
-
                     output.Add(curr);
                 }
-                else if (prevIn)
-                {
-                    output.Add(intersect(prev, curr));
-                }
 
-                prev = curr;
-                prevIn = currIn;
+                if (currIn != nextIn)
+                {
+                    output.Add(intersect(curr, next));
+                }
             }
 
             return output;
@@ -3054,7 +3055,7 @@ namespace OpenCAD2D
             return new GeoPoint2(a.X + t * (b.X - a.X), y);
         }
 
-        /// <summary>Extracts world vertices from a lightweight or heavy 2D polyline (leaving arcs out, as XCLIP and IMAGECLIP take them).</summary>
+        /// <summary>Extracts world vertices from a lightweight or heavy 2D polyline (leaving arcs out, as XCLIP, IMAGECLIP and PDFCLIP take them).</summary>
         internal static bool TryPolylineVertices(DxfEntity entity, out List<GeoPoint3> vertices)
         {
             if (entity is DxfPolyline lightweight)
@@ -3114,19 +3115,6 @@ namespace OpenCAD2D
                 && Math.Abs(boundary.Max(p => p.X) - (across - 0.5)) <= eps
                 && Math.Abs(boundary.Max(p => p.Y) - (up - 0.5)) <= eps
             );
-        }
-
-        private static bool HasArcs(DxfPolyline polyline)
-        {
-            for (int i = 0; i < polyline.NumberOfVertices; i++)
-            {
-                if (Math.Abs(polyline.GetBulgeAt(i)) > 1E-9)
-                {
-                    return true;
-                }
-            }
-
-            return false;
         }
 
         /// <summary>TRANSPARENCY: "Select image(s):", then "Enter transparency mode [ON/OFF] &lt;OFF&gt;:", the transparent pixels of a picture letting what is under it show while ON.</summary>

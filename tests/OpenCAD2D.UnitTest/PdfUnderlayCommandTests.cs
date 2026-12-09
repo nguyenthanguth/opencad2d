@@ -359,8 +359,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(70, look.Contrast);
             Assert.True(look.Monochrome);
 
-            Run(session, "-PDFADJUST", new[] { underlay.Handle }, Enter, "Fade", "101");
-            Assert.Contains("Requires an integer value between 0 and 100.", session.History);
+            Run(session, "-PDFADJUST", new[] { underlay.Handle }, Enter, "Fade", "101", Esc);
+            Assert.Contains("Requires an integer between 0 and 100.", session.History);
             Assert.Equal(40, Underlay(document).Fade);
         }
 

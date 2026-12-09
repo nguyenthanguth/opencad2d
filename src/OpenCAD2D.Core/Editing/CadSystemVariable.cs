@@ -52,6 +52,8 @@ namespace OpenCAD2D
         private bool _selfRecorded;
         private bool _dictionaryBacked;
         private bool _customUndo;
+        private bool _regenerates;
+        private string _rangeRefusal;
 
         private CadSystemVariable(
             string name,
@@ -161,6 +163,13 @@ namespace OpenCAD2D
 
         /// <summary>Gets one short line on what the variable is for, in the words of <see cref="CadVariableDescriptions"/>; empty for a variable it has none for.</summary>
         internal string Description => CadVariableDescriptions.Of(Name);
+
+        /// <summary>Sets the refusal text written when a whole-number variable is given an invalid or out-of-range value.</summary>
+        internal CadSystemVariable RefusingRange(string message)
+        {
+            _rangeRefusal = message;
+            return this;
+        }
 
         /// <summary>Sets where the value is kept where that is not what <see cref="IsInDrawing"/> says.</summary>
         /// <param name="storage">Where it is kept.</param>
@@ -904,7 +913,7 @@ namespace OpenCAD2D
 
             if (value != old)
             {
-                return variable.Store(
+                bool stored = variable.Store(
                     c,
                     record,
                     old.ToString(CultureInfo.InvariantCulture),
@@ -912,6 +921,13 @@ namespace OpenCAD2D
                     s => set(c, s, value),
                     () => set(c, null, old)
                 );
+
+                if (stored && variable._regenerates && !c.Session.IsCapturingVariable)
+                {
+                    c.Write("Regenerating model.");
+                }
+
+                return stored;
             }
 
             return true;
@@ -1111,6 +1127,13 @@ namespace OpenCAD2D
         internal CadSystemVariable Recorded(CadEditRecordKind kind)
         {
             _recordKind = kind;
+            return this;
+        }
+
+        /// <summary>Marks a variable whose change regenerates the model and writes AutoCAD 2021's <c>Regenerating model.</c> line.</summary>
+        internal CadSystemVariable Regenerating()
+        {
+            _regenerates = true;
             return this;
         }
 
@@ -1459,18 +1482,20 @@ namespace OpenCAD2D
         {
             // A switch of 0 and 1 is refused as AutoCAD refuses ORTHOMODE 2; text, or a number not whole, as AutoCAD refuses
             // GRIDSTYLE abc and GRIDDISPLAY 2.5, in the same words.
-            string range =
-                most == least + 1
-                    ? "Requires "
-                        + least.ToString(CultureInfo.InvariantCulture)
-                        + " or "
-                        + most.ToString(CultureInfo.InvariantCulture)
-                        + " only."
-                    : "Requires an integer between "
-                        + least.ToString(CultureInfo.InvariantCulture)
-                        + " and "
-                        + most.ToString(CultureInfo.InvariantCulture)
-                        + ".";
+            string range = variable._rangeRefusal
+                ?? (
+                    most == least + 1
+                        ? "Requires "
+                            + least.ToString(CultureInfo.InvariantCulture)
+                            + " or "
+                            + most.ToString(CultureInfo.InvariantCulture)
+                            + " only."
+                        : "Requires an integer between "
+                            + least.ToString(CultureInfo.InvariantCulture)
+                            + " and "
+                            + most.ToString(CultureInfo.InvariantCulture)
+                            + "."
+                );
 
             while (true)
             {
@@ -1501,14 +1526,21 @@ namespace OpenCAD2D
 
                 if (value != old)
                 {
-                    variable.Store(
-                        c,
-                        record,
-                        old.ToString(CultureInfo.InvariantCulture),
-                        value.ToString(CultureInfo.InvariantCulture),
-                        s => set(c, s, value),
-                        () => set(c, null, old)
-                    );
+                    if (
+                        variable.Store(
+                            c,
+                            record,
+                            old.ToString(CultureInfo.InvariantCulture),
+                            value.ToString(CultureInfo.InvariantCulture),
+                            s => set(c, s, value),
+                            () => set(c, null, old)
+                        )
+                        && variable._regenerates
+                        && !c.Session.IsCapturingVariable
+                    )
+                    {
+                        c.Write("Regenerating model.");
+                    }
                 }
 
                 yield break;

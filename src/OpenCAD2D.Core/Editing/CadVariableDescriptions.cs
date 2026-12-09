@@ -219,7 +219,7 @@ namespace OpenCAD2D
                 "The lineweight an object takes when it is set to Default, in hundredths of a millimetre: 25 is 0.25 mm.",
             ["LWUNITS"] = "The unit lineweights are shown in: 0 inches, 1 millimetres.",
             ["FRAME"] =
-                "Whether the frames of attached images, underlays and wipeouts are shown, hidden or shown and plotted. OpenCAD2D keeps the value.",
+                "Whether the frames of attached images, PDF underlays, clipped references and wipeouts are hidden (0), shown and plotted (1), shown but not plotted (2) or mixed (3).",
             ["FIELDDISPLAY"] = "1 shows a field with a grey background, 0 without.",
             ["FIELDEVAL"] =
                 "When fields update, as a sum: 1 on opening, 2 on saving, 4 on plotting, 8 on ETRANSMIT, 16 on regeneration.",
@@ -290,6 +290,12 @@ namespace OpenCAD2D
             ["DRAWORDERCTL"] =
                 "Controls draw order display and inheritance for edited objects (0 to 3; 3 enables full draw order). OpenCAD2D keeps the value but does not act on it.",
             ["IMAGEFRAME"] = "Whether the frames of attached images are shown (1) or hidden (0).",
+            ["IMAGEHLT"] =
+                "Whether selecting a raster image highlights the entire image (1) or only its frame (0). OpenCAD2D keeps the value.",
+            ["REFPATHTYPE"] =
+                "The default path type when attaching external references, images and PDF underlays: 0 no path, 1 relative path, 2 full path.",
+            ["UOSNAP"] =
+                "Whether object snapping is enabled for attached underlays: 0 off, 1 on, 2 mixed across underlay types. OpenCAD2D keeps the value (PDF underlays follow PDFOSNAP).",
             ["WIPEOUTFRAME"] = "Whether the frame of a wipeout is shown (1), hidden (0) or shown but not plotted (2).",
             ["XCLIPFRAME"] = "Whether the boundary of a clipped reference is shown (1) or hidden (0).",
             ["PDFFRAME"] = "Whether the frame of an attached PDF underlay is shown (1) or hidden (0).",

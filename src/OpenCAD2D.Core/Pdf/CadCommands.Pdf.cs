@@ -20,6 +20,10 @@ namespace OpenCAD2D
     {
         private static readonly string[] PdfUnderlayOptions = { "?", "Detach", "Path", "Reload", "Unload" };
         private static readonly string[] PdfAdjustOptions = { "Fade", "Contrast", "Monochrome" };
+        private const string PdfAdjustOptionKey = "pdfadjust.option";
+        private const string PdfAdjustFadeKey = "pdfadjust.fade";
+        private const string PdfAdjustContrastKey = "pdfadjust.contrast";
+        private const string PdfAdjustMonoKey = "pdfadjust.mono";
         private static readonly string[] PdfUnits =
         {
             "MM",
@@ -62,6 +66,7 @@ namespace OpenCAD2D
                     )
                     .Recorded(CadEditRecordKind.TableChanged)
                     .StoredInDictionary()
+                    .Regenerating()
             );
 
             // Whether object snaps find the geometry of PDF underlays; kept by the app (AutoCAD Registry, DBMOD = 0).
@@ -83,9 +88,10 @@ namespace OpenCAD2D
                     .KeptIn(CadVariableStorage.App)
             );
 
-            // The frames of images, PDF underlays and clipped references set together: 0 none, 1 shown and plotted, 2 shown and
-            // not plotted (IMAGEFRAME, PDFFRAME and XCLIPFRAME); 3 where they differ, as AutoCAD reads FRAME of a drawing whose
-            // frames are set differently (accoreconsole: a new drawing reads 3, FRAME 0 makes the three 0 and U gives them back).
+            // The frames of images, PDF underlays, clipped references and wipeouts set together: 0 none, 1 shown and plotted,
+            // 2 shown and not plotted (IMAGEFRAME, PDFFRAME, XCLIPFRAME and WIPEOUTFRAME); 3 where they differ, as AutoCAD
+            // reads FRAME of a drawing whose frames are set differently (accoreconsole: a new drawing reads 3, FRAME 0 makes
+            // all four 0 and U gives them back).
             registry.AddVariable(
                 CadSystemVariable
                     .Whole(
@@ -99,6 +105,7 @@ namespace OpenCAD2D
                             int images = ImageFrameOf(database);
                             return
                                 images == s.Document.PdfFrame
+                                && images == WipeoutFrameOf(s)
                                 && (!KeepsXclipFrame(database) || images == database.XclipFrame)
                                 ? images
                                 : 3;
@@ -109,6 +116,7 @@ namespace OpenCAD2D
                                 ImageVariables(c.Database) ?? DxfRasterVariables.GetRasterVariables(c.Database)
                             ).ImageFrame = FrameSettingOf(v);
                             c.Document.PdfFrame = v;
+                            SetWipeoutFrame(c, v);
 
                             if (KeepsXclipFrame(c.Database))
                             {
@@ -120,7 +128,8 @@ namespace OpenCAD2D
                     )
                     .Recorded(CadEditRecordKind.TableChanged)
                     .KeptIn(CadVariableStorage.NotSaved)
-                    .AlsoRecording(PdfFrameRecord)
+                    .AlsoRecording(FrameRecord)
+                    .Regenerating()
             );
         }
 
@@ -128,21 +137,23 @@ namespace OpenCAD2D
         private static bool KeepsXclipFrame(DxfDatabase database) =>
             string.CompareOrdinal(database.Version ?? "AC1032", "AC1018") >= 0;
 
-        /// <summary>The record that puts PDFFRAME back (false) or forward (true) when its step is undone or redone.</summary>
-        private static CadEditRecord PdfFrameRecord(CadCommandSession session, int value)
+        /// <summary>The record that puts PDFFRAME and WIPEOUTFRAME's session mode back (false) or forward (true) when FRAME is undone or redone.</summary>
+        private static CadEditRecord FrameRecord(CadCommandSession session, int value)
         {
-            int was = session.Document.PdfFrame;
+            int wasPdf = session.Document.PdfFrame;
+            int wasWipeout = WipeoutFrameOf(session);
             return new CadEditRecord(
                 CadEditRecordKind.SettingChanged,
                 null,
                 CadDocument.PdfFrameProperty,
-                was.ToString(CultureInfo.InvariantCulture),
+                wasPdf.ToString(CultureInfo.InvariantCulture),
                 value.ToString(CultureInfo.InvariantCulture)
             )
             {
                 Replay = (document, forward) =>
                 {
-                    document.PdfFrame = forward ? value : was;
+                    document.PdfFrame = forward ? value : wasPdf;
+                    session.Remembered[WipeoutFrameKey] = forward ? value : wasWipeout;
                     document.Regen();
                 },
             };
@@ -157,7 +168,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> PdfAttach(CadCommandContext c)
         {
-            var request = new CadAttachRequest(c.Document, CadAttachKind.Pdf);
+            var request = new CadAttachRequest(c.Document, CadAttachKind.Pdf, c.Session);
 
             if (!c.Session.FileDialogs)
             {
@@ -201,7 +212,7 @@ namespace OpenCAD2D
         }
 
         private static IEnumerable<CadPrompt> PdfAttachTyped(CadCommandContext c) =>
-            PdfAttachTyped(c, new CadAttachRequest(c.Document, CadAttachKind.Pdf));
+            PdfAttachTyped(c, new CadAttachRequest(c.Document, CadAttachKind.Pdf, c.Session));
 
         /// <summary>
         /// -PDFATTACH: "Path to PDF file to attach:", "Enter page number or [?] &lt;1&gt;:" (? lists the pages), then the insertion
@@ -513,8 +524,18 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            var first = (DxfPdfUnderlay)c.Document.FindEntity(handles[0]);
-            yield return CadPrompt.ForKeyword("Enter PDF underlay option", PdfAdjustOptions, "Fade");
+            int optionIndex = (int)Kept(c.Session, PdfAdjustOptionKey, 0.0);
+
+            if (optionIndex < 0 || optionIndex >= PdfAdjustOptions.Length)
+            {
+                optionIndex = 0;
+            }
+
+            yield return CadPrompt.ForKeyword(
+                "Enter PDF underlay option",
+                PdfAdjustOptions,
+                PdfAdjustOptions[optionIndex]
+            );
 
             if (c.Input.Kind != CadInputKind.Keyword)
             {
@@ -522,14 +543,17 @@ namespace OpenCAD2D
             }
 
             string option = c.Input.Text;
+            int chosenIndex = Array.IndexOf(PdfAdjustOptions, option);
+
+            if (chosenIndex >= 0)
+            {
+                c.Remember(PdfAdjustOptionKey, chosenIndex);
+            }
 
             if (option == "Monochrome")
             {
-                yield return CadPrompt.ForKeyword(
-                    "Monochrome?",
-                    new[] { "Yes", "No" },
-                    first.Monochrome ? "Yes" : "No"
-                );
+                bool defaultMono = Kept(c.Session, PdfAdjustMonoKey, 0.0) != 0.0;
+                yield return CadPrompt.ForKeyword("Monochrome?", new[] { "Yes", "No" }, defaultMono ? "Yes" : "No");
 
                 if (c.Input.Kind != CadInputKind.Keyword)
                 {
@@ -537,34 +561,50 @@ namespace OpenCAD2D
                 }
 
                 bool mono = c.Input.Is("Yes");
+                c.Remember(PdfAdjustMonoKey, mono ? 1.0 : 0.0);
                 SetPdfUnderlays(c, handles, "Monochrome", mono ? "On" : "Off", u => u.Monochrome = mono);
                 yield break;
             }
 
+            const string range = "Requires an integer between 0 and 100.";
             bool fade = option == "Fade";
-            int now = fade ? first.Fade : first.Contrast;
-            yield return CadPrompt.ForInteger(
-                "Enter " + (fade ? "fade" : "contrast") + " value (0-100)",
-                null,
-                now.ToString(CultureInfo.InvariantCulture)
-            );
-            int value = now;
+            string valueKey = fade ? PdfAdjustFadeKey : PdfAdjustContrastKey;
+            int defaultValue = (int)Kept(c.Session, valueKey, fade ? 25.0 : 75.0);
+            int value;
 
-            if (c.Input.Kind == CadInputKind.Number)
+            while (true)
             {
-                value = (int)Math.Round(c.Input.Number);
-            }
-            else if (!c.Input.IsNone)
-            {
-                yield break;
+                yield return CadPrompt
+                    .ForInteger(
+                        "Enter " + (fade ? "fade" : "contrast") + " value (0-100)",
+                        null,
+                        defaultValue.ToString(CultureInfo.InvariantCulture)
+                    )
+                    .Refusing(range);
+
+                if (c.Input.Kind == CadInputKind.Number)
+                {
+                    value = (int)Math.Round(c.Input.Number);
+                }
+                else if (c.Input.IsNone)
+                {
+                    value = defaultValue;
+                }
+                else
+                {
+                    yield break;
+                }
+
+                if (value < 0 || value > 100)
+                {
+                    c.Write(range);
+                    continue;
+                }
+
+                break;
             }
 
-            if (value < 0 || value > 100)
-            {
-                c.Write("Requires an integer value between 0 and 100.");
-                yield break;
-            }
-
+            c.Remember(valueKey, value);
             SetPdfUnderlays(c, handles, fade ? "Fade" : "Contrast", value.ToString(CultureInfo.InvariantCulture), u =>
             {
                 if (fade)
@@ -648,7 +688,7 @@ namespace OpenCAD2D
                 if (!(c.Document.FindEntity(handle) is DxfPdfUnderlay found))
                 {
                     c.Write("Object selected was not a PDF underlay.");
-                    yield break;
+                    continue;
                 }
 
                 if (CadLayerEditor.IsLocked(c.Database, found.Layer))
@@ -663,7 +703,7 @@ namespace OpenCAD2D
             yield return CadPrompt.ForKeyword(
                 "Enter PDF clipping option",
                 new[] { "ON", "OFF", "Delete", "New boundary" },
-                "New"
+                "New boundary"
             );
 
             if (c.Input.Kind != CadInputKind.Keyword)
@@ -683,8 +723,10 @@ namespace OpenCAD2D
             if (option == "Delete")
             {
                 SetPdfUnderlays(c, new List<string> { handle }, "Clip boundary", "Whole page", u =>
-                    u.ClearClipBoundary()
-                );
+                {
+                    u.ClearClipBoundary();
+                    u.IsClipped = false;
+                });
                 yield break;
             }
 
@@ -700,6 +742,7 @@ namespace OpenCAD2D
 
             bool inverted = false;
             List<GeoPoint2> corners = null;
+            List<GeoPoint2> trimmedPageCorners = null;
             bool rectangle = true;
 
             while (corners == null)
@@ -740,13 +783,7 @@ namespace OpenCAD2D
                     }
 
                     GeoPoint2 second = c.Input.Point;
-                    corners = new List<GeoPoint2>
-                    {
-                        first,
-                        new GeoPoint2(second.X, first.Y),
-                        second,
-                        new GeoPoint2(first.X, second.Y),
-                    };
+                    corners = new List<GeoPoint2> { first, second };
                     rectangle = true;
                     continue;
                 }
@@ -812,24 +849,93 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    if (!(c.Document.FindEntity(c.Input.Handles[0]) is DxfPolyline outline))
+                    DxfEntity pickedEntity = c.Document.FindEntity(c.Input.Handles[0]);
+
+                    if (!TryPolylineVertices(pickedEntity, out List<GeoPoint3> raw))
                     {
                         c.Write("Selected object is not a polyline.");
                         continue;
                     }
 
-                    if (!outline.Closed || outline.NumberOfVertices < 3 || HasArcs(outline))
+                    Tolerance pickTol = c.Session.Tolerance;
+                    double pointTol = pickTol.EqualPoint;
+                    var candidate = new List<GeoPoint2>();
+
+                    foreach (GeoPoint3 at in raw)
+                    {
+                        var point = new GeoPoint2(at.X, at.Y);
+
+                        if (candidate.Count == 0 || (point - candidate[candidate.Count - 1]).Length > pointTol)
+                        {
+                            candidate.Add(point);
+                        }
+                    }
+
+                    if (candidate.Count > 1 && (candidate[candidate.Count - 1] - candidate[0]).Length <= pointTol)
+                    {
+                        candidate.RemoveAt(candidate.Count - 1);
+                    }
+
+                    if (candidate.Count < 3)
                     {
                         c.Write("Invalid clipping boundary.");
                         continue;
                     }
 
-                    var candidate = new List<GeoPoint2>();
-
-                    for (int i = 0; i < outline.NumberOfVertices; i++)
+                    // Trim polyline boundary to the PDF page rectangle [0, width] x [0, height], matching AutoCAD 2021.
+                    if (!PdfSelfIntersects(candidate, pointTol))
                     {
-                        GeoPoint3 at = outline.GetPoint3dAt(i);
-                        candidate.Add(new GeoPoint2(at.X, at.Y));
+                        var targetUnderlay = (DxfPdfUnderlay)c.Document.FindEntity(handle);
+                        GeoTransform3 pageTransform = null;
+
+                        try
+                        {
+                            pageTransform = targetUnderlay.Transform.Inverse(pickTol);
+                        }
+                        catch (InvalidOperationException)
+                        {
+                            pageTransform = null;
+                        }
+
+                        if (pageTransform != null)
+                        {
+                            var inPage = new List<GeoPoint2>(candidate.Count);
+
+                            foreach (GeoPoint2 corner in candidate)
+                            {
+                                GeoPoint3 pt = pageTransform.Transform(new GeoPoint3(corner.X, corner.Y, 0.0));
+                                inPage.Add(new GeoPoint2(pt.X, pt.Y));
+                            }
+
+                            PdfPage pdfPage = CadPdfCache.PageOf(
+                                c.Document,
+                                null,
+                                targetUnderlay.Definition,
+                                out _,
+                                out _,
+                                out _
+                            );
+
+                            if (pdfPage != null && pdfPage.WidthInches > pointTol && pdfPage.HeightInches > pointTol)
+                            {
+                                List<GeoPoint2> clipped = ClipPolygonToRect(
+                                    inPage,
+                                    0.0,
+                                    0.0,
+                                    pdfPage.WidthInches,
+                                    pdfPage.HeightInches,
+                                    pointTol
+                                );
+
+                                if (clipped.Count < 3 || Math.Abs(Area(clipped)) <= pointTol)
+                                {
+                                    c.Write("Invalid clipping boundary.");
+                                    continue;
+                                }
+
+                                trimmedPageCorners = clipped;
+                            }
+                        }
                     }
 
                     corners = candidate;
@@ -839,32 +945,62 @@ namespace OpenCAD2D
             }
 
             Tolerance tolerance = c.Session.Tolerance;
+            List<GeoPoint2> pageCorners;
 
-            if (PdfSelfIntersects(corners, tolerance.EqualPoint))
+            if (trimmedPageCorners != null)
             {
-                c.Write("Self-intersecting clip boundaries are not acceptable.");
-                yield break;
+                pageCorners = trimmedPageCorners;
+            }
+            else
+            {
+                GeoTransform3 toPage;
+
+                try
+                {
+                    toPage = ((DxfPdfUnderlay)c.Document.FindEntity(handle)).Transform.Inverse(tolerance);
+                }
+                catch (InvalidOperationException)
+                {
+                    c.Write("Invalid clipping boundary.");
+                    yield break;
+                }
+
+                pageCorners = new List<GeoPoint2>(corners.Count);
+
+                foreach (GeoPoint2 corner in corners)
+                {
+                    GeoPoint3 page = toPage.Transform(new GeoPoint3(corner.X, corner.Y, 0.0));
+                    pageCorners.Add(new GeoPoint2(page.X, page.Y));
+                }
             }
 
-            if (corners.Count < 3 || Math.Abs(Area(corners)) <= tolerance.EqualPoint)
+            if (rectangle)
             {
-                c.Write("Invalid clipping boundary.");
-                yield break;
+                if (
+                    Math.Abs(pageCorners[1].X - pageCorners[0].X) <= tolerance.EqualPoint
+                    || Math.Abs(pageCorners[1].Y - pageCorners[0].Y) <= tolerance.EqualPoint
+                )
+                {
+                    c.Write("Invalid clipping boundary.");
+                    yield break;
+                }
+            }
+            else
+            {
+                if (PdfSelfIntersects(corners, tolerance.EqualPoint))
+                {
+                    c.Write("Self-intersecting clip boundaries are not acceptable.");
+                    yield break;
+                }
+
+                if (corners.Count < 3 || Math.Abs(Area(corners)) <= tolerance.EqualPoint)
+                {
+                    c.Write("Invalid clipping boundary.");
+                    yield break;
+                }
             }
 
-            GeoTransform3 toPage;
-
-            try
-            {
-                toPage = ((DxfPdfUnderlay)c.Document.FindEntity(handle)).Transform.Inverse(tolerance);
-            }
-            catch (InvalidOperationException)
-            {
-                c.Write("Invalid clipping boundary.");
-                yield break;
-            }
-
-            List<GeoPoint2> world = corners;
+            GeoPoint2[] boundary = pageCorners.ToArray();
             bool invert = inverted;
             bool asRectangle = rectangle;
             c.Apply(
@@ -881,20 +1017,7 @@ namespace OpenCAD2D
                 s =>
                 {
                     var underlay = (DxfPdfUnderlay)s.Document.FindEntity(handle);
-                    var inches = new List<GeoPoint2>();
-
-                    foreach (GeoPoint2 corner in world)
-                    {
-                        GeoPoint3 page = toPage.Transform(new GeoPoint3(corner.X, corner.Y, 0.0));
-                        inches.Add(new GeoPoint2(page.X, page.Y));
-                    }
-
-                    // A rectangle along the page's sides is kept as AutoCAD keeps one, by two corners; one turned against the page, as a polygon.
-                    bool along =
-                        asRectangle
-                        && Math.Abs(inches[0].Y - inches[1].Y) <= 1E-9 * Math.Max(1.0, Math.Abs(inches[0].Y))
-                        && Math.Abs(inches[1].X - inches[2].X) <= 1E-9 * Math.Max(1.0, Math.Abs(inches[1].X));
-                    underlay.SetClipBoundary(along ? new[] { inches[0], inches[2] } : inches.ToArray());
+                    underlay.SetClipBoundary(boundary);
                     underlay.IsClipInverted = invert;
                 }
             );
@@ -964,7 +1087,7 @@ namespace OpenCAD2D
                 if (!(c.Document.FindEntity(handle) is DxfPdfUnderlay found))
                 {
                     c.Write("Object selected was not a PDF underlay.");
-                    yield break;
+                    continue;
                 }
 
                 if (CadLayerEditor.IsLocked(c.Database, found.Layer))
