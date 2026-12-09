@@ -363,7 +363,14 @@ namespace OpenCAD2D
                 c.Write(measure ? "Value must be positive and nonzero." : refusal);
             }
 
-            bool closed = curve.Closed;
+            bool isPolyline = curve is DxfPolyline || curve is DxfPolyline2d || curve is DxfPolyline3d;
+            bool closed =
+                curve.Closed
+                || (
+                    !isPolyline
+                    && curve.StartPoint.DistanceTo(curve.EndPoint)
+                        <= c.Session.Tolerance.EqualPoint * Math.Max(1.0, total)
+                );
             var distances = new List<double>();
 
             if (!measure)

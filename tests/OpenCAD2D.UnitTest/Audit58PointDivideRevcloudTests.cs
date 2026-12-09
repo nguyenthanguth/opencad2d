@@ -538,5 +538,261 @@ namespace OpenCAD2D.UnitTest
         }
 
         #endregion
+
+        #region Round 2 - Parsed spline closed fallback, REVCLOUD Object current properties, PDMODE 1 clip cull
+
+        [Fact]
+        public void M3_DivideAndMeasure_ParsedSplineWithCoincidentEndsAndFlag70Eq8_TreatedAsClosed()
+        {
+            // AutoCAD 2021 (REVIEW.md Should-fix 1; accoreconsole p2.raw.txt):
+            // Cubic spline (0,0)(10,0)(10,10)(0,10)(0,0), knots 0 0 0 0 0.5 1 1 1 1, parsed from DXF with group 70 = 8:
+            // DIVIDE 4 -> 4 points including (0,0): (0,0), (6.97823,1.40932), (7.5,7.5), (1.40919,6.97802).
+            // MEASURE 5 picked at 90% of length -> steps from start (0,0), since spline is treated as closed.
+            CadDocument MakeParsedSplineDoc()
+            {
+                var db = new DxfDatabase("AC1027");
+                var spline = new DxfSpline(
+                    3,
+                    false,
+                    false,
+                    false,
+                    new[]
+                    {
+                        new GeoPoint3(0.0, 0.0, 0.0),
+                        new GeoPoint3(10.0, 0.0, 0.0),
+                        new GeoPoint3(10.0, 10.0, 0.0),
+                        new GeoPoint3(0.0, 10.0, 0.0),
+                        new GeoPoint3(0.0, 0.0, 0.0),
+                    },
+                    new[] { 0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0 },
+                    Array.Empty<double>(),
+                    1E-10,
+                    1E-10
+                );
+                db.ModelSpace.AppendEntity(spline);
+
+                string text = db.ToText();
+                int splineIdx = text.IndexOf("\nSPLINE\n", StringComparison.Ordinal);
+                Assert.True(splineIdx >= 0);
+                int flagIdx = text.IndexOf("\n 70\n", splineIdx, StringComparison.Ordinal);
+                if (flagIdx < 0)
+                {
+                    flagIdx = text.IndexOf("\n70\n", splineIdx, StringComparison.Ordinal);
+                }
+                Assert.True(flagIdx >= 0);
+                int valueStart = text.IndexOf('\n', flagIdx + 1) + 1;
+                int valueEnd = text.IndexOf('\n', valueStart);
+                string edited = text.Substring(0, valueStart) + "8" + text.Substring(valueEnd);
+
+                DxfDatabase parsed = DxfDatabase.Parse(edited);
+                return CadDocument.From(parsed, "parsed-spline.dxf");
+            }
+
+            CadDocument divDoc = MakeParsedSplineDoc();
+            DxfSpline divSpline = Assert.Single(All<DxfSpline>(divDoc.ModelSpace));
+            Assert.False(divSpline.Closed);
+
+            CadCommandSession divSession = Start(divDoc, "DIVIDE", new[] { divSpline.Handle }, "4");
+            Assert.False(divSession.IsRunning);
+            List<GeoPoint2> divPts = PointPositions(divDoc);
+            Assert.Equal(4, divPts.Count);
+            Assert.True(divPts[0].DistanceTo(P(0, 0)) <= 1E-3, $"pt0={divPts[0]}");
+            Assert.True(divPts[1].DistanceTo(P(6.97823, 1.40932)) <= 1E-3, $"pt1={divPts[1]}");
+            Assert.True(divPts[2].DistanceTo(P(7.5, 7.5)) <= 1E-3, $"pt2={divPts[2]}");
+            Assert.True(divPts[3].DistanceTo(P(1.40919, 6.97802)) <= 1E-3, $"pt3={divPts[3]}");
+
+            CadDocument measDoc = MakeParsedSplineDoc();
+            DxfSpline measSpline = Assert.Single(All<DxfSpline>(measDoc.ModelSpace));
+            Assert.False(measSpline.Closed);
+            double total = measSpline.GetDistanceAtParameter(measSpline.EndParam);
+            GeoPoint3 pick90 = measSpline.GetPointAtDist(total * 0.9);
+            GeoPoint3 expectedFirst = measSpline.GetPointAtDist(5.0);
+
+            CadCommandSession measSession = Start(measDoc, "MEASURE", P(pick90.X, pick90.Y), "5");
+            Assert.False(measSession.IsRunning);
+            List<GeoPoint2> measPts = PointPositions(measDoc);
+            Assert.True(measPts.Count > 0);
+            Assert.True(
+                measPts[0].DistanceTo(P(expectedFirst.X, expectedFirst.Y)) <= 1E-3,
+                $"first={measPts[0]}, expected start-stepped {expectedFirst}"
+            );
+        }
+
+        [Fact]
+        public void H8_RevcloudObject_UsesCurrentLayerAndColor_ForAllDelobjValues_WhileModifyKeepsCloudProperties()
+        {
+            // AutoCAD 2021 (REVIEW.md Should-fix 2, p4/p5; probe3.utf8.txt:74, 112, 148, 169):
+            // REVCLOUD Object puts the new cloud on the CURRENT layer and CECOLOR (ByLayer by default) for both
+            // DELOBJ=0 and DELOBJ!=0 (1, 3, -1), on both circles and closed LWPOLYLINEs.
+            // REVCLOUD Modify keeps the existing cloud's own layer and color.
+            foreach (int delobj in new[] { 0, 1, 3, -1 })
+            {
+                CadDocument document = Blank();
+                CadCommandSession session = Start(
+                    document,
+                    "-LAYER",
+                    "N",
+                    "L2",
+                    "S",
+                    "L2",
+                    Enter,
+                    "CECOLOR",
+                    "5",
+                    "CIRCLE",
+                    P(0, 0),
+                    "10",
+                    "-LAYER",
+                    "S",
+                    "0",
+                    Enter,
+                    "CECOLOR",
+                    "BYLAYER",
+                    "SETVAR",
+                    "DELOBJ",
+                    delobj.ToString(),
+                    "REVCLOUDARCVARIANCE",
+                    "0",
+                    "REVCLOUD",
+                    "A",
+                    "5",
+                    "O",
+                    P(10, 0),
+                    "N"
+                );
+
+                Assert.False(session.IsRunning);
+                DxfPolyline cloud = Assert.Single(All<DxfPolyline>(document.ModelSpace));
+                Assert.Equal("0", cloud.Layer);
+                Assert.True(cloud.Color.IsByLayer, $"DELOBJ={delobj} circle cloud color={cloud.Color}");
+
+                if (delobj == 0)
+                {
+                    Assert.Single(All<DxfCircle>(document.ModelSpace));
+                }
+                else
+                {
+                    Assert.Empty(All<DxfCircle>(document.ModelSpace));
+                }
+            }
+
+            // Closed LWPOLYLINE on L2 color 5 with current layer CUR and CECOLOR 2 -> cloud gets CUR and color 2.
+            CadDocument plDoc = Blank();
+            CadCommandSession plSession = Start(
+                plDoc,
+                "-LAYER",
+                "N",
+                "L2",
+                "N",
+                "CUR",
+                "S",
+                "L2",
+                Enter,
+                "CECOLOR",
+                "5",
+                "RECTANG",
+                P(0, 0),
+                P(40, 30),
+                "-LAYER",
+                "S",
+                "CUR",
+                Enter,
+                "CECOLOR",
+                "2",
+                "SETVAR",
+                "DELOBJ",
+                "0",
+                "REVCLOUDARCVARIANCE",
+                "0",
+                "REVCLOUD",
+                "A",
+                "5",
+                "O",
+                P(20, 0),
+                "N"
+            );
+            Assert.False(plSession.IsRunning);
+            List<DxfPolyline> polylines = All<DxfPolyline>(plDoc.ModelSpace);
+            Assert.Equal(2, polylines.Count);
+            DxfPolyline plCloud = polylines[1];
+            Assert.Equal("CUR", plCloud.Layer);
+            Assert.Equal(2, plCloud.ColorIndex);
+
+            // REVCLOUD Modify keeps the modified cloud's own layer (L2) and color (5) even when CLAYER=CUR, CECOLOR=BYLAYER.
+            CadDocument modDoc = Blank();
+            CadCommandSession modSession = Start(
+                modDoc,
+                "-LAYER",
+                "N",
+                "L2",
+                "N",
+                "CUR",
+                "S",
+                "L2",
+                Enter,
+                "CECOLOR",
+                "5",
+                "REVCLOUDARCVARIANCE",
+                "0",
+                "REVCLOUD",
+                "A",
+                "5",
+                "R",
+                P(0, 0),
+                P(40, 30),
+                "-LAYER",
+                "S",
+                "CUR",
+                Enter,
+                "CECOLOR",
+                "BYLAYER",
+                "REVCLOUD",
+                "M",
+                P(20, 0),
+                P(20, -10),
+                P(35, -10),
+                P(35, 0),
+                P(27, 0),
+                "N"
+            );
+            Assert.False(modSession.IsRunning);
+            DxfPolyline modified = Assert.Single(All<DxfPolyline>(modDoc.ModelSpace));
+            Assert.Equal("L2", modified.Layer);
+            Assert.Equal(5, modified.ColorIndex);
+        }
+
+        [Fact]
+        public void H1_PointDisplay_Pdmode1_CulledAsEmptyInClippedBlock_WhileFramedModesStayVisible()
+        {
+            // DisplayBuilder.ClipCull.cs: PDMODE 1 draws nothing and returns BoundsEmpty; PDMODE 33 (circle) and 65 (square)
+            // stay visible inside a clip region and cull outside it.
+            List<DisplayItem2> ClippedPointItems(int pdmode, GeoPoint2 clipMin, GeoPoint2 clipMax)
+            {
+                var db = new DxfDatabase("AC1027")
+                {
+                    Pdmode = pdmode,
+                    Pdsize = 10.0,
+                    XclipFrame = 0,
+                };
+                var block = new DxfBlockTableRecord { Name = "PTBLK" };
+                db.BlockTable.Add(block);
+                block.AppendEntity(new DxfDBPoint(new GeoPoint3(50.0, 50.0, 0.0)));
+                var insert = new DxfBlockReference(new GeoPoint3(0.0, 0.0, 0.0), block);
+                db.ModelSpace.AppendEntity(insert);
+                insert.ClipTo(new[] { clipMin, clipMax }, GeoTransform3.Identity);
+
+                CadDocument doc = CadDocument.From(db, "pt-cull.dxf");
+                return doc.GetDisplay(doc.ModelSpace)
+                    .Items.Where(i => i.Handle == insert.Handle && !i.IsClipFrame)
+                    .ToList();
+            }
+
+            Assert.Empty(ClippedPointItems(1, P(0, 0), P(100, 100)));
+            Assert.Single(ClippedPointItems(33, P(0, 0), P(100, 100)));
+            Assert.Empty(ClippedPointItems(33, P(200, 200), P(300, 300)));
+            Assert.Equal(4, ClippedPointItems(65, P(0, 0), P(100, 100)).Count);
+            Assert.Empty(ClippedPointItems(65, P(200, 200), P(300, 300)));
+        }
+
+        #endregion
     }
 }

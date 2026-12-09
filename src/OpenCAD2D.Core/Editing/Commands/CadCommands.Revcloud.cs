@@ -387,20 +387,11 @@ namespace OpenCAD2D
             CadEditResult result = c.Apply(records, s =>
             {
                 DxfEntity own = s.Document.FindEntity(handle);
-                DxfPolyline made = RevCloudPolyline(points, curve.Closed, cloud, reverse);
+                DxfPolyline made = Current(c, RevCloudPolyline(points, curve.Closed, cloud, reverse));
 
                 if (erase)
                 {
-                    made.SetPropertiesFrom(own);
                     own.Erase();
-                }
-                else if (CadLayerEditor.IsLocked(s.Database, own.Layer))
-                {
-                    Current(c, made);
-                }
-                else
-                {
-                    made.SetPropertiesFrom(own);
                 }
 
                 made.Elevation = elevation;
