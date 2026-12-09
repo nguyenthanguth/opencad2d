@@ -141,7 +141,7 @@ namespace OpenCAD2D
         /// </summary>
         internal static string NumberRefusal(int flags, double value)
         {
-            bool zero = (flags & 2) != 0 && Math.Abs(value) < 1E-12;
+            bool zero = (flags & 2) != 0 && value == 0.0;
             bool negative = (flags & 4) != 0 && value < 0.0;
 
             if ((flags & 6) == 6)
@@ -183,6 +183,30 @@ namespace OpenCAD2D
         internal CadPrompt Planar()
         {
             IsPlanar = true;
+            return this;
+        }
+
+        /// <summary>Gets whether a point prompt enforces <c>LIMCHECK</c> (as AutoLISP <c>getpoint</c> and <c>getcorner</c> do without <c>initget</c> bit 8).</summary>
+        internal bool ChecksLimits { get; private set; }
+
+        /// <summary>Marks a point prompt as enforcing <c>LIMCHECK</c> (<see cref="ChecksLimits"/>).</summary>
+        internal CadPrompt CheckingLimits()
+        {
+            ChecksLimits = true;
+            return this;
+        }
+
+        /// <summary>Gets whether a distance prompt measures 3D Euclidean distance rather than 2D plan distance (as AutoLISP <c>getdist</c> does without <c>initget</c> bit 64).</summary>
+        internal bool Measures3D { get; private set; }
+
+        /// <summary>Gets the world Z coordinate of <see cref="BasePoint"/> for a 3D distance prompt; null when no base point was given.</summary>
+        internal double? BasePointZ { get; private set; }
+
+        /// <summary>Enables 3D distance measurement on a distance prompt (<see cref="Measures3D"/>), optionally from <paramref name="basePointZ"/>.</summary>
+        internal CadPrompt In3D(double? basePointZ = null)
+        {
+            Measures3D = true;
+            BasePointZ = basePointZ;
             return this;
         }
 
@@ -345,6 +369,19 @@ namespace OpenCAD2D
         internal CadPrompt Plain()
         {
             AsksPlainAngle = true;
+            return this;
+        }
+
+        /// <summary>
+        /// Gets whether an angle prompt still parses typed angles using ANGBASE and ANGDIR but reports its normalized result
+        /// counter-clockwise from east (as AutoLISP <c>getorient</c> does).
+        /// </summary>
+        internal bool MeasuresFromEast { get; private set; }
+
+        /// <summary>Reports the measured angle counter-clockwise from east while keeping ANGBASE/ANGDIR on typed input (<see cref="MeasuresFromEast"/>).</summary>
+        internal CadPrompt FromEast()
+        {
+            MeasuresFromEast = true;
             return this;
         }
 
