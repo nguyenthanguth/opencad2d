@@ -1719,6 +1719,9 @@ namespace OpenCAD2D
         /// <summary>The block INSERT placed last, which -INSERT offers next, as AutoCAD's INSNAME.</summary>
         internal string LastBlock { get; set; }
 
+        /// <summary>The image definition -IMAGE Attach placed last, offered next while it remains in the drawing.</summary>
+        internal string LastImage { get; set; }
+
         private string _dimLayer;
         private string _textLayer;
 

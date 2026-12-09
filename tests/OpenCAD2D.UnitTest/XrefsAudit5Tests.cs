@@ -288,11 +288,14 @@ namespace OpenCAD2D.UnitTest
             Run(session, "-IMAGE", "A", png, "0,0", "10", "45");
             DxfRasterImage img = Assert.Single(All<DxfRasterImage>(doc.ModelSpace));
 
-            // 1. Empty closed polyline must not throw ArgumentOutOfRangeException
+            // 1. Empty closed polyline must not throw ArgumentOutOfRangeException (re-prompts Select polyline:)
             var emptyPl = new DxfPolyline { Closed = true };
             doc.Database.ModelSpace.AppendEntity(emptyPl);
+            doc.Regen();
             Run(session, "IMAGECLIP", new[] { img.Handle }, "N", "S", new[] { emptyPl.Handle });
-            Assert.False(session.IsRunning);
+            Assert.True(session.IsRunning);
+            Assert.Contains("Invalid clipping boundary.", session.History);
+            Run(session, Esc);
 
             // 2. Rectangular clip on 45-deg rotated image: (0,0)-(10,10) lies along the image U axis -> refused and re-asks opposite corner (matching AutoCAD 2021)
             Run(session, "IMAGECLIP", new[] { img.Handle }, "N", "R", P(0, 0), P(10, 10));
@@ -332,12 +335,25 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("1", code71);
             Assert.Equal("2", code91);
 
-            // 3. (0,0)-(10,0) on 45-deg rotated image is non-zero in both image axes -> accepted as Rectangular
+            // 3. AutoCAD 2021 (im53a-acad/probe8.utf8.txt, 40x30 image at (0,0) scale 10 rot 45):
+            // (0,0)-(10,0) lies below the image's bottom edge (V < 0), so both corners clamp to pixel Y = 29.5 -> refused with
+            // "Zero size rectangular clipping boundary is not allowed." and re-asks opposite corner; (0,10) is accepted as
+            // Rectangular (71=1, 91=2) with clamped pixel bounds (-0.5, 1.21573) and (27.7843, 29.5).
             Run(session, "IMAGECLIP", new[] { img.Handle }, "N", "Y", "R", P(0, 0), P(10, 0));
+            Assert.True(session.IsRunning);
+            Assert.Contains("Zero size rectangular clipping boundary is not allowed.", session.History);
+            Assert.Contains("Specify opposite corner point", session.PromptText);
+
+            Run(session, P(0, 10));
             Assert.False(session.IsRunning);
             Assert.Equal(DxfClipBoundaryType.Rectangle, img.ClipBoundaryType);
+            IReadOnlyList<GeoPoint2> rect010 = img.GetClipBoundary();
+            Assert.Equal(-0.5, rect010.Min(p => p.X), 4);
+            Assert.Equal(27.7843, rect010.Max(p => p.X), 3);
+            Assert.Equal(1.21573, rect010.Min(p => p.Y), 3);
+            Assert.Equal(29.5, rect010.Max(p => p.Y), 4);
 
-            // 4. Self-intersecting polygon refused
+            // 4. Self-intersecting Polygonal boundary is accepted by AutoCAD 2021 (while Select polyline refuses it)
             Run(
                 session,
                 "IMAGECLIP",
@@ -351,7 +367,8 @@ namespace OpenCAD2D.UnitTest
                 P(0, 10),
                 Enter
             );
-            Assert.Contains("Self-intersecting clip boundaries are not acceptable.", session.History);
+            Assert.False(session.IsRunning);
+            Assert.Equal(DxfClipBoundaryType.Poly, img.ClipBoundaryType);
         }
 
         // #32: PlaceImage checks R12 NamedObjectsDictionary, invalid name, non-positive/non-finite scale
@@ -585,8 +602,25 @@ namespace OpenCAD2D.UnitTest
             img.IsClipped = true;
             Assert.False(CadCommands.Clipped(img));
 
-            // Whole image with IsClipInverted = true IS clipped
+            // AutoCAD 2021 (probe4.utf8.txt:117-169): IMAGECLIP Delete on an inverted clip writes 280=0 and keeps 290=1;
+            // the image is no longer clipped (next IMAGECLIP New does not ask "Delete old boundary?").
             img.SetClipBoundaryToWholeImage();
+            img.IsClipped = true;
+            img.IsClipInverted = true;
+            Assert.False(CadCommands.Clipped(img));
+
+            // Active clip boundary (280 = 1) with IsClipInverted = true IS clipped even when boundary covers whole image
+            img.SetClipBoundary(
+                DxfClipBoundaryType.Rectangle,
+                new[]
+                {
+                    new GeoPoint2(-0.5, -0.5),
+                    new GeoPoint2(39.5, -0.5),
+                    new GeoPoint2(39.5, 29.5),
+                    new GeoPoint2(-0.5, 29.5),
+                    new GeoPoint2(-0.5, -0.5),
+                }
+            );
             img.IsClipped = true;
             img.IsClipInverted = true;
             Assert.True(CadCommands.Clipped(img));
