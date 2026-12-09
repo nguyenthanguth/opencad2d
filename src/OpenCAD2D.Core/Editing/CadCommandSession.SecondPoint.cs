@@ -86,7 +86,12 @@ namespace OpenCAD2D
 
                 if (hasLispAsk)
                 {
-                    restarted = restarted.Abbreviating(_lispAsk.Keywords, _lispAsk.Abbreviations);
+                    restarted = restarted.Abbreviating(_lispAsk.Keywords, _lispAsk.Abbreviations).WithInitgetKeywords();
+                }
+
+                if (outer.DashedBand)
+                {
+                    restarted = restarted.WithDashedBand();
                 }
 
                 if (outer.Kind == CadPromptKind.Angle && outer.AsksPlainAngle)
@@ -130,7 +135,12 @@ namespace OpenCAD2D
 
             if (hasLispAsk)
             {
-                second = second.Abbreviating(_lispAsk.Keywords, _lispAsk.Abbreviations);
+                second = second.Abbreviating(_lispAsk.Keywords, _lispAsk.Abbreviations).WithInitgetKeywords();
+            }
+
+            if (outer.DashedBand)
+            {
+                second = second.WithDashedBand();
             }
 
             if (outer.AcceptsText)

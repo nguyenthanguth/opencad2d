@@ -4,6 +4,12 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** AutoLISP `(initget 129)` returns `""` on Enter across `get*`, and `(initget 128)` on `getpoint`/`getcorner` returns numeric text instead of direct distance (`docs/presenter/lisp.md`).
+- **FIXED.** AutoLISP `initget` keyword matching handles first-capital runs, short prefixes, ambiguity prompts, display-only `,` tails, bad comma abbreviations and mid-word `_` (`docs/presenter/lisp.md`).
+- **FIXED.** AutoLISP `getint`, `getreal`, `getpoint`, `getcorner`, `getangle` and `getorient` re-prompt messages match AutoCAD 2021 with and without keywords or base points (`docs/presenter/lisp.md`).
+- **FIXED.** AutoLISP `getstring` skips `Can't reenter LISP.` under `cr` non-nil with `TEXTEVAL = 0`, accepts `(getstring msg cr)`, and ignores non-string prompt args (`docs/presenter/lisp.md`).
+- **FIXED.** AutoLISP bits-only `(initget bits)` keeps earlier keywords; `(initget 1 nil)`/`(initget 1 2)`, `(getcorner "msg")` and `(exit ...)`/`(quit ...)` match AutoCAD 2021 (`docs/presenter/lisp.md`).
+- **FIXED.** AutoLISP `(initget 32)` draws a dashed rubber-band line or box for point/distance/angle prompts, and `getcorner` always draws a rectangle box (`docs/presenter/lisp.md`).
 - **FIXED.** `QSELECT` now includes `Annotative scale` in `PropertiesOf("Leader")` when a drawing holds both plain and annotative `LEADER` entities (`docs/presenter/editing.md`).
 - **FIXED.** `-ATTDEF` `Multiple lines` with a fixed-height style now keeps both the definition/MTEXT height and `TEXTSIZE` at the style's fixed height even when `Height` is typed, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** `-PLOTSTAMP` `User Fields` now always prompts `Enter user field 1 <>:` / `Enter user field 2 <>:`, clears a field on Enter, and stores `.` and `<>` literally, matching AutoCAD 2021 (`docs/presenter/plot.md`).

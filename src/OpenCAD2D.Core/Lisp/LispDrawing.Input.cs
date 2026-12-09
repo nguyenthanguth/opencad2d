@@ -45,7 +45,7 @@ namespace OpenCAD2D.Lisp
                     fourByFour: false
                 )
             );
-            lisp.Define("GETSTRING", 0, 2, a =>
+            lisp.Define("GETSTRING", 0, -1, a =>
             {
                 state.KeywordMap = null;
                 return lisp.Ask(WithText(lisp, a));
@@ -56,6 +56,7 @@ namespace OpenCAD2D.Lisp
         {
             Dictionary<string, string> keywordMap = state.KeywordMap;
             state.KeywordMap = null;
+            ask.KeywordMap = keywordMap;
             object answer = lisp.Ask(ask);
 
             if (keywordMap != null && answer is string text && keywordMap.TryGetValue(text, out string global))
@@ -436,73 +437,58 @@ namespace OpenCAD2D.Lisp
         {
             int bits = 0;
             string keywords = null;
+            bool hasKeywords = false;
 
-            if (a.Length > 0)
+            if (a.Length == 0)
             {
-                if (a[0] is string first)
-                {
-                    keywords = first;
+                state.KeywordMap = null;
+                lisp.SetInitget(0, Array.Empty<string>(), Array.Empty<string>());
+                return null;
+            }
 
-                    if (a.Length > 1)
-                    {
-                        bits = LispInterpreter.Int(a[1]);
-                    }
-                }
-                else
-                {
-                    bits = LispInterpreter.Int(a[0]);
+            if (a[0] is string first)
+            {
+                keywords = first;
+                hasKeywords = true;
 
-                    if (a.Length > 1 && a[1] != null)
-                    {
-                        keywords = LispInterpreter.Str(a[1]);
-                    }
+                if (a.Length > 1)
+                {
+                    bits = LispInterpreter.Int(a[1]);
                 }
+            }
+            else
+            {
+                bits = LispInterpreter.Int(a[0]);
+
+                if (a.Length > 1)
+                {
+                    keywords = LispInterpreter.Str(a[1], colon: true);
+                    hasKeywords = true;
+                }
+            }
+
+            // Calling (initget bits) with bits only updates the flags while keeping the keywords from an earlier initget.
+            if (!hasKeywords)
+            {
+                lisp.SetInitgetBits(bits);
+                return null;
             }
 
             var localNames = new List<string>();
             var localAbbreviations = new List<string>();
             var globalNames = new List<string>();
             var globalAbbreviations = new List<string>();
-            bool inGlobal = false;
+            int split = keywords.IndexOf('_');
+            bool hasGlobal = split >= 0;
 
-            foreach (
-                string raw in keywords == null
-                    ? Array.Empty<string>()
-                    : keywords.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)
-            )
+            if (hasGlobal)
             {
-                string word = raw;
-
-                if (!inGlobal && word == "_")
-                {
-                    inGlobal = true;
-                    continue;
-                }
-
-                if (!inGlobal && word.StartsWith("_", StringComparison.Ordinal))
-                {
-                    inGlobal = true;
-                    word = word.Substring(1);
-                }
-
-                int comma = word.IndexOf(',');
-                string name = comma < 0 ? word : word.Substring(0, comma);
-
-                if (name.Length > 0)
-                {
-                    string abbrev = comma < 0 ? null : word.Substring(comma + 1);
-
-                    if (inGlobal)
-                    {
-                        globalNames.Add(name);
-                        globalAbbreviations.Add(abbrev);
-                    }
-                    else
-                    {
-                        localNames.Add(name);
-                        localAbbreviations.Add(abbrev);
-                    }
-                }
+                ParseKeywordList(keywords.Substring(0, split), localNames, localAbbreviations);
+                ParseKeywordList(keywords.Substring(split + 1), globalNames, globalAbbreviations);
+            }
+            else
+            {
+                ParseKeywordList(keywords, localNames, localAbbreviations);
             }
 
             var names = new List<string>(localNames.Count + globalNames.Count);
@@ -512,13 +498,13 @@ namespace OpenCAD2D.Lisp
 
             Dictionary<string, string> map = null;
 
-            if (inGlobal && globalNames.Count > 0)
+            if (hasGlobal)
             {
                 map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-                for (int i = 0; i < localNames.Count && i < globalNames.Count; i++)
+                for (int i = 0; i < localNames.Count; i++)
                 {
-                    map[localNames[i]] = globalNames[i];
+                    map[localNames[i]] = i < globalNames.Count ? globalNames[i] : string.Empty;
                 }
 
                 for (int i = 0; i < globalNames.Count; i++)
@@ -539,14 +525,74 @@ namespace OpenCAD2D.Lisp
             return null;
         }
 
+        /// <summary>
+        /// Splits one half (local or global) of an <c>initget</c> keyword string as AutoCAD 2021 does: a space-delimited token
+        /// starting with a comma begins the display-only tail and stops keyword registration; a comma inside a token gives its
+        /// abbreviation from the leading uppercase/digit characters matching the keyword start, disabling the entry when none match.
+        /// </summary>
+        private static void ParseKeywordList(string text, List<string> names, List<string> abbreviations)
+        {
+            foreach (string word in text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (word[0] == ',')
+                {
+                    break;
+                }
+
+                int comma = word.IndexOf(',');
+
+                if (comma < 0)
+                {
+                    names.Add(word);
+                    abbreviations.Add(null);
+                    continue;
+                }
+
+                string name = word.Substring(0, comma);
+                string rawAbbrev = word.Substring(comma + 1);
+
+                if (rawAbbrev.Length == 0)
+                {
+                    names.Add(name);
+                    abbreviations.Add(null);
+                    continue;
+                }
+
+                int matched = 0;
+
+                while (
+                    matched < rawAbbrev.Length
+                    && matched < name.Length
+                    && (char.IsUpper(rawAbbrev[matched]) || char.IsDigit(rawAbbrev[matched]))
+                    && char.ToUpperInvariant(rawAbbrev[matched]) == char.ToUpperInvariant(name[matched])
+                )
+                {
+                    matched++;
+                }
+
+                if (matched == 0)
+                {
+                    continue;
+                }
+
+                names.Add(name);
+                abbreviations.Add(name.Substring(0, matched));
+            }
+        }
+
         /// <summary><c>(getpoint [pt] [msg])</c> and its kin: a point to measure from, then the message.</summary>
         private static LispAsk WithPoint(LispInterpreter lisp, LispAskKind kind, object[] a, bool baseRequired)
         {
             GeoPoint3? basePoint = null;
             string message = null;
 
-            if (a.Length == 1 && a[0] is string text && !baseRequired)
+            if (a.Length == 1 && a[0] is string text)
             {
+                if (baseRequired)
+                {
+                    throw new LispException("base point is required");
+                }
+
                 message = text;
             }
             else if (a.Length > 0)
@@ -589,16 +635,39 @@ namespace OpenCAD2D.Lisp
         private static LispAsk WithMessage(LispInterpreter lisp, LispAskKind kind, object[] a) =>
             lisp.NewAsk(kind, a.Length > 0 ? LispInterpreter.Str(a[0]) : null);
 
-        /// <summary><c>(getstring [cr] [msg])</c>: with a first argument that is no string, true or nil says whether a space is part of the text.</summary>
+        /// <summary><c>(getstring [cr] [msg])</c>: accepts either argument order and ignores non-string prompt values as AutoCAD 2021 does.</summary>
         private static LispAsk WithText(LispInterpreter lisp, object[] a)
         {
-            if (a.Length == 1 && a[0] is string only)
+            string message = null;
+            bool spaces = false;
+
+            if (a.Length == 1)
             {
-                return lisp.NewAsk(LispAskKind.String, only);
+                if (a[0] is string only)
+                {
+                    message = only;
+                }
+                else
+                {
+                    spaces = a[0] != null;
+                }
+            }
+            else if (a.Length >= 2)
+            {
+                if (a[0] is string first)
+                {
+                    message = first;
+                    spaces = a[1] != null;
+                }
+                else
+                {
+                    spaces = a[0] != null;
+                    message = a[1] as string;
+                }
             }
 
-            LispAsk ask = lisp.NewAsk(LispAskKind.String, a.Length > 1 ? LispInterpreter.Str(a[1]) : null);
-            ask.Spaces = a.Length > 0 && a[0] != null;
+            LispAsk ask = lisp.NewAsk(LispAskKind.String, message);
+            ask.Spaces = spaces;
             return ask;
         }
 

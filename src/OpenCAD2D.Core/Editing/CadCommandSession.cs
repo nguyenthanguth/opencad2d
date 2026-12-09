@@ -1068,10 +1068,7 @@ namespace OpenCAD2D
             // prompt for text (unless TEXTEVAL is 1, matching AutoCAD 2021) or at a typed/app-fed name prompt that keeps
             // spaces (matching AutoCAD 2021 where typed -INSERT takes "(strcat \"A\" \"B\")" and "!blk" literally while .scr
             // scripts still evaluate them). An argument of command is text to the prompt, never AutoLISP.
-            bool evalText =
-                Prompt?.Kind == CadPromptKind.String
-                && Remembered.TryGetValue(CadCommands.TextEvalKey, out double textEval)
-                && textEval != 0.0;
+            bool evalText = Prompt?.Kind == CadPromptKind.String && IsTextEvalEnabled;
 
             if (
                 !_refeeding
@@ -1100,6 +1097,11 @@ namespace OpenCAD2D
                 return (!_refeeding && StartPointModifier(text)) || OptionText(text.Trim());
             }
 
+            if (_clarifyFor != null)
+            {
+                return AnswerClarify(text.Trim());
+            }
+
             // Text for a command (a TEXT, a layer name) shows \U+0111 as the character; what a get function of AutoLISP is typed stays.
             string typed =
                 Prompt.Kind != CadPromptKind.String ? text.Trim()
@@ -1109,7 +1111,7 @@ namespace OpenCAD2D
 
             if (Prompt.Kind != CadPromptKind.String)
             {
-                string keyword = Prompt.MatchKeyword(typed);
+                string keyword = Prompt.MatchKeyword(typed, out IReadOnlyList<string> ambiguous);
 
                 if (keyword != null)
                 {
@@ -1118,6 +1120,11 @@ namespace OpenCAD2D
                         echo,
                         null
                     );
+                }
+
+                if (ambiguous != null && !IsValueOverAmbiguousKeyword(typed))
+                {
+                    return StartClarify(ambiguous, echo);
                 }
             }
 
@@ -1299,8 +1306,14 @@ namespace OpenCAD2D
                     // With no base point, SETVAR's point takes a number as a distance from the last point, as AutoCAD 2021's.
                     GeoPoint2? measured = Prompt.BasePoint ?? (Prompt.FromLastPoint ? LastPoint : (GeoPoint2?)null);
 
-                    // An argument of AutoLISP's command is a number, not a distance towards a cursor it has not got (q2).
-                    if (!_lispFeeding && measured != null && TryLength(typed, out double along))
+                    // An argument of AutoLISP's command is a number, not a distance towards a cursor it has not got (q2);
+                    // initget bit 128 on getpoint/getcorner also takes a plain number as arbitrary text instead of direct distance.
+                    if (
+                        !_lispFeeding
+                        && !(ReferenceEquals(Prompt, _lispAskPrompt) && Prompt.AcceptsText)
+                        && measured != null
+                        && TryLength(typed, out double along)
+                    )
                     {
                         GeoPoint2 reached = AlongTheBand(measured.Value, along);
 
@@ -1627,6 +1640,12 @@ namespace OpenCAD2D
             if (_option != null && _modifiers.Count == 0)
             {
                 OptionEnter();
+                return;
+            }
+
+            if (_clarifyFor != null)
+            {
+                Invalid("Invalid option keyword.", Prompt.Text.TrimEnd());
                 return;
             }
 
@@ -2556,6 +2575,116 @@ namespace OpenCAD2D
             return true;
         }
 
+        // The prompt waiting for clarification after an ambiguous initget keyword prefix ("Ambiguous response, please clarify...").
+        private CadPrompt _clarifyFor;
+
+        /// <summary>Gets whether TEXTEVAL is non-zero (evaluating Lisp expressions typed at string prompts).</summary>
+        private bool IsTextEvalEnabled =>
+            Remembered.TryGetValue(CadCommands.TextEvalKey, out double textEval) && textEval != 0.0;
+
+        /// <summary>
+        /// Whether <paramref name="typed"/> parses directly as a value for the active prompt so an ambiguous prefix of
+        /// numeric <c>initget</c> keywords (such as <c>(initget "10 12")</c> with <c>1</c>) takes the value instead of
+        /// opening <c>"Ambiguous response, please clarify..."</c>.
+        /// </summary>
+        private bool IsValueOverAmbiguousKeyword(string typed)
+        {
+            if (
+                ReferenceEquals(Prompt, _lispAskPrompt)
+                && _lispAsk != null
+                && (_lispAsk.Kind == LispAskKind.Integer || _lispAsk.Kind == LispAskKind.Real)
+            )
+            {
+                return TryLispNumber(_lispAsk, typed, out _);
+            }
+
+            switch (Prompt.Kind)
+            {
+                case CadPromptKind.Distance:
+                    return TryLength(typed, out _);
+                case CadPromptKind.Angle:
+                    return TryAngle(typed, Prompt, out _);
+                case CadPromptKind.Point:
+                    GeoPoint2? measured = Prompt.BasePoint ?? (Prompt.FromLastPoint ? LastPoint : (GeoPoint2?)null);
+                    return TryPoint(typed, out _)
+                        || (
+                            !_lispFeeding
+                            && !(ReferenceEquals(Prompt, _lispAskPrompt) && Prompt.AcceptsText)
+                            && measured != null
+                            && TryLength(typed, out _)
+                        );
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>Enters AutoCAD 2021's ambiguous-keyword clarification prompt ("A or B? ").</summary>
+        private bool StartClarify(IReadOnlyList<string> candidates, string echo)
+        {
+            if (echo != null)
+            {
+                Write(echo);
+            }
+
+            Write("Ambiguous response, please clarify...");
+            _clarifyFor = _clarifyFor ?? Prompt;
+
+            var labels = new List<string>(candidates.Count);
+
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                string item = candidates[i];
+                string display = null;
+
+                if (
+                    _lispAsk?.KeywordMap != null
+                    && _lispAsk.KeywordMap.TryGetValue(item, out string mapped)
+                    && mapped.Length > 0
+                )
+                {
+                    display = mapped;
+                }
+                else
+                {
+                    display = item.Length > 1 && item[0] == '_' ? item.Substring(1) : item;
+                }
+
+                labels.Add(display);
+            }
+
+            Prompt = CadPrompt.ForKeyword(string.Join(" or ", labels) + "? ", Array.Empty<string>()).AsRaw();
+            Changed();
+            return true;
+        }
+
+        /// <summary>Handles a typed answer at the ambiguous-keyword clarification prompt.</summary>
+        private bool AnswerClarify(string typed)
+        {
+            string echo = _refeeding ? null : Prompt.Echo(typed);
+            CadPrompt outer = _clarifyFor;
+            string keyword = outer.MatchKeyword(typed, out IReadOnlyList<string> ambiguous);
+
+            if (keyword != null)
+            {
+                _clarifyFor = null;
+                Prompt = outer;
+                return Answer(
+                    new CadInput(CadInputKind.Keyword, default, 0.0, keyword, null) { Typed = typed },
+                    echo,
+                    null
+                );
+            }
+
+            if (ambiguous != null)
+            {
+                return StartClarify(ambiguous, echo);
+            }
+
+            _clarifyFor = null;
+            Prompt = outer;
+            return Invalid("Invalid option keyword.", echo);
+        }
+
         /// <summary>The words a prompt for a point says to what is no point: its own, "Point or option keyword required." where it has options, else "Invalid point.".</summary>
         private string PointRefusal() =>
             Prompt.Refusal ?? (Prompt.Keywords.Count > 0 ? "Point or option keyword required." : "Invalid point.");
@@ -2755,6 +2884,7 @@ namespace OpenCAD2D
             _modifiers.Clear();
             _trackPoints.Clear();
             DropSecondPoint();
+            _clarifyFor = null;
             ClearGathering();
             ResetOptions();
             _windowCorner = null;

@@ -814,52 +814,51 @@ Next: @2,0
 
 | Function | Gives | Refusal, and the prompt again |
 |---|---|---|
-| `(getpoint [pt] [msg])` | a list of three reals in the UCS: `3,4` uses the current `ELEVATION` (or `PELEVATION` in paper space, `(3.0 4.0 0.0)` at elevation `0`), `3,4,5`, cylindrical (`10<0,7`, `@10<0,5`) and spherical (`10<0<30`, `@10<0<30`) points keep their Z, relative input (`@5,0`, `@`, `@10<0`) inherits `pt`'s Z or `LASTPOINT`'s Z when no base point is given, WCS `*10,20,30` / `*1,2` subtracts the UCS origin's Z, and `LIMCHECK = 1` refuses out-of-limits points with `**Outside limits` unless `initget` bit `8` is set | `Invalid point.` |
-| `(getcorner pt [msg])` | the same, the opposite corner of a rectangle from `pt` (also enforces `LIMCHECK = 1` unless `initget` bit `8` is set) | `Invalid point.` |
-| `(getdist [pt] [msg])` | a real: a number (which wins over a matching `initget` keyword), or 3D Euclidean distance between two points (`0,0,0` then ` Specify second point: 3,4,12` gives `13.0`; with `(initget 64)`, 3D coordinates are refused and distance is projected to 2D; with `(initget 2)` or `(initget 6)`, coinciding points or `0` at ` Specify second point:` write `Value must be nonzero.` / `Value must be positive and nonzero.` and re-ask ` Specify second point:` clearing the first point, so `1,0`, `1,0`, `4,0`, `4,4` gives `4.0`, while `(initget 4)` alone accepts `0.0` and bit `128` returns arbitrary text at both the first and restarted second-point prompts); with a base point one point is enough (`6,8` from `(0 0)` gives `10.0`, `3,4` from `(0 0 10)` gives `11.1803` without bit `64` and `5.0` with bit `64`) | `Requires numeric distance or two points.` |
-| `(getangle [pt] [msg])` | radians in `[0, 2π)` measured counter-clockwise from `ANGBASE`: typed angles (which win over matching `initget` keywords) follow `ANGBASE`/`ANGDIR` (e.g. `30` with `ANGDIR = 1` gives `5.75959`; `<<30` and `<<<30` bypass `ANGBASE`/`ANGDIR` and give `0.523599`), while picked points measure counter-clockwise from `ANGBASE` regardless of `ANGDIR` (`(1,0)` with `ANGBASE = pi/2` gives `4.71239`); with `(initget 2)` or `(initget 6)`, two points whose angle measures `0` re-ask ` Specify second point:` clearing the first point; bit `128` returns arbitrary text at both second-point prompts; negative angles such as `-45` normalize into `[0, 2π)` as `5.49779` | `Requires valid numeric angle or two points.` |
-| `(getorient [pt] [msg])` | radians in `[0, 2π)` measured counter-clockwise from east: typed angles (which win over matching `initget` keywords) still honour `ANGBASE`/`ANGDIR` (`0` and `30` with `ANGBASE = pi/2, ANGDIR = 1` give `1.5708` and `1.0472`, `<<30` gives `0.523599`), while picked points measure counter-clockwise from east (same `(initget)` second-point behaviour as `getangle`) | as `getangle` |
-| `(getint [msg])` | an integer from -32768 to 32767 (also takes `initget` keywords and transparent commands; a valid number typed wins over a numeric keyword or its abbreviation, so `(initget "10,1 20,2")` with `1` gives `1` and `(initget "2d 3d")` with `2` gives `2`; with `(initget 128)`, out-of-range integers return as text) | `Requires an integer value.` and `Requires an integer between -32768 and 32767.` (including integers past 32 bits) |
-| `(getreal [msg])` | a real: decimal, scientific with exponent in `[-99, 99]` (`1e-99`..`1e99`; `1e-100` and `1e100` are refused), or integer/mixed fraction (`1/2`, `-1/2`, `1-1/2`, never feet/inches even in `LUNITS` 3 or 4); also takes `initget` keywords and transparent commands, with valid numbers winning over matching keywords, and `(initget 2)`/`(initget 6)` accepting tiny nonzero values such as `1e-13` and `1e-99` | `Requires numeric value.` |
-| `(getstring [cr] [msg])` | the text (`"   "` when spaces are typed with `cr` non-nil); `""` for Enter | none |
+| `(getpoint [pt] [msg])` | a list of three reals in the UCS: `3,4` uses the current `ELEVATION` (or `PELEVATION` in paper space, `(3.0 4.0 0.0)` at elevation `0`), `3,4,5`, cylindrical (`10<0,7`, `@10<0,5`) and spherical (`10<0<30`, `@10<0<30`) points keep their Z, relative input (`@5,0`, `@`, `@10<0`) inherits `pt`'s Z or `LASTPOINT`'s Z when no base point is given, WCS `*10,20,30` / `*1,2` subtracts the UCS origin's Z, and `LIMCHECK = 1` refuses out-of-limits points with `**Outside limits` unless `initget` bit `8` is set | `Invalid point.` (`Point or option keyword required.` with `initget` keywords) |
+| `(getcorner pt [msg])` | the same, the opposite corner of a rectangle from `pt` (draws a rectangle box regardless of prompt text; enforces `LIMCHECK = 1` unless `initget` bit `8` is set; `(getcorner "msg")` raises `base point is required`) | `Invalid point.` (`Point or option keyword required.` with `initget` keywords) |
+| `(getdist [pt] [msg])` | a real: a number (which wins over a matching or ambiguous `initget` keyword), or 3D Euclidean distance between two points (`0,0,0` then ` Specify second point: 3,4,12` gives `13.0`; with `(initget 64)`, 3D coordinates are refused and distance is projected to 2D; with `(initget 2)` or `(initget 6)`, coinciding points or `0` at ` Specify second point:` write `Value must be nonzero.` / `Value must be positive and nonzero.` and re-ask ` Specify second point:` clearing the first point, so `1,0`, `1,0`, `4,0`, `4,4` gives `4.0`, while `(initget 4)` alone accepts `0.0` and bit `128` returns arbitrary text at both the first and restarted second-point prompts); with a base point one point is enough (`6,8` from `(0 0)` gives `10.0`, `3,4` from `(0 0 10)` gives `11.1803` without bit `64` and `5.0` with bit `64`) | `Requires numeric distance or two points.` (`... or second point.` with base point; `, or option keyword.` with keywords) |
+| `(getangle [pt] [msg])` | radians in `[0, 2π)` measured counter-clockwise from `ANGBASE`: typed angles (which win over matching or ambiguous `initget` keywords) follow `ANGBASE`/`ANGDIR` (e.g. `30` with `ANGDIR = 1` gives `5.75959`; `<<30` and `<<<30` bypass `ANGBASE`/`ANGDIR` and give `0.523599`), while picked points measure counter-clockwise from `ANGBASE` regardless of `ANGDIR` (`(1,0)` with `ANGBASE = pi/2` gives `4.71239`); with `(initget 2)` or `(initget 6)`, two points whose angle measures `0` re-ask ` Specify second point:` clearing the first point; bit `128` returns arbitrary text at both second-point prompts; negative angles such as `-45` normalize into `[0, 2π)` as `5.49779` | `Requires valid numeric angle or two points.` (`... or second point.` with base point; `, or option keyword.` with keywords) |
+| `(getorient [pt] [msg])` | radians in `[0, 2π)` measured counter-clockwise from east: typed angles (which win over matching or ambiguous `initget` keywords) still honour `ANGBASE`/`ANGDIR` (`0` and `30` with `ANGBASE = pi/2, ANGDIR = 1` give `1.5708` and `1.0472`, `<<30` gives `0.523599`), while picked points measure counter-clockwise from east (same `(initget)` second-point behaviour as `getangle`) | as `getangle` |
+| `(getint [msg])` | an integer from -32768 to 32767 (also takes `initget` keywords and transparent commands; a valid number typed wins over a numeric keyword or its abbreviation, so `(initget "10,1 20,2")` with `1` gives `1` and `(initget "2d 3d")` with `2` gives `2`; with `(initget 128)`, out-of-range integers return as text) | `Requires an integer value.` and `Requires an integer between -32768 and 32767.` (appending `or option keyword.` / `, or option keyword.` when `initget` keywords are set, including integers past 32 bits) |
+| `(getreal [msg])` | a real: decimal, scientific with exponent in `[-99, 99]` (`1e-99`..`1e99`; `1e-100` and `1e100` are refused), or integer/mixed fraction (`1/2`, `-1/2`, `1-1/2`, never feet/inches even in `LUNITS` 3 or 4); also takes `initget` keywords and transparent commands, with valid numbers winning over matching keywords, and `(initget 2)`/`(initget 6)` accepting tiny nonzero values such as `1e-13` and `1e-99` | `Requires numeric value.` (`Requires numeric value or option keyword.` with keywords) |
+| `(getstring [cr] [msg])` | the text (`"   "` when spaces are typed with `cr` non-nil); `""` for Enter; arguments may be passed as `(getstring msg cr)` too and non-string prompt values are ignored | none |
 | `(getkword [msg])` | the keyword, as written in `initget` | `Invalid option keyword.` |
 
-Enter gives `nil` (`""` for `getstring`). An argument of the wrong kind is the error AutoCAD gives: `(getpoint 5)` is
-`bad argument type: point: 5`, and `(getint 5)` is `bad argument type: stringp 5`. The base point and the message may be given either way round:
+Enter gives `nil` (`""` for `getstring`, and `""` for all `get*` functions under `(initget 129)` where bits 1 and 128 combine). An argument of the wrong kind is the error AutoCAD gives: `(getpoint 5)` is
+`bad argument type: point: 5`, `(getcorner "msg")` is `base point is required`, and `(getint 5)` is `bad argument type: stringp 5`. The base point and the message may be given either way round:
 `(getpoint "Pick: " '(1 1))` is the same as `(getpoint '(1 1) "Pick: ")`. A get function leaves LASTPOINT as it was, the base
 point and the answer alike; `@` measures from the base point during the prompt.
 
-`getstring` without its first argument ends at a space, as at Enter, and the rest of the typed line is the next input:
+`getstring` without `cr` non-nil ends at a space, as at Enter, and the rest of the typed line is the next input:
 `hello world` answers `Str: ` with `"hello"` and then runs `world` as a command, which is `Unknown command "WORLD"`; a
 double-quoted token followed by more text (`"ab cd" ef`) keeps the spaces inside the quotes, returning `"ab cd"` and
 running `ef` next. With `cr` not nil the line is taken whole, `"hello world"` (and spaces-only input such as `"   "` is
-preserved rather than treated as Enter). The window's Space follows that
+preserved rather than treated as Enter, and `(` / `!` input under `TEXTEVAL = 0` is returned without writing `Can't reenter LISP.`).
+`getstring` accepts either argument order (`(getstring "PromptA: " T)` or `(getstring "PromptA: " nil)`) and ignores non-string prompt arguments (`(getstring 1 2)`). The window's Space follows that
 ([`CadPrompt.TakesSpaces`](xref:OpenCAD2D.CadPrompt.TakesSpaces)).
 
 **initget** sets what the next get function, `entsel`, `nentsel` or interactive `ssget` takes, and is cleared by it, across
-lines too. `(initget [bits] [string])`, the two in either order, gives `nil`. The bits:
+lines too. `(initget [bits] [string])`, the two in either order, gives `nil`. Calling `(initget bits)` with bits only updates the flags while preserving keywords set by an earlier `initget` (`(initget 1 "Yes No")` then `(initget 2)` keeps `"Yes No"` under bit 2), while `(initget)` with no arguments clears both bits and keywords. The bits:
 
 | Bit | Meaning |
 |---|---|
-| 1 | Enter is refused, with the refusal of the function (`Point or option keyword required.` where there are keywords) |
+| 1 | Enter is refused, with the refusal of the function (`Invalid point.` without keywords, `Point or option keyword required.` with keywords; with bit 128 combined as `129`, Enter returns `""`) |
 | 2 | zero is refused: `Value must be nonzero.` |
 | 4 | a negative is refused: `Value must be positive.`; 2 and 4 together `Value must be positive and nonzero.` |
 | 8 | skip `LIMCHECK` on `getpoint` and `getcorner` |
+| 32 | draws a dashed rubber-band line or box for `getpoint`, `getcorner`, `getdist`, `getangle` and `getorient` |
 | 64 | `getdist` in two dimensions (refuses 3D coordinates and projects distance to 2D) |
-| 128 | any text is returned as a string, as `"hello"` |
-| 16, 32, 256, 512, 1024 | accepted and ignored |
+| 128 | any text is returned as a string, as `"hello"` (and numeric text such as `"10"` at `getpoint`/`getcorner` with a base point returns `"10"` rather than direct distance) |
+| 16, 256, 512, 1024 | accepted and ignored |
 
-The string is the keywords, separated by spaces, with capitals marking the shortest form: `"Yes No"` takes `y`, `ye` and `yes`
-for `Yes`; `"Def"` takes `d`, `de` and `def`. A keyword is typed in any case, and the function gives it as written in the
-string. A lone `_` (or leading `_` on a word, as `"Oui Non _ Yes No"` or `"Oui Non _Yes No"`) separates localized keywords from
+The string is the keywords, separated by spaces, with the first contiguous uppercase/digit run marking the shortest form: `"Yes No"` takes `y`, `ye` and `yes`
+for `Yes`; `"aBCdE"` takes `b`, `bc`, `bcd`, `abc`, `abcd` and `abcde` (not `a`, `ab` or `bce`); an unambiguous prefix shorter than the uppercase run (`"PLine"` with `p`, `"ALLUPPER"` with `a`, `"LTYPE,LT"` with `l`) matches, while an ambiguous prefix (`"LIne LAyer"` with `l`) writes `Ambiguous response, please clarify...` and asks `LIne or LAyer? ` (re-prompting on Enter and returning to the original prompt on invalid text). A keyword is typed in any case, and the function gives it as written in the
+string. The first `_` anywhere in the string (`"Oui Non _ Yes No"`, `"Oui Non _Yes No"`, or mid-word `"A-B C_D"`) separates localized keywords from
 their global counterparts so typing local `"Oui"` or explicit global `"_Yes"` returns `"Yes"` (while plain `"Yes"` is rejected
-when it is not a local keyword, and swapped names like `"No Yes _ Yes No"` map plain `"Yes"` to `"No"` and `"_Yes"` to `"Yes"`).
+when it is not a local keyword, unmatched local positions return `""`, and swapped names like `"No Yes _ Yes No"` map plain `"Yes"` to `"No"` and `"_Yes"` to `"Yes"`).
 `getstring` consumes any pending `initget` without translating its text, while interactive `nentselp` and `ssget` honour and clear
-it just as `getkword` and `entsel` do. Calling `(initget)` with no arguments clears any
-pending bits and keywords and returns `nil`.
-A comma in a keyword gives its abbreviation: `"LTYPE,LT"` is the one keyword `LTYPE`, which `lt`, `lty`, `ltyp` and `ltype` all
-name, and the function gives `"LTYPE"`. The part after the comma is no keyword of its own, and where it is no start of the keyword
-(`"Linetype,LT"`) it is not taken, as in AutoCAD 2021.
+it just as `getkword` and `entsel` do.
+A comma inside a word gives its abbreviation from the leading uppercase/digit characters matching the keyword start: `"LTYPE,LT"` names `LTYPE` from `l`/`lt` on, while an entry whose abbreviation shares no leading uppercase/digit prefix (`"Alpha,Z"`, `"ltype,lt"`) is disabled. A space followed by a comma (`"Red Blue , Hidden"` or `"Red Blue ,Hidden"`) begins a display-only tail that is not matched as keywords.
 
 ```text
 Command: (initget "Yes No")
@@ -869,12 +868,12 @@ Choose [Yes/No]: y
 "Yes"
 ```
 
-`(initget 1.5)` is `bad argument type: fixnump: 1.5`.
+`(initget 1.5)` is `bad argument type: fixnump: 1.5`, and `(initget 1 nil)` / `(initget 1 2)` are `bad argument type: stringp: nil` / `bad argument type: stringp: 2`. `(exit ...)` and `(quit ...)` ignore any extra arguments and abort with `quit / exit abort`.
 
 **Esc** at a get function is `Function cancelled` in the routine, with the locals as they were, so `*error*` sees them. A
 routine that catches it and asks again gets a new question: Esc cancels one question at a time. **A form typed at the
-prompt** is not read as AutoLISP while a routine waits: `(list 1 2)` typed at a `getstring` is the answer `"(list 1 2)"`
-after `Can't reenter LISP.`, and at a `getpoint` it is `Can't reenter LISP.` and `Invalid point.`. Host calls that would run
+prompt** is not read as AutoLISP while a routine waits: `(list 1 2)` typed at `(getstring "S: ")` (or at `(getstring T "S: ")` when `TEXTEVAL` is `1`) is the answer `"(list 1 2)"`
+after `Can't reenter LISP.`, whereas `(getstring T "S: ")` under `TEXTEVAL = 0` returns `"(list 1 2)"` and `"!var"` without that message; at a `getpoint` it is `Can't reenter LISP.` and `Invalid point.`. Host calls that would run
 AutoLISP while a routine waits, APPLOAD or a startup file, are refused with the same line.
 
 ### entsel and nentsel
