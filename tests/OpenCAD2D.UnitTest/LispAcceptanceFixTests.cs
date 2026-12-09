@@ -543,7 +543,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Loaded();
             Feed(
                 session,
-                "(entmake '((0 . \"LWPOLYLINE\") (8 . \"0\") (90 . 3) (70 . 0) (10 0.0 0.0) (10 5.0 0.0) (10 5.0 5.0)))"
+                "(entmake '((0 . \"LWPOLYLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbPolyline\") (8 . \"0\") (90 . 3) (70 . 0) (10 0.0 0.0) (10 5.0 0.0) (10 5.0 5.0)))"
             );
             Feed(session, "(setq e (entlast))");
 

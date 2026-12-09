@@ -433,7 +433,8 @@ namespace OpenCAD2D.UnitTest
             // presenter made all three. The bounds themselves are not measured: this row stays away from them.
             CadDocument document = Blank();
             CadCommandSession session = Typed(document);
-            const string head = "(entmake '((0 . \"ELLIPSE\") (10 0.0 0.0 0.0) (11 10.0 0.0 0.0) (40 . 0.5) ";
+            const string head =
+                "(entmake '((0 . \"ELLIPSE\") (100 . \"AcDbEntity\") (100 . \"AcDbEllipse\") (10 0.0 0.0 0.0) (11 10.0 0.0 0.0) (40 . 0.5) ";
 
             Assert.Equal("nil", Value(session, head + "(41 . 5.0) (42 . 8.0)))"));
             Assert.Equal("nil", Value(session, head + "(41 . 1.0) (42 . 20.0)))"));

@@ -604,7 +604,9 @@ namespace OpenCAD2D.UnitTest
                 "nil",
                 Value(
                     session,
-                    "(entmake '((0 . \"ELLIPSE\") (10 0.0 0.0 0.0) (11 5.0 0.0 0.0) (40 . 0.5) " + range + "))"
+                    "(entmake '((0 . \"ELLIPSE\") (100 . \"AcDbEntity\") (100 . \"AcDbEllipse\") (10 0.0 0.0 0.0) (11 5.0 0.0 0.0) (40 . 0.5) "
+                        + range
+                        + "))"
                 )
             );
             Assert.Equal(0, document.EntityCount);
