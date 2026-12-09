@@ -278,5 +278,82 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("1 layer deleted.", session.History.Last());
             Assert.Equal("0", All<DxfLine>(document.ModelSpace).Single().Layer);
         }
+
+        [Fact]
+        public void LaydelRefusesALockedLayer_ByNameAndByObject_AndKeepsItAndItsObjects()
+        {
+            CadDocument document = Walls();
+            document.Database.LayerTable["DOOR"].IsLocked = true;
+
+            CadCommandSession byName = Run(Session(document), "-LAYDEL", "Name", "DOOR");
+            Assert.Equal("Layer \"DOOR\" is locked and cannot be deleted.", byName.History.Last());
+            Assert.True(document.Database.LayerTable.Has("DOOR"));
+            Assert.NotNull(document.FindEntity("A2"));
+
+            CadCommandSession byObject = Run(Session(document), "-LAYDEL", new[] { "A2" });
+            Assert.Equal("Layer \"DOOR\" is locked and cannot be deleted.", byObject.History.Last());
+            Assert.True(document.Database.LayerTable.Has("DOOR"));
+
+            // AutoCAD 2021 checks locked before current layer.
+            Assert.True(CadLayerEditor.SetCurrent(document, "DOOR").Succeeded);
+            CadCommandSession curLocked = Run(Session(document), "-LAYDEL", "Name", "DOOR");
+            Assert.Equal("Layer \"DOOR\" is locked and cannot be deleted.", curLocked.History.Last());
+
+            CadEditResult api = CadLayerEditor.DeleteWithObjects(document, new[] { "DOOR" });
+            Assert.False(api.Succeeded);
+            Assert.Equal("Layer \"DOOR\" is locked and cannot be deleted.", api.Message);
+            Assert.True(document.Database.LayerTable.Has("DOOR"));
+            Assert.NotNull(document.FindEntity("A2"));
+        }
+
+        [Fact]
+        public void LaymrgRefusesALockedSourceLayer_ButAllowsMergingIntoALockedTargetLayer()
+        {
+            CadDocument document = Walls();
+            document.Database.LayerTable["DOOR"].IsLocked = true;
+
+            CadCommandSession byName = Run(Session(document), "-LAYMRG", "Name", "DOOR");
+            Assert.Equal("Layer \"DOOR\" is locked and cannot be merged.", byName.History.Last());
+            Assert.True(document.Database.LayerTable.Has("DOOR"));
+
+            CadCommandSession byObject = Run(Session(document), "-LAYMRG", new[] { "A2" });
+            Assert.Equal("Layer \"DOOR\" is locked and cannot be merged.", byObject.History.Last());
+
+            CadEditResult api = CadLayerEditor.Merge(document, new[] { "DOOR" }, "WALL");
+            Assert.False(api.Succeeded);
+            Assert.Equal("Layer \"DOOR\" is locked and cannot be merged.", api.Message);
+            Assert.True(document.Database.LayerTable.Has("DOOR"));
+
+            // Merging an unlocked source layer INTO a locked target layer stays allowed, as AutoCAD 2021 allows it.
+            CadCommandSession intoLocked = Run(
+                Session(document),
+                "-LAYMRG",
+                "Name",
+                "TRIM",
+                Enter,
+                "Name",
+                "DOOR",
+                "Yes"
+            );
+            Assert.False(document.Database.LayerTable.Has("TRIM"));
+            Assert.Equal("DOOR", Layer(document, "A4"));
+            Assert.Equal("1 layer deleted.", intoLocked.History.Last());
+        }
+
+        [Fact]
+        public void UndoToEmptyList_SaysEverythingHasBeenUndone_AndDropsUndoFromThePrompt()
+        {
+            CadDocument document = Walls();
+
+            CadCommandSession mrg = Run(Session(document), "-LAYMRG", "Name", "DOOR", "Undo");
+            Assert.Equal("Everything has been undone.", mrg.History.Last());
+            Assert.DoesNotContain("Selected layers: .", mrg.History);
+            Assert.Equal("Select object on layer to merge or [Name]:", mrg.PromptText);
+
+            CadCommandSession del = Run(Session(document), "-LAYDEL", "Name", "DOOR", "Undo");
+            Assert.Equal("Everything has been undone.", del.History.Last());
+            Assert.DoesNotContain("Selected layers: .", del.History);
+            Assert.Equal("Select object on layer to delete or [Name]:", del.PromptText);
+        }
     }
 }

@@ -107,8 +107,101 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "BURST", new[] { insert }, Enter);
 
-            Assert.Contains("1 was not able to be exploded.", session.History);
+            Assert.Contains("1 could not be exploded.", session.History);
             Assert.Single(All<DxfBlockReference>(document.ModelSpace));
+        }
+
+        [Fact]
+        public void AnExternalReference_IsNotErased_AndSaysItWasAnExternalReference()
+        {
+            CadDocument document = Blank();
+            DxfBlockTableRecord xref = document.Database.AttachXref("xr1.dxf", "XR1");
+            var reference = new DxfBlockReference(new GeoPoint3(10, 20, 0), xref);
+            document.ApplyEdit("attach", null, s => s.Append(document.ModelSpace, reference));
+            CadCommandSession session = Session(document);
+
+            Run(session, "BURST", new[] { reference.Handle }, Enter);
+
+            Assert.Contains("1 was an external reference.", session.History);
+            Assert.Single(All<DxfBlockReference>(document.ModelSpace));
+        }
+
+        [Fact]
+        public void ANonUniformlyScaledBlock_UnderExplodeModeZero_IsRefused()
+        {
+            CadDocument document = Inserted(out string insert);
+            Entity<DxfBlockReference>(document, insert).ScaleFactors = new GeoVector3(2.0, 3.0, 1.0);
+            CadCommandSession session = Session(document);
+
+            Run(session, "EXPLMODE", "0", "BURST", new[] { insert }, Enter);
+
+            Assert.Contains("1 was not uniformly and positively scaled.", session.History);
+            Assert.Single(All<DxfBlockReference>(document.ModelSpace));
+        }
+
+        [Fact]
+        public void AMinsert_IsRefusedWithMinsertedMessage()
+        {
+            CadDocument document = Blank();
+            var block = new DxfBlockTableRecord { Name = "B1" };
+            document.Database.BlockTable.Add(block);
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+            var minsert = new DxfMInsertBlock(new GeoPoint3(0, 0, 0), block, 2, 2, 20.0, 20.0);
+            document.ApplyEdit("minsert", null, s => s.Append(document.ModelSpace, minsert));
+            CadCommandSession session = Session(document);
+
+            Run(session, "BURST", new[] { minsert.Handle }, Enter);
+
+            Assert.Contains("1 was minserted.", session.History);
+            Assert.Single(All<DxfBlockReference>(document.ModelSpace).OfType<DxfMInsertBlock>());
+            Assert.Empty(All<DxfLine>(document.ModelSpace));
+        }
+
+        [Fact]
+        public void AnAssociativeArray_BurstsIntoItsItemSourceObjects()
+        {
+            CadDocument document = Blank();
+            var seed = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(5, 0, 0));
+            document.ApplyEdit("draw", null, s => s.Append(document.ModelSpace, seed));
+            CadCommandSession session = Session(document);
+
+            Run(session, "ARRAYRECT", new[] { seed.Handle }, Enter, "AS", "Y", "COU", "2", "1", "S", "20", "15", "X");
+            DxfBlockReference array = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
+
+            Run(session, "BURST", new[] { array.Handle }, Enter);
+
+            Assert.Empty(All<DxfBlockReference>(document.ModelSpace));
+            Assert.Equal(2, All<DxfLine>(document.ModelSpace).Count);
+        }
+
+        [Fact]
+        public void ByBlockTransparency_InheritsTheBlockReferencesTransparency()
+        {
+            CadDocument document = Blank();
+            DxfDatabase db = document.Database;
+            var block = new DxfBlockTableRecord { Name = "TRBLK" };
+            db.BlockTable.Add(block);
+            block.AppendEntity(
+                new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)) { Transparency = DxfTransparency.ByBlock }
+            );
+            block.AppendEntity(
+                new DxfAttributeDefinition(new GeoPoint3(0, 5, 0), "HALF", "NOTE", "Note", null)
+                {
+                    Constant = true,
+                    Transparency = DxfTransparency.ByBlock,
+                }
+            );
+            var fifty = new DxfTransparency(127);
+            var reference = new DxfBlockReference(new GeoPoint3(0, 0, 0), block) { Transparency = fifty };
+            document.ApplyEdit("insert", null, s => s.Append(document.ModelSpace, reference));
+            CadCommandSession session = Session(document);
+
+            Run(session, "BURST", new[] { reference.Handle }, Enter);
+
+            DxfLine line = Assert.Single(All<DxfLine>(document.ModelSpace));
+            Assert.Equal(fifty, line.Transparency);
+            DxfDBText text = Assert.Single(All<DxfDBText>(document.ModelSpace));
+            Assert.Equal(fifty, text.Transparency);
         }
 
         [Fact]

@@ -265,5 +265,74 @@ namespace OpenCAD2D.UnitTest
             Assert.Single(All<DxfCircle>(document.ModelSpace));
             Assert.Single(All<DxfPolyline>(document.ModelSpace));
         }
+
+        [Fact]
+        public void ATrueTypeTextWithUnderlineOverlineAndStrikethrough_IncludesTheirDecorationPolylines()
+        {
+            DxfDBText plain = Text("HELLO", 0, 0, 10);
+            DxfDBText under = Text("%%UHELLO%%U", 0, 0, 10);
+            DxfDBText over = Text("%%OHELLO%%O", 0, 0, 10);
+            DxfDBText strike = Text("%%KHELLO%%K", 0, 0, 10);
+            CadDocument plainDoc = Drawing("arial.ttf", plain);
+            CadDocument underDoc = Drawing("arial.ttf", under);
+            CadDocument overDoc = Drawing("arial.ttf", over);
+            CadDocument strikeDoc = Drawing("arial.ttf", strike);
+
+            Run(Session(plainDoc), "TXTEXP", new[] { plain.Handle }, Enter);
+            Run(Session(underDoc), "TXTEXP", new[] { under.Handle }, Enter);
+            Run(Session(overDoc), "TXTEXP", new[] { over.Handle }, Enter);
+            Run(Session(strikeDoc), "TXTEXP", new[] { strike.Handle }, Enter);
+
+            int plainCount = All<DxfPolyline>(plainDoc.ModelSpace).Count;
+            List<DxfPolyline> underLines = All<DxfPolyline>(underDoc.ModelSpace);
+            List<DxfPolyline> overLines = All<DxfPolyline>(overDoc.ModelSpace);
+            List<DxfPolyline> strikeLines = All<DxfPolyline>(strikeDoc.ModelSpace);
+
+            Assert.Equal(plainCount + 1, underLines.Count);
+            DxfPolyline uBar = Assert.Single(underLines, p => !p.Closed);
+            Assert.Equal("0", uBar.Layer);
+            Assert.Equal(2, uBar.NumberOfVertices);
+            Assert.True(uBar.GetPoint2dAt(0).Y < 0.0 && uBar.GetPoint2dAt(1).Y < 0.0);
+
+            Assert.Equal(plainCount + 1, overLines.Count);
+            DxfPolyline oBar = Assert.Single(overLines, p => !p.Closed);
+            Assert.Equal("0", oBar.Layer);
+            Assert.True(oBar.GetPoint2dAt(0).Y > 10.0 && oBar.GetPoint2dAt(1).Y > 10.0);
+
+            Assert.Equal(plainCount + 1, strikeLines.Count);
+            DxfPolyline kBar = Assert.Single(strikeLines, p => !p.Closed);
+            Assert.Equal("0", kBar.Layer);
+            Assert.InRange(kBar.GetPoint2dAt(0).Y, 4.0, 6.0);
+        }
+
+        [Fact]
+        public void ATrueTypeMTextWithUnderline_IncludesTheUnderlinePolyline()
+        {
+            var plain = new DxfMText
+            {
+                Contents = "HI",
+                Location = new GeoPoint3(0, 10, 0),
+                TextHeight = 10,
+                TextStyleName = "OWN",
+            };
+            var under = new DxfMText
+            {
+                Contents = "\\LHI\\l",
+                Location = new GeoPoint3(0, 10, 0),
+                TextHeight = 10,
+                TextStyleName = "OWN",
+            };
+            CadDocument plainDoc = Drawing("arial.ttf", plain);
+            CadDocument underDoc = Drawing("arial.ttf", under);
+
+            Run(Session(plainDoc), "TXTEXP", new[] { plain.Handle }, Enter);
+            Run(Session(underDoc), "TXTEXP", new[] { under.Handle }, Enter);
+
+            int plainCount = All<DxfPolyline>(plainDoc.ModelSpace).Count;
+            List<DxfPolyline> underLines = All<DxfPolyline>(underDoc.ModelSpace);
+            Assert.Equal(plainCount + 1, underLines.Count);
+            DxfPolyline bar = Assert.Single(underLines, p => !p.Closed);
+            Assert.Equal("0", bar.Layer);
+        }
     }
 }

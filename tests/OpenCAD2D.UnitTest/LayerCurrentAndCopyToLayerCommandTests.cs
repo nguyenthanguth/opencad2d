@@ -177,5 +177,34 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(1, All<DxfLine>(document.ModelSpace).Count(l => l.Layer == "Steel"));
             Assert.Equal(3, All<DxfLine>(document.ModelSpace).Count);
         }
+
+        [Fact]
+        public void TheDisplacementOption_Preserves3dElevationZ()
+        {
+            CadDocument document = Plan();
+
+            Run(Session(document), "-COPYTOLAYER", new[] { "A2" }, Enter, "Steel", "Displacement", "0,0,15");
+
+            DxfLine copy = All<DxfLine>(document.ModelSpace).Single(l => l.Layer == "Steel" && l.Handle != "A1");
+            Near(new GeometryHelper.Geometry.GeoPoint3(0, 0, 15), copy.StartPoint);
+            Near(new GeometryHelper.Geometry.GeoPoint3(0, 50, 15), copy.EndPoint);
+        }
+
+        [Fact]
+        public void TwoPointsAndFirstPointAsDisplacement_Preserve3dElevationZ()
+        {
+            CadDocument document = Plan();
+
+            Run(Session(document), "-COPYTOLAYER", new[] { "A2" }, Enter, "Steel", "0,0,5", "10,20,25");
+            DxfLine twoPt = All<DxfLine>(document.ModelSpace).Single(l => l.Layer == "Steel" && l.Handle != "A1");
+            Near(new GeometryHelper.Geometry.GeoPoint3(10, 20, 20), twoPt.StartPoint);
+            Near(new GeometryHelper.Geometry.GeoPoint3(10, 70, 20), twoPt.EndPoint);
+
+            Run(Session(document), "-COPYTOLAYER", new[] { "A2" }, Enter, "Steel", "1,2,15", Enter);
+            DxfLine onePt = All<DxfLine>(document.ModelSpace)
+                .Single(l => l.Layer == "Steel" && l.Handle != "A1" && l.Handle != twoPt.Handle);
+            Near(new GeometryHelper.Geometry.GeoPoint3(1, 2, 15), onePt.StartPoint);
+            Near(new GeometryHelper.Geometry.GeoPoint3(1, 52, 15), onePt.EndPoint);
+        }
     }
 }
