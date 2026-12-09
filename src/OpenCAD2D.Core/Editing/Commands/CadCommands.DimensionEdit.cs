@@ -1006,6 +1006,10 @@ namespace OpenCAD2D
                     at = OnArcUnder(dimension, data, P2(three.CenterPoint), at);
                     three.ArcPoint = P3(ArcUnder(P2(three.CenterPoint), P2(three.ArcPoint), at, 0.0));
                     break;
+                case DxfArcDimension arcLength when withLine:
+                    at = OnArcUnder(dimension, data, P2(arcLength.CenterPoint), at);
+                    arcLength.ArcPoint = P3(ArcUnder(P2(arcLength.CenterPoint), P2(arcLength.ArcPoint), at, 0.0));
+                    break;
                 case DxfLineAngularDimension2 two when withLine:
                     if (
                         Meet(

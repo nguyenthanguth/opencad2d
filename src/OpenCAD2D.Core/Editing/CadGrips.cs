@@ -149,10 +149,28 @@ namespace OpenCAD2D
         }
 
         internal CadGrip(int index, CadGripKind kind, GeoPoint2 point, GeoVector2 direction)
+            : this(index, kind, point, direction, CadGripRole.None, -1) { }
+
+        internal CadGrip(
+            int index,
+            CadGripKind kind,
+            GeoPoint2 point,
+            GeoVector2 direction,
+            CadGripRole role,
+            int subIndex
+        )
             : this(index, kind, point, null)
         {
             Direction = direction;
+            Role = role;
+            SubIndex = subIndex;
         }
+
+        /// <summary>Internal target role for block sub-grips, array grips and secondary text grips.</summary>
+        internal CadGripRole Role { get; }
+
+        /// <summary>Internal index of an attribute within its block reference's <see cref="DxfBlockReference.AttributeCollection"/>; -1 when unused.</summary>
+        internal int SubIndex { get; } = -1;
 
         /// <summary>
         /// Gets the custom grip of a dynamic block's parameter the grip stands for, what it drives and where its parameter
@@ -253,7 +271,7 @@ namespace OpenCAD2D
         /// base point as the view shows them: <see cref="DirectionGripPixels"/> pixels, where a pixel is
         /// <paramref name="unitsPerPixel"/> drawing units; 100 where it is not above nought (no view is known).
         /// </summary>
-        internal static IReadOnlyList<CadGrip> OfAt(DxfEntity entity, double unitsPerPixel)
+        internal static IReadOnlyList<CadGrip> OfAt(DxfEntity entity, double unitsPerPixel, CadDocument document = null)
         {
             if (entity == null)
             {
@@ -351,6 +369,13 @@ namespace OpenCAD2D
                     }
 
                     break;
+                case DxfPolyline3d poly3d:
+                    foreach (DxfPolylineVertex3d vertex in FrameOf(poly3d))
+                    {
+                        Add(CadGripKind.Vertex, vertex.Position.X, vertex.Position.Y);
+                    }
+
+                    break;
                 case DxfSpline spline:
                     SplineGrips(spline, at => Add(CadGripKind.Vertex, at.X, at.Y));
                     break;
@@ -370,11 +395,19 @@ namespace OpenCAD2D
                 }
 
                 case DxfDBText text:
-                {
-                    GeoPoint3 at = IsLeftOnBaseline(text) ? text.Position : text.AlignmentPoint;
-                    Add(CadGripKind.Insertion, at.X, at.Y);
+                    TextGrips(text, (at, second) =>
+                        grips.Add(
+                            new CadGrip(
+                                grips.Count,
+                                CadGripKind.Insertion,
+                                at,
+                                default(GeoVector2),
+                                second ? CadGripRole.TextSecondPoint : CadGripRole.None,
+                                -1
+                            )
+                        )
+                    );
                     break;
-                }
 
                 case DxfMText mtext:
                     MTextGrips(mtext, (kind, at, way) => grips.Add(new CadGrip(grips.Count, kind, at, way)));
@@ -413,6 +446,12 @@ namespace OpenCAD2D
 
                     // A clipped reference's boundary: the arrow and a grip at each corner, as AutoCAD 2021 gives them.
                     ClipGrips(insert, (kind, at, way) => grips.Add(new CadGrip(grips.Count, kind, at, way)));
+
+                    // Associative array parameter grips (rectangular, polar and path arrays).
+                    AssociativeArrayGrips(insert, grips);
+
+                    // Visible, position-unlocked attributes carry their own grips even when GRIPBLOCK = 0.
+                    BlockAttributeGrips(insert, grips);
                     break;
                 case DxfDimension dimension:
                     DimensionGrips(dimension, (kind, at) => Add(kind, at.X, at.Y));
@@ -451,12 +490,29 @@ namespace OpenCAD2D
                     }
 
                     break;
+                case DxfFace face:
+                    for (short i = 0; i < FaceCorners(face); i++)
+                    {
+                        GeoPoint3 corner = face.GetVertexAt(i);
+                        Add(CadGripKind.Vertex, corner.X, corner.Y);
+                    }
+
+                    break;
                 case DxfLeader leader when IsPlan(leader.Normal):
                     LeaderGrips(leader, Add);
                     break;
                 case DxfWipeout wipeout
                     when IsPlan(wipeout.PixelToModelTransform.Transform(new GeoVector3(0.0, 0.0, 1.0))):
                     WipeoutGrips(wipeout, Add);
+                    break;
+                case DxfRasterImage image
+                    when IsPlan(image.PixelToModelTransform.Transform(new GeoVector3(0.0, 0.0, 1.0))):
+                    RasterImageGrips(image, (kind, at, way) => grips.Add(new CadGrip(grips.Count, kind, at, way)));
+                    break;
+                case DxfPdfUnderlay underlay when IsPlan(underlay.Normal):
+                    PdfUnderlayGrips(document, underlay, (kind, at, way) =>
+                        grips.Add(new CadGrip(grips.Count, kind, at, way))
+                    );
                     break;
                 case DxfMLeader mleader when IsPlan(mleader.Normal):
                     MLeaderGrips(mleader, Add);
@@ -505,7 +561,7 @@ namespace OpenCAD2D
                 grips.Add(new CadGrip(grips.Count, CadGripKind.Vertex, Own(point(i), below)));
             }
 
-            int segments = closed && n > 2 ? n : n - 1;
+            int segments = closed && n > 1 ? n : n - 1;
 
             for (int i = 0; i < segments; i++)
             {
@@ -635,11 +691,11 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("The arrow of a clip boundary is clicked, not dragged.");
             }
 
-            if (grip.Kind == CadGripKind.ClipVertex)
+            if (grip.Kind == CadGripKind.ClipVertex && entity is DxfBlockReference clippedInsert)
             {
                 return DragClipVertex(
                     document,
-                    (DxfBlockReference)entity,
+                    clippedInsert,
                     handle,
                     "Grip " + gripIndex,
                     CadCommands.Values(grip.Point.X, grip.Point.Y),
@@ -647,6 +703,49 @@ namespace OpenCAD2D
                     gripIndex - grips.First(g => g.Kind == CadGripKind.ClipVertex).Index,
                     to
                 );
+            }
+
+            if (entity is DxfBlockReference blockRef)
+            {
+                if (grip.Role == CadGripRole.BlockAttribute || grip.Role == CadGripRole.BlockAttributeSecondPoint)
+                {
+                    return DragBlockAttribute(
+                        document,
+                        blockRef,
+                        handle,
+                        grip,
+                        to,
+                        "Grip " + gripIndex,
+                        CadCommands.Values(grip.Point.X, grip.Point.Y),
+                        CadCommands.Values(to.X, to.Y)
+                    );
+                }
+
+                if (grip.Role == CadGripRole.BlockSubEntity)
+                {
+                    GeoVector2 subMoved = to - grip.Point;
+                    return Move(
+                        document,
+                        handle,
+                        "Grip " + gripIndex,
+                        new GeoVector3(subMoved.X, subMoved.Y, 0.0),
+                        CadCommands.Values(subMoved.X, subMoved.Y)
+                    );
+                }
+
+                if (grip.Role >= CadGripRole.ArrayColumnCount)
+                {
+                    return DragArrayGrip(
+                        document,
+                        blockRef,
+                        handle,
+                        grip,
+                        to,
+                        "Grip " + gripIndex,
+                        CadCommands.Values(grip.Point.X, grip.Point.Y),
+                        CadCommands.Values(to.X, to.Y)
+                    );
+                }
             }
 
             if (entity is DxfTable && grip.Kind != CadGripKind.Insertion)
@@ -671,6 +770,42 @@ namespace OpenCAD2D
             if (CadCommands.RevCloudHasFewGrips(document, entity))
             {
                 return DragRevCloud(document, handle, gripIndex, to, property, was, went);
+            }
+
+            if (entity is DxfDBText dbText && IsAlignedOrFit(dbText))
+            {
+                bool isSecond = grip.Role == CadGripRole.TextSecondPoint;
+                GeoPoint3 other = isSecond ? dbText.Position : dbText.AlignmentPoint;
+
+                if (!((to - new GeoPoint2(other.X, other.Y)).Length > Tolerance.Default.EqualPoint))
+                {
+                    return CadEditResult.Refuse("Aligned or fitted text needs two distinct points.");
+                }
+
+                GeoPoint2 from = grip.Point;
+                return Reshape(document, handle, property, was, went, () =>
+                    TryApplyTextDrag((DxfDBText)document.FindEntity(handle), isSecond, from, to, out _)
+                );
+            }
+
+            if (entity is DxfRasterImage raster && !(raster is DxfWipeout))
+            {
+                return DragRasterImage(document, raster, handle, grip, gripIndex, to, property, was, went);
+            }
+
+            if (entity is DxfPdfUnderlay pdfUnderlay)
+            {
+                return DragPdfUnderlay(document, pdfUnderlay, handle, grip, gripIndex, to, property, was, went);
+            }
+
+            if (entity is DxfPolyline3d poly3dEntity)
+            {
+                return DragPolyline3d(document, poly3dEntity, handle, gripIndex, to, property, was, went);
+            }
+
+            if (entity is DxfFace faceEntity)
+            {
+                return DragFace(document, faceEntity, handle, gripIndex, to, property, was, went);
             }
 
             CadEditResult shaped = DragShape(document, entity, handle, gripIndex, to, property, was, went);

@@ -414,6 +414,8 @@ namespace OpenCAD2D
                 "1 lets the arcs of a revision cloud vary in length between the shortest and longest, 0 makes them alike.",
             ["REVCLOUDCREATEMODE"] = "How REVCLOUD is drawn by default: 0 freehand, 1 rectangular, 2 polygonal.",
             ["REVCLOUDGRIPS"] = "1 shows grips at the vertices of a revision cloud, 0 on each of its arcs.",
+            ["GRIPBLOCK"] =
+                "0 puts one grip at a block's insertion point, 1 assigns grips to objects within the block.",
             ["CMLSTYLE"] = "The multiline style MLINE draws with.",
             ["CMLJUST"] = "How MLINE lines up to the points you pick: 0 top, 1 zero, 2 bottom.",
             ["CMLSCALE"] =

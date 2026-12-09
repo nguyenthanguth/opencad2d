@@ -634,6 +634,19 @@ namespace OpenCAD2D
             );
             registry.AddVariable(
                 CadSystemVariable
+                    .Whole(
+                        "GRIPBLOCK",
+                        false,
+                        0,
+                        1,
+                        s => s.Document.GripBlock ? 1 : 0,
+                        (c, v) => c.Document.GripBlock = v != 0
+                    )
+                    .KeptIn(CadVariableStorage.App)
+                    .WithoutUndo()
+            );
+            registry.AddVariable(
+                CadSystemVariable
                     .Number(
                         "REVCLOUDMINARCLENGTH",
                         false,

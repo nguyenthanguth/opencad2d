@@ -320,9 +320,9 @@ namespace OpenCAD2D
                             : ((DxfPolyline)polyline).NumberOfVertices
                     );
 
-        /// <summary>How many segments a polyline draws: one fewer than its vertices, and the closing one where it is closed on more than two.</summary>
+        /// <summary>How many segments a polyline draws: one fewer than its vertices, and the closing one where it is closed on two or more.</summary>
         private static int SegmentsOf(DxfPolyline polyline) =>
-            polyline.Closed && polyline.NumberOfVertices > 2
+            polyline.Closed && polyline.NumberOfVertices > 1
                 ? polyline.NumberOfVertices
                 : polyline.NumberOfVertices - 1;
 

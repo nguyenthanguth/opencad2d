@@ -364,10 +364,17 @@ namespace OpenCAD2D
         /// The array an INSERT is, read back from the drawing: its kind, parameters and items as the action and its body hold
         /// them. Null where the INSERT is no array, or its parameters are not ones this reads (a kind it does not know).
         /// </summary>
-        internal static CadAssocArray ReadArray(CadDocument document, Record record, out List<CadArrayItem> items)
+        internal static CadAssocArray ReadArray(CadDocument document, Record record, out List<CadArrayItem> items) =>
+            ReadArray(document.Database, record, out items);
+
+        /// <summary>
+        /// The array an INSERT is, read back from a database: its kind, parameters and items as the action and its body hold
+        /// them. Null where the INSERT is no array, or its parameters are not ones this reads (a kind it does not know).
+        /// </summary>
+        internal static CadAssocArray ReadArray(DxfDatabase database, Record record, out List<CadArrayItem> items)
         {
             items = new List<CadArrayItem>();
-            DxfFile file = document.Database.File;
+            DxfFile file = database.File;
             IReadOnlyList<DxfTypedValue> groups = record.Body.Groups;
             int at = CadCenterMarks.Start(groups, "AcDbAssocArrayActionBody");
 
@@ -442,7 +449,12 @@ namespace OpenCAD2D
                     array.FromEnd = Number("PathDirection", 1.0) < 0.5;
 
                     DxfCurve path =
-                        record.PathHandle != null ? document.FindEntity(record.PathHandle) as DxfCurve : null;
+                        record.PathHandle != null
+                        && database.TryGetObject(record.PathHandle, out DxfDBObject foundPath)
+                        && foundPath is DxfCurve foundCurve
+                        && !foundCurve.IsErased
+                            ? foundCurve
+                            : null;
 
                     if (path != null)
                     {
@@ -477,8 +489,13 @@ namespace OpenCAD2D
             }
 
             DxfBlockReference arrayInsert =
-                record.InsertHandle != null ? document.FindEntity(record.InsertHandle) as DxfBlockReference : null;
-            DxfBlockTableRecord mainSource = SourceBlock(document.Database, record, arrayInsert);
+                record.InsertHandle != null
+                && database.TryGetObject(record.InsertHandle, out DxfDBObject foundInsert)
+                && foundInsert is DxfBlockReference foundRef
+                && !foundRef.IsErased
+                    ? foundRef
+                    : null;
+            DxfBlockTableRecord mainSource = SourceBlock(database, record, arrayInsert);
             Dictionary<string, DxfBlockReference> itemInserts = null;
 
             if (arrayInsert?.BlockTableRecord != null)

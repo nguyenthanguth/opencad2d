@@ -4,6 +4,12 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Block references now expose grips for visible position-unlocked attributes (`ATTRIB`, honouring `ATTMODE`, moving only the attribute), sub-entity grips when `GRIPBLOCK` is `1` (registered in `SETVAR` `0`/`1`, moving the whole block reference), and parameter grips on rectangular, polar and path associative arrays (`docs/presenter/editing.md`).
+
+- **FIXED.** Added grips and grip dragging for `ARC_DIMENSION` (`DIMARC`), `IMAGE` (frame corners and clip boundaries), `PDFUNDERLAY` (page corners and clip boundaries), `3DPOLY` (simple and spline-fitted), `3DFACE` (3/4 corners keeping Z), and plan dimensions with `Normal.Z < 0` (`docs/presenter/editing.md`).
+
+- **FIXED.** Added missing grips on `DIMORDINATE` (datum origin and text), `DIMRADIUS` (centre keeping radius), `TEXT`/`ATTDEF` (second grip for Aligned, Fit and non-Left-Baseline justifications), and closed two-vertex `LWPOLYLINE`/`POLYLINE` entities such as `DONUT` (closing segment midpoint and `AddVertex` splitting) (`docs/presenter/editing.md`).
+
 - **FIXED.** Copying every member of a selectable group together (`COPY` including `Array`, `COPYTOLAYER`/`-COPYTOLAYER`, `MIRROR`, `ROTATE` Copy, `SCALE` Copy, grip copies, `CadEditor.Copy` and Remote copy) now creates a selectable anonymous group (`*A1`, `*A2`, ...) preserving member order (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now prompts `A group with same objects already exists.  Create a new group anyway? [Yes/No]: <N>:` when an existing group holds the exact same objects (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now writes `Unnamed group has been created.` for unnamed groups and `Nothing selected, no group created.` on empty selection (`docs/presenter/editing.md`).
