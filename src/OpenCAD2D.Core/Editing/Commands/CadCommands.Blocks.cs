@@ -3460,6 +3460,19 @@ namespace OpenCAD2D
                 }
             });
             SetTextSizeTyped(c, request.Height);
+
+            // AutoCAD 2021: -ATTDEF multiline Style keeps TEXTSTYLE unchanged while updating the chosen variable-height
+            // style's last height (group 42 / PriorSize) to the height used.
+            if (request.MultilineBox && request.TextStyle != null && c.Database.TextStyleTable.Has(request.TextStyle))
+            {
+                DxfTextStyleTableRecord chosen = c.Database.TextStyleTable[request.TextStyle];
+
+                if (chosen.TextSize <= 0.0 && Math.Abs(chosen.PriorSize - request.Height) > 1E-9)
+                {
+                    string chosenName = chosen.Name;
+                    c.Apply(null, s => s.Database.TextStyleTable[chosenName].PriorSize = request.Height);
+                }
+            }
         }
 
         /// <summary>
