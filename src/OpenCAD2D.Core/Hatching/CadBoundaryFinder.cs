@@ -1537,26 +1537,19 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Shared endpoint-clustering and closed-chain extractor used by both <see cref="CadCommands.RegionLoops(CadDocument, IEnumerable{string}, Tolerance, out int)"/>
-        /// (3D, <paramref name="requireSimpleDegree2"/> = true: components where every vertex has degree 2) and
-        /// <see cref="FromObjects"/> open-curve chaining (2D, <paramref name="requireSimpleDegree2"/> = false:
-        /// O(n) queue-based loose-end pruning followed by ordered closed-chain walks).
+        /// Clusters curve endpoints within <paramref name="tolerance"/> using a spatial hash grid (falling back to linear scan
+        /// when coordinates would overflow 64-bit grid indices). Shared by <see cref="ChainClosedLoops"/> and
+        /// <see cref="PlanarFaceLoops"/>.
         /// </summary>
-        internal static List<List<(int Index, bool Reversed)>> ChainClosedLoops(
+        private static int ClusterEndpoints(
             IReadOnlyList<GeoPoint3> starts,
             IReadOnlyList<GeoPoint3> ends,
             double tolerance,
-            bool requireSimpleDegree2
+            out int[] startNode,
+            out int[] endNode
         )
         {
-            var chains = new List<List<(int Index, bool Reversed)>>();
             int count = starts.Count;
-
-            if (count == 0)
-            {
-                return chains;
-            }
-
             double cell = Math.Max(tolerance, 1E-9);
             const double MaxCells = 1E15;
 
@@ -1652,8 +1645,8 @@ namespace OpenCAD2D
                 return made;
             }
 
-            var startNode = new int[count];
-            var endNode = new int[count];
+            startNode = new int[count];
+            endNode = new int[count];
 
             for (int i = 0; i < count; i++)
             {
@@ -1661,66 +1654,25 @@ namespace OpenCAD2D
                 endNode[i] = MergeNode(ends[i]);
             }
 
-            int nodeCount = points.Count;
+            return points.Count;
+        }
+
+        /// <summary>
+        /// Iteratively prunes degree-1 loose ends and their incident edges in O(V + E). Shared by
+        /// <see cref="ChainClosedLoops"/> and <see cref="PlanarFaceLoops"/>.
+        /// </summary>
+        private static void PruneLooseEnds(
+            int count,
+            int nodeCount,
+            int[] startNode,
+            int[] endNode,
+            out bool[] active,
+            out List<int>[] adj
+        )
+        {
             var degree = new int[nodeCount];
-
-            if (requireSimpleDegree2)
-            {
-                var parent = new int[nodeCount];
-
-                for (int v = 0; v < nodeCount; v++)
-                {
-                    parent[v] = v;
-                }
-
-                int Find(int i)
-                {
-                    while (parent[i] != i)
-                    {
-                        parent[i] = parent[parent[i]];
-                        i = parent[i];
-                    }
-
-                    return i;
-                }
-
-                for (int i = 0; i < count; i++)
-                {
-                    int a = startNode[i];
-                    int b = endNode[i];
-                    degree[a]++;
-                    degree[b]++;
-                    parent[Find(a)] = Find(b);
-                }
-
-                var sets = new Dictionary<int, List<int>>();
-
-                for (int i = 0; i < count; i++)
-                {
-                    int root = Find(startNode[i]);
-
-                    if (!sets.TryGetValue(root, out List<int> members))
-                    {
-                        members = new List<int>();
-                        sets.Add(root, members);
-                    }
-
-                    members.Add(i);
-                }
-
-                foreach (List<int> members in sets.Values.OrderBy(m => m[0]))
-                {
-                    if (members.All(i => degree[startNode[i]] == 2 && degree[endNode[i]] == 2))
-                    {
-                        chains.Add(members.Select(i => (i, false)).ToList());
-                    }
-                }
-
-                return chains;
-            }
-
-            var active = new bool[count];
-            var adj = new List<int>[nodeCount];
+            active = new bool[count];
+            adj = new List<int>[nodeCount];
 
             for (int i = 0; i < count; i++)
             {
@@ -1779,6 +1731,346 @@ namespace OpenCAD2D
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// Extracts all simple planar face cycles (each bounded face and any simple outer boundary cycle, deduplicated by
+        /// undirected edge set) from coplanar open curves after pruning degree-1 dangling tails, matching AutoCAD 2021's
+        /// REGION loop extraction on shared-edge grids and corner-dangling tails.
+        /// </summary>
+        internal static List<List<(int Index, bool Reversed)>> PlanarFaceLoops(
+            IReadOnlyList<GeoPoint3> starts,
+            IReadOnlyList<GeoPoint3> ends,
+            Func<int, bool, double> outgoingAngle,
+            Func<int, bool, double> signedCurvature,
+            Func<int, bool, double> stepAngle,
+            Tolerance tolerance
+        )
+        {
+            var loops = new List<List<(int Index, bool Reversed)>>();
+            int count = starts.Count;
+
+            if (count == 0)
+            {
+                return loops;
+            }
+
+            int nodeCount = ClusterEndpoints(
+                starts,
+                ends,
+                tolerance.EqualPoint,
+                out int[] startNode,
+                out int[] endNode
+            );
+            PruneLooseEnds(count, nodeCount, startNode, endNode, out bool[] active, out _);
+
+            // An open curve whose own endpoints meet forms a single-curve loop directly.
+            for (int e = 0; e < count; e++)
+            {
+                if (active[e] && startNode[e] == endNode[e])
+                {
+                    loops.Add(new List<(int Index, bool Reversed)> { (e, false) });
+                    active[e] = false;
+                }
+            }
+
+            static double WrapSigned(double delta)
+            {
+                while (delta <= -Math.PI)
+                {
+                    delta += 2.0 * Math.PI;
+                }
+
+                while (delta > Math.PI)
+                {
+                    delta -= 2.0 * Math.PI;
+                }
+
+                return delta;
+            }
+
+            static double Sanitize(double value) => double.IsNaN(value) || double.IsInfinity(value) ? 0.0 : value;
+
+            double angTol = Math.Max(tolerance.EqualVector, 1E-9);
+            double curvTol = Math.Max(tolerance.EqualVector * 1E-4, 1E-9);
+            int halfCount = count * 2;
+            var outgoing = new List<int>[nodeCount];
+            var angles = new double[halfCount];
+            var curvatures = new double[halfCount];
+            var steps = new double[halfCount];
+
+            for (int e = 0; e < count; e++)
+            {
+                if (!active[e])
+                {
+                    continue;
+                }
+
+                int fwd = e * 2;
+                int rev = fwd + 1;
+                angles[fwd] = WrapSigned(Sanitize(outgoingAngle(e, false)));
+                curvatures[fwd] = Sanitize(signedCurvature(e, false));
+                steps[fwd] = WrapSigned(Sanitize(stepAngle(e, false)));
+                angles[rev] = WrapSigned(Sanitize(outgoingAngle(e, true)));
+                curvatures[rev] = Sanitize(signedCurvature(e, true));
+                steps[rev] = WrapSigned(Sanitize(stepAngle(e, true)));
+                (outgoing[startNode[e]] ?? (outgoing[startNode[e]] = new List<int>(4))).Add(fwd);
+                (outgoing[endNode[e]] ?? (outgoing[endNode[e]] = new List<int>(4))).Add(rev);
+            }
+
+            var rank = new int[halfCount];
+
+            for (int v = 0; v < nodeCount; v++)
+            {
+                List<int> list = outgoing[v];
+
+                if (list == null)
+                {
+                    continue;
+                }
+
+                list.Sort(
+                    (a, b) =>
+                    {
+                        int cmp = angles[a].CompareTo(angles[b]);
+                        return cmp != 0 ? cmp : a.CompareTo(b);
+                    }
+                );
+
+                // Group outgoing half-edges whose tangent angles agree within angTol (including across the +-pi wrap),
+                // then order each tangent group by signed curvature first and fall back to each edge's own relative
+                // step angle only when curvatures agree within curvTol.
+                if (list.Count > 1)
+                {
+                    var groups = new List<List<int>>();
+
+                    for (int k = 0; k < list.Count; k++)
+                    {
+                        int h = list[k];
+
+                        if (groups.Count > 0 && angles[h] - angles[groups[groups.Count - 1][0]] <= angTol)
+                        {
+                            groups[groups.Count - 1].Add(h);
+                        }
+                        else
+                        {
+                            groups.Add(new List<int> { h });
+                        }
+                    }
+
+                    if (
+                        groups.Count > 1
+                        && Math.Abs(WrapSigned(angles[groups[0][0]] - angles[groups[groups.Count - 1][0]])) <= angTol
+                    )
+                    {
+                        groups[groups.Count - 1].AddRange(groups[0]);
+                        groups.RemoveAt(0);
+                    }
+
+                    list.Clear();
+
+                    foreach (List<int> group in groups)
+                    {
+                        if (group.Count == 1)
+                        {
+                            list.Add(group[0]);
+                            continue;
+                        }
+
+                        group.Sort(
+                            (a, b) =>
+                            {
+                                int cmp = curvatures[a].CompareTo(curvatures[b]);
+                                return cmp != 0 ? cmp : a.CompareTo(b);
+                            }
+                        );
+
+                        var subGroups = new List<List<int>>();
+
+                        for (int k = 0; k < group.Count; k++)
+                        {
+                            int h = group[k];
+
+                            if (subGroups.Count > 0)
+                            {
+                                double anchor = curvatures[subGroups[subGroups.Count - 1][0]];
+                                double scale = Math.Max(1.0, Math.Max(Math.Abs(anchor), Math.Abs(curvatures[h])));
+
+                                if (curvatures[h] - anchor <= curvTol * scale)
+                                {
+                                    subGroups[subGroups.Count - 1].Add(h);
+                                    continue;
+                                }
+                            }
+
+                            subGroups.Add(new List<int> { h });
+                        }
+
+                        foreach (List<int> subGroup in subGroups)
+                        {
+                            if (subGroup.Count > 1)
+                            {
+                                subGroup.Sort(
+                                    (a, b) =>
+                                    {
+                                        int cmp = WrapSigned(steps[a] - angles[a])
+                                            .CompareTo(WrapSigned(steps[b] - angles[b]));
+                                        return cmp != 0 ? cmp : a.CompareTo(b);
+                                    }
+                                );
+                            }
+
+                            list.AddRange(subGroup);
+                        }
+                    }
+                }
+
+                for (int k = 0; k < list.Count; k++)
+                {
+                    rank[list[k]] = k;
+                }
+            }
+
+            int FromNode(int h) => (h & 1) == 0 ? startNode[h >> 1] : endNode[h >> 1];
+            int ToNode(int h) => (h & 1) == 0 ? endNode[h >> 1] : startNode[h >> 1];
+
+            var visited = new bool[halfCount];
+            var seenEdgeSets = new HashSet<string>(StringComparer.Ordinal);
+            var candidates = new List<(int MinEdge, string Key, List<(int Index, bool Reversed)> Chain)>();
+
+            for (int start = 0; start < halfCount; start++)
+            {
+                if (!active[start >> 1] || visited[start])
+                {
+                    continue;
+                }
+
+                var walk = new List<int>();
+                int cur = start;
+
+                while (!visited[cur])
+                {
+                    visited[cur] = true;
+                    walk.Add(cur);
+                    int v = ToNode(cur);
+                    List<int> outList = outgoing[v];
+
+                    if (outList == null || outList.Count == 0)
+                    {
+                        cur = -1;
+                        break;
+                    }
+
+                    int twin = cur ^ 1;
+                    int nextPos = (rank[twin] - 1 + outList.Count) % outList.Count;
+                    cur = outList[nextPos];
+                }
+
+                if (cur != start || walk.Count < 2)
+                {
+                    continue;
+                }
+
+                // Keep only simple cycles: every visited vertex and every undirected edge must be unique.
+                var usedNodes = new HashSet<int>();
+                var usedEdges = new List<int>(walk.Count);
+                bool simple = true;
+
+                for (int i = 0; i < walk.Count; i++)
+                {
+                    int h = walk[i];
+
+                    if (!usedNodes.Add(FromNode(h)))
+                    {
+                        simple = false;
+                        break;
+                    }
+
+                    usedEdges.Add(h >> 1);
+                }
+
+                if (!simple)
+                {
+                    continue;
+                }
+
+                usedEdges.Sort();
+
+                for (int i = 1; i < usedEdges.Count; i++)
+                {
+                    if (usedEdges[i] == usedEdges[i - 1])
+                    {
+                        simple = false;
+                        break;
+                    }
+                }
+
+                if (!simple)
+                {
+                    continue;
+                }
+
+                string key = string.Join(",", usedEdges);
+
+                if (!seenEdgeSets.Add(key))
+                {
+                    continue;
+                }
+
+                var chain = new List<(int Index, bool Reversed)>(walk.Count);
+
+                for (int i = 0; i < walk.Count; i++)
+                {
+                    int h = walk[i];
+                    chain.Add((h >> 1, (h & 1) != 0));
+                }
+
+                candidates.Add((usedEdges[0], key, chain));
+            }
+
+            candidates.Sort(
+                (a, b) =>
+                {
+                    int cmp = a.MinEdge.CompareTo(b.MinEdge);
+
+                    if (cmp != 0)
+                    {
+                        return cmp;
+                    }
+
+                    cmp = a.Chain.Count.CompareTo(b.Chain.Count);
+                    return cmp != 0 ? cmp : string.CompareOrdinal(a.Key, b.Key);
+                }
+            );
+
+            foreach ((_, _, List<(int Index, bool Reversed)> chain) in candidates)
+            {
+                loops.Add(chain);
+            }
+
+            return loops;
+        }
+
+        /// <summary>
+        /// Shared endpoint-clustering and closed-chain extractor used by <see cref="FromObjects"/> open-curve chaining
+        /// (O(n) queue-based loose-end pruning followed by ordered closed-chain walks).
+        /// </summary>
+        internal static List<List<(int Index, bool Reversed)>> ChainClosedLoops(
+            IReadOnlyList<GeoPoint3> starts,
+            IReadOnlyList<GeoPoint3> ends,
+            double tolerance
+        )
+        {
+            var chains = new List<List<(int Index, bool Reversed)>>();
+            int count = starts.Count;
+
+            if (count == 0)
+            {
+                return chains;
+            }
+
+            int nodeCount = ClusterEndpoints(starts, ends, tolerance, out int[] startNode, out int[] endNode);
+            PruneLooseEnds(count, nodeCount, startNode, endNode, out bool[] active, out List<int>[] adj);
 
             var consumed = new bool[count];
             var inChainStamp = new int[count];
@@ -1892,12 +2184,7 @@ namespace OpenCAD2D
                 ends[i] = new GeoPoint3(pieces[i].End.X, pieces[i].End.Y, 0.0);
             }
 
-            List<List<(int Index, bool Reversed)>> chains = ChainClosedLoops(
-                starts,
-                ends,
-                tol,
-                requireSimpleDegree2: false
-            );
+            List<List<(int Index, bool Reversed)>> chains = ChainClosedLoops(starts, ends, tol);
             var consumed = new bool[count];
 
             foreach (List<(int Index, bool Reversed)> chainIndices in chains)

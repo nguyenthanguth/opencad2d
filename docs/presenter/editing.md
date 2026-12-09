@@ -862,11 +862,10 @@ in the drawing does not stop it. With the object type Region (`HPBOUND` 0), -BOU
 spline still refuses (ACIS spline surfaces are not written).
 
 REGION asks `Select objects:` and makes a region of every closed loop the objects make: a circle, a whole ellipse and a closed
-polyline each alone, and lines, arcs, elliptical arcs and open polylines (the old heavy 2D POLYLINE too) whose ends meet two and two (four LINEs round a
-rectangle are one loop). When every open edge in the selection is a line on one 3D line, it writes `All open edges cannot be colinear.` before the loop count. It says `5 loops extracted.` and `5 Regions created.` as AutoCAD 2021 does of eight objects (a
-rectangle, two circles, four lines and a polyline of bulges), erases the source curves of extracted loops when `DELOBJ` is non-zero (default `3`; `DELOBJ = 0` retains them), and makes the regions as one undo step on the current layer (selecting nothing exits quietly); a
-circle inside a rectangle is a region of its own, not a hole (SUBTRACT makes one). Lines that meet three at
-a point, a loop out of one plane and a closed spline make none (the spline is said). The data is written for the
+polyline (lightweight or heavy 2D, including curve-fitted and spline-fitted) each alone, and coplanar lines, arcs, elliptical arcs and open polylines (including curve-fitted and spline-fitted heavy 2D `POLYLINE`) that close simple planar faces after pruning degree-1 dangling tails (four LINEs round a
+rectangle are one loop; a square with a corner dangling tail makes one region and keeps the tail; seven LINEs forming two adjacent 10 by 10 squares make three regions of areas 100, 100 and 200; eight LINEs forming two corner-sharing squares make two). When every open edge in the selection is a line on one 3D line, it writes `All open edges cannot be colinear.` before the loop count; when open edges are not coplanar, it writes `Open objects must be coplanar.` (omitting `N loop(s) extracted.`) while still building regions from any closed objects selected alongside them. Self-intersecting or degenerate loops are rejected with `N loop(s) rejected.` and AutoCAD 2021's reason lines (`Self intersections`, `Vertex with degree greater than two`, or `Unable to cover wire`) without deleting their source curves. It says `5 loops extracted.` and `5 Regions created.` as AutoCAD 2021 does of eight objects (a
+rectangle, two circles, four lines and a polyline of bulges), erases the source curves of created regions when `DELOBJ` is non-zero (default `3`; `DELOBJ = 0` retains them), and makes the regions as one undo step on the current layer (selecting nothing exits quietly); a
+circle inside a rectangle is a region of its own, not a hole (SUBTRACT makes one). A closed spline makes none (the spline is said). The data is written for the
 drawing's version, SAT text up to R2010 and SAB in the data store of the file from R2013
 ([regions](https://github.com/nguyenthanguth/GeometryHelper/blob/main/src/GeometryHelper/docs/dxf/entities.md#regions)); a region is drawn by the curves of its loops, listed by LIST (`Area:`, `Perimeter:`
 and the bounding box, as AutoCAD lists one), measured by AREA and MEASUREGEOM (`Area = 1121.4602, Trimmed area = 0.0000 , Perimeter = 171.4159`; `AREA Object` writes `Selected object does not have an area` and keeps asking `Select objects:` on lines, arcs, rays or xlines, and Add/Subtract mode prints `Total area = ...` again on Enter after measuring at least one area),
@@ -888,8 +887,8 @@ still an arc; two far apart give one region of two faces, which EXPLODE breaks i
 are passed over, and of regions in several planes those of the plane most of them share are combined and the others left as they are; fewer than two say `At least 2 solids, surfaces, or coplanar regions
 must be selected.`, and nothing chosen ends it with no word. SUBTRACT (`SU`) writes `Select solids, surfaces, and regions to
 subtract from ..`, asks `Select objects:`, writes `Select solids, surfaces, and regions to subtract ..` and asks again: the second
-choice is taken from the union of the first (the box less the circle of radius 10 on its edge has area 1 042.92, less a circle
-of radius 5 inside it, a face with a hole of 1 121.46); a choice that holds no region says `No solids, surfaces, or regions
+choice is taken from the union of the first, excluding any region already chosen in the first set (the box less the circle of radius 10 on its edge has area 1 042.92, less a circle
+of radius 5 inside it, a face with a hole of 1 121.46); a choice that holds no remaining region says `No solids, surfaces, or regions
 selected.`, and fewer than two coplanar in all `At least two solids, surfaces, or coplanar regions must be selected.` INTERSECT
 (`IN`) keeps what every region chosen covers (two circles of radius 10 ten apart, a lens of 122.84). Where nothing is left
 the three say `Null region created - deleted` and erase them all. Each is one undo step, and the answer keeps arcs and ellipses
@@ -2794,7 +2793,7 @@ and MASSPROP writes fixed decimals to LUPREC places with `in`, `sq in` and `sq i
 Architectural units. LIST writes AutoCAD 2021's header (`Layout:` in Paper space, `Color:` and `Linetype:` when either is
 not BYLAYER, and `Visual Style:` for viewports) and format for 2D/3D LINE (with `In Current UCS, Length =` and `3D Length`
 when Delta Z is non-zero), CIRCLE, ARC, LWPOLYLINE (constant or per-vertex widths and bulge arc details), heavy 2D POLYLINE
-(with VERTEX and END SEQUENCE), SPLINE, ELLIPSE, TEXT, MTEXT (keeping raw formatting codes in `Contents:` with `Line spacing`, `Attachment` and `Flow direction`), BLOCK REFERENCE (with InsUnits, conversion, scaling/exploding
+(with `Open spline`/`Closed spline`, all `VERTEX` records labelled `(Spline control point)`, `(Inserted by spline fitting)` or `(Inserted by curve fitting)`, accurate bulge arc details, `Curve direction:` for user tangents, and `END SEQUENCE`), SPLINE, ELLIPSE, TEXT, MTEXT (keeping raw formatting codes in `Contents:` with `Line spacing`, `Attachment` and `Flow direction`), BLOCK REFERENCE (with InsUnits, conversion, scaling/exploding
 flags, ATTRIBUTE records and END SEQUENCE), VIEWPORT, RAY, XLINE, REGION, HATCH and DIMENSION: an elliptical arc from 30 to 120 degrees "Start Angle: 60" and "End Angle: 330" with ANGBASE 90 and ANGDIR 1,
 the obliquing and text angles of a dimension as directions (30 reads 60), and the rotation of a rotated dimension as an
 amount turned, by ANGDIR alone (30 reads 330 clockwise, whatever ANGBASE is), using AutoCAD 2021's `1E-6` rad angle
@@ -3962,11 +3961,11 @@ tolerance (`SKTOLERANCE`, 0.5 by default) is kept for the session and passed as 
 if a spline cannot be fitted through the recorded points, SKETCH writes `*Invalid* The spline cannot be made through those points.`
 and leaves no entity for that stroke. The command's strokes are one undo step.
 
-**MASSPROP** asks `Select objects:` and writes AutoCAD's report for the regions selected together, flat on the XY plane: the area and
-perimeter (holes taken away from the area, added to the perimeter), the bounding box, the centroid, the moments of inertia and the
+**MASSPROP** asks `Select objects:` and writes AutoCAD's report for the selected regions coplanar with the first selected region, ignoring regions on other planes with `N region(s) ignored.`. For regions flat on the XY plane (`Z = 0`), it writes the area and
+perimeter (holes taken away from the area, added to the perimeter), the 2D bounding box, the 2D centroid, the moments of inertia and the
 product of inertia about the origin (AutoCAD's product is the integral of x times y with its sign changed: -6 250 000.0000 for a rectangle
 100 by 50 from the origin), the radii of gyration, and the principal moments I and J about the centroid with the directions of their axes
-(I along the axis between -45 and 45 degrees, J a quarter turn after it). A rectangle 100 by 50 gives area 5 000, perimeter 300, moments
+(I along the axis between -45 and 45 degrees, J a quarter turn after it); for coplanar regions on any other plane (`Z != 0` or tilted), it writes area, perimeter, 3D bounding box (`X`, `Y`, `Z`) and 3D centroid (`X`, `Y`, `Z`) without 2D moments, matching AutoCAD 2021. A rectangle 100 by 50 gives area 5 000, perimeter 300, moments
 4 166 666.6667 and 16 666 666.6667, I 1 041 666.6667 along [1.0000 0.0000] and J 4 166 666.6667 along [0.0000 1.0000]. The integrals
 are taken round the boundary by Gauss-Legendre quadrature in pieces of 30 degrees, so a disc is exact to about 1E-12. `Nothing selected.`
 and `No solids or regions selected.` are AutoCAD's words. Then `Write analysis to a file? [Yes/No] <N>:`; Yes asks `Enter file name

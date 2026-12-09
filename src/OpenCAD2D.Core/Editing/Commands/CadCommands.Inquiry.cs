@@ -1008,7 +1008,10 @@ namespace OpenCAD2D
         private static IEnumerable<string> ListedPolyline2d(CadCommandContext c, DxfPolyline2d poly2d, CadSpace space)
         {
             Tolerance tol = c.Session.Tolerance;
-            yield return poly2d.Closed ? "            Closed" : "              Open";
+            bool isSpline =
+                poly2d.PolyType == DxfPoly2dType.QuadSplinePoly || poly2d.PolyType == DxfPoly2dType.CubicSplinePoly;
+            yield return (poly2d.Closed ? "            Closed" : "              Open")
+                + (isSpline ? " spline" : string.Empty);
 
             if (
                 Math.Abs(poly2d.DefaultStartWidth) > tol.EqualPoint
@@ -1023,7 +1026,24 @@ namespace OpenCAD2D
             yield return (poly2d.Closed ? "         perimeter   " : "            length   ")
                 + c.FormatLength(poly2d.Length);
 
-            List<DxfVertex2d> vertices = CadProperties.VerticesOf(poly2d);
+            var vertices = new List<DxfVertex2d>();
+
+            foreach (DxfVertex2d v in poly2d)
+            {
+                vertices.Add(v);
+            }
+            var drawnIndexByRaw = new Dictionary<int, int>(vertices.Count);
+            var drawn = new List<DxfVertex2d>(vertices.Count);
+
+            for (int i = 0; i < vertices.Count; i++)
+            {
+                if (!(isSpline && vertices[i].VertexType == DxfVertex2dType.SplineControlVertex))
+                {
+                    drawnIndexByRaw.Add(i, drawn.Count);
+                    drawn.Add(vertices[i]);
+                }
+            }
+
             bool anyWidth =
                 Math.Abs(poly2d.DefaultStartWidth) > tol.EqualPoint
                 || Math.Abs(poly2d.DefaultEndWidth) > tol.EqualPoint
@@ -1058,19 +1078,38 @@ namespace OpenCAD2D
                     yield return "      ending width " + c.FormatLength(vertex.EndWidth).PadLeft(9);
                 }
 
-                if (Math.Abs(vertex.Bulge) > tol.EqualVector)
+                if (vertex.VertexType == DxfVertex2dType.SplineControlVertex)
+                {
+                    yield return "                   (Spline control point)";
+                }
+                else if (vertex.VertexType == DxfVertex2dType.SplineFitVertex)
+                {
+                    yield return "                   (Inserted by spline fitting)";
+                }
+                else if (vertex.VertexType == DxfVertex2dType.CurveFitVertex)
+                {
+                    yield return "                   (Inserted by curve fitting)";
+                }
+
+                if (drawnIndexByRaw.TryGetValue(i, out int drawnIndex) && Math.Abs(vertex.Bulge) > tol.EqualVector)
                 {
                     yield return "             bulge " + c.FormatLength(vertex.Bulge).PadLeft(9);
 
-                    if (i + 1 < vertices.Count || poly2d.Closed)
+                    if (drawnIndex + 1 < drawn.Count || poly2d.Closed)
                     {
-                        GeoPoint3 next = vertices[(i + 1) % vertices.Count].Position;
+                        GeoPoint3 next = drawn[(drawnIndex + 1) % drawn.Count].Position;
 
                         foreach (string arcLine in ListedBulgeArc(c, vertex.Position, next, vertex.Bulge, false))
                         {
                             yield return arcLine;
                         }
                     }
+                }
+
+                if (vertex.TangentUsed)
+                {
+                    string tangentText = c.FormatAngle(c.Session.CountAngle(c.Session.Ucs.AngleToUcs(vertex.Tangent)));
+                    yield return "  Curve direction: " + tangentText.PadLeft(6);
                 }
             }
 

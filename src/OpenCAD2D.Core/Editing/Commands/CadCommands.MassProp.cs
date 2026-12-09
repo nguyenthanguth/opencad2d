@@ -7,13 +7,13 @@ using GeometryHelper.Dxf;
 namespace OpenCAD2D
 {
     /// <summary>
-    /// MASSPROP for regions: "Select objects:", then the report AutoCAD 2021 writes (<see cref="CadMassProperties"/>): the area
-    /// and perimeter, the bounding box, the centroid, the moments of inertia and the product of inertia about the origin, the
-    /// radii of gyration, and the principal moments and directions about the centroid, of all the regions selected together. Then
+    /// MASSPROP for regions: "Select objects:", then the report AutoCAD 2021 writes (<see cref="CadMassProperties"/>): full
+    /// 2D area, perimeter, bounding box, centroid, moments of inertia, product of inertia, radii of gyration and principal
+    /// moments when the regions lie on the XY plane (Z = 0), or area, perimeter, 3D bounding box and 3D centroid on any other
+    /// plane. Regions not coplanar with the first selected region are ignored with "N region(s) ignored.". Then
     /// "Write analysis to a file? [Yes/No] &lt;N&gt;:"; Yes asks "Enter file name &lt;plan.mpr&gt;:" and writes the report to that
     /// file as AutoCAD writes its .mpr. "Nothing selected." and "No solids or regions selected." are AutoCAD's words where
-    /// nothing, or nothing of a region, was picked. The regions have to lie flat on the XY plane; the 3D solids MASSPROP also
-    /// takes are not part of the presenter.
+    /// nothing, or nothing of a region, was picked. The 3D solids MASSPROP also takes are not part of the presenter.
     /// </summary>
     internal static partial class CadCommands
     {
@@ -33,8 +33,10 @@ namespace OpenCAD2D
             }
 
             var shapes = new List<DxfRegionShape>();
+            IReadOnlyList<string> ordered =
+                c.Input.PickOrder.Count == c.Input.Handles.Count ? c.Input.PickOrder : c.Input.Handles;
 
-            foreach (string handle in c.Input.Handles)
+            foreach (string handle in ordered)
             {
                 if (
                     c.Document.FindEntity(handle) is DxfUnknownEntity region
@@ -52,16 +54,26 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            foreach (DxfRegionShape shape in shapes)
+            // AutoCAD 2021 keeps regions coplanar with the first selected region and reports the rest as ignored.
+            DxfRegionShape reference = shapes[0];
+            var coplanar = new List<DxfRegionShape>(shapes.Count) { reference };
+
+            for (int i = 1; i < shapes.Count; i++)
             {
-                if (Math.Abs(shape.Normal.Z) < 1.0 - 1E-9)
+                if (shapes[i].IsCoplanarWith(reference, c.Session.Tolerance))
                 {
-                    c.Write("MASSPROP takes regions that lie flat on the XY plane; one of them does not.");
-                    yield break;
+                    coplanar.Add(shapes[i]);
                 }
             }
 
-            CadMassProperties found = CadMassProperties.Of(shapes);
+            int ignored = shapes.Count - coplanar.Count;
+
+            if (ignored > 0)
+            {
+                c.Write(Count(ignored, "region", "regions") + " ignored.");
+            }
+
+            CadMassProperties found = CadMassProperties.Of(coplanar, c.Session.Tolerance);
 
             if (found == null)
             {
