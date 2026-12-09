@@ -70,8 +70,8 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void FromOffsetDirectDistance_Keeps3DZFromBasePoint_MatchesAutoCad2021()
         {
-            // AutoCAD 2021 (accoreconsole, .claude/tmp/nit40-acad/probe-basez.utf8.txt C3 and
-            // .claude/tmp/fz41-acad/probe-fromz.utf8.txt F1..F11a): headless cursor ~(-4.99062, -4.99062).
+            // AutoCAD 2021 (accoreconsole probes of nit40 case C3 and fz41 cases F1..F11a, values written inline below):
+            // headless cursor ~(-4.99062, -4.99062).
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
             GeoPoint2 acadCursor = P(-4.99062, -4.99062);
@@ -104,6 +104,10 @@ namespace OpenCAD2D.UnitTest
             document.Database.Elevation = 10.0;
             Run(session, "LINE", "10,20,7", "FROM", "0,0,3", "@2,4", Enter);
             Near(new GeoPoint3(2.0, 4.0, 3.0), All<DxfLine>(document.ModelSpace).Last().EndPoint, 1E-6);
+
+            // Polar offset @5<30 at ELEVATION 10 keeps the base point's Z=3 as well: AutoCAD 2021 gives (4.33013, 2.5, 3).
+            Run(session, "LINE", "10,20,7", "FROM", "0,0,3", "@5<30", Enter);
+            Near(new GeoPoint3(4.33013, 2.5, 3.0), All<DxfLine>(document.ModelSpace).Last().EndPoint, 1E-4);
 
             // F6: 3D relative offset @2,4,6 adds dz to base Z -> (2, 4, 9).
             document.Database.Elevation = 0.0;
