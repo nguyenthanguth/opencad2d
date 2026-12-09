@@ -66,7 +66,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** `JOIN` now supports single-source mode prompts (`Select arcs / elliptical arcs to join to source or [cLose]:`, `Select lines to join to source:`, `Select objects to join to source:`, `Select any open curves to join to source:`) and re-prompts on unsupported sources (`docs/presenter/editing.md`).
 - **FIXED.** `JOIN` `cLose` on an elliptical arc now preserves its start parameter (`EndParam = StartParam + 2π`) (`docs/presenter/editing.md`).
 - **FIXED.** `JOIN` now combines joined and discarded counts on one line (`docs/presenter/editing.md`).
-- **FIXED.** `JOIN` now follows selection pick order so an elliptical arc picked first with a touching `SPLINE` writes `2 objects converted to 1 spline` (`docs/presenter/editing.md`).
+- **FIXED.** `JOIN` now follows selection pick order: the first object picked (newest first in a window) gives the result its layer, and an elliptical arc picked first with a touching `SPLINE` writes `2 objects converted to 1 spline` (`docs/presenter/editing.md`).
 - **FIXED.** `PEDIT` `Edit vertex -> Break` now splits open and closed polylines at a single interior vertex (`docs/presenter/editing.md`).
 - **FIXED.** `PEDIT` now retains `LWPOLYLINE` vertex tangents during a session to apply on `Fit` (`docs/presenter/editing.md`).
 - **FIXED.** `PEDIT` `Multiple` now returns to `Select polyline or [Multiple]:` when no polylines remain (`docs/presenter/editing.md`).
