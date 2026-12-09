@@ -2223,30 +2223,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Maps drawing $INSUNITS to the unit stored in RASTERVARIABLES group 72, as AutoCAD 2021 maps it.</summary>
-        internal static DxfUnit RasterUnitFromInsunits(DxfUnits units)
-        {
-            switch (units)
-            {
-                case DxfUnits.Millimeters:
-                    return DxfUnit.Millimeter;
-                case DxfUnits.Centimeters:
-                    return DxfUnit.Centimeter;
-                case DxfUnits.Meters:
-                    return DxfUnit.Meter;
-                case DxfUnits.Kilometers:
-                    return DxfUnit.Kilometer;
-                case DxfUnits.Inches:
-                    return DxfUnit.Inch;
-                case DxfUnits.Feet:
-                    return DxfUnit.Foot;
-                case DxfUnits.Yards:
-                    return DxfUnit.Yard;
-                case DxfUnits.Miles:
-                    return DxfUnit.Mile;
-                default:
-                    return DxfUnit.None;
-            }
-        }
+        internal static DxfUnit RasterUnitFromInsunits(DxfUnits units) => (DxfUnit)DxfRasterVariables.UnitNumber(units);
 
         /// <summary>Maps RASTERVARIABLES group 72 back to drawing $INSUNITS.</summary>
         private static DxfUnits InsunitsFromRasterUnit(DxfUnit unit)

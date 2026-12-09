@@ -2826,6 +2826,8 @@ namespace OpenCAD2D
 
             try
             {
+                target.Insunits = units;
+
                 if (entities.Count > 0)
                 {
                     IReadOnlyList<DxfEntity> copies = c.Database.WblockCloneObjects(entities, target.ModelSpace);
@@ -2843,7 +2845,6 @@ namespace OpenCAD2D
                     }
                 }
 
-                target.Insunits = units;
                 c.Document.ThrowIfDryRun();
                 string full = Path.GetFullPath(
                     !Path.IsPathRooted(path) && !string.IsNullOrEmpty(c.Document.DrawingFolder)
