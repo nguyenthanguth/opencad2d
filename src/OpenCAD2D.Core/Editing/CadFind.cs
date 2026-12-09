@@ -63,7 +63,9 @@ namespace OpenCAD2D
             string target,
             int row,
             int column,
-            int count
+            int count,
+            string part = "",
+            bool canReplace = true
         )
         {
             Handle = handle;
@@ -74,6 +76,8 @@ namespace OpenCAD2D
             Row = row;
             Column = column;
             Count = count;
+            Part = part ?? string.Empty;
+            CanReplace = canReplace;
         }
 
         /// <summary>Gets the handle of the object of a space it is in, which Zoom shows and Select selects: the INSERT of an attribute or of a block's text.</summary>
@@ -82,7 +86,7 @@ namespace OpenCAD2D
         /// <summary>Gets where the object is: Model, the name of a layout, or the block a text of a block is in.</summary>
         public string Location { get; }
 
-        /// <summary>Gets the type of object, as AutoCAD's list writes it: Text, MText, Attribute, Dimension, Multileader, Table cell.</summary>
+        /// <summary>Gets the type of object, as AutoCAD's list writes it: Text, MText, Attribute, Attribute Definition, Dimension, Multileader, Table cell.</summary>
         public string ObjectType { get; }
 
         /// <summary>Gets the text, its formatting taken out.</summary>
@@ -99,6 +103,12 @@ namespace OpenCAD2D
 
         /// <summary>The column of a table cell; -1 for any other.</summary>
         internal int Column { get; }
+
+        /// <summary>Sub-part key when one entity holds several searchable strings: Tag/Prompt/Default for ATTDEF, or the ATTDEF handle for a MULTILEADER block attribute; empty otherwise.</summary>
+        internal string Part { get; }
+
+        /// <summary>Whether Replace may edit this match; false for find-only results such as measured dimension values and constant MLEADER block attributes.</summary>
+        internal bool CanReplace { get; }
 
         /// <inheritdoc/>
         public override string ToString() => Location + " " + ObjectType + " " + Text;
@@ -225,7 +235,17 @@ namespace OpenCAD2D
             string what,
             string with,
             CadFindOptions options
-        ) => ReplaceResults(document, results, what, with, options, null);
+        ) => ReplaceResults(document, results, what, with, options, null, out _);
+
+        /// <summary>As <see cref="ReplaceAll(CadDocument, IReadOnlyList{CadFindResult}, string, string, CadFindOptions)"/>, also reporting the exact number of matches replaced.</summary>
+        internal static CadEditResult ReplaceAll(
+            CadDocument document,
+            IReadOnlyList<CadFindResult> results,
+            string what,
+            string with,
+            CadFindOptions options,
+            out int replacedCount
+        ) => ReplaceResults(document, results, what, with, options, null, out replacedCount);
 
         /// <summary>
         /// Replaces one match of the text searched for in a result, as Replace of AutoCAD's dialog does: the first match from
@@ -250,6 +270,18 @@ namespace OpenCAD2D
             CadFindOptions options,
             int from,
             out int next
+        ) => Replace(document, result, what, with, options, from, out next, out _);
+
+        /// <summary>As <see cref="Replace(CadDocument, CadFindResult, string, string, CadFindOptions, int, out int)"/>, also reporting how many matches were actually replaced.</summary>
+        internal static CadEditResult Replace(
+            CadDocument document,
+            CadFindResult result,
+            string what,
+            string with,
+            CadFindOptions options,
+            int from,
+            out int next,
+            out int replacedCount
         )
         {
             var spot = new ReplaceSpot { From = Math.Max(0, from), Next = Math.Max(0, from) };
@@ -259,7 +291,8 @@ namespace OpenCAD2D
                 what,
                 with,
                 options,
-                spot
+                spot,
+                out replacedCount
             );
             next = spot.Next;
             return done;
@@ -278,9 +311,12 @@ namespace OpenCAD2D
             string what,
             string with,
             CadFindOptions options,
-            ReplaceSpot spot
+            ReplaceSpot spot,
+            out int replacedCount
         )
         {
+            replacedCount = 0;
+
             if (document == null)
             {
                 throw new ArgumentNullException(nameof(document));
@@ -298,20 +334,23 @@ namespace OpenCAD2D
             var unique = new List<CadFindResult>();
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            // A text of a block found through each of its INSERTs is replaced once; entities on locked layers and
-            // content-locked table cells are skipped.
+            // A text of a block found through each of its INSERTs is replaced once; entities on locked layers,
+            // find-only matches and content-locked table cells are skipped.
             bool hadLocked = false;
 
             foreach (CadFindResult result in results)
             {
                 if (
                     result != null
+                    && result.CanReplace
                     && seen.Add(
                         result.Target
                             + "|"
                             + result.Row.ToString(CultureInfo.InvariantCulture)
                             + "|"
                             + result.Column.ToString(CultureInfo.InvariantCulture)
+                            + "|"
+                            + result.Part
                     )
                 )
                 {
@@ -320,6 +359,11 @@ namespace OpenCAD2D
                         ? foundTarget as DxfEntity
                         : null;
 
+                    if (IsInXrefBlock(document.Database, targetEntity))
+                    {
+                        continue;
+                    }
+
                     if (
                         (ownerEntity != null && CadLayerEditor.IsLocked(document.Database, ownerEntity.Layer))
                         || (targetEntity != null && CadLayerEditor.IsLocked(document.Database, targetEntity.Layer))
@@ -327,6 +371,54 @@ namespace OpenCAD2D
                     {
                         hadLocked = true;
                         continue;
+                    }
+
+                    // Measured-only dimensions (empty DimensionText or matches only inside <>) are find-only and never overwritten by Replace.
+                    if (
+                        targetEntity is DxfDimension dim
+                        && (
+                            string.IsNullOrEmpty(dim.DimensionText)
+                            || !pattern.IsMatch(Plain(dim.DimensionText, out _, out _))
+                        )
+                    )
+                    {
+                        continue;
+                    }
+
+                    // ATTDEF Tag replacements must stay valid AutoCAD tags (uppercase, no whitespace).
+                    if (targetEntity is DxfAttributeDefinition attDefTarget && result.Part == "Tag")
+                    {
+                        string oldTag = attDefTarget.Tag ?? string.Empty;
+                        ReplaceSpot probe =
+                            spot == null ? null : new ReplaceSpot { From = spot.From, Next = spot.Next };
+                        string candidate = ReplacePlain(oldTag, pattern, replacement, probe, out int tagHits)
+                            .ToUpperInvariant();
+
+                        if (tagHits == 0 || !CadCommands.IsTag(candidate))
+                        {
+                            continue;
+                        }
+                    }
+
+                    if (
+                        targetEntity is DxfMLeader ml
+                        && ml.ContentType == DxfContentType.BlockContent
+                        && !string.IsNullOrEmpty(result.Part)
+                    )
+                    {
+                        DxfBlockTableRecord mlBlock = ml.BlockContent;
+
+                        if (
+                            mlBlock == null
+                            || mlBlock.IsFromExternalReference
+                            || mlBlock.IsFromOverlayReference
+                            || !document.Database.TryGetObject(result.Part, out DxfDBObject defObj)
+                            || !(defObj is DxfAttributeDefinition attDef)
+                            || attDef.Constant
+                        )
+                        {
+                            continue;
+                        }
                     }
 
                     if (result.Row >= 0 && ownerEntity is DxfTable tbl)
@@ -387,7 +479,8 @@ namespace OpenCAD2D
                 );
             }
 
-            return document.ApplyEdit("FIND", records, s =>
+            int totalReplaced = 0;
+            CadEditResult applied = document.ApplyEdit("FIND", records, s =>
             {
                 foreach (CadFindResult result in results)
                 {
@@ -396,9 +489,11 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    ReplaceIn(s.Document, value, result, pattern, replacement, spot);
+                    totalReplaced += ReplaceIn(s.Document, value, result, pattern, replacement, spot);
                 }
             });
+            replacedCount = applied.Succeeded ? totalReplaced : 0;
+            return applied;
         }
 
         /// <summary>The regular expression of the text searched for.</summary>
@@ -420,7 +515,7 @@ namespace OpenCAD2D
             return new Regex(body, flags);
         }
 
-        private static void ReplaceIn(
+        private static int ReplaceIn(
             CadDocument document,
             DxfDBObject value,
             CadFindResult result,
@@ -429,6 +524,8 @@ namespace OpenCAD2D
             ReplaceSpot spot
         )
         {
+            int count = 0;
+
             switch (value)
             {
                 case DxfTable table when result.Row >= 0:
@@ -446,7 +543,7 @@ namespace OpenCAD2D
                     }
 
                     string cell = table.TextString(result.Row, result.Column);
-                    string replaced = ReplaceFormatted(cell, pattern, with, spot);
+                    string replaced = ReplaceFormatted(cell, pattern, with, spot, out count);
 
                     if (replaced != cell)
                     {
@@ -458,22 +555,49 @@ namespace OpenCAD2D
 
                     break;
                 case DxfMLeader leader:
-                    DxfMText words = leader.ContentType == DxfContentType.MTextContent ? leader.MText : null;
-
-                    if (words != null)
+                    if (leader.ContentType == DxfContentType.BlockContent && !string.IsNullOrEmpty(result.Part))
                     {
-                        string contents = ReplaceFormatted(words.Contents, pattern, with, spot);
+                        DxfBlockTableRecord mlBlock = leader.BlockContent;
 
-                        if (contents != words.Contents)
+                        if (
+                            mlBlock != null
+                            && !mlBlock.IsFromExternalReference
+                            && !mlBlock.IsFromOverlayReference
+                            && document.Database.TryGetObject(result.Part, out DxfDBObject defObj)
+                            && defObj is DxfAttributeDefinition attDef
+                            && !attDef.Constant
+                        )
                         {
-                            words.Contents = contents;
-                            leader.MText = words;
+                            DxfAttributeReference currentAttr = leader.GetBlockAttribute(attDef);
+                            string oldVal = currentAttr.TextString ?? string.Empty;
+                            string newVal = ReplacePlain(oldVal, pattern, with, spot, out count);
+
+                            if (newVal != oldVal)
+                            {
+                                currentAttr.TextString = newVal;
+                                leader.SetBlockAttribute(attDef, currentAttr);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        DxfMText words = leader.ContentType == DxfContentType.MTextContent ? leader.MText : null;
+
+                        if (words != null)
+                        {
+                            string contents = ReplaceFormatted(words.Contents, pattern, with, spot, out count);
+
+                            if (contents != words.Contents)
+                            {
+                                words.Contents = contents;
+                                leader.MText = words;
+                            }
                         }
                     }
 
                     break;
                 case DxfMText mtext:
-                    string now = ReplaceFormatted(mtext.Contents, pattern, with, spot);
+                    string now = ReplaceFormatted(mtext.Contents, pattern, with, spot, out count);
 
                     if (now != mtext.Contents)
                     {
@@ -483,7 +607,38 @@ namespace OpenCAD2D
                     break;
                 case DxfDimension dimension:
                     string text = dimension.DimensionText;
-                    string changed = ReplacePlain(text, pattern, with, spot);
+
+                    if (string.IsNullOrEmpty(text))
+                    {
+                        break;
+                    }
+
+                    ReplaceSpot dimSpot = spot;
+                    int placeholderDelta = 0;
+
+                    if (spot != null)
+                    {
+                        string rawPlain = Plain(text, out _, out _);
+                        int placeholderAt = rawPlain.IndexOf("<>", StringComparison.Ordinal);
+
+                        if (placeholderAt >= 0)
+                        {
+                            string expanded = DimensionSearchText(dimension);
+                            placeholderDelta = expanded.Length - rawPlain.Length;
+                            int adjustedFrom =
+                                spot.From <= placeholderAt
+                                    ? spot.From
+                                    : Math.Max(placeholderAt + 2, spot.From - placeholderDelta);
+                            dimSpot = new ReplaceSpot { From = adjustedFrom, Next = adjustedFrom };
+                        }
+                    }
+
+                    string changed = ReplaceFormatted(text, pattern, with, dimSpot, out count);
+
+                    if (spot != null && !ReferenceEquals(dimSpot, spot))
+                    {
+                        spot.Next = dimSpot.Next + placeholderDelta;
+                    }
 
                     if (changed != text)
                     {
@@ -492,9 +647,47 @@ namespace OpenCAD2D
                     }
 
                     break;
+                case DxfAttributeDefinition attDef:
+                    if (result.Part == "Tag")
+                    {
+                        string oldTag = attDef.Tag ?? string.Empty;
+                        string newTag = ReplacePlain(oldTag, pattern, with, spot, out int tagHits).ToUpperInvariant();
+
+                        if (tagHits > 0 && CadCommands.IsTag(newTag))
+                        {
+                            count = tagHits;
+
+                            if (newTag != oldTag)
+                            {
+                                attDef.Tag = newTag;
+                            }
+                        }
+                    }
+                    else if (result.Part == "Prompt")
+                    {
+                        string oldPrompt = attDef.Prompt ?? string.Empty;
+                        string newPrompt = ReplacePlain(oldPrompt, pattern, with, spot, out count);
+
+                        if (newPrompt != oldPrompt)
+                        {
+                            attDef.Prompt = newPrompt;
+                        }
+                    }
+                    else
+                    {
+                        string oldDefault = attDef.TextString ?? string.Empty;
+                        string newDefault = ReplacePlain(oldDefault, pattern, with, spot, out count);
+
+                        if (newDefault != oldDefault)
+                        {
+                            attDef.TextString = newDefault;
+                        }
+                    }
+
+                    break;
                 case DxfDBText dbtext:
                     string plain = dbtext.TextString;
-                    string after = ReplacePlain(plain, pattern, with, spot);
+                    string after = ReplacePlain(plain, pattern, with, spot, out count);
 
                     if (after != plain)
                     {
@@ -503,25 +696,41 @@ namespace OpenCAD2D
 
                     break;
             }
+
+            return count;
         }
 
         /// <summary>Every match of a text replaced; with a spot, the first from its place on only, the spot told where the new text ends.</summary>
-        private static string ReplacePlain(string text, Regex pattern, string with, ReplaceSpot spot)
+        private static string ReplacePlain(string text, Regex pattern, string with, ReplaceSpot spot, out int count)
         {
             text = text ?? string.Empty;
 
             if (spot == null)
             {
-                return pattern.Replace(text, with.Replace("$", "$$"));
+                int replaced = 0;
+                string result = pattern.Replace(text, m =>
+                {
+                    if (m.Length == 0)
+                    {
+                        return m.Value;
+                    }
+
+                    replaced++;
+                    return with;
+                });
+                count = replaced;
+                return result;
             }
 
             Match match = pattern.Match(text, Math.Min(spot.From, text.Length));
 
-            if (!match.Success)
+            if (!match.Success || match.Length == 0)
             {
+                count = 0;
                 return text;
             }
 
+            count = 1;
             spot.Next = match.Index + with.Length;
             return text.Substring(0, match.Index) + with + text.Substring(match.Index + match.Length);
         }
@@ -531,17 +740,23 @@ namespace OpenCAD2D
         /// the text given put where the first of them was, the codes between them left in their places.
         /// </summary>
         internal static string ReplaceFormatted(string contents, Regex pattern, string with) =>
-            ReplaceFormatted(contents, pattern, with, null);
+            ReplaceFormatted(contents, pattern, with, null, out _);
 
         /// <summary>As the method above; with a spot, only the first match from its place on is replaced, and the spot told where the new words end.</summary>
-        private static string ReplaceFormatted(string contents, Regex pattern, string with, ReplaceSpot spot)
+        private static string ReplaceFormatted(
+            string contents,
+            Regex pattern,
+            string with,
+            ReplaceSpot spot,
+            out int count
+        )
         {
             string plain = Plain(contents ?? string.Empty, out List<int> starts, out List<int> ends);
-            var matches = new List<Match>(pattern.Matches(plain).Cast<Match>());
+            var matches = new List<Match>(pattern.Matches(plain).Cast<Match>().Where(m => m.Length > 0));
 
             if (spot != null)
             {
-                Match first = matches.FirstOrDefault(m => m.Index >= spot.From && m.Length > 0);
+                Match first = matches.FirstOrDefault(m => m.Index >= spot.From);
                 matches.Clear();
 
                 if (first != null)
@@ -551,7 +766,9 @@ namespace OpenCAD2D
                 }
             }
 
-            if (matches.Count == 0)
+            count = matches.Count;
+
+            if (count == 0)
             {
                 return contents;
             }
@@ -563,11 +780,6 @@ namespace OpenCAD2D
             for (int m = matches.Count - 1; m >= 0; m--)
             {
                 Match match = matches[m];
-
-                if (match.Length == 0)
-                {
-                    continue;
-                }
 
                 for (int i = match.Index + match.Length - 1; i > match.Index; i--)
                 {
@@ -702,6 +914,30 @@ namespace OpenCAD2D
                 .Replace("\r\n", "\\P")
                 .Replace("\n", "\\P");
 
+        /// <summary>Whether an entity belongs directly to an external reference block definition.</summary>
+        private static bool IsInXrefBlock(DxfDatabase database, DxfEntity entity)
+        {
+            string owner = entity?.OwnerHandle;
+            return !string.IsNullOrEmpty(owner)
+                && database.TryGetObject(owner, out DxfDBObject blockObj)
+                && blockObj is DxfBlockTableRecord block
+                && (block.IsFromExternalReference || block.IsFromOverlayReference);
+        }
+
+        /// <summary>Reads a dimension's displayed text as plain MTEXT words, expanding empty overrides and <c>&lt;&gt;</c> placeholders to the formatted measured value.</summary>
+        private static string DimensionSearchText(DxfDimension dimension)
+        {
+            string own = dimension.DimensionText;
+            double measurement = dimension.Measurement;
+
+            if (double.IsNaN(measurement) || double.IsInfinity(measurement))
+            {
+                return string.IsNullOrEmpty(own) ? string.Empty : Plain(own, out _, out _);
+            }
+
+            return Plain(dimension.FormatMeasurement(measurement, own) ?? string.Empty, out _, out _);
+        }
+
         /// <summary>One run of a search: the pattern, the options, the layers hidden, and the results it adds to.</summary>
         private sealed class Search
         {
@@ -729,14 +965,30 @@ namespace OpenCAD2D
 
             internal void Entity(DxfEntity entity, string top, string location, int depth)
             {
-                if (_hidden.Contains(entity.Layer ?? "0"))
+                if (_hidden.Contains(entity.Layer ?? "0") || (_options.IgnoreHidden && !entity.Visible))
                 {
                     return;
                 }
 
                 switch (entity)
                 {
-                    case DxfAttributeDefinition _:
+                    case DxfAttributeDefinition attDef:
+                        if (_options.BlockAttributes && depth == 0)
+                        {
+                            Add(top, entity.Handle, location, "Attribute Definition", attDef.Tag, -1, -1, "Tag");
+                            Add(top, entity.Handle, location, "Attribute Definition", attDef.Prompt, -1, -1, "Prompt");
+                            Add(
+                                top,
+                                entity.Handle,
+                                location,
+                                "Attribute Definition",
+                                attDef.TextString,
+                                -1,
+                                -1,
+                                "Default"
+                            );
+                        }
+
                         break;
                     case DxfAttributeReference attribute:
                         if (_options.BlockAttributes && !(_options.IgnoreHidden && attribute.Invisible))
@@ -770,7 +1022,20 @@ namespace OpenCAD2D
                     case DxfDimension dimension:
                         if (_options.DimensionText)
                         {
-                            Add(top, entity.Handle, location, "Dimension", dimension.DimensionText, -1, -1);
+                            bool canReplace =
+                                !string.IsNullOrEmpty(dimension.DimensionText)
+                                && _pattern.IsMatch(Plain(dimension.DimensionText, out _, out _));
+                            Add(
+                                top,
+                                entity.Handle,
+                                location,
+                                "Dimension",
+                                DimensionSearchText(dimension),
+                                -1,
+                                -1,
+                                "",
+                                canReplace
+                            );
                         }
 
                         break;
@@ -790,6 +1055,53 @@ namespace OpenCAD2D
                                     -1,
                                     -1
                                 );
+                            }
+                        }
+                        else if (_options.BlockAttributes && leader.ContentType == DxfContentType.BlockContent)
+                        {
+                            DxfBlockTableRecord mlBlock = leader.BlockContent;
+
+                            if (
+                                mlBlock != null
+                                && !mlBlock.IsLayout
+                                && !mlBlock.IsFromExternalReference
+                                && !mlBlock.IsFromOverlayReference
+                            )
+                            {
+                                foreach (DxfEntity inner in mlBlock)
+                                {
+                                    if (
+                                        inner is DxfAttributeDefinition attDef
+                                        && !attDef.IsErased
+                                        && !string.IsNullOrEmpty(attDef.Handle)
+                                    )
+                                    {
+                                        if (
+                                            _options.IgnoreHidden
+                                            && (
+                                                !attDef.Visible
+                                                || attDef.Invisible
+                                                || _hidden.Contains(attDef.Layer ?? "0")
+                                            )
+                                        )
+                                        {
+                                            continue;
+                                        }
+
+                                        DxfAttributeReference attr = leader.GetBlockAttribute(attDef);
+                                        Add(
+                                            top,
+                                            entity.Handle,
+                                            location,
+                                            "Multileader",
+                                            attr?.TextString,
+                                            -1,
+                                            -1,
+                                            attDef.Handle,
+                                            !attDef.Constant
+                                        );
+                                    }
+                                }
                             }
                         }
 
@@ -839,7 +1151,12 @@ namespace OpenCAD2D
                         {
                             DxfBlockTableRecord block = reference.BlockTableRecord;
 
-                            if (block != null && !block.IsLayout)
+                            if (
+                                block != null
+                                && !block.IsLayout
+                                && !block.IsFromExternalReference
+                                && !block.IsFromOverlayReference
+                            )
                             {
                                 foreach (DxfEntity inner in block)
                                 {
@@ -852,7 +1169,17 @@ namespace OpenCAD2D
                 }
             }
 
-            private void Add(string top, string target, string location, string type, string text, int row, int column)
+            private void Add(
+                string top,
+                string target,
+                string location,
+                string type,
+                string text,
+                int row,
+                int column,
+                string part = "",
+                bool canReplace = true
+            )
             {
                 if (string.IsNullOrEmpty(text))
                 {
@@ -863,7 +1190,9 @@ namespace OpenCAD2D
 
                 if (count > 0)
                 {
-                    _results.Add(new CadFindResult(top, location, type, text, target, row, column, count));
+                    _results.Add(
+                        new CadFindResult(top, location, type, text, target, row, column, count, part, canReplace)
+                    );
                 }
             }
         }

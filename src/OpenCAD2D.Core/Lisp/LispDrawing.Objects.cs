@@ -16,9 +16,10 @@ namespace OpenCAD2D.Lisp
         /// <summary>
         /// <c>(entmakex list)</c>: makes what <c>entmake</c> makes and gives its name, not the list: the entity of the last of the
         /// current space, the record of a table by the name it was given, an XRECORD or a DICTIONARY with no owner. nil where
-        /// <c>entmake</c> gives nil. A thing that is no list is <c>bad list in entity tail</c>. What <c>entmake</c> makes
-        /// from several calls (a polyline with its vertices, a block reference with attributes, a block) is not made by
-        /// <c>entmakex</c>, which gives nil.
+        /// <c>entmake</c> gives nil. A thing that is no list is <c>bad list in entity tail</c>. Multi-step creations
+        /// (POLYLINE, INSERT with attributes, BLOCK and entities queued inside a pending BLOCK) open or advance the pending state
+        /// and return <c>&lt;Entity name: 0&gt;</c>; <c>SEQEND</c> outside a pending block returns the created SEQEND's name, and
+        /// <c>ENDBLK</c> completes the block and returns nil (matching AutoCAD 2021).
         /// </summary>
         private static object EntMakeX(LispInterpreter lisp, CadCommandSession session, object list)
         {
@@ -29,7 +30,7 @@ namespace OpenCAD2D.Lisp
                 return madeObject;
             }
 
-            if (!LispEntityData.TryRead(list, out List<KeyValuePair<int, object>> given))
+            if (!LispEntityData.ReadEntityList(list, out List<KeyValuePair<int, object>> given))
             {
                 return null;
             }
@@ -44,16 +45,12 @@ namespace OpenCAD2D.Lisp
             string type = typed.ToUpperInvariant();
             CadDocument document = session.Document;
 
-            if (
-                IsMadeInSeveralCalls(type, given)
-                || PendingOf(document).Complex != null
-                || PendingOf(document).Block != null
-            )
+            if (EntMake(lisp, session, list, out string madeHandle) == null)
             {
                 return null;
             }
 
-            if (EntMake(lisp, session, list, out string madeHandle) == null)
+            if (type == "ENDBLK")
             {
                 return null;
             }
@@ -65,26 +62,7 @@ namespace OpenCAD2D.Lisp
                 return record == null ? null : new LispEntityName(record.Handle);
             }
 
-            return !string.IsNullOrEmpty(madeHandle) ? new LispEntityName(madeHandle) : EntLast(session);
-        }
-
-        /// <summary>Whether <c>entmake</c> makes a type from several calls: the parts and ends of a complex entity, a block and its end, and a block reference that has attributes.</summary>
-        private static bool IsMadeInSeveralCalls(string type, List<KeyValuePair<int, object>> given)
-        {
-            switch (type)
-            {
-                case "POLYLINE":
-                case "VERTEX":
-                case "ATTRIB":
-                case "SEQEND":
-                case "BLOCK":
-                case "ENDBLK":
-                    return true;
-                case "INSERT":
-                    return HasAttributesFlag(given);
-                default:
-                    return false;
-            }
+            return !string.IsNullOrEmpty(madeHandle) ? new LispEntityName(madeHandle) : new LispEntityName("0");
         }
 
         /// <summary>
@@ -122,7 +100,7 @@ namespace OpenCAD2D.Lisp
             {
                 if (!(item.Car is LispCons group) || !(group.Car is int code))
                 {
-                    return true;
+                    throw LispEntityData.BadGroup(item.Car);
                 }
 
                 if (code == -3)
@@ -269,8 +247,7 @@ namespace OpenCAD2D.Lisp
             return null;
         }
 
-        private static LispException BadGroup(LispCons group) =>
-            new LispException("bad DXF group: " + LispInterpreter.Print(group, true));
+        private static LispException BadGroup(LispCons group) => LispEntityData.BadGroup(group);
 
         /// <summary>
         /// The groups of an XRECORD's data as a file holds them. null for a list that makes nothing (a second 100, a 0 or a 999);
@@ -426,12 +403,17 @@ namespace OpenCAD2D.Lisp
         /// none) and for each entry a 3 and a 350 or 360. null for a list that makes nothing: any other group, a name with no
         /// object after it, or an object with no name; <c>bad DXF group</c> for an object that is no name of an entity.
         /// </summary>
-        private static List<DictEntry> DictionaryGroups(List<LispCons> body, out List<KeyValuePair<int, string>> groups)
+        private static List<DictEntry> DictionaryGroups(
+            List<LispCons> body,
+            out List<KeyValuePair<int, string>> groups,
+            int defaultHard = 0,
+            int defaultClone = 1
+        )
         {
             groups = null;
             var entries = new List<DictEntry>();
-            int hard = 0;
-            int clone = 1;
+            int hard = defaultHard;
+            int clone = defaultClone;
             string name = null;
 
             foreach (LispCons group in body)
@@ -505,10 +487,12 @@ namespace OpenCAD2D.Lisp
                 new KeyValuePair<int, string>(281, clone.ToString(System.Globalization.CultureInfo.InvariantCulture)),
             };
 
+            int entryCode = hard == 1 ? 360 : 350;
+
             foreach (DictEntry entry in entries)
             {
                 groups.Add(new KeyValuePair<int, string>(3, entry.Name));
-                groups.Add(new KeyValuePair<int, string>(entry.Code, entry.Handle));
+                groups.Add(new KeyValuePair<int, string>(entryCode, entry.Handle));
             }
 
             return entries;

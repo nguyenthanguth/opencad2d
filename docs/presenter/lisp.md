@@ -221,7 +221,11 @@ A `c:` command can be typed in either case and is offered by AutoComplete from i
 does any command. A command that changes nothing leaves no undo step. It is the evaluation of its function, not a command
 with a body of its own, so the function can run commands with [`command`](#commands-command-and-vl-cmdf) and ask the user
 with the [get functions](#asking-the-user): while it waits, the prompt it asks is the one on the command line, and the
-object snaps, transparent ZOOM and PAN, and the refusal messages work at it as at any prompt.
+object snaps, transparent ZOOM and PAN, and the refusal messages work at it as at any prompt. Typing `'name` (or `'_name`,
+`'_.name`) at a non-text prompt of another command runs `c:name` transparently with the outer command still active
+(`CMDACTIVE = 1`, no `Resuming` line), feeding any returned point, number, string or selection back to the prompt (a
+transparent built-in such as `'ID` still wins over `c:id`, while a non-transparent built-in such as `'CIRCLE` yields to
+`c:circle`; inside `(command ...)` transparent `c:` calls do not reenter LISP).
 
 ## Loading
 
@@ -674,10 +678,11 @@ Command: nil
 | an integer or a real | its text, so `5` and `2.5` are typed as they read; a real goes in at full precision, not to the six digits it prints with |
 | a list of two or three numbers | a point, in the current UCS |
 | an entity name | picks that entity at "Select objects:", or at a prompt that asks for one object |
+| a list `(ename pt)` | picks `ename` with `pt` (a 2D or 3D point in the current UCS, as `entsel` returns) as the pick point at `"Select objects:"` or a single-object prompt (`OFFSET`, `TRIM`, `EXTEND`, `FILLET`, `CHAMFER`), and is refused at a point prompt (`Invalid point.`) |
 | a selection set | gives its objects, still alive, at "Select objects:" (`1 found` for a set of two when one of them has been erased), and its first object at a prompt for one |
 | `nil` | cancels the command running, and writes no `*Cancel*` line; with no command running it does nothing |
 | `PAUSE` | the symbol, whose value is `"\\"`: waits for the user to answer the prompt the command is at, then goes on with the next argument when the command asks its next prompt or ends |
-| anything else | the error `bad argument value: AutoCAD command: LINE` for `(command 'line ...)` |
+| anything else | in `command`, `; error: bad argument value: AutoCAD command: LINE`; in `vl-cmdf`, validated up front before starting any command: a bad list prints `Application ERROR: Invalid entity/point list.` and returns `nil`, `T` prints `Application ERROR: Invalid type sent as command input` and returns `nil`, and another symbol or function raises `invalid data type or data overflow: <value>` |
 
 A name that is no command writes `<name> Unknown command "NAME".  Press F1 for help.` and `command` goes on with the next
 argument, with no error. A `c:` command is not found by `command`: typing `GHP` runs a routine, but `(command "GHP")` is an
@@ -686,7 +691,8 @@ prompt and `1 found` on two.
 
 **Refusals.** A prompt that refuses an argument writes its refusal, `Invalid point.` or `Point or option keyword required.`.
 `command` then fails with `Function cancelled` and leaves the command at its prompt; `vl-cmdf` writes the same refusal,
-passes nothing more and gives `T`. `(command)` with no argument cancels the command running.
+passes nothing more and gives `T`. `(command)` and `(vl-cmdf)` with no argument cancel the command running silently (returning
+`nil` and `T`), or write `*Cancel*` when no command is active.
 
 ```text
 Command: (command "LINE" "(list 0 100)" "10,100" "")
@@ -744,19 +750,24 @@ a group), where a profile without the settings starts with Yes and Yes.
 
 ### command-s
 
-`command-s` takes the same arguments and gives `nil`, but it feeds one command and never lets the routine go on half way.
-The first argument names the command; each of the others answers its prompts in turn. A prompt that refuses one writes its
-words and takes the next argument at the same prompt, where `command` would give `Function cancelled`:
-`(command-s "_.CIRCLE" "0,0" "abc" "7")` writes `Requires numeric radius, point on circumference, or "D".` and makes a circle
-of radius 7. When the command has ended, the arguments left are dropped (`(command-s "_.POINT" "0,0" "_.POINT" "1,1")` makes one
-point); when the arguments run out first, the routine waits until the command ends, whatever the user types going to it, and
-Esc gives `nil`, not `Function cancelled`. A transparent command in the arguments (`"'_.ZOOM"`) runs inside the command. With
+`command-s` takes the same arguments (including `(ename pt)` pick lists and `PAUSE`) and gives `nil`, but it feeds one command
+and never lets the routine go on half way. The first argument names the command (validated up front even when another command is
+already open: if a `(command)` is waiting at a prompt, `command-s` starts its own command cleanly rather than feeding the name
+into the open prompt, resuming a same-evaluation `(command)` afterwards); each of the others answers its prompts in turn, with
+`PAUSE` stopping at that prompt for the user before feeding the following arguments (and Esc ending with `nil`, not `Function
+cancelled`). A prompt that refuses one writes its words and takes the next argument at the same prompt, where `command` would
+give `Function cancelled`: `(command-s "_.CIRCLE" "0,0" "abc" "7")` writes `Requires numeric radius, point on circumference,
+or "D".` and makes a circle of radius 7. When the command has ended, the arguments left (including any trailing `PAUSE`) are
+dropped (`(command-s "_.POINT" "0,0" "_.POINT" "1,1")` makes one point); when the arguments run out first, the routine waits
+until the command ends, whatever the user types going to it, and Esc gives `nil`, not `Function cancelled`. `(command-s)` with
+no arguments is a no-op returning `nil`. A transparent command in the arguments (`"'_.ZOOM"`) runs inside the command. With
 CMDECHO on, the value follows the last line the command wrote (`Specify radius of circle or [Diameter]: 5 nil`) where `command`
 starts a Command prompt for it.
 
 A first argument that names no command, an empty one or a number is `; error: Unknown (command-s) failure.`, and `nil` and a
-list that is no point are written first as `Application ERROR: Invalid type sent as command input` and `Application ERROR:
-Invalid entity/point list.`, before anything has run; a symbol or a function is `Invalid data type for (command-s).`.
+list that is neither a point nor an `(ename pt)` pair are written first as `Application ERROR: Invalid type sent as command
+input` and `Application ERROR: Invalid entity/point list.`, before anything has run; a symbol or a function is `Invalid data
+type for (command-s).`.
 
 `command` and `vl-cmdf` are refused in `*error*` unless the routine said before the error that its handler uses them:
 
@@ -803,13 +814,13 @@ Next: @2,0
 
 | Function | Gives | Refusal, and the prompt again |
 |---|---|---|
-| `(getpoint [pt] [msg])` | a list of three reals in the UCS: `3,4` uses the current `ELEVATION` (or `PELEVATION` in paper space, `(3.0 4.0 0.0)` at elevation `0`), `3,4,5` keeps its Z, relative input (`@5,0`, `@`, `@10<0`) inherits `pt`'s Z, and WCS `*10,20,30` subtracts the UCS origin's Z | `Invalid point.` |
-| `(getcorner pt [msg])` | the same, the opposite corner of a rectangle from `pt` | `Invalid point.` |
-| `(getdist [pt] [msg])` | a real: a number, or two points (`0,0` then ` Specify second point: 3,4` gives `5.0`; with `(initget 2)` or `(initget 6)`, coinciding points or `0` at ` Specify second point:` write `Value must be nonzero.` / `Value must be positive and nonzero.` and re-ask ` Specify second point:` clearing the first point, so `1,0`, `1,0`, `4,0`, `4,4` gives `4.0`, while `(initget 4)` alone accepts `0.0` and bit `128` returns arbitrary text at both the first and restarted second-point prompts); with a base point one point is enough (`6,8` from `(0 0)` gives `10.0`) | `Requires numeric distance or two points.` |
-| `(getangle [pt] [msg])` | radians, counted from ANGBASE in the sense of ANGDIR: `45` is `0.785398` (with `(initget 2)` or `(initget 6)`, two points whose angle measures `0` re-ask ` Specify second point:` clearing the first point; bit `128` returns arbitrary text at both second-point prompts; negative angles such as `-45` normalize into `[0, 2π)` as `5.49779`) | `Requires valid numeric angle or two points.` |
-| `(getorient [pt] [msg])` | radians from east, counter-clockwise in `[0, 2π)`, whatever ANGBASE and ANGDIR are (same `(initget)` second-point behaviour as `getangle`) | as `getangle` |
+| `(getpoint [pt] [msg])` | a list of three reals in the UCS: `3,4` uses the current `ELEVATION` (or `PELEVATION` in paper space, `(3.0 4.0 0.0)` at elevation `0`), `3,4,5`, cylindrical (`10<0,7`, `@10<0,5`) and spherical (`10<0<30`, `@10<0<30`) points keep their Z, relative input (`@5,0`, `@`, `@10<0`) inherits `pt`'s Z or `LASTPOINT`'s Z when no base point is given, WCS `*10,20,30` / `*1,2` subtracts the UCS origin's Z, and `LIMCHECK = 1` refuses out-of-limits points with `**Outside limits` unless `initget` bit `8` is set | `Invalid point.` |
+| `(getcorner pt [msg])` | the same, the opposite corner of a rectangle from `pt` (also enforces `LIMCHECK = 1` unless `initget` bit `8` is set) | `Invalid point.` |
+| `(getdist [pt] [msg])` | a real: a number (which wins over a matching `initget` keyword), or 3D Euclidean distance between two points (`0,0,0` then ` Specify second point: 3,4,12` gives `13.0`; with `(initget 64)`, 3D coordinates are refused and distance is projected to 2D; with `(initget 2)` or `(initget 6)`, coinciding points or `0` at ` Specify second point:` write `Value must be nonzero.` / `Value must be positive and nonzero.` and re-ask ` Specify second point:` clearing the first point, so `1,0`, `1,0`, `4,0`, `4,4` gives `4.0`, while `(initget 4)` alone accepts `0.0` and bit `128` returns arbitrary text at both the first and restarted second-point prompts); with a base point one point is enough (`6,8` from `(0 0)` gives `10.0`, `3,4` from `(0 0 10)` gives `11.1803` without bit `64` and `5.0` with bit `64`) | `Requires numeric distance or two points.` |
+| `(getangle [pt] [msg])` | radians in `[0, 2π)` measured counter-clockwise from `ANGBASE`: typed angles (which win over matching `initget` keywords) follow `ANGBASE`/`ANGDIR` (e.g. `30` with `ANGDIR = 1` gives `5.75959`; `<<30` and `<<<30` bypass `ANGBASE`/`ANGDIR` and give `0.523599`), while picked points measure counter-clockwise from `ANGBASE` regardless of `ANGDIR` (`(1,0)` with `ANGBASE = pi/2` gives `4.71239`); with `(initget 2)` or `(initget 6)`, two points whose angle measures `0` re-ask ` Specify second point:` clearing the first point; bit `128` returns arbitrary text at both second-point prompts; negative angles such as `-45` normalize into `[0, 2π)` as `5.49779` | `Requires valid numeric angle or two points.` |
+| `(getorient [pt] [msg])` | radians in `[0, 2π)` measured counter-clockwise from east: typed angles (which win over matching `initget` keywords) still honour `ANGBASE`/`ANGDIR` (`0` and `30` with `ANGBASE = pi/2, ANGDIR = 1` give `1.5708` and `1.0472`, `<<30` gives `0.523599`), while picked points measure counter-clockwise from east (same `(initget)` second-point behaviour as `getangle`) | as `getangle` |
 | `(getint [msg])` | an integer from -32768 to 32767 (also takes `initget` keywords and transparent commands; a valid number typed wins over a numeric keyword or its abbreviation, so `(initget "10,1 20,2")` with `1` gives `1` and `(initget "2d 3d")` with `2` gives `2`; with `(initget 128)`, out-of-range integers return as text) | `Requires an integer value.` and `Requires an integer between -32768 and 32767.` (including integers past 32 bits) |
-| `(getreal [msg])` | a real (also takes `initget` keywords and transparent commands; a valid number typed wins over a numeric keyword or its abbreviation) | `Requires numeric value.` |
+| `(getreal [msg])` | a real: decimal, scientific with exponent in `[-99, 99]` (`1e-99`..`1e99`; `1e-100` and `1e100` are refused), or integer/mixed fraction (`1/2`, `-1/2`, `1-1/2`, never feet/inches even in `LUNITS` 3 or 4); also takes `initget` keywords and transparent commands, with valid numbers winning over matching keywords, and `(initget 2)`/`(initget 6)` accepting tiny nonzero values such as `1e-13` and `1e-99` | `Requires numeric value.` |
 | `(getstring [cr] [msg])` | the text (`"   "` when spaces are typed with `cr` non-nil); `""` for Enter | none |
 | `(getkword [msg])` | the keyword, as written in `initget` | `Invalid option keyword.` |
 
@@ -833,9 +844,10 @@ lines too. `(initget [bits] [string])`, the two in either order, gives `nil`. Th
 | 1 | Enter is refused, with the refusal of the function (`Point or option keyword required.` where there are keywords) |
 | 2 | zero is refused: `Value must be nonzero.` |
 | 4 | a negative is refused: `Value must be positive.`; 2 and 4 together `Value must be positive and nonzero.` |
-| 64 | `getdist` in two dimensions |
+| 8 | skip `LIMCHECK` on `getpoint` and `getcorner` |
+| 64 | `getdist` in two dimensions (refuses 3D coordinates and projects distance to 2D) |
 | 128 | any text is returned as a string, as `"hello"` |
-| 8, 16, 32, 256, 512, 1024 | accepted and ignored |
+| 16, 32, 256, 512, 1024 | accepted and ignored |
 
 The string is the keywords, separated by spaces, with capitals marking the shortest form: `"Yes No"` takes `y`, `ye` and `yes`
 for `Yes`; `"Def"` takes `d`, `de` and `def`. A keyword is typed in any case, and the function gives it as written in the
@@ -928,7 +940,7 @@ at `Select objects: ALL` says `1 found` in a drawing that has one circle among f
 | `62` | the colour, with 256 for BYLAYER |
 | `-4` | an operator for what follows: `"<AND"` ... `"AND>"`, `"<OR"` ... `"OR>"`, `"<XOR"` ... `"XOR>"`, `"<NOT"` ... `"NOT>"`, or a comparison for the next group: `"="`, `"!="`, `"/="`, `"<>"`, `"<"`, `"<="`, `">"`, `">="`, `"*"`, `"&"`, `"&="`, where a point takes `">,>,*"` |
 
-The comparisons are for numbers and points: a single `-4` operator on a point compares X only (omitted trailing coordinates default to `"*"`, so `(-4 . "/=") (10 5 5 0)` matches any point whose X differs from `5`, while `">,>,*"` compares X and Y independently), and on repeated group codes (such as polyline vertex bulges `42`), `"/="`, `"!="` and `"<>"` match an object when at least one occurrence differs from the value (for example, `'((0 . "LWPOLYLINE") (-4 . "/=") (42 . 0.0))` selects polylines with any curved segment). Before a group whose value is a string, `(1 . "xyz")` or `(0 . "LINE")`, even `"="` or
+The comparisons are for numbers and points: `=` and `/=` compare numbers within AutoCAD 2021's filter tolerance (`1e-10` relative, `1e-12` absolute floor near zero), while `<`, `<=`, `>` and `>=` compare strictly. A single `-4` operator on a point compares X only (omitted trailing coordinates default to `"*"`, so `(-4 . "/=") (10 5 5 0)` matches any point whose X differs from `5`, while `">,>,*"` compares X and Y independently), a comma-separated `-4` operator on a scalar number applies the first operator when every trailing slot is `"*"` (such as `">,*"` or `"*,*"`) and matches nothing otherwise, and on repeated group codes (such as polyline vertex bulges `42`), `"/="`, `"!="` and `"<>"` match an object when at least one occurrence differs from the value (for example, `'((0 . "LWPOLYLINE") (-4 . "/=") (42 . 0.0))` selects polylines with any curved segment). Before a group whose value is a string, `(1 . "xyz")` or `(0 . "LINE")`, even `"="` or
 `"*"`, no object is taken, as in AutoCAD 2021's console: `'((0 . "TEXT") (-4 . "/=") (1 . "xyz"))` selects nothing, where
 `'((0 . "TEXT") (-4 . "/=") (62 . 1))` takes the texts that are not red. Names (groups `0`, `2`, `6`, `7`, `8`, `410`, and `3` of a
 DIMENSION, LEADER or TOLERANCE) ignore the case; the prompt `3` of an ATTDEF and the text `1` and `3` of an MTEXT keep it.
@@ -952,7 +964,7 @@ crossings); the presenter lists them by their handles. With a view (the window h
 `"W"`, `"C"` and `"WP"` find only what the view shows, `"CP"` and `"F"` everything, as AutoCAD 2021's console did.
 
 `(sslength ss)` is an integer, `(ssname ss i)` the i-th entity name (`nil` out of range, `-1` included), `(ssadd)` a new empty
-set, `(ssadd e)` a new set with `e`, `(ssadd e ss)` adds to `ss` in place and gives it, `(ssdel e ss)` takes out in place, and
+set, `(ssadd e)` a new set with `e`, `(ssadd e ss)` adds to `ss` in place and gives it (`nil`, leaving `ss` unchanged, for table records, dictionaries, `XRECORD`, `BLOCK`/`ENDBLK`, block-definition entities and `SEQEND`, while accepting space entities, `VERTEX`, `ATTRIB` and erased space entities), `(ssdel e ss)` takes out in place, and
 `(ssmemb e ss)` gives the name or `nil`. `(sslength nil)` is `bad argument type: lselsetp nil`. A set prints as
 `<Selection set: 1d>`, a hexadecimal number that counts up for each set made.
 
@@ -970,8 +982,10 @@ lselsetp nil`.
 ## Entities and tables
 
 `(entget ename [apps])` gives the entity as an association list: `(-1 . ename)` first, then its groups in the order the
-presenter holds them. The pointer groups (330-369, 390-399, 480-481) are entity names, the points (10-18, 110-112, 210,
-1010-1013) lists of their coordinates, two for each vertex `10` of an LWPOLYLINE, the integers and reals follow the group's
+presenter holds them (when any leading `102` block such as `{ACAD_REACTORS` or `{ACAD_XDICTIONARY` is present, group `5`
+precedes the `102` blocks and owner `330` follows them, as in AutoCAD 2021). The pointer groups (330-369, 390-399,
+480-481) are entity names, the points (10-18, 110-112, 210, 1010-1013) lists of their coordinates, two for each vertex
+`10` of an LWPOLYLINE, the integers and reals follow the group's
 type, and the `102` groups are kept. Extended data is `(-3 ("APP" ...))` for the applications named in `apps`, and
 `'("*")` gives every one. An erased or unknown entity gives `nil`. A group the presenter does not hold is not invented, except
 the defaults AutoCAD 2021's list has for these types (measured in its console): an **ATTRIB** and an **ATTDEF** list the text's
@@ -994,7 +1008,7 @@ one sets the rotation and the other is worked out from it. A `50` of 0.5 alone t
 the list then holds `(11 0.877583 0.479426 0.0) (50 . 0.5)` (it used to turn it half a degree); `(11 0.0 1.0 0.0)` alone
 gives `(50 . 1.5708)`; `11` before `50` follows the `50`, `50` before `11` follows the `11`. The list of `entget` has the `11`
 before the `50`, so an `entmod` that substitutes only the `50` turns the text and one that substitutes only the `11` leaves
-it where the `50` puts it. Where an entity has both, the colour `62` is listed before the linetype `6`. The angles of a HATCH are radians, as an ARC's are: `53`, the angle of a pattern
+it where the `50` puts it. Where an entity has several display properties, `AcDbEntity` header groups after layer `8` follow AutoCAD 2021's order (`62`, `420`, `430`, `6`, `440`, `48`, `60`, `370`). An **LWPOLYLINE** lists constant width `43` only when every vertex shares one uniform width (filling omitted per-vertex `40`/`41` from `43`) and omits `43` when vertex widths vary. Every **DIMENSION** subclass (`AcDbAlignedDimension`, `AcDbRadialDimension`, `AcDbDiametricDimension`, `AcDbOrdinateDimension`, `AcDb2LineAngularDimension`, `AcDb3PointAngularDimension`) lists all six subclass slots (`13`, `14`, `15`, `16`, `40`, `50`) with zero defaults where omitted, and **SOLID** and **TRACE** list default thickness `(39 . 0.0)` and extrusion `(210 0.0 0.0 1.0)`. The angles of a HATCH are radians, as an ARC's are: `53`, the angle of a pattern
 line, is `0.785398` for ANSI31, `52` the pattern angle, and `50` and `51` the angles of an arc edge of its boundary. The
 `(tblobjname "BLOCK" name)` of a block is the name of the BLOCK that opens its definition, not of its record, and its `entget` is
 `((-1 . ename) (0 . "BLOCK") (330 . owner) (5 . handle) (100 . "AcDbEntity") (67 . 0) (8 . "0") (100 . "AcDbBlockBegin")
@@ -1004,8 +1018,7 @@ gave) and empty for a block of `-BLOCK`; a block with no entity has its ENDBLK a
 is the first entity of the block, `nil` for an empty block, and nothing follows the last entity or the ENDBLK.
 `vlax-ename->vla-object` of that name is still the block.
 
-`(entmod list)` gives the list, or `nil` for a list with no `-1`, an unknown or erased entity, a change of group `0`, or a
-value of the wrong kind. An entity on a locked layer (or an attribute or vertex whose block reference or polyline is) is not
+`(entmod list)` gives the list, or `nil` for a list with no `-1`, an unknown or erased entity, a change of group `0`, a group `5` handle that differs from the item's own handle, or group `999`/`-4`/`-5`. A non-pair element, non-integer group code, group code `>= 1000`, invalid negative code or wrong value type raises `; error: bad DXF group: ...` in `entmod`, `entmake` and `entmakex` (while `(-4 . "...")` is ignored in `entmake`/`entmakex` and returns `nil` in `entmod`). Switching group `67` between `0` and `1` moves an entity between Model Space and the active Paper Space layout (group `410` and non-0/1 values of `67` are ignored, matching AutoCAD 2021); unlike AutoCAD 2021 the moved entity gets a new handle, and `handent` of the old handle gives the moved entity. Shrinking or growing repeated groups replaces surplus old groups in place on `LEADER` (`10`, syncing `76`) and `SPLINE` (knots `40`/`72`, control points `10`/`73`, weights `41`, fit points `11`/`74` when the count group is given). On an `ELLIPSE`, `entmod` normalizes end parameter `42` into `[41, 41 + 2π]` (shifting `42 < 41` upward by multiples of `2π`, clamping `42 > 41 + 2π` to `41 + 2π`, and returning `nil` when `|42 - 41| < 1e-6`). An entity on a locked layer (or an attribute or vertex whose block reference or polyline is) is not
 changed: `nil`, and no layer the list names is made; `entdel` of it is `nil` too and the entity stays, as in AutoCAD 2021's console
 (`entmake` on a locked layer works). An `entmod` of a linear, aligned, radius, diameter or jogged radius DIMENSION to a measured
 value of 0 (`14` equal to `13`, or a chord point `15` on the centre `10`) gives the list, writes `0.0` to group `42` and draws a
@@ -1034,7 +1047,7 @@ alone. The text is placed as a TEXT's is; a group `10` moves the attribute and n
 stays there with its attribute at (20, 20)); and a layer named in `8` that is not there is made, colour 7 and Continuous. It is
 one undo step, `(entupd ins)` of the reference gives its name and keeps the change, and a list of the wrong kind, or a change of
 the group `0`, is `nil`. This is what a routine needs that picks an attribute with `nentsel` and edits its text.
-`(entupd e)` gives the name and redraws.
+`(entupd e)` gives the name and redraws; `SEQEND` (of a `POLYLINE` or `INSERT`), erased entities, table records and `OBJECTS` items return `nil`.
 
 `(entmake list)` gives the list, or `nil` for a type the presenter cannot make or a required group that is missing:
 `(entmake '((0 . "LINE") (10 0.0 0.0)))` is `nil`, a LINE with no end. The defaults are AutoCAD's (a TEXT is made with
@@ -1042,10 +1055,22 @@ rotation 0, width factor 1, style Standard, justification left, and the normal `
 made, the entity goes into the current space, and `(entlast)` is it. A list with no group `6` takes the drawing's CELTYPE, so a LINE made on a blank drawing has `(6 . "Continuous")`, and
 none where CELTYPE is ByLayer, and a list with no group `62` takes CECOLOR, `(62 . 1)` for colour 1 and `(62 . 0)` for
 ByBlock, listed before the `6` (AutoCAD 2021, console, probe ph); a `(6 . "ByLayer")` or `(62 . 256)` the list gives is
-dropped, as AutoCAD drops it, and the entity lists neither. A list straight from `entget` is taken: the leading `-1`, and the `5` and `330` groups, are ignored, duplicate non-repeating groups take the last value (so appending `(8 . "L2")`, `(62 . 256)` or `(66 . 0)` overrides earlier groups), and a two-dimensional point is completed. The presenter makes LINE, POINT,
-CIRCLE, ARC, ELLIPSE, TEXT, MTEXT, ATTDEF, LWPOLYLINE, SOLID, TRACE, 3DFACE, RAY, XLINE, SPLINE and INSERT in one call, and
-by several calls what AutoCAD 2021 makes by several (probe pa). An ELLIPSE whose `41` or `42` is outside 0 to 2 pi is `nil`,
-as AutoCAD gives it (`41 5.0`, `42 8.0` and `41 -1.0`, `42 1.0` are both `nil`).
+dropped, as AutoCAD drops it, and the entity lists neither; a true colour `(420 . rgb)` always writes its nearest ACI
+colour index in group `62`, overriding any given `62` or `CECOLOR`. A list straight from `entget` is taken: the leading
+`-1`, and the `5` and `330` groups, are ignored, duplicate non-repeating groups take the last value (so appending
+`(8 . "L2")`, `(62 . 256)` or `(66 . 0)` overrides earlier groups), and a two-dimensional point is completed. The
+presenter makes LINE, POINT, CIRCLE, ARC, ELLIPSE, TEXT, MTEXT, ATTDEF, LWPOLYLINE, SOLID, TRACE, 3DFACE, RAY, XLINE,
+SPLINE (by control points with knots or by two or more fit points `11`), HATCH (pattern hatches with `70=0` require
+`52, 41, 77, 78` in that order after `76` and `78` complete pattern lines `53, 43, 44, 45, 46, 79` plus `79` dash
+lengths `49`, and neither pattern nor solid hatches allow `47` before `98`), LEADER (two or more vertices here;
+one-vertex leaders are left out below), DIMENSION (generating its anonymous `*D` picture block and measurement `42`, none for a 2-line angular of parallel lines,
+keeping an explicit text point `11` when bit 128 of `70` is set and placing `11` at the style's default when bit 128 is
+clear) and INSERT in one call, and by several calls what AutoCAD 2021 makes by several (probe pa). R13+ entity types
+(`MTEXT`, `LWPOLYLINE`, `ELLIPSE`, `SPLINE`, `RAY`, `XLINE`, `LEADER` and `HATCH`) require `(100 . "AcDbEntity")`
+followed by their subclass marker in exact case, a `DIMENSION` supplying any `100` marker requires its base and subtype
+markers, and `SOLID`, `TRACE` and `3DFACE` require all four corner points (`10`–`13`). On an `ARC`, `entmake` and `entmod` wrap
+start and end angles (`50` and `51`) into `[0, 2π)` (`[0, 360)` degrees in DXF), as AutoCAD 2021 does. An ELLIPSE whose `41` or `42` is
+outside 0 to 2 pi is `nil`, as AutoCAD gives it (`41 5.0`, `42 8.0` and `41 -1.0`, `42 1.0` are both `nil`).
 
 A POLYLINE is begun by `(entmake '((0 . "POLYLINE") (66 . 1) (10 0.0 0.0 0.0) (70 . 0)))`, which gives its list and makes
 nothing, then one `VERTEX` for each corner (`(42 . 0.5)` is the bulge, `40` and `41` the widths of that vertex), then
@@ -1096,7 +1121,7 @@ style takes `3`, `4`, `40`, `41`, `50` (in radians, as `entget` gives it) and `7
 with the shape bit; a width of nought or less and a slant past 85 degrees, which AutoCAD takes, are `nil` here. A linetype takes its
 description, length, dashes and name (not Continuous), a dimension style its variables and name (not Standard; its `70` is left as it is),
 a UCS or a view its groups and name, an application nothing but the list back, and the active viewport `*Active` is `nil`. Each is one
-step of undo with the form, and the layer box and the Layer manager follow. A DICTIONARY and a BLOCK_RECORD are not changed (parked).
+step of undo with the form, and the layer box and the Layer manager follow. A `DICTIONARY` record is changed by `entmod` (flags `280`/`281`, entries `3` + `350`/`360`, and extended data `-3`; hard-owner dictionaries store entries under `360` and adopt entry objects); a `BLOCK_RECORD` is not changed.
 
 **A VERTEX** of an old-style POLYLINE (in a space or inside a block definition) is changed by `entmod` and is at its new point at once, for `entget` and the curve functions alike;
 its bulge `42` and widths `40` and `41` too, and an `ATTRIB` of an `INSERT` inside a block definition is changed the same way. The SEQEND is `nil`.
@@ -1112,7 +1137,7 @@ layout shown when model space is current), skipping the other layouts: entities 
 space's own list order (the current layout, then model space), followed by entities added in the session in ascending
 handle/creation order, so a space's order does not change when the other space goes from empty to non-empty (matching
 AutoCAD 2021). `(entlast)` is the last main object in that walk, `(handent "1A")` the
-name of the object with that handle, or `nil`.
+name of the object with that handle (accepting optional leading ASCII spaces and leading zeros such as `"001A"`, and returning `nil` for trailing whitespace, tabs or non-hex input), or `nil`.
 
 ```text
 Command: (entdel e1)
@@ -1130,11 +1155,11 @@ viewport or application, the table and the name in any case: `(tblsearch "layer"
 "NEWLAYER") (70 . 0) (62 . 7) (6 . "Continuous"))`. The `62` of a layer that is off is negative, and its `70` is 1 for
 frozen and 4 for locked. A record of BLOCK has its description `(4 . "")` after the flags and ends with `(-2 . ename)`, the first
 entity of the block, or the ENDBLK of a block with none. A linetype's list has no `74` group where it is 0, a text style's `50` is the obliquing in radians
-(`0.261799` for 15 degrees), a UCS ends with `(79 . 0) (146 . 0.0)` and a view with `(72 . 0) (110 0.0 0.0 0.0) (111 1.0 0.0
-0.0) (112 0.0 1.0 0.0) (79 . 0) (146 . 0.0)`. An unknown table in `tblsearch` or `tblnext` is
+(`0.261799` for 15 degrees), a UCS ends with `(79 . 0) (146 . 0.0)`, a view returns its twist `50` in radians with 2D centre `10` in `tblsearch`/`tblnext` (3D in `entget`) and ends with `(72 . 0) (110 0.0 0.0 0.0) (111 1.0 0.0
+0.0) (112 0.0 1.0 0.0) (79 . 0) (146 . 0.0)`, and a viewport returns its angles `50`/`51` in radians, 2D points `10`..`15` in `tblsearch`/`tblnext` (3D in `entget`), and ends with `(65 . 1) (110 0.0 0.0 0.0) (111 1.0 0.0 0.0) (112 0.0 1.0 0.0) (79 . 0) (146 . 0.0)` without `60`/`61`/`63`. An unknown table in `tblsearch` or `tblnext` is
 `AutoCAD rejected function: invalid table function argument(s): "FOO" "x"` (with the default `nil` shown for one-argument `tblnext`), whereas `tblobjname` returns `nil` for an unknown table name after checking both arguments are strings. `(tblnext table [rewind])` walks the records in
-the order of the table, from the first when `rewind` is `T`; for LTYPE it leaves out ByBlock and ByLayer, which `tblsearch`
-still finds. `(tblobjname table name)` is the record's entity name, and `entget` of it gives the whole record.
+the order of the table, from the first when `rewind` is `T`; for `LTYPE` it leaves out `ByBlock` and `ByLayer` (which `tblsearch`
+still finds, and `(tblsearch "LTYPE" "ByLayer" T)` leaves the walk at `nil`), and for `VPORT` it leaves out `*Active` (which `tblsearch` still finds). `(tblobjname table name)` is the record's entity name (including `*Model_Space` and `*Paper_Space` for `BLOCK`, even though `tblsearch` returns `nil` for them), and `entget` of it gives the whole record.
 
 ### Extended data
 
@@ -1142,7 +1167,7 @@ still finds. `(tblobjname table name)` is the record's entity name, and `entget`
 the name already (letters of either case the same, and `"ACAD"` is there), where the name is empty, and where it has one of the characters
 `< > / \ " : ; ? * | ,` and `=` or a backtick in it. `(regapp "has space")` is registered. `(xdroom e)` is how many of the 16 383 bytes of
 extended data an object can still take, for an entity, a record of a table and an object of the OBJECTS section alike, and
-`nil` for a name that names nothing. `(xdsize list)` counts the bytes a list would take, the list as the value of a group `-3` is:
+`nil` for a name that names nothing (resolving handles against the current document after `UNDO`). `(xdsize list)` counts the bytes a list would take, accepting both bare `(("APP" ...))` and the `(-3 ("APP" ...))` form returned by `(assoc -3 (entget e '("*")))`:
 
 ```text
 Command: (regapp "GHAPP")
@@ -1163,7 +1188,10 @@ a list that is none of extended data (a group of another code, a value of the wr
 `; error: invalid character in 1004 group` for binary data of other digits than hexadecimal. Group `1070` integers are narrowed to signed 16-bit values (`100000` stores as `-31072`).
 
 `entmod` and `entmake` take a group `-3` as AutoCAD does. An application that is not registered writes `Invalid application
-name in 1001 group` (no line break) and gives `nil`; an `entmake` of it makes nothing. A group that is not extended data of its
+name in 1001 group` (no line break) and gives `nil`, and a layer name in `1003` that is not in the drawing writes
+`Invalid layer name in 1003 group` and gives `nil`; an `entmake` of either makes nothing. Group `1005` stores `"0"` for
+empty, zero or non-hex strings and rejects missing non-zero handles with `nil`; odd-length hexadecimal in group `1004`
+drops its trailing nibble and uppercases (`"ABC"` stores as `"AB"`). A group that is not extended data of its
 kind (a text of 1000 given a number, an integer of 1070 given a real) is `; error: bad DXF group: (-3 ...)` with the whole group;
 a code of no meaning, 1099, writes `Unrecognized field type` and gives `nil`, and a brace opened and not shut, or shut and not
 opened, writes `Improper nesting in application data.` and gives `nil`. A group `-3` changes the applications it names and no
@@ -1201,8 +1229,10 @@ answer is `nil`; an XRECORD lists `(280 . 1)` ahead of its data, or takes a firs
 the groups of the codes 1 to 369 and the like with the value of their kind: a point has three coordinates, a real is a real, and
 a group of 60 to 79 or 270 to 289 is a short whole number (`(71 . 100000)` is `-31072`). A group of another kind is
 `; error: bad DXF group: (70 . "x")` with the group; a second marker, a `0` or a `999` makes `nil`. A DICTIONARY made with entries
-(`(3 . "k") (350 . ename)`) lists them by name and takes their objects for its own. A list that makes an entity AutoCAD makes from
-several calls (a POLYLINE, a block reference with attributes, a BLOCK) gives `nil` with `entmakex`.
+(`(3 . "k") (350 . ename)`) lists them by name and takes their objects for its own. For multi-step creations (`POLYLINE`,
+`INSERT` with `66=1`, `BLOCK`, and entities queued inside a pending `BLOCK`), `entmakex` opens or advances the pending
+state and returns `<Entity name: 0>`, returns the `SEQEND` entity name when finishing a complex entity in a space, and
+completes the block while returning `nil` on `ENDBLK` (matching AutoCAD 2021).
 
 The words of a text are written to the drawing in the caret form of a DXF, as AutoCAD 2021 writes them: a line break as `^J`, a tab as
 `^I`, any other control character as the caret and the letter 64 above it, and a literal caret as `^` and a space, so that a string of
@@ -3306,8 +3336,11 @@ colour tiles of `acad.dcl`, `audit_level` and the `acad.dce` file are left out, 
 [that section](#what-is-parked-in-the-dialog-stage) says. A `vl-sort` function that is no ordering can give
 another list than AutoCAD's: for `'(2 1 2 1)` and a function that always answers `nil` AutoCAD gave `(1 2 1)` and the presenter
 gives `(2 1 2 1)`, and for `'(1 2 3 2 1)` and one that always answers `T`, `(1 2 3 1)` and `(1 2 3 2 1)`. `vl-list->string` leaves out the codes
-outside 1 to 65535 where AutoCAD printed other text, and Unicode typed
-at the command line reaches `read-line` through the ANSI code page. Every stage of the plan is built; the trusted folders
-of the last, L6, are [above](#trusted-folders-and-secureload).
+outside 1 to 65535 where AutoCAD printed other text, Unicode typed at the command line reaches `read-line` through the
+ANSI code page, `entmake`/`entmakex` of a single-vertex `LEADER` returns `nil` because GeometryHelper's `DxfLeader`
+requires at least two vertices (AutoCAD 2021 creates a 1-vertex leader), and `entmake`/`entmakex` of a radial
+`DIMENSION` with bit 128 set (`70=164`, `DIMTMOVE=0`) keeps the given `11` in the entity record where AutoCAD 2021
+projects `11` onto the radial line (`(11 3.0 0.0 0.0)` instead of `(11 3.0 3.0 0.0)`). Every stage of the plan is built;
+the trusted folders of the last, L6, are [above](#trusted-folders-and-secureload).
 
 A routine that opens with `(vl-load-com)` loads, and has the [ActiveX functions](#activex-objects) after it.

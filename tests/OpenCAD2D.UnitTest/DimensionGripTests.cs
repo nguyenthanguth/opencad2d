@@ -145,7 +145,7 @@ namespace OpenCAD2D.UnitTest
             var diametric = Assert.Single(All<DxfDiametricDimension>(document.ModelSpace));
 
             Assert.Equal(
-                new[] { CadGripKind.DefinitionPoint, CadGripKind.Text },
+                new[] { CadGripKind.DefinitionPoint, CadGripKind.DefinitionPoint, CadGripKind.Text },
                 CadGrips.Of(radial).Select(g => g.Kind)
             );
             Assert.Equal(
@@ -211,9 +211,11 @@ namespace OpenCAD2D.UnitTest
             IReadOnlyList<CadGrip> grips = CadGrips.Of(ordinate);
             string words = Words(ordinate);
 
-            Assert.Equal(2, grips.Count);
+            Assert.Equal(4, grips.Count);
             Near(P(300, 40), grips[0].Point);
             Near(new GeoPoint2(ordinate.LeaderEndPoint.X, ordinate.LeaderEndPoint.Y), grips[1].Point);
+            Near(new GeoPoint2(ordinate.Origin.X, ordinate.Origin.Y), grips[2].Point);
+            Assert.Equal(CadGripKind.Text, grips[3].Kind);
 
             Assert.True(document.GripDrag(ordinate.Handle, 0, P(310, 47)).Succeeded);
             ordinate = Entity<DxfOrdinateDimension>(document, ordinate.Handle);

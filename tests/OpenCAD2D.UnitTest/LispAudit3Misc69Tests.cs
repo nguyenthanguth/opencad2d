@@ -203,9 +203,10 @@ namespace OpenCAD2D.UnitTest
             Value(session, "(vla-put-Rotation (vlax-ename->vla-object (entlast)) (/ pi 2))");
             Assert.Equal("T", Value(session, "(< (abs (- (cdr (assoc 50 (entget (entlast)))) (/ pi 2))) 1E-4)"));
 
-            // Unmeasured types (VIEW, VPORT, SHAPE) stay at base behaviour (not converted).
-            Assert.False(LispEntityData.HasAngles("VIEW"));
-            Assert.False(LispEntityData.HasAngles("VPORT"));
+            // VIEW and VPORT were subsequently measured in AutoCAD 2021 (audit64 row 9): DXF stores degrees, AutoLISP uses radians.
+            Assert.True(LispEntityData.HasAngles("VIEW"));
+            Assert.True(LispEntityData.HasAngles("VPORT"));
+            // Unmeasured type (SHAPE) stays at base behaviour (not converted).
             Assert.False(LispEntityData.HasAngles("SHAPE"));
         }
 

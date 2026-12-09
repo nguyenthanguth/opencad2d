@@ -62,7 +62,10 @@ namespace OpenCAD2D.UnitTest
         public void EntmodOfAnMTextWithALineBreak_KeepsTheStringAndTheSavedDrawingReads()
         {
             CadCommandSession session = Start();
-            Value(session, "(entmake '((0 . \"MTEXT\") (10 0 0 0) (40 . 2.5) (1 . \"abc\")))");
+            Value(
+                session,
+                "(entmake '((0 . \"MTEXT\") (100 . \"AcDbEntity\") (100 . \"AcDbMText\") (10 0 0 0) (40 . 2.5) (1 . \"abc\")))"
+            );
             Value(session, "(setq e (entget (entlast)))");
 
             Assert.NotEqual("nil", Value(session, "(entmod (subst (cons 1 \"c\\nd\") (assoc 1 e) e))"));

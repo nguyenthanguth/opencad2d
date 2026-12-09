@@ -381,9 +381,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// FILTER: the Object Selection Filters dialog. Apply asks "Select objects:" after "Applying filter to selection."; what
-        /// passes the filter's lines is kept as the Previous set, as AutoCAD's FILTER leaves it for the next command, then
-        /// "Exiting filtered selection.". Add Selected Object &lt; hides the dialog while one object is picked, and adds its
-        /// lines. With no window, the command says so.
+        /// passes the filter's lines is kept as the Previous set, as AutoCAD's FILTER leaves it for the next command (and when
+        /// invoked transparently as 'FILTER or 'FI at another command's "Select objects:", joins that parent selection before
+        /// resuming), then "Exiting filtered selection.". Add Selected Object &lt; hides the dialog while one object is picked,
+        /// and adds its lines. With no window, the command says so.
         /// </summary>
         private static IEnumerable<CadPrompt> Filter(CadCommandContext c)
         {
@@ -456,6 +457,11 @@ namespace OpenCAD2D
                     }
 
                     c.Session.RememberFiltered(passed);
+
+                    if (c.Session.IsTransparent)
+                    {
+                        c.TransparentSelection = passed;
+                    }
                 }
 
                 c.Write("Exiting filtered selection.");

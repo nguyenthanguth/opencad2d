@@ -14,8 +14,9 @@ namespace OpenCAD2D
         // The prompt for a distance or an angle a first point answered, while " Specify second point:" asks the other; null else.
         private CadPrompt _secondFor;
 
-        // The first point (null after a PositiveOnly refusal restarts the pair), and the last point (LASTPOINT) as it was before it.
+        // The first point (null after a PositiveOnly refusal restarts the pair), its world Z, and the last point (LASTPOINT) as it was before it.
         private GeoPoint2? _secondFrom;
+        private double _secondFromZ;
         private GeoPoint3 _secondLast;
 
         /// <summary>
@@ -23,7 +24,7 @@ namespace OpenCAD2D
         /// rubber band from the point. A point typed there as @dx,dy is measured from the first, and the prompt's keywords are
         /// taken there too, as AutoCAD takes T for OFFSET's Through.
         /// </summary>
-        private bool StartSecondPoint(GeoPoint2 first, string echo)
+        private bool StartSecondPoint(GeoPoint2 first, string echo, double? firstZ = null)
         {
             if (echo != null)
             {
@@ -44,7 +45,8 @@ namespace OpenCAD2D
             }
 
             _secondFrom = first;
-            SetLastPoint(new GeoPoint3(first.X, first.Y, CadCommands.DrawingElevation(this)));
+            _secondFromZ = firstZ ?? CadCommands.DrawingElevation(this);
+            SetLastPoint(new GeoPoint3(first.X, first.Y, _secondFromZ));
             Prompt = SecondPointPrompt(outer, first);
             Changed();
             return true;
@@ -92,9 +94,24 @@ namespace OpenCAD2D
                     restarted = restarted.Plain();
                 }
 
+                if (outer.Kind == CadPromptKind.Angle && outer.MeasuresFromEast)
+                {
+                    restarted = restarted.FromEast();
+                }
+
                 if (outer.Kind == CadPromptKind.Angle && outer.AsksTurn)
                 {
                     restarted = restarted.Turning();
+                }
+
+                if (outer.IsPlanar)
+                {
+                    restarted = restarted.Planar();
+                }
+
+                if (outer.Measures3D)
+                {
+                    restarted = restarted.In3D();
                 }
 
                 return outer.AcceptsText ? restarted.AcceptingText() : restarted;
@@ -105,6 +122,11 @@ namespace OpenCAD2D
                 .Hiding(hidden)
                 .Refusing(refusal)
                 .RefusingNumbers(outer.NumberFlags);
+
+            if (outer.IsPlanar)
+            {
+                second = second.Planar();
+            }
 
             if (hasLispAsk)
             {
@@ -138,6 +160,7 @@ namespace OpenCAD2D
 
             CadPrompt outer = _secondFor;
             GeoPoint2? first = _secondFrom;
+            double firstZ = _secondFromZ;
             SetLastPoint(_secondLast);
             _secondFor = null;
             _secondFrom = null;
@@ -148,7 +171,16 @@ namespace OpenCAD2D
             if (input.IsPoint && first.HasValue)
             {
                 GeoVector2 way = input.Point - first.Value;
-                double number = outer.Kind == CadPromptKind.Angle ? PickedAngle(outer, way) : way.Length;
+                double number =
+                    outer.Kind == CadPromptKind.Angle
+                        ? PickedAngle(outer, way)
+                        : MeasuredDistance(
+                            outer,
+                            first.Value,
+                            firstZ,
+                            input.Point,
+                            CadCommands.PointElevation(this, input)
+                        );
                 answer = new CadInput(CadInputKind.Number, input.Point, number, input.Text, null)
                 {
                     Control = input.Control,

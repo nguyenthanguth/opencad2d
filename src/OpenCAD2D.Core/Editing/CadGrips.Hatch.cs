@@ -28,16 +28,24 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Gets what the pattern of a hatch lets its menu change: its scale (a pattern with lines of its own and a scale, not a
-        /// solid fill, a gradient or a pattern made by the user, which has a spacing), its angle (not a solid fill) and its origin
-        /// (a pattern whose lines are laid from one, see HATCHSETORIGIN).
+        /// Gets what the pattern of a hatch lets its menu change: its scale (predefined/custom), its spacing (user-defined),
+        /// its angle (any pattern, user-defined or gradient; not a solid fill) and its origin (a pattern with lines).
         /// </summary>
-        internal static void HatchMenuAllows(DxfHatch hatch, out bool scale, out bool angle, out bool origin)
+        internal static void HatchMenuAllows(
+            DxfHatch hatch,
+            out bool scale,
+            out bool spacing,
+            out bool angle,
+            out bool origin
+        )
         {
-            bool filled = hatch.IsSolidFill || hatch.IsGradient;
-            scale = !filled && hatch.PatternType != DxfHatchPatternType.UserDefined;
-            angle = !filled;
-            origin = CadHatchOrigin.HasLines(hatch);
+            bool gradient = hatch.IsGradient;
+            bool solid = hatch.IsSolidFill && !gradient;
+            bool user = !solid && !gradient && hatch.PatternType == DxfHatchPatternType.UserDefined;
+            scale = !solid && !gradient && !user;
+            spacing = user;
+            angle = !solid;
+            origin = !solid && !gradient && (CadHatchOrigin.HasLines(hatch) || user);
         }
 
         /// <summary>
@@ -58,7 +66,7 @@ namespace OpenCAD2D
                 return refused;
             }
 
-            HatchMenuAllows(hatch, out bool allowed, out _, out _);
+            HatchMenuAllows(hatch, out bool allowed, out _, out _, out _);
 
             if (!allowed)
             {
@@ -81,6 +89,46 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Sets the spacing of a user-defined hatch's lines, as the Hatch Spacing item of its grip menu does, one undo step:
+        /// the pattern keeps its origin.
+        /// </summary>
+        /// <param name="document">The document.</param>
+        /// <param name="handle">The handle of the hatch.</param>
+        /// <param name="spacing">The new spacing, above nought.</param>
+        /// <returns>What came of it.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>
+        public static CadEditResult ChangeHatchSpacing(CadDocument document, string handle, double spacing)
+        {
+            CadEditResult refused = HatchGrip(document, handle, out DxfHatch hatch);
+
+            if (refused != null)
+            {
+                return refused;
+            }
+
+            HatchMenuAllows(hatch, out _, out bool allowed, out _, out _);
+
+            if (!allowed)
+            {
+                return CadEditResult.Refuse("Only a user-defined hatch has a spacing.");
+            }
+
+            if (!(spacing > 0.0) || double.IsInfinity(spacing))
+            {
+                return CadEditResult.Refuse("A hatch spacing has to be a number above nought.");
+            }
+
+            return Reshape(
+                document,
+                handle,
+                "Hatch spacing",
+                CadCommands.Values(hatch.PatternSpace),
+                CadCommands.Values(spacing),
+                () => HatchSpacingAt(document.FindEntity(handle), spacing)
+            );
+        }
+
+        /// <summary>
         /// Sets the angle of a hatch's pattern, as the Hatch Angle item of the menu of its grip does, one undo step: the pattern
         /// is laid from the same origin as before.
         /// </summary>
@@ -98,7 +146,7 @@ namespace OpenCAD2D
                 return refused;
             }
 
-            HatchMenuAllows(hatch, out _, out bool allowed, out _);
+            HatchMenuAllows(hatch, out _, out _, out bool allowed, out _);
 
             if (!allowed)
             {
@@ -114,7 +162,7 @@ namespace OpenCAD2D
                 document,
                 handle,
                 "Hatch angle",
-                CadCommands.Values(hatch.PatternAngle),
+                CadCommands.Values(hatch.IsGradient ? hatch.GradientAngle : hatch.PatternAngle),
                 CadCommands.Values(angle),
                 () => HatchAngleAt(document.FindEntity(handle), angle)
             );
@@ -138,7 +186,7 @@ namespace OpenCAD2D
                 return refused;
             }
 
-            HatchMenuAllows(hatch, out _, out _, out bool allowed);
+            HatchMenuAllows(hatch, out _, out _, out _, out bool allowed);
 
             if (!allowed)
             {
@@ -192,7 +240,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            HatchMenuAllows(hatch, out bool allowed, out _, out _);
+            HatchMenuAllows(hatch, out bool allowed, out _, out _, out _);
 
             if (!allowed)
             {
@@ -203,7 +251,26 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>Sets a hatch's pattern angle, its origin kept; also what the prompt of Hatch Angle previews on a copy.</summary>
+        /// <summary>Sets a user-defined hatch's line spacing, its origin kept; also what Hatch Spacing previews on a copy.</summary>
+        internal static bool HatchSpacingAt(DxfEntity entity, double spacing)
+        {
+            if (!(entity is DxfHatch hatch) || !(spacing > 0.0) || double.IsInfinity(spacing))
+            {
+                return false;
+            }
+
+            HatchMenuAllows(hatch, out _, out bool allowed, out _, out _);
+
+            if (!allowed)
+            {
+                return false;
+            }
+
+            CadPropertyEditor.KeepOrigin(hatch, () => hatch.PatternSpace = spacing);
+            return true;
+        }
+
+        /// <summary>Sets a hatch's pattern or gradient angle, its origin kept; also what the prompt of Hatch Angle previews on a copy.</summary>
         internal static bool HatchAngleAt(DxfEntity entity, double angle)
         {
             if (!(entity is DxfHatch hatch) || double.IsNaN(angle) || double.IsInfinity(angle))
@@ -211,14 +278,22 @@ namespace OpenCAD2D
                 return false;
             }
 
-            HatchMenuAllows(hatch, out _, out bool allowed, out _);
+            HatchMenuAllows(hatch, out _, out _, out bool allowed, out _);
 
             if (!allowed)
             {
                 return false;
             }
 
-            CadPropertyEditor.KeepOrigin(hatch, () => hatch.PatternAngle = angle);
+            if (hatch.IsGradient)
+            {
+                hatch.GradientAngle = angle;
+            }
+            else
+            {
+                CadPropertyEditor.KeepOrigin(hatch, () => hatch.PatternAngle = angle);
+            }
+
             return true;
         }
 
@@ -240,7 +315,15 @@ namespace OpenCAD2D
                 return false;
             }
 
-            return CadHatchOrigin.MoveTo(hatch, Own(point, hatch.Normal.Z < 0.0), pattern);
+            GeoPoint2 own = Own(point, hatch.Normal.Z < 0.0);
+
+            if (hatch.PatternType == DxfHatchPatternType.UserDefined && !CadHatchOrigin.HasLines(hatch))
+            {
+                CadHatchOrigin.SetUserDefinedOrigin(hatch, own.X, own.Y);
+                return true;
+            }
+
+            return CadHatchOrigin.MoveTo(hatch, own, pattern);
         }
     }
 }

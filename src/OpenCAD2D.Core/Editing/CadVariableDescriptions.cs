@@ -82,6 +82,7 @@ namespace OpenCAD2D
             ["SSMSTATE"] = "Whether the Sheet Set Manager is open (1) or closed (0).",
             ["SHOWPAGESETUPFORNEWLAYOUTS"] =
                 "1 opens the Page Setup dialog when a new layout is made, 0 makes the layout without it.",
+            ["EXPORTEPLOTFORMAT"] = "The default file format of -EXPORT: 0 PDF, 1 DWF, 2 DWFx, 3 current.",
             ["EXPORTMODELSPACE"] = "What -EXPORT exports from model space by default: 0 Display, 1 Extents, 2 Window.",
             ["EXPORTPAPERSPACE"] = "What -EXPORT exports from a layout by default: 0 current layout, 1 all layouts.",
 
@@ -189,10 +190,22 @@ namespace OpenCAD2D
             ["PICKSTYLE"] =
                 "1 selects a whole group when one of its members is picked, 2 selects the hatch with its boundary, 3 both.",
             ["APERTURE"] = "The size of the box the object snap looks for a point in, in pixels, 1 to 50.",
+            ["GRIPS"] =
+                "Whether grips are shown on selected objects: 0 hides grips, 1 shows grips, 2 also shows polyline segment midpoint grips.",
+            ["GRIPOBJLIMIT"] =
+                "Suppresses all grips when more than this many objects are selected, 0 to 32767. 0 always shows grips.",
+            ["GRIPSUBOBJMODE"] = "Whether grips become hot when subobjects are selected, as a sum of bits, 0 to 3.",
             ["GRIPSIZE"] = "The size of a grip, the small square on a selected object, in pixels.",
             ["GRIPMULTIFUNCTIONAL"] =
                 "How a multi-functional grip shows its options, as a sum: 2 a menu when the cursor rests on it, 1 Ctrl to cycle. 3 is both.",
+            ["GRIPCOLOR"] = "The colour index of unselected grips, 1 to 255.",
+            ["GRIPHOT"] = "The colour index of selected (hot) grips, 1 to 255.",
+            ["GRIPHOVER"] = "The colour index of a grip under the cursor, 1 to 255.",
+            ["GRIPCONTOUR"] = "The colour index of the outline drawn round a plain grip, 1 to 255.",
             ["GRIPDYNCOLOR"] = "The colour index of a dynamic block's custom grips, 1 to 255.",
+            ["GRIPTIPS"] = "1 shows grip tips when the cursor hovers over dynamic block or custom grips, 0 hides them.",
+            ["CENTERMT"] =
+                "Controls how grips stretch horizontally centred MTEXT: 0 moves the centre and keeps the opposite edge, 1 keeps the centre and stretches both sides.",
             ["SELECTIONCYCLING"] =
                 "0 and negative off (negative keeps the list-box choice), 1 cycles through overlapping objects with Shift+Space, 2 also shows the selection list box.",
             ["SELECTIONPREVIEW"] =
@@ -309,6 +322,18 @@ namespace OpenCAD2D
             ["PDFSHX"] = "1 turns the text of a PDF you create from SHX fonts into text objects, 0 into plain shapes.",
             ["PLOTTRANSPARENCYOVERRIDE"] =
                 "Controls whether object and layer transparency is plotted: 0 never, 1 uses the plot setting, 2 always (saved in app settings, matching AutoCAD's profile registry).",
+            ["PSTYLEMODE"] =
+                "Read only: 1 when the current drawing uses colour-dependent plot styles (CTB), 0 when it uses named plot styles (STB).",
+            ["PSTYLEPOLICY"] =
+                "Controls whether new drawings use colour-dependent (1) or named (0) plot styles by default. OpenCAD2D keeps the value but does not act on it.",
+            ["PLOTOFFSET"] =
+                "Controls whether the plot offset is relative to the printable area (0) or to the edge of the paper (1). OpenCAD2D keeps the value but does not act on it.",
+            ["PLOTROTMODE"] =
+                "Controls plot orientation (0, 1 or 2; 2 aligns the effective plotting area lower-left with the paper; LISP accepts signed 16-bit ints, not persisted in DXF). OpenCAD2D keeps the value but does not act on it.",
+            ["BACKGROUNDPLOT"] =
+                "Controls background plotting and publishing: 0 foreground for both, 1 background plot, 2 background publish, 3 background for both. OpenCAD2D keeps the value but does not act on it.",
+            ["PUBLISHALLSHEETS"] =
+                "Controls how PUBLISH populates the sheet list: 1 loads sheets from all open drawings, 0 loads only the current drawing. OpenCAD2D keeps the value but does not act on it.",
             ["OLEFRAME"] = "The frame of an OLE object: 0 none, 1 shown and plotted, 2 shown but not plotted.",
             ["OLEHIDE"] =
                 "Which OLE objects show: 0 all, 1 only those in paper space, 2 only those in model space, 3 none.",
@@ -418,6 +443,8 @@ namespace OpenCAD2D
                 "1 lets the arcs of a revision cloud vary in length between the shortest and longest, 0 makes them alike.",
             ["REVCLOUDCREATEMODE"] = "How REVCLOUD is drawn by default: 0 freehand, 1 rectangular, 2 polygonal.",
             ["REVCLOUDGRIPS"] = "1 shows grips at the vertices of a revision cloud, 0 on each of its arcs.",
+            ["GRIPBLOCK"] =
+                "0 puts one grip at a block's insertion point, 1 assigns grips to objects within the block.",
             ["CMLSTYLE"] = "The multiline style MLINE draws with.",
             ["CMLJUST"] = "How MLINE lines up to the points you pick: 0 top, 1 zero, 2 bottom.",
             ["CMLSCALE"] =

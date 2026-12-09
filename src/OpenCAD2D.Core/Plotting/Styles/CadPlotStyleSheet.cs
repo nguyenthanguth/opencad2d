@@ -78,6 +78,7 @@ namespace OpenCAD2D
 
         private readonly List<CadPlotStyle> _styles = new List<CadPlotStyle>();
         private readonly List<double> _lineWeights = new List<double>(StartingLineWeights);
+        private string[] _aciTable;
 
         private CadPlotStyleSheet(bool isNamed)
         {
@@ -383,6 +384,103 @@ namespace OpenCAD2D
             _lineWeights[index] = Math.Round(millimetres, 2);
         }
 
+        /// <summary>Gets whether this named table carries an ACI colour-mapping table (as written by CONVERTCTB).</summary>
+        internal bool HasColorMapping => IsNamed && _aciTable != null && _aciTable.Length == ColorCount;
+
+        /// <summary>Gets the named style an ACI colour (1 to 255) maps to in a colour-mapped named table; Normal where absent.</summary>
+        internal string MappedStyleForColorIndex(int colorIndex)
+        {
+            if (!HasColorMapping || colorIndex < 1 || colorIndex > ColorCount)
+            {
+                return NormalName;
+            }
+
+            string mapped = _aciTable[colorIndex - 1];
+            return string.IsNullOrWhiteSpace(mapped) ? NormalName : mapped;
+        }
+
+        /// <summary>
+        /// Converts this colour-dependent (.ctb) table into a named (.stb) table containing <c>Normal</c>, one named style
+        /// (<c>Style 1</c>, <c>Style 2</c>, ...) per unique set of plot style properties across ACI 1..255, and the
+        /// <c>aci_table</c> colour-mapping table required by <c>CONVERTPSTYLES</c>.
+        /// </summary>
+        internal CadPlotStyleSheet ConvertToNamed()
+        {
+            if (IsNamed)
+            {
+                throw new InvalidOperationException("The plot style table is already a named table (.stb).");
+            }
+
+            CadPlotStyleSheet named = NewNamed();
+            named.Description = Description;
+            named.ApplyGlobalScaleFactor = ApplyGlobalScaleFactor;
+            named.ScaleFactor = ScaleFactor;
+            named.LineWeightsInInches = LineWeightsInInches;
+            named._lineWeights.Clear();
+            named._lineWeights.AddRange(_lineWeights);
+
+            var groups = new Dictionary<string, string>(StringComparer.Ordinal);
+            var mapping = new string[ColorCount];
+
+            for (int aci = 1; aci <= ColorCount; aci++)
+            {
+                CadPlotStyle src = StyleForColorIndex(aci);
+                string key = PlotPropertyKey(src);
+
+                if (!groups.TryGetValue(key, out string styleName))
+                {
+                    int number = groups.Count + 1;
+                    string suffix = number.ToString(CultureInfo.InvariantCulture);
+                    styleName = "Style_" + suffix;
+                    CadPlotStyle added = named.AddStyle(styleName);
+                    added.LocalizedName = "Style " + suffix;
+                    added.Description = src.Description;
+                    added.ColorKind = 0xC3;
+
+                    if (!src.UsesObjectColor)
+                    {
+                        added.Rgb = src.Rgb;
+                    }
+
+                    added.Policy = src.Policy | 4;
+                    added.PhysicalPen = src.PhysicalPen;
+                    added.VirtualPen = src.VirtualPen;
+                    added.Screening = src.Screening;
+                    added.LinePatternSize = src.LinePatternSize;
+                    added.Linetype = src.Linetype;
+                    added.Adaptive = src.Adaptive;
+                    added.LineWeightIndex = src.LineWeightIndex;
+                    added.Fill = src.Fill;
+                    added.LineEnd = src.LineEnd;
+                    added.LineJoin = src.LineJoin;
+                    groups[key] = styleName;
+                }
+
+                mapping[aci - 1] = styleName;
+            }
+
+            named._aciTable = mapping;
+            return named;
+        }
+
+        private static string PlotPropertyKey(CadPlotStyle s) =>
+            string.Join(
+                "|",
+                s.UsesObjectColor ? "O" : s.Rgb.ToString("X6", CultureInfo.InvariantCulture),
+                s.Dither ? "1" : "0",
+                s.Grayscale ? "1" : "0",
+                s.PhysicalPen.ToString(CultureInfo.InvariantCulture),
+                s.VirtualPen.ToString(CultureInfo.InvariantCulture),
+                s.EffectiveScreening.ToString(CultureInfo.InvariantCulture),
+                Real(s.LinePatternSize),
+                s.Linetype.ToString(CultureInfo.InvariantCulture),
+                s.Adaptive ? "1" : "0",
+                s.LineWeightIndex.ToString(CultureInfo.InvariantCulture),
+                ((int)s.Fill).ToString(CultureInfo.InvariantCulture),
+                ((int)s.LineEnd).ToString(CultureInfo.InvariantCulture),
+                ((int)s.LineJoin).ToString(CultureInfo.InvariantCulture)
+            );
+
         /// <summary>Makes a copy that changes apart from this one.</summary>
         /// <returns>The copy.</returns>
         public CadPlotStyleSheet Clone()
@@ -398,6 +496,7 @@ namespace OpenCAD2D
             copy._lineWeights.Clear();
             copy._lineWeights.AddRange(_lineWeights);
             copy._styles.AddRange(_styles.Select(s => s.Clone()));
+            copy._aciTable = _aciTable == null ? null : (string[])_aciTable.Clone();
             return copy;
         }
 
@@ -411,7 +510,7 @@ namespace OpenCAD2D
         {
             var w = new StringBuilder();
             w.Append("description=\"").Append(OneLine(Description)).Append('\n');
-            w.Append("aci_table_available=").Append(IsNamed ? "FALSE" : "TRUE").Append('\n');
+            w.Append("aci_table_available=").Append(!IsNamed || HasColorMapping ? "TRUE" : "FALSE").Append('\n');
             w.Append("scale_factor=").Append(Real(ScaleFactor)).Append('\n');
             w.Append("apply_factor=").Append(ApplyGlobalScaleFactor ? "TRUE" : "FALSE").Append('\n');
             w.Append("custom_lineweight_display_units=").Append(LineWeightsInInches ? "1" : "0").Append('\n');
@@ -424,6 +523,18 @@ namespace OpenCAD2D
                 {
                     w.Append(' ').Append(i.ToString(CultureInfo.InvariantCulture)).Append("=\"Color_");
                     w.Append((i + 1).ToString(CultureInfo.InvariantCulture)).Append('\n');
+                }
+
+                w.Append("}\n");
+            }
+            else if (HasColorMapping)
+            {
+                w.Append("aci_table{\n");
+
+                for (int i = 0; i < ColorCount; i++)
+                {
+                    w.Append(' ').Append(i.ToString(CultureInfo.InvariantCulture)).Append("=\"");
+                    w.Append(OneLine(_aciTable[i] ?? NormalName)).Append('\n');
                 }
 
                 w.Append("}\n");
@@ -673,6 +784,44 @@ namespace OpenCAD2D
                 if (!sheet._styles.Any(s => string.Equals(s.Name, NormalName, StringComparison.OrdinalIgnoreCase)))
                 {
                     sheet._styles.Insert(0, new CadPlotStyle(NormalName) { ColorKind = 0xC3 });
+                }
+
+                if (Flag(root, "aci_table_available", false))
+                {
+                    Block aciBlock = root.Blocks.FirstOrDefault(b => b.Name == "aci_table");
+
+                    if (aciBlock != null && aciBlock.Values.Count > 0)
+                    {
+                        var mapping = new string[ColorCount];
+                        int populated = 0;
+
+                        foreach (KeyValuePair<string, string> pair in aciBlock.Values)
+                        {
+                            if (
+                                int.TryParse(pair.Key, NumberStyles.None, CultureInfo.InvariantCulture, out int index)
+                                && index >= 0
+                                && index < ColorCount
+                                && !string.IsNullOrWhiteSpace(pair.Value)
+                            )
+                            {
+                                mapping[index] = pair.Value.Trim();
+                                populated++;
+                            }
+                        }
+
+                        if (populated > 0)
+                        {
+                            for (int i = 0; i < ColorCount; i++)
+                            {
+                                if (string.IsNullOrEmpty(mapping[i]))
+                                {
+                                    mapping[i] = NormalName;
+                                }
+                            }
+
+                            sheet._aciTable = mapping;
+                        }
+                    }
                 }
             }
             else

@@ -136,7 +136,7 @@ namespace OpenCAD2D.UnitTest
             };
             string file = Path.Combine(TestRun.Folder("plot"), "plan-level2-Model.pdf");
 
-            Run(session, "-PLOT", "Y", Enter, Enter, "ISO A3", Enter, "L", Enter);
+            Run(session, "-PLOT", "Y", Enter, CadPlotSettings.PdfDevice, "ISO A3", "M", "L", Enter);
             Assert.StartsWith("Enter plot area [Display/Extents/Limits/View/Window] <", session.PromptText);
             Run(session, "V");
             Assert.Equal("Enter view name <>:", session.PromptText);
@@ -162,7 +162,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = PlotTests.Plan();
             CadCommandSession session = Session(document);
 
-            Run(session, "-PLOT", "Y", Enter, Enter, "ISO A3", Enter, "L", Enter);
+            Run(session, "-PLOT", "Y", Enter, CadPlotSettings.PdfDevice, "ISO A3", "M", "L", Enter);
             Assert.StartsWith("Enter plot area [Display/Extents/Limits/View/Window] <", session.PromptText);
             Run(session, "V", "Any");
             Assert.Equal("<Any> not found.", session.History.Last());

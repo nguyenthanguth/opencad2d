@@ -424,6 +424,100 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Row6_Attdef_MultipleLines_StyleKeepsTextstyleCurrentAndUpdatesChosenStylePriorSize()
+        {
+            // AutoCAD 2021 (accoreconsole): -ATTDEF M with Style keeps TEXTSTYLE on Standard, gives the ATTDEF the chosen
+            // style, and updates the chosen variable-height style's last height (group 42 / PriorSize) to the height used.
+            CadDocument document = Metric();
+            CadCommandSession session = Session(document);
+            Run(session, "-STYLE", "S_ZERO2", "txt", "0", "1", "0", "N", "N", "N");
+            Run(session, "-STYLE", "S_ZERO3", "txt", "0", "1", "0", "N", "N", "N");
+            Run(session, "-STYLE", "S_FIX", "txt", "7", "1", "0", "N", "N", "N");
+            document.Database.TextStyleTable["S_FIX"].PriorSize = 7.0;
+            Run(session, "SETVAR", "TEXTSTYLE", "Standard");
+            Run(session, "SETVAR", "TEXTSIZE", "6");
+
+            Assert.Equal("Standard", document.Database.Textstyle);
+            Assert.Equal(6.0, document.Database.Textsize, 6);
+            Assert.Equal(2.5, document.Database.TextStyleTable["S_ZERO2"].PriorSize, 6);
+            Assert.Equal(2.5, document.Database.TextStyleTable["S_ZERO3"].PriorSize, 6);
+            Assert.Equal(7.0, document.Database.TextStyleTable["S_FIX"].PriorSize, 6);
+
+            // Case 1A: choose S_ZERO2 without typing Height (height defaults to TEXTSIZE = 6.0).
+            Run(session, "-ATTDEF", "M", Enter, "T1A", "P1A", "L1", "L2", Enter, P(0, 0), "S", "S_ZERO2", P(25, -10));
+            Assert.False(session.IsRunning);
+            Assert.Equal("Standard", document.Database.Textstyle);
+            Assert.Equal(6.0, document.Database.Textsize, 6);
+            Assert.Equal(6.0, document.Database.TextStyleTable["Standard"].PriorSize, 6);
+            Assert.Equal(6.0, document.Database.TextStyleTable["S_ZERO2"].PriorSize, 6);
+            DxfAttributeDefinition def1 = Assert.Single(All<DxfAttributeDefinition>(document.ModelSpace));
+            Assert.Equal("S_ZERO2", def1.TextStyleName);
+            Assert.Equal("S_ZERO2", def1.MTextAttributeDefinition.TextStyleName);
+            Assert.Equal(6.0, def1.MTextAttributeDefinition.TextHeight, 6);
+
+            // Case 1B: choose S_ZERO3 and type Height 9.5; TEXTSTYLE stays Standard, TEXTSIZE and both 42s become 9.5.
+            Run(
+                session,
+                "-ATTDEF",
+                "M",
+                Enter,
+                "T1B",
+                "P1B",
+                "L1",
+                "L2",
+                Enter,
+                P(0, 20),
+                "S",
+                "S_ZERO3",
+                "H",
+                "9.5",
+                P(25, 10)
+            );
+            Assert.False(session.IsRunning);
+            Assert.Equal("Standard", document.Database.Textstyle);
+            Assert.Equal(9.5, document.Database.Textsize, 6);
+            Assert.Equal(9.5, document.Database.TextStyleTable["Standard"].PriorSize, 6);
+            Assert.Equal(9.5, document.Database.TextStyleTable["S_ZERO3"].PriorSize, 6);
+            DxfAttributeDefinition def2 = All<DxfAttributeDefinition>(document.ModelSpace).Single(d => d.Tag == "T1B");
+            Assert.Equal("S_ZERO3", def2.TextStyleName);
+            Assert.Equal("S_ZERO3", def2.MTextAttributeDefinition.TextStyleName);
+            Assert.Equal(9.5, def2.MTextAttributeDefinition.TextHeight, 6);
+
+            // One U takes back the ATTDEF, TEXTSIZE and S_ZERO3's PriorSize together.
+            document.Undo();
+            Assert.DoesNotContain(All<DxfAttributeDefinition>(document.ModelSpace), d => d.Tag == "T1B");
+            Assert.Equal(6.0, document.Database.Textsize, 6);
+            Assert.Equal(2.5, document.Database.TextStyleTable["S_ZERO3"].PriorSize, 6);
+
+            // Case 1D (AutoCAD 2021, pa.utf8.txt ATTDEF_A4A & a4a.dxf): fixed-height style (7.0) with typed _H 9 keeps
+            // TEXTSIZE=7.0, Standard group 42=7.0, S_FIX group 42=7.0, and ATTDEF/embedded MTEXT height=7.0.
+            Run(
+                session,
+                "-ATTDEF",
+                "M",
+                Enter,
+                "T1D",
+                "P1D",
+                "L1",
+                "L2",
+                Enter,
+                P(0, 40),
+                "S",
+                "S_FIX",
+                "H",
+                "9",
+                P(25, 30)
+            );
+            Assert.False(session.IsRunning);
+            Assert.Equal("Standard", document.Database.Textstyle);
+            Assert.Equal(7.0, document.Database.Textsize, 6);
+            Assert.Equal(7.0, document.Database.TextStyleTable["Standard"].PriorSize, 6);
+            Assert.Equal(7.0, document.Database.TextStyleTable["S_FIX"].PriorSize, 6);
+            DxfAttributeDefinition def1d = All<DxfAttributeDefinition>(document.ModelSpace).Single(d => d.Tag == "T1D");
+            Assert.Equal(7.0, def1d.MTextAttributeDefinition.TextHeight, 6);
+        }
+
+        [Fact]
         public void Row6_Insert_MultilineAttribute_ShowsDefaultLinesAndLoopsNextLine()
         {
             CadDocument document = MetricR2018();

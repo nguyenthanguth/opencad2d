@@ -633,8 +633,11 @@ namespace OpenCAD2D.UnitTest
             CadFields.Set(textOnLayout, "%<\\AcVar PlotScale>%", plotCtx);
             Assert.Equal("0.010000", textOnLayout.TextString);
 
-            CadFields.Set(textOnLayout, "%<\\AcVar PlotDate \\f \"yyyy-MM-dd\">%", plotCtx);
+            CadFields.Set(textOnLayout, "%<\\AcVar PlotDate \\f \"yyyy-MM-dd\">%", new CadFieldContext(doc));
             Assert.Equal("----", textOnLayout.TextString);
+
+            CadFields.Set(textOnLayout, "%<\\AcVar PlotDate \\f \"yyyy-MM-dd\">%", plotCtx);
+            Assert.Equal("2026-12-05", textOnLayout.TextString);
 
             CadFields.Set(textOnLayout, "%<\\AcVar PageSetupName>%", plotCtx);
             Assert.Equal("SheetA1", textOnLayout.TextString);
@@ -726,8 +729,8 @@ namespace OpenCAD2D.UnitTest
             CadFields.Set(mtext, "%<\\AcVar Author>% %<\\AcVar Date \\f \"MM\">%", fixedCtx);
             Assert.Equal("NewAuthor 06", mtext.Contents);
             string dxf = doc.Database.ToText();
-            // Change second child field's option (group 91) from 63 to 4 (Plot only).
-            int last91 = dxf.LastIndexOf(" 91\n63\n", StringComparison.Ordinal);
+            // Change second child field's option (group 91) from 32 (OnDemand) to 4 (Plot only).
+            int last91 = dxf.LastIndexOf(" 91\n32\n", StringComparison.Ordinal);
             string patched = dxf.Substring(0, last91) + " 91\n4\n" + dxf.Substring(last91 + 7);
             DxfDatabase parsed = DxfDatabase.Parse(patched);
             parsed.SummaryInfo = new DxfDatabaseSummaryInfoBuilder { Author = "UpdatedAuthor" }.ToDatabaseSummaryInfo();
@@ -861,9 +864,9 @@ namespace OpenCAD2D.UnitTest
             Assert.True(CadFields.Set(mtext, "%<\\AcVar Author>% %<\\AcVar Date \\f \"yyyy-MM-dd\">%", fixedCtx));
             Assert.Equal("OldAuthor 2000-06-15", mtext.Contents);
 
-            // Patch child 1 option (group 91) from 63 to 4 (Plot only), then update Author to "NewAuthor".
+            // Patch child 1 option (group 91) from 32 (OnDemand) to 4 (Plot only), then update Author to "NewAuthor".
             string dxf = doc.Database.ToText();
-            int last91 = dxf.LastIndexOf(" 91\n63\n", StringComparison.Ordinal);
+            int last91 = dxf.LastIndexOf(" 91\n32\n", StringComparison.Ordinal);
             string patched = dxf.Substring(0, last91) + " 91\n4\n" + dxf.Substring(last91 + 7);
             DxfDatabase parsed = DxfDatabase.Parse(patched);
             parsed.SummaryInfo = new DxfDatabaseSummaryInfoBuilder { Author = "NewAuthor" }.ToDatabaseSummaryInfo();

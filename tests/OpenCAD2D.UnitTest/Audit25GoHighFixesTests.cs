@@ -460,7 +460,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row49_GcFix_Object_OnAlreadyHorizontalLine_FixesBothEnds()
+        public void Row49_GcFix_Object_OnAlreadyHorizontalLine_FixesTheLineOnce()
         {
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
@@ -471,8 +471,9 @@ namespace OpenCAD2D.UnitTest
 
             Assert.DoesNotContain(session.History, h => h.Contains("over-constrain"));
             CadConstraints.Work work = CadConstraints.Open(document, document.ModelSpace);
-            int fixCount = work.Set.Geometric.Count(g => g.Kind == CadGeoKind.Fix);
-            Assert.Equal(2, fixCount);
+            // AutoCAD 2021 fixes the line as one object (audit62 H5), not its two ends.
+            CadGeoConstraint fix = Assert.Single(work.Set.Geometric, g => g.Kind == CadGeoKind.Fix);
+            Assert.False(fix.Refs[0].IsPoint);
         }
 
         [Fact]

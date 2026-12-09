@@ -272,10 +272,11 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains(session.History, line => line.Contains("Invalid file name."));
             session.Escape();
 
-            // -PUBLISH with bad|name.dsd writes "Could not locate sheet list file." instead of throwing.
+            // -PUBLISH with bad|name.dsd writes "Could not locate sheet list file." and repeats the prompt without throwing.
             Run(session, "-PUBLISH", "bad|name.dsd");
-            Assert.False(session.IsRunning);
+            Assert.True(session.IsRunning);
             Assert.Contains(session.History, line => line.Contains("Could not locate sheet list file."));
+            session.Escape();
 
             // CadPublishList loaded from a .dsd with invalid OUT and DWG characters does not throw on OutputFolder/MultiSheetFile/SheetFile/Plan.
             string dsdPath = Path.Combine(_folder, "badpaths.dsd");

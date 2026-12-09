@@ -1,3 +1,5 @@
+using GeometryHelper.Geometry;
+
 namespace OpenCAD2D.Lisp
 {
     /// <summary>
@@ -10,6 +12,30 @@ namespace OpenCAD2D.Lisp
     {
         // PAUSE is the symbol whose value is a backslash, which AutoCAD takes as the user's answer to the prompt.
         private const string Pause = "\\";
+
+        /// <summary>
+        /// Parses an entity-pick list <c>(ename pt)</c> (as returned by <c>entsel</c>, where <c>pt</c> is a 2D or 3D
+        /// numeric point in the current UCS), accepted by <c>command</c>, <c>vl-cmdf</c> and <c>command-s</c>.
+        /// </summary>
+        internal static bool TryEntityPoint(object value, out LispEntityName entity, out GeoPoint3 point)
+        {
+            if (
+                value is LispCons first
+                && first.Car is LispEntityName name
+                && first.Cdr is LispCons second
+                && second.Cdr == null
+                && PointOf(second.Car) is GeoPoint3 picked
+            )
+            {
+                entity = name;
+                point = picked;
+                return true;
+            }
+
+            entity = null;
+            point = default;
+            return false;
+        }
 
         static partial void RegisterCommand(LispInterpreter lisp, CadCommandSession session)
         {
@@ -64,15 +90,34 @@ namespace OpenCAD2D.Lisp
 
             if (vl)
             {
-                // vl-cmdf checks every argument's type before starting or feeding the command (AutoCAD 2021).
+                // vl-cmdf checks every argument's type before starting or feeding the command (AutoCAD 2021):
+                // invalid lists print Application ERROR: Invalid entity/point list. and return nil; T prints
+                // Application ERROR: Invalid type sent as command input and returns nil; other symbols/functions
+                // throw invalid data type or data overflow: <printed>.
                 foreach (object argument in a)
                 {
-                    if (!CadCommandSession.IsLispCommandArgument(argument))
+                    if (CadCommandSession.IsLispCommandArgument(argument))
                     {
-                        throw new LispException(
-                            "bad argument value: AutoCAD command: " + LispInterpreter.Print(argument, true)
-                        );
+                        continue;
                     }
+
+                    if (argument is LispCons)
+                    {
+                        lisp.WriteFreshLine();
+                        lisp.Write("Application ERROR: Invalid entity/point list.\n");
+                        return null;
+                    }
+
+                    if (ReferenceEquals(argument, lisp.Bool(true)))
+                    {
+                        lisp.WriteFreshLine();
+                        lisp.Write("Application ERROR: Invalid type sent as command input\n");
+                        return null;
+                    }
+
+                    throw new LispException(
+                        "invalid data type or data overflow: " + LispInterpreter.Print(argument, true)
+                    );
                 }
             }
 
@@ -150,11 +195,7 @@ namespace OpenCAD2D.Lisp
 
             if (a.Length == 0)
             {
-                lisp.OnOwner(() =>
-                {
-                    session.CancelLispCommand();
-                    return null;
-                });
+                // AutoCAD 2021: (command-s) with no arguments is a no-op returning nil (no *Cancel*, does not cancel active command).
                 return null;
             }
 
@@ -173,7 +214,7 @@ namespace OpenCAD2D.Lisp
                     case LispEntityName _:
                     case LispSelectionSet _:
                         break;
-                    case LispCons _ when PointOf(argument) != null:
+                    case LispCons _ when PointOf(argument) != null || TryEntityPoint(argument, out _, out _):
                         break;
                     case LispCons _:
                         words = "Application ERROR: Invalid entity/point list.";
@@ -190,9 +231,41 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
-            if ((bool)lisp.OnOwner(() => session.FeedLispStack(a)))
+            var started = (CadCommand)lisp.OnOwner(() => session.StartLispStack(a[0], a.Length > 1));
+
+            for (int i = 1; i < a.Length; i++)
             {
-                lisp.Ask(new LispAsk { Kind = LispAskKind.Pause, UntilEnd = true });
+                if (!(bool)lisp.OnOwner(() => session.IsStackCommandRunning(started)))
+                {
+                    break;
+                }
+
+                object arg = a[i];
+
+                if (arg is string text && text == Pause)
+                {
+                    lisp.Ask(new LispAsk { Kind = LispAskKind.Pause, FromStack = true });
+                    continue;
+                }
+
+                bool follows = i < a.Length - 1;
+                lisp.OnOwner(() =>
+                {
+                    session.FeedLispArgument(arg, follows);
+                    return null;
+                });
+            }
+
+            if ((bool)lisp.OnOwner(() => session.PrepareLispStackWait(started)))
+            {
+                lisp.Ask(
+                    new LispAsk
+                    {
+                        Kind = LispAskKind.Pause,
+                        UntilEnd = true,
+                        FromStack = true,
+                    }
+                );
             }
 
             lisp.OnOwner(() =>

@@ -209,6 +209,7 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("TEXTEDIT", TextEdit, true));
             registry.Add(new CadCommand("MTEDIT", MTextEdit));
             AddPlotTo(registry);
+            AddPlotStyleCommandsTo(registry);
             AddImageOutTo(registry);
             AddOleTo(registry);
             AddWmfTo(registry);
@@ -249,6 +250,7 @@ namespace OpenCAD2D
             AddModify3To(registry);
             AddMisc2To(registry);
             AddSmall3To(registry);
+            AddGripModeCommandsTo(registry);
         }
 
         /// <summary>A point of the plan in space, at nought height.</summary>

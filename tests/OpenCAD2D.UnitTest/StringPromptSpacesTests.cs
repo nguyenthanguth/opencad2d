@@ -77,7 +77,7 @@ namespace OpenCAD2D.UnitTest
                 { "Enter dimension variable name to override", new object[] { "DIMOVERRIDE" } },
                 { "Enter command name to repeat", new object[] { "MULTIPLE" } },
                 { "Enter script file name", new object[] { "SCRIPT" } },
-                { "Enter DXF file name", new object[] { "DXFOUT" } },
+                { "Save drawing as", new object[] { "DXFOUT" } },
                 { "Enter name of output file", new object[] { "-WBLOCK" } },
                 { "Enter name of file to attach", new object[] { "-XREF", "A" } },
                 { "Enter image file name to attach", new object[] { "-IMAGE", "A" } },

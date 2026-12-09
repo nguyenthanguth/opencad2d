@@ -236,10 +236,10 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(1, managerShown);
             Assert.Equal(dst, model.SheetSetManager.Current.Path, ignoreCase: true);
 
-            // RECOVER with a drawing open still prompts for the file name on the command line.
+            // RECOVER with a drawing open and no dialog handler prompts on the command line.
             model.Execute("RECOVER");
             Assert.True(model.IsCommandRunning);
-            Assert.StartsWith("Enter file name to recover", model.Prompt, StringComparison.Ordinal);
+            Assert.StartsWith("Enter name of drawing to open", model.Prompt, StringComparison.Ordinal);
             model.Escape();
         }
 
@@ -276,9 +276,9 @@ namespace OpenCAD2D.Wpf.UnitTest
                 string.Equals(r.Path, Path.GetFullPath(damagedA), StringComparison.OrdinalIgnoreCase)
             );
 
-            // 2. With a drawing open (core RECOVER -> ShowRecovered).
+            // 2. With a drawing open (core RECOVER honors FILEDIA=1 dialog -> ShowRecovered).
+            model.AskGetFile = _ => damagedB;
             model.Execute("RECOVER");
-            model.Execute(damagedB);
 
             Assert.Single(extension.Opened, d => d.Title == "second.dxf (recovered)");
             Assert.Contains(model.RecentDocuments, r =>

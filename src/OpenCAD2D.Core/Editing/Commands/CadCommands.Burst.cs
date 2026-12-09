@@ -1,19 +1,19 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
 {
     /// <summary>
     /// BURST, the Express Tools command, as AutoCAD 2021's own does it (its source reads it): "Select objects:" for block
-    /// references of the space worked in, each exploded as EXPLODE explodes it but with its attributes kept as the TEXT (an
-    /// attribute of several lines an MTEXT) of the value each shows, placed and looking as the attribute did, an invisible one
-    /// too; a constant attribute of the block's definition becomes a TEXT of its value, a variable one's definition is left out
-    /// (its value is the attribute's). What comes out on layer 0 goes to the layer of the reference; what is ByBlock
-    /// takes the reference's colour and linetype. A block of 3 lines and the attribute MARK of value B-12 comes out as 3
-    /// lines and the text B-12, on the layer of the reference. A block that may not be exploded, a MINSERT of more than one cell
-    /// and the part of a model that owns it are passed over as EXPLODE passes them over, with the same count.
+    /// references of the space worked in, each exploded as EXPLODE explodes it (associative arrays into their item source
+    /// objects) but with its attributes kept as the TEXT (an attribute of several lines an MTEXT) of the value each shows,
+    /// placed and looking as the attribute did, an invisible one too; a constant attribute of the block's definition becomes
+    /// a TEXT of its value, a variable one's definition is left out (its value is the attribute's). What comes out on layer 0
+    /// goes to the layer of the reference; what is ByBlock takes the reference's colour and linetype. A block of 3 lines and
+    /// the attribute MARK of value B-12 comes out as 3 lines and the text B-12, on the layer of the reference. An external
+    /// reference, a MINSERT, a non-uniformly scaled reference under EXPLMODE=0, a block that may not be exploded and the part
+    /// of a model that owns it are passed over as EXPLODE passes them over, with the same counts and wording.
     /// </summary>
     internal static partial class CadCommands
     {
@@ -25,6 +25,10 @@ namespace OpenCAD2D
             }
 
             var parts = new List<KeyValuePair<string, IReadOnlyList<DxfEntity>>>();
+            int minserted = 0;
+            int xrefs = 0;
+            int nonUniform = 0;
+            int couldNotExplode = 0;
             int refused = 0;
 
             foreach (string handle in c.Selected)
@@ -36,13 +40,37 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                if (insert is DxfMInsertBlock)
+                {
+                    minserted++;
+                    continue;
+                }
+
+                if (insert.BlockTableRecord != null && insert.BlockTableRecord.IsFromExternalReference)
+                {
+                    xrefs++;
+                    continue;
+                }
+
                 if (c.Document.Owners.GetEditRule(insert) != CadEditRule.Free)
                 {
                     refused++;
                     continue;
                 }
 
-                IReadOnlyList<DxfEntity> pieces = BurstPieces(insert);
+                if (BlockedByExplodeMode(c, insert))
+                {
+                    nonUniform++;
+                    continue;
+                }
+
+                if (insert.BlockTableRecord != null && !insert.BlockTableRecord.Explodable)
+                {
+                    couldNotExplode++;
+                    continue;
+                }
+
+                IReadOnlyList<DxfEntity> pieces = BurstPieces(c, insert);
 
                 if (pieces == null)
                 {
@@ -53,83 +81,60 @@ namespace OpenCAD2D
                 parts.Add(new KeyValuePair<string, IReadOnlyList<DxfEntity>>(handle, pieces));
             }
 
-            if (refused > 0)
-            {
-                c.Write(
-                    refused.ToString(CultureInfo.InvariantCulture)
-                        + (refused == 1 ? " was" : " were")
-                        + " not able to be exploded."
-                );
-            }
+            WriteExplodeRefusals(c, minserted, xrefs, nonUniform, couldNotExplode, refused);
 
             if (parts.Count == 0)
             {
                 yield break;
             }
 
-            var planned = new List<CadEditRecord>();
-
-            foreach (KeyValuePair<string, IReadOnlyList<DxfEntity>> pair in parts)
-            {
-                planned.Add(new CadEditRecord(CadEditRecordKind.Erased, pair.Key));
-            }
-
-            c.Apply(planned, s =>
-            {
-                var explodedDimensions = new List<DxfDimension>();
-
-                foreach (KeyValuePair<string, IReadOnlyList<DxfEntity>> pair in parts)
-                {
-                    if (s.IsHandled(pair.Key))
-                    {
-                        continue;
-                    }
-
-                    CadSpace space = s.Document.FindSpace(pair.Key);
-                    DxfEntity entity = s.Document.FindEntity(pair.Key);
-
-                    foreach (DxfEntity piece in pair.Value)
-                    {
-                        s.Append(space, piece);
-                        CollectExplodedDimension(entity as DxfBlockReference, piece, explodedDimensions);
-                    }
-
-                    entity.Erase();
-                }
-
-                RedrawExplodedDimensions(s.Database, explodedDimensions);
-            });
+            ApplyExplodedParts(c, parts, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase), 0);
         }
 
         /// <summary>
-        /// What a block reference bursts into: the texts of its attributes, then the pieces its block explodes into, a constant
-        /// attribute definition made a text and a variable one left out, the look of the reference given to what is on layer 0
-        /// or ByBlock; null where the block cannot be exploded.
+        /// What a block reference bursts into: the texts of its attributes, then the pieces its block (or associative array)
+        /// explodes into, a constant attribute definition made a text and a variable one left out, the look of the reference
+        /// given to what is on layer 0 or ByBlock; null where the block cannot be exploded.
         /// </summary>
-        private static IReadOnlyList<DxfEntity> BurstPieces(DxfBlockReference insert)
+        private static IReadOnlyList<DxfEntity> BurstPieces(CadCommandContext c, DxfBlockReference insert)
         {
-            if (insert.BlockTableRecord != null && !insert.BlockTableRecord.Explodable)
+            if (
+                insert.BlockTableRecord != null
+                && (insert.BlockTableRecord.IsFromExternalReference || !insert.BlockTableRecord.Explodable)
+            )
             {
                 return null;
             }
 
             IReadOnlyList<DxfEntity> exploded;
 
-            try
+            if (CadArrays.Find(c.Database, insert) != null)
             {
-                exploded = insert.Explode();
+                exploded = ExplodedArray(c, insert);
+
+                if (exploded == null)
+                {
+                    return null;
+                }
             }
-            catch (NotSupportedException)
+            else
             {
-                return null;
-            }
-            catch (InvalidOperationException)
-            {
-                return null;
-            }
-            catch (ArgumentException)
-            {
-                return null;
+                try
+                {
+                    exploded = insert.Explode();
+                }
+                catch (NotSupportedException)
+                {
+                    return null;
+                }
+                catch (InvalidOperationException)
+                {
+                    return null;
+                }
+                catch (ArgumentException)
+                {
+                    return null;
+                }
             }
 
             var made = new List<DxfEntity>();
@@ -170,11 +175,6 @@ namespace OpenCAD2D
                 {
                     piece.Linetype = insert.Linetype;
                 }
-
-                if (piece.LineWeight == DxfLineWeight.ByBlock)
-                {
-                    piece.LineWeight = insert.LineWeight;
-                }
             }
 
             return made;
@@ -206,6 +206,10 @@ namespace OpenCAD2D
 
             var text = new DxfDBText();
             text.SetPropertiesFrom(attribute);
+            // AutoCAD 2021 Express/burst.lsp ATT-TEXT entmakes TEXT from groups 8, 6, 38, 39, 62, 67, 210, 10, 40, 1,
+            // 50, 41, 51, 7, 71, 72, 73, 11, 74 only (no 440 transparency or 370 lineweight), so both default to ByLayer.
+            text.Transparency = DxfTransparency.ByLayer;
+            text.LineWeight = DxfLineWeight.ByLayer;
             text.Normal = attribute.Normal;
             text.Thickness = attribute.Thickness;
             text.TextString = attribute.TextString;

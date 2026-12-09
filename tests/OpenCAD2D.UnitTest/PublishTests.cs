@@ -637,8 +637,8 @@ namespace OpenCAD2D.UnitTest
             };
 
             Run(session, "PUBLISH");
-            Assert.Equal("Enter name of sheet list <" + Path.Combine(_folder, "site.dsd") + ">:", session.PromptText);
-            Run(session, Enter);
+            Assert.Equal("Enter name of sheet list <>:", session.PromptText);
+            Run(session, "site.dsd");
 
             Assert.False(session.IsRunning);
             Assert.Equal(3, got.Sheets.Count);
@@ -652,10 +652,10 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Session(site);
 
             Run(session, "-PUBLISH", "nothing.dsd");
-            Assert.Equal(
-                new[] { Path.Combine(_folder, "nothing.dsd"), "Could not locate sheet list file." },
-                session.History.Skip(session.History.Count - 2)
-            );
+            Assert.True(session.IsRunning);
+            Assert.Equal("Could not locate sheet list file.", session.History.Last());
+            Assert.Equal("Enter name of sheet list <>:", session.PromptText);
+            Run(session, Esc);
 
             File.WriteAllText(Path.Combine(_folder, "words.dsd"), "words");
             Run(session, "-PUBLISH", "words.dsd");
@@ -675,7 +675,7 @@ namespace OpenCAD2D.UnitTest
             var withSheets = new CadPublishList(site);
             withSheets.AddCurrentDrawing();
             withSheets.Save(Path.Combine(_folder, "site.dsd"));
-            Run(session, "-PUBLISH", Enter);
+            Run(session, "-PUBLISH", "site.dsd");
             Assert.Equal("Publishing needs the window's writers: nothing was written.", session.History.Last());
         }
 
@@ -850,7 +850,17 @@ namespace OpenCAD2D.UnitTest
 
             // 3. -PLOT and -EXPORT Pdf All layouts produce the exact same Display boxes for Layout1 and Layout2.
             Run(session, "FILEDIA", "0");
-            Run(session, "-PLOT", "N", "Layout1", Enter, Enter, Path.Combine(_folder, "p.pdf"), "N", "Y");
+            Run(
+                session,
+                "-PLOT",
+                "N",
+                "Layout1",
+                Enter,
+                CadPlotSettings.PdfDevice,
+                Path.Combine(_folder, "p.pdf"),
+                "N",
+                "Y"
+            );
             Assert.NotNull(plotted);
             Assert.Equal(l1Live.VisibleBox, plotted.Display);
 

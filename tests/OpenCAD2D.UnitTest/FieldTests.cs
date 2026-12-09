@@ -150,7 +150,7 @@ namespace OpenCAD2D.UnitTest
         [InlineData("(3+4)/2", "3.5", false)]
         [InlineData("10/4", "2.5", false)]
         [InlineData("sqrt(16)", "4", false)]
-        [InlineData("8/2", "4", true)]
+        [InlineData("8/2", "4", false)]
         public void AFormulaIsWholeWhereItsNumbersAndResultAre(string formula, string expected, bool whole)
         {
             Assert.True(CadFieldFormula.TryEvaluate(formula, out double value, out bool isWhole));
@@ -185,7 +185,7 @@ namespace OpenCAD2D.UnitTest
                 StringComparison.Ordinal
             );
             Assert.Contains(
-                "100\nAcDbField\n  1\nAcVar\n  2\n\\AcVar Date \\f \"dd/MM/yyyy\"\n 90\n0\n 97\n0\n 91\n63\n 92\n0\n 94\n59\n 95\n2\n 96\n0\n300\n\n 93\n1\n  6\nVariable\n 93\n2\n 90\n4\n  1\nDate\n 94\n0\n300\n\n302\n\n304\nACVALUE_END\n  7\nACFD_FIELD_VALUE\n 93\n4\n 90\n8\n 92\n16\n310\nEA070B00020011000300150005000000\n",
+                "100\nAcDbField\n  1\nAcVar\n  2\n\\AcVar Date \\f \"dd/MM/yyyy\"\n 90\n0\n 97\n0\n 91\n32\n 92\n0\n 94\n59\n 95\n2\n 96\n0\n300\n\n 93\n1\n  6\nVariable\n 93\n2\n 90\n4\n  1\nDate\n 94\n0\n300\n\n302\n\n304\nACVALUE_END\n  7\nACFD_FIELD_VALUE\n 93\n4\n 90\n8\n 92\n16\n310\nEA070B00020011000300150005000000\n",
                 saved,
                 StringComparison.Ordinal
             );
@@ -368,9 +368,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(words, fromDxf.TextString);
             Assert.Equal(new[] { "314.16", "17/11/2026" }, CadFields.ShownOf(fromDxf));
 
-            // Opened as a drawing, the date field is evaluated again (FIELDEVAL's open bit), as AutoCAD does.
+            // Opened as a drawing: Area evaluates on Open (option 63), while Date stays at 17/11/2026 (option 32, OnDemand).
+            again.ModelSpace.OfType<DxfCircle>().First().Radius = 20.0;
             CadDocument.From(again, "again.dxf");
-            Assert.Equal("A 314.16 on " + DateTime.Now.ToString("dd/MM/yyyy", English), fromDxf.TextString);
+            Assert.Equal("A 1256.64 on 17/11/2026", fromDxf.TextString);
 
             // As a DWG.
             using (var stream = new MemoryStream())
@@ -451,36 +452,42 @@ namespace OpenCAD2D.UnitTest
         public void REGEN_EvaluatesTheFieldsAgainOnlyWhereFIELDEVALHoldsTheRegenBit()
         {
             CadDocument document = Plan();
+            DxfCircle circle = First<DxfCircle>(document);
             DxfDBText text = First<DxfDBText>(document);
             string handle = text.Handle;
-            var old = new CadFieldContext(document) { Now = new DateTime(2000, 1, 2), Culture = English };
-            CadFields.Set(text, "%<\\AcVar Date \\f \"yyyy\">%", old);
-            Assert.Equal("2000", text.TextString);
+            string id = ulong.Parse(circle.Handle, NumberStyles.HexNumber).ToString(English);
+            CadFields.Set(
+                text,
+                "%<\\AcObjProp Object(%<\\_ObjId " + id + ">%).Radius \\f \"%lu2%pr2\">%",
+                Context(document)
+            );
+            Assert.Equal("10.00", text.TextString);
 
+            circle.Radius = 25.0;
             CadFields.SetEval(document.Database, 15);
             Run(Session(document), "REGEN");
-            Assert.Equal("2000", Entity<DxfDBText>(document, handle).TextString);
+            Assert.Equal("10.00", Entity<DxfDBText>(document, handle).TextString);
 
             CadFields.SetEval(document.Database, 31);
             Run(Session(document), "REGEN");
-            Assert.Equal(DateTime.Now.Year.ToString(English), Entity<DxfDBText>(document, handle).TextString);
+            Assert.Equal("25.00", Entity<DxfDBText>(document, handle).TextString);
         }
 
         [Fact]
         public void ADrawingOpenedEvaluatesItsFieldsAgain_OnlyWhereFIELDEVALHoldsTheOpenBit()
         {
             CadDocument document = Plan();
-            var old = new CadFieldContext(document) { Now = new DateTime(2000, 1, 2), Culture = English };
-            CadFields.Set(First<DxfDBText>(document), "%<\\AcVar Date \\f \"yyyy\">%", old);
+            CadFields.Set(First<DxfDBText>(document), "%<\\AcVar Filename \\f \"%fn2\">%", Context(document));
+            Assert.Equal("plan", First<DxfDBText>(document).TextString);
             CadFields.SetEval(document.Database, 30);
             string saved = document.Database.ToText();
 
             CadDocument skipped = CadDocument.From(DxfDatabase.Parse(saved), "a.dxf");
-            Assert.Equal("2000", First<DxfDBText>(skipped).TextString);
+            Assert.Equal("plan", First<DxfDBText>(skipped).TextString);
 
             CadFields.SetEval(document.Database, 31);
             CadDocument opened = CadDocument.From(DxfDatabase.Parse(document.Database.ToText()), "b.dxf");
-            Assert.Equal(DateTime.Now.Year.ToString(English), First<DxfDBText>(opened).TextString);
+            Assert.Equal("b", First<DxfDBText>(opened).TextString);
         }
 
         [Fact]
@@ -763,35 +770,40 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Plan();
             DxfDBText text = First<DxfDBText>(document);
             string handle = text.Handle;
-            var old = new CadFieldContext(document) { Now = new DateTime(2000, 1, 2), Culture = English };
-            CadFields.Set(text, "%<\\AcVar Date \\f \"yyyy\">%", old);
-            string year = DateTime.Now.Year.ToString(English);
+            CadFields.Set(text, "%<\\AcVar Filename \\f \"%fn2\">%", Context(document));
+            Assert.Equal("plan", text.TextString);
 
-            // No plot bit, no save bit: nothing is evaluated again.
+            // No plot bit, no save bit: SaveAs does not re-evaluate Filename.
             CadFields.SetEval(document.Database, 25);
-            Session(document).Request("-PLOT", document);
-            Assert.Equal("2000", Entity<DxfDBText>(document, handle).TextString);
-            string path = Path.Combine(Path.GetTempPath(), "fields-" + Guid.NewGuid().ToString("N") + ".dxf");
+            string stem = "fields-" + Guid.NewGuid().ToString("N");
+            string path = Path.Combine(Path.GetTempPath(), stem + ".dxf");
 
             try
             {
                 document.SaveAs(path);
-                Assert.Equal("2000", Entity<DxfDBText>(document, handle).TextString);
+                Assert.Equal("plan", Entity<DxfDBText>(document, handle).TextString);
 
                 CadFields.SetEval(document.Database, 27);
                 document.SaveAs(path);
-                Assert.Equal(year, Entity<DxfDBText>(document, handle).TextString);
-                Assert.Equal(year, First<DxfDBText>(CadDocument.Open(path)).TextString);
+                Assert.Equal(stem, Entity<DxfDBText>(document, handle).TextString);
+                Assert.Equal(stem, First<DxfDBText>(CadDocument.Open(path)).TextString);
             }
             finally
             {
                 File.Delete(path);
             }
 
-            CadFields.Set(Entity<DxfDBText>(document, handle), "%<\\AcVar Date \\f \"yyyy\">%", old);
+            // PlotDate updates on -PLOT only when FIELDEVAL holds the plot bit (4).
+            CadFields.Set(Entity<DxfDBText>(document, handle), "%<\\AcVar PlotDate \\f \"yyyy\">%", Context(document));
+            Assert.Equal("----", Entity<DxfDBText>(document, handle).TextString);
+
+            CadFields.SetEval(document.Database, 27);
+            Session(document).Request("-PLOT", document);
+            Assert.Equal("----", Entity<DxfDBText>(document, handle).TextString);
+
             CadFields.SetEval(document.Database, 31);
             Session(document).Request("-PLOT", document);
-            Assert.Equal(year, Entity<DxfDBText>(document, handle).TextString);
+            Assert.Equal(DateTime.Now.Year.ToString(English), Entity<DxfDBText>(document, handle).TextString);
         }
     }
 }

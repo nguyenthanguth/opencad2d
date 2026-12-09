@@ -346,6 +346,103 @@ namespace OpenCAD2D
                     .KeptIn(CadVariableStorage.App)
             );
 
+            // Grips and MTEXT grip stretching, kept by the app as AutoCAD 2021 keeps them in the registry (DBMOD=0).
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole("GRIPS", false, 0, 2, s => s.Document.Grips, (c, v) => c.Document.Grips = v)
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "GRIPOBJLIMIT",
+                        false,
+                        0,
+                        32767,
+                        s => s.Document.GripObjLimit,
+                        (c, v) => c.Document.GripObjLimit = v
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "GRIPSUBOBJMODE",
+                        false,
+                        0,
+                        3,
+                        s => s.Document.GripSubobjMode,
+                        (c, v) => c.Document.GripSubobjMode = v
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "GRIPMULTIFUNCTIONAL",
+                        false,
+                        0,
+                        3,
+                        s => s.Document.GripMultifunctional,
+                        (c, v) => c.Document.GripMultifunctional = v
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole("GRIPSIZE", false, 1, 255, s => s.Document.GripSize, (c, v) => c.Document.GripSize = v)
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole("GRIPCOLOR", false, 1, 255, s => s.Document.GripColor, (c, v) => c.Document.GripColor = v)
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole("GRIPHOT", false, 1, 255, s => s.Document.GripHot, (c, v) => c.Document.GripHot = v)
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole("GRIPHOVER", false, 1, 255, s => s.Document.GripHover, (c, v) => c.Document.GripHover = v)
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "GRIPCONTOUR",
+                        false,
+                        1,
+                        255,
+                        s => s.Document.GripContour,
+                        (c, v) => c.Document.GripContour = v
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "GRIPDYNCOLOR",
+                        false,
+                        1,
+                        255,
+                        s => s.Document.GripDynamicColor,
+                        (c, v) => c.Document.GripDynamicColor = v
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole("GRIPTIPS", false, 0, 1, s => s.Document.GripTips, (c, v) => c.Document.GripTips = v)
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole("CENTERMT", false, 0, 1, s => s.Document.CenterMText, (c, v) => c.Document.CenterMText = v)
+                    .KeptIn(CadVariableStorage.App)
+            );
+
             // Whether INSERT asks the values of a block's attributes (1) or gives each its default (0).
             registry.AddVariable(
                 CadSystemVariable
@@ -466,6 +563,92 @@ namespace OpenCAD2D
                         2,
                         s => (int)Kept(s, PlotTransparencyOverrideKey, 1.0),
                         (c, v) => c.Remember(PlotTransparencyOverrideKey, v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+
+            // Plot style mode of the current drawing ($PSTYLEMODE: 1 color-dependent CTB, 0 named STB), read only.
+            registry.AddVariable(
+                CadSystemVariable
+                    .ReadOnly(
+                        "PSTYLEMODE",
+                        CadVariableKind.Integer,
+                        s => s.Document.Database.PlotStyleMode ? "1" : "0",
+                        s => new[] { s.Document.Database.PlotStyleMode ? 1.0 : 0.0 }
+                    )
+                    .KeptIn(CadVariableStorage.Drawing)
+            );
+
+            // Plot and publish settings matching AutoCAD 2021 defaults, ranges and storage (App registry vs Drawing).
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "PSTYLEPOLICY",
+                        false,
+                        0,
+                        1,
+                        s => (int)Kept(s, "pstylepolicy", 1.0),
+                        (c, v) => c.Remember("pstylepolicy", v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "PLOTOFFSET",
+                        false,
+                        0,
+                        1,
+                        s => (int)Kept(s, "plotoffset", 0.0),
+                        (c, v) => c.Remember("plotoffset", v),
+                        normalizeShortFromLisp: true
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            // AutoCAD 2021 (accoreconsole): SETVAR enforces 0..2, LISP (setvar "PLOTROTMODE" v) accepts any signed
+            // 16-bit integer (-32768..32767, including 3) with DBMOD 0->4 and undo, and DXF does not persist it (reopens as 2).
+            CadSystemVariable plotRotMode = CadSystemVariable
+                .Whole(
+                    "PLOTROTMODE",
+                    false,
+                    0,
+                    2,
+                    s => (int)Kept(s, "plotrotmode", 2.0),
+                    (c, v) => c.Remember("plotrotmode", v),
+                    "PLOTROTMODE"
+                )
+                .KeptIn(CadVariableStorage.Drawing);
+            plotRotMode.AllowingLispSet(
+                plotRotMode.SetWholeFromLisp(
+                    short.MinValue,
+                    short.MaxValue,
+                    s => (int)Kept(s, "plotrotmode", 2.0),
+                    (c, v) => c.Remember("plotrotmode", v)
+                )
+            );
+            registry.AddVariable(plotRotMode);
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "BACKGROUNDPLOT",
+                        false,
+                        0,
+                        3,
+                        s => (int)Kept(s, "backgroundplot", 2.0),
+                        (c, v) => c.Remember("backgroundplot", v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "PUBLISHALLSHEETS",
+                        false,
+                        0,
+                        1,
+                        s => (int)Kept(s, "publishallsheets", 1.0),
+                        (c, v) => c.Remember("publishallsheets", v),
+                        normalizeShortFromLisp: true
                     )
                     .KeptIn(CadVariableStorage.App)
             );
@@ -641,6 +824,18 @@ namespace OpenCAD2D
                         s => s.Document.RevCloudGrips,
                         (c, v) => c.Document.RevCloudGrips = v,
                         null
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "GRIPBLOCK",
+                        false,
+                        0,
+                        1,
+                        s => s.Document.GripBlock ? 1 : 0,
+                        (c, v) => c.Document.GripBlock = v != 0
                     )
                     .KeptIn(CadVariableStorage.App)
             );

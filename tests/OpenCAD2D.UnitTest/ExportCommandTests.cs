@@ -175,7 +175,10 @@ namespace OpenCAD2D.UnitTest
             Run(session, "0");
 
             Run(session, "EXPORT");
-            Assert.Equal("Enter file name <" + Path.Combine(_folder, "two-lines.bmp") + ">:", session.PromptText);
+            Assert.Equal(
+                "Enter file name (extension defines export type) <" + Path.Combine(_folder, "two-lines.bmp") + ">:",
+                session.PromptText
+            );
             Run(session, "plan.dgn");
             Assert.False(session.IsRunning);
             Assert.Contains(session.History, l =>
@@ -184,7 +187,10 @@ namespace OpenCAD2D.UnitTest
 
             // A name of no listed extension has the type's added.
             Run(session, "EXPORT");
-            Assert.Equal("Enter file name <" + Path.Combine(_folder, "two-lines.dgn") + ">:", session.PromptText);
+            Assert.Equal(
+                "Enter file name (extension defines export type) <" + Path.Combine(_folder, "two-lines.dgn") + ">:",
+                session.PromptText
+            );
             Run(session, Enter);
             Assert.Empty(asked);
             Assert.Empty(written);
@@ -1172,7 +1178,7 @@ namespace OpenCAD2D.UnitTest
                 "-PLOT",
                 "Y",
                 "Model",
-                Enter,
+                CadPlotSettings.PdfDevice,
                 "ISO A4",
                 Enter,
                 "L",
@@ -1205,7 +1211,7 @@ namespace OpenCAD2D.UnitTest
                 "-PLOT",
                 "Y",
                 "Model",
-                Enter,
+                CadPlotSettings.PdfDevice,
                 "ISO A4",
                 Enter,
                 "L",

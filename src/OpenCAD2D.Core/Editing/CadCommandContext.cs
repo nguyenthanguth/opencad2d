@@ -97,6 +97,12 @@ namespace OpenCAD2D
         internal string TransparentResult { get; set; }
 
         /// <summary>
+        /// The object handles a transparent command (such as 'FILTER) returns to join the interrupted command's
+        /// "Select objects:" prompt when it ends; null for none.
+        /// </summary>
+        internal IReadOnlyList<string> TransparentSelection { get; set; }
+
+        /// <summary>
         /// Asks "Select objects:" until Enter, unless objects were selected before the command started, which are taken
         /// instead; the result is <see cref="Selected"/>, those on a locked layer left out with "1 was on a locked layer." The
         /// body yields what this yields: <c>foreach (CadPrompt p in c.SelectObjects()) yield return p;</c>.
@@ -119,6 +125,56 @@ namespace OpenCAD2D
         /// <param name="echo">Whether "N found" is written for the objects selected before the command.</param>
         /// <returns>The prompts to yield.</returns>
         internal IEnumerable<CadPrompt> SelectObjectsIncludingLocked(bool echo = true) => SelectObjectsCore(echo, true);
+
+        /// <summary>
+        /// <see cref="SelectObjects"/> that also excludes objects rejected by <paramref name="filterFound"/> right after
+        /// each <c>N found</c> line and writes any command-specific exclusion notice via <paramref name="reportExcluded"/>
+        /// (for example <c>CHANGE</c> dropping non-planar 3D splines with <c>1 was not parallel to the UCS.</c>).
+        /// </summary>
+        internal IEnumerable<CadPrompt> SelectObjectsFiltering(
+            Func<List<string>, List<string>> filterFound,
+            Action<IReadOnlyList<string>> reportExcluded
+        )
+        {
+            IReadOnlyList<string> handles;
+
+            if (HasPreSelection)
+            {
+                _preSelectionTaken = true;
+                IReadOnlyList<string> raw = _preSelected;
+                Write(Found(raw.Count));
+                reportExcluded?.Invoke(raw);
+                handles = filterFound != null ? filterFound(new List<string>(raw)) : raw;
+                _pickedInOrder = handles;
+                Session.RememberSelection(handles);
+            }
+            else
+            {
+                CadPrompt prompt = AskingObjects();
+
+                if (filterFound != null)
+                {
+                    prompt = prompt.FilteringFound(filterFound);
+                }
+
+                if (reportExcluded != null)
+                {
+                    prompt = prompt.WhenFound(found =>
+                    {
+                        ReportLocked(found);
+                        reportExcluded(found);
+                    });
+                }
+
+                yield return prompt;
+                handles = Input.Handles;
+                _pickedInOrder = Input.PickOrder.Count == handles.Count ? Input.PickOrder : handles;
+            }
+
+            RawSelected = handles;
+            Selected = Unlocked(handles);
+            ClearsSelection = true;
+        }
 
         private IEnumerable<CadPrompt> SelectObjectsCore(bool echo, bool allowLocked)
         {

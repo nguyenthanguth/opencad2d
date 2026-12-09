@@ -1147,10 +1147,34 @@ namespace OpenCAD2D
 
                 if (view != null)
                 {
-                    _options.OpenInViewer =
-                        string.Equals(view, "TRUE", StringComparison.OrdinalIgnoreCase) || view == "1";
+                    _options.OpenInViewer = IsDsdTrue(view);
+                }
+
+                string stamp = properties.Get("PlotStampOn");
+
+                if (stamp != null)
+                {
+                    if (IsDsdTrue(stamp))
+                    {
+                        if (PlotStamp == null)
+                        {
+                            PlotStamp = Session?.PlotStamp != null ? Session.PlotStamp.Clone() : new CadPlotStamp();
+                        }
+
+                        PlotStamp.On = true;
+                    }
+                    else
+                    {
+                        PlotStamp = null;
+                    }
                 }
             }
+        }
+
+        private static bool IsDsdTrue(string value)
+        {
+            string trimmed = (value ?? string.Empty).Trim();
+            return string.Equals(trimmed, "TRUE", StringComparison.OrdinalIgnoreCase) || trimmed == "1";
         }
 
         private static string Unquote(string value) => (value ?? string.Empty).Trim().Trim('"');

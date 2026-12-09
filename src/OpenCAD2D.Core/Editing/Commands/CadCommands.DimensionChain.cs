@@ -227,7 +227,16 @@ namespace OpenCAD2D
                 });
                 yield return (
                     chain.Ordinate
-                        ? CadPrompt.ForPoint("Specify feature location", null, new[] { "Undo", "Select" }, "Select")
+                        ? (
+                            seed != null
+                                ? CadPrompt.ForPoint("Specify feature location", null, new[] { "Undo" })
+                                : CadPrompt.ForPoint(
+                                    "Specify feature location",
+                                    null,
+                                    new[] { "Undo", "Select" },
+                                    "Select"
+                                )
+                        )
                     : seed != null
                         ? CadPrompt.ForPoint("Specify endpoint of dimension line", chain.Origin, new[] { "Undo" })
                     : CadPrompt.ForPoint(

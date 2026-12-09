@@ -411,7 +411,7 @@ namespace OpenCAD2D.UnitTest
             try
             {
                 string file = Path.Combine(folder, "bubbles.dxf");
-                WithGridBubble().Database.Save(file);
+                Start(WithGridBubble(), "-WBLOCK", file, "GB");
 
                 CadDocument kept = Bubble();
                 Start(kept, "-B", "GB", P(0, 0), new[] { All<DxfLine>(kept.ModelSpace).Single().Handle }, Enter);
@@ -464,7 +464,7 @@ namespace OpenCAD2D.UnitTest
             try
             {
                 string file = Path.Combine(folder, "bubbles.dxf");
-                WithGridBubble().Database.Save(file);
+                Start(WithGridBubble(), "-WBLOCK", file, "GB");
 
                 CadDocument kept = Bubble();
                 Start(kept, "-B", "GB", P(0, 0), new[] { All<DxfLine>(kept.ModelSpace).Single().Handle }, Enter);

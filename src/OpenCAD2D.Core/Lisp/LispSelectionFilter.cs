@@ -528,7 +528,6 @@ namespace OpenCAD2D.Lisp
             private readonly bool _alwaysFalse;
             private readonly string _upperWant;
             private readonly string[] _appPatterns;
-            private readonly Tolerance _tolerance;
 
             internal LeafNode(int code, object want, string op, bool relational, Tolerance tolerance)
             {
@@ -536,7 +535,6 @@ namespace OpenCAD2D.Lisp
                 _want = want;
                 _op = op;
                 _relational = relational;
-                _tolerance = tolerance;
                 _alwaysFalse = code != -3 && relational && want is string;
 
                 if (want is string text)
@@ -554,6 +552,31 @@ namespace OpenCAD2D.Lisp
                     }
 
                     _opParts = parts;
+                }
+                else if (relational && (want is int || want is double) && op.IndexOf(',') >= 0)
+                {
+                    // AutoCAD 2021: a comma-separated -4 relation on a scalar number applies the first operator when
+                    // every trailing slot is "*" (e.g. ">,*", "*,*", ">,*,*"), and matches nothing otherwise.
+                    string[] parts = op.Split(',');
+                    bool trailingWildcards = true;
+
+                    for (int i = 1; i < parts.Length; i++)
+                    {
+                        if (parts[i].Trim() != "*")
+                        {
+                            trailingWildcards = false;
+                            break;
+                        }
+                    }
+
+                    if (trailingWildcards)
+                    {
+                        _op = parts[0].Trim();
+                    }
+                    else
+                    {
+                        _alwaysFalse = true;
+                    }
                 }
 
                 if (code == -3)
@@ -671,7 +694,7 @@ namespace OpenCAD2D.Lisp
 
                         double haveNumber = Convert.ToDouble(have, System.Globalization.CultureInfo.InvariantCulture);
                         double wantNumber = Convert.ToDouble(_want, System.Globalization.CultureInfo.InvariantCulture);
-                        return Number(haveNumber, wantNumber, _op, _tolerance);
+                        return Number(haveNumber, wantNumber, _op);
                     case double[] point:
                         if (!(have is double[] at))
                         {
@@ -690,14 +713,7 @@ namespace OpenCAD2D.Lisp
                                 : i < _opParts.Length ? _opParts[i]
                                 : "*";
 
-                            if (
-                                !Number(
-                                    i < at.Length ? at[i] : 0.0,
-                                    i < point.Length ? point[i] : 0.0,
-                                    relation,
-                                    _tolerance
-                                )
-                            )
+                            if (!Number(i < at.Length ? at[i] : 0.0, i < point.Length ? point[i] : 0.0, relation))
                             {
                                 return false;
                             }
@@ -824,29 +840,39 @@ namespace OpenCAD2D.Lisp
             }
         }
 
-        /// <summary>A number in a relation to another, equal within the point tolerance.</summary>
-        private static bool Number(double have, double want, string op, Tolerance tolerance)
-        {
-            double least = tolerance.EqualPoint;
+        // AutoCAD 2021 ssget numeric comparison (measured in accoreconsole): "=" / "/=" use a relative tolerance of 1e-10
+        // with an absolute floor of 1e-12 near zero, while "<", "<=", ">" and ">=" compare strictly.
+        private const double FilterAbsoluteTolerance = 1e-12;
+        private const double FilterRelativeTolerance = 1e-10;
 
+        private static bool NearlyEqual(double have, double want)
+        {
+            double scale = Math.Max(Math.Abs(have), Math.Abs(want));
+            double limit = Math.Max(FilterAbsoluteTolerance, FilterRelativeTolerance * scale);
+            return Math.Abs(have - want) < limit;
+        }
+
+        /// <summary>A number in a relation to another, matching AutoCAD 2021's <c>ssget</c> filter comparison.</summary>
+        private static bool Number(double have, double want, string op)
+        {
             switch (op)
             {
                 case "*":
                     return true;
                 case "=":
-                    return Math.Abs(have - want) <= least;
+                    return NearlyEqual(have, want);
                 case "/=":
                 case "!=":
                 case "<>":
-                    return Math.Abs(have - want) > least;
+                    return !NearlyEqual(have, want);
                 case "<":
-                    return have < want - least;
+                    return have < want;
                 case "<=":
-                    return have <= want + least;
+                    return have <= want;
                 case ">":
-                    return have > want + least;
+                    return have > want;
                 case ">=":
-                    return have >= want - least;
+                    return have >= want;
                 default:
                     return false;
             }

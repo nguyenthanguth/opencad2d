@@ -822,6 +822,57 @@ namespace OpenCAD2D
             return applied;
         }
 
+        /// <summary>Writes AutoCAD 2021's refusal counts for objects EXPLODE or BURST could not explode.</summary>
+        private static void WriteExplodeRefusals(
+            CadCommandContext c,
+            int minserted,
+            int xrefs,
+            int nonUniform,
+            int couldNotExplode,
+            int refused
+        )
+        {
+            if (minserted > 0)
+            {
+                c.Write(
+                    minserted.ToString(CultureInfo.InvariantCulture)
+                        + (minserted == 1 ? " was" : " were")
+                        + " minserted."
+                );
+            }
+
+            if (xrefs > 0)
+            {
+                c.Write(
+                    xrefs.ToString(CultureInfo.InvariantCulture)
+                        + (xrefs == 1 ? " was an external reference." : " were external references.")
+                );
+            }
+
+            if (nonUniform > 0)
+            {
+                c.Write(
+                    nonUniform.ToString(CultureInfo.InvariantCulture)
+                        + (nonUniform == 1 ? " was" : " were")
+                        + " not uniformly and positively scaled."
+                );
+            }
+
+            if (couldNotExplode > 0)
+            {
+                c.Write(couldNotExplode.ToString(CultureInfo.InvariantCulture) + " could not be exploded.");
+            }
+
+            if (refused > 0)
+            {
+                c.Write(
+                    refused.ToString(CultureInfo.InvariantCulture)
+                        + (refused == 1 ? " was" : " were")
+                        + " not able to be exploded."
+                );
+            }
+        }
+
         private static IEnumerable<CadPrompt> Explode(CadCommandContext c)
         {
             IReadOnlyList<string> chosen;
@@ -1068,37 +1119,7 @@ namespace OpenCAD2D
                 parts.Add(new KeyValuePair<string, IReadOnlyList<DxfEntity>>(handle, pieces));
             }
 
-            if (minserted > 0)
-            {
-                c.Write(
-                    minserted.ToString(CultureInfo.InvariantCulture)
-                        + (minserted == 1 ? " was" : " were")
-                        + " minserted."
-                );
-            }
-
-            if (nonUniform > 0)
-            {
-                c.Write(
-                    nonUniform.ToString(CultureInfo.InvariantCulture)
-                        + (nonUniform == 1 ? " was" : " were")
-                        + " not uniformly and positively scaled."
-                );
-            }
-
-            if (couldNotExplode > 0)
-            {
-                c.Write(couldNotExplode.ToString(CultureInfo.InvariantCulture) + " could not be exploded.");
-            }
-
-            if (refused > 0)
-            {
-                c.Write(
-                    refused.ToString(CultureInfo.InvariantCulture)
-                        + (refused == 1 ? " was" : " were")
-                        + " not able to be exploded."
-                );
-            }
+            WriteExplodeRefusals(c, minserted, 0, nonUniform, couldNotExplode, refused);
 
             if (parts.Count == 0)
             {

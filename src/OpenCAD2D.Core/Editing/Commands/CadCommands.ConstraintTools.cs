@@ -76,9 +76,10 @@ namespace OpenCAD2D
                         0,
                         2,
                         s => s.Constraints.NameFormat,
-                        (c, v) => c.Session.Constraints.NameFormat = v
+                        (c, v) => CadConstraints.SetNameFormat(c.Document, v, c)
                     )
                     .KeptIn(CadVariableStorage.App)
+                    .WithoutUndo()
             );
             registry.AddVariable(
                 CadSystemVariable
@@ -139,9 +140,36 @@ namespace OpenCAD2D
                     )
                     .KeptIn(CadVariableStorage.App)
             );
-            registry.AddVariable(
-                CadSystemVariable.ReadOnly("CONSTRAINTRELAX", CadVariableKind.Integer, s => "0", s => new[] { 0.0 })
+            CadSystemVariable constraintRelax = CadSystemVariable.ReadOnly(
+                "CONSTRAINTRELAX",
+                CadVariableKind.Integer,
+                s => s.Constraints.Relax.ToString(CultureInfo.InvariantCulture),
+                s => new[] { (double)s.Constraints.Relax }
             );
+            registry.AddVariable(
+                constraintRelax.AllowingLispSet(
+                    constraintRelax.SetWholeFromLisp(
+                        0,
+                        1,
+                        s => s.Constraints.Relax,
+                        (c, v) => c.Session.Constraints.Relax = v
+                    )
+                )
+            );
+        }
+
+        private static void ApplyConstraintSettings(CadCommandContext c, CadConstraintSettings updated)
+        {
+            CadConstraintSettings previous = c.Session.Constraints;
+            int oldFormat = previous.NameFormat;
+            int newFormat = updated.NameFormat;
+            updated.NameFormat = oldFormat;
+            c.Session.Constraints = updated;
+
+            if (oldFormat != newFormat)
+            {
+                CadConstraints.SetNameFormat(c.Document, newFormat, c);
+            }
         }
 
         #region AUTOCONSTRAIN
@@ -186,7 +214,7 @@ namespace OpenCAD2D
                         && request.Action == CadDialogAction.Ok
                     )
                     {
-                        c.Session.Constraints = request.Settings;
+                        ApplyConstraintSettings(c, request.Settings);
                     }
 
                     continue;
@@ -291,7 +319,7 @@ namespace OpenCAD2D
                     foreach (KeyValuePair<string, double[]> pair in result.Values)
                     {
                         CadShape shape = work.Shapes[pair.Key];
-                        work.Shapes[pair.Key] = new CadShape(pair.Key, shape.Kind, pair.Value, shape.Closed);
+                        work.Shapes[pair.Key] = shape.WithValues(pair.Value);
                     }
 
                     last = result;
@@ -302,7 +330,9 @@ namespace OpenCAD2D
 
             if (applied == 0)
             {
-                c.Write("0 constraint(s) applied.");
+                c.Write(
+                    "0 constraint(s) applied to " + handles.Count.ToString(CultureInfo.InvariantCulture) + " object(s)"
+                );
                 return;
             }
 
@@ -369,8 +399,16 @@ namespace OpenCAD2D
                 c.Document.ConstraintBars.Added(item);
             }
 
-            c.Write(applied.ToString(CultureInfo.InvariantCulture) + " constraint(s) applied.");
+            c.Write(
+                applied.ToString(CultureInfo.InvariantCulture)
+                    + " constraint(s) applied to "
+                    + handles.Count.ToString(CultureInfo.InvariantCulture)
+                    + " object(s)"
+            );
         }
+
+        internal static bool ConstraintExists(CadConstraintSet set, CadGeoConstraint candidate) =>
+            Exists(set, candidate);
 
         private static bool Exists(CadConstraintSet set, CadGeoConstraint candidate)
         {
@@ -585,20 +623,39 @@ namespace OpenCAD2D
                         foreach (CadRef round in rounds)
                         {
                             GeoPoint2 centre = AtOf(work, round.Of(CadPart.Center));
-                            double r = work.Shapes[round.Handle].Values[2];
+                            CadShape roundShape = work.Shapes[round.Handle];
+                            double r = roundShape.Values[2];
                             GeoPoint2 p = AtOf(work, line.Of(CadPart.Start));
                             GeoPoint2 q = AtOf(work, line.Of(CadPart.End));
                             double across = FromLine(work, line, centre);
                             double along = Along(p, q, centre);
 
-                            if (
-                                Math.Abs(across - r) <= distance
-                                && along >= -distance
-                                && along <= (q - p).Length + distance
-                            )
+                            if (Math.Abs(across - r) > distance)
                             {
-                                yield return new CadGeoConstraint(CadGeoKind.Tangent, new[] { line, round });
+                                continue;
                             }
+
+                            if (settings.TangentAtIntersection)
+                            {
+                                double segLen = (q - p).Length;
+
+                                if (along < -distance || along > segLen + distance)
+                                {
+                                    continue;
+                                }
+
+                                if (roundShape.Kind == CadShapeKind.Arc && segLen > 1E-12)
+                                {
+                                    GeoPoint2 foot = p + (q - p) * (along / segLen);
+
+                                    if (!PointOnArc(roundShape, foot, distance))
+                                    {
+                                        continue;
+                                    }
+                                }
+                            }
+
+                            yield return new CadGeoConstraint(CadGeoKind.Tangent, new[] { line, round });
                         }
                     }
 
@@ -606,25 +663,70 @@ namespace OpenCAD2D
                     {
                         for (int j = i + 1; j < rounds.Count; j++)
                         {
-                            double[] a = work.Shapes[rounds[i].Handle].Values;
-                            double[] b = work.Shapes[rounds[j].Handle].Values;
+                            CadShape shapeA = work.Shapes[rounds[i].Handle];
+                            CadShape shapeB = work.Shapes[rounds[j].Handle];
+                            double[] a = shapeA.Values;
+                            double[] b = shapeB.Values;
                             double d = Math.Sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]));
+                            bool external = Math.Abs(d - (a[2] + b[2])) <= distance;
+                            bool @internal = Math.Abs(d - Math.Abs(a[2] - b[2])) <= distance;
+
+                            if (d <= distance || (!external && !@internal))
+                            {
+                                continue;
+                            }
 
                             if (
-                                d > distance
-                                && (
-                                    Math.Abs(d - (a[2] + b[2])) <= distance
-                                    || Math.Abs(d - Math.Abs(a[2] - b[2])) <= distance
-                                )
+                                settings.TangentAtIntersection
+                                && (shapeA.Kind == CadShapeKind.Arc || shapeB.Kind == CadShapeKind.Arc)
                             )
                             {
-                                yield return new CadGeoConstraint(CadGeoKind.Tangent, new[] { rounds[i], rounds[j] });
+                                double ux = (b[0] - a[0]) / d;
+                                double uy = (b[1] - a[1]) / d;
+                                double sign = external || a[2] >= b[2] ? 1.0 : -1.0;
+                                var touch = new GeoPoint2(a[0] + ux * a[2] * sign, a[1] + uy * a[2] * sign);
+
+                                if (
+                                    (shapeA.Kind == CadShapeKind.Arc && !PointOnArc(shapeA, touch, distance))
+                                    || (shapeB.Kind == CadShapeKind.Arc && !PointOnArc(shapeB, touch, distance))
+                                )
+                                {
+                                    continue;
+                                }
                             }
+
+                            yield return new CadGeoConstraint(CadGeoKind.Tangent, new[] { rounds[i], rounds[j] });
                         }
                     }
 
                     break;
             }
+        }
+
+        private static bool PointOnArc(CadShape arc, GeoPoint2 point, double tolerance)
+        {
+            double cx = arc.Values[0];
+            double cy = arc.Values[1];
+            double r = arc.Values[2];
+            double start = Math.Atan2(arc.Values[4] - cy, arc.Values[3] - cx);
+            double end = Math.Atan2(arc.Values[6] - cy, arc.Values[5] - cx);
+            double ang = Math.Atan2(point.Y - cy, point.X - cx);
+            double sweep = (end - start) % (2.0 * Math.PI);
+
+            if (sweep < 0.0)
+            {
+                sweep += 2.0 * Math.PI;
+            }
+
+            double delta = (ang - start) % (2.0 * Math.PI);
+
+            if (delta < 0.0)
+            {
+                delta += 2.0 * Math.PI;
+            }
+
+            double angTol = r > 1E-9 ? tolerance / r : tolerance;
+            return delta <= sweep + angTol || delta >= 2.0 * Math.PI - angTol;
         }
 
         private static IEnumerable<CadPart> EndsOf(CadConstraints.Work work, CadRef unit)
@@ -741,7 +843,9 @@ namespace OpenCAD2D
             }
 
             IReadOnlyList<string> handles = c.Input.Handles;
-            yield return CadPrompt.ForKeyword("Enter an option", new[] { "Show", "Hide", "Reset" }, "Show");
+            yield return CadPrompt
+                .ForKeyword("Enter an option", new[] { "Show", "Hide", "Reset" }, "Show")
+                .WithDefaultTight();
 
             if (c.Input.Is("Hide"))
             {
@@ -759,7 +863,7 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> DelConstraint(CadCommandContext c)
         {
-            c.Write("All constraints will be removed from selected objects");
+            c.Write("All constraints will be removed from selected objects\u2026");
 
             foreach (CadPrompt p in c.SelectObjects())
             {
@@ -851,7 +955,11 @@ namespace OpenCAD2D
                 }
             }
 
-            c.Write(removed.ToString(CultureInfo.InvariantCulture) + " constraint(s) removed");
+            c.Write(
+                removed == 0
+                    ? "No constraints to delete"
+                    : removed.ToString(CultureInfo.InvariantCulture) + " constraint(s) removed"
+            );
         }
 
         #endregion
@@ -864,7 +972,7 @@ namespace OpenCAD2D
             {
                 if (request.Action == CadDialogAction.Ok)
                 {
-                    c.Session.Constraints = request.Settings;
+                    ApplyConstraintSettings(c, request.Settings);
                 }
             }
             else

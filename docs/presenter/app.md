@@ -295,21 +295,34 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
   name ending in .dwg is refused, "Cannot save a.dwg: A DWG is written as AutoCAD 2018 (AC1032), 2013 (AC1027), 2010 (AC1024),
   2007 (AC1021), 2004 (AC1018) or 2000 (AC1015) only, not as a DXF of AC1024." (the DXF of 2018 is the DWG of 2018) QSAVE writes the DWG of the version last chosen again. Save of a
   drawing opened from a DWG writes it back as a DWG. A drawing of R14, which the list has no type for, is offered "DXF (*.dxf)"
-  as well, its own. With FILEDIA 0 SAVEAS asks on the command line what the dialog would, in AutoCAD 2021's words: "Current file
-  format: AutoCAD 2018 Drawing" and "Enter file format [R14(LT98&LT97)/2000(LT2000)/2004(LT2004)/2007(LT2007)/2010(LT2010)/2013(LT2013)/2018(LT2018)/Dxf/Template/Standards]
-  &lt;2018&gt;:", Dxf as the default for a drawing that is a DXF. 2018, 2013, 2010, 2007, 2004 and 2000 (or their LT names, or the listed form) are the DWG of that version; R14
-  and Standards are refused with a line ("AutoCAD R14(LT98/LT97) Drawing (*.dwg) is not written: a DWG is saved as
-  AutoCAD 2018, 2013, 2010, 2007, 2004 or 2000 (2018, 2013, 2010, 2007, 2004, 2000).") and the command ends; Template saves a
-  drawing template (see [Drawing templates](#drawing-templates)). Dxf asks its settings, "Current DXF settings: Precision= 16 Format= ASCII
-  Preview= No Version= 2018" and "Enter decimal places of accuracy (0 to 16) or [Version] &lt;16&gt;:", where Version asks "Enter version
-  [R12(LT2)/2000(LT2000)/2004(LT2004)/2007(LT2007)/2010(LT2010)/2013(LT2013)/2018(LT2018)] &lt;2018&gt;:" (R14 refused, "R14 is not written: a
-  DXF is saved as R12 or R2000 and later."); the places of accuracy are not set (coordinates are written in full, said for a
-  number under 16), and Binary, Preview and select Objects, which AutoCAD offers there, are not. Then "Save drawing as
-  &lt;Drawing1.dwg&gt;:" for the file, a name of another extension than the format's given its own (.dwg or .dxf), and a name of the
-  other (.dxf for the DWG, .dwg for a DXF) refused. QSAVE of a drawing with no file asks the same.
-- DXFOUT writes a DXF copy of the drawing and leaves the drawing as it was (its file, its version, whether it has changes not
-  saved): the window's Create DXF File dialog listing the DXF types (`CadDocument.SaveCopy(path, version)`), or with FILEDIA 0
-  "Enter DXF file name &lt;Drawing1&gt;:" then the settings as above, Enter taking the drawing's own version (2018 for a drawing that is a DWG).
+  as well, its own. With FILEDIA 0 SAVEAS asks on the command line what the dialog would, in AutoCAD 2021's words:
+  "Current file format: AutoCAD 2018 Drawing" (or "AutoCAD Drawing Template (*.dwt)" for a `.dwt`, "AutoCAD Drawing
+  Standards (*.dws)" for a `.dws`, or "AutoCAD 2018 DXF Format" for a DXF) and "Enter file format
+  [R14(LT98&LT97)/2000(LT2000)/2004(LT2004)/2007(LT2007)/2010(LT2010)/2013(LT2013)/2018(LT2018)/Standards/DXF/Template]
+  &lt;2018&gt;:" (defaulting to `<Template>`, `<Standards>` or `<2013 DXF>` for those formats). 2018, 2013, 2010,
+  2007, 2004 and 2000 (or their LT names, or the listed form) are the DWG of that version; R14 is refused with a line
+  ("AutoCAD R14(LT98/LT97) Drawing (*.dwg) is not written: a DWG is saved as AutoCAD 2018, 2013, 2010, 2007, 2004 or
+  2000 (2018, 2013, 2010, 2007, 2004, 2000).") and the command ends; Standards writes an AutoCAD 2018 DWG standards
+  file (`.dws`); Template saves a drawing template (see [Drawing templates](#drawing-templates)). DXF asks its
+  settings, "Current DXF settings: Precision= 16 Format= ASCII Preview= No Version= 2018" and "Enter decimal places of
+  accuracy (0 to 16) or [Binary/select Objects/Preview/Version] &lt;16&gt;:", where Version asks "Enter version
+  [R12(LT2)/2000(LT2000)/2004(LT2004)/2007(LT2007)/2010(LT2010)/2013(LT2013)/2018(LT2018)] &lt;2018&gt;:" (R14
+  refused, "R14 is not written: a DXF is saved as R12 or R2000 and later."), Binary writes an AutoCAD Binary DXF
+  (readable by AutoCAD; OpenCAD2D's DXF reader cannot open binary DXF files yet), select Objects limits the ENTITIES
+  section to the selected objects, Preview toggles thumbnail retention (`Save thumbnail preview image? [Yes/No]
+  <Yes>:`), and a decimal precision under 16 rounds floating-point values (leaving only extrusion normals, CIRCLE/ARC
+  radii, ELLIPSE major axis/ratio/parameters, RAY/XLINE directions, IMAGE/WIPEOUT U/V vectors, VIEWPORT UCS and
+  elevation, and SPLINE/HATCH/MLINE geometry/pattern data unrounded as AutoCAD 2021 does, while other entity kinds
+  including MULTILEADER and proxy entities such as MPOLYGON are rounded, and preserving `$DWGCODEPAGE` bytes on
+  R12/2000/2004), remembers the setting, and writes `Warning:  You have specified a lower precision for the DXF file,
+  which may result in loss of drawing accuracy.`. Then "Save
+  drawing as &lt;Drawing1.dwg&gt;:" for the file, appending the chosen format's extension whenever the typed name does
+  not already end in it (for example `test.dwg` under DXF becomes `test.dwg.dxf`). QSAVE of a drawing with no file
+  asks the same.
+- DXFOUT writes a DXF copy of the drawing and leaves the drawing as it was (its file, its version, whether it has
+  changes not saved): the window's Create DXF File dialog listing the DXF types (`CadDocument.SaveCopy(path,
+  version)`), or with FILEDIA 0 "Save drawing as &lt;Drawing1.dxf&gt;:" then the settings as above, Enter taking the
+  drawing's own version (2018 for a drawing that is a DWG, template or standards file).
 - A save writes the file to a temporary file beside it (`plan.dxf.<guid>.tmp`) first and puts it in the place of the old one only
   when it is whole, so that a save that fails part way (a disk that fills, a share that drops) leaves the old file as it was; every save
   of a drawing does, DXFOUT and the autosave copy too. Where the replace is refused (a file another program holds) the finished file is
@@ -330,9 +343,11 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
   plugin code calling the public `CadDocument.SaveAs` and `Save` keep no `.bak`. A Save As sets `DxfDatabase.Filename` to the new path (a
   DXF is written through a stream, which leaves it), and it stays through U, REDO and a command cancelled, so a plugin reading `DxfBlock.XrefStatus` checks relative external references
   against the folder saved to; DXFOUT and the other copies leave it. A typed SAVEAS and QSAVE of a drawing with no
-  file ask, FILEDIA 0 or no window, "A drawing with this name already exists." and "Do you want to replace it? &lt;N&gt;:" where the file
-  is there, and DXFOUT asks it after its settings; only Y writes (the dialogs ask it themselves). A SAVEAS to the drawing's own file does
-  not ask, as AutoCAD 2021's does not. A save also writes the editing time and the user's timer into the file, which TIME then counts on from.
+  file ask, FILEDIA 0 or no window, "A drawing with this name already exists." and "Do you want to replace it?
+  &lt;N&gt;" (without a trailing colon, repeating with "Yes or No, please." on invalid input) where the file is there,
+  and DXFOUT asks it after its settings; only Y writes (the dialogs ask it themselves). A SAVEAS to the drawing's own
+  file does not ask, as AutoCAD 2021's does not. A save also writes the editing time and the user's timer into the
+  file, which TIME then counts on from.
 - What the version could not hold is said after "Saved plan.dxf.", a sentence each (`CadDocument.LeftOutOfDxf`): "Left out of
   the drawing, which AC1015 cannot hold as it is: 3DSOLID 2, VISUALSTYLE 24." or "Replaced by the block each is drawn with,
   written as AC1015 cannot write it: ACAD_TABLE 2.".
@@ -340,7 +355,7 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
   not written yet: RASTERVARIABLES 1." (`CadDocument.LeftOutOfDwg` holds it). Saved as a DXF of the drawing's own version,
   nothing is left out.
 - A DWG is attached by XATTACH, -XREF and the External References palette, and inserted by INSERT, -INSERT and the Blocks
-  palette's Other drawing, as a DXF is; WBLOCK writes a DWG where the file named ends in .dwg.
+  palette's Other drawing, as a DXF is; WBLOCK defaults to DWG (or writes a DXF where the file named ends in .dxf).
 - Autosave keeps its one copy of a DWG as a DXF file beside it (or a DWG, with Autosave format DWG), the DWG's extension kept
   in its name: `plan.dwg.autosave.dxf` for `plan.dwg`, where `plan.dxf` beside it has `plan.autosave.dxf`.
 - A new drawing (NEW, QNEW, Ctrl+N) is named Drawing1.dwg, then Drawing2.dwg, as AutoCAD names its own, so that Save As and
@@ -390,9 +405,9 @@ AutoCAD's `.dwt` is a DWG with that extension; a `.dwg` or a `.dxf` is as good a
   is shown greyed, the presenter keeps no reconciled layers); OK writes a DWG of AutoCAD 2018 with the description in its
   template section and MEASUREMENT as chosen, and the drawing is then known by that file, as AutoCAD's is (Save writes it
   again, the description kept; `CadDocument.SaveAsTemplate`, `CadDocument.TemplateDescription`, `CadTemplate.DescriptionOf`).
-  With FILEDIA 0, SAVEAS Template asks "Save drawing as <Drawing1.dwt>:" and appends `.dwt` to any name not already ending
-  in `.dwt`, as AutoCAD does (`"other.dwg"` becomes `"other.dwg.dwt"`, `"tpl.v2"` becomes `"tpl.v2.dwt"`), then asks "Enter
-  template description:" (Enter for none) and "Enter measurement [English/Metric] <Metric>:".
+  With FILEDIA 0, SAVEAS Template asks "Save drawing as <Drawing1.dwt>:" and appends `.dwt` to any name not already
+  ending in `.dwt`, as AutoCAD does (`"other.dwg"` becomes `"other.dwg.dwt"`, `"tpl.v2"` becomes `"tpl.v2.dwt"`),
+  then saves immediately keeping the drawing's current measurement and template description.
 - The template folder is the one of Global settings (Save and export > Template settings > Template folder, TEMPLATEPATH).
   Where it is empty it is the `DrawingTemplates` folder beside the dll, whose subfolders are listed too (by the walk above, a template of the same file name below the top is not listed twice), which the build copies with a `README.txt` and the
   sample template `OpenCAD2D-mm.dwt` (below), and which Global settings > Folder preference lists with Open folder: the folder Select Template starts
@@ -426,9 +441,10 @@ With FILEDIA 0 a command asks on the command line for the file it would show a f
 
 | Command | Asks | Then |
 |---|---|---|
-| QSAVE of a drawing with no file, SAVEAS | Enter file format [...] &lt;2018&gt;:, for Dxf its settings, then Save drawing as &lt;Drawing1.dwg&gt;: | saves there; a name with no extension takes the format's: .dwg for 2018, .dxf for Dxf; Template asks the file, a description and the measurement, and saves a .dwt |
+| QSAVE of a drawing with no file, SAVEAS | Enter file format [.../Standards/DXF/Template] &lt;2018&gt;:, for DXF its settings, then Save drawing as &lt;Drawing1.dwg&gt;: | saves there, appending the chosen format's extension (`.dwg`, `.dxf`, `.dwt` or `.dws`) where the name does not already end in it |
 | NEW | Enter template file name or [. (for none)] &lt;acadiso.dwt&gt;: | starts the drawing from that template, or of none (a period) |
-| DXFOUT | Enter DXF file name &lt;Drawing1&gt;:, then the DXF settings | writes the copy, the drawing keeps its file |
+| DXFOUT | Save drawing as &lt;Drawing1.dxf&gt;:, then the DXF settings | writes the copy, the drawing keeps its file |
+| RECOVER | Enter name of drawing to open &lt;file&gt;: (with FILEDIA 1, shows Select File dialog first) | appends `.dwg` for bare names, re-prompts after `Cannot find the specified drawing file.`, and prints OpenCAD2D's audit summary (`Auditing Header` through `Total errors found` and `Erased`; AutoCAD's console prints only `Regenerating model.`) |
 | XATTACH | Enter name of file to attach: | the Attach External Reference dialog shown with the file; a file not found said, no dialog |
 | IMAGEATTACH | Enter image file name to attach: | the Attach Image dialog shown with the picture |
 | INSERT, the Blocks palette's Browse… | Enter name of drawing file: | the palette shown again on Other drawing with that drawing's blocks |
@@ -527,7 +543,7 @@ nests in it, each resumed in turn; 'ZOOM at ZOOM's own prompt gets ZOOM's "Requi
 keyword."; 'SETVAR asks ">>Enter variable name or [?]:" and its value, and 'ORTHO, 'POLAR, 'GRID and 'SNAP do what they do at the Command prompt, while 'OSNAP opens Drafting Settings on the Object Snap tab and the command resumes (it does not toggle the object snaps: F3 and the status bar do); 'CAL is the third: its prompts read ">>>> Expression:", it writes no value, and once the command resumes the value is
 typed at the prompt that was waiting (a point as 11,21,0, a distance as 7); another command typed with an apostrophe gets
 "** That command may not be invoked transparently **", the text then going to the prompt; Esc ends the command interrupted
-too. 'ZOOM at the Command prompt is ZOOM. DIST, ID, LAYER, COLOR, LINETYPE, LWEIGHT, UNITS, STYLE (`-STYLE`), DIMSTYLE, PTYPE, BASE, MATCHPROP, QUICKCALC, TOOLPALETTES, ADCENTER, DSETTINGS, INPUTSEARCHOPTIONS (`-INPUTSEARCHOPTIONS`), TEXTSCR, SCRIPT and HELP
+too. 'ZOOM at the Command prompt is ZOOM. DIST, ID, LAYER, COLOR, LINETYPE, LWEIGHT, UNITS, STYLE (`-STYLE`), DIMSTYLE, PTYPE, BASE, MATCHPROP, FILTER (`FI`), QUICKCALC, TOOLPALETTES, ADCENTER, DSETTINGS, INPUTSEARCHOPTIONS (`-INPUTSEARCHOPTIONS`), TEXTSCR, SCRIPT and HELP
 run inside a command the same way (`'DIST` asks `>>Specify first point:`, `'ID` `>>Specify point:`; a transparent ID, like
 a transparent DIST, leaves the point the command is drawn from where it was), and the name of any system variable with an
 apostrophe asks its value as SETVAR does: `'PDMODE` asks `>>Enter new value for PDMODE <0>:`. 'COLOR, 'LINETYPE and 'LWEIGHT run their command-line forms while a command waits, as AutoCAD's console does ('COLOR, 'LINETYPE and 'LWEIGHT run -COLOR, -LINETYPE and -LWEIGHT). Interactive 'LAYER and 'LAYERCLOSE open or close the modeless Layer Properties Manager palette without ending the running command (while in a script, AutoLISP, program call or with no window host, 'LAYER runs -LAYER's options `>>Enter an option [Set/New/ON/...]:`). 'UNITS opens the Drawing Units dialog over the running command when a window is attached (and runs -UNITS's typed prompts in a script, in AutoLISP, in a program call from Remote, MCP or tools, or with no dialog host). A fifth command

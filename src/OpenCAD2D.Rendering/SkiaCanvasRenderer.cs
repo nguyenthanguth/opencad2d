@@ -130,6 +130,15 @@ namespace OpenCAD2D.Wpf
         /// the colour of index 140 that AutoCAD 2021 starts with.
         /// </summary>
         public int CustomGripColor { get; set; } = 0x00BFFF;
+
+        /// <summary>Gets or sets the colour of hot (selected) grips as 0xRRGGBB (AutoCAD's GRIPHOT): #F85149 by default.</summary>
+        internal int GripHotColor { get; set; } = 0xF85149;
+
+        /// <summary>Gets or sets the colour of hovered grips as 0xRRGGBB (AutoCAD's GRIPHOVER): #FF7F7F by default.</summary>
+        internal int GripHoverColor { get; set; } = 0xFF7F7F;
+
+        /// <summary>Gets or sets the colour of the outline round a plain grip as 0xRRGGBB (AutoCAD's GRIPCONTOUR): #5A5A5A by default.</summary>
+        internal int GripContourColor { get; set; } = 0x5A5A5A;
     }
 
     /// <summary>
@@ -5927,7 +5936,7 @@ namespace OpenCAD2D.Wpf
             double cos = Math.Cos(text.Rotation);
             double sin = Math.Sin(text.Rotation);
 
-            if (words.IndexOf('\n') < 0)
+            if (words.IndexOf('\n') < 0 || text.IsVertical)
             {
                 Bar(canvas, m, text.X, text.Y, cos, sin, zoom, x0, y0, x1, y1, fill);
                 return;

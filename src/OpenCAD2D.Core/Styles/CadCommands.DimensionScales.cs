@@ -305,8 +305,19 @@ namespace OpenCAD2D
                     old.Erase();
                 }
 
-                Fill(pair.Key.Block, pair.Value);
                 GeoPoint3? words = RecordedPoint(pair.Value);
+
+                if (pair.Key.IsDefault)
+                {
+                    Recorded(dimension, pair.Value);
+                }
+
+                if (dimension.Normal.Z < 0.0)
+                {
+                    PlacePictureInOcs(dimension.Normal, pair.Value);
+                }
+
+                Fill(pair.Key.Block, pair.Value);
 
                 if (words.HasValue)
                 {
@@ -323,11 +334,6 @@ namespace OpenCAD2D
                 if (TryScaleRatio(pair.Key.Scale, out double ratio))
                 {
                     BreakAgain(dimension, pair.Key.Block, ratio);
-                }
-
-                if (pair.Key.IsDefault)
-                {
-                    Recorded(dimension, pair.Value);
                 }
             }
 

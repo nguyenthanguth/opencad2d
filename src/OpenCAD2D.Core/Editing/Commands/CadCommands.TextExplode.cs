@@ -136,6 +136,7 @@ namespace OpenCAD2D
                 target.Font = style.Font;
                 target.ObliquingAngle = style.ObliquingAngle;
                 target.XScale = style.XScale;
+                target.IsVertical = style.IsVertical;
 
                 if (!scratch.TextStyleTable.Has(style.Name))
                 {
@@ -192,6 +193,17 @@ namespace OpenCAD2D
                         {
                             AddPolyline(made, contour, true);
                         }
+
+                        if (text.Parts != null)
+                        {
+                            foreach (DisplayItem2 part in text.Parts)
+                            {
+                                if (part is DisplayPolyline2 mark)
+                                {
+                                    AddPolyline(made, mark.Xy, mark.Closed);
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -199,16 +211,16 @@ namespace OpenCAD2D
             return made;
         }
 
-        private static void AddPolyline(List<DxfEntity> into, double[] points, bool closed)
+        private static void AddPolyline(List<DxfEntity> into, IReadOnlyList<double> points, bool closed)
         {
-            if (points.Length < 4)
+            if (points.Count < 4)
             {
                 return;
             }
 
             var polyline = new DxfPolyline();
 
-            for (int i = 0; i + 1 < points.Length; i += 2)
+            for (int i = 0; i + 1 < points.Count; i += 2)
             {
                 polyline.AddVertexAt(
                     i / 2,

@@ -17,7 +17,7 @@ namespace OpenCAD2D.UnitTest
     public class OutputBatchTests : IDisposable
     {
         private const string StampOptions =
-            "Enter an option [On/OFF/Fields/User Fields/Log file/LOCation/Text Properties/UNits]:";
+            "Enter an option [On/OFF/Fields/User Fields/Log file/LOCation/Text Properties/UNits] :";
 
         private readonly string _folder = Path.Combine(
             Path.GetTempPath(),
@@ -182,26 +182,29 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void PlotstampUserFieldsAndLog_AskTheirTexts_AFullStopClearingAField()
+        public void PlotstampUserFieldsAndLog_AskTheirTexts_EnterClearingAField()
         {
             CadCommandSession session = Session(TwoLines());
 
             Run(session, "-PLOTSTAMP", "User");
-            Assert.Equal("Enter user field 1:", session.PromptText);
+            Assert.Equal("Enter user field 1 <>:", session.PromptText);
             Run(session, "Checked by AB");
-            Assert.Equal("Enter user field 2:", session.PromptText);
+            Assert.Equal("Enter user field 2 <>:", session.PromptText);
             Run(session, "Rev C");
-            Run(session, "User");
-            Assert.Equal("Enter user field 1 <Checked by AB>:", session.PromptText);
-            Run(session, Enter);
-            Run(session, ".");
             Assert.Equal("Checked by AB", session.PlotStamp.UserField1);
-            Assert.Equal(string.Empty, session.PlotStamp.UserField2);
+            Assert.Equal("Rev C", session.PlotStamp.UserField2);
+            Run(session, "User");
+            Assert.Equal("Enter user field 1 <>:", session.PromptText);
+            Run(session, Enter);
+            Assert.Equal("Enter user field 2 <>:", session.PromptText);
+            Run(session, ".");
+            Assert.Equal(string.Empty, session.PlotStamp.UserField1);
+            Assert.Equal(".", session.PlotStamp.UserField2);
 
             Run(session, "Log");
             Assert.Equal("Write plot stamp to log file? [Yes/No] <Yes>:", session.PromptText);
             Run(session, Enter);
-            Assert.Equal("Enter log file path <plot.log>:", session.PromptText);
+            Assert.Equal("Enter log file path <my plot log.log>:", session.PromptText);
             Run(session, "stamps.log");
             Assert.Equal("stamps.log", session.PlotStamp.LogFile);
             Run(session, "Log");
@@ -241,7 +244,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(stamp.OffsetFromPaperBorder);
 
             Run(session, "Text");
-            Assert.Equal("Enter font name <Segoe UI>:", session.PromptText);
+            Assert.Equal("Enter font name <Times New Roman>:", session.PromptText);
             Run(session, "Arial");
             Assert.Equal("Enter text height <0.2000>:", session.PromptText);
             Run(session, "0.15");
@@ -270,11 +273,8 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.PlotStamp.On);
 
             Run(session, "DDPLOTSTAMP", "LOC", Enter, Enter, Enter, "wide");
-            Assert.Equal("Requires an offset as x,y.", session.History.Last());
-            Assert.StartsWith("Specify plot stamp offset <", session.PromptText, StringComparison.Ordinal);
-            Run(session, Enter, Enter);
-            Run(session, Enter);
             Assert.False(session.IsRunning);
+            Assert.DoesNotContain("Requires an offset as x,y.", session.History);
             Assert.Equal(0.1, session.PlotStamp.OffsetX);
         }
 
@@ -668,7 +668,7 @@ namespace OpenCAD2D.UnitTest
             var stamp = new CadPlotStamp();
             string plot = Path.Combine(_folder, "plan.pdf");
 
-            Assert.Equal(Path.Combine(_folder, "plot.log"), stamp.LogPath(plot));
+            Assert.Equal(Path.Combine(_folder, "my plot log.log"), stamp.LogPath(plot));
             stamp.LogFile = Path.Combine(_folder, "logs", "all.log");
             Assert.Equal(Path.Combine(_folder, "logs", "all.log"), stamp.LogPath(plot));
             Assert.Equal("a  b", CadPlotStamp.LogLine(new[] { "a", "b" }));

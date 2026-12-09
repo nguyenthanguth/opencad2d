@@ -545,10 +545,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 };
 
                 model.Execute("-PUBLISH");
-                Assert.Equal(
-                    "Enter name of sheet list <" + Path.Combine(folder.FullPath, "site.dsd") + ">:",
-                    model.Session.PromptText
-                );
+                Assert.Equal("Enter name of sheet list <>:", model.Session.PromptText);
                 model.Execute(dsd);
 
                 Assert.False(dialogShown);
@@ -573,8 +570,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.OpenInViewer = opened.Add;
 
                 model.Execute("PUBLISH");
-                Assert.StartsWith("Enter name of sheet list", model.Session.PromptText, StringComparison.Ordinal);
-                model.Execute(string.Empty);
+                Assert.Equal("Enter name of sheet list <>:", model.Session.PromptText);
+                model.Execute(Path.Combine(folder.FullPath, "site.dsd"));
 
                 Assert.Equal(new[] { Path.Combine(folder.FullPath, "viewed.pdf") }, opened);
             }

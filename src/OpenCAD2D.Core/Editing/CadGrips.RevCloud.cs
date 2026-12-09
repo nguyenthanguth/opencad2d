@@ -17,10 +17,12 @@ namespace OpenCAD2D
         /// (100, 0), (160, 0), (160, 40), (130, 60), (100, 40) has ten, (130, 60) among them, a corner the arcs cut off. A cloud
         /// round a circle has five, its centre and its quadrants to the right, left, above and below. Dragging one draws the
         /// cloud again along the new shape (see <see cref="Drag"/>); the grips of its vertices come back with REVCLOUDGRIPS 0.
+        /// Returns empty when GRIPS is 0 or the entity lies on a locked layer; when GRIPS is 1, <see cref="CadGripKind.SegmentMiddle"/>
+        /// grips are omitted while each remaining grip keeps its original <see cref="CadGrip.Index"/>.
         /// </summary>
         /// <param name="document">The document the entity is in.</param>
         /// <param name="entity">The entity.</param>
-        /// <returns>The grips in the order of their indices; empty for an entity with none.</returns>
+        /// <returns>The grips in ascending <see cref="CadGrip.Index"/> order; empty for an entity with none, when GRIPS is 0, or on a locked layer.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the document or the entity is null.</exception>
         public static IReadOnlyList<CadGrip> Shown(CadDocument document, DxfEntity entity)
         {
@@ -37,8 +39,13 @@ namespace OpenCAD2D
             return ShownAt(document, entity, 0.0);
         }
 
-        /// <summary>The grips as <see cref="Shown"/> gives them, those of an xline or a ray as <see cref="OfAt"/> places them.</summary>
-        internal static IReadOnlyList<CadGrip> ShownAt(CadDocument document, DxfEntity entity, double unitsPerPixel)
+        /// <summary>The grips as <see cref="Shown"/> gives them, those of an xline, ray or spline method switch as <see cref="OfAt"/> places them.</summary>
+        internal static IReadOnlyList<CadGrip> ShownAt(
+            CadDocument document,
+            DxfEntity entity,
+            double unitsPerPixel,
+            int gripSize = 5
+        )
         {
             if (document == null)
             {
@@ -50,9 +57,95 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(entity));
             }
 
-            return (document.RevCloudGrips ? CadCommands.RevCloudFewGrips(entity) : null)
-                ?? OfAt(entity, unitsPerPixel);
+            // AutoCAD 2021: GRIPS = 0 hides all grips, and objects on locked layers show no grips.
+            if (document.Grips == 0 || CadLayerEditor.IsLocked(document.Database, entity.Layer))
+            {
+                return Array.Empty<CadGrip>();
+            }
+
+            IReadOnlyList<CadGrip> grips = document.RevCloudGrips ? CadCommands.RevCloudFewGrips(entity) : null;
+
+            if (grips == null)
+            {
+                IReadOnlyList<CadGrip> own = OfAt(entity, unitsPerPixel, document, gripSize);
+
+                if (entity is DxfBlockReference insert && document.GripBlock)
+                {
+                    var combined = new List<CadGrip>(own);
+                    AppendBlockSubEntityGrips(insert, unitsPerPixel, combined);
+                    grips = combined;
+                }
+                else
+                {
+                    grips = own;
+                }
+            }
+
+            // AutoCAD 2021: GRIPS = 1 hides additional polyline segment midpoint grips while keeping vertex indices intact.
+            if (document.Grips == 1 && grips.Count > 0)
+            {
+                bool hasMidpoint = false;
+
+                for (int i = 0; i < grips.Count; i++)
+                {
+                    if (grips[i].Kind == CadGripKind.SegmentMiddle)
+                    {
+                        hasMidpoint = true;
+                        break;
+                    }
+                }
+
+                if (hasMidpoint)
+                {
+                    var filtered = new List<CadGrip>(grips.Count);
+
+                    for (int i = 0; i < grips.Count; i++)
+                    {
+                        if (grips[i].Kind != CadGripKind.SegmentMiddle)
+                        {
+                            filtered.Add(grips[i]);
+                        }
+                    }
+
+                    return filtered;
+                }
+            }
+
+            return grips;
         }
+
+        /// <summary>Finds the grip with <see cref="CadGrip.Index"/> equal to <paramref name="gripIndex"/> in a grip list; null if absent.</summary>
+        internal static CadGrip FindByIndex(IReadOnlyList<CadGrip> grips, int gripIndex)
+        {
+            if (grips == null || gripIndex < 0)
+            {
+                return null;
+            }
+
+            if (gripIndex < grips.Count && grips[gripIndex].Index == gripIndex)
+            {
+                return grips[gripIndex];
+            }
+
+            for (int i = 0; i < grips.Count; i++)
+            {
+                if (grips[i].Index == gripIndex)
+                {
+                    return grips[i];
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>Finds the shown grip of <paramref name="entity"/> carrying <paramref name="gripIndex"/>; null if hidden or absent.</summary>
+        internal static CadGrip FindShown(
+            CadDocument document,
+            DxfEntity entity,
+            int gripIndex,
+            double unitsPerPixel = 0.0,
+            int gripSize = 5
+        ) => FindByIndex(ShownAt(document, entity, unitsPerPixel, gripSize), gripIndex);
 
         /// <summary>A grip of a cloud with few grips dragged: the cloud drawn again along its shape as the grip changes it.</summary>
         private static CadEditResult DragRevCloud(
@@ -72,6 +165,89 @@ namespace OpenCAD2D
 
             return Reshape(document, handle, property, was, went, () =>
                 CadCommands.RevCloudRegrow((DxfPolyline)document.FindEntity(handle), gripIndex, to, true)
+            );
+        }
+
+        private static CadEditResult AddRevCloudVertex(
+            CadDocument document,
+            string handle,
+            int gripIndex,
+            GeoPoint2 point
+        )
+        {
+            var cloud = (DxfPolyline)document.FindEntity(handle);
+
+            if (CadLayerEditor.IsLocked(document.Database, cloud.Layer))
+            {
+                return CadEditResult.Refuse("The object is on a locked layer.");
+            }
+
+            if (!CadCommands.RevCloudAddCorner(cloud, gripIndex, point, false))
+            {
+                return CadEditResult.Refuse("The revision cloud cannot add a vertex there.");
+            }
+
+            CadGrip found = FindShown(document, cloud, gripIndex);
+            GeoPoint2 was = found != null ? found.Point : default;
+            return Reshape(
+                document,
+                handle,
+                "Add vertex",
+                CadCommands.Values(was.X, was.Y),
+                CadCommands.Values(point.X, point.Y),
+                () => CadCommands.RevCloudAddCorner((DxfPolyline)document.FindEntity(handle), gripIndex, point, true)
+            );
+        }
+
+        private static CadEditResult RemoveRevCloudVertex(CadDocument document, string handle, int gripIndex)
+        {
+            var cloud = (DxfPolyline)document.FindEntity(handle);
+
+            if (CadLayerEditor.IsLocked(document.Database, cloud.Layer))
+            {
+                return CadEditResult.Refuse("The object is on a locked layer.");
+            }
+
+            if (!CadCommands.RevCloudRemoveCorner(cloud, gripIndex, false))
+            {
+                return CadEditResult.Refuse("A revision cloud keeps at least three corners.");
+            }
+
+            CadGrip found = FindShown(document, cloud, gripIndex);
+            GeoPoint2 was = found != null ? found.Point : default;
+            return Reshape(document, handle, "Remove vertex", CadCommands.Values(was.X, was.Y), null, () =>
+                CadCommands.RevCloudRemoveCorner((DxfPolyline)document.FindEntity(handle), gripIndex, true)
+            );
+        }
+
+        private static CadEditResult ConvertRevCloudToArc(
+            CadDocument document,
+            string handle,
+            int gripIndex,
+            GeoPoint2 point
+        )
+        {
+            var cloud = (DxfPolyline)document.FindEntity(handle);
+
+            if (CadLayerEditor.IsLocked(document.Database, cloud.Layer))
+            {
+                return CadEditResult.Refuse("The object is on a locked layer.");
+            }
+
+            if (!CadCommands.RevCloudConvertToArc(cloud, gripIndex, point, false))
+            {
+                return CadEditResult.Refuse("The three points of the arc lie in a line.");
+            }
+
+            CadGrip found = FindShown(document, cloud, gripIndex);
+            GeoPoint2 was = found != null ? found.Point : default;
+            return Reshape(
+                document,
+                handle,
+                "Convert to arc",
+                CadCommands.Values(was.X, was.Y),
+                CadCommands.Values(point.X, point.Y),
+                () => CadCommands.RevCloudConvertToArc((DxfPolyline)document.FindEntity(handle), gripIndex, point, true)
             );
         }
     }

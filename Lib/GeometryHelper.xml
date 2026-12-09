@@ -54352,6 +54352,18 @@
         <member name="T:GeometryHelper.Dxf.DxfBlockTableRecord.OriginRead">
             <summary>The origin read from the BLOCK of a file, with the head it was read from and the edit count of the file then.</summary>
         </member>
+        <member name="T:GeometryHelper.Dxf.DxfBlockTableRecord.BlockPoint">
+            <summary>A cached POINT inside a block (or nested block, with its composite transform into this block).</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfBlockTableRecord.BlockPointSet">
+            <summary>Flattened POINT entries cached for a block definition at one file edit count.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfBlockTableRecord.DirectPointsRead">
+            <summary>Direct POINTs and nested INSERTs of one block, cached per file edit count.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfBlockTableRecord.PointSetRead">
+            <summary>Flattened <see cref="T:GeometryHelper.Dxf.DxfBlockTableRecord.BlockPointSet"/> cached on a block definition at one file edit count.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.#ctor">
             <summary>
             Initializes a block made in code, to be added to a <see cref="T:GeometryHelper.Dxf.DxfBlockTable"/> with its
@@ -56002,6 +56014,12 @@
             <summary>
             The list of entities the block holds, for what keeps the place of each entity in it; null where the block is in no
             file. Its <see cref="P:GeometryHelper.Dxf.DxfSpace.Version"/> says whether entities were added or removed since.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.GetPointSet(GeometryHelper.Dxf.DxfFile)">
+            <summary>
+            Gets the cached list of every <see cref="T:GeometryHelper.Dxf.DxfDBPoint"/> inside this block (and any nested INSERTs, each carrying its
+            composite transform into this block's coordinates), rebuilt only when the file's edit count advances.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.WalkedItems(GeometryHelper.Dxf.DxfSpace@,System.Int32@,System.Boolean@)">
@@ -58106,10 +58124,14 @@
             <summary>
             Works the extents of model space and paper space out anew, as AutoCAD's <c>UpdateExt</c>: <c>$EXTMIN</c> and
             <c>$EXTMAX</c> the box of the <see cref="P:GeometryHelper.Dxf.DxfEntity.GeometricExtents"/> of every entity of model space, <c>$PEXTMIN</c>
-            and <c>$PEXTMAX</c> that of paper space, so that they shrink as well as grow; an entity with no extents, a REGION or
-            a LINE of no length, passed over, and a text counted as the point it stands at, there being no fonts here. A space
-            with nothing of extents in it is given AutoCAD's empty extents, 1E+20 for the least corner and -1E+20 for the most.
-            A value the header has already, to the bit, is not written.
+            and <c>$PEXTMAX</c> that of paper space, so that they shrink as well as grow; an entity with no extents, a REGION,
+            a LINE of no length or a POINT when <c>$PDMODE</c> is 1 (outside layer Defpoints), passed over, a POINT with a
+            positive <c>$PDSIZE</c> (including inside an INSERT or dimension block) boxed by its symbol
+            (<see cref="P:GeometryHelper.Dxf.DxfDBPoint.GeometricExtents"/>), and a text counted as the point it stands at, there being no fonts here.
+            For view-dependent <c>$PDSIZE &lt;= 0</c>, AutoCAD sizes visible points from the active viewport's <c>VIEWSIZE</c>;
+            the library has no viewport and deliberately keeps those points at their position. A space with nothing of extents in
+            it is given AutoCAD's empty extents, 1E+20 for the least corner and -1E+20 for the most. A value the header has
+            already, to the bit, is not written.
             </summary>
             <remarks>
             A drawing whose header says (0, 0, 0) to (5110, 300, 0), from a line drawn and erased since, with a circle of radius 5
@@ -59588,7 +59610,12 @@
             </para>
             <para>
             A drawing of a line on WALL, its base point (100, 50, 0), bound as GRID gives the block GRID drawn about (100, 50, 0)
-            with the line on <c>GRID$0$WALL</c>. An external reference of the drawing an INSERT of its model space places comes
+            with the line on <c>GRID$0$WALL</c>. Inserted (<paramref name="insertBind"/> true), if the drawing referenced holds a
+            named block of the reference's own name (letters of either case the same), that inner block is ignored as a duplicate
+            of the bound block unless the reference's model space reaches it through the merged block graph; where it would cause
+            a self-reference, the inner block is renamed to <c>&lt;own&gt;$0$</c> (raising the number past any block of the
+            referenced drawing or any block of this drawing that reaches the reference), matching AutoCAD 2021's
+            <c>-XREF Bind</c> (<c>BINDTYPE = 1</c>). An external reference of the drawing an INSERT of its model space places comes
             with the INSERT, an external reference still, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Insert(System.String,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/> brings one, to be
             bound in its turn; one overlaid is left out, as a drawing that references this one does not see it. The drawing
             given is left as it is: it is copied, and the copy renamed. Every entity is checked before anything is written, as
@@ -59601,9 +59628,29 @@
             (Bind).</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the block or the drawing is null.</exception>
             <exception cref="T:System.ArgumentException">Thrown when the block is of another drawing or is no external reference; when the
-            drawing is this one, or, inserted, has a block of the reference's name; or when this drawing cannot hold an entity of
-            it, or a block of it inserts itself, as <c>Insert</c> refuses them. Nothing is written then.</exception>
+            drawing is this one; or when this drawing cannot hold an entity of it, or a block of it inserts itself, as
+            <c>Insert</c> refuses them. Nothing is written then.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the block is erased.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.RenameSelfNamedBlock(GeometryHelper.Dxf.DxfDatabase,System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.String)">
+            <summary>
+            In Insert bind mode, resolves a named block of <paramref name="source"/> sharing the reference's
+            <paramref name="name"/>: if <paramref name="entities"/> reaches it through the merged block graph, renames it in
+            <paramref name="source"/> to <c>&lt;own&gt;$0$</c> (raising the counter past any block of <paramref name="source"/>
+            or any block of this drawing that reaches <paramref name="name"/>) to prevent a self-reference; otherwise leaves it
+            to be ignored as a duplicate of the bound block, matching AutoCAD 2021. One case departs on purpose: when
+            <c>&lt;own&gt;$0$</c> is already a block of <paramref name="source"/>, AutoCAD 2021 reuses that name and drops
+            the drawing's own block as a duplicate; here the counter moves on and both blocks are kept.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.ReachesBlock(GeometryHelper.Dxf.DxfDatabase,System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},System.Boolean,System.String,System.Boolean)">
+            <summary>
+            Walks INSERTs in the merged block graph (this drawing's block where a named block exists here, else
+            <paramref name="source"/>'s; anonymous blocks of <paramref name="source"/> always from <paramref name="source"/>)
+            starting from <paramref name="startEntities"/>, and reports whether <paramref name="targetName"/> is reached. When
+            <paramref name="sourceOnlyHit"/> is true, only an INSERT inside <paramref name="source"/> counts as hitting
+            <paramref name="targetName"/>.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.RenameBound(GeometryHelper.Dxf.DxfDatabase,System.String,System.Collections.Generic.Dictionary{System.String,System.Collections.Generic.Dictionary{System.String,System.String}})">
             <summary>
@@ -62393,7 +62440,7 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfField.GetFieldCode">
             <summary>
-            Gets the code of the field (group 2, and the groups 3 that carry it on past 250 characters), as AutoCAD's
+            Gets the code of the field (pieces of 250 characters in group 3, and the rest in group 2), as AutoCAD's
             <c>GetFieldCode()</c>: as the file holds it, a child standing as <c>%&lt;\_FldIdx 0&gt;%</c>, the object of a property
             as <c>%&lt;\_ObjIdx 0&gt;%</c>; <c>\AcVar Date \f "dd/MM/yyyy"</c> for a date, <c>Drawn %&lt;\_FldIdx 0&gt;%</c> for a
             text with it in it. Empty where the record gives none.
@@ -62523,7 +62570,7 @@
             <summary>
             The groups of a field made in code, after its marker, in the order the DXF reference gives them, unchecked in AutoCAD
             as <see cref="T:GeometryHelper.Dxf.DxfField"/> says: its evaluator
-            (1), its code (2, then pieces of 250 characters in 3), its children (90, a 360 for each), no objects (97), evaluated
+            (1), its code (pieces of 250 characters in 3, then the rest in 2), its children (90, a 360 for each), no objects (97), evaluated
             automatically (91 of 63), filed in full (92), in no state yet (94), not evaluated (95 of 1, 96 of 0, 300 of nothing),
             no data (93), and its cache ACFD_FIELD_VALUE empty: from R2007 on a value of no type flagged empty, closed by
             ACVALUE_END, before it a type unknown (90 of 0); then the text it was shown as, none (301, 98).
@@ -62561,7 +62608,7 @@
         <member name="M:GeometryHelper.Dxf.DxfField.LayoutGroups(GeometryHelper.Dxf.DxfFieldDraft,System.Boolean,System.Collections.Generic.IReadOnlyList{System.String})">
             <summary>
             The groups of a draft's own FIELD record after the marker <c>AcDbField</c>, in the layout of AutoCAD 2021 for the
-            file version: the evaluator (1), the code (2, with pieces of 250 in 3), the children (90, a 360 each), the objects
+            file version: the evaluator (1), the code (pieces of 250 in 3, then the rest in 2), the children (90, a 360 each), the objects
             read (97, a 331 each), before R2007 the format (4), when it is evaluated (91), how it is filed (92), its state (94),
             its status (95), the error and its message (96, 300), the values kept by name (93, a 6 and a value each, in the order
             of their names), <c>ACFD_FIELD_VALUE</c> and its own value, the words it shows (301) and their length (98). A value
@@ -62611,7 +62658,7 @@
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfField.CodeGroups(System.String)">
-            <summary>The groups a code is written in: its first 250 characters in a 2, the rest in pieces of 250 in 3s.</summary>
+            <summary>The groups a code is written in: pieces of 250 characters in 3s, the rest in a 2, as AutoCAD writes a FIELD.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfField.Own">
             <summary>The groups of the field's own part, after its marker AcDbField and up to its extended data, each text with its escapes read as letters.</summary>
@@ -81133,6 +81180,29 @@
             drawing has no block of its name, or it would place more than the 2 000 000 entities of
             <see cref="P:GeometryHelper.Dxf.DxfReadOptions.MaxPlacedEntities"/>.</exception>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockReference.GeometricExtents">
+            <summary>
+            Gets the box the block's placed shapes fill, as <see cref="P:GeometryHelper.Dxf.DxfEntity.GeometricExtents"/> gives it, with any
+            <see cref="T:GeometryHelper.Dxf.DxfDBPoint"/> inside the block (or a nested block) boxed by the drawing's <see cref="P:GeometryHelper.Dxf.DxfDatabase.Pdmode"/>
+            and <see cref="P:GeometryHelper.Dxf.DxfDatabase.Pdsize"/> transformed by the INSERT (as AutoCAD 2021 boxes one: scaled by the INSERT when
+            <c>$PDSIZE &gt; 0</c>, empty when <c>$PDMODE</c> is 1 outside layer Defpoints).
+            </summary>
+            <exception cref="T:System.InvalidOperationException">Thrown when the INSERT places no shape with extents.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.TryExtents(System.Int32,System.Double,GeometryHelper.Geometry.GeoAabb3@)">
+            <summary>
+            Computes the box of the INSERT without throwing when it places no shape with extents (including a block containing
+            only <c>$PDMODE = 1</c> points), for <see cref="M:GeometryHelper.Dxf.DxfDatabase.UpdateExt(System.Boolean)"/>.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.TryPlacedExtents(System.Int32,System.Double,GeometryHelper.Geometry.GeoAabb3@)">
+            <summary>
+            Fast path for INSERT extents when <c>$PDMODE</c>/<c>$PDSIZE</c> affects POINTs: boxes every non-POINT shape via
+            <see cref="M:GeometryHelper.Dxf.DxfInsert.Place"/> (matching <see cref="P:GeometryHelper.Dxf.DxfEntity.GeometricExtents"/> without cloning entities) and adds
+            only the cached block POINT symbols transformed by the INSERT. Falls back to <see cref="M:GeometryHelper.Dxf.DxfBlockReference.TryBaseExtents(GeometryHelper.Geometry.GeoAabb3@)"/> if the
+            symbol path throws <see cref="T:System.InvalidOperationException"/>.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.Box(GeometryHelper.Geometry.GeoTransform3,System.Boolean)">
             <summary>
             The box of what the INSERT explodes into, each entity moved by a transformation, an INSERT among them measured in its
@@ -81453,15 +81523,31 @@
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.EveryCell">
             <summary>The entities of the block placed in every cell the INSERT has, as a box is measured round them: those of its one cell, a MINSERT's of each.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockReference.SafeCellCount">
+            <summary>How many cells the INSERT places its block in, without 32-bit overflow.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.InternalCellShifts(System.Boolean)">
+            <summary>Internal bridge to <see cref="M:GeometryHelper.Dxf.DxfBlockReference.CellShifts(System.Boolean)"/> for block-point caching without changing public API.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.CellShifts(System.Boolean)">
+            <summary>The translation of each cell the INSERT places its block in: zero for an INSERT, each row and column for a MINSERT.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.Millimetres(System.Int32)">
             <summary>The millimetres in a unit of <c>$INSUNITS</c>, as the reader takes them; nought for none, or a number the DXF reference does not list.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockReference.Measure(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Dxf.DxfBlockReference.Walk,System.Boolean,System.Double[]@)">
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.Measure(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Dxf.DxfBlockReference.Walk,System.Boolean,System.Int32,System.Double,System.Double[]@)">
             <summary>
             Grows a box by what an INSERT explodes into, each entity moved by a transformation, an INSERT among them measured in
             its turn; one of a block already being measured further out refused, as the block would insert itself. The INSERTs
             being measured are held on a stack of their own rather than the thread's, each with the name of its block, so that
             3 000 blocks nested one inside the next are measured as one is.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.MeasurePoints(GeometryHelper.Dxf.DxfBlockReference,GeometryHelper.Geometry.GeoTransform3,System.Boolean,System.Int32,System.Double,System.Double[]@)">
+            <summary>
+            Adds the cached <see cref="T:GeometryHelper.Dxf.DxfDBPoint"/> boxes inside an INSERT (and nested INSERTs / MINSERT cells) carrying the
+            full composite placement transform so <c>$PDSIZE</c> symbols scale with the INSERT and <c>$PDMODE = 1</c> skips
+            without throwing.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.Dynamic(GeometryHelper.Dxf.DxfBlockTableRecord@)">
@@ -81551,6 +81637,9 @@
             is applied: a circle two levels down, in a block turned 30 degrees inside a block turned 30 degrees, stays
             with the line beside it.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.TryBlockToExplode(GeometryHelper.Dxf.DxfFile)">
+            <summary>The block the INSERT explodes: its block found in a file where the INSERT is a copy in none; null where none exists.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.BlockToExplode(GeometryHelper.Dxf.DxfFile)">
             <summary>The block the INSERT explodes: its block found in a file where the INSERT is a copy in none.</summary>
@@ -82833,6 +82922,53 @@
             <value>Set, a finite number of radians, written in degrees.</value>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the angle set is not a finite number.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the point is erased.</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDBPoint.GeometricExtents">
+            <summary>
+            Gets the box the point's symbol fills, as AutoCAD 2021's <c>GeometricExtents</c> and
+            <see cref="M:GeometryHelper.Dxf.DxfDatabase.UpdateExt(System.Boolean)"/> box a POINT for its drawing's <see cref="P:GeometryHelper.Dxf.DxfDatabase.Pdmode"/> and
+            <see cref="P:GeometryHelper.Dxf.DxfDatabase.Pdsize"/>: empty (thrown) when <c>$PDMODE</c> is 1 (invisible, even with thickness), except on
+            layer Defpoints where AutoCAD always keeps a point at its position; the symbol in the point's OCS plane turned
+            clockwise by <see cref="P:GeometryHelper.Dxf.DxfDBPoint.EcsRotation"/> when <c>$PDSIZE</c> is above nought (arms of <c>$PDSIZE</c> for 2 and 3, a
+            tick of half <c>$PDSIZE</c> for 4, a circle of radius half <c>$PDSIZE</c> for bit 32, and a square of half-side half
+            <c>$PDSIZE</c> for bit 64); and <see cref="P:GeometryHelper.Dxf.DxfDBPoint.Position"/> itself when <c>$PDMODE</c> is 0, when the point is in no
+            drawing, or when <c>$PDSIZE</c> is nought or negative. For <c>$PDSIZE &lt;= 0</c>, AutoCAD sizes points from the
+            active viewport's <c>VIEWSIZE</c>; the library has no viewport and deliberately keeps their extents at
+            <see cref="P:GeometryHelper.Dxf.DxfDBPoint.Position"/>. A non-zero <see cref="P:GeometryHelper.Dxf.DxfDBPoint.Thickness"/> extrudes the box along <see cref="P:GeometryHelper.Dxf.DxfDBPoint.Normal"/>.
+            </summary>
+            <exception cref="T:System.InvalidOperationException">Thrown when the point is erased, has non-finite coordinates, or has no
+            extents because its drawing's <c>$PDMODE</c> is 1.</exception>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfDBPoint.PointSnapshot">
+            <summary>
+            Immutable pre-read fields of a <see cref="T:GeometryHelper.Dxf.DxfDBPoint"/> cached per block definition so repeated INSERTs do not
+            re-parse the block's DXF groups.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBPoint.IsModeOneInvisible(System.Int32)">
+            <summary>Whether <paramref name="pdmode"/> is the invisible mode 1 (shape 1 with neither circle nor square).</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBPoint.NeedsSymbolExtents(System.Int32,System.Double)">
+            <summary>
+            Whether a drawing's <paramref name="pdmode"/> and <paramref name="pdsize"/> can give a POINT extents different from
+            its raw position (invisible mode 1, or a visible symbol with a positive drawing-unit size).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBPoint.TrySnapshot(GeometryHelper.Dxf.DxfDBPoint.PointSnapshot@)">
+            <summary>Reads the point's geometry and Defpoints flag once; false when its coordinates are not finite.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBPoint.TryExtents(GeometryHelper.Dxf.DxfDBPoint.PointSnapshot@,System.Int32,System.Double,GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Geometry.GeoAabb3@)">
+            <summary>
+            Computes the box of a cached <paramref name="point"/> for the drawing's <paramref name="pdmode"/> and
+            <paramref name="pdsize"/> under <paramref name="transform"/> without throwing when the point has no extents.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBPoint.TryExtents(System.Int32,System.Double,GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Geometry.GeoAabb3@)">
+            <summary>
+            Computes the box of the point for the drawing's <paramref name="pdmode"/> and <paramref name="pdsize"/>, optionally
+            transformed by <paramref name="transform"/> (for a point placed inside an INSERT), without throwing when the point
+            has no extents (<c>$PDMODE</c> of 1 outside layer Defpoints, or non-finite coordinates).
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBPoint.ToGeoPoint3">
             <summary>
@@ -89898,6 +90034,9 @@
             <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> places them, then each other cell's, row by row, the first moved along the
             turned axes of the INSERT by the spacing of its column and row; a block of one circle in 2 rows by 3 columns gives six.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfMInsertBlock.CellShifts(System.Boolean)">
+            <inheritdoc/>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfMInsertBlock.CellCount">
             <inheritdoc/>

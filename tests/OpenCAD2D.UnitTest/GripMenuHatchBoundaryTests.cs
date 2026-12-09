@@ -67,7 +67,7 @@ namespace OpenCAD2D.UnitTest
             for (int i = 0; i < 8; i++)
             {
                 Near(expected[i], grips[i + 1].Point);
-                Assert.Equal(i % 2 == 0 ? CadGripKind.Vertex : CadGripKind.Middle, grips[i + 1].Kind);
+                Assert.Equal(i % 2 == 0 ? CadGripKind.Vertex : CadGripKind.SegmentMiddle, grips[i + 1].Kind);
             }
         }
 
@@ -114,10 +114,16 @@ namespace OpenCAD2D.UnitTest
             // 115 wide, so the grip of the middle moves to (57.5, 30), as AutoCAD 2021 gives it.
             Near(P(115, 30), grips[4].Point);
             Near(P(57.5, 30), grips[0].Point);
-            Assert.Equal(CadGripKind.Middle, grips[4].Kind);
+            Assert.Equal(CadGripKind.SegmentMiddle, grips[4].Kind);
             Assert.Equal("Stretch", CadGripMenus.Of(document, handle, 0).First().Text);
-            Assert.Empty(CadGripMenus.Of(document, handle, 1));
-            Assert.Empty(CadGripMenus.Of(document, handle, 4));
+            Assert.Equal(
+                new[] { "Stretch Vertex", "Add Vertex", "Remove Vertex" },
+                CadGripMenus.Of(document, handle, 1).Select(i => i.Text)
+            );
+            Assert.Equal(
+                new[] { "Stretch", "Add Vertex", "Convert to Line" },
+                CadGripMenus.Of(document, handle, 4).Select(i => i.Text)
+            );
         }
 
         [Fact]

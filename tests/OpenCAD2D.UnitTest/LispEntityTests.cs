@@ -188,7 +188,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("nil", Value(session, "(entmod '((0 . \"LINE\")))"));
             Assert.Equal("nil", Value(session, "(entmod (list (cons -1 e1) '(0 . \"CIRCLE\")))"));
             Assert.Equal("nil", Value(session, "(entmod nil)"));
-            Assert.Equal("nil", Value(session, "(entmod (list (cons -1 e1) '(10 . \"a\")))"));
+            Assert.Equal(
+                "; error: bad DXF group: (10 . \"a\")",
+                Value(session, "(entmod (list (cons -1 e1) '(10 . \"a\")))")
+            );
         }
 
         [Fact]
@@ -479,19 +482,34 @@ namespace OpenCAD2D.UnitTest
         [InlineData("(entmake '((0 . \"POINT\") (10 3.0 4.0 0.0)))", "POINT")]
         [InlineData("(entmake '((0 . \"CIRCLE\") (10 3.0 4.0 0.0) (40 . 2.0)))", "CIRCLE")]
         [InlineData("(entmake '((0 . \"ARC\") (10 3.0 4.0 0.0) (40 . 2.0) (50 . 0.0) (51 . 1.5708)))", "ARC")]
-        [InlineData("(entmake '((0 . \"LWPOLYLINE\") (90 . 2) (70 . 0) (10 0.0 0.0) (10 5.0 5.0)))", "LWPOLYLINE")]
-        [InlineData("(entmake '((0 . \"MTEXT\") (10 1.0 1.0 0.0) (40 . 2.5) (1 . \"words\")))", "MTEXT")]
         [InlineData(
-            "(entmake '((0 . \"ELLIPSE\") (10 0.0 0.0 0.0) (11 5.0 0.0 0.0) (40 . 0.5) (41 . 0.0) (42 . 6.283185307179586)))",
+            "(entmake '((0 . \"LWPOLYLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbPolyline\") (90 . 2) (70 . 0) (10 0.0 0.0) (10 5.0 5.0)))",
+            "LWPOLYLINE"
+        )]
+        [InlineData(
+            "(entmake '((0 . \"MTEXT\") (100 . \"AcDbEntity\") (100 . \"AcDbMText\") (10 1.0 1.0 0.0) (40 . 2.5) (1 . \"words\")))",
+            "MTEXT"
+        )]
+        [InlineData(
+            "(entmake '((0 . \"ELLIPSE\") (100 . \"AcDbEntity\") (100 . \"AcDbEllipse\") (10 0.0 0.0 0.0) (11 5.0 0.0 0.0) (40 . 0.5) (41 . 0.0) (42 . 6.283185307179586)))",
             "ELLIPSE"
         )]
         [InlineData(
             "(entmake '((0 . \"SOLID\") (10 0.0 0.0 0.0) (11 1.0 0.0 0.0) (12 0.0 1.0 0.0) (13 1.0 1.0 0.0)))",
             "SOLID"
         )]
-        [InlineData("(entmake '((0 . \"3DFACE\") (10 0.0 0.0 0.0) (11 1.0 0.0 0.0) (12 0.0 1.0 1.0)))", "3DFACE")]
-        [InlineData("(entmake '((0 . \"RAY\") (10 0.0 0.0 0.0) (11 1.0 0.0 0.0)))", "RAY")]
-        [InlineData("(entmake '((0 . \"XLINE\") (10 0.0 0.0 0.0) (11 1.0 1.0 0.0)))", "XLINE")]
+        [InlineData(
+            "(entmake '((0 . \"3DFACE\") (10 0.0 0.0 0.0) (11 1.0 0.0 0.0) (12 0.0 1.0 1.0) (13 0.0 1.0 1.0)))",
+            "3DFACE"
+        )]
+        [InlineData(
+            "(entmake '((0 . \"RAY\") (100 . \"AcDbEntity\") (100 . \"AcDbRay\") (10 0.0 0.0 0.0) (11 1.0 0.0 0.0)))",
+            "RAY"
+        )]
+        [InlineData(
+            "(entmake '((0 . \"XLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbXline\") (10 0.0 0.0 0.0) (11 1.0 1.0 0.0)))",
+            "XLINE"
+        )]
         public void EntmakeOfTheSimpleEntities_MakesEachOfThem(string form, string type)
         {
             // L2 makes LINE POINT CIRCLE ARC ELLIPSE TEXT MTEXT LWPOLYLINE SOLID TRACE 3DFACE RAY XLINE SPLINE INSERT (D52)

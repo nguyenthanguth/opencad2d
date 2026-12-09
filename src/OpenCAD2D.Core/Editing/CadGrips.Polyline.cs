@@ -39,6 +39,20 @@ namespace OpenCAD2D
                 return AddMLeaderVertex(document, handle, gripIndex, point);
             }
 
+            if (document != null && document.FindEntity(handle) is DxfHatch)
+            {
+                return AddHatchBoundaryVertex(document, handle, gripIndex, point);
+            }
+
+            if (
+                document != null
+                && document.FindEntity(handle) is DxfPolyline cloudAdd
+                && CadCommands.RevCloudHasFewGrips(document, cloudAdd)
+            )
+            {
+                return AddRevCloudVertex(document, handle, gripIndex, point);
+            }
+
             if (document != null && document.FindEntity(handle) is DxfPolyline2d)
             {
                 return AddVertex2d(document, handle, gripIndex, point);
@@ -66,7 +80,7 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("The vertex point is not valid.");
             }
 
-            int after = VertexAfter(polyline, grip, gripIndex);
+            int after = VertexAfter(document, polyline, grip, gripIndex);
 
             return Reshape(
                 document,
@@ -99,6 +113,20 @@ namespace OpenCAD2D
             if (document != null && document.FindEntity(handle) is DxfMLeader)
             {
                 return RemoveMLeaderVertex(document, handle, gripIndex);
+            }
+
+            if (document != null && document.FindEntity(handle) is DxfHatch)
+            {
+                return RemoveHatchBoundaryVertex(document, handle, gripIndex);
+            }
+
+            if (
+                document != null
+                && document.FindEntity(handle) is DxfPolyline cloudRemove
+                && CadCommands.RevCloudHasFewGrips(document, cloudRemove)
+            )
+            {
+                return RemoveRevCloudVertex(document, handle, gripIndex);
             }
 
             if (document != null && document.FindEntity(handle) is DxfPolyline2d)
@@ -163,6 +191,20 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>
         public static CadEditResult ConvertToArc(CadDocument document, string handle, int gripIndex, GeoPoint2 point)
         {
+            if (document != null && document.FindEntity(handle) is DxfHatch)
+            {
+                return ConvertHatchBoundaryToArc(document, handle, gripIndex, point);
+            }
+
+            if (
+                document != null
+                && document.FindEntity(handle) is DxfPolyline cloudArc
+                && CadCommands.RevCloudHasFewGrips(document, cloudArc)
+            )
+            {
+                return ConvertRevCloudToArc(document, handle, gripIndex, point);
+            }
+
             if (document != null && document.FindEntity(handle) is DxfPolyline2d)
             {
                 return ConvertToArc2d(document, handle, gripIndex, point);
@@ -223,6 +265,11 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>
         public static CadEditResult ConvertToLine(CadDocument document, string handle, int gripIndex)
         {
+            if (document != null && document.FindEntity(handle) is DxfHatch)
+            {
+                return ConvertHatchBoundaryToLine(document, handle, gripIndex);
+            }
+
             if (document != null && document.FindEntity(handle) is DxfPolyline2d)
             {
                 return ConvertToLine2d(document, handle, gripIndex);
@@ -310,8 +357,19 @@ namespace OpenCAD2D
         }
 
         /// <summary>The vertex a new vertex goes after: the grip's own, or the one the segment of a segment middle leaves from.</summary>
-        internal static int VertexAfter(DxfEntity polyline, CadGrip grip, int gripIndex) =>
-            grip.Kind == CadGripKind.Vertex
+        internal static int VertexAfter(CadDocument document, DxfEntity polyline, CadGrip grip, int gripIndex)
+        {
+            if (polyline is DxfHatch)
+            {
+                return gripIndex;
+            }
+
+            if (polyline is DxfPolyline cloud && CadCommands.RevCloudHasFewGrips(document, cloud))
+            {
+                return gripIndex;
+            }
+
+            return grip.Kind == CadGripKind.Vertex
                 ? gripIndex
                 : gripIndex
                     - (
@@ -319,10 +377,11 @@ namespace OpenCAD2D
                             ? VerticesOf(heavy).Count
                             : ((DxfPolyline)polyline).NumberOfVertices
                     );
+        }
 
-        /// <summary>How many segments a polyline draws: one fewer than its vertices, and the closing one where it is closed on more than two.</summary>
+        /// <summary>How many segments a polyline draws: one fewer than its vertices, and the closing one where it is closed on two or more.</summary>
         private static int SegmentsOf(DxfPolyline polyline) =>
-            polyline.Closed && polyline.NumberOfVertices > 2
+            polyline.Closed && polyline.NumberOfVertices > 1
                 ? polyline.NumberOfVertices
                 : polyline.NumberOfVertices - 1;
 
@@ -421,17 +480,21 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>A polyline with a vertex put after a vertex, for a point of the world: what the prompts of the menu items preview.</summary>
-        internal static bool InsertVertexAfterAt(DxfEntity entity, int after, GeoPoint2 point) =>
-            entity is DxfPolyline polyline
-                ? InsertVertexAfter(polyline, after, Own(point, polyline.Normal.Z < 0.0))
-                : entity is DxfPolyline2d heavy && InsertVertexAfter(heavy, after, Own(point, heavy.Normal.Z < 0.0));
+        /// <summary>A polyline, hatch boundary or revision cloud with a vertex put after a vertex, for a point of the world: what the prompts of the menu items preview.</summary>
+        internal static bool InsertVertexAfterAt(CadDocument document, DxfEntity entity, int after, GeoPoint2 point) =>
+            entity is DxfHatch hatch ? InsertHatchVertexAt(hatch, after, point)
+            : entity is DxfPolyline cloud && CadCommands.RevCloudHasFewGrips(document, cloud)
+                ? CadCommands.RevCloudAddCorner(cloud, after, point, true)
+            : entity is DxfPolyline polyline ? InsertVertexAfter(polyline, after, Own(point, polyline.Normal.Z < 0.0))
+            : entity is DxfPolyline2d heavy && InsertVertexAfter(heavy, after, Own(point, heavy.Normal.Z < 0.0));
 
-        /// <summary>A polyline with a segment bent through a point of the world: what the prompt of Convert to Arc previews.</summary>
-        internal static bool BendIntoAt(DxfEntity entity, int segment, GeoPoint2 point) =>
-            entity is DxfPolyline polyline
-                ? BendInto(polyline, segment, Own(point, polyline.Normal.Z < 0.0))
-                : entity is DxfPolyline2d heavy && BendInto(heavy, segment, Own(point, heavy.Normal.Z < 0.0));
+        /// <summary>A polyline, hatch boundary or revision cloud with a segment bent through a point of the world: what the prompt of Convert to Arc previews.</summary>
+        internal static bool BendIntoAt(CadDocument document, DxfEntity entity, int segment, GeoPoint2 point) =>
+            entity is DxfHatch hatch ? BendHatchSegmentAt(hatch, segment, point)
+            : entity is DxfPolyline cloud && CadCommands.RevCloudHasFewGrips(document, cloud)
+                ? CadCommands.RevCloudConvertToArc(cloud, segment, point, true)
+            : entity is DxfPolyline polyline ? BendInto(polyline, segment, Own(point, polyline.Normal.Z < 0.0))
+            : entity is DxfPolyline2d heavy && BendInto(heavy, segment, Own(point, heavy.Normal.Z < 0.0));
 
         private static bool BendSegment(DxfPolyline polyline, int segment, GeoPoint2 own, out double bulge)
         {

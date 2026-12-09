@@ -285,20 +285,79 @@ namespace OpenCAD2D.UnitTest
             Assert.True(sqrtSpline.Closed);
             Assert.True(sqrtSpline.ControlPoints[1].IsEqualTo(new GeoPoint3(-1.0540926, 370.0, 0.0), GeomTol));
 
-            // Enter at Specify tangent closes the spline smoothly.
+            // Enter at Specify tangent closes the spline as AutoCAD 2021 does: non-periodic closed fit spline with
+            // seam tangent equal to the unit derivative at t=0 of the centripetal cubic through the first 4 ring points.
             CadDocument enterDoc = Blank();
             CadCommandSession enterSession = Start(
                 enterDoc,
                 "SPLINE",
-                P(0, 0),
-                P(10, 0),
-                P(10, 10),
-                P(0, 10),
+                P(0, 20),
+                P(10, 20),
+                P(10, 30),
+                P(0, 30),
                 "C",
                 Enter
             );
             Assert.False(enterSession.IsRunning);
-            Assert.True(Assert.Single(All<DxfSpline>(enterDoc.ModelSpace)).Closed);
+            DxfSpline enterSpline = Assert.Single(All<DxfSpline>(enterDoc.ModelSpace));
+            Assert.True(enterSpline.Closed);
+            Assert.False(enterSpline.IsPeriodic);
+            Assert.Equal(5, enterSpline.NumFitPoints);
+            var sqTan = new GeoVector3(0.7893522174, -0.6139406135, 0.0);
+            Assert.True(enterSpline.StartFitTangent.IsEqualTo(sqTan, GeomTol));
+            Assert.True(enterSpline.EndFitTangent.IsEqualTo(sqTan, GeomTol));
+            GeoPoint3[] expectedSqCv =
+            {
+                new GeoPoint3(0.0, 20.0, 0.0),
+                new GeoPoint3(2.6311740579, 17.9535312883, 0.0),
+                new GeoPoint3(12.4437825466, 17.3056294479, 0.0),
+                new GeoPoint3(12.5, 32.5, 0.0),
+                new GeoPoint3(-2.4437825466, 32.6943705521, 0.0),
+                new GeoPoint3(-2.6311740579, 22.0464687117, 0.0),
+                new GeoPoint3(0.0, 20.0, 0.0),
+            };
+            Assert.Equal(expectedSqCv.Length, enterSpline.ControlPoints.Count);
+
+            for (int i = 0; i < expectedSqCv.Length; i++)
+            {
+                Assert.True(enterSpline.ControlPoints[i].IsEqualTo(expectedSqCv[i], GeomTol));
+            }
+
+            // Square root and Uniform knot parameterizations keep the exact same centripetal default seam tangent.
+            CadDocument sqrtCloseDoc = Blank();
+            Start(sqrtCloseDoc, "SPLINE", "K", "S", P(0, 20), P(10, 20), P(10, 30), P(0, 30), "C", Enter);
+            DxfSpline sqrtClose = Assert.Single(All<DxfSpline>(sqrtCloseDoc.ModelSpace));
+            Assert.True(sqrtClose.Closed);
+            Assert.False(sqrtClose.IsPeriodic);
+            Assert.True(sqrtClose.ControlPoints[1].IsEqualTo(new GeoPoint3(0.8320502943, 19.3528497711, 0.0), GeomTol));
+
+            CadDocument unifCloseDoc = Blank();
+            Start(unifCloseDoc, "SPLINE", "K", "U", P(0, 20), P(10, 20), P(10, 30), P(0, 30), "C", Enter);
+            DxfSpline unifClose = Assert.Single(All<DxfSpline>(unifCloseDoc.ModelSpace));
+            Assert.True(unifClose.Closed);
+            Assert.False(unifClose.IsPeriodic);
+            Assert.True(unifClose.ControlPoints[1].IsEqualTo(new GeoPoint3(0.2631174058, 19.7953531288, 0.0), GeomTol));
+
+            // Asymmetric quad (0,0)-(10,0)-(15,8)-(2,12) and 3-point triangle (0,0)-(10,0)-(5,8) match AutoCAD 2021.
+            CadDocument asymDoc = Blank();
+            Start(asymDoc, "SPLINE", P(0, 0), P(10, 0), P(15, 8), P(2, 12), "C", Enter);
+            DxfSpline asym = Assert.Single(All<DxfSpline>(asymDoc.ModelSpace));
+            Assert.True(asym.StartFitTangent.IsEqualTo(new GeoVector3(0.7465214080, -0.6653613960, 0.0), GeomTol));
+            Assert.True(asym.ControlPoints[1].IsEqualTo(new GeoPoint3(2.4884046935, -2.2178713201, 0.0), GeomTol));
+
+            CadDocument triDoc = Blank();
+            Start(triDoc, "SPLINE", P(0, 0), P(10, 0), P(5, 8), "C", Enter);
+            DxfSpline tri = Assert.Single(All<DxfSpline>(triDoc.ModelSpace));
+            Assert.True(tri.StartFitTangent.IsEqualTo(new GeoVector3(0.8745837610, -0.4848744631, 0.0), GeomTol));
+            Assert.True(tri.ControlPoints[1].IsEqualTo(new GeoPoint3(2.9152792034, -1.6162482104, 0.0), GeomTol));
+
+            // 3D points use 3D centripetal chord lengths for the default seam tangent.
+            CadDocument threeDDoc = Blank();
+            Start(threeDDoc, "SPLINE", "0,0,0", "10,0,5", "10,10,2", "0,10,8", "C", Enter);
+            DxfSpline threeD = Assert.Single(All<DxfSpline>(threeDDoc.ModelSpace));
+            Assert.True(
+                threeD.StartFitTangent.IsEqualTo(new GeoVector3(0.6213374648, -0.4970938135, 0.6056711116), GeomTol)
+            );
         }
 
         #endregion

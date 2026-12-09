@@ -68,7 +68,7 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         private static object XdRoom(CadCommandSession session, DrawingState state, LispEntityName name)
         {
-            DxfItem item = FindItem(session.Document, state.Resolve(name.Handle));
+            DxfItem item = FindItem(session.Document, state.Resolve(name.Handle, session.Document));
             return item == null ? null : (object)(XdataLimit - XdataSize(item.File.XDataOf(item)));
         }
 
@@ -142,7 +142,10 @@ namespace OpenCAD2D.Lisp
         /// </summary>
         private static object XdSize(CadCommandSession session, object list)
         {
-            if (!TryApplications(list, out List<KeyValuePair<string, List<KeyValuePair<int, object>>>> applications))
+            // AutoCAD 2021 accepts both bare (("APP" ...)) and the (-3 ("APP" ...)) form returned by (assoc -3 (entget e '("*"))).
+            object body = list is LispCons head && head.Car is int code && code == -3 ? head.Cdr : list;
+
+            if (!TryApplications(body, out List<KeyValuePair<string, List<KeyValuePair<int, object>>>> applications))
             {
                 throw new LispException("bad xdata list: " + LispInterpreter.Print(list, true));
             }
@@ -597,9 +600,34 @@ namespace OpenCAD2D.Lisp
                     continue;
                 }
 
-                if (group.Key == 1005 && FindItem(document, ((string)group.Value).Trim()) == null)
+                if (group.Key == 1003 && !document.Database.LayerTable.Has((string)group.Value))
                 {
+                    lisp.Write("Invalid layer name in 1003 group");
                     return false;
+                }
+
+                if (group.Key == 1004)
+                {
+                    string hex = ((string)group.Value).Trim().ToUpperInvariant();
+
+                    if ((hex.Length & 1) != 0)
+                    {
+                        hex = hex.Substring(0, hex.Length - 1);
+                    }
+
+                    groups.Add(new DxfTypedValue(1004, hex));
+                    continue;
+                }
+
+                if (group.Key == 1005)
+                {
+                    if (!TryNormalizeXdataHandle(document, (string)group.Value, out string handle))
+                    {
+                        return false;
+                    }
+
+                    groups.Add(new DxfTypedValue(1005, handle));
+                    continue;
                 }
 
                 foreach (KeyValuePair<int, string> text in LispEntityData.ToGroups(string.Empty, new[] { group }))
@@ -609,6 +637,36 @@ namespace OpenCAD2D.Lisp
             }
 
             FlushApplication(change, current, groups);
+            return true;
+        }
+
+        /// <summary>
+        /// Normalises an XDATA group 1005 handle string as AutoCAD 2021 does: empty, zero or non-hex strings become the null
+        /// handle <c>"0"</c>, while non-zero hex handles must match an existing object in the drawing.
+        /// </summary>
+        private static bool TryNormalizeXdataHandle(CadDocument document, string raw, out string normalized)
+        {
+            string trimmed = (raw ?? string.Empty).Trim();
+
+            if (
+                trimmed.Length == 0
+                || !ulong.TryParse(trimmed, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong value)
+                || value == 0
+            )
+            {
+                normalized = "0";
+                return true;
+            }
+
+            string canonical = value.ToString("X", CultureInfo.InvariantCulture);
+
+            if (FindItem(document, canonical) == null)
+            {
+                normalized = null;
+                return false;
+            }
+
+            normalized = canonical;
             return true;
         }
 

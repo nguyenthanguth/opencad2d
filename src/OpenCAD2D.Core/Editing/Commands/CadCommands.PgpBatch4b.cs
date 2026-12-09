@@ -1061,15 +1061,16 @@ namespace OpenCAD2D
 
             file = CadDataSource.Resolve(file, c.Document.DrawingFolder) ?? file;
 
-            if (File.Exists(file))
-            {
-                c.Write("A drawing with this name already exists.");
-                yield return CadPrompt.ForString("Do you want to replace it?", "N");
+            var replace = new Ref<bool>();
 
-                if (!Typed(c, "N").StartsWith("Y", StringComparison.OrdinalIgnoreCase))
-                {
-                    yield break;
-                }
+            foreach (CadPrompt prompt in AskToReplace(c, file, false, replace))
+            {
+                yield return prompt;
+            }
+
+            if (!replace.Value)
+            {
+                yield break;
             }
 
             string own = c.Document.SaveVersion ?? c.Document.Database.Version;

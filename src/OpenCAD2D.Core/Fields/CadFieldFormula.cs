@@ -136,15 +136,9 @@ namespace OpenCAD2D
                         throw new FormatException("A formula divides by nought.");
                     }
 
-                    // A quotient that is not whole is a real, 7/2 as 3.5; one that is whole stays whole, 8/2 as 4.
-                    double quotient = total / divisor;
-
-                    if (Math.Abs(quotient - Math.Round(quotient)) > 1E-9)
-                    {
-                        _real = true;
-                    }
-
-                    total = quotient;
+                    // AutoCAD 2021 always evaluates division in AcExpr as a real (Double), e.g. 8/2 -> 4.000000.
+                    _real = true;
+                    total /= divisor;
                 }
                 else
                 {

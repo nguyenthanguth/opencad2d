@@ -418,6 +418,18 @@ namespace OpenCAD2D
         /// <summary>The width the display gives the words of a text, as MIRROR measures one it keeps readable.</summary>
         internal double TextWidth(DxfDBText text) => _builder.WidthOf(text);
 
+        /// <summary>Whether the display lays a text out vertically in an SHX font.</summary>
+        internal bool IsVerticalShxText(DxfDBText text) => _builder.IsVerticalShx(text);
+
+        /// <summary>The unrotated local ink box of a vertical SHX text including its oblique angle; false where unavailable.</summary>
+        internal bool VerticalShxLocalBox(
+            DxfDBText text,
+            out double left,
+            out double right,
+            out double bottom,
+            out double top
+        ) => _builder.VerticalShxLocalBox(text, out left, out right, out bottom, out top);
+
         /// <summary>Where a text's words start and their ink runs along its baseline from its point, as the display's fonts read them (<see cref="DisplayBuilder.InkOf"/>); false where they are not read.</summary>
         internal bool TextInk(DxfDBText text, out double start, out double left, out double right)
         {
@@ -1023,6 +1035,14 @@ namespace OpenCAD2D
         /// of each arc at false. AutoCAD keeps it in the registry; here it lasts as long as the document is open.
         /// </summary>
         public bool RevCloudGrips { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets AutoCAD's GRIPBLOCK: whether selecting a block reference assigns grips to objects within its block
+        /// definition (true, GRIPBLOCK 1) or only to its insertion point, unlocked attributes and clip boundary (false, the
+        /// default, GRIPBLOCK 0; see <see cref="CadGrips.Shown"/>). Dragging any sub-entity grip moves the whole block
+        /// reference. AutoCAD keeps it in the registry; here it lasts as long as the document is open.
+        /// </summary>
+        public bool GripBlock { get; set; }
 
         /// <summary>
         /// Gets or sets which OLE objects are shown and plotted, as AutoCAD's OLEHIDE: 0, the default, those of both spaces, 1

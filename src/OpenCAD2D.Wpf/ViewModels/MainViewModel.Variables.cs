@@ -627,6 +627,17 @@ namespace OpenCAD2D.Wpf
         private void ChangeSettings(Action<GlobalSettings> change)
         {
             change(_settings);
+
+            foreach (KnownFile file in _files.Values)
+            {
+                if (file.Document != null)
+                {
+                    file.Document.GripSize = _settings.GripSize;
+                    file.Document.GripMultifunctional = _settings.GripMultifunctional;
+                    file.Document.GripDynamicColor = _settings.GripDynamicColor;
+                }
+            }
+
             Raise(nameof(Settings));
             SettingsApplied?.Invoke(this, EventArgs.Empty);
             SettingsChanged?.Invoke(this, EventArgs.Empty);

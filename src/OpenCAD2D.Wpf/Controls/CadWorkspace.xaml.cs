@@ -1903,7 +1903,23 @@ namespace OpenCAD2D.Wpf
             CanvasView.SelectByDragging = settings.SelectByDragging;
             CanvasView.SelectionPreview = settings.SelectionPreview;
             CanvasView.Options.VisibleLineColor = settings.VisibleLines;
-            CanvasView.Options.GripColor = settings.Grip;
+            CadDocument activeDocument = _model.Document;
+            CanvasView.Options.GripColor = GripShapes.ColorOf(activeDocument?.GripColor ?? 150, 150, settings.Grip);
+            CanvasView.Options.GripHotColor = GripShapes.ColorOf(
+                activeDocument?.GripHot ?? 12,
+                12,
+                GripShapes.DefaultHotRgb
+            );
+            CanvasView.Options.GripHoverColor = GripShapes.ColorOf(
+                activeDocument?.GripHover ?? 11,
+                11,
+                GripShapes.DefaultHoverRgb
+            );
+            CanvasView.Options.GripContourColor = GripShapes.ColorOf(
+                activeDocument?.GripContour ?? 251,
+                251,
+                GripShapes.DefaultContourRgb
+            );
             CanvasView.Options.CustomGripColor = DxfColor
                 .FromColorIndex(DxfColorMethod.ByAci, (short)settings.GripDynamicColor)
                 .ColorValue;
@@ -1921,7 +1937,8 @@ namespace OpenCAD2D.Wpf
                 CanvasView.RenderNow();
             }
 
-            CanvasView.InvalidateVisual();
+            CanvasView.RefreshGrips();
+            TilesView.InvalidateVisual();
         }
 
         /// <summary>

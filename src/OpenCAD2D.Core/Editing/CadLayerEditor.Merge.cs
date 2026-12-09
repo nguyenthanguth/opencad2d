@@ -17,8 +17,8 @@ namespace OpenCAD2D
         /// <param name="names">The names of the layers to merge.</param>
         /// <param name="target">The name of the layer they go into.</param>
         /// <returns>
-        /// What came of it; refused, nothing changed, where a layer is not in the drawing, is the target itself, is layer 0,
-        /// the current layer or a layer of an external reference, or no layer is given. Failed, the drawing taken back,
+        /// What came of it; refused, nothing changed, where a layer is not in the drawing, is locked, is the target itself, is
+        /// layer 0, the current layer or a layer of an external reference, or no layer is given. Failed, the drawing taken back,
         /// where a layer cannot be deleted after its objects are moved. A layer a viewport of a layout freezes is thawed there in
         /// the same step, which one undo takes back.
         /// </returns>
@@ -105,7 +105,7 @@ namespace OpenCAD2D
         /// <param name="document">The document.</param>
         /// <param name="names">The names of the layers to delete.</param>
         /// <returns>
-        /// What came of it; refused, nothing changed, where a layer is not in the drawing, is layer 0, the current
+        /// What came of it; refused, nothing changed, where a layer is not in the drawing, is locked, is layer 0, the current
         /// layer or a layer of an external reference, or no layer is given. Failed, the drawing taken back, where a layer cannot
         /// be deleted after its objects are erased. A layer a viewport of a layout freezes is thawed there in the same step, which
         /// one undo takes back.
@@ -189,6 +189,20 @@ namespace OpenCAD2D
 
                 string layerName = layer.Name;
 
+                if (layer.IsDependent)
+                {
+                    refused = Refuse(
+                        "Layer \"" + layerName + "\" cannot be " + what + ": it is part of an external reference."
+                    );
+                    return null;
+                }
+
+                if (layer.IsLocked)
+                {
+                    refused = Refuse("Layer \"" + layerName + "\" is locked and cannot be " + what + ".");
+                    return null;
+                }
+
                 if (string.Equals(layerName, document.Database.Clayer, StringComparison.OrdinalIgnoreCase))
                 {
                     refused = Refuse("Layer \"" + layerName + "\" cannot be " + what + ": it is the current layer.");
@@ -198,14 +212,6 @@ namespace OpenCAD2D
                 if (layerName == "0")
                 {
                     refused = Refuse("Layer \"0\" cannot be " + what + ": layer 0 is kept.");
-                    return null;
-                }
-
-                if (layer.IsDependent)
-                {
-                    refused = Refuse(
-                        "Layer \"" + layerName + "\" cannot be " + what + ": it is part of an external reference."
-                    );
                     return null;
                 }
 

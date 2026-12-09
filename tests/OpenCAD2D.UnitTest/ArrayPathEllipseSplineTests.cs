@@ -170,13 +170,25 @@ namespace OpenCAD2D.UnitTest
             return (DxfSpline)All<DxfSpline>(temp.ModelSpace).Single().Clone();
         }
 
-        /// <summary>Closed periodic cubic spline through (0,0), (100,0), (100,60), (0,60), matching AutoCAD SPLINE Close.</summary>
+        /// <summary>Closed periodic cubic spline through (0,0), (100,0), (100,60), (0,60).</summary>
         private static DxfSpline ClosedFitSpline()
         {
-            var database = new DxfDatabase("AC1027");
-            CadDocument temp = CadDocument.From(database, "cfit.dxf");
-            Start(temp, "SPLINE", P(0, 0), P(100, 0), P(100, 60), P(0, 60), "C", Enter);
-            return (DxfSpline)All<DxfSpline>(temp.ModelSpace).Single().Clone();
+            var spline = new DxfSpline();
+            spline.FitData = new DxfFitData(
+                new[]
+                {
+                    new GeoPoint3(0.0, 0.0, 0.0),
+                    new GeoPoint3(100.0, 0.0, 0.0),
+                    new GeoPoint3(100.0, 60.0, 0.0),
+                    new GeoPoint3(0.0, 60.0, 0.0),
+                },
+                3,
+                0.0
+            )
+            {
+                Periodic = true,
+            };
+            return spline;
         }
 
         private static DxfEllipse FullEllipse() =>

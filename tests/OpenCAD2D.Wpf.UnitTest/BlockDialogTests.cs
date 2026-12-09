@@ -162,6 +162,9 @@ namespace OpenCAD2D.Wpf.UnitTest
             {
                 MainViewModel model = Open(folder);
                 MakeBubble(model);
+                var defaultDialog = new WriteBlockViewModel(new CadWriteBlockRequest(model.Document));
+                Assert.EndsWith("new block.dwg", defaultDialog.FileName, StringComparison.OrdinalIgnoreCase);
+
                 var dialog = new WriteBlockViewModel(
                     new CadWriteBlockRequest(model.Document) { FileName = Path.Combine(folder.FullPath, "gb.dxf") }
                 );
