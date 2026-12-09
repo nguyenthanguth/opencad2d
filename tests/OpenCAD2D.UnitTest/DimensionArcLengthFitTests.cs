@@ -581,6 +581,8 @@ namespace OpenCAD2D.UnitTest
             DxfArcDimension afterApply = Entity<DxfArcDimension>(document, handle);
             Near(arcAfterMove, afterApply.ArcPoint, 1E-6);
             Near(Offset(18.0, 18.0), afterApply.TextPosition, 1E-3);
+            // The block's words stay where they were moved: AutoCAD writes MTEXT 10=(18, 18) from the centre after the Apply.
+            Near(Offset(18.0, 18.0), Words(afterApply), 1E-2);
         }
 
         [Fact]

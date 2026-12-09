@@ -913,7 +913,8 @@ namespace OpenCAD2D.UnitTest
             // AutoCAD 2021 (Standard in arial.ttf, DIMDEC=4, DIMTIH=1, DIMTAD=0, DIMASZ=0.18, DIMGAP=0.09):
             // Same trans-spatial sheet (1:2 -> 1:1) with Standard style: applying BIG3 (DIMTXT=5.0) overflows the
             // semicircle, moving group 10 from 60 deg to 120 deg (22.5, 82.9904) and group 11 outside right to
-            // (66.7897, 69.82) (+36.7897, -0.18 from center (30,70)).
+            // (66.7897, 69.82) (+36.7897, -0.18 from center (30,70)). The 11 value is the model-space probe D1 in arial
+            // (.claude/tmp/da68-acad); the trans-spatial nit40 probe used the txt font and gave +37.602.
             CadDocument document = TransSpaceSheet(
                 out CadCommandSession session,
                 out DxfViewport viewport,

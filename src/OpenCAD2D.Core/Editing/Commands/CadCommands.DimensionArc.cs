@@ -956,6 +956,8 @@ namespace OpenCAD2D
                 ArcLengthPlace(center, radius, start, sweep, distance, false, out GeoPoint2 oneThird);
                 ArcLengthPlace(center, radius, start, sweep, distance, true, out GeoPoint2 twoThirds);
                 ArcFits.Remove(words);
+                // The third points are found on the dimension arc by ArcLengthPlace; 1E-5 of its distance (looser than the angular
+                // 1E-6 of the arc length) absorbs the round-off of that placement.
                 ArcFits.Add(words, new ArcFit(oneThird, twoThirds, wordsFirst, Math.Max(1E-4, distance * 1E-5)));
             }
 

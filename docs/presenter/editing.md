@@ -1871,12 +1871,13 @@ extension lines meet its arc, at 21.45 degrees, not at 20; an angle of 20 degree
 An arc length dimension has it on the far side from its words: two thirds of the way for words nearer its first end than its
 middle (outside past the first end, DIMJUST 0 and 2; beside the first ray, DIMJUST 2), a third for words in the middle or
 nearer the second end (outside past the second end, DIMJUST 1; beside the second ray, DIMJUST 1). The arc of 3 through 10
-degrees put 3.6 out has it at 3.61 degrees for DIMJUST 1 and at 6.39 for DIMJUST 0 and 2. Redrawing an arc length or
-angular dimension whose text is at its default position (`-DIMSTYLE Apply`, `DIMOVERRIDE`, `DIMTEDIT` Left/Right/Center)
-updates group 10 between one third and two thirds whenever the fit changes (while keeping manually moved text and
-grip-placed arc points untouched). Under `DIMTIX`, an arc length dimension keeps its arrowheads inside unless they do
-not fit between the extension lines or an on-arc text break cuts into them, suppressing them under `DIMSOXD` only when
-pushed outside.
+degrees put 3.6 out has it at 3.61 degrees for DIMJUST 1 and at 6.39 for DIMJUST 0 and 2. Redrawing an arc length
+dimension whose text is at its default position (`-DIMSTYLE Apply`, `DIMOVERRIDE`, `DIMTEDIT` Left/Right/Center), or an
+angular one under `-DIMSTYLE Apply`, updates group 10 between one third and two thirds whenever the fit changes (manually
+moved text and grip-placed arc points stay where they are). Under `DIMTIX`, an arc length dimension with its words on the
+arc keeps its arrowheads inside unless they do not fit between the extension lines or an on-arc text break cuts into
+them, and `DIMSOXD` drops them only when they are pushed outside; with its words above the arc (DIMTAD 1, DIMTIH 0) it
+keeps them inside even when they do not fit, and `DIMSOXD` drops them.
 Words kept level (DIMTIH) fit by what they take of the arc where it runs through their middle: their width (with the arc
 symbol and two gaps) times the sine of the direction of the arc's middle, plus their height (and two gaps) times its cosine,
 plus a gap at either end of the arc; the arc of 10 put 12 out takes its level words from a chord of 0.57 at 1.6 degrees to
