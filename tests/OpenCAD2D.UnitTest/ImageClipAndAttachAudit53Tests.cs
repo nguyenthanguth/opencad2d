@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using GeometryHelper;
@@ -710,6 +711,205 @@ namespace OpenCAD2D.UnitTest
                     P(-0.5, 69.5),
                 }
             );
+
+            // Closing edge wholly outside bottom, crossing X from < minX to > maxX (im57a-acad/probe1:267-280, 04_TRI_CCW_SHIFT2).
+            AssertClipOrder(
+                true,
+                new[] { P(120, -10), P(50, 70), P(-20, -10) },
+                new[]
+                {
+                    P(-0.5, 99.5),
+                    P(199.5, 99.5),
+                    P(199.5, 516.5 / 7.0),
+                    P(134.5, -0.5),
+                    P(64.5, -0.5),
+                    P(-0.5, 516.5 / 7.0),
+                    P(-0.5, 99.5),
+                }
+            );
+
+            // Closing edge wholly outside left, crossing world-up Y from < min to > max (im57a-acad/probe1e:142-152, 2_TRI_LEFT_TL).
+            AssertClipOrder(
+                true,
+                new[] { P(-20, 60), P(120, 25), P(-20, -10) },
+                new[]
+                {
+                    P(-0.5, 99.5),
+                    P(-0.5, -0.5),
+                    P(39.5, -0.5),
+                    P(199.5, 39.5),
+                    P(199.5, 59.5),
+                    P(39.5, 99.5),
+                    P(-0.5, 99.5),
+                }
+            );
+
+            // Rectangular polyline whose closing edge spans bottom from < minX to > maxX (im57a-acad/probe1e:356-364, 6_RECT_BOT_BR).
+            AssertClipOrder(
+                true,
+                new[] { P(120, -10), P(120, 30), P(-20, 30), P(-20, -10) },
+                new[] { P(-0.5, 99.5), P(199.5, 99.5), P(199.5, 39.5), P(-0.5, 39.5), P(-0.5, 99.5) }
+            );
+        }
+
+        [Fact]
+        public void ImageClip_SelectPolyline_StoresInsideAxisAlignedRectAsTwoPoints()
+        {
+            string png = RedPng("clip_rect_in.png", 200, 100);
+            CadDocument document = MetricHost();
+            CadCommandSession session = Session(document);
+            Run(session, "-IMAGE", "A", "ri=" + png, "0,0", "100", "0");
+            DxfRasterImage image = Assert.Single(All<DxfRasterImage>(document.ModelSpace));
+
+            DxfPolyline MakePoly(bool closed, params GeoPoint2[] pts)
+            {
+                var pl = new DxfPolyline { Closed = closed };
+
+                for (int i = 0; i < pts.Length; i++)
+                {
+                    pl.AddVertexAt(i, pts[i], 0, 0, 0);
+                }
+
+                document.Database.ModelSpace.AppendEntity(pl);
+                return pl;
+            }
+
+            // 1. Axis-aligned rectangle wholly inside image (CCW from BL) -> stored as Rectangle (71=1, 91=2) (probe1:493-500).
+            DxfPolyline rectInCcw = MakePoly(true, P(20, 10), P(80, 10), P(80, 40), P(20, 40));
+            // 2. Axis-aligned rectangle wholly inside starting at TR -> keeps pick order (159.5, 19.5) then (39.5, 79.5) (probe1:599-606).
+            DxfPolyline rectInTr = MakePoly(true, P(80, 40), P(20, 40), P(20, 10), P(80, 10));
+            // 3. Open 4-vertex axis-aligned rectangle wholly inside -> also stored as Rectangle (71=1, 91=2) (probe3:398-406).
+            DxfPolyline rectOpen = MakePoly(false, P(20, 10), P(80, 10), P(80, 40), P(20, 40));
+            // 4. Rotated 45-deg diamond wholly inside -> stays Poly (71=2, 91=5) (probe3:342-352).
+            DxfPolyline diamond45 = MakePoly(true, P(50, 10), P(70, 25), P(50, 40), P(30, 25));
+            document.Regen();
+
+            Run(session, "IMAGECLIP", new[] { image.Handle }, "N", "S", new[] { rectInCcw.Handle });
+            Assert.False(session.IsRunning);
+            Assert.Equal(DxfClipBoundaryType.Rectangle, image.ClipBoundaryType);
+            List<GeoPoint2> rawCcw = SavedImageClipPoints(document, "rect_ccw.dxf");
+            Assert.Equal(2, rawCcw.Count);
+            AssertPointNear(P(39.5, 79.5), rawCcw[0]);
+            AssertPointNear(P(159.5, 19.5), rawCcw[1]);
+
+            Run(session, "IMAGECLIP", new[] { image.Handle }, "N", "Y", "S", new[] { rectInTr.Handle });
+            Assert.False(session.IsRunning);
+            Assert.Equal(DxfClipBoundaryType.Rectangle, image.ClipBoundaryType);
+            List<GeoPoint2> rawTr = SavedImageClipPoints(document, "rect_tr.dxf");
+            Assert.Equal(2, rawTr.Count);
+            AssertPointNear(P(159.5, 19.5), rawTr[0]);
+            AssertPointNear(P(39.5, 79.5), rawTr[1]);
+
+            Run(session, "IMAGECLIP", new[] { image.Handle }, "N", "Y", "S", new[] { rectOpen.Handle });
+            Assert.False(session.IsRunning);
+            Assert.Equal(DxfClipBoundaryType.Rectangle, image.ClipBoundaryType);
+            Assert.Equal(2, SavedImageClipPoints(document, "rect_open.dxf").Count);
+
+            Run(session, "IMAGECLIP", new[] { image.Handle }, "N", "Y", "S", new[] { diamond45.Handle });
+            Assert.False(session.IsRunning);
+            Assert.Equal(DxfClipBoundaryType.Poly, image.ClipBoundaryType);
+            Assert.Equal(5, SavedImageClipPoints(document, "diamond45.dxf").Count);
+        }
+
+        [Fact]
+        public void ImageClip_SelectPolyline_RefusesEnclosingAndDisjointPolylineAndKeepsOldBoundary()
+        {
+            string png = RedPng("clip_over.png", 200, 100);
+            CadDocument document = MetricHost();
+            CadCommandSession session = Session(document);
+            Run(session, "-IMAGE", "A", "ov=" + png, "0,0", "100", "0");
+            DxfRasterImage image = Assert.Single(All<DxfRasterImage>(document.ModelSpace));
+
+            DxfPolyline MakePoly(params GeoPoint2[] pts)
+            {
+                var pl = new DxfPolyline { Closed = true };
+
+                for (int i = 0; i < pts.Length; i++)
+                {
+                    pl.AddVertexAt(i, pts[i], 0, 0, 0);
+                }
+
+                document.Database.ModelSpace.AppendEntity(pl);
+                return pl;
+            }
+
+            // Enclosing polyline (probe1:650-651, probe3:105-106) and disjoint polyline (probe3:223-224).
+            DxfPolyline oversize = MakePoly(P(-10, -10), P(110, -10), P(110, 60), P(-10, 60));
+            DxfPolyline disjoint = MakePoly(P(200, 200), P(250, 200), P(250, 250), P(200, 250));
+            document.Regen();
+
+            // Establish an existing rectangular clip boundary first.
+            Run(session, "IMAGECLIP", new[] { image.Handle }, "N", "R", P(20, 10), P(80, 40));
+            Assert.False(session.IsRunning);
+            Assert.Equal(DxfClipBoundaryType.Rectangle, image.ClipBoundaryType);
+            List<GeoPoint2> beforePts = SavedImageClipPoints(document, "before_over.dxf");
+            Assert.Equal(2, beforePts.Count);
+
+            int beforeOver = session.History.Count;
+            Run(session, "IMAGECLIP", new[] { image.Handle }, "N", "Y", "S", new[] { oversize.Handle });
+            Assert.True(session.IsRunning);
+            Assert.Equal("Select polyline:", session.PromptText);
+            Assert.Contains("New clip boundary entirely outside image extents.", session.History.Skip(beforeOver));
+            Assert.Contains("Old boundary restored.", session.History.Skip(beforeOver));
+            Run(session, Esc);
+            Assert.Equal(DxfClipBoundaryType.Rectangle, image.ClipBoundaryType);
+            List<GeoPoint2> afterOver = SavedImageClipPoints(document, "after_over.dxf");
+            Assert.Equal(2, afterOver.Count);
+            AssertPointNear(beforePts[0], afterOver[0]);
+            AssertPointNear(beforePts[1], afterOver[1]);
+
+            int beforeDisj = session.History.Count;
+            Run(session, "IMAGECLIP", new[] { image.Handle }, "N", "Y", "S", new[] { disjoint.Handle });
+            Assert.True(session.IsRunning);
+            Assert.Equal("Select polyline:", session.PromptText);
+            Assert.Contains("New clip boundary entirely outside image extents.", session.History.Skip(beforeDisj));
+            Assert.Contains("Old boundary restored.", session.History.Skip(beforeDisj));
+            Run(session, Esc);
+            Assert.Equal(DxfClipBoundaryType.Rectangle, image.ClipBoundaryType);
+            List<GeoPoint2> afterDisj = SavedImageClipPoints(document, "after_disj.dxf");
+            Assert.Equal(2, afterDisj.Count);
+            AssertPointNear(beforePts[0], afterDisj[0]);
+            AssertPointNear(beforePts[1], afterDisj[1]);
+        }
+
+        private List<GeoPoint2> SavedImageClipPoints(CadDocument document, string fileName)
+        {
+            string path = Path.Combine(_folder, fileName);
+            document.Database.Save(path);
+            string[] lines = File.ReadAllLines(path);
+            var result = new List<GeoPoint2>();
+            bool inImage = false;
+            double? x = null;
+
+            for (int i = 0; i + 1 < lines.Length; i += 2)
+            {
+                string code = lines[i].Trim();
+                string val = lines[i + 1].Trim();
+
+                if (code == "0")
+                {
+                    inImage = val == "IMAGE";
+                    x = null;
+                    continue;
+                }
+
+                if (!inImage)
+                {
+                    continue;
+                }
+
+                if (code == "14")
+                {
+                    x = double.Parse(val, CultureInfo.InvariantCulture);
+                }
+                else if (code == "24" && x.HasValue)
+                {
+                    result.Add(new GeoPoint2(x.Value, double.Parse(val, CultureInfo.InvariantCulture)));
+                    x = null;
+                }
+            }
+
+            return result;
         }
 
         [Fact]

@@ -4,7 +4,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** `IMAGECLIP` and `PDFCLIP` `Select polyline` now store clipped polygon vertices starting at AutoCAD 2021's start vertex while preserving the polyline's winding direction (`docs/presenter/editing.md`).
+- **FIXED.** `IMAGECLIP` and `PDFCLIP` `Select polyline` now store clipped polygon vertices in AutoCAD 2021's start-vertex order and winding direction; `IMAGECLIP` `Select polyline` also stores an axis-aligned rectangle wholly inside the image as a 2-point rectangular clip and refuses polylines whose boundary lies entirely outside the image extents (`New clip boundary entirely outside image extents.`, keeping the old boundary; `docs/presenter/editing.md`).
 - **FIXED.** `PDFCLIP` `Rectangular` and `Polygonal` now clamp picked corners in page coordinates to the PDF page rectangle `[0, width] x [0, height]`, rejecting boundaries that collapse to zero size or zero area with `Invalid clipping boundary.` (`docs/presenter/editing.md`).
 - **FIXED.** `FRAME` now reads and writes `WIPEOUTFRAME` alongside `IMAGEFRAME`, `PDFFRAME` and `XCLIPFRAME` (returning `3` when any of the four differ and restoring all four on `UNDO`/`REDO`, `docs/presenter/editing.md`).
 - **FIXED.** `PDFCLIP` now stores two page-aligned corners for `Rectangular` on rotated underlays, accepts open, arc-segmented and heavy 2D polylines in `Select polyline` trimmed to the PDF page bounds, re-prompts on non-PDF picks at `Select PDF to clip:`, defaults to `<New boundary>`, and clears `IsClipped` (`280 = 10`) on `Delete` (`docs/presenter/editing.md`).
