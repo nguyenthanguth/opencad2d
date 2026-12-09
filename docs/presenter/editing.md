@@ -3698,14 +3698,16 @@ were loaded into it.
 
 **Geometric constraints.** GCCOINCIDENT (`Select first point or [Object/Autoconstrain] <Object>:`, a point and a point, or a point
 and an object), GCCOLLINEAR and GCEQUAL (`Select first object or [Multiple]:`), GCCONCENTRIC, GCPARALLEL, GCPERPENDICULAR,
-GCTANGENT (`Select first object:`, `Select second object:`), GCFIX (`Select point or [Object] <Object>:`; an object is held by
-its ends, a circle by its centre), GCHORIZONTAL and GCVERTICAL (`Select an object or [2Points] <2Points>:`), GCSYMMETRIC
-(`Select first object or [2Points] <2Points>:`, then `Select symmetry line:`, which stays where it is), GCSMOOTH (the presenter
-has no splines to smooth: it asks and says so) and GEOMCONSTRAINT, which asks `Enter constraint type [Horizontal/Vertical/
+GCTANGENT (`Select first object:`, `Select second object:`), GCFIX (`Select point or [Object] <Object>:`; an object fixes the
+infinite line of a line or polyline segment, or the centre and radius of a circle or arc, as one constraint and one undo step),
+GCHORIZONTAL and GCVERTICAL (`Select an object or [2Points] <2Points>:`), GCSYMMETRIC (`Select first object or [2Points]
+<2Points>:`, then `Select symmetry line:`, which stays where it is; two lines are constrained as symmetric infinite lines rather
+than endpoint pairs, preserving segment length and allowing a following GCEQUAL), GCSMOOTH (the presenter has no splines to
+smooth: it asks and says so) and GEOMCONSTRAINT, which asks `Enter constraint type [Horizontal/Vertical/
 Perpendicular/PArallel/Tangent/SMooth/Coincident/CONcentric/COLlinear/Symmetric/Equal/Fix] <Coincident>:`. A point is the end,
-the middle or the centre of the object picked nearest where it was picked. A line of 10 by 1 made horizontal keeps its start and
-becomes 10 along x (AutoCAD turns the line about its start and keeps its length, 10.05); two lines made parallel keep the
-first and turn the second about its start.
+the middle or the centre of the object picked nearest where it was picked. GCHORIZONTAL, GCVERTICAL, GCPARALLEL, GCPERPENDICULAR
+and GCCOLLINEAR turn the moved line rigidly while preserving its length (a line of 10 by 1 made horizontal becomes 10.0499 along
+x, pivoting about the end nearer the pick point on Horizontal, Vertical, Parallel and Perpendicular, with Start breaking ties).
 
 **Constraint bars.** A bar of small icons stands by each object whose bar is shown, one icon for each geometric constraint on it
 (CONSTRAINTBARDISPLAY: 1 the objects selected, 2 those a constraint was just made on, 3 both; CONSTRAINTBARMODE the types shown,
@@ -3735,9 +3737,10 @@ shows the Parameters Manager palette (name, expression and value of each paramet
 Delete; PARAMETERSCLOSE closes it); each edit is one undo step through `CadParameters`.
 
 **Editing.** A constrained object edited by a grip, MOVE, STRETCH or Properties carries the others with it in the same undo step:
-what the edit placed is held, the rest moves the least way that keeps the constraints, so that the end of a line given a distance
-of 10 dragged to x = 15 comes back to x = 10 and stays at the cursor's y. Where the constraints cannot be kept the edit is taken
-back with `Constraints cannot be satisfied.`; an object erased takes its constraints and their dimensions with it.
+the points or radius that the edit actually moved are pinned, the rest moves the least way that keeps the constraints, so that
+stretching one end of a horizontal line given a distance of 10 from x = 10 to x = 18 translates the other end to x = 8 rather than
+snapping the dragged end back. Where the constraints cannot be kept the edit is taken back with `Constraints cannot be satisfied.`;
+an object erased takes its constraints and their dimensions with it.
 
 **AUTOCONSTRAIN** (`Select objects or [Settings]:`) applies the constraints the objects nearly meet: Horizontal, Vertical,
 Perpendicular, Parallel, Tangent, Coincident, Concentric, Collinear and Equal, in the order of the AutoConstrain tab and as

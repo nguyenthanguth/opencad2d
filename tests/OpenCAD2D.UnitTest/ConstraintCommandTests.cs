@@ -214,12 +214,14 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void GcFixOnALine_HoldsBothEndsWhereTheyAre()
+        public void GcFixOnALine_CreatesOneObjectFixConstraintOnTheLine()
         {
             CadDocument document = Blank();
             Start(document, "LINE", P(0, 0), P(10, 1), Enter, "GCFIX", "Object", P(5, 0.5));
 
-            Assert.Equal(2, SetOf(document).Geometric.Count(c => c.Kind == CadGeoKind.Fix));
+            CadGeoConstraint fix = Assert.Single(SetOf(document).Geometric);
+            Assert.Equal(CadGeoKind.Fix, fix.Kind);
+            Assert.False(fix.Refs[0].IsPoint);
         }
 
         [Fact]

@@ -469,7 +469,37 @@ namespace OpenCAD2D
                 return false;
             }
 
+            RecordCached(set, shape, segment, node.Cached);
             return true;
+        }
+
+        private static void RecordCached(CadConstraintSet set, CadShape shape, int segment, double[] cached)
+        {
+            if (cached == null)
+            {
+                return;
+            }
+
+            if (!set.Cached.TryGetValue(shape.Handle, out Dictionary<int, double> map))
+            {
+                set.Cached[shape.Handle] = map = new Dictionary<int, double>();
+            }
+
+            if (shape.Kind == CadShapeKind.Polyline)
+            {
+                int a = 2 * segment;
+                int b = 2 * ((segment + 1) % shape.Vertices);
+                map[a] = cached[0];
+                map[a + 1] = cached[1];
+                map[b] = cached[2];
+                map[b + 1] = cached[3];
+                return;
+            }
+
+            for (int i = 0; i < cached.Length; i++)
+            {
+                map[i] = cached[i];
+            }
         }
 
         private static double Radius(List<DxfTypedValue> body)
@@ -667,14 +697,21 @@ namespace OpenCAD2D
                     return;
                 case "AcFixedConstraint":
                 {
-                    if (linked.Count != 1 || linked[0].Ref == null || !linked[0].Ref.IsPoint)
+                    if (linked.Count != 1 || linked[0].Ref == null)
                     {
                         Refuse(set, "a fix constraint it cannot read");
                         return;
                     }
 
-                    var fix = new CadGeoConstraint(CadGeoKind.Fix, new[] { linked[0].Ref });
-                    fix.Place = CachedPoint(linked[0]);
+                    double[] place = CachedPlace(linked[0]);
+
+                    if (place == null)
+                    {
+                        Refuse(set, "a fix constraint it cannot read");
+                        return;
+                    }
+
+                    var fix = new CadGeoConstraint(CadGeoKind.Fix, new[] { linked[0].Ref }) { Place = place };
                     set.Geometric.Add(fix);
                     return;
                 }
@@ -737,16 +774,18 @@ namespace OpenCAD2D
             set.Geometric.Add(new CadGeoConstraint(kind, refs));
         }
 
-        private static double[] CachedPoint(Raw point)
+        private static double[] CachedPlace(Raw node)
         {
-            if (point.Owner?.Cached == null)
+            Raw geometry = node.Ref.IsPoint ? node.Owner : node;
+
+            if (geometry?.Cached == null)
             {
                 return null;
             }
 
-            var shape = new CadShape("0", ShapeKind(point.Owner), point.Owner.Cached);
-            GeoPoint2? p = CadConstraintShapes.PointOf(shape, new CadRef("0", -1, PartOf(point.PointType)));
-            return p.HasValue ? new[] { p.Value.X, p.Value.Y } : null;
+            var shape = new CadShape("0", ShapeKind(geometry), geometry.Cached);
+            CadPart part = node.Ref.IsPoint ? PartOf(node.PointType) : CadPart.Whole;
+            return CadConstraints.FixPlace(shape, new CadRef("0", -1, part));
         }
 
         private static CadShapeKind ShapeKind(Raw geometry) =>

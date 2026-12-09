@@ -22,14 +22,14 @@ namespace OpenCAD2D
         /// <summary>The message of constraints no place can meet.</summary>
         internal const string CannotSatisfy = "Constraints cannot be satisfied.";
 
-        /// <summary>The heaviest weight, that of a number an edit has just placed.</summary>
+        /// <summary>The heaviest weight, that of a number an edit has just placed (or a symmetry axis held still).</summary>
         private const double Pinned = 1E30;
 
-        /// <summary>The weight of the object a constraint is made on first: the others move to it.</summary>
-        private const double Anchored = 1E24;
+        /// <summary>The weight of the object a constraint is made on first, or the unmoved parts of an edited object.</summary>
+        private const double Anchored = 1E20;
 
-        /// <summary>The weight of a line's start over its end, which AutoCAD 2021 keeps where it is as it turns or stretches the line.</summary>
-        private const double Start = 1E12;
+        /// <summary>The weight of a line's start (or picked pivot end) over its other end.</summary>
+        private const double Start = 1E10;
 
         /// <summary>The working state of one operation on the constraints of one space.</summary>
         internal sealed class Work
@@ -188,11 +188,19 @@ namespace OpenCAD2D
         #region Solving
 
         /// <summary>
-        /// Solves a set where the objects stand now. The weights keep what an edit placed (<paramref name="pinned"/>, by handle)
-        /// where it is, and the object a constraint was made on first (<paramref name="anchor"/>) nearly so; every line keeps its
-        /// start nearer than its end.
+        /// Solves a set where the objects stand now. The weights keep what an edit placed (<paramref name="pinned"/> by
+        /// handle, or <paramref name="pinnedVars"/> for the specific variables that moved on an edited handle) where it is,
+        /// the unmoved variables of an edited handle or the first-picked <paramref name="anchor"/> next, and each line's
+        /// start (or picked end in <paramref name="pivotVars"/>) over its other end.
         /// </summary>
-        internal static CadSolveResult Solve(Work work, ISet<string> pinned, string anchor)
+        internal static CadSolveResult Solve(
+            Work work,
+            ISet<string> pinned,
+            string anchor,
+            IReadOnlyDictionary<string, HashSet<int>> pinnedVars = null,
+            IReadOnlyDictionary<string, HashSet<int>> pivotVars = null,
+            IReadOnlyList<KeyValuePair<CadRef, double>> keepLengths = null
+        )
         {
             Func<string, double?> parameter = name =>
             {
@@ -202,10 +210,22 @@ namespace OpenCAD2D
 
             CadConstraintSolver.Weighter weight = (handle, index) =>
             {
+                if (pinnedVars != null && pinnedVars.TryGetValue(handle, out HashSet<int> moved))
+                {
+                    return moved.Contains(index) ? Pinned : Anchored;
+                }
+
                 double w = 1.0;
                 CadShape shape = work.Shapes[handle];
 
-                if (shape.Kind == CadShapeKind.Line && index < 2)
+                if (pivotVars != null && pivotVars.TryGetValue(handle, out HashSet<int> pivot))
+                {
+                    if (pivot.Contains(index))
+                    {
+                        w *= Start;
+                    }
+                }
+                else if (shape.Kind == CadShapeKind.Line && index < 2)
                 {
                     w *= Start;
                 }
@@ -222,7 +242,77 @@ namespace OpenCAD2D
                 return w;
             };
 
-            return CadConstraintSolver.Solve(work.Set, work.Shapes, parameter, weight);
+            return CadConstraintSolver.Solve(work.Set, work.Shapes, parameter, weight, keepLengths);
+        }
+
+        /// <summary>
+        /// The place a Fix constraint holds from where <paramref name="shape"/> stands now: (x, y) for a point,
+        /// (px, py, dx, dy) with unit direction for a line or polyline segment, or (cx, cy, r) for a circle or arc;
+        /// null where the reference does not fit the shape.
+        /// </summary>
+        internal static double[] FixPlace(CadShape shape, CadRef reference)
+        {
+            if (shape == null || reference == null)
+            {
+                return null;
+            }
+
+            if (reference.IsPoint)
+            {
+                GeoPoint2? p = CadConstraintShapes.PointOf(shape, reference);
+                return p.HasValue ? new[] { p.Value.X, p.Value.Y } : null;
+            }
+
+            if (shape.Kind == CadShapeKind.Line || shape.Kind == CadShapeKind.Polyline)
+            {
+                GeoPoint2? p = CadConstraintShapes.PointOf(shape, reference.Of(CadPart.Start));
+                GeoPoint2? q = CadConstraintShapes.PointOf(shape, reference.Of(CadPart.End));
+
+                if (!p.HasValue || !q.HasValue)
+                {
+                    return null;
+                }
+
+                double dx = q.Value.X - p.Value.X;
+                double dy = q.Value.Y - p.Value.Y;
+                double len = Math.Sqrt(dx * dx + dy * dy);
+
+                if (len < 1E-12)
+                {
+                    return null;
+                }
+
+                return new[] { p.Value.X, p.Value.Y, dx / len, dy / len };
+            }
+
+            if (shape.Kind == CadShapeKind.Circle || shape.Kind == CadShapeKind.Arc)
+            {
+                return new[] { shape.Values[0], shape.Values[1], shape.Values[2] };
+            }
+
+            return null;
+        }
+
+        /// <summary>The first variable index (x, followed by y) of an end of a line or polyline segment, or -1 if none.</summary>
+        internal static int EndIndex(CadShape shape, int segment, CadPart end)
+        {
+            if (shape == null || (end != CadPart.Start && end != CadPart.End))
+            {
+                return -1;
+            }
+
+            if (shape.Kind == CadShapeKind.Line)
+            {
+                return end == CadPart.Start ? 0 : 2;
+            }
+
+            if (shape.Kind == CadShapeKind.Polyline && segment >= 0 && segment < shape.Segments)
+            {
+                int vertex = end == CadPart.Start ? segment : (segment + 1) % shape.Vertices;
+                return 2 * vertex;
+            }
+
+            return -1;
         }
 
         /// <summary>
@@ -502,17 +592,17 @@ namespace OpenCAD2D
             }
 
             var mine = new HashSet<string>(work.Set.Handles(), StringComparer.OrdinalIgnoreCase);
-            var pinned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var editedMine = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (string handle in edited)
             {
                 if (mine.Contains(handle))
                 {
-                    pinned.Add(handle);
+                    editedMine.Add(handle);
                 }
             }
 
-            if (pinned.Count == 0 && !taken)
+            if (editedMine.Count == 0 && !taken)
             {
                 return;
             }
@@ -534,7 +624,30 @@ namespace OpenCAD2D
                 return;
             }
 
-            CadSolveResult result = Solve(work, pinned, null);
+            var pinned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var pinnedVars = new Dictionary<string, HashSet<int>>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (string handle in editedMine)
+            {
+                if (!work.Shapes.TryGetValue(handle, out CadShape shape))
+                {
+                    continue;
+                }
+
+                work.Set.Cached.TryGetValue(handle, out Dictionary<int, double> cached);
+                HashSet<int> moved = MovedIndices(shape, cached);
+
+                if (moved == null)
+                {
+                    pinned.Add(handle);
+                }
+                else
+                {
+                    pinnedVars[handle] = moved;
+                }
+            }
+
+            CadSolveResult result = Solve(work, pinned, null, pinnedVars);
 
             if (!result.Succeeded)
             {
@@ -543,7 +656,7 @@ namespace OpenCAD2D
 
             foreach (CadEditRecord record in Moves(work, result))
             {
-                if (!pinned.Contains(record.Handle))
+                if (!editedMine.Contains(record.Handle))
                 {
                     followed.Add(
                         new CadEditRecord(CadEditRecordKind.Reshaped, record.Handle, OwnProperty) { Space = space.Name }
@@ -552,6 +665,70 @@ namespace OpenCAD2D
             }
 
             Commit(work, result);
+        }
+
+        /// <summary>
+        /// The variable indices of <paramref name="shape"/> whose logical point or radius changed compared to the cached
+        /// pre-edit values; null when no cached values exist so the caller pins the whole entity.
+        /// </summary>
+        private static HashSet<int> MovedIndices(CadShape shape, Dictionary<int, double> cached)
+        {
+            if (cached == null || cached.Count == 0)
+            {
+                return null;
+            }
+
+            var moved = new HashSet<int>();
+            double[] v = shape.Values;
+
+            void TakePoint(int a)
+            {
+                if (
+                    (cached.TryGetValue(a, out double cx) && CadConstraintShapes.Differs(v[a], cx))
+                    || (cached.TryGetValue(a + 1, out double cy) && CadConstraintShapes.Differs(v[a + 1], cy))
+                )
+                {
+                    moved.Add(a);
+                    moved.Add(a + 1);
+                }
+            }
+
+            switch (shape.Kind)
+            {
+                case CadShapeKind.Line:
+                    TakePoint(0);
+                    TakePoint(2);
+                    break;
+                case CadShapeKind.Circle:
+                    TakePoint(0);
+
+                    if (cached.TryGetValue(2, out double cr) && CadConstraintShapes.Differs(v[2], cr))
+                    {
+                        moved.Add(2);
+                    }
+
+                    break;
+                case CadShapeKind.Arc:
+                    TakePoint(0);
+
+                    if (cached.TryGetValue(2, out double ar) && CadConstraintShapes.Differs(v[2], ar))
+                    {
+                        moved.Add(2);
+                    }
+
+                    TakePoint(3);
+                    TakePoint(5);
+                    break;
+                case CadShapeKind.Polyline:
+                    for (int i = 0; i < shape.Vertices; i++)
+                    {
+                        TakePoint(2 * i);
+                    }
+
+                    break;
+            }
+
+            return moved;
         }
 
         /// <summary>Takes the constraints on an object out of the work, and the dimensions of the dimensional ones; true where there were any.</summary>

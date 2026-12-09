@@ -721,7 +721,7 @@ namespace OpenCAD2D
                     {
                         Node n = NewNode("AcFixedConstraint", 0);
                         Plain(n, 0);
-                        Tie(n, PointOf(c.Refs[0]));
+                        Tie(n, c.Refs[0].IsPoint ? PointOf(c.Refs[0]) : GeometryOf(c.Refs[0]).Own);
                         break;
                     }
 

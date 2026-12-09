@@ -4,6 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Stretching or grip-dragging one end of a dimension-constrained line now pins only the moved end and translates the other end to keep the constraint, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+- **FIXED.** `GCFIX Object` now creates one `AcFixedConstraint` (one undo step) fixing the infinite line of a line/polyline segment or the centre and radius of a circle/arc, and opens AutoCAD 2021 object-fix constraints without refusal (`docs/presenter/editing.md`).
+- **FIXED.** `GCSYMMETRIC` between two lines now mirrors the infinite lines (2 equations) instead of endpoint pairs (4 equations), preserving line length and direction and allowing `GCEQUAL` (`docs/presenter/editing.md`).
+- **FIXED.** Applying `GCHORIZONTAL`, `GCVERTICAL`, `GCPARALLEL`, `GCPERPENDICULAR` and `GCCOLLINEAR` now preserves original line length and pivots around the end nearest the pick point, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** Copying every member of a selectable group together (`COPY` including `Array`, `COPYTOLAYER`/`-COPYTOLAYER`, `MIRROR`, `ROTATE` Copy, `SCALE` Copy, grip copies, `CadEditor.Copy` and Remote copy) now creates a selectable anonymous group (`*A1`, `*A2`, ...) preserving member order (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now prompts `A group with same objects already exists.  Create a new group anyway? [Yes/No]: <N>:` when an existing group holds the exact same objects (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now writes `Unnamed group has been created.` for unnamed groups and `Nothing selected, no group created.` on empty selection (`docs/presenter/editing.md`).
