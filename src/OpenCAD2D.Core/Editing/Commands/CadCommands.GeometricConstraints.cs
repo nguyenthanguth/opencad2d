@@ -184,17 +184,14 @@ namespace OpenCAD2D
         private static bool IsLine(CadConstraints.Work work, CadRef r) =>
             r != null
             && !r.IsPoint
-            && (
-                work.Shapes[r.Handle].Kind == CadShapeKind.Line
-                || (work.Shapes[r.Handle].Kind == CadShapeKind.Polyline && !work.Shapes[r.Handle].HasBulge(r.Segment))
-            );
+            && (work.Shapes[r.Handle].Kind == CadShapeKind.Line || work.Shapes[r.Handle].Kind == CadShapeKind.Polyline);
 
         private static bool IsAxis(CadConstraints.Work work, CadRef r) =>
             r != null
             && !r.IsPoint
             && (
                 work.Shapes[r.Handle].Kind == CadShapeKind.Line
-                || (work.Shapes[r.Handle].Kind == CadShapeKind.Polyline && !work.Shapes[r.Handle].HasBulge(r.Segment))
+                || work.Shapes[r.Handle].Kind == CadShapeKind.Polyline
                 || work.Shapes[r.Handle].Kind == CadShapeKind.Text
                 || work.Shapes[r.Handle].Kind == CadShapeKind.Ellipse
             );

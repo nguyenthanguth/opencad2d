@@ -72,27 +72,26 @@ namespace OpenCAD2D
                         }
                     );
                 case DxfPolyline polyline:
-                    if (!Flat3(polyline.Normal) || polyline.NumberOfVertices < 2 || !Level(polyline.Elevation))
+                    if (
+                        !Flat3(polyline.Normal)
+                        || polyline.NumberOfVertices < 2
+                        || !polyline.IsOnlyLines
+                        || !Level(polyline.Elevation)
+                    )
                     {
                         return null;
                     }
 
                     var values = new double[polyline.NumberOfVertices * 2];
-                    double[] bulges = polyline.IsOnlyLines ? null : new double[polyline.NumberOfVertices];
 
                     for (int i = 0; i < polyline.NumberOfVertices; i++)
                     {
                         GeoPoint2 p = polyline.GetPoint2dAt(i);
                         values[2 * i] = p.X;
                         values[2 * i + 1] = p.Y;
-
-                        if (bulges != null)
-                        {
-                            bulges[i] = polyline.GetBulgeAt(i);
-                        }
                     }
 
-                    return new CadShape(handle, CadShapeKind.Polyline, values, polyline.Closed) { Bulges = bulges };
+                    return new CadShape(handle, CadShapeKind.Polyline, values, polyline.Closed);
                 case DxfEllipse ellipse:
                     if (
                         !Flat3(ellipse.Normal)

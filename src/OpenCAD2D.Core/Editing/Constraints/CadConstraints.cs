@@ -1246,18 +1246,16 @@ namespace OpenCAD2D
         /// <summary>Takes out constraints whose polyline edge no longer exists (for example after a vertex was deleted or a polyline opened).</summary>
         private static bool RemoveMissingSegments(Work work, List<CadEditRecord> followed)
         {
-            bool Missing(CadRef r, bool allowBulge) =>
+            bool Missing(CadRef r) =>
                 work.Shapes.TryGetValue(r.Handle, out CadShape shape)
                 && shape.Kind == CadShapeKind.Polyline
-                && (r.Segment < 0 || r.Segment >= shape.Segments || (!allowBulge && shape.HasBulge(r.Segment)));
+                && (r.Segment < 0 || r.Segment >= shape.Segments);
 
             bool any = false;
 
             for (int i = work.Set.Geometric.Count - 1; i >= 0; i--)
             {
-                bool allowBulge = work.Set.Geometric[i].Kind == CadGeoKind.Smooth;
-
-                if (work.Set.Geometric[i].Refs.Exists(r => Missing(r, allowBulge)))
+                if (work.Set.Geometric[i].Refs.Exists(Missing))
                 {
                     work.Set.Geometric.RemoveAt(i);
                     any = true;
@@ -1268,7 +1266,7 @@ namespace OpenCAD2D
             {
                 CadDimConstraint constraint = work.Set.Dimensional[i];
 
-                if (constraint.Refs.Exists(r => Missing(r, false)))
+                if (constraint.Refs.Exists(Missing))
                 {
                     work.Set.Dimensional.RemoveAt(i);
                     EraseDimension(work, constraint, followed);

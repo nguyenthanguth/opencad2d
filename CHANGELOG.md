@@ -5,14 +5,14 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 ## Unreleased
 
 - **FIXED.** Parametric expressions evaluate `^` left-to-right, `round` halves toward +∞, `;` separators, constant `e`, and hyperbolic/`sign`/`trunc`/`exp10`/`d2r`/`r2d` (`docs/presenter/editing.md`).
-- **FIXED.** `*ADSK_CONSTRAINTS` never plots and `DYNCONSTRAINTMODE` no longer hides shown dynamic constraints (selection-time display of hidden constraints is left for later) (`docs/presenter/editing.md`).
+- **FIXED.** `*ADSK_CONSTRAINTS` never plots and `DYNCONSTRAINTMODE` is kept without hiding shown dynamic constraints (selection-time display of hidden constraints is left for later) (`docs/presenter/editing.md`).
 - **FIXED.** `PARAMETERCOPYMODE` copies dimensional constraints on `COPY`/`MIRROR` with remapped references (`docs/presenter/editing.md`).
 - **FIXED.** `CONSTRAINTRELAX` is writable (`0`/`1`) via AutoLISP `(setvar)` while read-only in `SETVAR` (`docs/presenter/editing.md`).
 - **FIXED.** `DCANGULAR` supports `ARC` and `3Point`; `DCALIGNED` solves `Point & line` and `2Lines`; `DCCONVERT` converts `DIMANGULAR` and filters non-associative picks (`docs/presenter/editing.md`).
 - **FIXED.** `CadConstraintStore` reads and writes reference dimensional constraints via write value dependencies (`docs/presenter/editing.md`).
 - **FIXED.** `DCFORM` returns to `DIMCONSTRAINT`; `CONSTRAINTNAMEFORMAT` shows formulas in mode `2` and updates existing constraints in one undo step (`docs/presenter/editing.md`).
 - **FIXED.** `-PARAMETERS` validates names immediately with looping prompts; `Delete` collapses dependent expressions to constants (`docs/presenter/editing.md`).
-- **FIXED.** Added `GCCOINCIDENT Object Multiple`, `ELLIPSE`/`TEXT`/`MTEXT` axes, G2 `GCSMOOTH` (splines, arcs, lines, bulged polylines), and `AUTOCONSTRAIN TangentAtIntersection` (`docs/presenter/editing.md`).
+- **FIXED.** Added `GCCOINCIDENT Object Multiple`, `ELLIPSE`/`TEXT`/`MTEXT` axes, G2 `GCSMOOTH` (splines, arcs, lines, straight polyline segments), and `AUTOCONSTRAIN TangentAtIntersection` (`docs/presenter/editing.md`).
 - **FIXED.** Aligned `GCCOLLINEAR`/`GCEQUAL Multiple`, `DC*`, `AUTOCONSTRAIN`, `DELCONSTRAINT` and `CONSTRAINTBAR` wording (`docs/presenter/editing.md`).
 - **FIXED.** Stretching or grip-dragging one end of a constrained line pins only the moved end and translates the other (`docs/presenter/editing.md`).
 - **FIXED.** `GCFIX Object` creates one `AcFixedConstraint` fixing a line or circle/arc and reads object-fix constraints without refusal (`docs/presenter/editing.md`).

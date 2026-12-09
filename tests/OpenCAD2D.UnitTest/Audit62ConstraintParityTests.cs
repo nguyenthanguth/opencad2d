@@ -630,42 +630,23 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void M7_GcSmooth_MatchesG2CurvatureOnBulgedPolylineSegment()
+        public void M7_ConstraintsRefuseAnArcSegmentOfAPolyline()
         {
             CadDocument document = Blank();
             var poly = new DxfPolyline();
-            poly.AddVertexAt(0, new GeoPoint2(0.0, 50.0), 1.0, 0.0, 0.0);
-            poly.AddVertexAt(1, new GeoPoint2(10.0, 50.0), 0.0, 0.0, 0.0);
+            poly.AddVertexAt(0, new GeoPoint2(0.0, 0.0), 0.0, 0.0, 0.0);
+            poly.AddVertexAt(1, new GeoPoint2(10.0, 0.0), 1.0, 0.0, 0.0);
+            poly.AddVertexAt(2, new GeoPoint2(10.0, 10.0), 0.0, 0.0, 0.0);
             document.ModelSpace.Block.AppendEntity(poly);
             document.InvalidateHandles();
 
-            CadCommandSession session = Start(document, "SPLINE", P(10, 50), P(12, 55), P(15, 60), Enter, Enter, Enter);
+            CadCommandSession session = Start(document, "LINE", P(20, 20), P(30, 20), Enter);
 
-            // Bulge +1 on chord (0,50)->(10,50) is a CCW semicircle of radius 5, tangent (0,+1) and curvature +1/5 at (10,50).
-            Run(session, "GCSMOOTH", P(12, 55), P(5, 45));
-            Assert.Contains(SetOf(document).Geometric, c => c.Kind == CadGeoKind.Smooth);
+            // The second segment bulges out to (15, 5); a point picked on it is refused, as on any arc segment.
+            Run(session, "GCCOINCIDENT", P(15, 5));
 
-            DxfSpline spline = All<DxfSpline>(document.ModelSpace).Single();
-            CadShape shape = CadConstraintShapes.Of(spline);
-            Assert.NotNull(shape);
-
-            // G0: spline start meets bulged polyline end at (10, 50).
-            Assert.Equal(10.0, shape.Values[0], 5);
-            Assert.Equal(50.0, shape.Values[1], 5);
-
-            // G1: spline start tangent is vertical (0, +1).
-            double tx = shape.Values[2] - shape.Values[0];
-            double ty = shape.Values[3] - shape.Values[1];
-            double tLen = Math.Sqrt(tx * tx + ty * ty);
-            Assert.True(tLen > 1E-6);
-            Assert.True(ty > 0.0);
-            Assert.Equal(0.0, tx / tLen, 5);
-
-            // G2: spline start curvature equals bulged arc curvature (+1/5 = +0.2).
-            double sx = shape.Values[4] - shape.Values[2];
-            double sy = shape.Values[5] - shape.Values[3];
-            double kappa = SplineStartCurvatureFactor(spline) * (tx * sy - ty * sx) / (tLen * tLen * tLen);
-            Assert.Equal(0.2, kappa, 5);
+            Assert.Contains(session.History, h => h.StartsWith("Invalid selection.", StringComparison.Ordinal));
+            Assert.Empty(SetOf(document).Geometric);
         }
 
         #endregion
