@@ -99,7 +99,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(length, Encoding.ASCII.GetByteCount(text));
             Assert.StartsWith("pstamp{\n fields{\n  drawing_name=1\n", text);
             Assert.Contains("\n pstamp_units{\n  units=1\n }\n", text);
-            Assert.Contains("\n  logfile_name=\"plot.log\n", text);
+            Assert.Contains("\n  logfile_name=\"my plot log.log\n", text);
         }
 
         [Fact]

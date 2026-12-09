@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using GeometryHelper;
+using GeometryHelper.Dwg;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -443,7 +444,7 @@ namespace OpenCAD2D.UnitTest
                 string objects = Path.Combine(folder, "objects");
                 Start(other, "-W", objects, Enter, P(0, 0), Handles(other), Enter);
                 Assert.Empty(other.ModelSpace.Block);
-                Assert.Equal(2, DxfDatabase.Open(objects + ".dxf").ModelSpace.Count);
+                Assert.Equal(2, DwgReader.Open(objects + ".dwg").ModelSpace.Count);
             }
             finally
             {
@@ -704,10 +705,10 @@ namespace OpenCAD2D.UnitTest
                 Assert.False(insertBad.IsRunning);
                 Assert.DoesNotContain(insertBad.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
 
-                // A dotted file stem like plan.v2 gets .dxf appended (matching AutoCAD 2021 appending .dwg).
+                // A dotted file stem like plan.v2 gets .dwg appended (matching AutoCAD 2021).
                 string stem = Path.Combine(folder, "plan.v2");
                 Start(document, "-WBLOCK", stem, "GB");
-                Assert.True(File.Exists(stem + ".dxf"));
+                Assert.True(File.Exists(stem + ".dwg"));
             }
             finally
             {
@@ -942,7 +943,7 @@ namespace OpenCAD2D.UnitTest
                 CadDocument source = Bubble();
                 string stem = Path.Combine(folder, "plan.v2");
                 Start(source, "-WBLOCK", stem, Enter, P(0, 0), Handles(source), Enter);
-                Assert.True(File.Exists(stem + ".dxf"));
+                Assert.True(File.Exists(stem + ".dwg"));
 
                 CadDocument target = Blank();
                 CadCommandSession session = Start(target, "-INSERT", stem, P(0, 0), "1", "1", "0");

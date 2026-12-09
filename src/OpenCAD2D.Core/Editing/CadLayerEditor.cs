@@ -860,7 +860,7 @@ namespace OpenCAD2D
             });
         }
 
-        private static DxfDBDictionary EnsureMaterialDictionary(DxfDatabase database)
+        internal static DxfDBDictionary EnsureMaterialDictionary(DxfDatabase database)
         {
             DxfDBDictionary materials = database.MaterialDictionary;
 

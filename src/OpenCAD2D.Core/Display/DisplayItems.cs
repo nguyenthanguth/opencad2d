@@ -1417,11 +1417,21 @@ namespace OpenCAD2D
         /// <summary>Gets whether the fill is a mask drawn in the background colour.</summary>
         public bool IsMask { get; }
 
+        /// <summary>
+        /// Gets or sets whether the fill is drawn only and ignored by picking, crossing, fence and spatial indexing
+        /// (as AutoCAD 2021 treats a filled MLINE's background fill, which does not select under crossing or pick).
+        /// </summary>
+        internal bool IsDisplayOnly { get; set; }
+
         /// <inheritdoc/>
         public override DisplayBox Bounds => _bounds;
 
         internal override DisplayItem2 Moved(double dx, double dy) =>
-            new DisplayFill2(Moved(_rings, dx, dy), IsMask, Style, Handle, Layer) { IsHatchFill = IsHatchFill };
+            new DisplayFill2(Moved(_rings, dx, dy), IsMask, Style, Handle, Layer)
+            {
+                IsHatchFill = IsHatchFill,
+                IsDisplayOnly = IsDisplayOnly,
+            };
 
         /// <inheritdoc/>
         public override double DistanceTo(double x, double y)
@@ -1718,6 +1728,12 @@ namespace OpenCAD2D
             public double WidthFactor = 1.0;
             public bool IsBold;
             public bool IsItalic;
+            public bool IsVertical;
+            public bool HasLocalFrame;
+            public double FrameX0;
+            public double FrameY0;
+            public double FrameX1;
+            public double FrameY1;
 
             public Extra Copy() => (Extra)MemberwiseClone();
         }
@@ -1852,7 +1868,13 @@ namespace OpenCAD2D
             bool backward,
             IReadOnlyList<double[]> strokes,
             double width,
-            double descent
+            double descent,
+            bool isVertical = false,
+            bool hasLocalFrame = false,
+            double frameX0 = 0.0,
+            double frameY0 = 0.0,
+            double frameX1 = 0.0,
+            double frameY1 = 0.0
         )
             : this(
                 text,
@@ -1875,6 +1897,17 @@ namespace OpenCAD2D
             extra.Strokes = strokes;
             extra.Width = width;
             extra.Descent = descent;
+            extra.IsVertical = isVertical;
+
+            if (hasLocalFrame)
+            {
+                extra.HasLocalFrame = true;
+                extra.FrameX0 = frameX0;
+                extra.FrameY0 = frameY0;
+                extra.FrameX1 = frameX1;
+                extra.FrameY1 = frameY1;
+            }
+
             DisplayBox box = ComputeBounds();
 
             foreach (double[] stroke in strokes)
@@ -1982,6 +2015,9 @@ namespace OpenCAD2D
         /// draws it by scaling its frame by -1 along the baseline after turning it.
         /// </summary>
         public bool IsBackward => _backward;
+
+        /// <summary>Gets whether the text is laid out vertically in an SHX style (letters stacked top to bottom).</summary>
+        internal bool IsVertical => _extra != null && _extra.IsVertical;
 
         /// <summary>Gets the number of lines of the text.</summary>
         public int LineCount
@@ -2220,6 +2256,15 @@ namespace OpenCAD2D
         /// </summary>
         internal void GetFrame(out double x0, out double y0, out double x1, out double y1)
         {
+            if (_extra != null && _extra.HasLocalFrame)
+            {
+                x0 = _extra.FrameX0;
+                y0 = _extra.FrameY0;
+                x1 = _extra.FrameX1;
+                y1 = _extra.FrameY1;
+                return;
+            }
+
             double width = EstimatedWidth;
             x0 =
                 Horizontal == 0 ? 0.0

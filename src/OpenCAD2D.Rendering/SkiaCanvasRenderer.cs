@@ -5936,7 +5936,7 @@ namespace OpenCAD2D.Wpf
             double cos = Math.Cos(text.Rotation);
             double sin = Math.Sin(text.Rotation);
 
-            if (words.IndexOf('\n') < 0)
+            if (words.IndexOf('\n') < 0 || text.IsVertical)
             {
                 Bar(canvas, m, text.X, text.Y, cos, sin, zoom, x0, y0, x1, y1, fill);
                 return;

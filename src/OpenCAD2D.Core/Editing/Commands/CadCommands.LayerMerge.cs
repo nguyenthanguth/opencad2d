@@ -178,8 +178,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Asks for the layers, "Select object on layer to merge or [Name]:" and, once one is picked, "[Name/Undo]:", until Enter;
-        /// a layer is picked by an object on it or typed by Name, and the layers so far are said ("Selected layers: A,B.").
-        /// The current layer, layer 0, Defpoints and a layer of an external reference are refused where they are picked.
+        /// a layer is picked by an object on it or typed by Name, and the layers so far are said ("Selected layers: A,B.", or
+        /// "Everything has been undone." when Undo empties the list). Locked layers, the current layer, layer 0 and a layer of
+        /// an external reference are refused where they are picked.
         /// </summary>
         private static IEnumerable<CadPrompt> SelectLayers(CadCommandContext c, string verb, List<string> chosen)
         {
@@ -204,7 +205,11 @@ namespace OpenCAD2D
                         chosen.RemoveAt(chosen.Count - 1);
                     }
 
-                    c.Write("Selected layers: " + string.Join(",", chosen) + ".");
+                    c.Write(
+                        chosen.Count == 0
+                            ? "Everything has been undone."
+                            : "Selected layers: " + string.Join(",", chosen) + "."
+                    );
                     continue;
                 }
 
@@ -248,22 +253,27 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Why a layer cannot be merged or deleted, in AutoCAD 2021's words ("Cannot delete current layer."); null where it can.</summary>
+        /// <summary>Why a layer cannot be merged or deleted, in AutoCAD 2021's words ("Layer \"A\" is locked and cannot be deleted.", "Cannot delete current layer."); null where it can.</summary>
         private static string LayerRefusal(DxfDatabase database, string name, string verb)
         {
             DxfLayerTableRecord layer = database.LayerTable[name];
+
+            if (layer.IsDependent)
+            {
+                return "Invalid Layer name.";
+            }
+
+            if (layer.IsLocked)
+            {
+                return "Layer \"" + layer.Name + "\" is locked and cannot be " + verb + "d.";
+            }
 
             if (string.Equals(layer.Name, database.Clayer, StringComparison.OrdinalIgnoreCase))
             {
                 return "Cannot " + verb + " current layer.";
             }
 
-            if (layer.Name == "0")
-            {
-                return "Cannot " + verb + " layer \"" + layer.Name + "\".";
-            }
-
-            return layer.IsDependent ? "Invalid Layer name." : null;
+            return layer.Name == "0" ? "Cannot " + verb + " layer \"" + layer.Name + "\"." : null;
         }
 
         /// <summary>

@@ -1143,7 +1143,7 @@ namespace OpenCAD2D
             GeoPoint3 secondPick
         )
         {
-            if (first.IsClosed || second.IsClosed || first.ElementCount != second.ElementCount)
+            if (first.IsClosed || second.IsClosed || first.ElementCount == 0 || second.ElementCount == 0)
             {
                 return false;
             }
@@ -1173,18 +1173,29 @@ namespace OpenCAD2D
             bool secondKeepsStart =
                 second.Points[secondSegment].GetVectorTo(secondPick).DotProduct(secondWay) <= onSecond + Tiny;
 
-            // Walking from the first's kept part to the meeting and on along the second's, the offset of each element to the left.
+            // Walking from the first's kept part to the meeting and on along the second's, rank each multiline's elements
+            // from the inside of the bend to the outside so differing element counts match outer-to-outer and inner elements
+            // meet across the bend as AutoCAD 2021 joins them.
             double firstSign = firstKeepsStart ? 1.0 : -1.0;
             double secondSign = secondKeepsStart ? -1.0 : 1.0;
-            List<int> firstRank = Ranked(first, firstSign);
-            List<int> secondRank = Ranked(second, secondSign);
+            List<int> firstIn = Ranked(first, firstSign);
+            List<int> secondIn = Ranked(second, secondSign);
+            GeoVector3 walkFirst = firstKeepsStart ? firstWay : firstWay.Multiply(-1.0);
+            GeoVector3 walkSecond = secondKeepsStart ? secondWay.Multiply(-1.0) : secondWay;
+
+            if (walkFirst.CrossProduct(walkSecond).DotProduct(first.Normal) > 0.0)
+            {
+                firstIn.Reverse();
+                secondIn.Reverse();
+            }
+
             var firstStops = new GeoPoint3[first.ElementCount];
             var secondStops = new GeoPoint3[second.ElementCount];
 
-            for (int k = 0; k < firstRank.Count; k++)
+            for (int k = 0; k < firstIn.Count; k++)
             {
-                int a = firstRank[firstRank.Count - 1 - k];
-                int b = secondRank[secondRank.Count - 1 - k];
+                int a = firstIn[k];
+                int b = secondIn[CornerPartner(k, firstIn.Count, secondIn.Count)];
 
                 if (
                     !Meet(
@@ -1193,7 +1204,7 @@ namespace OpenCAD2D
                         second.ElementPoint(secondSegment, b),
                         secondWay,
                         out double alongFirst,
-                        out double alongSecond
+                        out double _
                     )
                 )
                 {
@@ -1201,12 +1212,85 @@ namespace OpenCAD2D
                 }
 
                 firstStops[a] = first.ElementPoint(firstSegment, a).Add(firstWay.Multiply(alongFirst));
+            }
+
+            for (int k = 0; k < secondIn.Count; k++)
+            {
+                int b = secondIn[k];
+                int a = firstIn[CornerPartner(k, secondIn.Count, firstIn.Count)];
+
+                if (
+                    !Meet(
+                        second.ElementPoint(secondSegment, b),
+                        secondWay,
+                        first.ElementPoint(firstSegment, a),
+                        firstWay,
+                        out double alongSecond,
+                        out double _
+                    )
+                )
+                {
+                    return false;
+                }
+
                 secondStops[b] = second.ElementPoint(secondSegment, b).Add(secondWay.Multiply(alongSecond));
             }
 
             Stop(first, firstSegment, firstWay, meeting, firstKeepsStart, firstStops);
             Stop(second, secondSegment, secondWay, meeting, secondKeepsStart, secondStops);
             return true;
+        }
+
+        /// <summary>
+        /// The inside-to-outside rank in the partner multiline that element rank <paramref name="index"/> of a multiline of
+        /// <paramref name="ownCount"/> elements stops at in a corner joint, when the partner holds <paramref name="otherCount"/>
+        /// elements: 1-to-1 when equal; when unequal, outer elements pair from both sides inward and extra middle elements of
+        /// the wider multiline meet the central element of the narrower one.
+        /// </summary>
+        private static int CornerPartner(int index, int ownCount, int otherCount)
+        {
+            if (ownCount == otherCount)
+            {
+                return index;
+            }
+
+            if (ownCount > otherCount)
+            {
+                int left = otherCount / 2;
+                int right = (otherCount - 1) / 2;
+
+                if (index < left)
+                {
+                    return index;
+                }
+
+                if (index >= ownCount - right)
+                {
+                    return otherCount - (ownCount - index);
+                }
+
+                return left;
+            }
+
+            if (ownCount == 1)
+            {
+                return 0;
+            }
+
+            int ownLeft = ownCount / 2;
+            int ownRight = (ownCount - 1) / 2;
+
+            if (index < ownLeft)
+            {
+                return index;
+            }
+
+            if (index == ownLeft)
+            {
+                return otherCount - 1 - ownRight;
+            }
+
+            return otherCount - (ownCount - index);
         }
 
         /// <summary>

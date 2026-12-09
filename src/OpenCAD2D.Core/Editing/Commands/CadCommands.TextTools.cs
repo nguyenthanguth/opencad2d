@@ -207,10 +207,27 @@ namespace OpenCAD2D
 
             item.GetFrame(out double x0, out double y0, out double x1, out double y1);
 
-            // The first line's capitals reach up to the height, so the baseline is that far below the top of the box.
-            double baseline = y1 - item.Height;
             double cos = Math.Cos(item.Rotation);
             double sin = Math.Sin(item.Rotation);
+
+            if (item.IsVertical)
+            {
+                // Vertical SHX text stacks downward along local -Y; vertical alignment modes (T/M/B) are ignored,
+                // so every level stays on the column axis (Height = Descent = 0).
+                return new TextFrame
+                {
+                    StartX = item.X - y1 * sin,
+                    StartY = item.Y + y1 * cos,
+                    AlongX = sin,
+                    AlongY = -cos,
+                    Width = y1 - y0,
+                    Height = 0.0,
+                    Descent = 0.0,
+                };
+            }
+
+            // The first line's capitals reach up to the height, so the baseline is that far below the top of the box.
+            double baseline = y1 - item.Height;
             return new TextFrame
             {
                 StartX = item.X + x0 * cos - baseline * sin,

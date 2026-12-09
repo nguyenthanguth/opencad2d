@@ -80,7 +80,7 @@ namespace OpenCAD2D.Lisp
         private static LispSelectionSet SetOf(object value) =>
             value as LispSelectionSet ?? throw LispInterpreter.TypeError("lselsetp", value);
 
-        /// <summary><c>(ssadd)</c> a new empty set, <c>(ssadd e)</c> a new set of it, <c>(ssadd e ss)</c> adds it to the set in place and gives the set.</summary>
+        /// <summary><c>(ssadd)</c> a new empty set, <c>(ssadd e)</c> a new set of it, <c>(ssadd e ss)</c> adds it to the set in place and gives the set; nil for non-graphic records.</summary>
         private static object SsAdd(LispInterpreter lisp, CadCommandSession session, DrawingState state, object[] a)
         {
             if (a.Length == 0)
@@ -89,30 +89,62 @@ namespace OpenCAD2D.Lisp
             }
 
             LispEntityName name = NameOf(a[0]);
+            LispSelectionSet set = a.Length == 2 ? SetOf(a[1]) : null;
 
-            if (a.Length == 1)
+            return lisp.OnOwner(() =>
             {
-                return new LispSelectionSet(new[] { name.Handle });
-            }
+                string resolved = state.Resolve(name.Handle, session.Document);
 
-            LispSelectionSet set = SetOf(a[1]);
+                if (!IsSelectableEntity(session.Document, state, resolved))
+                {
+                    return null;
+                }
 
-            if (!state.HasRenames)
-            {
-                set.Add(name.Handle);
-                return set;
-            }
+                if (set == null)
+                {
+                    return new LispSelectionSet(new[] { name.Handle });
+                }
 
-            lisp.OnOwner(() =>
-            {
+                if (!state.HasRenames)
+                {
+                    set.Add(name.Handle);
+                    return set;
+                }
+
                 if (FindInSet(set, name.Handle, state, session.Document) == null)
                 {
                     set.Add(name.Handle);
                 }
 
-                return null;
+                return set;
             });
-            return set;
+        }
+
+        /// <summary>
+        /// Whether a handle names an entity <c>ssadd</c> accepts (AutoCAD 2021): a model-space or paper-space entity, a
+        /// <c>VERTEX</c> or <c>ATTRIB</c> of one, or an erased space entity; not a table record, dictionary, <c>XRECORD</c>,
+        /// <c>BLOCK</c>/<c>ENDBLK</c>, block-definition entity, or <c>SEQEND</c>.
+        /// </summary>
+        private static bool IsSelectableEntity(CadDocument document, DrawingState state, string handle)
+        {
+            DxfItem item = FindItem(document, handle);
+
+            if (item != null)
+            {
+                if (item.Type == "SEQEND")
+                {
+                    return false;
+                }
+
+                if (item.Space != null)
+                {
+                    return item.Space.Kind != DxfSpaceKind.Block;
+                }
+
+                return item.Parent != null && item.Parent.Space != null && item.Parent.Space.Kind != DxfSpaceKind.Block;
+            }
+
+            return state.Erased.ContainsKey(handle) || document.FindKept(handle) != null;
         }
 
         #region ssget

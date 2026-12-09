@@ -87,7 +87,14 @@ namespace OpenCAD2D
 
                 foreach (int i in IndicesOf(handle))
                 {
-                    if (Meets(_list.Items[i], fence, bounds))
+                    DisplayItem2 item = _list.Items[i];
+
+                    if (IsDisplayOnlyFill(item))
+                    {
+                        continue;
+                    }
+
+                    if (Meets(item, fence, bounds))
                     {
                         hit = true;
                         break;
@@ -237,6 +244,12 @@ namespace OpenCAD2D
                 foreach (int i in IndicesOf(handle))
                 {
                     DisplayItem2 item = _list.Items[i];
+
+                    if (IsDisplayOnlyFill(item))
+                    {
+                        continue;
+                    }
+
                     bool inside = Inside(item, ring, crossing, out bool touches);
                     any |= touches;
                     all &= inside;
@@ -1192,14 +1205,18 @@ namespace OpenCAD2D
             );
         }
 
+        private static bool IsDisplayOnlyFill(DisplayItem2 item) => item is DisplayFill2 fill && fill.IsDisplayOnly;
+
         private static bool IsSolidArea(DisplayItem2 item) =>
-            item is DisplayFill2 || (item is DisplayText2 text && text.Parts == null) || item is DisplayImage2;
+            (item is DisplayFill2 fill && !fill.IsDisplayOnly)
+            || (item is DisplayText2 text && text.Parts == null)
+            || item is DisplayImage2;
 
         private static bool AreaContains(DisplayItem2 item, double x, double y)
         {
             switch (item)
             {
-                case DisplayFill2 fill:
+                case DisplayFill2 fill when !fill.IsDisplayOnly:
                     return fill.Contains(x, y);
                 case DisplayText2 text when text.Parts == null:
                     return text.Contains(x, y);
@@ -1214,7 +1231,7 @@ namespace OpenCAD2D
         {
             switch (item)
             {
-                case DisplayFill2 fill:
+                case DisplayFill2 fill when !fill.IsDisplayOnly:
                     rings = fill.Rings;
                     return true;
                 case DisplayText2 text when text.Parts == null:
@@ -1655,7 +1672,7 @@ namespace OpenCAD2D
                         false
                     );
                     break;
-                case DisplayFill2 fill:
+                case DisplayFill2 fill when !fill.IsDisplayOnly:
                     foreach (double[] ring in fill.Rings)
                     {
                         yield return new KeyValuePair<double[], bool>(ring, true);

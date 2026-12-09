@@ -928,7 +928,7 @@ at `Select objects: ALL` says `1 found` in a drawing that has one circle among f
 | `62` | the colour, with 256 for BYLAYER |
 | `-4` | an operator for what follows: `"<AND"` ... `"AND>"`, `"<OR"` ... `"OR>"`, `"<XOR"` ... `"XOR>"`, `"<NOT"` ... `"NOT>"`, or a comparison for the next group: `"="`, `"!="`, `"/="`, `"<>"`, `"<"`, `"<="`, `">"`, `">="`, `"*"`, `"&"`, `"&="`, where a point takes `">,>,*"` |
 
-The comparisons are for numbers and points: a single `-4` operator on a point compares X only (omitted trailing coordinates default to `"*"`, so `(-4 . "/=") (10 5 5 0)` matches any point whose X differs from `5`, while `">,>,*"` compares X and Y independently), and on repeated group codes (such as polyline vertex bulges `42`), `"/="`, `"!="` and `"<>"` match an object when at least one occurrence differs from the value (for example, `'((0 . "LWPOLYLINE") (-4 . "/=") (42 . 0.0))` selects polylines with any curved segment). Before a group whose value is a string, `(1 . "xyz")` or `(0 . "LINE")`, even `"="` or
+The comparisons are for numbers and points: `=` and `/=` compare numbers within AutoCAD 2021's filter tolerance (`1e-10` relative, `1e-12` absolute floor near zero), while `<`, `<=`, `>` and `>=` compare strictly. A single `-4` operator on a point compares X only (omitted trailing coordinates default to `"*"`, so `(-4 . "/=") (10 5 5 0)` matches any point whose X differs from `5`, while `">,>,*"` compares X and Y independently), a comma-separated `-4` operator on a scalar number applies the first operator when every trailing slot is `"*"` (such as `">,*"` or `"*,*"`) and matches nothing otherwise, and on repeated group codes (such as polyline vertex bulges `42`), `"/="`, `"!="` and `"<>"` match an object when at least one occurrence differs from the value (for example, `'((0 . "LWPOLYLINE") (-4 . "/=") (42 . 0.0))` selects polylines with any curved segment). Before a group whose value is a string, `(1 . "xyz")` or `(0 . "LINE")`, even `"="` or
 `"*"`, no object is taken, as in AutoCAD 2021's console: `'((0 . "TEXT") (-4 . "/=") (1 . "xyz"))` selects nothing, where
 `'((0 . "TEXT") (-4 . "/=") (62 . 1))` takes the texts that are not red. Names (groups `0`, `2`, `6`, `7`, `8`, `410`, and `3` of a
 DIMENSION, LEADER or TOLERANCE) ignore the case; the prompt `3` of an ATTDEF and the text `1` and `3` of an MTEXT keep it.
@@ -952,7 +952,7 @@ crossings); the presenter lists them by their handles. With a view (the window h
 `"W"`, `"C"` and `"WP"` find only what the view shows, `"CP"` and `"F"` everything, as AutoCAD 2021's console did.
 
 `(sslength ss)` is an integer, `(ssname ss i)` the i-th entity name (`nil` out of range, `-1` included), `(ssadd)` a new empty
-set, `(ssadd e)` a new set with `e`, `(ssadd e ss)` adds to `ss` in place and gives it, `(ssdel e ss)` takes out in place, and
+set, `(ssadd e)` a new set with `e`, `(ssadd e ss)` adds to `ss` in place and gives it (`nil`, leaving `ss` unchanged, for table records, dictionaries, `XRECORD`, `BLOCK`/`ENDBLK`, block-definition entities and `SEQEND`, while accepting space entities, `VERTEX`, `ATTRIB` and erased space entities), `(ssdel e ss)` takes out in place, and
 `(ssmemb e ss)` gives the name or `nil`. `(sslength nil)` is `bad argument type: lselsetp nil`. A set prints as
 `<Selection set: 1d>`, a hexadecimal number that counts up for each set made.
 
@@ -994,7 +994,7 @@ one sets the rotation and the other is worked out from it. A `50` of 0.5 alone t
 the list then holds `(11 0.877583 0.479426 0.0) (50 . 0.5)` (it used to turn it half a degree); `(11 0.0 1.0 0.0)` alone
 gives `(50 . 1.5708)`; `11` before `50` follows the `50`, `50` before `11` follows the `11`. The list of `entget` has the `11`
 before the `50`, so an `entmod` that substitutes only the `50` turns the text and one that substitutes only the `11` leaves
-it where the `50` puts it. Where an entity has both, the colour `62` is listed before the linetype `6`. The angles of a HATCH are radians, as an ARC's are: `53`, the angle of a pattern
+it where the `50` puts it. Where an entity has several display properties, `AcDbEntity` header groups after layer `8` follow AutoCAD 2021's order (`62`, `420`, `430`, `6`, `440`, `48`, `60`, `370`). An **LWPOLYLINE** lists constant width `43` only when every vertex shares one uniform width (filling omitted per-vertex `40`/`41` from `43`) and omits `43` when vertex widths vary. Every **DIMENSION** subclass (`AcDbAlignedDimension`, `AcDbRadialDimension`, `AcDbDiametricDimension`, `AcDbOrdinateDimension`, `AcDb2LineAngularDimension`, `AcDb3PointAngularDimension`) lists all six subclass slots (`13`, `14`, `15`, `16`, `40`, `50`) with zero defaults where omitted, and **SOLID** and **TRACE** list default thickness `(39 . 0.0)` and extrusion `(210 0.0 0.0 1.0)`. The angles of a HATCH are radians, as an ARC's are: `53`, the angle of a pattern
 line, is `0.785398` for ANSI31, `52` the pattern angle, and `50` and `51` the angles of an arc edge of its boundary. The
 `(tblobjname "BLOCK" name)` of a block is the name of the BLOCK that opens its definition, not of its record, and its `entget` is
 `((-1 . ename) (0 . "BLOCK") (330 . owner) (5 . handle) (100 . "AcDbEntity") (67 . 0) (8 . "0") (100 . "AcDbBlockBegin")
@@ -1004,8 +1004,7 @@ gave) and empty for a block of `-BLOCK`; a block with no entity has its ENDBLK a
 is the first entity of the block, `nil` for an empty block, and nothing follows the last entity or the ENDBLK.
 `vlax-ename->vla-object` of that name is still the block.
 
-`(entmod list)` gives the list, or `nil` for a list with no `-1`, an unknown or erased entity, a change of group `0`, or a
-value of the wrong kind. An entity on a locked layer (or an attribute or vertex whose block reference or polyline is) is not
+`(entmod list)` gives the list, or `nil` for a list with no `-1`, an unknown or erased entity, a change of group `0`, a group `5` handle that differs from the item's own handle, or group `999`/`-4`/`-5`. A non-pair element, non-integer group code, group code `>= 1000`, invalid negative code or wrong value type raises `; error: bad DXF group: ...` in `entmod`, `entmake` and `entmakex` (while `(-4 . "...")` is ignored in `entmake`/`entmakex` and returns `nil` in `entmod`). Switching group `67` between `0` and `1` moves an entity between Model Space and the active Paper Space layout (group `410` and non-0/1 values of `67` are ignored, matching AutoCAD 2021); unlike AutoCAD 2021 the moved entity gets a new handle, and `handent` of the old handle gives the moved entity. Shrinking or growing repeated groups replaces surplus old groups in place on `LEADER` (`10`, syncing `76`) and `SPLINE` (knots `40`/`72`, control points `10`/`73`, weights `41`, fit points `11`/`74` when the count group is given). On an `ELLIPSE`, `entmod` normalizes end parameter `42` into `[41, 41 + 2π]` (shifting `42 < 41` upward by multiples of `2π`, clamping `42 > 41 + 2π` to `41 + 2π`, and returning `nil` when `|42 - 41| < 1e-6`). An entity on a locked layer (or an attribute or vertex whose block reference or polyline is) is not
 changed: `nil`, and no layer the list names is made; `entdel` of it is `nil` too and the entity stays, as in AutoCAD 2021's console
 (`entmake` on a locked layer works). An `entmod` of a linear, aligned, radius, diameter or jogged radius DIMENSION to a measured
 value of 0 (`14` equal to `13`, or a chord point `15` on the centre `10`) gives the list, writes `0.0` to group `42` and draws a
@@ -1034,7 +1033,7 @@ alone. The text is placed as a TEXT's is; a group `10` moves the attribute and n
 stays there with its attribute at (20, 20)); and a layer named in `8` that is not there is made, colour 7 and Continuous. It is
 one undo step, `(entupd ins)` of the reference gives its name and keeps the change, and a list of the wrong kind, or a change of
 the group `0`, is `nil`. This is what a routine needs that picks an attribute with `nentsel` and edits its text.
-`(entupd e)` gives the name and redraws.
+`(entupd e)` gives the name and redraws; `SEQEND` (of a `POLYLINE` or `INSERT`), erased entities, table records and `OBJECTS` items return `nil`.
 
 `(entmake list)` gives the list, or `nil` for a type the presenter cannot make or a required group that is missing:
 `(entmake '((0 . "LINE") (10 0.0 0.0)))` is `nil`, a LINE with no end. The defaults are AutoCAD's (a TEXT is made with
@@ -1096,7 +1095,7 @@ style takes `3`, `4`, `40`, `41`, `50` (in radians, as `entget` gives it) and `7
 with the shape bit; a width of nought or less and a slant past 85 degrees, which AutoCAD takes, are `nil` here. A linetype takes its
 description, length, dashes and name (not Continuous), a dimension style its variables and name (not Standard; its `70` is left as it is),
 a UCS or a view its groups and name, an application nothing but the list back, and the active viewport `*Active` is `nil`. Each is one
-step of undo with the form, and the layer box and the Layer manager follow. A DICTIONARY and a BLOCK_RECORD are not changed (parked).
+step of undo with the form, and the layer box and the Layer manager follow. A `DICTIONARY` record is changed by `entmod` (flags `280`/`281`, entries `3` + `350`/`360`, and extended data `-3`; hard-owner dictionaries store entries under `360` and adopt entry objects); a `BLOCK_RECORD` is not changed.
 
 **A VERTEX** of an old-style POLYLINE (in a space or inside a block definition) is changed by `entmod` and is at its new point at once, for `entget` and the curve functions alike;
 its bulge `42` and widths `40` and `41` too, and an `ATTRIB` of an `INSERT` inside a block definition is changed the same way. The SEQEND is `nil`.
@@ -1112,7 +1111,7 @@ layout shown when model space is current), skipping the other layouts: entities 
 space's own list order (the current layout, then model space), followed by entities added in the session in ascending
 handle/creation order, so a space's order does not change when the other space goes from empty to non-empty (matching
 AutoCAD 2021). `(entlast)` is the last main object in that walk, `(handent "1A")` the
-name of the object with that handle, or `nil`.
+name of the object with that handle (accepting optional leading ASCII spaces and leading zeros such as `"001A"`, and returning `nil` for trailing whitespace, tabs or non-hex input), or `nil`.
 
 ```text
 Command: (entdel e1)
@@ -1130,11 +1129,11 @@ viewport or application, the table and the name in any case: `(tblsearch "layer"
 "NEWLAYER") (70 . 0) (62 . 7) (6 . "Continuous"))`. The `62` of a layer that is off is negative, and its `70` is 1 for
 frozen and 4 for locked. A record of BLOCK has its description `(4 . "")` after the flags and ends with `(-2 . ename)`, the first
 entity of the block, or the ENDBLK of a block with none. A linetype's list has no `74` group where it is 0, a text style's `50` is the obliquing in radians
-(`0.261799` for 15 degrees), a UCS ends with `(79 . 0) (146 . 0.0)` and a view with `(72 . 0) (110 0.0 0.0 0.0) (111 1.0 0.0
-0.0) (112 0.0 1.0 0.0) (79 . 0) (146 . 0.0)`. An unknown table in `tblsearch` or `tblnext` is
+(`0.261799` for 15 degrees), a UCS ends with `(79 . 0) (146 . 0.0)`, a view returns its twist `50` in radians with 2D centre `10` in `tblsearch`/`tblnext` (3D in `entget`) and ends with `(72 . 0) (110 0.0 0.0 0.0) (111 1.0 0.0
+0.0) (112 0.0 1.0 0.0) (79 . 0) (146 . 0.0)`, and a viewport returns its angles `50`/`51` in radians, 2D points `10`..`15` in `tblsearch`/`tblnext` (3D in `entget`), and ends with `(65 . 1) (110 0.0 0.0 0.0) (111 1.0 0.0 0.0) (112 0.0 1.0 0.0) (79 . 0) (146 . 0.0)` without `60`/`61`/`63`. An unknown table in `tblsearch` or `tblnext` is
 `AutoCAD rejected function: invalid table function argument(s): "FOO" "x"` (with the default `nil` shown for one-argument `tblnext`), whereas `tblobjname` returns `nil` for an unknown table name after checking both arguments are strings. `(tblnext table [rewind])` walks the records in
-the order of the table, from the first when `rewind` is `T`; for LTYPE it leaves out ByBlock and ByLayer, which `tblsearch`
-still finds. `(tblobjname table name)` is the record's entity name, and `entget` of it gives the whole record.
+the order of the table, from the first when `rewind` is `T`; for `LTYPE` it leaves out `ByBlock` and `ByLayer` (which `tblsearch`
+still finds, and `(tblsearch "LTYPE" "ByLayer" T)` leaves the walk at `nil`), and for `VPORT` it leaves out `*Active` (which `tblsearch` still finds). `(tblobjname table name)` is the record's entity name (including `*Model_Space` and `*Paper_Space` for `BLOCK`, even though `tblsearch` returns `nil` for them), and `entget` of it gives the whole record.
 
 ### Extended data
 
@@ -1142,7 +1141,7 @@ still finds. `(tblobjname table name)` is the record's entity name, and `entget`
 the name already (letters of either case the same, and `"ACAD"` is there), where the name is empty, and where it has one of the characters
 `< > / \ " : ; ? * | ,` and `=` or a backtick in it. `(regapp "has space")` is registered. `(xdroom e)` is how many of the 16 383 bytes of
 extended data an object can still take, for an entity, a record of a table and an object of the OBJECTS section alike, and
-`nil` for a name that names nothing. `(xdsize list)` counts the bytes a list would take, the list as the value of a group `-3` is:
+`nil` for a name that names nothing (resolving handles against the current document after `UNDO`). `(xdsize list)` counts the bytes a list would take, accepting both bare `(("APP" ...))` and the `(-3 ("APP" ...))` form returned by `(assoc -3 (entget e '("*")))`:
 
 ```text
 Command: (regapp "GHAPP")

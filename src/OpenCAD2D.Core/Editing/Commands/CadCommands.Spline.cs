@@ -311,7 +311,7 @@ namespace OpenCAD2D
                 : knots == 2 ? DxfKnotParameterizationEnum.Uniform
                 : DxfKnotParameterizationEnum.Chord;
 
-            if (close && closeTangent.HasValue)
+            if (close)
             {
                 var ring = new List<GeoPoint3>(points);
 
@@ -320,28 +320,34 @@ namespace OpenCAD2D
                     ring.Add(ring[0]);
                 }
 
-                // Mark the spline closed first so FitData's setter passes closed=true, periodic=false and keeps the explicit seam tangent.
-                var closedSpline = new DxfSpline(
-                    1,
-                    false,
-                    true,
-                    false,
-                    new[] { ring[0], ring[1] },
-                    new[] { 0.0, 0.0, 1.0, 1.0 },
-                    null,
-                    1E-10,
-                    1E-10
-                );
-                var seamDir = new GeoVector3(closeTangent.Value.X, closeTangent.Value.Y, 0.0);
-                closedSpline.FitData = new DxfFitData(ring, 3, tolerance)
+                GeoVector3? seamDir = closeTangent.HasValue
+                    ? new GeoVector3(closeTangent.Value.X, closeTangent.Value.Y, 0.0)
+                    : DefaultCloseTangent(ring);
+
+                if (seamDir.HasValue)
                 {
-                    KnotParam = knotParam,
-                    StartTangent = seamDir,
-                    EndTangent = seamDir,
-                    TangentsExist = true,
-                    Periodic = false,
-                };
-                return Current(c, closedSpline);
+                    // Mark the spline closed first so FitData's setter passes closed=true, periodic=false and keeps the seam tangent.
+                    var closedSpline = new DxfSpline(
+                        1,
+                        false,
+                        true,
+                        false,
+                        new[] { ring[0], ring[1] },
+                        new[] { 0.0, 0.0, 1.0, 1.0 },
+                        null,
+                        1E-10,
+                        1E-10
+                    );
+                    closedSpline.FitData = new DxfFitData(ring, 3, tolerance)
+                    {
+                        KnotParam = knotParam,
+                        StartTangent = seamDir.Value,
+                        EndTangent = seamDir.Value,
+                        TangentsExist = true,
+                        Periodic = false,
+                    };
+                    return Current(c, closedSpline);
+                }
             }
 
             var spline = new DxfSpline();
@@ -354,6 +360,43 @@ namespace OpenCAD2D
                 Periodic = close,
             };
             return Current(c, spline);
+        }
+
+        /// <summary>
+        /// AutoCAD 2021's default seam tangent when Enter is pressed at fit-mode SPLINE's <c>Specify tangent:</c> prompt:
+        /// the unit derivative at <c>t = 0</c> of the cubic Lagrange polynomial through the first four points of the closed
+        /// ring (<c>P0, P1, P2, P3</c>, with <c>P3 = P0</c> on a 3-point loop) under centripetal (square-root-chord)
+        /// parameterization, regardless of the spline's <c>SPLKNOTS</c> setting.
+        /// </summary>
+        private static GeoVector3? DefaultCloseTangent(IReadOnlyList<GeoPoint3> ring)
+        {
+            if (ring.Count < 4)
+            {
+                return null;
+            }
+
+            GeoPoint3 p0 = ring[0];
+            GeoPoint3 p1 = ring[1];
+            GeoPoint3 p2 = ring[2];
+            GeoPoint3 p3 = ring[3];
+            double d1 = Math.Sqrt((p1 - p0).Length);
+            double d2 = Math.Sqrt((p2 - p1).Length);
+            double d3 = Math.Sqrt((p3 - p2).Length);
+
+            if (d1 <= 1E-12 || d2 <= 1E-12 || d3 <= 1E-12)
+            {
+                return null;
+            }
+
+            double t1 = d1;
+            double t2 = t1 + d2;
+            double t3 = t2 + d3;
+            double c1 = (t2 * t3) / (t1 * d2 * (d2 + d3));
+            double c2 = -(t1 * t3) / (t2 * d2 * d3);
+            double c3 = (t1 * t2) / (t3 * (d2 + d3) * d3);
+            GeoVector3 tangent = (p1 - p0) * c1 + (p2 - p0) * c2 + (p3 - p0) * c3;
+            double len = tangent.Length;
+            return len > 1E-12 ? tangent / len : (GeoVector3?)null;
         }
 
         /// <summary>

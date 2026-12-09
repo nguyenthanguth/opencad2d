@@ -659,7 +659,9 @@ namespace OpenCAD2D
                     GeoPoint3 p1 = text.Position;
                     GeoPoint3 p2 = text.AlignmentPoint;
                     double span = Math.Sqrt(((p2.X - p1.X) * (p2.X - p1.X)) + ((p2.Y - p1.Y) * (p2.Y - p1.Y)));
-                    double measured = new DisplayBuilder(document.Database, document).WidthOf(text);
+                    double measured = document.IsVerticalShxText(text)
+                        ? (FrameOf(document, text)?.Width ?? 0.0)
+                        : new DisplayBuilder(document.Database, document).WidthOf(text);
 
                     if (span > 1E-9 && measured > 1E-9)
                     {
@@ -692,13 +694,17 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Sets <c>$TEXTSTYLE</c> to <paramref name="set"/> (the table's own spelling) when it is not already current by
-        /// ordinal comparison against <see cref="CadTextStyleEditor.Current"/>, skipping the setter on headerless files
-        /// whose table spells Standard as <c>STANDARD</c>.
+        /// Sets <c>$TEXTSTYLE</c> to <paramref name="set"/> (the table's own spelling) when it differs from the stored
+        /// <c>$TEXTSTYLE</c> header variable (repairing a dangling header name absent from the style table) or from
+        /// <see cref="CadTextStyleEditor.Current"/> when the file has no <c>$TEXTSTYLE</c> variable (skipping the setter
+        /// on headerless drawings whose table spells Standard as <c>STANDARD</c>).
         /// </summary>
         private static void SetTextStyleTyped(CadCommandContext c, string set)
         {
-            string old = CadTextStyleEditor.Current(c.Database);
+            string old =
+                c.Database.GetHeader("$TEXTSTYLE") != null
+                    ? c.Database.Textstyle
+                    : CadTextStyleEditor.Current(c.Database);
 
             if (!string.Equals(set, old, StringComparison.Ordinal))
             {

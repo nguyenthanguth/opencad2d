@@ -467,12 +467,12 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     DIMBASELINE dynamic input test follows dm55b's AutoCAD prompt. F3INT34: build; unit 21570/21571; wpf 4984/4988
     (2 fixed, rerun 27/27); plugins 170 + 135; remote 484; pystubs 77; mcp 862; python 1880 both runtimes; csharpier
     green. MERGED to main. GH ghint7 (ghfu14-25, ghnit7) green 20653/20656, GH main 136f59b4.
-  - (running, 2026-12-09) int35 next: Lib bump to GH 136f59b4 (with the Lib follow-ups: TEXTSIZE order, Audit50
-    Round2 area, Audit44 Row6, im58a raster unit/WBLOCK INSUNITS/TXT2MTXT, tx58a vertical SHX, CadTemplate imperial,
-    TEXTSTYLE setter, Python stubs), im57a, nit34, ar58a, rg58b, dv58c (+ spline-only closed fallback); in review/
-    rounds: ok58a, ml58b, pe58a, mp59a, ch59b, ps59c, fq59d; GH ghfu26 (ghint8). Parked: hatch follow cost grows with
-    drawing size (50 ms a hatch at 300 000 LINEs). Waiting on the maintainer: a viewport on a layout's first visit
-    (LAYOUTCREATEVIEWPORT, audit43 row 12) vs MCP/API-built sheets.
+  - (done, 2026-12-09) int35: Lib bump to GH 136f59b4 (ghint7) with lib35 follow-ups, im57a, nit34, ar58a, rg58b,
+    dv58c (+ spline-only closed fallback), mp59a, im58a, nit35, ok58a, pe58a, ps59c (+ review nits at merge).
+    F3INT35B: build; unit 21728/21729; wpf 4988/4990; plugins 170 + 135; remote 484; pystubs 77; mcp 862; python
+    1880 both runtimes; csharpier green. MERGED to main. Moved to int36: ml58b, ch59b, fq59d. Parked: hatch follow
+    cost grows with drawing size (50 ms a hatch at 300 000 LINEs). Waiting on the maintainer: a viewport on a
+    layout's first visit (LAYOUTCREATEVIEWPORT, audit43 row 12) vs MCP/API-built sheets.
   - (running) Read-only audits 2026-12-06 (from main 4638eba5), each turned into fix packages after: audit9 draw/modify
     commands in Editing/Commands (other1), audit10 Rendering + Mcp (G3; G1 quota), audit11 Wpf + Remote client (G3; G2, G4 quota), audit12 Core top-level files, Plugins/Pythons/Lisps/Spatial/Standards/
     ToolPalettes/Owners/DrawingTemplates/Hatches and src/python (other1); audit13 docs/ guides and CHANGELOG against

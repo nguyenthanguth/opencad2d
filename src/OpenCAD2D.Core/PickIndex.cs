@@ -1464,6 +1464,7 @@ namespace OpenCAD2D
 
                 if (
                     string.IsNullOrEmpty(item.Handle)
+                    || IsDisplayOnlyFill(item)
                     || !(hasClipped ? BinBox(item) : item.Bounds).Inflate(tolerance).Contains(x, y)
                 )
                 {
@@ -1606,9 +1607,10 @@ namespace OpenCAD2D
 
             foreach (int i in Candidates(box))
             {
-                string handle = _list.Items[i].Handle;
+                DisplayItem2 candidate = _list.Items[i];
+                string handle = candidate.Handle;
 
-                if (!string.IsNullOrEmpty(handle))
+                if (!string.IsNullOrEmpty(handle) && !IsDisplayOnlyFill(candidate))
                 {
                     inside.Add(handle);
                 }
@@ -1634,6 +1636,11 @@ namespace OpenCAD2D
                 foreach (int i in PlacesOf(handle))
                 {
                     DisplayItem2 item = _list.Items[i];
+
+                    if (IsDisplayOnlyFill(item))
+                    {
+                        continue;
+                    }
 
                     // A block clipped (XCLIP) is as big as what is shown of it: its items outside the boundary count for nothing.
                     if (item.BlockClip != null)
@@ -1760,6 +1767,7 @@ namespace OpenCAD2D
 
                 if (
                     !string.IsNullOrEmpty(item.Handle)
+                    && !IsDisplayOnlyFill(item)
                     && !found.Contains(item.Handle)
                     && item.Touches(box)
                     && (
@@ -1816,6 +1824,7 @@ namespace OpenCAD2D
 
                 if (
                     !string.IsNullOrEmpty(item.Handle)
+                    && !IsDisplayOnlyFill(item)
                     && (hasClipped ? BinBox(item) : item.Bounds).Intersects(box)
                     && (!hasClipped || item.BlockClip == null || item.BlockClip.Meets(box))
                 )

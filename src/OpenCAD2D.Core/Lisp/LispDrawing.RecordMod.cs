@@ -32,6 +32,7 @@ namespace OpenCAD2D.Lisp
             "VPORT",
             "APPID",
             "XRECORD",
+            "DICTIONARY",
         };
 
         /// <summary>Whether an item is a record <c>entmod</c> changes by these rules: a table record that is not a block's, or an XRECORD.</summary>
@@ -57,7 +58,11 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            if (!MatchesItemType(given, item.Type))
+            if (
+                !MatchesItemType(given, item.Type)
+                || !MatchesItemHandle(given, item.Type, item.Handle)
+                || given.Exists(p => p.Key == 999 || p.Key == -4 || p.Key == -5)
+            )
             {
                 return null;
             }
@@ -99,6 +104,9 @@ namespace OpenCAD2D.Lisp
                     break;
                 case "XRECORD":
                     make = ChangeXrecord(item, list);
+                    break;
+                case "DICTIONARY":
+                    make = ChangeDictionary(item, list);
                     break;
                 default:
                     make = ChangeRecord(document, item, changes);
@@ -147,7 +155,7 @@ namespace OpenCAD2D.Lisp
             {
                 if (!(cons.Car is LispCons group) || !(group.Car is int code))
                 {
-                    return false;
+                    throw LispEntityData.BadGroup(cons.Car);
                 }
 
                 pairs.Add(new KeyValuePair<int, object>(code, group.Cdr));
@@ -641,6 +649,108 @@ namespace OpenCAD2D.Lisp
 
             tail.AddRange(groups);
             return s => item.File.ReplaceTail(item, marker + 1, tail);
+        }
+
+        /// <summary>
+        /// Changes a DICTIONARY's flags (280, 281) and entries (3 + 350/360) after <c>(100 . "AcDbDictionary")</c>, matching
+        /// AutoCAD 2021 (07-edge-cases.txt [dict-entmod], probe.txt [r16-*], probe3.txt [r16-*]). A list without the subclass
+        /// marker keeps the dictionary's own groups unchanged (still applying any -3 extended data).
+        /// </summary>
+        private static Action<CadEditScope> ChangeDictionary(DxfItem item, object list)
+        {
+            var body = new List<LispCons>();
+            bool marked = false;
+
+            for (object cell = list; cell is LispCons cons; cell = cons.Cdr)
+            {
+                if (!(cons.Car is LispCons group) || !(group.Car is int code))
+                {
+                    throw LispEntityData.BadGroup(cons.Car);
+                }
+
+                if (!marked && code == 100)
+                {
+                    if (
+                        !(group.Cdr is string said)
+                        || !string.Equals(said, "AcDbDictionary", StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        return null;
+                    }
+
+                    marked = true;
+                }
+                else if (marked && code != -3)
+                {
+                    body.Add(group);
+                }
+            }
+
+            if (!marked)
+            {
+                return s => { };
+            }
+
+            IReadOnlyList<DxfTypedValue> own = item.Groups;
+            int marker = -1;
+            int existingHard = 0;
+            int existingClone = 1;
+
+            for (int i = 0; i < own.Count; i++)
+            {
+                if (
+                    marker < 0
+                    && own[i].TypeCode == 100
+                    && string.Equals(own[i].Value, "AcDbDictionary", StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    marker = i;
+                }
+                else if (marker >= 0 && own[i].TypeCode < 1000)
+                {
+                    if (own[i].TypeCode == 280 && int.TryParse(own[i].Value.Trim(), out int h))
+                    {
+                        existingHard = h;
+                    }
+                    else if (own[i].TypeCode == 281 && int.TryParse(own[i].Value.Trim(), out int c))
+                    {
+                        existingClone = c;
+                    }
+                }
+            }
+
+            if (marker < 0)
+            {
+                return null;
+            }
+
+            List<DictEntry> entries = DictionaryGroups(
+                body,
+                out List<KeyValuePair<int, string>> groups,
+                existingHard,
+                existingClone
+            );
+
+            if (groups == null)
+            {
+                return null;
+            }
+
+            return s =>
+            {
+                DxfFile file = item.File;
+                file.ReplaceTail(item, marker + 1, groups);
+
+                foreach (DictEntry entry in entries)
+                {
+                    DxfItem named = file.ObjectItem(entry.Handle);
+
+                    if (named != null)
+                    {
+                        Adopt(file, item.Handle, named, false);
+                    }
+                }
+            };
         }
     }
 }

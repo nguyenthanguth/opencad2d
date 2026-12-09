@@ -1434,6 +1434,236 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Draws the background fill of a multiline when FILLMODE is on and its MLINESTYLE has bit 1 (<see cref="DxfMlineStyle.Filled"/>)
+        /// set, using the style's <see cref="DxfMlineStyle.FillColor"/>: one quad <see cref="DisplayFill2"/> per segment between the
+        /// outermost elements plus semicircular fills for outer round end caps when enabled and not suppressed, each marked
+        /// <see cref="DisplayFill2.IsDisplayOnly"/> so crossing selection and picking ignore the fill as in AutoCAD 2021.
+        /// </summary>
+        private void DrawMlineFill(
+            DxfUnknownEntity mline,
+            Frame frame,
+            LayerState layer,
+            DisplayStyle entityStyle,
+            DisplayList2 list,
+            string handle,
+            string layerName
+        )
+        {
+            if (!_fill)
+            {
+                return;
+            }
+
+            DxfMline record = DxfMline.Read(mline.MlineGroups());
+            int vertexCount = record.Vertices.Count;
+
+            if (vertexCount < 2)
+            {
+                return;
+            }
+
+            DxfMlineStyle mlineStyle;
+
+            try
+            {
+                mlineStyle = mline.FindMlineStyle(record);
+            }
+            catch (InvalidOperationException)
+            {
+                return;
+            }
+
+            if (!mlineStyle.Filled)
+            {
+                return;
+            }
+
+            DxfMline.Style rawStyle = DxfMline.Style.Read(mlineStyle.Item.File.ObjectGroupsOf(mlineStyle.Item));
+            int count = rawStyle.Elements.Count;
+
+            if (count < 2)
+            {
+                return;
+            }
+
+            for (int i = 0; i < vertexCount; i++)
+            {
+                if (record.Vertices[i].Parameters.Count != count)
+                {
+                    return;
+                }
+            }
+
+            List<int> ordered = rawStyle.Ordered();
+            int bottom = ordered[0];
+            int top = ordered[ordered.Count - 1];
+            double tol = Tolerance.Default.EqualPoint;
+
+            if (bottom == top || Math.Abs(rawStyle.Elements[top].Offset - rawStyle.Elements[bottom].Offset) <= tol)
+            {
+                return;
+            }
+
+            ResolveColor(mlineStyle.FillColor, frame, layer, out int fillRgb, out int fillIndex);
+            DisplayStyle fillStyle = PlainStyleOf(fillRgb, entityStyle.LineWeight, fillIndex, entityStyle.Alpha);
+
+            Affine2 under = frame.Matrix;
+            GeoTransform3 projection = frame.Depth == 0 ? _projection : null;
+
+            if (projection != null)
+            {
+                under = Affine2.Identity;
+            }
+
+            bool closed = (record.Flags & 2) != 0;
+            int segmentCount = closed && vertexCount >= 3 ? vertexCount : vertexCount - 1;
+            List<double> ring = _wideRing ?? (_wideRing = new List<double>());
+
+            // Emit one quad per segment rather than a single even-odd ring so self-crossing overlaps stay filled
+            // instead of cancelling out to a hole.
+            for (int i = 0; i < segmentCount; i++)
+            {
+                DxfMline.Vertex v0 = record.Vertices[i];
+                DxfMline.Vertex v1 = record.Vertices[(i + 1) % vertexCount];
+                GeoPoint3 t0 = v0.PointOf(top);
+                GeoPoint3 b0 = v0.PointOf(bottom);
+                GeoPoint3 t1 = v1.PointOf(top);
+                GeoPoint3 b1 = v1.PointOf(bottom);
+
+                if (t0.DistanceTo(b0) <= tol && t1.DistanceTo(b1) <= tol)
+                {
+                    continue;
+                }
+
+                ring.Clear();
+                Ring(ring, under, projection, t0.X, t0.Y, t0.Z);
+                Ring(ring, under, projection, t1.X, t1.Y, t1.Z);
+                Ring(ring, under, projection, b1.X, b1.Y, b1.Z);
+                Ring(ring, under, projection, b0.X, b0.Y, b0.Z);
+                list.Add(
+                    new DisplayFill2(new[] { ring.ToArray() }, false, fillStyle, handle, layerName)
+                    {
+                        IsHatchFill = true,
+                        IsDisplayOnly = true,
+                    }
+                );
+            }
+
+            if (!closed)
+            {
+                GeoVector3 normal = mline.MlineNormal();
+
+                if ((record.Flags & 4) == 0 && mlineStyle.StartRoundCap)
+                {
+                    DxfMline.Vertex first = record.Vertices[0];
+                    var away = new GeoVector3(-first.Along[0], -first.Along[1], -first.Along[2]);
+                    AddMlineRoundCapFill(
+                        first.PointOf(top),
+                        first.PointOf(bottom),
+                        away,
+                        normal,
+                        under,
+                        projection,
+                        ring,
+                        list,
+                        fillStyle,
+                        handle,
+                        layerName
+                    );
+                }
+
+                if ((record.Flags & 8) == 0 && mlineStyle.EndRoundCap)
+                {
+                    DxfMline.Vertex last = record.Vertices[vertexCount - 1];
+                    var away = new GeoVector3(last.Along[0], last.Along[1], last.Along[2]);
+                    AddMlineRoundCapFill(
+                        last.PointOf(top),
+                        last.PointOf(bottom),
+                        away,
+                        normal,
+                        under,
+                        projection,
+                        ring,
+                        list,
+                        fillStyle,
+                        handle,
+                        layerName
+                    );
+                }
+            }
+        }
+
+        private static void AddMlineRoundCapFill(
+            GeoPoint3 p0,
+            GeoPoint3 p1,
+            GeoVector3 away,
+            GeoVector3 normal,
+            Affine2 under,
+            GeoTransform3 projection,
+            List<double> ring,
+            DisplayList2 list,
+            DisplayStyle fillStyle,
+            string handle,
+            string layerName
+        )
+        {
+            double diameter = p0.DistanceTo(p1);
+            double radius = diameter * 0.5;
+
+            if (!(radius > Tolerance.Default.EqualPoint))
+            {
+                return;
+            }
+
+            var center = new GeoPoint3(
+                p0.X + (p1.X - p0.X) * 0.5,
+                p0.Y + (p1.Y - p0.Y) * 0.5,
+                p0.Z + (p1.Z - p0.Z) * 0.5
+            );
+            GeoVector3 u = center.GetVectorTo(p0).Multiply(1.0 / radius);
+            GeoVector3 v = normal.CrossProduct(u);
+            double vLen = v.Length;
+
+            if (!(vLen > Tolerance.Default.EqualPoint))
+            {
+                return;
+            }
+
+            v = v.Multiply(1.0 / vLen);
+
+            if (v.DotProduct(away) < 0.0)
+            {
+                v = v.Multiply(-1.0);
+            }
+
+            int steps = Math.Max(2, (int)Math.Ceiling(Math.PI / ArcStep));
+            ring.Clear();
+
+            for (int k = 0; k <= steps; k++)
+            {
+                double theta = Math.PI * k / steps;
+                double c = Math.Cos(theta) * radius;
+                double s = Math.Sin(theta) * radius;
+                Ring(
+                    ring,
+                    under,
+                    projection,
+                    center.X + u.X * c + v.X * s,
+                    center.Y + u.Y * c + v.Y * s,
+                    center.Z + u.Z * c + v.Z * s
+                );
+            }
+
+            list.Add(
+                new DisplayFill2(new[] { ring.ToArray() }, false, fillStyle, handle, layerName)
+                {
+                    IsHatchFill = true,
+                    IsDisplayOnly = true,
+                }
+            );
+        }
+
+        /// <summary>
         /// A POINT as PDMODE draws it, other than the dot of 0: nothing for 1, a plus for 2, a cross for 3, a tick up from the
         /// point for 4, with a circle (32), a square (64) or both (96) about it, sized from <see cref="PointSize"/> as AutoCAD
         /// 2021 sizes them (plus and cross arms of length <c>arm</c>, circle radius, square half-side and tick height of

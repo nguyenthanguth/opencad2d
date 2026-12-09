@@ -256,8 +256,71 @@ namespace OpenCAD2D.Lisp
             // fall back to the document's built-in font measurers (TextInk / TextInkHeight / TextWidth / LayoutOf).
             if (entity is DxfDBText fallbackText)
             {
+                bool verticalStyle = document.IsVerticalShxText(fallbackText);
                 double left;
                 double right;
+
+                if (verticalStyle)
+                {
+                    if (
+                        !document.VerticalShxLocalBox(
+                            fallbackText,
+                            out left,
+                            out right,
+                            out double vBottom,
+                            out double vTop
+                        )
+                    )
+                    {
+                        double width = document.TextWidth(fallbackText);
+
+                        if (!(width > 0.0))
+                        {
+                            return false;
+                        }
+
+                        left = -width / 2.0;
+                        right = width / 2.0;
+                        vBottom = -height;
+                        vTop = 0.0;
+
+                        if (
+                            fallbackText.HorizontalMode == DxfTextHorizontalMode.TextCenter
+                            || fallbackText.HorizontalMode == DxfTextHorizontalMode.TextMid
+                        )
+                        {
+                            double mid = (vBottom + vTop) / 2.0;
+                            vBottom -= mid;
+                            vTop -= mid;
+                        }
+                        else if (fallbackText.HorizontalMode == DxfTextHorizontalMode.TextRight)
+                        {
+                            double shift = vBottom;
+                            vBottom -= shift;
+                            vTop -= shift;
+                        }
+                    }
+
+                    if (fallbackText.IsMirroredInX)
+                    {
+                        double x0 = -right;
+                        right = -left;
+                        left = x0;
+                    }
+
+                    if (fallbackText.IsMirroredInY)
+                    {
+                        double y0 = -vTop;
+                        vTop = -vBottom;
+                        vBottom = y0;
+                    }
+
+                    box = new GeoAabb3(
+                        new GeoPoint3(pivot.X + left, pivot.Y + vBottom, 0.0),
+                        new GeoPoint3(pivot.X + right, pivot.Y + vTop, 0.0)
+                    );
+                    return true;
+                }
 
                 if (
                     fallbackText.HorizontalMode == DxfTextHorizontalMode.TextAlign

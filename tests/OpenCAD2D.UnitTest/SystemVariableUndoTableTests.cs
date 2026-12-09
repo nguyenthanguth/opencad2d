@@ -135,6 +135,11 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "CMDDIA", "0", 0, true };
             yield return new object[] { "PDFSHX", "1", 1, true };
             yield return new object[] { "PLOTTRANSPARENCYOVERRIDE", "2", 2, true };
+            yield return new object[] { "PSTYLEPOLICY", "0", 0, true };
+            yield return new object[] { "PLOTOFFSET", "1", 1, true };
+            yield return new object[] { "PLOTROTMODE", "0", 0, true };
+            yield return new object[] { "BACKGROUNDPLOT", "0", 0, true };
+            yield return new object[] { "PUBLISHALLSHEETS", "0", 0, true };
             yield return new object[] { "SHOWPAGESETUPFORNEWLAYOUTS", "1", 1, true };
             yield return new object[] { "PEDITACCEPT", "1", 1, true };
             yield return new object[] { "PLINECONVERTMODE", "1", 1, true };
