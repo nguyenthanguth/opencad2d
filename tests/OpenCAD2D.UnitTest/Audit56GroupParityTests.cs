@@ -209,13 +209,34 @@ namespace OpenCAD2D.UnitTest
             Near(new GeoPoint3(0, 110, 0), ((DxfLine)editorMembers[0]).StartPoint, Tolerance.Default.EqualPoint);
             Near(new GeoPoint3(0, 100, 0), ((DxfLine)editorMembers[1]).StartPoint, Tolerance.Default.EqualPoint);
 
-            // (e) Copying ungrouped objects or a partial group creates no new anonymous group (fast early exit).
+            // (e) Copying ungrouped objects or a partial group creates no new anonymous group, while copying a full
+            // selectable group whose members lack {ACAD_REACTORS} (as some third-party DXF writers emit) still creates *A1.
             session.Editor.Copy(
                 new[] { Entity<DxfLine>(doc, h[2]), Entity<DxfLine>(doc, h[3]) },
                 new GeoVector2(0, 200)
             );
             session.Editor.Copy(new[] { Entity<DxfLine>(doc, h[0]) }, new GeoVector2(0, 300));
             Assert.Equal(5, AnonymousGroups(doc).Count);
+
+            CadDocument strippedSource = WithLines(3, out string[] sh);
+            CadCommandSession strippedSourceSession = Session(strippedSource);
+            Run(strippedSourceSession, "-GROUP", "_C", "GA", "A", new[] { sh[0], sh[1] }, Enter);
+            string groupHandle = ((DxfGroup)strippedSource.Database.GroupDictionary.GetAt("GA")).Handle;
+            string reactorBlock = "102\n{ACAD_REACTORS\n330\n" + groupHandle + "\n102\n}\n";
+            string rawDxf = strippedSource.Database.ToText().Replace("\r\n", "\n");
+            Assert.Contains(reactorBlock, rawDxf);
+            CadDocument noReactorsDoc = CadDocument.From(
+                DxfDatabase.Parse(rawDxf.Replace(reactorBlock, string.Empty)),
+                "noreactors.dxf"
+            );
+            Assert.Empty(noReactorsDoc.FindEntity(sh[0]).GetPersistentReactorIds());
+            Assert.Equal(2, ((DxfGroup)noReactorsDoc.Database.GroupDictionary.GetAt("GA")).NumEntities);
+            CadCommandSession noReactorsSession = Session(noReactorsDoc);
+            noReactorsDoc.PickStyle = 0;
+            Run(noReactorsSession, "COPY", new[] { sh[0], sh[1] }, Enter, "0,0", "100,0", Enter);
+            DxfGroup copiedNoReactors = Assert.Single(AnonymousGroups(noReactorsDoc));
+            Assert.Equal("*A1", copiedNoReactors.Name);
+            Assert.Equal(2, copiedNoReactors.NumEntities);
         }
 
         [Fact]

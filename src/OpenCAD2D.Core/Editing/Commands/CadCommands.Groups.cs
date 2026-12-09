@@ -904,59 +904,15 @@ namespace OpenCAD2D
                 return;
             }
 
-            HashSet<string> seenHandles = null;
-            List<DxfGroup> sourceGroups = null;
+            List<KeyValuePair<DxfGroup, List<DxfEntity>>> matched = null;
 
-            foreach (string sourceHandle in copies.Keys)
+            foreach (DxfGroup source in s.Document.Groups())
             {
-                DxfEntity sourceEntity = s.Document.FindEntity(sourceHandle);
-
-                if (sourceEntity == null)
+                if (!source.Selectable)
                 {
                     continue;
                 }
 
-                foreach (string reactor in sourceEntity.GetPersistentReactorIds())
-                {
-                    if (
-                        (seenHandles == null || !seenHandles.Contains(reactor))
-                        && s.Database.TryGetObject(reactor, out DxfDBObject found)
-                        && found is DxfGroup group
-                        && !group.IsErased
-                        && group.Selectable
-                        && string.Equals(group.OwnerHandle, dictionary.Handle, StringComparison.OrdinalIgnoreCase)
-                    )
-                    {
-                        (seenHandles ?? (seenHandles = new HashSet<string>(StringComparer.OrdinalIgnoreCase))).Add(
-                            reactor
-                        );
-                        (sourceGroups ?? (sourceGroups = new List<DxfGroup>())).Add(group);
-                    }
-                }
-            }
-
-            if (sourceGroups == null)
-            {
-                return;
-            }
-
-            sourceGroups.Sort(
-                (a, b) =>
-                {
-                    int byHandle = HandleNumber(a.Handle).CompareTo(HandleNumber(b.Handle));
-
-                    if (byHandle != 0)
-                    {
-                        return byHandle;
-                    }
-
-                    int byName = StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name);
-                    return byName != 0 ? byName : string.CompareOrdinal(a.Name, b.Name);
-                }
-            );
-
-            foreach (DxfGroup source in sourceGroups)
-            {
                 DxfEntity[] members = source.GetAllEntityIds();
 
                 if (members.Length == 0 || members.Length > copies.Count)
@@ -964,22 +920,17 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                var copiedMembers = new List<DxfEntity>(members.Length);
                 bool allCopied = true;
 
                 foreach (DxfEntity member in members)
                 {
                     if (
-                        member != null
-                        && !string.IsNullOrEmpty(member.Handle)
-                        && copies.TryGetValue(member.Handle, out DxfEntity copied)
-                        && copied != null
-                        && !copied.IsErased
+                        member == null
+                        || string.IsNullOrEmpty(member.Handle)
+                        || !copies.TryGetValue(member.Handle, out DxfEntity copied)
+                        || copied == null
+                        || copied.IsErased
                     )
-                    {
-                        copiedMembers.Add(copied);
-                    }
-                    else
                     {
                         allCopied = false;
                         break;
@@ -991,9 +942,43 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                var copiedMembers = new List<DxfEntity>(members.Length);
+
+                foreach (DxfEntity member in members)
+                {
+                    copiedMembers.Add(copies[member.Handle]);
+                }
+
+                (matched ?? (matched = new List<KeyValuePair<DxfGroup, List<DxfEntity>>>())).Add(
+                    new KeyValuePair<DxfGroup, List<DxfEntity>>(source, copiedMembers)
+                );
+            }
+
+            if (matched == null)
+            {
+                return;
+            }
+
+            matched.Sort(
+                (a, b) =>
+                {
+                    int byHandle = HandleNumber(a.Key.Handle).CompareTo(HandleNumber(b.Key.Handle));
+
+                    if (byHandle != 0)
+                    {
+                        return byHandle;
+                    }
+
+                    int byName = StringComparer.OrdinalIgnoreCase.Compare(a.Key.Name, b.Key.Name);
+                    return byName != 0 ? byName : string.CompareOrdinal(a.Key.Name, b.Key.Name);
+                }
+            );
+
+            foreach (KeyValuePair<DxfGroup, List<DxfEntity>> pair in matched)
+            {
                 var group = new DxfGroup(string.Empty, selectable: true);
                 dictionary.SetAt("*", group);
-                group.Append(copiedMembers);
+                group.Append(pair.Value);
             }
         }
 
