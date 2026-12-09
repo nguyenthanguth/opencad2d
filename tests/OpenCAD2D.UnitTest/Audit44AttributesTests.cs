@@ -485,10 +485,12 @@ namespace OpenCAD2D.UnitTest
 
             // One U takes back the ATTDEF, TEXTSIZE and S_ZERO3's PriorSize together.
             document.Undo();
+            Assert.DoesNotContain(All<DxfAttributeDefinition>(document.ModelSpace), d => d.Tag == "T1B");
             Assert.Equal(6.0, document.Database.Textsize, 6);
             Assert.Equal(2.5, document.Database.TextStyleTable["S_ZERO3"].PriorSize, 6);
 
-            // Case 1D: fixed-height style keeps its PriorSize at its fixed height (7.0).
+            // Case 1D (AutoCAD 2021, pa.utf8.txt ATTDEF_A4A & a4a.dxf): fixed-height style (7.0) with typed _H 9 keeps
+            // TEXTSIZE=7.0, Standard group 42=7.0, S_FIX group 42=7.0, and ATTDEF/embedded MTEXT height=7.0.
             Run(
                 session,
                 "-ATTDEF",
@@ -508,7 +510,11 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.False(session.IsRunning);
             Assert.Equal("Standard", document.Database.Textstyle);
+            Assert.Equal(7.0, document.Database.Textsize, 6);
+            Assert.Equal(7.0, document.Database.TextStyleTable["Standard"].PriorSize, 6);
             Assert.Equal(7.0, document.Database.TextStyleTable["S_FIX"].PriorSize, 6);
+            DxfAttributeDefinition def1d = All<DxfAttributeDefinition>(document.ModelSpace).Single(d => d.Tag == "T1D");
+            Assert.Equal(7.0, def1d.MTextAttributeDefinition.TextHeight, 6);
         }
 
         [Fact]

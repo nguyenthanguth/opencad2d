@@ -280,6 +280,7 @@ namespace OpenCAD2D
                 case DxfDBText _:
                 case DxfMText _:
                 case DxfDimension _:
+                case DxfLeader _:
                 case DxfTolerance _:
                     maxShapes = 2;
                     return entity.Annotative == DxfAnnotativeStates.True ? "A1" : "A0";

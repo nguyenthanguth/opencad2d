@@ -312,15 +312,15 @@ namespace OpenCAD2D
             ["PSTYLEMODE"] =
                 "Read only: 1 when the current drawing uses colour-dependent plot styles (CTB), 0 when it uses named plot styles (STB).",
             ["PSTYLEPOLICY"] =
-                "Controls whether new drawings use colour-dependent (1) or named (0) plot styles by default.",
+                "Controls whether new drawings use colour-dependent (1) or named (0) plot styles by default. OpenCAD2D keeps the value but does not act on it.",
             ["PLOTOFFSET"] =
-                "Controls whether the plot offset is relative to the printable area (0) or to the edge of the paper (1).",
+                "Controls whether the plot offset is relative to the printable area (0) or to the edge of the paper (1). OpenCAD2D keeps the value but does not act on it.",
             ["PLOTROTMODE"] =
-                "Controls the orientation of plots (0, 1 or 2; 2 aligns the lower-left corner of the effective plotting area with the lower-left of the paper).",
+                "Controls plot orientation (0, 1 or 2; 2 aligns the effective plotting area lower-left with the paper; LISP accepts signed 16-bit ints, not persisted in DXF). OpenCAD2D keeps the value but does not act on it.",
             ["BACKGROUNDPLOT"] =
-                "Controls background plotting and publishing: 0 foreground for both, 1 background plot, 2 background publish, 3 background for both.",
+                "Controls background plotting and publishing: 0 foreground for both, 1 background plot, 2 background publish, 3 background for both. OpenCAD2D keeps the value but does not act on it.",
             ["PUBLISHALLSHEETS"] =
-                "Controls how PUBLISH populates the sheet list: 1 loads sheets from all open drawings, 0 loads only the current drawing.",
+                "Controls how PUBLISH populates the sheet list: 1 loads sheets from all open drawings, 0 loads only the current drawing. OpenCAD2D keeps the value but does not act on it.",
             ["OLEFRAME"] = "The frame of an OLE object: 0 none, 1 shown and plotted, 2 shown but not plotted.",
             ["OLEHIDE"] =
                 "Which OLE objects show: 0 all, 1 only those in paper space, 2 only those in model space, 3 none.",

@@ -172,16 +172,19 @@ namespace OpenCAD2D
 
         /// <summary>
         /// CONVERTPSTYLES: converts the current drawing between colour-dependent (<c>$PSTYLEMODE = 1</c>) and named
-        /// (<c>$PSTYLEMODE = 0</c>) plot style modes, matching AutoCAD 2021.
+        /// (<c>$PSTYLEMODE = 0</c>) plot style modes.
         /// </summary>
         private static IEnumerable<CadPrompt> ConvertPstyles(CadCommandContext c)
         {
-            if (
-                string.CompareOrdinal(c.Database.Version ?? "AC1032", "AC1015") < 0
-                || c.Database.PlotStyleNameDictionary == null
-            )
+            if (string.CompareOrdinal(c.Database.Version ?? "AC1032", "AC1015") < 0)
             {
                 c.Write("CONVERTPSTYLES requires a drawing of R2000 (AC1015) or later.");
+                yield break;
+            }
+
+            if (c.Database.PlotStyleNameDictionary == null)
+            {
+                c.Write("CONVERTPSTYLES requires an ACAD_PLOTSTYLENAME dictionary in the drawing.");
                 yield break;
             }
 
@@ -303,11 +306,16 @@ namespace OpenCAD2D
                 CadPropertyEditor.WritePlotStyle(entity, null, null);
             }
 
-            // Remove non-Normal plot style placeholders from ACAD_PLOTSTYLENAME.
+            // Remove non-Normal plot style placeholders from ACAD_PLOTSTYLENAME that are no longer referenced by
+            // untouched xref-dependent layers, their viewport overrides, or entities in xref/overlay blocks.
             if (dict != null)
             {
+                HashSet<string> keptHandles = ReferencedXrefPlotStyleHandles(db, dict);
                 string[] extras = dict.Select(e => e.Key)
-                    .Where(k => !string.Equals(k, CadPlotStyleSheet.NormalName, StringComparison.OrdinalIgnoreCase))
+                    .Where(k =>
+                        !string.Equals(k, CadPlotStyleSheet.NormalName, StringComparison.OrdinalIgnoreCase)
+                        && !keptHandles.Contains(dict.GetAt(k)?.Handle ?? string.Empty)
+                    )
                     .ToArray();
 
                 foreach (string key in extras)
@@ -442,6 +450,77 @@ namespace OpenCAD2D
             DxfItem made = dict.Add(wanted, "ACDBPLACEHOLDER", _ => { });
             handle = made.Handle;
             return wanted;
+        }
+
+        private static HashSet<string> ReferencedXrefPlotStyleHandles(DxfDatabase db, DxfDBDictionary dict)
+        {
+            var handles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            void KeepName(string styleName)
+            {
+                if (string.IsNullOrEmpty(styleName))
+                {
+                    return;
+                }
+
+                string found = CadLayerEditor.FindPlotStyle(db, styleName);
+                string handle = found != null ? dict.GetAt(found)?.Handle : null;
+
+                if (!string.IsNullOrEmpty(handle))
+                {
+                    handles.Add(handle);
+                }
+            }
+
+            List<DxfViewport> viewports = null;
+
+            foreach (DxfLayerTableRecord layer in db.LayerTable)
+            {
+                if (layer.IsErased || !layer.IsDependent)
+                {
+                    continue;
+                }
+
+                string raw = layer.Item?.File.ValueOf(layer.Item, 390)?.Trim();
+
+                if (!string.IsNullOrEmpty(raw))
+                {
+                    handles.Add(raw);
+                }
+
+                KeepName(layer.PlotStyleName);
+                viewports = viewports ?? AllPaperViewports(db).ToList();
+
+                foreach (DxfViewport viewport in viewports)
+                {
+                    KeepName(layer.GetViewportOverrides(viewport).PlotStyleName);
+                }
+            }
+
+            foreach (DxfBlockTableRecord block in db.BlockTable)
+            {
+                if (block.IsErased || (!block.IsFromExternalReference && !block.IsFromOverlayReference))
+                {
+                    continue;
+                }
+
+                foreach (DxfEntity entity in block)
+                {
+                    if (entity.IsErased)
+                    {
+                        continue;
+                    }
+
+                    string raw = entity.Item?.File.CommonValueOf(entity.Item, 390)?.Trim();
+
+                    if (!string.IsNullOrEmpty(raw))
+                    {
+                        handles.Add(raw);
+                    }
+                }
+            }
+
+            return handles;
         }
 
         private static IEnumerable<DxfEntity> AllOwnedEntities(DxfDatabase db)

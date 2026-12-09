@@ -3374,9 +3374,18 @@ namespace OpenCAD2D
                 ? Math.Atan2(request.Second.Value.Y - request.Point.Y, request.Second.Value.X - request.Point.X)
                 : c.Session.Ucs.AngleToWorld(request.Rotation);
 
+            // AutoCAD 2021 (accoreconsole, ATTDEF_A4A/A4C): multiline -ATTDEF with a fixed-height style always uses the
+            // style's fixed height for both the entity (ATTDEF + embedded MTEXT) and TEXTSIZE, even if _H was typed.
+            DxfTextStyleTableRecord fixedStyle =
+                request.MultilineBox && request.TextStyle != null && c.Database.TextStyleTable.Has(request.TextStyle)
+                    ? c.Database.TextStyleTable[request.TextStyle]
+                    : null;
+            double effectiveHeight =
+                fixedStyle != null && fixedStyle.TextSize > 0.0 ? fixedStyle.TextSize : request.Height;
+
             // An annotative one is drawn at the size its scale gives it on the sheet, as annotative text is: 2.5 at 1:50 is 125.
             DxfAnnotationScale scale = request.Annotative ? CurrentScale(c.Database, c.Space.IsModel) : null;
-            double drawn = scale == null ? request.Height : request.Height / scale.Scale;
+            double drawn = scale == null ? effectiveHeight : effectiveHeight / scale.Scale;
             CadSpace space = c.Space;
             string value = request.MultilineBox
                 ? (request.Default ?? string.Empty).Replace("\r\n", "\\P").Replace("\n", "\\P").Replace("\r", "\\P")
@@ -3459,7 +3468,7 @@ namespace OpenCAD2D
                     MakeAnnotative(s.Database, definition);
                 }
             });
-            SetTextSizeTyped(c, request.Height);
+            SetTextSizeTyped(c, effectiveHeight);
 
             // AutoCAD 2021: -ATTDEF multiline Style keeps TEXTSTYLE unchanged while updating the chosen variable-height
             // style's last height (group 42 / PriorSize) to the height used.
@@ -3467,10 +3476,10 @@ namespace OpenCAD2D
             {
                 DxfTextStyleTableRecord chosen = c.Database.TextStyleTable[request.TextStyle];
 
-                if (chosen.TextSize <= 0.0 && Math.Abs(chosen.PriorSize - request.Height) > 1E-9)
+                if (chosen.TextSize <= 0.0 && Math.Abs(chosen.PriorSize - effectiveHeight) > 1E-9)
                 {
                     string chosenName = chosen.Name;
-                    c.Apply(null, s => s.Database.TextStyleTable[chosenName].PriorSize = request.Height);
+                    c.Apply(null, s => s.Database.TextStyleTable[chosenName].PriorSize = effectiveHeight);
                 }
             }
         }

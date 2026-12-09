@@ -407,8 +407,10 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row97_Burst_ResolvesByBlockLineweight()
+        public void Row97_Burst_KeepsByBlockLineweightAsAutoCadBurstLspDoes()
         {
+            // AutoCAD 2021 Express/burst.lsp BURST-ONE runs CHPROP on layer 0, colour ByBlock and linetype ByBlock
+            // only, leaving ByBlock lineweight (group 370) unchanged.
             CadDocument doc = Blank();
             var block = new DxfBlockTableRecord { Name = "LWBLK" };
             doc.Database.BlockTable.Add(block);
@@ -421,7 +423,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Start(doc);
             Run(session, "BURST", new[] { insert.Handle }, Enter);
             DxfLine piece = Assert.Single(All<DxfLine>(doc.ModelSpace));
-            Assert.Equal(DxfLineWeight.LineWeight050, piece.LineWeight);
+            Assert.Equal(DxfLineWeight.ByBlock, piece.LineWeight);
         }
 
         [Fact]

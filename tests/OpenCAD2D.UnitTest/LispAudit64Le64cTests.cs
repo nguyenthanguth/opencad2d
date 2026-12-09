@@ -1,7 +1,12 @@
 using System;
+using System.Diagnostics;
+using System.Globalization;
+using System.Linq;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 using OpenCAD2D.Lisp;
 using Xunit;
+using Xunit.Abstractions;
 using static OpenCAD2D.UnitTest.EditingDrawings;
 
 namespace OpenCAD2D.UnitTest
@@ -366,6 +371,134 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("nil", Value(session, "(ssget \"X\" '((0 . \"TEXT\") (-4 . \">,=,=\" ) (40 . 1.0)))"));
             Assert.Equal("nil", Value(session, "(ssget \"X\" '((0 . \"TEXT\") (-4 . \">,=\" ) (62 . 1)))"));
             Assert.Equal("nil", Value(session, "(ssget \"X\" '((0 . \"TEXT\") (-4 . \">,*\" ) (1 . \"a\")))"));
+        }
+
+        [Fact]
+        public void EntmakeAndEntmodOfArc_NormaliseAnglesIntoZeroToTwoPi()
+        {
+            // AutoCAD 2021 (accoreconsole, p1.utf8.txt):
+            // (entmake '((0 . "ARC") (10 0 0 0) (40 . 5.0) (50 . 33.33) (51 . 123.46))) stores 50=1.9140734641 (109.668331 deg)
+            // and 51=4.0794791636 (233.736939 deg); negative and >=2*pi angles wrap into [0, 2*pi) / [0, 360) for both entmake and entmod.
+            CadCommandSession session = NewSession();
+
+            Value(
+                session,
+                "(setq _r1 (entmake '((0 . \"ARC\") (10 0.0 0.0 0.0) (40 . 5.0) (50 . 33.33) (51 . 123.46))))"
+            );
+            Assert.NotEqual("nil", Value(session, "_r1"));
+            double ReadAngle(string expr) => double.Parse(Value(session, expr).Trim('"'), CultureInfo.InvariantCulture);
+
+            Assert.Equal(1.9140734641, ReadAngle("(rtos (cdr (assoc 50 (entget (entlast)))) 2 10)"), 8);
+            Assert.Equal(4.0794791636, ReadAngle("(rtos (cdr (assoc 51 (entget (entlast)))) 2 10)"), 8);
+
+            // Stored DXF angles must also be in [0, 360) so AutoCAD AUDIT reports 0 errors.
+            DxfArc arc1 = All<DxfArc>(session.Document.ModelSpace).Single();
+            Assert.InRange(arc1.StartAngle * 180.0 / Math.PI, 0.0, 360.0);
+            Assert.InRange(arc1.EndAngle * 180.0 / Math.PI, 0.0, 360.0);
+            Assert.Equal(109.668331, arc1.StartAngle * 180.0 / Math.PI, 5);
+            Assert.Equal(233.736939, arc1.EndAngle * 180.0 / Math.PI, 5);
+
+            // Negative angles wrap into [0, 2*pi): -0.5 -> 5.7831853072, -7.0 -> 5.5663706144.
+            Value(session, "(entmake '((0 . \"ARC\") (10 10.0 0.0 0.0) (40 . 5.0) (50 . -0.5) (51 . -7.0)))");
+            Assert.Equal(5.7831853072, ReadAngle("(rtos (cdr (assoc 50 (entget (entlast)))) 2 10)"), 8);
+            Assert.Equal(5.5663706144, ReadAngle("(rtos (cdr (assoc 51 (entget (entlast)))) 2 10)"), 8);
+
+            // Multiples of 2*pi wrap to 0.0 (and 3*pi wraps to pi).
+            Value(
+                session,
+                "(entmake (list '(0 . \"ARC\") '(10 20.0 0.0 0.0) '(40 . 5.0) (cons 50 (* -2.0 pi)) (cons 51 (* 3.0 pi))))"
+            );
+            Assert.Equal(0.0, ReadAngle("(rtos (cdr (assoc 50 (entget (entlast)))) 2 10)"), 8);
+            Assert.Equal(Math.PI, ReadAngle("(rtos (cdr (assoc 51 (entget (entlast)))) 2 10)"), 8);
+
+            // entmod also normalises 50/51 into [0, 2*pi).
+            Value(
+                session,
+                "(setq _em (entlast)) (entmod (subst '(50 . 33.33) (assoc 50 (entget _em)) (subst '(51 . -1.5) (assoc 51 (entget _em)) (entget _em))))"
+            );
+            Assert.Equal(1.9140734641, ReadAngle("(rtos (cdr (assoc 50 (entget _em))) 2 10)"), 8);
+            Assert.Equal(4.7831853072, ReadAngle("(rtos (cdr (assoc 51 (entget _em))) 2 10)"), 8);
+        }
+    }
+
+    /// <summary>Speed test for <c>ssadd</c> over 100 000 adds, isolated in <see cref="ViewerSpeedCollection"/>.</summary>
+    [Collection(ViewerSpeedCollection.Name)]
+    public sealed class LispSsAddSpeedTests : IDisposable
+    {
+        private readonly ITestOutputHelper _output;
+
+        public LispSsAddSpeedTests(ITestOutputHelper output) => _output = output;
+
+        public void Dispose()
+        {
+            WaitingRoutines.EndAll();
+            LispApplication.Reset();
+        }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void Ssadd_OneHundredThousandAddsIntoOneSet_StaysFast()
+        {
+            var db = new DxfDatabase("AC1027");
+            var line = new DxfLine(GeoPoint3.Origin, new GeoPoint3(10, 0, 0));
+            db.ModelSpace.AppendEntity(line);
+            CadCommandSession session = Session(CadDocument.From(db, "ssadd-speed.dxf"));
+            session.Lisp.Run("(setq _e (entlast))");
+
+            // Case 1: 100 000 repeated (ssadd _e _s) calls into one set (same benchmark as le64c review: 108 ms base -> 194 ms).
+            string expr = "(progn (setq _s (ssadd)) (repeat 100000 (ssadd _e _s)) (sslength _s))";
+            Assert.Equal("1", session.Lisp.Run(expr).Output);
+
+            long bestRepeatMs = long.MaxValue;
+            for (int i = 0; i < 5; i++)
+            {
+                var sw = Stopwatch.StartNew();
+                LispResult res = session.Lisp.Run(expr);
+                sw.Stop();
+                Assert.Equal("1", res.Output);
+                if (sw.ElapsedMilliseconds < bestRepeatMs)
+                {
+                    bestRepeatMs = sw.ElapsedMilliseconds;
+                }
+            }
+
+            // Case 2: 100 000 distinct entities added into one set via (ssadd e s).
+            var dbMany = new DxfDatabase("AC1027");
+            for (int i = 0; i < 100000; i++)
+            {
+                dbMany.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(i, 0, 0), new GeoPoint3(i, 1, 0)));
+            }
+
+            CadCommandSession manySession = Session(CadDocument.From(dbMany, "ssadd-many.dxf"));
+            Assert.Equal("100000", manySession.Lisp.Run("(setq _all (ssget \"X\")) (sslength _all)").Output);
+            string distinctExpr =
+                "(progn (setq _dst (ssadd) _i 0 _n (sslength _all)) (while (< _i _n) (ssadd (ssname _all _i) _dst) (setq _i (1+ _i))) (sslength _dst))";
+            Assert.Equal("100000", manySession.Lisp.Run(distinctExpr).Output);
+
+            long bestDistinctMs = long.MaxValue;
+            for (int i = 0; i < 5; i++)
+            {
+                var sw = Stopwatch.StartNew();
+                LispResult res = manySession.Lisp.Run(distinctExpr);
+                sw.Stop();
+                Assert.Equal("100000", res.Output);
+                if (sw.ElapsedMilliseconds < bestDistinctMs)
+                {
+                    bestDistinctMs = sw.ElapsedMilliseconds;
+                }
+            }
+
+            _output.WriteLine(
+                "ssadd 100 000 adds min-of-5: repeat=" + bestRepeatMs + " ms, distinct=" + bestDistinctMs + " ms"
+            );
+            Assert.True(
+                bestRepeatMs < 500,
+                "Expected 100 000 repeated ssadd calls under 500 ms, took " + bestRepeatMs + " ms."
+            );
+            Assert.True(
+                bestDistinctMs < 2000,
+                "Expected 100 000 distinct ssadd calls under 2000 ms, took " + bestDistinctMs + " ms."
+            );
         }
     }
 }

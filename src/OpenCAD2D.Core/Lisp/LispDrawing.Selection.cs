@@ -91,6 +91,24 @@ namespace OpenCAD2D.Lisp
             LispEntityName name = NameOf(a[0]);
             LispSelectionSet set = a.Length == 2 ? SetOf(a[1]) : null;
 
+            // Fast path: while the handle index of model/paper-space entities is warm and no entdel rename is active,
+            // verify membership without an OnOwner thread hand-off or closure allocation.
+            if (
+                !state.HasRenames
+                && session.Document.TryPeekKept(name.Handle, out DxfItem kept)
+                && kept != null
+                && kept.Type != "SEQEND"
+            )
+            {
+                if (set == null)
+                {
+                    return new LispSelectionSet(new[] { name.Handle });
+                }
+
+                set.Add(name.Handle);
+                return set;
+            }
+
             return lisp.OnOwner(() =>
             {
                 string resolved = state.Resolve(name.Handle, session.Document);

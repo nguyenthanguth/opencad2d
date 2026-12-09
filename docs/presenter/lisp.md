@@ -1043,7 +1043,8 @@ none where CELTYPE is ByLayer, and a list with no group `62` takes CECOLOR, `(62
 ByBlock, listed before the `6` (AutoCAD 2021, console, probe ph); a `(6 . "ByLayer")` or `(62 . 256)` the list gives is
 dropped, as AutoCAD drops it, and the entity lists neither. A list straight from `entget` is taken: the leading `-1`, and the `5` and `330` groups, are ignored, duplicate non-repeating groups take the last value (so appending `(8 . "L2")`, `(62 . 256)` or `(66 . 0)` overrides earlier groups), and a two-dimensional point is completed. The presenter makes LINE, POINT,
 CIRCLE, ARC, ELLIPSE, TEXT, MTEXT, ATTDEF, LWPOLYLINE, SOLID, TRACE, 3DFACE, RAY, XLINE, SPLINE and INSERT in one call, and
-by several calls what AutoCAD 2021 makes by several (probe pa). An ELLIPSE whose `41` or `42` is outside 0 to 2 pi is `nil`,
+by several calls what AutoCAD 2021 makes by several (probe pa). On an `ARC`, `entmake` and `entmod` wrap start and end
+angles (`50` and `51`) into `[0, 2π)` (`[0, 360)` degrees in DXF), matching AutoCAD 2021. An ELLIPSE whose `41` or `42` is outside 0 to 2 pi is `nil`,
 as AutoCAD gives it (`41 5.0`, `42 8.0` and `41 -1.0`, `42 1.0` are both `nil`).
 
 A POLYLINE is begun by `(entmake '((0 . "POLYLINE") (66 . 1) (10 0.0 0.0 0.0) (70 . 0)))`, which gives its list and makes
