@@ -772,24 +772,19 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row4_DimStyleApplyOnTransSpatialDimAngularAndDimArcBeforeDimRegen_RefreshesGeometryAndDimlfac()
+        public void Row4_DimStyleApplyOnTransSpatialDimAngularAndDimArcBeforeDimRegen_MatchesAutoCad()
         {
-            // AutoCAD 2021 (nit40-acad/probe-dimarc-unchanged.utf8.txt & probe-ang-apply3.utf8.txt):
+            // AutoCAD 2021 (da68-acad/probe-da68-3.utf8.txt E5 & nit40-acad/probe-ang-apply3.utf8.txt):
             // After zooming a viewport 1:2 -> 1:1 without DIMREGEN, -DIMSTYLE Apply re-places trans-spatial DIMANGULAR
             // (arc and 2-line) and DIMARC against the zoomed viewport identically to DIMREGEN, keeping associativity and
             // updating DIMARC's DIMLFAC from -2 to -1.
             //
-            // DIMARC group 10 (ArcPoint) & group 11 (TextPosition) parity notes:
-            // - With DIMTXT unchanged (probe-dimarc-unchanged.utf8.txt, Standard DIMTXT=0.18 -> SAME_TXT DIMCLRD=1):
-            //   AutoCAD keeps 10 at 60 deg, r 15 from center (80,70) -> (87.5, 82.9904), and 11 at (80, 85), identical
-            //   to DIMREGEN alone. OpenCAD2D matches 10's 60 deg, r 15 from center (30,70) -> (37.5, 82.9904).
-            // - With DIMTXT=5.0 (BIG3, probe-ang-apply3.utf8.txt & probe-dimarc-unchanged.utf8.txt):
-            //   AutoCAD's arc-dimension text fit overflows the arc (even with no viewport zoom, after DIMREGEN) and moves
-            //   10 from 60 deg to 120 deg -> (72.5, 82.9904) and 11 outside right -> (117.602, 69.82) (+37.6, -0.18 from
-            //   center). OpenCAD2D's RefreshTransSpace does not implement that text-fit shift: it keeps 10 at 60 deg
-            //   (37.5, 82.9904) and places 11 above center at (30, 88.63). That text-fit difference is parked outside
-            //   this package; this test pins DIMANGULAR full placement and DIMARC origins, center, 60 deg r 15 arc point,
-            //   DIMLFAC/XDATA, and Apply == DIMREGEN equivalence.
+            // DIMARC group 10 (ArcPoint) & group 11 (TextPosition) in ISO-25 (arial.ttf, DIMDEC=2, DIMTAD=1, DIMTIH=0):
+            // - At 1:2 (DIMTXT=2.5): 10=(52.5, 77.9904) (60 deg, r 15 from (45,65)), 11=(45, 82.1274).
+            // - At 1:1 after Apply BIG3 (DIMTXT=5.0): "31,42" still fits inside -> 10=(37.5, 82.9904) (60 deg, r 15 from
+            //   (30,70)), 11=(30, 88.6298).
+            // - At 1:1 after Apply BIG7 (DIMTXT=7.0, no further zoom): text overflows -> 10 moves from 60 deg to 120 deg
+            //   (22.5, 82.9904) and 11 moves outside to (47.4972, 54.4809).
             CadDocument document = TransSpaceSheet(
                 out CadCommandSession session,
                 out DxfViewport viewport,
@@ -814,6 +809,8 @@ namespace OpenCAD2D.UnitTest
             DxfArcDimension arcDim = Assert.Single(All<DxfArcDimension>(document.CurrentSpace));
             double arcDimRadiusBefore = (arcDim.ArcPoint - arcDim.CenterPoint).Length;
             Assert.Equal(-2.0, arcDim.Dimlfac, 6);
+            Near(new GeoPoint3(52.5, 77.9904, 0), arcDim.ArcPoint, 1E-3);
+            Near(new GeoPoint3(45.0, 82.1274, 0), arcDim.TextPosition, 5E-2);
 
             // Zoom viewport 1:2 -> 1:1 without DIMREGEN, then -DIMSTYLE Apply BIG3 (DIMTXT=5.0).
             Assert.True(document.SetViewportView(viewport.Handle, P(50, 30), 100.0, "ZOOM").Succeeded);
@@ -854,8 +851,8 @@ namespace OpenCAD2D.UnitTest
             Near(new GeoPoint3(10, 30, 0) + ang2OffsetBefore, ang2.ArcPoint, 1E-6);
             Assert.Equal(Math.PI / 2.0, ang2.Measurement, 6);
 
-            // DIMARC: origins and center move to 1:1 paper positions; arc point keeps 60 deg, r 15 from center (matching
-            // AutoCAD's unchanged-DIMTXT refresh); DIMLFAC & XDATA -> -1.0.
+            // DIMARC: origins and center move to 1:1 paper positions; under ISO-25 DIMTXT=5.0 text still fits inside, so
+            // group 10 stays at 60 deg (37.5, 82.9904) and group 11 stands at (30, 88.6298); DIMLFAC & XDATA -> -1.0.
             arcDim = Entity<DxfArcDimension>(document, arcDim.Handle);
             Assert.NotNull(arcDim.DimAssoc);
             Assert.True(arcDim.DimAssoc.IsTransSpace);
@@ -874,6 +871,7 @@ namespace OpenCAD2D.UnitTest
                 arcDim.ArcPoint,
                 1E-6
             );
+            Near(new GeoPoint3(30.0, 88.6298, 0), arcDim.TextPosition, 5E-2);
             Assert.Equal(-1.0, arcDim.Dimlfac, 6);
             IReadOnlyList<DxfTypedValue> arcCalc = arcDim.GetXDataForApplication("ACAD_DIMASSOC_CALC_DIMLFAC");
             IReadOnlyList<DxfTypedValue> arcFac = arcDim.GetXDataForApplication("ACAD_DIMASSOC_DIMLFAC");
@@ -891,6 +889,52 @@ namespace OpenCAD2D.UnitTest
             Near(angArcPt, Entity<DxfPoint3AngularDimension>(document, angArc.Handle).ArcPoint, 1E-6);
             Near(ang2Pt, Entity<DxfLineAngularDimension2>(document, ang2.Handle).ArcPoint, 1E-6);
             Near(arcDimPt, Entity<DxfArcDimension>(document, arcDim.Handle).ArcPoint, 1E-6);
+
+            // Apply BIG7 (DIMTXT=7.0) with no viewport zoom: text overflows, moving group 10 from 60 deg to 120 deg
+            // (22.5, 82.9904) and group 11 outside to (47.4972, 54.4809), matching AutoCAD 2021.
+            Run(session, "DIMTXT", "7", "-DIMSTYLE", "S", "BIG7");
+            Run(session, "-DIMSTYLE", "A", new[] { arcDim.Handle }, Enter);
+            arcDim = Entity<DxfArcDimension>(document, arcDim.Handle);
+            Near(
+                new GeoPoint3(
+                    30.0 + arcDimRadiusBefore * Math.Cos(2.0 * Math.PI / 3.0),
+                    70.0 + arcDimRadiusBefore * Math.Sin(2.0 * Math.PI / 3.0),
+                    0.0
+                ),
+                arcDim.ArcPoint,
+                1E-3
+            );
+            Near(new GeoPoint3(47.4972, 54.4809, 0), arcDim.TextPosition, 5E-2);
+        }
+
+        [Fact]
+        public void Row4_DimStyleApplyOnTransSpatialDimArcInStandardStyleWithDimtxt5_MovesGroup10To120DegAndGroup11Outside_AsAutoCad()
+        {
+            // AutoCAD 2021 (Standard in arial.ttf, DIMDEC=4, DIMTIH=1, DIMTAD=0, DIMASZ=0.18, DIMGAP=0.09):
+            // Same trans-spatial sheet (1:2 -> 1:1) with Standard style: applying BIG3 (DIMTXT=5.0) overflows the
+            // semicircle, moving group 10 from 60 deg to 120 deg (22.5, 82.9904) and group 11 outside right to
+            // (66.7897, 69.82) (+36.7897, -0.18 from center (30,70)).
+            CadDocument document = TransSpaceSheet(
+                out CadCommandSession session,
+                out DxfViewport viewport,
+                out _,
+                out _,
+                out _,
+                out _
+            );
+            StandardCurrent(document.Database);
+            Run(session, "DIMARC", P(45, 70), P(45, 80));
+            DxfArcDimension arcDim = Assert.Single(All<DxfArcDimension>(document.CurrentSpace));
+            Near(new GeoPoint3(52.5, 77.9904, 0), arcDim.ArcPoint, 1E-3);
+            Near(new GeoPoint3(45.0, 80.0, 0), arcDim.TextPosition, 1E-3);
+
+            Assert.True(document.SetViewportView(viewport.Handle, P(50, 30), 100.0, "ZOOM").Succeeded);
+            Run(session, "DIMTXT", "5", "-DIMSTYLE", "S", "BIG3");
+            Run(session, "-DIMSTYLE", "A", new[] { arcDim.Handle }, Enter);
+
+            arcDim = Entity<DxfArcDimension>(document, arcDim.Handle);
+            Near(new GeoPoint3(22.5, 82.9904, 0), arcDim.ArcPoint, 1E-3);
+            Near(new GeoPoint3(66.7897, 69.82, 0), arcDim.TextPosition, 5E-2);
         }
 
         [Fact]

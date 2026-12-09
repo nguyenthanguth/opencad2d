@@ -930,7 +930,8 @@ namespace OpenCAD2D
             }
 
             double? turned = ExplicitTextRotation(dimension);
-            return ArcLength(
+            GeoPoint2? placed = dimension.UsingDefaultTextPosition ? (GeoPoint2?)null : P2(dimension.TextPosition);
+            List<DxfEntity> picture = ArcLength(
                 style,
                 style.Dimscale,
                 textHeight,
@@ -944,8 +945,21 @@ namespace OpenCAD2D
                 turned,
                 dimension.HasLeader,
                 out _,
-                out wordsFirst
+                out wordsFirst,
+                placed
             );
+
+            DxfMText words = picture?.OfType<DxfMText>().FirstOrDefault();
+
+            if (words != null)
+            {
+                ArcLengthPlace(center, radius, start, sweep, distance, false, out GeoPoint2 oneThird);
+                ArcLengthPlace(center, radius, start, sweep, distance, true, out GeoPoint2 twoThirds);
+                ArcFits.Remove(words);
+                ArcFits.Add(words, new ArcFit(oneThird, twoThirds, wordsFirst, Math.Max(1E-4, distance * 1E-5)));
+            }
+
+            return picture;
         }
     }
 }
