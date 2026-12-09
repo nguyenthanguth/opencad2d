@@ -1195,6 +1195,13 @@ namespace OpenCAD2D
             string block = typed;
             int equals = typed.IndexOf('=');
 
+            if (explode && equals > 0)
+            {
+                c.Write("** Error: You may not explode blocks using the");
+                c.Write("\"block name=file name\" syntax.");
+                yield break;
+            }
+
             if (equals > 0)
             {
                 block = typed.Substring(0, equals);
@@ -1222,6 +1229,14 @@ namespace OpenCAD2D
                     c.Write("\"" + typed + "\": Invalid file name.");
                     yield break;
                 }
+
+                // Matching AutoCAD 2021: without "=", a file path whose block stem already exists in the
+                // drawing uses the local block directly without asking to redefine it.
+                if (c.Database.BlockTable.Has(block))
+                {
+                    file = null;
+                    typed = c.Database.BlockTable[block].Name;
+                }
             }
 
             if (file != null)
@@ -1235,7 +1250,7 @@ namespace OpenCAD2D
             {
                 name = null;
 
-                foreach (CadPrompt prompt in BringInFile(c, file, block, false, n => name = n, equals < 0))
+                foreach (CadPrompt prompt in BringInFile(c, file, block, false, n => name = n, true))
                 {
                     yield return prompt;
                 }
@@ -1457,13 +1472,6 @@ namespace OpenCAD2D
         )
         {
             brought(null);
-            DxfDatabase other = OpenOther(c, file);
-
-            if (other == null)
-            {
-                yield break;
-            }
-
             string whole = block;
 
             if (whole == null && !TryFileStem(file, out whole))
@@ -1471,13 +1479,7 @@ namespace OpenCAD2D
                 c.Write("\"" + file + "\": Invalid file name.");
                 yield break;
             }
-            bool ofFile =
-                wholeFile
-                || block == null
-                || !other.BlockTable.Has(block)
-                || other.BlockTable[block].IsLayout
-                || other.BlockTable[block].IsFromExternalReference
-                || other.BlockTable[block].IsAnonymous;
+
             bool redefine = false;
 
             if (c.Database.BlockTable.Has(whole))
@@ -1487,13 +1489,6 @@ namespace OpenCAD2D
                 if (own.IsLayout)
                 {
                     c.Write("Block \"" + whole + "\" not found.");
-                    yield break;
-                }
-
-                if (own.IsFromExternalReference)
-                {
-                    c.Write("Block \"" + whole + "\" already exists: the drawing's own is placed.");
-                    brought(own.Name);
                     yield break;
                 }
 
@@ -1518,12 +1513,42 @@ namespace OpenCAD2D
 
                     yield break;
                 }
+
+                if (own.IsFromExternalReference || own.IsDependent)
+                {
+                    c.Write("** Error: Cannot redefine Xrefs or their dependents.");
+                    yield break;
+                }
             }
             else if (!IsBlockName(whole))
             {
                 c.Write("Invalid block name.");
                 yield break;
             }
+
+            DxfDatabase other = OpenOther(c, file);
+
+            if (other == null)
+            {
+                yield break;
+            }
+
+            bool ofFile =
+                wholeFile
+                || block == null
+                || !other.BlockTable.Has(block)
+                || other.BlockTable[block].IsLayout
+                || other.BlockTable[block].IsFromExternalReference
+                || other.BlockTable[block].IsAnonymous;
+
+            if (ofFile && other.BlockTable.Has(whole))
+            {
+                c.Write("Block " + whole + " references itself");
+                c.Write("*Invalid*");
+                yield break;
+            }
+
+            List<string> duplicateBlocks = ofFile ? DuplicateNamedBlocks(other, c.Database) : new List<string>();
 
             CadSpace space = c.Space;
             CadEditResult result = c.Apply(
@@ -1565,12 +1590,48 @@ namespace OpenCAD2D
                 }
             );
 
-            if (result.Succeeded && redefine && c.Database.BlockTable.Has(whole))
+            if (result.Succeeded)
             {
-                c.Write("Block \"" + c.Database.BlockTable[whole].Name + "\" redefined");
+                foreach (string duplicate in duplicateBlocks)
+                {
+                    c.Write("Duplicate definition of block " + duplicate + "  ignored.");
+                }
+
+                if (redefine && c.Database.BlockTable.Has(whole))
+                {
+                    c.Write("Block \"" + c.Database.BlockTable[whole].Name + "\" redefined");
+                }
             }
 
             brought(result.Succeeded && c.Database.BlockTable.Has(whole) ? c.Database.BlockTable[whole].Name : null);
+        }
+
+        /// <summary>
+        /// Named non-layout, non-anonymous, non-xref blocks in <paramref name="source"/> whose names already exist
+        /// in <paramref name="target"/>, in <paramref name="source"/>'s block table order.
+        /// </summary>
+        private static List<string> DuplicateNamedBlocks(DxfDatabase source, DxfDatabase target)
+        {
+            var duplicates = new List<string>();
+
+            foreach (DxfBlockTableRecord candidate in source.BlockTable)
+            {
+                string candidateName = candidate.Name;
+
+                if (
+                    !candidate.IsLayout
+                    && !candidate.IsAnonymous
+                    && !candidateName.StartsWith("*", StringComparison.Ordinal)
+                    && !candidate.IsFromExternalReference
+                    && !candidate.IsDependent
+                    && target.BlockTable.Has(candidateName)
+                )
+                {
+                    duplicates.Add(candidateName);
+                }
+            }
+
+            return duplicates;
         }
 
         /// <summary>Reads another drawing's file, null, said why, where it cannot be read.</summary>
@@ -2531,7 +2592,69 @@ namespace OpenCAD2D
         internal static double UnitMillimetres(DxfUnits units) => CadUnitScale.Millimetres(units);
 
         private static string DrawingFileWithDefault(string path) =>
-            CadDrawingFile.IsDrawingName(path) ? path : path + ".dxf";
+            CadDrawingFile.IsDrawingName(path) ? path : path + ".dwg";
+
+        private static bool TryResolveWriteBlockPath(CadCommandContext c, string path, out string full)
+        {
+            try
+            {
+                string withDefault = DrawingFileWithDefault(path);
+                string combined =
+                    !Path.IsPathRooted(withDefault) && !string.IsNullOrEmpty(c.Document.DrawingFolder)
+                        ? Path.Combine(c.Document.DrawingFolder, withDefault)
+                        : withDefault;
+                full = Path.GetFullPath(combined);
+                return !string.IsNullOrEmpty(full);
+            }
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is PathTooLongException
+                )
+            {
+                full = null;
+                return false;
+            }
+        }
+
+        private static bool IsExpertSuppressingReplace(CadCommandContext c)
+        {
+            CadSystemVariable variable = c.Session.Registry.FindVariable("EXPERT");
+            return variable != null
+                && int.TryParse(
+                    variable.GetValue(c.Session),
+                    NumberStyles.Integer,
+                    CultureInfo.InvariantCulture,
+                    out int level
+                )
+                && level >= 2;
+        }
+
+        private static bool TryGetWritableBlock(CadCommandContext c, string blockName, out DxfBlockTableRecord record)
+        {
+            record = null;
+
+            if (
+                string.IsNullOrEmpty(blockName)
+                || !c.Database.BlockTable.Has(blockName)
+                || c.Database.BlockTable[blockName].IsLayout
+            )
+            {
+                c.Write("Block \"" + blockName + "\" not found.");
+                return false;
+            }
+
+            DxfBlockTableRecord found = c.Database.BlockTable[blockName];
+
+            if (found.IsFromExternalReference)
+            {
+                c.Write("Cannot WBLOCK externally referenced block.");
+                return false;
+            }
+
+            record = found;
+            return true;
+        }
 
         private static bool TryFileStem(string path, out string stem)
         {
@@ -2575,7 +2698,7 @@ namespace OpenCAD2D
         /// <summary>
         /// WBLOCK (W): the window's Write Block dialog, shown again after each Pick point or Select objects; OK writes the
         /// new drawing. With no window, -WBLOCK's prompts. With FILEDIA 0 the dialog's Browse… asks "Enter name of output
-        /// file:" on the command line, a name with no extension given .dxf, and shows the dialog again with it.
+        /// file:" on the command line, a name with no extension given .dwg, and shows the dialog again with it.
         /// </summary>
         private static IEnumerable<CadPrompt> WriteBlock(CadCommandContext c)
         {
@@ -2653,13 +2776,25 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            if (!TryFullPath(typed, out _))
+            if (!TryResolveWriteBlockPath(c, typed, out string full))
             {
                 c.Write("\"" + typed + "\": Invalid file name.");
                 yield break;
             }
 
-            var request = new CadWriteBlockRequest(c.Document) { FileName = DrawingFileWithDefault(typed) };
+            if (File.Exists(CadSettingsFile.LongIfNeeded(full)) && !IsExpertSuppressingReplace(c))
+            {
+                yield return CadPrompt
+                    .ForKeyword(full + " already exists, do you want to replace it?", new[] { "Yes", "No" }, "N")
+                    .Refusing("Yes or No, please.");
+
+                if (!c.Input.Is("Yes"))
+                {
+                    yield break;
+                }
+            }
+
+            var request = new CadWriteBlockRequest(c.Document) { FileName = full };
 
             foreach (CadPrompt prompt in WriteBlockSource(c, request))
             {
@@ -2673,37 +2808,49 @@ namespace OpenCAD2D
         /// </summary>
         internal static IEnumerable<CadPrompt> WriteBlockSource(CadCommandContext c, CadWriteBlockRequest request)
         {
-            yield return CadPrompt.ForString(
-                "Enter name of existing block or [= (block=output file)/* (whole drawing)]",
-                "define new drawing"
-            );
-            string answer = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
-
-            if (answer == "*")
+            while (true)
             {
-                request.Source = CadWriteBlockSource.EntireDrawing;
-            }
-            else if (answer.Length > 0)
-            {
-                request.Source = CadWriteBlockSource.Block;
+                yield return CadPrompt.ForString(
+                    "Enter name of existing block or [= (block=output file)/* (whole drawing)]",
+                    "define new drawing"
+                );
+                string answer = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
 
-                if (answer == "=")
+                if (answer == "*")
                 {
-                    if (!TryFileStem(request.FileName, out string stem))
+                    request.Source = CadWriteBlockSource.EntireDrawing;
+                    break;
+                }
+
+                if (answer.Length > 0)
+                {
+                    string blockName;
+
+                    if (answer == "=")
                     {
-                        c.Write("\"" + request.FileName + "\": Invalid file name.");
-                        yield break;
+                        if (!TryFileStem(request.FileName, out string stem))
+                        {
+                            c.Write("\"" + request.FileName + "\": Invalid file name.");
+                            yield break;
+                        }
+
+                        blockName = stem;
+                    }
+                    else
+                    {
+                        blockName = answer;
                     }
 
-                    request.BlockName = stem;
+                    if (!TryGetWritableBlock(c, blockName, out _))
+                    {
+                        continue;
+                    }
+
+                    request.Source = CadWriteBlockSource.Block;
+                    request.BlockName = blockName;
+                    break;
                 }
-                else
-                {
-                    request.BlockName = answer;
-                }
-            }
-            else
-            {
+
                 request.ObjectAction = CadBlockObjectAction.Delete;
 
                 while (true)
@@ -2740,16 +2887,18 @@ namespace OpenCAD2D
                 }
 
                 request.Objects = c.Selected;
+                break;
             }
 
             WriteBlockFile(c, request);
         }
 
         /// <summary>
-        /// Writes the new drawing a request describes, from the presenter's metric template: the objects with the base point
-        /// at its origin, a block with its origin there, or the whole of model space as it is; then, for objects, what becomes of
-        /// them, as one edit of this drawing. The file is written first and stays, as AutoCAD's: a DWG of AutoCAD 2018 where
-        /// its name ends in .dwg, what the DWG writer does not write yet said on the command line, else a DXF.
+        /// Writes the new drawing a request describes: for objects or a block, from the presenter's metric template with the
+        /// base point or block origin at the origin; for the entire drawing, a copy of the drawing preserving its header
+        /// variables and Paper Space layouts with unreferenced symbols purged; then, for objects, what becomes of them, as one
+        /// edit of this drawing. The file is written first and stays, as AutoCAD's: a DWG of AutoCAD 2018 by default (or where
+        /// its name ends in .dwg), what the DWG writer does not write yet said on the command line, else a DXF.
         /// </summary>
         internal static void WriteBlockFile(CadCommandContext c, CadWriteBlockRequest request)
         {
@@ -2761,40 +2910,32 @@ namespace OpenCAD2D
                 return;
             }
 
-            List<DxfEntity> entities;
-            GeoVector3 shift;
+            List<DxfEntity> entities = null;
+            GeoVector3 shift = new GeoVector3(0.0, 0.0, 0.0);
             GeoTransform3 placing = null;
             string leftOut;
-            DxfDatabase target = CadTemplate.CreateMetric();
+            DxfDatabase target = null;
             DxfUnits units = request.Units;
             GeoPoint3 basePoint = GeoPoint3.Origin;
 
             switch (request.Source)
             {
                 case CadWriteBlockSource.Block:
-                    if (
-                        string.IsNullOrEmpty(request.BlockName)
-                        || !c.Database.BlockTable.Has(request.BlockName)
-                        || c.Database.BlockTable[request.BlockName].IsLayout
-                        || c.Database.BlockTable[request.BlockName].IsFromExternalReference
-                    )
+                    if (!TryGetWritableBlock(c, request.BlockName, out DxfBlockTableRecord record))
                     {
-                        c.Write("Block \"" + request.BlockName + "\" not found.");
                         return;
                     }
 
-                    DxfBlockTableRecord record = c.Database.BlockTable[request.BlockName];
+                    target = CadTemplate.CreateMetric();
                     entities = record.ToList();
                     shift = GeoPoint3.Origin - record.Origin;
                     basePoint = record.Origin;
                     units = record.Units == DxfUnits.Undefined ? units : record.Units;
                     break;
                 case CadWriteBlockSource.EntireDrawing:
-                    entities = c.Database.ModelSpace.ToList();
-                    shift = new GeoVector3(0.0, 0.0, 0.0);
-                    target.Insbase = c.Database.Insbase;
                     break;
                 default:
+                    target = CadTemplate.CreateMetric();
                     entities = (request.Objects ?? Array.Empty<string>())
                         .Select(h => c.Document.FindEntity(h))
                         .Where(e => e != null)
@@ -2826,31 +2967,49 @@ namespace OpenCAD2D
 
             try
             {
-                target.Insunits = units;
+                int writtenCount;
 
-                if (entities.Count > 0)
+                if (request.Source == CadWriteBlockSource.EntireDrawing)
                 {
-                    IReadOnlyList<DxfEntity> copies = c.Database.WblockCloneObjects(entities, target.ModelSpace);
+                    target = DxfDatabase.Parse(c.Database.ToText());
+                    PurgeAllUnusedSymbols(target);
+                    Keep(() => target.Insunits = units, target.Insunits != units);
+                    writtenCount = target.ModelSpace.Count;
+                }
+                else
+                {
+                    target.Insunits = units;
 
-                    if (placing != null || shift.X != 0.0 || shift.Y != 0.0 || shift.Z != 0.0)
+                    if (entities.Count > 0)
                     {
-                        // In the axes of the UCS, as a block made of them is, the base point at the origin.
-                        GeoTransform3 move =
-                            placing != null ? placing.Inverse(c.Session.Tolerance) : GeoTransform3.Translation(shift);
+                        IReadOnlyList<DxfEntity> copies = c.Database.WblockCloneObjects(entities, target.ModelSpace);
 
-                        foreach (DxfEntity copy in copies)
+                        if (placing != null || shift.X != 0.0 || shift.Y != 0.0 || shift.Z != 0.0)
                         {
-                            TurnCopy(copy, move);
+                            // In the axes of the UCS, as a block made of them is, the base point at the origin.
+                            GeoTransform3 move =
+                                placing != null
+                                    ? placing.Inverse(c.Session.Tolerance)
+                                    : GeoTransform3.Translation(shift);
+
+                            foreach (DxfEntity copy in copies)
+                            {
+                                TurnCopy(copy, move);
+                            }
                         }
                     }
+
+                    writtenCount = entities.Count;
                 }
 
                 c.Document.ThrowIfDryRun();
-                string full = Path.GetFullPath(
-                    !Path.IsPathRooted(path) && !string.IsNullOrEmpty(c.Document.DrawingFolder)
-                        ? Path.Combine(c.Document.DrawingFolder, path)
-                        : path
-                );
+
+                if (!TryResolveWriteBlockPath(c, path, out string full))
+                {
+                    c.Write("\"" + path + "\": Invalid file name.");
+                    return;
+                }
+
                 string folder = Path.GetDirectoryName(full);
 
                 if (!string.IsNullOrEmpty(folder))
@@ -2861,7 +3020,7 @@ namespace OpenCAD2D
                 leftOut = CadDrawingFile.Save(target, full);
                 GeometryHelperLog.Info(
                     "CadCommands: WBLOCK wrote "
-                        + entities.Count.ToString(CultureInfo.InvariantCulture)
+                        + writtenCount.ToString(CultureInfo.InvariantCulture)
                         + " objects to "
                         + full
                         + "."

@@ -877,7 +877,7 @@ namespace OpenCAD2D.Wpf
                     string.IsNullOrEmpty(folder)
                         ? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)
                         : folder,
-                    "new block.dxf"
+                    "new block.dwg"
                 );
             }
         }
