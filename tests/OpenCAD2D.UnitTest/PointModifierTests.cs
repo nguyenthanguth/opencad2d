@@ -68,6 +68,79 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void FromOffsetDirectDistance_Keeps3DZFromBasePoint_MatchesAutoCad2021()
+        {
+            // AutoCAD 2021 (accoreconsole, .claude/tmp/nit40-acad/probe-basez.utf8.txt C3 and
+            // .claude/tmp/fz41-acad/probe-fromz.utf8.txt F1..F11a): headless cursor ~(-4.99062, -4.99062).
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            GeoPoint2 acadCursor = P(-4.99062, -4.99062);
+            session.Cursor = acadCursor;
+
+            // F1 (C3): LINE 10,20,7 -> FROM 0,0,3 -> 5 (ELEV=0, ORTHO=0) -> (-3.25379, -3.25379, 1.04406).
+            Run(session, "LINE", "10,20,7", "FROM", "0,0,3", "5", Enter);
+            DxfLine f1 = All<DxfLine>(document.ModelSpace).Last();
+            Near(new GeoPoint3(10.0, 20.0, 7.0), f1.StartPoint, 1E-6);
+            Near(new GeoPoint3(-3.25379, -3.25379, 1.04406), f1.EndPoint, 1E-3);
+            Near(new GeoPoint3(-3.25379, -3.25379, 1.04406), session.LastPoint3, 1E-3);
+
+            // F2: ELEVATION=10 -> steps from (0,0,3) toward (-4.99062, -4.99062, 10) -> (-2.51026, -2.51026, 6.52096).
+            document.Database.Elevation = 10.0;
+            Run(session, "LINE", "10,20,7", "FROM", "0,0,3", "5", Enter);
+            Near(new GeoPoint3(-2.51026, -2.51026, 6.52096), All<DxfLine>(document.ModelSpace).Last().EndPoint, 1E-3);
+
+            // F3: ORTHOMODE=1 stays planar at the base point's Z (3.0) -> (0, -5, 3).
+            document.Database.Elevation = 0.0;
+            document.Database.Orthomode = true;
+            session.Cursor = P(0.0, -10.0);
+            Run(session, "LINE", "10,20,7", "FROM", "0,0,3", "5", Enter);
+            Near(new GeoPoint3(0.0, -5.0, 3.0), All<DxfLine>(document.ModelSpace).Last().EndPoint, 1E-6);
+            document.Database.Orthomode = false;
+            session.Cursor = acadCursor;
+
+            // F4 & F5: plain typed relative offset @2,4 keeps the base point's Z=3 regardless of ELEVATION (0 or 10).
+            Run(session, "LINE", "10,20,7", "FROM", "0,0,3", "@2,4", Enter);
+            Near(new GeoPoint3(2.0, 4.0, 3.0), All<DxfLine>(document.ModelSpace).Last().EndPoint, 1E-6);
+            document.Database.Elevation = 10.0;
+            Run(session, "LINE", "10,20,7", "FROM", "0,0,3", "@2,4", Enter);
+            Near(new GeoPoint3(2.0, 4.0, 3.0), All<DxfLine>(document.ModelSpace).Last().EndPoint, 1E-6);
+
+            // F6: 3D relative offset @2,4,6 adds dz to base Z -> (2, 4, 9).
+            document.Database.Elevation = 0.0;
+            Run(session, "LINE", "10,20,7", "FROM", "0,0,3", "@2,4,6", Enter);
+            Near(new GeoPoint3(2.0, 4.0, 9.0), All<DxfLine>(document.ModelSpace).Last().EndPoint, 1E-6);
+
+            // F7a & F7b: absolute 2D offset 2,4 uses ELEVATION (0 then 10), not base Z.
+            Run(session, "LINE", "10,20,7", "FROM", "0,0,3", "2,4", Enter);
+            Near(new GeoPoint3(2.0, 4.0, 0.0), All<DxfLine>(document.ModelSpace).Last().EndPoint, 1E-6);
+            document.Database.Elevation = 10.0;
+            Run(session, "LINE", "10,20,7", "FROM", "0,0,3", "2,4", Enter);
+            Near(new GeoPoint3(2.0, 4.0, 10.0), All<DxfLine>(document.ModelSpace).Last().EndPoint, 1E-6);
+
+            // F8: absolute 3D offset 2,4,6 uses explicit Z=6.
+            document.Database.Elevation = 0.0;
+            Run(session, "LINE", "10,20,7", "FROM", "0,0,3", "2,4,6", Enter);
+            Near(new GeoPoint3(2.0, 4.0, 6.0), All<DxfLine>(document.ModelSpace).Last().EndPoint, 1E-6);
+
+            // F9: direct distance at Base point: then plain @2,4 -> (9.49913, 19.8308, 5.8322).
+            Run(session, "LINE", "10,20,7", "FROM", "5", "@2,4", Enter);
+            Near(new GeoPoint3(9.49913, 19.8308, 5.8322), All<DxfLine>(document.ModelSpace).Last().EndPoint, 1E-3);
+
+            // F10: nested FROM 0,0,3 -> FROM 1,2,4 -> 5 -> (-1.98405, -1.48217, 2.00752).
+            Run(session, "LINE", "10,20,7", "FROM", "0,0,3", "FROM", "1,2,4", "5", Enter);
+            Near(new GeoPoint3(-1.98405, -1.48217, 2.00752), All<DxfLine>(document.ModelSpace).Last().EndPoint, 1E-3);
+
+            // F11a: AutoLISP (getpoint '(10 20 7)) -> FROM 0,0,3 -> 5 returns (-3.25379, -3.25379, 1.04406) and keeps LASTPOINT.
+            GeoPoint3 priorLast = session.LastPoint3;
+            Run(session, "(setq gp (getpoint '(10.0 20.0 7.0)))", "FROM", "0,0,3", "5");
+            double gx = System.Convert.ToDouble(session.Lisp.Run("(car gp)").Value);
+            double gy = System.Convert.ToDouble(session.Lisp.Run("(cadr gp)").Value);
+            double gz = System.Convert.ToDouble(session.Lisp.Run("(caddr gp)").Value);
+            Near(new GeoPoint3(-3.25379, -3.25379, 1.04406), new GeoPoint3(gx, gy, gz), 1E-3);
+            Near(priorLast, session.LastPoint3, 1E-6);
+        }
+
+        [Fact]
         public void Tracking_RunsOrthogonallyFromPointToPoint_AndEnterGivesThePointTracked_WithAutoCADsPrompts()
         {
             CadDocument document = Blank();

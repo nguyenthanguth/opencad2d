@@ -4847,7 +4847,7 @@ Any prompt for a point, and "Select objects:" and a prompt for one object, takes
 
 | Typed | Asks | Gives |
 |---|---|---|
-| FROM | `Base point:`, then `<Offset>:` | the offset point: `@dx,dy` and `@distance<angle` are measured from the base point |
+| FROM | `Base point:`, then `<Offset>:` | the offset point: `@dx,dy`, `@dx,dy,dz`, `@distance<angle` and direct distances at `<Offset>:` are measured from the base point in 3D (preserving Z from the base point, direct-distance ray or typed Z; plain absolute `x,y` takes `ELEVATION`), matching AutoCAD 2021 |
 | M2P, MTP | `First point of mid:`, `Second point of mid:` | the point midway |
 | TT | `Specify temporary OTRACK point:` | no point: the prompt is asked again, and while OTRACK is on tracking lines run from the point (even when running OSNAP is off) |
 | TK, TRACK, TRACKING | `First tracking point:`, then `Next point  (Press ENTER to end tracking):` until Enter | the point tracked: each next point taken square from the one before, along the axis it lies farther along, upright where it lies as far along both |
