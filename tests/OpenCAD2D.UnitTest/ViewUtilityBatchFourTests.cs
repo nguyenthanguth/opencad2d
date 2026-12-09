@@ -608,14 +608,14 @@ namespace OpenCAD2D.UnitTest
         [Theory]
         [InlineData("1/0", "Division by 0")]
         [InlineData("(1+2", "Right parenthesis ')' missing")]
-        [InlineData("foo(1)", "Function FOO doesn't exist")]
+        [InlineData("foo(1)", "AutoLISP variable FOO has no value")]
         [InlineData("sqrt(-1)", "Argument to SQRT cannot be negative")]
         [InlineData("asin(2)", "Argument to ASIN, ACOS must be between -1 and 1")]
         [InlineData("1+", "Unexpected end of expression")]
         [InlineData("2$", "Illegal character '$'")]
-        [InlineData("x+1", "AutoLISP variable x has no value")]
-        [InlineData("[1,2", "Wrong syntax of vector, maybe ']' missing")]
-        [InlineData("dist(1,2)", "Function DIST requires vector argument")]
+        [InlineData("x+1", "AutoLISP variable X has no value")]
+        [InlineData("[1,2", "Wrong syntax of vector, maybe ',' missing")]
+        [InlineData("dist(1,2)", "Use DIST(p1,p2)")]
         [InlineData("ill([0,0],[1,0],[0,1],[1,1])", "The two lines in function ILL do not intersect or are collinear")]
         public void Calculator_AWrongExpression_IsRefusedInAutoCADsWords(string expression, string message)
         {

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using GeometryHelper.Geometry;
+using OpenCAD2D.Lisp;
 
 namespace OpenCAD2D
 {
@@ -88,7 +89,7 @@ namespace OpenCAD2D
 
         private static string Plain(double value)
         {
-            if (Math.Abs(value) < 1E-12)
+            if (value == 0.0)
             {
                 return "0";
             }
@@ -126,11 +127,11 @@ namespace OpenCAD2D
         }
 
         private static string Typed(double value) =>
-            (Math.Abs(value) < 1E-12 ? 0.0 : value).ToString("R", CultureInfo.InvariantCulture);
+            (value == 0.0 ? 0.0 : value).ToString("R", CultureInfo.InvariantCulture);
 
         // The %.9g of C: nine significant digits, the plain form or the one with an exponent, whichever C picks, no trailing zeros.
         private static string Write(double value) =>
-            (Math.Abs(value) < 1E-12 ? 0.0 : value).ToString("G9", CultureInfo.InvariantCulture).Replace('E', 'e');
+            (value == 0.0 ? 0.0 : value).ToString("G9", CultureInfo.InvariantCulture).Replace('E', 'e');
     }
 
     /// <summary>A mistake in an expression of the geometry calculator, its message in AutoCAD 2021's words.</summary>
@@ -153,15 +154,27 @@ namespace OpenCAD2D
 
         /// <summary>A circle, an arc or a polyline segment, whose radius <c>rad</c> gives: "&gt;&gt; Select circle, arc or polyline segment for RAD function:".</summary>
         Radius,
+
+        /// <summary>A circle, an arc or a polyline, whose unit normal <c>nor</c> / <c>nor()</c> gives: "&gt;&gt; Select circle, arc or polyline for NOR function:".</summary>
+        Normal,
     }
 
     /// <summary>One thing an expression of the geometry calculator asks for in the drawing before it can be worked out.</summary>
     public sealed class CadCalcInput
     {
-        internal CadCalcInput(CadCalcInputKind kind, string mode)
+        private readonly string _prompt;
+
+        internal CadCalcInput(
+            CadCalcInputKind kind,
+            string mode,
+            string prompt = null,
+            bool mustDifferFromPrevious = false
+        )
         {
             Kind = kind;
             Mode = mode;
+            _prompt = prompt;
+            MustDifferFromPrevious = mustDifferFromPrevious;
         }
 
         /// <summary>Gets what is asked for.</summary>
@@ -170,24 +183,35 @@ namespace OpenCAD2D
         /// <summary>Gets the object snap of a <see cref="CadCalcInputKind.Snap"/>: END, INS, INT, MID, CEN, NEA, NOD, QUA, PER or TAN; empty for the others.</summary>
         public string Mode { get; }
 
+        /// <summary>Gets whether this snap pick must differ from the preceding snap pick (the second endpoint of <c>vee1</c>).</summary>
+        internal bool MustDifferFromPrevious { get; }
+
         /// <summary>Gets the prompt AutoCAD asks it with, without the colon.</summary>
         public string Prompt =>
-            Kind == CadCalcInputKind.Point ? ">> Enter a point"
-            : Kind == CadCalcInputKind.Snap ? ">> Select entity for " + Mode + " snap"
-            : ">> Select circle, arc or polyline segment for RAD function";
+            _prompt
+            ?? (
+                Kind == CadCalcInputKind.Point ? ">> Enter a point"
+                : Kind == CadCalcInputKind.Snap ? ">> Select entity for " + Mode + " snap"
+                : Kind == CadCalcInputKind.Normal ? ">> Select circle, arc or polyline for NOR function"
+                : ">> Select circle, arc or polyline segment for RAD function"
+            );
     }
 
     /// <summary>
-    /// The geometry calculator of CAL and QuickCalc, as AutoCAD 2021's: numbers, vectors written <c>[x,y,z]</c> (a missing
-    /// coordinate nought), <c>+ - * / ^</c> and brackets, the functions <c>sin cos tang asin acos atan</c> (in degrees),
-    /// <c>ln log exp exp10 sqr sqrt abs round trunc r2d d2r</c> (<c>abs</c> of a vector is its length), the constant
-    /// <c>pi</c>, of points <c>dist(p1,p2)</c>, <c>ang(p1,p2)</c>, <c>ang(v)</c>, <c>ang(apex,p1,p2)</c>, <c>ill(p1,p2,p3,p4)</c>,
-    /// <c>ilp</c>, <c>vec</c>, <c>vec1</c>, <c>nor</c>, <c>dpl</c>, <c>dpp</c>, <c>plt</c>, <c>pld</c>, the conversion
-    /// <c>cvunit(value,from,to)</c>, and what is picked in the drawing: <c>cur</c> a point, <c>rad</c> the radius of a circle or an
-    /// arc, the snaps <c>end ins int mid cen nea nod qua per tan</c> the point of an object picked, and <c>mee</c>, <c>vee</c>,
-    /// <c>vee1</c>, <c>dee</c> and <c>ille</c>, which pick the ends of lines (<see cref="Inputs"/>), and in a drawing (the overload with a
-    /// session) <c>getvar(name)</c>, the number or point of a system variable, <c>w2u</c> and <c>u2w</c>, between the world and the
-    /// user coordinate system, <c>rot</c>, and <c>xof</c>, <c>yof</c>, <c>zof</c>, <c>xyof</c>, <c>rxof</c>, <c>ryof</c> and <c>rzof</c>.
+    /// The geometry calculator of CAL and QuickCalc, as AutoCAD 2021's: numbers (including feet-inches, DMS, radians,
+    /// grads, surveyor bearings and cardinal directions <c>E</c>/<c>N</c>/<c>W</c>/<c>S</c>), vectors written Cartesian
+    /// <c>[x,y,z]</c> (a missing coordinate nought), polar <c>[r&lt;ang]</c>, cylindrical <c>[r&lt;ang,z]</c> (obeying
+    /// <c>ANGBASE</c>/<c>ANGDIR</c>), spherical <c>[r&lt;ang1&lt;ang2]</c>, relative <c>[@...]</c>, WCS <c>[*...]</c>,
+    /// relative WCS <c>[@*...]</c> and bare <c>@</c>, operators <c>+ - * / ^ &amp;</c> (cross product) and brackets,
+    /// functions <c>sin cos tang asin acos atan</c> (in degrees), <c>ln log exp exp10 sqr sqrt abs round trunc r2d d2r</c>
+    /// (<c>abs</c> of a vector is its length), the constant <c>pi</c>, point functions <c>dist(p1,p2)</c>, <c>ang</c>
+    /// (1 to 4 arguments), <c>ill(p1,p2,p3,p4)</c>, <c>ilp</c>, <c>vec</c>, <c>vec1</c>, <c>nor</c>, <c>dpl</c>,
+    /// <c>dpp</c>, <c>plt</c>, <c>pld</c>, <c>cvunit(value,from,to)</c> (scalars and vectors via the shared
+    /// <c>acad.unt</c> unit table), drawing picks (<c>cur</c>, <c>rad</c>, interactive <c>nor</c>/<c>nor()</c>, snaps
+    /// <c>end ins int mid cen nea nod qua per tan</c> with optional leading <c>_</c>, and <c>mee</c>, <c>vee</c>,
+    /// <c>vee1</c>, <c>dee</c>, <c>ille</c> via <see cref="Inputs"/>), and in a drawing session <c>getvar(name)</c>,
+    /// <c>w2u</c>/<c>u2w</c>, <c>rot</c>, <c>xof</c>, <c>yof</c>, <c>zof</c>, <c>xyof</c>, <c>xzof</c>, <c>yzof</c>,
+    /// <c>rxof</c>, <c>ryof</c>, <c>rzof</c>, AutoLISP variable reads and top-level <c>x=expr</c> assignment.
     /// </summary>
     /// <remarks>
     /// <c>1+2*3</c> is 7, <c>sqrt(16)+2</c> 6, <c>dist([0,0],[300,400])</c> 500, <c>ang([0,0],[300,400])</c> 53.1301024 and
@@ -276,13 +300,12 @@ namespace OpenCAD2D
             { "YOF", "Yof" },
             { "ZOF", "Zof" },
             { "XYOF", "XYof" },
+            { "XZOF", "XZof" },
+            { "YZOF", "YZof" },
             { "RXOF", "rXof" },
             { "RYOF", "rYof" },
             { "RZOF", "rZof" },
         };
-
-        // The units cvunit knows: length in metres, angles in degrees. A small part of AutoCAD's acad.unt.
-        private static readonly Dictionary<string, KeyValuePair<char, double>> Units = MakeUnits();
 
         /// <summary>Counts the points an expression picks in the drawing: each <c>cur</c> in it, as CAL asks one "&gt;&gt; Enter a point:" for each.</summary>
         /// <param name="expression">The expression.</param>
@@ -316,7 +339,7 @@ namespace OpenCAD2D
             try
             {
                 var parser = new Parser(expression ?? string.Empty, null, record, null);
-                parser.Expression();
+                parser.TopExpression(out _);
             }
             catch (CadCalcException)
             {
@@ -371,55 +394,71 @@ namespace OpenCAD2D
         )
         {
             var parser = new Parser(expression ?? string.Empty, answers, null, session);
-            CadCalcValue value = parser.Expression();
+            CadCalcValue value = parser.TopExpression(out string assignTarget);
             parser.SkipSpaces();
 
             if (!parser.AtEnd)
             {
                 char c = parser.Current;
                 throw new CadCalcException(
-                    c == ')' || char.IsLetterOrDigit(c) ? "Wrong syntax of expression" : "Illegal character '" + c + "'"
+                    c == ')' || c == '(' || c == '.' || c == '@' || c == '=' || char.IsLetterOrDigit(c)
+                        ? "Wrong syntax of expression"
+                        : "Illegal character '" + c + "'"
                 );
+            }
+
+            if (assignTarget != null && session != null)
+            {
+                session.Lisp.SetValue(assignTarget, ToLispValue(value));
             }
 
             return value;
         }
 
-        private static Dictionary<string, KeyValuePair<char, double>> MakeUnits()
+        /// <summary>Converts a calculator value into an AutoLISP value: int, double, or 3D point list.</summary>
+        internal static object ToLispValue(CadCalcValue value)
         {
-            var units = new Dictionary<string, KeyValuePair<char, double>>(StringComparer.OrdinalIgnoreCase);
-
-            void Length(double metres, params string[] names)
+            if (value.IsVector)
             {
-                foreach (string name in names)
-                {
-                    units[name] = new KeyValuePair<char, double>('L', metres);
-                }
+                return LispInterpreter.ListOf(new object[] { value.X, value.Y, value.Z });
             }
 
-            void Angle(double degrees, params string[] names)
+            return value.IsInteger ? (object)(int)(long)value.X : value.Number;
+        }
+
+        /// <summary>Converts a world point into the active UCS, cleaning floating-point noise near zero.</summary>
+        internal static GeoPoint3 ToUcs(CadUcs ucs, GeoPoint3 world)
+        {
+            if (ucs == null || ucs.IsWorld)
             {
-                foreach (string name in names)
-                {
-                    units[name] = new KeyValuePair<char, double>('A', degrees);
-                }
+                return world;
             }
 
-            Length(1E-6, "micron", "microns");
-            Length(1E-3, "mm", "millimeter", "millimeters", "millimetre", "millimetres");
-            Length(1E-2, "cm", "centimeter", "centimeters", "centimetre", "centimetres");
-            Length(0.1, "dm", "decimeter", "decimeters");
-            Length(1.0, "m", "meter", "meters", "metre", "metres");
-            Length(1000.0, "km", "kilometer", "kilometers", "kilometre", "kilometres");
-            Length(0.0000254, "mil", "mils", "thou");
-            Length(0.0254, "in", "inch", "inches", "\"");
-            Length(0.3048, "ft", "foot", "feet", "'");
-            Length(0.9144, "yd", "yard", "yards");
-            Length(1609.344, "mi", "mile", "miles");
-            Angle(1.0, "deg", "degree", "degrees");
-            Angle(180.0 / Math.PI, "rad", "radian", "radians");
-            Angle(0.9, "grad", "grads", "gradian", "gradians");
-            return units;
+            GeoPoint3 point = ucs.ToUcs(world);
+            double scale = (world - GeoPoint3.Origin).Length + (ucs.Origin - GeoPoint3.Origin).Length;
+            return CleanCoordinateNoise(point, scale);
+        }
+
+        private static GeoPoint3 ToWorld(CadUcs ucs, GeoPoint3 local)
+        {
+            if (ucs == null || ucs.IsWorld)
+            {
+                return local;
+            }
+
+            GeoPoint3 point = ucs.ToWorld(local);
+            double scale = (local - GeoPoint3.Origin).Length + (ucs.Origin - GeoPoint3.Origin).Length;
+            return CleanCoordinateNoise(point, scale);
+        }
+
+        private static GeoPoint3 CleanCoordinateNoise(GeoPoint3 point, double scale)
+        {
+            double snap = 1E-14 * scale;
+            return new GeoPoint3(
+                Math.Abs(point.X) < snap ? 0.0 : point.X,
+                Math.Abs(point.Y) < snap ? 0.0 : point.Y,
+                Math.Abs(point.Z) < snap ? 0.0 : point.Z
+            );
         }
 
         private sealed class Parser
@@ -427,6 +466,10 @@ namespace OpenCAD2D
             private const string Short = "Use ";
             private const string GetVarForm = "GETVAR(AutoCAD_system_variable)";
             private const string RotForm = "ROT(p,origin,angle) or ROT(p,p1ax,p2ax,angle)";
+            private const string AngForm = "ANG(v), ANG(p1,p2), ANG(apex,p1,p2), ANG(apex,p1,p2,p)";
+            private const string NorForm = "NOR, NOR(v), NOR(p1,p2), NOR(p1,p2,p3)";
+            private const string CvUnitForm = "CVUNIT(value,from_units,to_units)";
+            private const string IntRangeError = "Integer numbers must be between 2147483647 and -2147483648";
             private const int MaxDepth = 128;
 
             private readonly string _text;
@@ -486,6 +529,37 @@ namespace OpenCAD2D
                 return false;
             }
 
+            public CadCalcValue TopExpression(out string assignTarget)
+            {
+                assignTarget = null;
+                SkipSpaces();
+                int mark = _at;
+
+                if (!AtEnd && (char.IsLetter(Current) || Current == '_'))
+                {
+                    int start = _at;
+
+                    while (!AtEnd && IsIdentChar(Current))
+                    {
+                        _at++;
+                    }
+
+                    string upper = _text.Substring(start, _at - start).ToUpperInvariant();
+                    SkipSpaces();
+
+                    if (!AtEnd && Current == '=' && !IsKnownFunction(upper) && !IsReservedConstantOrDirection(upper))
+                    {
+                        _at++;
+                        assignTarget = upper;
+                        return Expression();
+                    }
+
+                    _at = mark;
+                }
+
+                return Expression();
+            }
+
             public CadCalcValue Expression()
             {
                 Enter();
@@ -534,6 +608,11 @@ namespace OpenCAD2D
                         CadCalcValue right = Power();
                         value = IsListing ? value : Divide(value, right);
                     }
+                    else if (Take('&'))
+                    {
+                        CadCalcValue right = Power();
+                        value = IsListing ? value : CrossProduct(value, right);
+                    }
                     else
                     {
                         return value;
@@ -560,7 +639,13 @@ namespace OpenCAD2D
                         throw new CadCalcException("Power operator '^' requires real operands");
                     }
 
-                    if (value.Number < 0.0 && !exponent.IsInteger)
+                    if (value.Number == 0.0)
+                    {
+                        value = CadCalcValue.Real(0.0);
+                        continue;
+                    }
+
+                    if (value.Number < 0.0 && Math.Truncate(exponent.Number) != exponent.Number)
                     {
                         throw new CadCalcException("Negative numbers cannot be raised to real exponent");
                     }
@@ -573,29 +658,34 @@ namespace OpenCAD2D
 
             private CadCalcValue Unary()
             {
-                Enter();
-
-                try
+                if (Take('-'))
                 {
-                    if (Take('-'))
+                    SkipSpaces();
+
+                    if (!AtEnd && (Current == '+' || Current == '-'))
                     {
-                        CadCalcValue value = Unary();
-                        return value.IsVector ? CadCalcValue.Vector(-value.X, -value.Y, -value.Z)
-                            : value.IsInteger ? Whole(-value.X)
-                            : CadCalcValue.Real(-value.X);
+                        throw new CadCalcException("Wrong syntax of expression");
                     }
 
-                    if (Take('+'))
+                    CadCalcValue value = Primary();
+                    return value.IsVector ? CadCalcValue.Vector(-value.X, -value.Y, -value.Z)
+                        : value.IsInteger ? Whole(-value.X)
+                        : CadCalcValue.Real(-value.X);
+                }
+
+                if (Take('+'))
+                {
+                    SkipSpaces();
+
+                    if (!AtEnd && (Current == '+' || Current == '-'))
                     {
-                        return Unary();
+                        throw new CadCalcException("Wrong syntax of expression");
                     }
 
                     return Primary();
                 }
-                finally
-                {
-                    _depth--;
-                }
+
+                return Primary();
             }
 
             private CadCalcValue Primary()
@@ -622,10 +712,21 @@ namespace OpenCAD2D
                     return value;
                 }
 
+                if (c == ')')
+                {
+                    throw new CadCalcException("Wrong syntax of expression");
+                }
+
                 if (c == '[')
                 {
                     _at++;
                     return VectorOf();
+                }
+
+                if (c == '@')
+                {
+                    _at++;
+                    return LastPointUcs();
                 }
 
                 if (char.IsDigit(c) || c == '.')
@@ -633,52 +734,448 @@ namespace OpenCAD2D
                     return NumberOf();
                 }
 
-                if (char.IsLetter(c))
+                if (char.IsLetter(c) || c == '_')
                 {
+                    if ((c == 'N' || c == 'n' || c == 'S' || c == 's') && TrySurveyorBearing(out double bearing))
+                    {
+                        return Checked(bearing);
+                    }
+
                     return Named();
                 }
 
                 throw new CadCalcException("Illegal character '" + c + "'");
             }
 
+            private CadCalcValue LastPointUcs()
+            {
+                if (_session == null)
+                {
+                    return CadCalcValue.Vector(0.0, 0.0, 0.0);
+                }
+
+                GeoPoint3 ucs = ToUcs(_session.Ucs, _session.LastPoint3);
+                return CadCalcValue.Vector(ucs.X, ucs.Y, ucs.Z);
+            }
+
+            private double VectorComponent()
+            {
+                CadCalcValue part = Expression();
+
+                if (part.IsVector)
+                {
+                    throw new CadCalcException("Vector components must be real numbers");
+                }
+
+                return part.Number;
+            }
+
+            private void PolarXY(double radius, double angleDeg, out double x, out double y)
+            {
+                double radians = angleDeg * (Math.PI / 180.0);
+
+                if (_session != null)
+                {
+                    double angbase = _session.Document.Database.Angbase;
+                    bool angdir = _session.Document.Database.Angdir;
+
+                    if (angbase != 0.0 || angdir)
+                    {
+                        radians = CadUnits.ToDirection(radians, angbase, angdir);
+                    }
+                }
+
+                x = radius * Math.Cos(radians);
+                y = radius * Math.Sin(radians);
+            }
+
+            private CadCalcValue FinishVector(double x, double y, double z, bool relative, bool world)
+            {
+                if (IsListing)
+                {
+                    return CadCalcValue.Vector(x, y, z);
+                }
+
+                if (world && _session != null && !_session.Ucs.IsWorld)
+                {
+                    CadUcs ucs = _session.Ucs;
+
+                    if (relative)
+                    {
+                        var delta = new GeoVector3(x, y, z);
+                        GeoPoint3 p = CleanCoordinateNoise(
+                            new GeoPoint3(
+                                delta.DotProduct(ucs.XAxis),
+                                delta.DotProduct(ucs.YAxis),
+                                delta.DotProduct(ucs.ZAxis)
+                            ),
+                            delta.Length
+                        );
+                        x = p.X;
+                        y = p.Y;
+                        z = p.Z;
+                    }
+                    else
+                    {
+                        GeoPoint3 p = ToUcs(ucs, new GeoPoint3(x, y, z));
+                        x = p.X;
+                        y = p.Y;
+                        z = p.Z;
+                    }
+                }
+
+                if (relative)
+                {
+                    CadCalcValue last = LastPointUcs();
+                    x += last.X;
+                    y += last.Y;
+                    z += last.Z;
+                }
+
+                return Checked3(x, y, z);
+            }
+
             private CadCalcValue VectorOf()
             {
-                var parts = new double[3];
+                bool relative = Take('@');
+                bool world = Take('*');
 
-                for (int i = 0; i < 3; i++)
+                if (Take(']'))
                 {
+                    return FinishVector(0.0, 0.0, 0.0, relative, world);
+                }
+
+                double first = 0.0;
+                SkipSpaces();
+
+                if (!AtEnd && Current != ',' && Current != '<' && Current != ']')
+                {
+                    first = VectorComponent();
+                }
+
+                if (Take(']'))
+                {
+                    return FinishVector(first, 0.0, 0.0, relative, world);
+                }
+
+                if (Take('<'))
+                {
+                    double ang1 = 0.0;
                     SkipSpaces();
-                    bool empty = !AtEnd && (Current == ',' || Current == ']');
 
-                    if (!empty)
+                    if (!AtEnd && Current != ',' && Current != '<' && Current != ']')
                     {
-                        CadCalcValue part = Expression();
-
-                        if (part.IsVector)
-                        {
-                            throw new CadCalcException("Vector components must be real numbers");
-                        }
-
-                        parts[i] = part.Number;
+                        ang1 = VectorComponent();
                     }
 
                     if (Take(']'))
                     {
-                        return CadCalcValue.Vector(parts[0], parts[1], parts[2]);
+                        PolarXY(first, ang1, out double px, out double py);
+                        return FinishVector(px, py, 0.0, relative, world);
                     }
 
-                    if (i < 2 && !Take(','))
+                    if (Take(','))
                     {
+                        double z = 0.0;
                         SkipSpaces();
-                        throw new CadCalcException(
-                            AtEnd
-                                ? "Wrong syntax of vector, maybe ']' missing"
-                                : "Wrong syntax of vector, maybe ',' missing"
+
+                        if (!AtEnd && Current != ']')
+                        {
+                            z = VectorComponent();
+                        }
+
+                        if (!Take(']'))
+                        {
+                            throw new CadCalcException("Wrong syntax of vector, maybe ']' missing");
+                        }
+
+                        PolarXY(first, ang1, out double px, out double py);
+                        return FinishVector(px, py, z, relative, world);
+                    }
+
+                    if (Take('<'))
+                    {
+                        double ang2 = 0.0;
+                        SkipSpaces();
+
+                        if (!AtEnd && Current != ']')
+                        {
+                            ang2 = VectorComponent();
+                        }
+
+                        if (!Take(']'))
+                        {
+                            throw new CadCalcException("Wrong syntax of vector, maybe ']' missing");
+                        }
+
+                        double a1 = ang1 * (Math.PI / 180.0);
+                        double a2 = ang2 * (Math.PI / 180.0);
+                        double cos2 = Math.Cos(a2);
+                        return FinishVector(
+                            first * cos2 * Math.Cos(a1),
+                            first * cos2 * Math.Sin(a1),
+                            first * Math.Sin(a2),
+                            relative,
+                            world
                         );
+                    }
+
+                    throw new CadCalcException("Wrong syntax of vector, maybe ',' missing");
+                }
+
+                if (!Take(','))
+                {
+                    throw new CadCalcException("Wrong syntax of vector, maybe ',' missing");
+                }
+
+                double second = 0.0;
+                SkipSpaces();
+
+                if (!AtEnd && Current != ',' && Current != ']' && Current != '<')
+                {
+                    second = VectorComponent();
+                }
+
+                if (Take(']'))
+                {
+                    return FinishVector(first, second, 0.0, relative, world);
+                }
+
+                if (Take('<'))
+                {
+                    throw new CadCalcException("Wrong syntax of point (vector)");
+                }
+
+                if (!Take(','))
+                {
+                    throw new CadCalcException("Wrong syntax of vector, maybe ',' missing");
+                }
+
+                double third = 0.0;
+                SkipSpaces();
+
+                if (!AtEnd && Current != ']')
+                {
+                    third = VectorComponent();
+                }
+
+                if (!Take(']'))
+                {
+                    throw new CadCalcException("Wrong syntax of vector, maybe ']' missing");
+                }
+
+                return FinishVector(first, second, third, relative, world);
+            }
+
+            private static bool IsIdentChar(char c) => char.IsLetterOrDigit(c) || c == '_';
+
+            private bool TryReadUnsignedSimpleNumber(out double value)
+            {
+                value = 0.0;
+                int start = _at;
+                bool hasDot = false;
+                bool hasDigit = false;
+
+                while (!AtEnd && (char.IsDigit(Current) || (Current == '.' && !hasDot)))
+                {
+                    if (Current == '.')
+                    {
+                        hasDot = true;
+                    }
+                    else
+                    {
+                        hasDigit = true;
+                    }
+
+                    _at++;
+                }
+
+                if (!hasDigit)
+                {
+                    _at = start;
+                    return false;
+                }
+
+                string slice = _text.Substring(start, _at - start);
+
+                if (
+                    !double.TryParse(slice, NumberStyles.Float, CultureInfo.InvariantCulture, out value)
+                    || double.IsNaN(value)
+                    || double.IsInfinity(value)
+                )
+                {
+                    _at = start;
+                    return false;
+                }
+
+                return true;
+            }
+
+            private double ReadMinutesSeconds()
+            {
+                double extra = 0.0;
+                int mark = _at;
+
+                if (TryReadUnsignedSimpleNumber(out double first))
+                {
+                    if (!AtEnd && Current == '\'')
+                    {
+                        _at++;
+                        extra += first / 60.0;
+                        int secMark = _at;
+
+                        if (TryReadUnsignedSimpleNumber(out double sec) && !AtEnd && Current == '"')
+                        {
+                            _at++;
+                            extra += sec / 3600.0;
+                        }
+                        else
+                        {
+                            _at = secMark;
+                        }
+                    }
+                    else if (!AtEnd && Current == '"')
+                    {
+                        _at++;
+                        extra += first / 3600.0;
+                    }
+                    else
+                    {
+                        _at = mark;
                     }
                 }
 
-                throw new CadCalcException("Wrong syntax of vector, maybe ']' missing");
+                return extra;
+            }
+
+            private bool TrySurveyorBearing(out double degrees)
+            {
+                degrees = 0.0;
+                int mark = _at;
+                bool north = char.ToUpperInvariant(_text[_at++]) == 'N';
+
+                while (!AtEnd && (Current == ' ' || Current == '\t'))
+                {
+                    _at++;
+                }
+
+                if (!TryReadUnsignedSimpleNumber(out double offset))
+                {
+                    _at = mark;
+                    return false;
+                }
+
+                if (!AtEnd && (Current == 'd' || Current == 'D'))
+                {
+                    _at++;
+                    offset += ReadMinutesSeconds();
+                }
+
+                while (!AtEnd && (Current == ' ' || Current == '\t'))
+                {
+                    _at++;
+                }
+
+                if (AtEnd || (Current != 'E' && Current != 'e' && Current != 'W' && Current != 'w'))
+                {
+                    _at = mark;
+                    return false;
+                }
+
+                bool east = char.ToUpperInvariant(_text[_at++]) == 'E';
+
+                if (!AtEnd && IsIdentChar(Current))
+                {
+                    _at = mark;
+                    return false;
+                }
+
+                double angle = north
+                    ? (east ? 90.0 - offset : 90.0 + offset)
+                    : (east ? 270.0 + offset : 270.0 - offset);
+                angle %= 360.0;
+
+                if (angle < 0.0)
+                {
+                    angle += 360.0;
+                }
+
+                if (angle >= 360.0)
+                {
+                    angle = 0.0;
+                }
+
+                degrees = angle;
+                return true;
+            }
+
+            private bool TryReadInchesAfterFeet(out double inches)
+            {
+                inches = 0.0;
+                int mark = _at;
+
+                if (!AtEnd && (Current == '-' || Current == ' '))
+                {
+                    _at++;
+                }
+
+                if (AtEnd || Current == ' ' || Current == '\t' || Current == '-')
+                {
+                    _at = mark;
+                    return false;
+                }
+
+                int bodyStart = _at;
+
+                while (!AtEnd)
+                {
+                    char ch = Current;
+
+                    if (ch == '"')
+                    {
+                        string body = _text.Substring(bodyStart, _at - bodyStart).Trim();
+
+                        if (
+                            body.Length > 0
+                            && (
+                                CadUnits.TryUnsignedDecimal(body, out inches)
+                                || CadUnits.TryUnsignedFraction(body, out inches)
+                            )
+                        )
+                        {
+                            _at++;
+                            return true;
+                        }
+
+                        _at = mark;
+                        return false;
+                    }
+
+                    if (!(char.IsDigit(ch) || ch == '.' || ch == '/' || ch == '-' || ch == ' ' || ch == '\t'))
+                    {
+                        _at = mark;
+                        return false;
+                    }
+
+                    _at++;
+                }
+
+                _at = mark;
+                return false;
+            }
+
+            private static double ParseRealText(string text)
+            {
+                if (
+                    !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
+                    || double.IsNaN(value)
+                    || double.IsInfinity(value)
+                )
+                {
+                    throw new CadCalcException("Wrong real number '" + text.ToUpperInvariant() + "'");
+                }
+
+                return value;
             }
 
             private CadCalcValue NumberOf()
@@ -686,7 +1183,7 @@ namespace OpenCAD2D
                 int start = _at;
                 bool real = false;
 
-                while (!AtEnd && (char.IsDigit(Current) || Current == '.'))
+                while (!AtEnd && (char.IsDigit(Current) || (Current == '.' && !real)))
                 {
                     real |= Current == '.';
                     _at++;
@@ -694,7 +1191,6 @@ namespace OpenCAD2D
 
                 if (!AtEnd && (Current == 'e' || Current == 'E'))
                 {
-                    int mark = _at;
                     _at++;
 
                     if (!AtEnd && (Current == '+' || Current == '-'))
@@ -704,20 +1200,68 @@ namespace OpenCAD2D
 
                     if (AtEnd || !char.IsDigit(Current))
                     {
-                        _at = mark;
+                        throw new CadCalcException("Wrong real number exponent");
                     }
-                    else
-                    {
-                        real = true;
 
-                        while (!AtEnd && char.IsDigit(Current))
-                        {
-                            _at++;
-                        }
+                    real = true;
+
+                    while (!AtEnd && char.IsDigit(Current))
+                    {
+                        _at++;
                     }
                 }
 
                 string text = _text.Substring(start, _at - start);
+
+                // Unit suffixes on numbers: feet ('), inches ("), degrees/minutes/seconds (d), radians (r), grads (g).
+                if (!AtEnd && Current == '\'')
+                {
+                    _at++;
+                    double feet = ParseRealText(text);
+                    return TryReadInchesAfterFeet(out double inches)
+                        ? Checked(feet * 12.0 + inches)
+                        : Checked(feet * 12.0);
+                }
+
+                if (!AtEnd && Current == '"')
+                {
+                    _at++;
+                    return Checked(ParseRealText(text));
+                }
+
+                if (!AtEnd && (Current == 'd' || Current == 'D'))
+                {
+                    int next = _at + 1;
+
+                    if (next >= _text.Length || !char.IsLetter(_text[next]))
+                    {
+                        _at++;
+                        double deg = ParseRealText(text);
+                        return Checked(deg + ReadMinutesSeconds());
+                    }
+                }
+
+                if (!AtEnd && (Current == 'r' || Current == 'R'))
+                {
+                    int next = _at + 1;
+
+                    if (next >= _text.Length || !IsIdentChar(_text[next]))
+                    {
+                        _at++;
+                        return Checked(ParseRealText(text) * (180.0 / Math.PI));
+                    }
+                }
+
+                if (!AtEnd && (Current == 'g' || Current == 'G'))
+                {
+                    int next = _at + 1;
+
+                    if (next >= _text.Length || !IsIdentChar(_text[next]))
+                    {
+                        _at++;
+                        return Checked(ParseRealText(text) * 0.9);
+                    }
+                }
 
                 if (
                     !real
@@ -730,20 +1274,45 @@ namespace OpenCAD2D
 
                 if (!real)
                 {
-                    throw new CadCalcException("Integer numbers must be between 2147483647 and -2147483648!");
+                    throw new CadCalcException(IntRangeError);
                 }
 
-                if (
-                    !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
-                    || double.IsNaN(value)
-                    || double.IsInfinity(value)
-                )
-                {
-                    throw new CadCalcException("Wrong real number '" + text.ToUpperInvariant() + "'");
-                }
-
-                return CadCalcValue.Real(value);
+                return CadCalcValue.Real(ParseRealText(text));
             }
+
+            private static string SnapNameOf(string upper)
+            {
+                if (SnapNames.Contains(upper))
+                {
+                    return upper;
+                }
+
+                if (upper.Length > 1 && upper[0] == '_')
+                {
+                    string stripped = upper.Substring(1);
+
+                    if (SnapNames.Contains(stripped))
+                    {
+                        return stripped;
+                    }
+                }
+
+                return null;
+            }
+
+            private static bool IsReservedConstantOrDirection(string upper) =>
+                upper == "PI" || upper == "E" || upper == "N" || upper == "W" || upper == "S";
+
+            private static bool IsKnownFunction(string upper) =>
+                RealFunctions.Contains(upper)
+                || PointFunctions.Contains(upper)
+                || VectorFunctions.ContainsKey(upper)
+                || SnapNameOf(upper) != null
+                || upper == "GETVAR"
+                || upper == "ROT"
+                || upper == "CUR"
+                || upper == "RAD"
+                || IsPairFunction(upper);
 
             private CadCalcValue Named()
             {
@@ -757,7 +1326,22 @@ namespace OpenCAD2D
                 string name = _text.Substring(start, _at - start);
                 string upper = name.ToUpperInvariant();
 
-                if (!Take('('))
+                // Constants and cardinal directions never take an argument list: pi(1) and E(1) leave '(' -> Wrong syntax.
+                switch (upper)
+                {
+                    case "PI":
+                        return CadCalcValue.Real(Math.PI);
+                    case "E":
+                        return CadCalcValue.Real(0.0);
+                    case "N":
+                        return CadCalcValue.Real(90.0);
+                    case "W":
+                        return CadCalcValue.Real(180.0);
+                    case "S":
+                        return CadCalcValue.Real(270.0);
+                }
+
+                if (!IsKnownFunction(upper) || !Take('('))
                 {
                     return Bare(name, upper);
                 }
@@ -767,9 +1351,9 @@ namespace OpenCAD2D
                     return GetVar();
                 }
 
-                if (SnapNames.Contains(upper))
+                if (SnapNameOf(upper) is string snapArg)
                 {
-                    throw new CadCalcException("Function _" + upper + " takes no arguments");
+                    throw new CadCalcException("Function _" + snapArg + " takes no arguments");
                 }
 
                 if (upper == "CUR" || upper == "RAD" || IsPairFunction(upper))
@@ -797,6 +1381,11 @@ namespace OpenCAD2D
                     }
                 }
 
+                if (upper == "NOR" && args.Count == 0)
+                {
+                    return Pick(new CadCalcInput(CadCalcInputKind.Normal, string.Empty));
+                }
+
                 if (IsListing)
                 {
                     return CadCalcValue.Real(1.0);
@@ -821,16 +1410,32 @@ namespace OpenCAD2D
                         return Pick(new CadCalcInput(CadCalcInputKind.Point, string.Empty));
                     case "RAD":
                         return Pick(new CadCalcInput(CadCalcInputKind.Radius, string.Empty));
+                    case "NOR":
+                        return Pick(new CadCalcInput(CadCalcInputKind.Normal, string.Empty));
                     case "MEE":
                     case "VEE":
                     case "VEE1":
                     case "DEE":
-                        CadCalcValue a = Pick(new CadCalcInput(CadCalcInputKind.Snap, "END"));
-                        CadCalcValue b = Pick(new CadCalcInput(CadCalcInputKind.Snap, "END"));
+                        CadCalcValue a = Pick(
+                            new CadCalcInput(CadCalcInputKind.Snap, "END", ">> Select one endpoint for " + upper)
+                        );
+                        CadCalcValue b = Pick(
+                            new CadCalcInput(
+                                CadCalcInputKind.Snap,
+                                "END",
+                                ">> Select another endpoint for " + upper,
+                                mustDifferFromPrevious: upper == "VEE1"
+                            )
+                        );
 
                         if (IsListing)
                         {
                             return a;
+                        }
+
+                        if (upper == "VEE1" && Length(Between(a, b)) < 1E-12)
+                        {
+                            throw new CadCalcException("The two picked endpoints must be different.");
                         }
 
                         return upper == "MEE"
@@ -838,18 +1443,43 @@ namespace OpenCAD2D
                             : upper == "DEE" ? Checked(Length(Between(a, b)))
                             : Unit(upper == "VEE1", Between(a, b));
                     case "ILLE":
-                        var four = new List<CadCalcValue>();
-
-                        for (int i = 0; i < 4; i++)
+                        var four = new List<CadCalcValue>
                         {
-                            four.Add(Pick(new CadCalcInput(CadCalcInputKind.Snap, "END")));
-                        }
+                            Pick(
+                                new CadCalcInput(
+                                    CadCalcInputKind.Snap,
+                                    "END",
+                                    ">> Select one endpoint for ILLE:First line"
+                                )
+                            ),
+                            Pick(
+                                new CadCalcInput(
+                                    CadCalcInputKind.Snap,
+                                    "END",
+                                    ">> Select another endpoint for ILLE:First line"
+                                )
+                            ),
+                            Pick(
+                                new CadCalcInput(
+                                    CadCalcInputKind.Snap,
+                                    "END",
+                                    ">> Select one endpoint for ILLE:Second line"
+                                )
+                            ),
+                            Pick(
+                                new CadCalcInput(
+                                    CadCalcInputKind.Snap,
+                                    "END",
+                                    ">> Select another endpoint for ILLE:Second line"
+                                )
+                            ),
+                        };
 
                         return IsListing ? four[0] : Intersection(four);
                     default:
-                        if (SnapNames.Contains(upper))
+                        if (SnapNameOf(upper) is string snapBare)
                         {
-                            return Pick(new CadCalcInput(CadCalcInputKind.Snap, upper));
+                            return Pick(new CadCalcInput(CadCalcInputKind.Snap, snapBare));
                         }
 
                         if (upper == "GETVAR")
@@ -867,11 +1497,79 @@ namespace OpenCAD2D
                             throw new CadCalcException("Function " + spelled + " requires one argument");
                         }
 
+                        if (PointForm(upper) is string pointForm)
+                        {
+                            throw new CadCalcException(Short + pointForm);
+                        }
+
+                        if (RealFunctions.Contains(upper))
+                        {
+                            throw new CadCalcException("Function " + upper + " requires one argument");
+                        }
+
+                        if (IsListing)
+                        {
+                            return CadCalcValue.Real(1.0);
+                        }
+
+                        object lispValue = _session?.LispIfCreated?.GetValue(upper);
+
+                        if (lispValue == null)
+                        {
+                            throw new CadCalcException("AutoLISP variable " + upper + " has no value");
+                        }
+
+                        if (lispValue is int whole)
+                        {
+                            return CadCalcValue.Integer(whole);
+                        }
+
+                        if (lispValue is double real)
+                        {
+                            return Checked(real);
+                        }
+
+                        if (LispDrawing.PointOf(lispValue) is GeoPoint3 pt)
+                        {
+                            return Checked3(pt.X, pt.Y, pt.Z);
+                        }
+
                         throw new CadCalcException(
-                            RealFunctions.Contains(upper) || PointFunctions.Contains(upper)
-                                ? "Function " + upper + " requires one argument"
-                                : "AutoLISP variable " + name + " has no value"
+                            "Value of AutoLISP variable " + upper + " must be a point, real or integer"
                         );
+                }
+            }
+
+            private static string PointForm(string upper)
+            {
+                switch (upper)
+                {
+                    case "DIST":
+                        return "DIST(p1,p2)";
+                    case "ANG":
+                        return AngForm;
+                    case "ILL":
+                        return "ILL(p1,p2,p3,p4)";
+                    case "ILP":
+                        return "ILP(p1,p2,p3,p4,p5)";
+                    case "VEC":
+                        return "VEC(FromPt,ToPt)";
+                    case "VEC1":
+                        return "VEC1(FromPt,ToPt)";
+                    case "NOR":
+                        return NorForm;
+                    case "DPL":
+                        return "DPL(p,p1,p2)";
+                    case "DPP":
+                        return "DPP(p,p1,p2,p3)";
+                    case "PLT":
+                        return "PLT(p1,p2,t)";
+                    case "PLD":
+                        return "PLD(p1,p2,dist)";
+                    case "CVUNIT":
+                        return CvUnitForm;
+                    default:
+                        return null;
                 }
             }
 
@@ -895,7 +1593,7 @@ namespace OpenCAD2D
                     || !(char.IsLetter(token[0]) || token[0] == '"' || token[0] == '_')
                     || RealFunctions.Contains(upper)
                     || PointFunctions.Contains(upper)
-                    || SnapNames.Contains(upper)
+                    || SnapNameOf(upper) != null
                     || KnownNames.Contains(upper)
                     || VectorFunctions.ContainsKey(upper)
                 )
@@ -964,9 +1662,9 @@ namespace OpenCAD2D
                             return arg;
                         }
 
-                        GeoPoint3 point =
-                            name == "W2U" ? _session.Ucs.ToUcs(arg.Point) : _session.Ucs.ToWorld(arg.Point);
-                        return CadCalcValue.Vector(point.X, point.Y, point.Z);
+                        GeoPoint3 transformed =
+                            name == "W2U" ? ToUcs(_session.Ucs, arg.Point) : ToWorld(_session.Ucs, arg.Point);
+                        return CadCalcValue.Vector(transformed.X, transformed.Y, transformed.Z);
                     case "XOF":
                         return CadCalcValue.Vector(arg.X, 0.0, 0.0);
                     case "YOF":
@@ -975,6 +1673,10 @@ namespace OpenCAD2D
                         return CadCalcValue.Vector(0.0, 0.0, arg.IsVector ? arg.Z : arg.X);
                     case "XYOF":
                         return CadCalcValue.Vector(arg.X, arg.Y, 0.0);
+                    case "XZOF":
+                        return CadCalcValue.Vector(arg.X, 0.0, arg.Z);
+                    case "YZOF":
+                        return CadCalcValue.Vector(0.0, arg.Y, arg.Z);
                     case "RXOF":
                         return CadCalcValue.Real(arg.X);
                     case "RYOF":
@@ -1013,9 +1715,7 @@ namespace OpenCAD2D
                     throw new CadCalcException("The point to be rotated lies on the axis of rotation");
                 }
 
-                double angle = args[args.Count - 1].Number * Math.PI / 180.0;
-                double cos = Math.Cos(angle);
-                double sin = Math.Sin(angle);
+                SinCosDeg(args[args.Count - 1].Number, out double sin, out double cos);
                 CadCalcValue turned = Cross(k, v);
                 double along = Dot(k, v) * (1.0 - cos);
                 return Checked3(
@@ -1052,46 +1752,81 @@ namespace OpenCAD2D
                 return _answers[_next++];
             }
 
-            // cvunit(value,from,to): the units are words, not expressions.
+            // cvunit(value,from_units,to_units): the units are unquoted words from acad.unt (shared via LispUnitTable).
             private CadCalcValue ConvertUnits()
             {
                 CadCalcValue value = Expression();
 
                 if (!Take(','))
                 {
-                    throw new CadCalcException(Short + "CVUNIT(value,from,to)");
+                    throw new CadCalcException(Short + CvUnitForm);
                 }
 
                 string from = Word();
 
                 if (!Take(','))
                 {
-                    throw new CadCalcException(Short + "CVUNIT(value,from,to)");
+                    throw new CadCalcException(Short + CvUnitForm);
                 }
 
                 string to = Word();
 
                 if (!Take(')'))
                 {
-                    throw new CadCalcException("Right parenthesis ')' missing");
+                    throw new CadCalcException(Short + CvUnitForm);
                 }
+
+                ValidateUnitWord(from);
+                ValidateUnitWord(to);
 
                 if (IsListing)
                 {
                     return value;
                 }
 
-                if (
-                    value.IsVector
-                    || !Units.TryGetValue(from, out KeyValuePair<char, double> a)
-                    || !Units.TryGetValue(to, out KeyValuePair<char, double> b)
-                    || a.Key != b.Key
-                )
+                if (value.IsVector)
+                {
+                    if (
+                        !LispUnitTable.TryConvert(value.X, from, to, out double rx)
+                        || !LispUnitTable.TryConvert(value.Y, from, to, out double ry)
+                        || !LispUnitTable.TryConvert(value.Z, from, to, out double rz)
+                    )
+                    {
+                        throw new CadCalcException("CVUNIT failed to convert units");
+                    }
+
+                    return Checked3(rx, ry, rz);
+                }
+
+                if (!LispUnitTable.TryConvert(value.Number, from, to, out double converted))
                 {
                     throw new CadCalcException("CVUNIT failed to convert units");
                 }
 
-                return Checked(value.Number * a.Value / b.Value);
+                return Checked(converted);
+            }
+
+            private static void ValidateUnitWord(string unit)
+            {
+                if (unit.Length == 0)
+                {
+                    throw new CadCalcException(Short + CvUnitForm);
+                }
+
+                string upper = unit.ToUpperInvariant();
+
+                if (IsKnownFunction(upper) || IsReservedConstantOrDirection(upper))
+                {
+                    throw new CadCalcException(Short + CvUnitForm);
+                }
+
+                if (
+                    unit.StartsWith("sq ", StringComparison.OrdinalIgnoreCase)
+                    || unit.StartsWith("cu ", StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    throw new CadCalcException("sq. ft., cu. ft., sq. in., cu. in. are reserved words");
+                }
             }
 
             private string Word()
@@ -1104,10 +1839,7 @@ namespace OpenCAD2D
                     _at++;
                 }
 
-                string raw = _text.Substring(start, _at - start).Trim();
-                return raw.Length >= 2 && raw[0] == '"' && raw[raw.Length - 1] == '"'
-                    ? raw.Substring(1, raw.Length - 2)
-                    : raw;
+                return _text.Substring(start, _at - start).Trim();
             }
 
             private static CadCalcValue Call(string name, List<CadCalcValue> args)
@@ -1116,11 +1848,7 @@ namespace OpenCAD2D
                 {
                     if (args.Count != 1)
                     {
-                        throw new CadCalcException(
-                            args.Count == 0
-                                ? "Function " + name + " requires one argument"
-                                : "Too many arguments to function " + name
-                        );
+                        throw new CadCalcException("Function " + name + " requires one argument");
                     }
 
                     if (args[0].IsVector)
@@ -1139,38 +1867,36 @@ namespace OpenCAD2D
                 switch (name)
                 {
                     case "DIST":
-                        Points(name, args, 2);
+                        Wrong(args.Count != 2 || args.Exists(a => !a.IsVector), "DIST(p1,p2)");
                         return Checked(args[0].Point.DistanceTo(args[1].Point));
                     case "ANG":
                         return Angle(args);
                     case "ILL":
-                        Points(name, args, 4);
+                        Wrong(args.Count != 4 || args.Exists(a => !a.IsVector), "ILL(p1,p2,p3,p4)");
                         return Intersection(args);
                     case "ILP":
                         Wrong(args.Count != 5 || args.Exists(a => !a.IsVector), "ILP(p1,p2,p3,p4,p5)");
-                        Points(name, args, 5);
                         return LinePlane(args);
                     case "VEC":
                     case "VEC1":
                         Wrong(args.Count != 2 || args.Exists(a => !a.IsVector), name + "(FromPt,ToPt)");
-                        Points(name, args, 2);
                         return Unit(name == "VEC1", Between(args[0], args[1]));
                     case "NOR":
                         return Normal(args);
                     case "DPL":
                         Wrong(args.Count != 3 || args.Exists(a => !a.IsVector), "DPL(p,p1,p2)");
-                        Points(name, args, 3);
                         return DistanceToLine(args);
                     case "DPP":
                         Wrong(args.Count != 4 || args.Exists(a => !a.IsVector), "DPP(p,p1,p2,p3)");
-                        Points(name, args, 4);
                         return DistanceToPlane(args);
                     case "PLT":
                         Wrong(
                             args.Count != 3 || !args[0].IsVector || !args[1].IsVector || args[2].IsVector,
                             "PLT(p1,p2,t)"
                         );
-                        return Along(args[0], args[1], args[2].Number * Length(Between(args[0], args[1])));
+                        CadCalcValue span = Between(args[0], args[1]);
+                        double t = args[2].Number;
+                        return Checked3(args[0].X + t * span.X, args[0].Y + t * span.Y, args[0].Z + t * span.Z);
                     case "PLD":
                         Wrong(
                             args.Count != 3 || !args[0].IsVector || !args[1].IsVector || args[2].IsVector,
@@ -1187,24 +1913,6 @@ namespace OpenCAD2D
                 if (wrong)
                 {
                     throw new CadCalcException(Short + form);
-                }
-            }
-
-            private static void Points(string name, List<CadCalcValue> args, int count)
-            {
-                if (args.Count < count)
-                {
-                    throw new CadCalcException("Unexpected argument list for function " + name);
-                }
-
-                if (args.Count > count)
-                {
-                    throw new CadCalcException("Too many arguments to function " + name);
-                }
-
-                if (args.Exists(a => !a.IsVector))
-                {
-                    throw new CadCalcException("Function " + name + " requires vector argument");
                 }
             }
 
@@ -1235,19 +1943,30 @@ namespace OpenCAD2D
 
                 double length = Length(v);
 
-                if (length < 1E-12)
+                if (length < 1E-12 || double.IsInfinity(length))
                 {
-                    throw new CadCalcException("Division by 0");
+                    return CadCalcValue.Vector(0.0, 0.0, 0.0);
                 }
 
                 return Checked3(v.X / length, v.Y / length, v.Z / length);
             }
 
-            // The point a distance from the first point along the way to the second.
+            // The point a distance from the first point along the way to the second (PLD).
             private static CadCalcValue Along(CadCalcValue a, CadCalcValue b, double distance)
             {
-                CadCalcValue way = Unit(true, Between(a, b));
-                return Checked3(a.X + way.X * distance, a.Y + way.Y * distance, a.Z + way.Z * distance);
+                CadCalcValue way = Between(a, b);
+                double length = Length(way);
+
+                if (length < 1E-12)
+                {
+                    throw new CadCalcException("The points 'p1' and 'p2' in function PLD(p1,p2,dist) coincide");
+                }
+
+                return Checked3(
+                    a.X + (way.X / length) * distance,
+                    a.Y + (way.Y / length) * distance,
+                    a.Z + (way.Z / length) * distance
+                );
             }
 
             private static CadCalcValue Cross(CadCalcValue a, CadCalcValue b) =>
@@ -1259,31 +1978,47 @@ namespace OpenCAD2D
             // normal of the plane through three points.
             private static CadCalcValue Normal(List<CadCalcValue> args)
             {
+                Wrong(args.Count < 1 || args.Count > 3 || args.Exists(a => !a.IsVector), NorForm);
+
                 if (args.Count == 1 || args.Count == 2)
                 {
-                    Points("NOR", args, args.Count);
                     CadCalcValue v = args.Count == 1 ? args[0] : Between(args[0], args[1]);
-                    double m = Math.Max(Math.Abs(v.X), Math.Abs(v.Y));
-                    double length = m == 0.0 ? 0.0 : m * Math.Sqrt((v.X / m) * (v.X / m) + (v.Y / m) * (v.Y / m));
+                    double length = Hypot2(v.X, v.Y);
 
                     if (length < 1E-12)
                     {
-                        throw new CadCalcException("The 2D vector in NOR function is zero length");
+                        throw new CadCalcException(
+                            args.Count == 1
+                                ? "The 2D vector for NOR(v) function has zero length"
+                                : "The two 2D points defining line in NOR(p1,p2) function coincide"
+                        );
                     }
 
                     return Checked3(-v.Y / length, v.X / length, 0.0);
                 }
 
-                Wrong(args.Count != 3, "NOR(v), NOR(p1,p2) or NOR(p1,p2,p3)");
-                Points("NOR", args, 3);
                 CadCalcValue normal = Cross(Between(args[0], args[1]), Between(args[0], args[2]));
 
                 if (Length(normal) < 1E-12)
                 {
-                    throw new CadCalcException("The three points defining the plane are coincident or collinear");
+                    throw new CadCalcException("The points in NOR(p1,p2,p3) function coincide or are collinear");
                 }
 
                 return Unit(true, normal);
+            }
+
+            private static double Hypot2(double x, double y)
+            {
+                double m = Math.Max(Math.Abs(x), Math.Abs(y));
+
+                if (m == 0.0)
+                {
+                    return 0.0;
+                }
+
+                double sx = x / m;
+                double sy = y / m;
+                return m * Math.Sqrt(sx * sx + sy * sy);
             }
 
             private static CadCalcValue DistanceToLine(List<CadCalcValue> args)
@@ -1293,7 +2028,7 @@ namespace OpenCAD2D
 
                 if (length < 1E-12)
                 {
-                    throw new CadCalcException("The two points defining the line coincide");
+                    throw new CadCalcException("The two points defining line in function DPL coincide");
                 }
 
                 return Checked(Length(Cross(Between(args[1], args[0]), way)) / length);
@@ -1315,8 +2050,9 @@ namespace OpenCAD2D
             private static CadCalcValue LinePlane(List<CadCalcValue> args)
             {
                 CadCalcValue normal = Cross(Between(args[2], args[3]), Between(args[2], args[4]));
+                double normalLength = Length(normal);
 
-                if (Length(normal) < 1E-12)
+                if (normalLength < 1E-12)
                 {
                     throw new CadCalcException("The three points defining the plane are coincident or collinear");
                 }
@@ -1331,33 +2067,83 @@ namespace OpenCAD2D
 
                 double along = Dot(way, normal);
 
-                if (Math.Abs(along) < 1E-12 * wayLength * Length(normal))
+                if (Math.Abs(along) < 1E-12 * wayLength * normalLength)
                 {
-                    throw new CadCalcException("The line and the plane are parallel");
+                    double dist = Math.Abs(Dot(Between(args[0], args[2]), normal)) / normalLength;
+                    double scale = Math.Max(1.0, Math.Max(Length(args[0]), Length(args[2])));
+                    throw new CadCalcException(
+                        dist <= 1E-12 * scale ? "The line lies on the plane" : "The line is parallel to the plane"
+                    );
                 }
 
                 double t = Dot(Between(args[0], args[2]), normal) / along;
                 return Checked3(args[0].X + t * way.X, args[0].Y + t * way.Y, args[0].Z + t * way.Z);
             }
 
-            // ang(v), ang(p1,p2): the angle of a 2D line from the X axis; ang(apex,p1,p2): the angle between two lines at an apex;
-            // ang(apex,p1,p2,normal): the same counted anticlockwise about a normal.
+            // ang(v), ang(p1,p2): the angle of a 2D line from the X axis; ang(apex,p1,p2): the 2D XY anticlockwise angle
+            // (0..360) from (apex,p1) to (apex,p2); ang(apex,p1,p2,p): the 3D angle counted anticlockwise about p.
             private static CadCalcValue Angle(List<CadCalcValue> args)
             {
-                if (args.Count == 3 || args.Count == 4)
+                Wrong(args.Count < 1 || args.Count > 4 || args.Exists(a => !a.IsVector), AngForm);
+
+                if (args.Count == 3)
                 {
-                    Points("ANG", args, args.Count);
-                    CadCalcValue a = Between(args[0], args[1]);
-                    CadCalcValue b = Between(args[0], args[2]);
+                    double ax = args[1].X - args[0].X;
+                    double ay = args[1].Y - args[0].Y;
+                    double bx = args[2].X - args[0].X;
+                    double by = args[2].Y - args[0].Y;
+                    double cx = args[2].X - args[1].X;
+                    double cy = args[2].Y - args[1].Y;
+                    double aLen = Hypot2(ax, ay);
+                    double bLen = Hypot2(bx, by);
+                    double cLen = Hypot2(cx, cy);
 
-                    if (Length(a) < 1E-12 || Length(b) < 1E-12)
-                    {
-                        throw new CadCalcException("The two points defining a line in function ANG coincide");
-                    }
-
-                    if (args.Count == 3 && Length(Between(args[1], args[2])) < 1E-12)
+                    if (aLen < 1E-12 || bLen < 1E-12 || cLen < 1E-12)
                     {
                         throw new CadCalcException("The 2D points in ANG(apex,p1,p2) function coincide");
+                    }
+
+                    double uax = ax / aLen;
+                    double uay = ay / aLen;
+                    double ubx = bx / bLen;
+                    double uby = by / bLen;
+                    double cross2 = uax * uby - uay * ubx;
+                    double dot2 = uax * ubx + uay * uby;
+                    double deg = Math.Atan2(cross2, dot2) * 180.0 / Math.PI;
+
+                    if (Math.Abs(cross2) < 1E-15 && dot2 > 0.0)
+                    {
+                        deg = 0.0;
+                    }
+                    else if (deg < 0.0)
+                    {
+                        deg += 360.0;
+                    }
+
+                    if (deg >= 360.0)
+                    {
+                        deg = 0.0;
+                    }
+
+                    return Checked(deg);
+                }
+
+                if (args.Count == 4)
+                {
+                    CadCalcValue a = Between(args[0], args[1]);
+                    CadCalcValue b = Between(args[0], args[2]);
+                    CadCalcValue w = Between(args[0], args[3]);
+
+                    if (
+                        Length(a) < 1E-12
+                        || Length(b) < 1E-12
+                        || Length(Between(args[1], args[2])) < 1E-12
+                        || Length(w) < 1E-12
+                        || Length(Between(args[1], args[3])) < 1E-12
+                        || Length(Between(args[2], args[3])) < 1E-12
+                    )
+                    {
+                        throw new CadCalcException("Points in ANG(apex,p1,p2,p) function coincide");
                     }
 
                     double cos = Dot(a, b);
@@ -1365,7 +2151,7 @@ namespace OpenCAD2D
                     double crossLen = Length(cross);
                     double aLen = Length(a);
                     double bLen = Length(b);
-                    bool scaled = false;
+                    double wLen = Length(w);
 
                     if (
                         double.IsNaN(cos)
@@ -1381,46 +2167,21 @@ namespace OpenCAD2D
                         crossLen = Length(cross);
                         aLen = 1.0;
                         bLen = 1.0;
-                        scaled = true;
+                        w = Unit(true, w);
+                        wLen = 1.0;
                     }
 
-                    double degrees;
+                    double theta = Math.Atan2(crossLen, cos) * 180.0 / Math.PI;
+                    double orient = Dot(cross, w);
 
-                    if (args.Count == 3)
+                    if (crossLen > 1E-12 * aLen * bLen && Math.Abs(orient) <= 1E-12 * crossLen * wLen)
                     {
-                        degrees = Math.Atan2(crossLen, cos) * 180.0 / Math.PI;
-                    }
-                    else
-                    {
-                        double theta = Math.Atan2(crossLen, cos) * 180.0 / Math.PI;
-                        CadCalcValue w = Between(args[0], args[3]);
-                        double wLen = Length(w);
-
-                        if (wLen < 1E-12)
-                        {
-                            throw new CadCalcException(
-                                "Point 'p' in ANG(apex,p1,p2,p) function lies on plane (apex,p1,p2)"
-                            );
-                        }
-
-                        if (scaled)
-                        {
-                            w = Unit(true, w);
-                            wLen = 1.0;
-                        }
-
-                        double orient = Dot(cross, w);
-
-                        if (crossLen > 1E-12 * aLen * bLen && Math.Abs(orient) <= 1E-12 * crossLen * wLen)
-                        {
-                            throw new CadCalcException(
-                                "Point 'p' in ANG(apex,p1,p2,p) function lies on plane (apex,p1,p2)"
-                            );
-                        }
-
-                        degrees = orient < 0.0 ? 360.0 - theta : theta;
+                        throw new CadCalcException(
+                            "Point 'p' in ANG(apex,p1,p2,p) function lies on plane (apex,p1,p2)"
+                        );
                     }
 
+                    double degrees = orient < 0.0 ? 360.0 - theta : theta;
                     return Checked(degrees);
                 }
 
@@ -1429,7 +2190,6 @@ namespace OpenCAD2D
 
                 if (args.Count == 1)
                 {
-                    Points("ANG", args, 1);
                     dx = args[0].X;
                     dy = args[0].Y;
 
@@ -1440,7 +2200,6 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    Points("ANG", args, 2);
                     dx = args[1].X - args[0].X;
                     dy = args[1].Y - args[0].Y;
 
@@ -1494,6 +2253,43 @@ namespace OpenCAD2D
                 return Checked3(a.X + t * rUnit.X, a.Y + t * rUnit.Y, a.Z + t * rUnit.Z);
             }
 
+            private static void SinCosDeg(double degrees, out double sin, out double cos)
+            {
+                double rem = degrees % 360.0;
+
+                if (rem < 0.0)
+                {
+                    rem += 360.0;
+                }
+
+                if (rem == 0.0 || rem == 360.0)
+                {
+                    sin = 0.0;
+                    cos = 1.0;
+                }
+                else if (rem == 90.0)
+                {
+                    sin = 1.0;
+                    cos = 0.0;
+                }
+                else if (rem == 180.0)
+                {
+                    sin = 0.0;
+                    cos = -1.0;
+                }
+                else if (rem == 270.0)
+                {
+                    sin = -1.0;
+                    cos = 0.0;
+                }
+                else
+                {
+                    double rad = degrees * (Math.PI / 180.0);
+                    sin = Math.Sin(rad);
+                    cos = Math.Cos(rad);
+                }
+            }
+
             private static CadCalcValue Real(string name, CadCalcValue arg)
             {
                 double x = arg.Number;
@@ -1502,24 +2298,31 @@ namespace OpenCAD2D
                 switch (name)
                 {
                     case "SIN":
-                        return Checked(Math.Sin(x * ToRadians));
+                        SinCosDeg(x, out double s, out _);
+                        return Checked(s);
                     case "COS":
-                        return Checked(Math.Cos(x * ToRadians));
+                        SinCosDeg(x, out _, out double c);
+                        return Checked(c);
                     case "TANG":
                         if (Math.Abs(Math.IEEERemainder(x - 90.0, 180.0)) < 1E-12)
                         {
                             throw new CadCalcException("Function TANG does not accept arguments 90+k*180 degrees");
                         }
 
-                        return Checked(Math.Tan(x * ToRadians));
+                        SinCosDeg(x, out double ts, out double tc);
+                        return Checked(ts == 0.0 ? 0.0 : ts / tc);
                     case "ASIN":
                     case "ACOS":
-                        if (x < -1.0 || x > 1.0)
+                        if (x < -1.1 || x > 1.1)
                         {
                             throw new CadCalcException("Argument to ASIN, ACOS must be between -1 and 1");
                         }
 
-                        return Checked((name == "ASIN" ? Math.Asin(x) : Math.Acos(x)) / ToRadians);
+                        double clamped =
+                            x > 1.0 ? 1.0
+                            : x < -1.0 ? -1.0
+                            : x;
+                        return Checked((name == "ASIN" ? Math.Asin(clamped) : Math.Acos(clamped)) / ToRadians);
                     case "ATAN":
                         return Checked(Math.Atan(x) / ToRadians);
                     case "LN":
@@ -1535,7 +2338,7 @@ namespace OpenCAD2D
                     case "EXP10":
                         return Checked(Math.Pow(10.0, x));
                     case "SQR":
-                        return arg.IsInteger ? Whole(x * x) : Checked(x * x);
+                        return Checked(x * x);
                     case "SQRT":
                         if (x < 0.0)
                         {
@@ -1544,27 +2347,75 @@ namespace OpenCAD2D
 
                         return Checked(Math.Sqrt(x));
                     case "ABS":
-                        return arg.IsInteger ? Whole(Math.Abs(x)) : Checked(Math.Abs(x));
+                        return Checked(Math.Abs(x));
                     case "ROUND":
-                    case "TRUNC":
-                        double whole =
-                            name == "ROUND" ? Math.Floor(x + 0.5)
-                            : x < 0.0 ? Math.Ceiling(x)
-                            : Math.Floor(x);
+                        double rounded = Math.Floor(x + 0.5);
 
-                        if (whole > int.MaxValue || whole < int.MinValue)
+                        if (rounded > int.MaxValue || rounded < int.MinValue)
                         {
                             throw new CadCalcException(
                                 "Argument to ROUND and TRUNC must be between 2147483647 and -2147483648"
                             );
                         }
 
-                        return CadCalcValue.Integer((long)whole);
+                        return CadCalcValue.Integer((long)rounded);
+                    case "TRUNC":
+                        if (x > int.MaxValue || x < int.MinValue)
+                        {
+                            throw new CadCalcException(
+                                "Argument to ROUND and TRUNC must be between 2147483647 and -2147483648"
+                            );
+                        }
+
+                        double truncated = x < 0.0 ? Math.Ceiling(x) : Math.Floor(x);
+                        return CadCalcValue.Integer((long)truncated);
                     case "R2D":
                         return Checked(x / ToRadians);
                     default:
                         return Checked(x * ToRadians);
                 }
+            }
+
+            private static double Sum(double a, double b, double sign)
+            {
+                double sum = a + sign * b;
+                double scale = Math.Max(Math.Abs(a), Math.Abs(b));
+                double mag = Math.Abs(sum);
+
+                if (scale == 0.0 || double.IsNaN(sum) || double.IsInfinity(sum) || mag <= 1E-16 || mag > 0.5 * scale)
+                {
+                    return sum;
+                }
+
+                if (mag < 1E-15 * scale)
+                {
+                    return 0.0;
+                }
+
+                int power = 14 - (int)Math.Floor(Math.Log10(scale));
+
+                if (power >= -308 && power <= 308)
+                {
+                    double rounded;
+
+                    if (power >= 0)
+                    {
+                        double factor = Math.Pow(10.0, power);
+                        rounded = Math.Round(sum * factor, MidpointRounding.AwayFromZero) / factor;
+                    }
+                    else
+                    {
+                        double step = Math.Pow(10.0, -power);
+                        rounded = Math.Round(sum / step, MidpointRounding.AwayFromZero) * step;
+                    }
+
+                    if (Math.Abs(rounded - sum) <= 1E-16 * scale)
+                    {
+                        return rounded;
+                    }
+                }
+
+                return sum;
             }
 
             private static CadCalcValue Add(CadCalcValue a, CadCalcValue b, double sign)
@@ -1576,7 +2427,7 @@ namespace OpenCAD2D
 
                 if (a.IsVector)
                 {
-                    return Checked3(a.X + sign * b.X, a.Y + sign * b.Y, a.Z + sign * b.Z);
+                    return Checked3(Sum(a.X, b.X, sign), Sum(a.Y, b.Y, sign), Sum(a.Z, b.Z, sign));
                 }
 
                 if (a.IsInteger && b.IsInteger)
@@ -1584,7 +2435,7 @@ namespace OpenCAD2D
                     return Whole(a.X + sign * b.X);
                 }
 
-                return Checked(a.X + sign * b.X);
+                return Checked(Sum(a.X, b.X, sign));
             }
 
             private static CadCalcValue Multiply(CadCalcValue a, CadCalcValue b)
@@ -1624,8 +2475,26 @@ namespace OpenCAD2D
                 return Checked(a.X / b.Number);
             }
 
-            private static CadCalcValue Whole(double value) =>
-                value > int.MaxValue || value < int.MinValue ? Checked(value) : CadCalcValue.Integer((long)value);
+            private static CadCalcValue CrossProduct(CadCalcValue a, CadCalcValue b)
+            {
+                if (!a.IsVector || !b.IsVector)
+                {
+                    throw new CadCalcException("Operator '&' requires vector operands");
+                }
+
+                CadCalcValue c = Cross(a, b);
+                return Checked3(c.X, c.Y, c.Z);
+            }
+
+            private static CadCalcValue Whole(double value)
+            {
+                if (value > int.MaxValue || value < int.MinValue)
+                {
+                    throw new CadCalcException(IntRangeError);
+                }
+
+                return CadCalcValue.Integer((long)value);
+            }
 
             private static CadCalcValue Checked(double value)
             {

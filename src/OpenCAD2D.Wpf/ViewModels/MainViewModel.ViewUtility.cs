@@ -314,7 +314,7 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            _quickCalc = _quickCalc ?? new QuickCalcViewModel(PickForCalc, text => CommandText = text);
+            _quickCalc = _quickCalc ?? new QuickCalcViewModel(PickForCalc, text => CommandText = text, () => Session);
             ShowQuickCalc(_quickCalc);
             return true;
         }

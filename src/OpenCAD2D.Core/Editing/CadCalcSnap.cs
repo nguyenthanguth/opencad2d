@@ -94,6 +94,18 @@ namespace OpenCAD2D
             return Snap(session, kind, handle, pick, fromLast ? session.LastPoint : (GeoPoint2?)null);
         }
 
+        /// <summary>As <see cref="Snap(CadCommandSession, string, string, GeoPoint2)"/>, preserving the 3D world Z of the snapped entity (or ELEVATION when OSNAPZ=1).</summary>
+        internal static GeoPoint3? Snap3(CadCommandSession session, string mode, string handle, GeoPoint2 pick)
+        {
+            CadSnapKind kind = KindOf(mode);
+            bool fromLast = kind == CadSnapKind.Perpendicular || kind == CadSnapKind.Tangent;
+            GeoPoint2? from = fromLast ? session.LastPoint : (GeoPoint2?)null;
+            CadSnapResult found = SnapOnObject(session, kind, handle, pick, from, null, out PickIndex whole);
+            return found != null
+                ? ResolveSnap3(session, found, kind == CadSnapKind.Intersection ? null : handle, whole)
+                : (GeoPoint3?)null;
+        }
+
         /// <summary>
         /// The object-snap search half-width in drawing units, as AutoCAD 2021 sizes it for <c>(osnap)</c> and CAL's snap
         /// functions: <c>APERTURE</c> pixels (default 10) divided by the current view's pixels per unit.
@@ -198,6 +210,16 @@ namespace OpenCAD2D
                 return null;
             }
 
+            return ResolveSnap3(session, found, null, space);
+        }
+
+        private static GeoPoint3 ResolveSnap3(
+            CadCommandSession session,
+            CadSnapResult found,
+            string fallbackHandle,
+            PickIndex space
+        )
+        {
             double z = 0.0;
             CadSystemVariable osnapzVar = session.Registry.FindVariable("OSNAPZ");
             double[] osnapzVals = osnapzVar?.GetNumbers(session);
@@ -211,18 +233,23 @@ namespace OpenCAD2D
             {
                 z = found.ExplicitZ.Value;
             }
-            else if (!string.IsNullOrEmpty(found.Handle))
+            else
             {
-                DxfEntity entity = session.Document.FindEntity(found.Handle);
-                DisplayList2 list = (space ?? session.Document.GetPickIndex(session.Document.WorkingSpace)).List;
-                bool preferOrigin = found.Kind == CadSnapKind.Insertion;
+                string entityHandle = !string.IsNullOrEmpty(found.Handle) ? found.Handle : fallbackHandle;
 
-                if (
-                    entity != null
-                    && CadCommands.TryEntityZAt(entity, found.Point, out double entityZ, list, preferOrigin)
-                )
+                if (!string.IsNullOrEmpty(entityHandle))
                 {
-                    z = entityZ;
+                    DxfEntity entity = session.Document.FindEntity(entityHandle);
+                    DisplayList2 list = (space ?? session.Document.GetPickIndex(session.Document.WorkingSpace)).List;
+                    bool preferOrigin = found.Kind == CadSnapKind.Insertion;
+
+                    if (
+                        entity != null
+                        && CadCommands.TryEntityZAt(entity, found.Point, out double entityZ, list, preferOrigin)
+                    )
+                    {
+                        z = entityZ;
+                    }
                 }
             }
 
@@ -250,15 +277,28 @@ namespace OpenCAD2D
             PickIndex space = null
         )
         {
+            CadSnapResult found = SnapOnObject(session, kind, handle, pick, from, space, out _);
+            return found != null ? found.Point : (GeoPoint2?)null;
+        }
+
+        private static CadSnapResult SnapOnObject(
+            CadCommandSession session,
+            CadSnapKind kind,
+            string handle,
+            GeoPoint2 pick,
+            GeoPoint2? from,
+            PickIndex space,
+            out PickIndex whole
+        )
+        {
+            whole = space ?? session.Document.GetPickIndex(session.Document.WorkingSpace);
+
             if (kind == CadSnapKind.Intersection)
             {
                 // Two objects meet at an intersection: any crossing of objects entering the APERTURE box around the pick,
                 // however far from the pick the crossing lies (measured in AutoCAD 2021 CAL int).
-                return SnapAt(session, CadSnapModes.Intersection, pick, from, space);
+                return SnapAtResult(session, CadSnapModes.Intersection, pick, from, space);
             }
-
-            CadDocument document = session.Document;
-            PickIndex whole = space ?? document.GetPickIndex(document.WorkingSpace);
 
             // The object alone, however far from the pick its points lie.
             PickIndex index = Only(whole, new[] { handle }, pick, out double aperture);
@@ -278,13 +318,7 @@ namespace OpenCAD2D
                 IgnoreHatchObjects = IgnoreHatchObjects(session),
             };
             CadSnapResult found = snap.Snap(index, pick, aperture, from);
-
-            if (found == null || found.Kind != kind)
-            {
-                return null;
-            }
-
-            return found.Point;
+            return found != null && found.Kind == kind ? found : null;
         }
 
         /// <summary>
@@ -455,6 +489,58 @@ namespace OpenCAD2D
 
             refusal = StraightSegment;
             return null;
+        }
+
+        /// <summary>
+        /// The unit normal vector of a circle, arc, or 2D polyline in the session's current UCS, for CAL's 0-argument
+        /// <c>nor</c> / <c>nor()</c>; null for any other entity, which AutoCAD refuses with "Improper type of object picked.".
+        /// </summary>
+        internal static GeoVector3? Normal(CadCommandSession session, string handle)
+        {
+            DxfEntity entity = session.Document.FindEntity(handle);
+            GeoVector3 world;
+
+            if (entity is DxfCircle circle)
+            {
+                world = circle.Normal;
+            }
+            else if (entity is DxfArc arc)
+            {
+                world = arc.Normal;
+            }
+            else if (entity is DxfPolyline light)
+            {
+                world = light.Normal;
+            }
+            else if (entity is DxfPolyline2d heavy)
+            {
+                world = heavy.Normal;
+            }
+            else
+            {
+                return null;
+            }
+
+            double len = world.Length;
+            GeoVector3 unit =
+                len > 1E-12
+                    ? new GeoVector3(world.X / len, world.Y / len, world.Z / len)
+                    : new GeoVector3(0.0, 0.0, 1.0);
+
+            if (session.Ucs.IsWorld)
+            {
+                return unit;
+            }
+
+            CadUcs ucs = session.Ucs;
+            double ux = unit.DotProduct(ucs.XAxis);
+            double uy = unit.DotProduct(ucs.YAxis);
+            double uz = unit.DotProduct(ucs.ZAxis);
+            return new GeoVector3(
+                Math.Abs(ux) < 1E-14 ? 0.0 : ux,
+                Math.Abs(uy) < 1E-14 ? 0.0 : uy,
+                Math.Abs(uz) < 1E-14 ? 0.0 : uz
+            );
         }
 
         /// <summary>

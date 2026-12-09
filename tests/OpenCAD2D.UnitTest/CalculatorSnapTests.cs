@@ -44,7 +44,7 @@ namespace OpenCAD2D.UnitTest
         [InlineData("cvunit(1,mm,m)", "0.001")]
         [InlineData("cvunit(1,inch,mm)", "25.4")]
         [InlineData("cvunit(2.5,m,cm)", "250")]
-        [InlineData("cvunit(180,deg,rad)", "3.14159265")]
+        [InlineData("cvunit(180,degree,radian)", "3.14159265")]
         [InlineData("log(100)", "2")]
         [InlineData("pi", "3.14159265")]
         public void Calculator_Evaluates_AsAutoCADsCommandLineWritesIt(string expression, string expected)

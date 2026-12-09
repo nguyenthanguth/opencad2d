@@ -481,17 +481,20 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// CAL: "&gt;&gt; Expression:", evaluated by the geometry calculator, which asks for what the expression picks in the
-        /// drawing, in the order it meets it: <c>cur</c> "&gt;&gt; Enter a point:", a snap function such as <c>end</c> "&gt;&gt;
-        /// Select entity for END snap:" (an object that has no such point is "Improper type of object picked.", a pick on
-        /// nothing "No object picked.", and the prompt comes again), <c>rad</c> "&gt;&gt; Select circle, arc or polyline segment
-        /// for RAD function:"; a straight segment of a polyline is "Polyline arc segment must be picked.". <c>getvar(name)</c> reads a
-        /// system variable of the session, <c>w2u</c> and <c>u2w</c> change points to and from the user coordinate system, and
-        /// <c>rot</c>, <c>xof</c>, <c>yof</c>, <c>zof</c>, <c>xyof</c>, <c>rxof</c>, <c>ryof</c> and <c>rzof</c> turn a point or take a vector
-        /// apart. The value is written as AutoCAD 2021's CAL writes it (<c>120,80,0</c>), and given to the window
-        /// (QuickCalc takes it where it asked); a wrong expression writes "Error:" and why, and asks again. Typed as 'CAL at a
-        /// prompt, the prompt is "&gt;&gt;&gt;&gt; Expression:", nothing is written for the value, and the value is typed at
-        /// the prompt the command was waiting at once it resumes.
+        /// CAL: "&gt;&gt; Expression:" (empty Enter re-prompts; Esc cancels), evaluated by the geometry calculator
+        /// (including polar/cylindrical/spherical/<c>@</c>/<c>*</c> vectors, feet-inches and angle literals, cross product
+        /// <c>&amp;</c>, AutoLISP variables and top-level <c>x=expr</c> assignment, <c>getvar(name)</c>, <c>w2u</c>/<c>u2w</c>,
+        /// <c>rot</c>, <c>xof</c>/<c>yof</c>/<c>zof</c>/<c>xyof</c>/<c>xzof</c>/<c>yzof</c>/<c>rxof</c>/<c>ryof</c>/<c>rzof</c>).
+        /// Asks for drawing picks in expression order, preserving 3D Z / <c>ELEVATION</c> and returning UCS coordinates:
+        /// <c>cur</c> "&gt;&gt; Enter a point:", snaps such as <c>end</c> (with optional leading <c>_</c>) "&gt;&gt; Select
+        /// entity for END snap:", <c>mee</c>/<c>dee</c>/<c>vee</c>/<c>vee1</c>/<c>ille</c> endpoint picks (<c>vee1</c>
+        /// rejects coincident endpoints), <c>rad</c> "&gt;&gt; Select circle, arc or polyline segment for RAD function:"
+        /// (a straight polyline segment says "Polyline arc segment must be picked."), and <c>nor</c>/<c>nor()</c>
+        /// "&gt;&gt; Select circle, arc or polyline for NOR function:" (unit normal in UCS, leaving <c>LASTPOINT</c>
+        /// unchanged). The value is written as AutoCAD 2021's CAL writes it (<c>120,80,0</c>) and given to the window; a
+        /// wrong expression writes "Error:" and why and asks again. Typed as 'CAL at a prompt, the prompt is
+        /// "&gt;&gt;&gt;&gt; Expression:", nothing is written for the value, and the value is typed at the parent prompt
+        /// once it resumes; a nested CAL command writes its result normally.
         /// </summary>
         private static IEnumerable<CadPrompt> Calculate(CadCommandContext c)
         {
@@ -503,13 +506,15 @@ namespace OpenCAD2D
 
                 if (expression == null)
                 {
-                    yield break;
+                    continue;
                 }
 
                 var answers = new List<CadCalcValue>();
+                IReadOnlyList<CadCalcInput> inputs = CadCalculator.Inputs(expression);
 
-                foreach (CadCalcInput input in CadCalculator.Inputs(expression))
+                for (int i = 0; i < inputs.Count; i++)
                 {
+                    CadCalcInput input = inputs[i];
                     bool answered = false;
 
                     while (!answered)
@@ -523,8 +528,10 @@ namespace OpenCAD2D
                                 yield break;
                             }
 
-                            GeoPoint3 point = P3(c.Input.Point);
-                            answers.Add(CadCalcValue.Vector(point.X, point.Y, point.Z));
+                            GeoPoint3 world = InputPoint3(c);
+                            c.Session.SetLastPoint(world);
+                            GeoPoint3 ucs = CadCalculator.ToUcs(c.Session.Ucs, world);
+                            answers.Add(CadCalcValue.Vector(ucs.X, ucs.Y, ucs.Z));
                             answered = true;
                             continue;
                         }
@@ -556,7 +563,27 @@ namespace OpenCAD2D
                             continue;
                         }
 
-                        GeoPoint2? snapped = CadCalcSnap.Snap(c.Session, input.Mode, c.Input.Handles[0], c.Input.Point);
+                        if (input.Kind == CadCalcInputKind.Normal)
+                        {
+                            GeoVector3? normal = CadCalcSnap.Normal(c.Session, c.Input.Handles[0]);
+
+                            if (normal == null)
+                            {
+                                c.Write(CadCalcSnap.ImproperType);
+                                continue;
+                            }
+
+                            answers.Add(CadCalcValue.Vector(normal.Value.X, normal.Value.Y, normal.Value.Z));
+                            answered = true;
+                            continue;
+                        }
+
+                        GeoPoint3? snapped = CadCalcSnap.Snap3(
+                            c.Session,
+                            input.Mode,
+                            c.Input.Handles[0],
+                            c.Input.Point
+                        );
 
                         if (snapped == null)
                         {
@@ -564,8 +591,24 @@ namespace OpenCAD2D
                             continue;
                         }
 
-                        c.Session.SetLastPoint(P3(snapped.Value, DrawingElevation(c)));
-                        answers.Add(CadCalcValue.Vector(snapped.Value.X, snapped.Value.Y, 0.0));
+                        GeoPoint3 snapWorld = snapped.Value;
+                        GeoPoint3 snapUcs = CadCalculator.ToUcs(c.Session.Ucs, snapWorld);
+                        CadCalcValue picked = CadCalcValue.Vector(snapUcs.X, snapUcs.Y, snapUcs.Z);
+
+                        if (
+                            input.MustDifferFromPrevious
+                            && answers.Count > 0
+                            && answers[answers.Count - 1].Point.DistanceTo(picked.Point) < 1E-12
+                        )
+                        {
+                            c.Write("The two picked endpoints must be different.");
+                            answers.RemoveAt(answers.Count - 1);
+                            i -= 2;
+                            break;
+                        }
+
+                        c.Session.SetLastPoint(snapWorld);
+                        answers.Add(picked);
                         answered = true;
                     }
                 }
@@ -583,7 +626,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (c.Session.IsTransparent)
+                if (c.Session.IsTransparent && !c.Session.IsNested)
                 {
                     c.TransparentResult = value.ToTyped();
                 }

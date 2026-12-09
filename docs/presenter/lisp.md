@@ -1333,14 +1333,24 @@ the segments by default, so `(inters '(0 0) '(1 0) '(5 -5) '(5 5))` is `nil` and
 meet at `(5.0 0.0)`; parallel lines and skew lines in space give `nil`, and two-dimensional points give a two-dimensional
 point. A point of the wrong kind is `bad argument type: 2D/3D point: 5` for `(polar 5 0 1)`, and for `inters`, `distance`, `angle` and `cvunit`; a point with any coordinate above `1e99` in magnitude raises `invalid point`.
 
-`(cvunit value from to)` converts a number or a 2D/3D point with a table of the presenter's own: lengths (mm, cm, m, km, inch or in, foot or ft, yard
-or yd, mile), angles (degree, radian, grad), areas and volumes written as "square" or "cubic" before a length (`"square foot"`), masses (g,
-kg, lb) and times (second, minute, hour, day). `(cvunit 1 "inch" "mm")` is `25.4`, `(cvunit 1 "square foot" "square inch")`
-is `144.0`, `(cvunit '(1 2) "inch" "mm")` is `(25.4 50.8)`, and a unit that is unknown or does not match,
-`(cvunit 1 "inch" "gallon")`, is `nil`. The table is the presenter's own, with the temperatures of AutoCAD's acad.unt added:
-kelvin (`k`), celsius (`centigrade`, `c`), rankine and fahrenheit, which are converted by AutoCAD's own factors and offsets, so that
-`(cvunit 100 "celsius" "fahrenheit")` is `212.0` (211.9999999920584 to 15 places, the noise of AutoCAD's constants, which are
-used as they are), `(cvunit 0 "kelvin" "fahrenheit")` is `-459.67`, and a temperature and a length give `nil`.
+`(cvunit value from to)` converts a number or a 2D/3D point with a shared `acad.unt`-based table (also used by `CAL`):
+lengths (`mm`, `cm`, `dm`, `m`, `km`, `micron`, `mil`, `in`/`inch`/`"`, `ft`/`foot`/`'`, `yd`/`yard`, `mi`/`mile`), angles
+(`degree`, `radian`, `grad`, `circle`, `quadrant`), areas (`square <length>`, `sq_ft`, `sq_in`, `sq_inch`, `sq_mm`, `sq_m`,
+`square_feet`, `square_inches`, `acre`, `hectare`), volumes (`cubic <length>`, `cu_ft`, `cu_in`, `cu_inch`, `cu_mm`,
+`cubic_feet`, `cubic_yards`, `liter`, `gallon`, `cc`, `ml`), masses (`g`, `kg`, `lb`, `oz`, `ton`, `tonne`), times
+(`sec`/`second`, `min`/`minute`, `hr`/`hour`, `day`, `week`, `year`) and temperatures (`kelvin`/`k`,
+`celsius`/`centigrade`/`c`, `rankine`, `fahrenheit`). `(cvunit 1 "inch" "mm")` is `25.4`, `(cvunit 1 "sq_inch" "sq_mm")` is
+`645.16`, `(cvunit 1 "square foot" "square inch")` is `144.0`, `(cvunit '(1 2) "inch" "mm")` is `(25.4 50.8)`, and a unit
+that is unknown or does not match, `(cvunit 1 "inch" "gallon")`, is `nil`. Temperatures use AutoCAD's `acad.unt` factors
+and offsets, so that `(cvunit 100 "celsius" "fahrenheit")` is `212.0` (211.9999999920584 to 15 places, the noise of
+AutoCAD's constants, which are used as they are), `(cvunit 0 "kelvin" "fahrenheit")` is `-459.67`, and a temperature and a
+length give `nil`.
+
+`(cal expr)` evaluates a geometry calculator expression string in the current session (matching AutoCAD 2021's
+`geomcal.arx`), reading and assigning AutoLISP variables and returning an integer, real or 3D point list; a calculator error
+writes `Error:` and the reason and returns `nil`, and non-string or wrong-arity arguments return `nil`. Interactive picking
+functions (`cur`, snap functions such as `end`, `rad`, `nor`, `mee`/`dee`/`vee`/`vee1`/`ille`) do not prompt for picks
+from `(cal)` here; expressions such as `(cal "cur")` and `(cal "end")` write `Error:` / `No object picked.` and return `nil`.
 
 `(trans pt from to [disp])` converts a point or a vector between systems: 0 is the WCS, 1 the UCS, 2 the DCS (the same as the
 WCS here, since the presenter's views are in plan), 3 the paper space DCS, an entity name its ECS, or a 2D/3D extrusion vector as a list (a zero extrusion vector maps points to `(0.0 0.0 0.0)`; `+Z` of any length is the WCS, another extrusion vector up to

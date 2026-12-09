@@ -1367,44 +1367,71 @@ in AutoCAD 2021 (probed: `Surface.CreateOffsetSurface` and `CreateFilletSurface`
 kinds matches every plain SURFACE and none is told from another; Material and Position Marker match nothing the presenter
 holds. The redefine prompt `A Filter with this name already exists.` is not built.
 
-QUICKCALC (`QC`) shows the QuickCalc palette, which stays open while commands run: the input, evaluated by Enter or =, the
+QUICKCALC (`QC`) shows the QuickCalc palette, which stays open while commands run: the input, evaluated by Enter or =
+against the active drawing's session (so `getvar`, `w2u`/`u2w` and AutoLISP variables use the current drawing and UCS), the
 history (a line double-clicked comes back), the number pad with its memory (MC, MR, MS, M+, M-), Scientific (sin, cos, tan
 as `tang`, log, 10^x, asin, acos, atan, ln, e^x, r2d, d2r, abs, rnd, trunc), Clear, Clear History, Paste value to command
 line, and the buttons that pick in the drawing: Get Coordinates, Distance Between Two Points, Angle of Line Defined by Two
 Points, Intersection of Two Lines Defined by Four Points, each asking `>> Enter a point:` through CAL and putting the value
 into the input (refused while a command runs, `Acquiring points from the drawing area is not possible during a command`).
-CAL asks `>> Expression:` and writes the value as AutoCAD 2021's command line does, whatever the units: a whole number as
-it is, a real number to nine significant digits, a point as `x,y,z`. `1+2*3` is 7, `sqrt(16)+2` 6, `dist([0,0],[300,400])`
-500, `1/3` 0.333333333, `ang([0,0],[300,400])` 53.1301024, `[100,50]+[20,30]` 120,80,0; `2^3^2` is 64 (the powers are taken
-from the left). It asks for what the expression picks in the drawing, in the order it meets it: `cur` `>> Enter a point:`;
-the snap functions `end`, `ins`, `int`, `mid`, `cen`, `nea`, `nod`, `qua`, `per` and `tan` `>> Select entity for END snap:`
-(the point of the object picked that the snap gives, wherever on it the pick lay: `end` the end nearest the pick, `qua`
-the nearest quadrant; `per` and `tan` from the last point, the foot or touching point nearest the pick; `int` finds the
-crossing of two objects entering the `APERTURE`-pixel box around the pick at the current view's scale, however far from the
-pick the crossing lies; an object with no such point says `Improper type of object picked.`, a pick on nothing `No object
-picked.`, and the prompt comes again); `rad` `>> Select circle, arc or polyline segment for RAD function:` (a circle, an
-arc, or the arc segment of a polyline nearest the pick, whose radius it gives; a straight segment of a polyline is `Polyline arc
-segment must be picked.`, any other object `Improper type of object picked.`); and `mee`, `vee`, `vee1`, `dee` and `ille`, which pick two or four ends. `dist(end,end)`
-picks two ends. The vector functions are `vec(p1,p2)`, `vec1`, `nor(v)`, `nor(p1,p2)`, `nor(p1,p2,p3)`, `dpl(p,p1,p2)`,
-`dpp(p,p1,p2,p3)`, `plt(p1,p2,t)`, `pld(p1,p2,dist)`, `ilp`, `ang(apex,p1,p2)` and `ang(apex,p1,p2,normal)`, `abs` of a
-point is its length, and `cvunit(value,from,to)` converts the common units of length (mm, cm, m, km, inch, ft, yd, mile,
-micron) and angle (degrees, radians, grads). `tan` is the snap, not the tangent of an angle (`tang`, as AutoCAD's); `app`
-is no function of AutoCAD 2021's CAL. A wrong expression writes `Error:` and AutoCAD's reason (`Operators '+', '-' require
-operands of the same type`, `Division by 0`) and asks again. Typed as `'CAL` at a prompt for a point, a distance or an
-angle, CAL runs inside the command: its prompts are written after `>>`, so `>>>> Expression:`, nothing is written for the
-value, and once `Resuming LINE command.` is written the value is typed at the prompt that was waiting, the point as
-`11,21,0` or the distance as `7`; Esc ends both. The calculator is
-[`CadCalculator`](xref:OpenCAD2D.CadCalculator). `getvar(name)` reads a system variable of the drawing, the name as it
-stands, not worked out: `getvar(textsize)` 3.5, an angle in radians (`getvar(snapang)` 0.523598776 for 30 degrees), a switch 0 or 1,
-a point as `x,y,z` (a point of two coordinates with 0 for the third); `getvar(nosuchvar)` says `Unknown AutoCAD system variable
-NOSUCHVAR`, a text variable `Only real, integer or point AutoCAD system variables accepted`, and anything but a name
-`Use GETVAR(AutoCAD_system_variable)`. `w2u(p)` and `u2w(p)` change a point between the world and the current user coordinate
-system (with UCS Origin 10,20,0, `w2u([1,2,3])` is -9,-18,3 and `u2w([1,2,3])` 11,22,3; with UCS Z 90 `w2u([1,0,0])` is 0,-1,0).
-`rot(p,origin,angle)` turns a point about the line through the origin parallel to Z and `rot(p,p1ax,p2ax,angle)` about the line
-through two points, the angle in degrees (`rot([1,0,0],[0,0,0],[0,1,0],90)` is 0,0,-1; a point on the axis says `The point to be
-rotated lies on the axis of rotation`). `xof`, `yof` and `zof` keep one coordinate of a vector or number (`xof([1,2,3])` 1,0,0),
-`xyof` two, and `rxof`, `ryof` and `rzof` give one as a real number; each says `Function Xof requires one argument` or
-`requires vector argument` as AutoCAD's does. Units Conversion, Variables and feet and inches are not built.
+CAL asks `>> Expression:` (empty Enter re-prompts; Esc cancels) and writes the value as AutoCAD 2021's command line does,
+whatever the units: a whole number as it is, a real number to nine significant digits (preserving genuine small values
+below `1e-12` such as `1e-16` and residuals AutoCAD prints such as `0.3-0.1-0.2` = `-2.77555756e-17` and `0.1+0.2-0.3` =
+`5.55111512e-17`, while exact quadrant `tang(180)`/`tang(360)` and cancelling differences such as `1-0.9-0.1` and
+`10-9.9-0.1` give `0`), and a point as `x,y,z`. `1+2*3` is 7, `sqrt(16)+2` 6, `dist([0,0],[300,400])` 500, `1/3`
+0.333333333, `ang([0,0],[300,400])` 53.1301024, `[100,50]+[20,30]` 120,80,0, `[1,0,0]&[0,1,0]` 0,0,1 (cross product `&`
+at `*`/`/` precedence); `2^3^2` is 64 (the powers are taken from the left; `(-2)^2.0` is 4, `0^0` and `0^-1` are 0; 32-bit
+integer overflow in `+`, `-`, `*` or literals reports `Integer numbers must be between 2147483647 and -2147483648`;
+consecutive unary signs like `--5` are refused). Vectors accept Cartesian `[x,y,z]`, polar `[r<ang]`, cylindrical
+`[r<ang,z]` (polar and cylindrical obey `ANGBASE`/`ANGDIR`), spherical `[r<ang1<ang2]`, relative `[@...]`, WCS `[*...]`,
+relative WCS `[@*...]`, and bare `@` (`LASTPOINT` in the current UCS). Numbers accept feet-inches (`1'`, `1'6"`,
+`1'-6"`, `1' 6"`, `1'-6-1/2"`, `1/2"`; a space before or after the dash such as `1' - 6"`, `1' -6"` or `1'- 6"` subtracts,
+giving `6`, and two spaces such as `1'  6"` are refused), DMS (`45d30'15"`), radians (`1r`), grads (`100g`), surveyor bearings (`N45d30'E`, `S30dW`) and
+cardinal directions `E`/`N`/`W`/`S` (0/90/180/270, always taking precedence over AutoLISP variables). Expressions read
+AutoLISP integer, real and 2D/3D point variables (refusing other types with `Value of AutoLISP variable <NAME> must be a
+point, real or integer`) and support top-level assignment `x=expr` into the document's AutoLISP symbol table; AutoLISP
+routines can also call `(cal "expr")`. CAL asks for what the expression picks in the drawing, in the order it meets it,
+preserving 3D Z / `ELEVATION` and returning coordinates in the current UCS (updating `LASTPOINT` with the 3D world point):
+`cur` `>> Enter a point:`; the snap functions `end`, `ins`, `int`, `mid`, `cen`, `nea`, `nod`, `qua`, `per` and `tan` (also
+with leading `_`, as `_end`) `>> Select entity for END snap:` (the point of the object picked that the snap gives, wherever
+on it the pick lay: `end` the end nearest the pick, `qua` the nearest quadrant; `per` and `tan` from the last point, the
+foot or touching point nearest the pick; `int` finds the crossing of two objects entering the `APERTURE`-pixel box around
+the pick at the current view's scale, however far from the pick the crossing lies; an object with no such point says
+`Improper type of object picked.`, a pick on nothing `No object picked.`, and the prompt comes again); `rad` `>> Select
+circle, arc or polyline segment for RAD function:` (a circle, an arc, or the arc segment of a polyline nearest the pick,
+whose radius it gives; a straight segment of a polyline is `Polyline arc segment must be picked.`, any other object
+`Improper type of object picked.`); `nor` / `nor()` `>> Select circle, arc or polyline for NOR function:` (the unit normal
+of a circle, arc or polyline in the current UCS, leaving `LASTPOINT` unchanged); and `mee`, `vee`, `vee1`, `dee` (asking
+`>> Select one endpoint for <FUNC>:` / `>> Select another endpoint for <FUNC>:`, with `vee1` writing `The two picked
+endpoints must be different.` and re-prompting on coincident picks) and `ille` (`>> Select one/another endpoint for
+ILLE:First/Second line:`). `dist(end,end)` picks two ends. The vector functions are `vec(p1,p2)`, `vec1` (returning `0,0,0`
+for coincident points), `nor(v)`, `nor(p1,p2)`, `nor(p1,p2,p3)`, `dpl(p,p1,p2)`, `dpp(p,p1,p2,p3)`, `plt(p1,p2,t)` (linear
+interpolation `p1 + t*(p2 - p1)`), `pld(p1,p2,dist)`, `ilp` (distinguishing `The line is parallel to the plane` from `The
+line lies on the plane`), `ang(apex,p1,p2)` (2D XY counter-clockwise 0..360 with 2D coincide checks) and
+`ang(apex,p1,p2,p)` (3D with all-pair coincide checks); `abs` of a point is its length, `asin`/`acos` clamp `(1, 1.1]` as
+AutoCAD 2021 does, `sqr`/`abs` return reals, `trunc` checks input range before truncating, and `cvunit(value,from,to)`
+converts scalars and vectors using the shared `acad.unt`-based table (lengths including `'` and `"`, areas `sq_ft`/
+`sq_inch`/`square_feet`/`acre`/`hectare`/`square foot`, volumes `cu_ft`/`cu_inch`/`cubic_feet`/`liter`/`gallon`, angles
+`degree`/`radian`/`grad`, mass, time and temperature; unquoted unit words, refusing CAL keywords and `sq `/`cu ` reserved
+forms as AutoCAD 2021 does). `tan` is the snap, not the
+tangent of an angle (`tang`, as AutoCAD's); `app` is no function of AutoCAD 2021's CAL. A wrong expression writes `Error:`
+and AutoCAD's reason (`Operators '+', '-' require operands of the same type`, `Division by 0`) and asks again. Typed as
+`'CAL` at a prompt for a point, a distance or an angle, CAL runs inside the command: its prompts are written after `>>`, so
+`>>>> Expression:`, nothing is written for the value, and once `Resuming LINE command.` is written the value is typed at
+the prompt that was waiting, the point as `11,21,0` or the distance as `7`; Esc ends both (a nested `CAL` command writes
+its result normally instead of discarding it). The calculator is [`CadCalculator`](xref:OpenCAD2D.CadCalculator).
+`getvar(name)` reads a system variable of the drawing, the name as it stands, not worked out: `getvar(textsize)` 3.5, an
+angle in radians (`getvar(snapang)` 0.523598776 for 30 degrees), a switch 0 or 1, a point as `x,y,z` (a point of two
+coordinates with 0 for the third); `getvar(nosuchvar)` says `Unknown AutoCAD system variable NOSUCHVAR`, a text variable
+`Only real, integer or point AutoCAD system variables accepted`, and anything but a name `Use GETVAR(AutoCAD_system_variable)`.
+`w2u(p)` and `u2w(p)` change a point between the world and the current user coordinate system (with UCS Origin 10,20,0,
+`w2u([1,2,3])` is -9,-18,3 and `u2w([1,2,3])` 11,22,3; with UCS Z 90 `w2u([1,0,0])` is 0,-1,0). `rot(p,origin,angle)` turns
+a point about the line through the origin parallel to Z and `rot(p,p1ax,p2ax,angle)` about the line through two points, the
+angle in degrees (`rot([1,0,0],[0,0,0],[0,1,0],90)` is 0,0,-1; a point on the axis says `The point to be rotated lies on the
+axis of rotation`). `xof`, `yof` and `zof` keep one coordinate of a vector or number (`xof([1,2,3])` 1,0,0), `xyof`, `xzof`
+and `yzof` keep two (`xzof([1,2,3])` 1,0,3, `yzof([1,2,3])` 0,2,3), and `rxof`, `ryof` and `rzof` give one as a real number;
+each says `Function Xof requires one argument` or `requires vector argument` as AutoCAD's does. QuickCalc's Units
+Conversion and Variables palette panels are not built.
 
 QUICKPROPERTIES (`QP`) shows the Quick Properties panel near the cursor over the objects selected (asking
 `Select objects:` where none are): the kind and count in its title drop-down, then the properties of that kind in the
